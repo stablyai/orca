@@ -1,5 +1,9 @@
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/claude-usage-holds'
+import {
+  claudeRateLimitWaitMs,
+  MAX_RATE_LIMIT_STRIKES,
+  type ClaudeUsageAdmissionOutcome as Out
+} from '../providers/claude/claude-usage-holds'
 
 export type Def = PromiseWithResolvers<void>
 export type ActivePass = {
@@ -25,6 +29,8 @@ export type InactiveClaudeCoordinatorState = {
   queuedForce: QueuedPass | null
   lastFetchGen: number
   sweepRetryAtMs: number
+  /** 429s since menu passes began rotating, less one per clean pass; no one account sees them all. */
+  sweepStrikes: number
   explicitRunId: number
   explicitFreshDenial: { runId: number; at: number } | null
   /** The account whose own answer last ended a menu pass. */
@@ -38,6 +44,7 @@ export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => (
   queuedForce: null,
   lastFetchGen: -1,
   sweepRetryAtMs: 0,
+  sweepStrikes: 0,
   explicitRunId: 0,
   explicitFreshDenial: null,
   lastDeniedId: null,
@@ -50,6 +57,15 @@ export type ActiveClaudeOutcomeHooks = ReturnType<typeof bindActiveClaudeOutcome
 
 export const noteSweepRetry = (c: Coord, ms?: number) =>
   void (ms && ms > c.sweepRetryAtMs && (c.sweepRetryAtMs = ms))
+
+/** Each 429 lengthens the wait for every saved account, as if one account had taken them all. */
+export function noteSweepRefusal(c: Coord, isMenu: boolean, retryAtMs?: number, strikes = 1) {
+  noteSweepRetry(c, retryAtMs)
+  if (retryAtMs && (isMenu || c.sweepStrikes > 0)) {
+    c.sweepStrikes = Math.min(MAX_RATE_LIMIT_STRIKES, Math.max(c.sweepStrikes + 1, strikes))
+    noteSweepRetry(c, Date.now() + claudeRateLimitWaitMs(c.sweepStrikes))
+  }
+}
 
 export function bindActiveClaudeOutcome(c: Coord, explicit: boolean, isCurrent = () => true) {
   if (explicit && isCurrent() && c.explicitFreshDenial?.runId !== c.explicitRunId) {

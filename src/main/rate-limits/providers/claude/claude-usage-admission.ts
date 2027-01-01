@@ -7,11 +7,11 @@ type Cached = { d: string; id: number; at: number; value: Base }
 type Slot = { last: string | null; b: Cached | null }
 type W<T> = [(v: T) => void, (e: unknown) => void, (() => void)?]
 type Join<T> = (sig: AbortSignal | undefined, onAbort: () => T, onLeave?: () => void) => Promise<T>
-type WMeta = { int: boolean; cancel?: () => boolean; dn?: (ms?: number) => void }
+type WMeta = { int: boolean; cancel?: () => boolean; dn?: (ms?: number, strikes?: number) => void }
 type Fl = {
   id: number
   w: Set<WMeta>
-  dn?: { r?: number }
+  dn?: { r?: number; n?: number }
   join: Join<Res>
 }
 type ClaudeDispatchHooks = {
@@ -30,7 +30,7 @@ type ReadArgs = { k: string; d: string; exp: boolean } & {
   sig?: AbortSignal
   pace?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
-  onFreshDenial?: (retryAtMs?: number) => void
+  onFreshDenial?: (retryAtMs?: number, strikes?: number) => void
   run: (s: AbortSignal, h: ClaudeDispatchHooks) => Promise<DRes>
 }
 type CredFn = (signal: AbortSignal) => Promise<Cred>
@@ -145,8 +145,8 @@ export async function admitClaudeRead(a: ReadArgs): Promise<Res> {
       const deny = (status: number, o?: { ra?: string | number | null; msg?: string }) => {
         const rec = H.recordClaudeHttpDenialSync(k, d, status, o)
         if (rec) {
-          void (clearDeniedCache(k, d, status), (f.dn = { r: rec.retryAtMs }))
-          f.w.forEach((m) => m.dn?.(rec.retryAtMs))
+          void (clearDeniedCache(k, d, status), (f.dn = { r: rec.retryAtMs, n: rec.strikes }))
+          f.w.forEach((m) => m.dn?.(rec.retryAtMs, rec.strikes))
         }
         return rec
       }
@@ -213,7 +213,7 @@ export async function admitClaudeRead(a: ReadArgs): Promise<Res> {
   }
   const cur = slots.get(k)
   void (fl.w.add(wm), cur && (cur.last = d))
-  void (fl.dn && a.onFreshDenial?.(fl.dn.r))
+  void (fl.dn && a.onFreshDenial?.(fl.dn.r, fl.dn.n))
   const onLeave = () => void fl.w.delete(wm)
   const s = await fl.join(a.sig, () => ({ kind: 'aborted' as const }), onLeave)
   if (s.kind !== 'ok') {

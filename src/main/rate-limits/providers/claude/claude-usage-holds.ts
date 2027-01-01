@@ -31,6 +31,7 @@ export class ClaudeAdmissionHeldError extends OAuthUsageError {
 export const [REUSE_WINDOW_MS, CACHE_RETENTION_MS, MAX_HOME_SLOTS] = [10_000, 60_000, 64]
 const [MAX_HOMES, MAX_BLK, MAX_HOLD] = [2048, 64, 86_400_000]
 const FLOORS = [300_000, 900_000, 1_800_000, 3_600_000] as const
+export const MAX_RATE_LIMIT_STRIKES = FLOORS.length
 const WSL_UNC = /^(?:\\\\|\/\/)(?:wsl\.localhost|wsl\$)[\\/]+([^\\/]+)([\\/][\s\S]*)?$/i
 export const CLAUDE_USAGE_MSG = {
   r: 'Claude usage is rate limited right now.',
@@ -173,6 +174,11 @@ export function reserveClaudeHoldCapacity(k: string, d: string, ex: boolean, now
   }
   return { ok: true as const, release }
 }
+export const claudeRateLimitWaitMs = (strikes: number, retryAfterMs = 0) => {
+  const b = Math.max(retryAfterMs, FLOORS[strikes - 1])
+  const j = Math.floor(Math.min(1, Math.max(0, rand())) * Math.min(Math.floor(b * 0.2), 120_000))
+  return Math.min(MAX_HOLD, b + j)
+}
 type DenyOpt = { ra?: string | number | null; msg?: string; t?: number }
 export function recordClaudeHttpDenialSync(k: string, d: string, st: number, o?: DenyOpt) {
   if (![429, 401, 403, 400].includes(st)) {
@@ -188,11 +194,9 @@ export function recordClaudeHttpDenialSync(k: string, d: string, st: number, o?:
     const n = Math.min((h?.rate?.n ?? 0) + 1, FLOORS.length)
     const num = (x: number) => Math.min(MAX_HOLD, x > 0 && Number.isFinite(x) ? Math.ceil(x) : 0)
     const p = typeof ra === 'number' ? num(ra) : parseUsageRetryAfterMs(ra ?? null, t)
-    const b = Math.max(p ?? 0, FLOORS[n - 1])
-    const j = Math.floor(Math.min(1, Math.max(0, rand())) * Math.min(Math.floor(b * 0.2), 120_000))
-    const at = Math.max(h?.rate?.at ?? 0, t + Math.min(MAX_HOLD, b + j))
+    const at = Math.max(h?.rate?.at ?? 0, t + claudeRateLimitWaitMs(n, p ?? 0))
     void (h && ((h.rate = { at, n, seq: (h.rate?.seq ?? 0) + 1 }), syncHome(k, h, t)))
-    return { retryAtMs: at, enrich: (_m: string) => {} }
+    return { retryAtMs: at, strikes: n, enrich: (_m: string) => {} }
   }
   const s: 400 | 401 | 403 = st === 400 ? 400 : st === 401 ? 401 : 403
   void (h && s !== 400 && h.blk.delete(badRequestKey(d)))

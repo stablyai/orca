@@ -641,34 +641,67 @@ it.each([true, false])(
   }
 )
 
-it('starts the next menu read after the Claude account that was refused', async () => {
+it('spaces refused menu reads by all refusals, while each Claude account gets a turn', async () => {
+  const { admitClaudeRead, clearClaudeUsageAdmissionForTests } =
+    await import('../../rate-limits/providers/claude/claude-usage-admission')
+  const { OAuthUsageError } =
+    await import('../../rate-limits/providers/claude/claude-oauth-usage-error')
+  const { makeReading } = await import('./automatic-switch.test-fixture')
   const rateLimits = new RateLimitService()
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  clearClaudeUsageAdmissionForTests()
+  const sent: [string, number][] = []
+  let refusing = true
   try {
     rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
     rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
     rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }, { id: 'd' }])
-    const { makeReading } = await import('./automatic-switch.test-fixture')
     vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementation(async ({ id }, options) => {
       const reading = makeReading('claude', id, { updatedAt: Date.now() })
-      if (id === 'd') {
+      const result = await admitClaudeRead({
+        k: id,
+        d: id,
+        exp: false,
+        onFreshDenial: options!.onFreshDenial,
+        run: async (_signal, hooks) => {
+          hooks.onBeforeDispatch()
+          if (refusing) {
+            sent.push([id, (Date.now() - NOW) / 60_000])
+            throw new OAuthUsageError('refused', 429, true, null)
+          }
+          return { kind: 'ok', value: reading, cacheable: true }
+        }
+      })
+      if (result.kind !== 'failed') {
         options!.onAdmissionOutcome!('network-dispatched')
         return reading
       }
-      const usageMetadata =
-        id === 'b'
-          ? { failureKind: 'rate-limited' as const, retryAtMs: Date.now() + 5 * 60_000 }
-          : { failureKind: 'stale-token' as const }
-      options!.onAdmissionOutcome!('fresh-http-denial', usageMetadata.retryAtMs)
+      options!.onAdmissionOutcome!(result.outcome, result.retryAtMs)
+      const usageMetadata = { failureKind: 'rate-limited' as const, retryAtMs: result.retryAtMs }
       return { ...reading, status: 'error', error: 'refused', usageMetadata }
     })
-    for (let pass = 0; pass < 4; pass++) {
-      await rateLimits.fetchInactiveClaudeAccountsOnOpen()
-      vi.setSystemTime(Date.now() + 5 * 60_000)
+    const openMenuUntil = async (minute: number) => {
+      for (; Date.now() < NOW + minute * 60_000; vi.setSystemTime(Date.now() + 60_000)) {
+        await rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
+      }
     }
-    const ids = vi.mocked(fetchInactiveClaudeAccountUsage).mock.calls.map(([a]) => a.id)
-    expect(ids).toEqual(['b', 'c', 'd', 'b', 'c'])
+    await openMenuUntil(110)
+    // One clean pass takes one step off the wait, not all of them.
+    refusing = false
+    await openMenuUntil(111)
+    refusing = true
+    await openMenuUntil(180)
+    expect(sent).toEqual([
+      ['b', 0],
+      ['c', 5],
+      ['d', 20],
+      ['b', 50],
+      ['c', 111],
+      ['d', 171]
+    ])
   } finally {
+    clearClaudeUsageAdmissionForTests()
     vi.useRealTimers()
     rateLimits.stop()
   }
