@@ -304,6 +304,41 @@ itRepairs.each(['agent_session_store_meta', 'journal_items', 'journal_chat_state
   }
 )
 
+itRepairs.each([
+  ['', CHATS],
+  [' and the deletion marks', null]
+])(
+  'finds chats by their history, but no deleted one, when the chat list and its index%s are damaged',
+  async (marksToo, expected) => {
+    const original = new Database(path)
+    // Deleted, but its clean-up has not run yet. No chat here has a command receipt.
+    original.exec(`INSERT INTO journal_chat_state(session_id, workspace_id, epoch) VALUES('deleted', 'w', 'e');
+      INSERT INTO journal_items(session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
+        owner_fence, payload_json) VALUES('deleted', 'e', 'item', 0, 1, 1, 0, 1, '{}')`)
+    original.close()
+    damagePage('agent_session_records', 'leaf')
+    damagePage('sqlite_autoindex_agent_session_records_1', 'root')
+    if (marksToo) {
+      damagePage('agent_session_store_meta', 'leaf')
+    }
+    const db = await repaired()
+    const found = ids(db, 'SELECT session_id FROM agent_session_records ORDER BY session_id')
+    expect(found).not.toContain('deleted')
+    if (expected) {
+      expect(found).toEqual(expected)
+    }
+    // Every message of the other chats is still there.
+    expect(
+      ids(
+        db,
+        `SELECT count(*) FROM journal_items JOIN journal_chat_state USING(session_id, epoch)
+          WHERE session_id <> 'deleted' GROUP BY session_id`
+      )
+    ).toEqual(CHATS.map(() => 6))
+    db.close()
+  }
+)
+
 itRepairs('leaves a healthy database byte for byte', async () => {
   const before = readFileSync(path)
   writeFileSync(journalDamageMarkPath(directory), '')

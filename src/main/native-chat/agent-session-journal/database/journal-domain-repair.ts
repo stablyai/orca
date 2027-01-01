@@ -26,6 +26,7 @@ import {
   isSqliteCorruption,
   isTransientSqliteContention
 } from '../../../sqlite/sqlite-read-failure'
+import { forgottenJournalChatKey } from '../maintenance/journal-forgotten-chats'
 import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database-saved-chats'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './journal-domain-migrations'
 import {
@@ -302,7 +303,7 @@ function copyReadableRows(
       restoreMeta(db)
     }
     if (lostRowsIn.includes('agent_session_records')) {
-      restoreChatRecords(source, db)
+      restoreChatRecords(source, db, !lostRowsIn.includes('agent_session_store_meta'))
     }
     if (lostRowsIn.includes('journal_chat_state')) {
       restoreChatHeads(db)
@@ -402,7 +403,11 @@ function copyTable(
 }
 
 /** An unreadable record is never deleted, so a chat whose own row was lost keeps its history here. */
-function restoreChatRecords(source: Database.Database, db: Database.Database): void {
+function restoreChatRecords(
+  source: Database.Database,
+  db: Database.Database,
+  knowsDeleted: boolean
+): void {
   readsWhole(() =>
     source.exec(`INSERT OR IGNORE INTO repaired.agent_session_records(rowid, session_id, record_json)
       SELECT rowid, session_id, '' FROM main.agent_session_records
@@ -414,6 +419,16 @@ function restoreChatRecords(source: Database.Database, db: Database.Database): v
     .all()) {
     db.exec(`INSERT OR IGNORE INTO agent_session_records(session_id, record_json)
       SELECT session_id, '' FROM ${String(name)}`)
+  }
+  // Heads and history declare no such reference. A deleted chat can still have both until its clean-up
+  // ends, so without every deletion mark none is added from here.
+  if (knowsDeleted) {
+    db.prepare(`INSERT OR IGNORE INTO agent_session_records(session_id, record_json)
+      SELECT session_id, '' FROM
+        (SELECT session_id FROM journal_chat_state UNION SELECT session_id FROM journal_items)
+      WHERE ? || session_id NOT IN (SELECT key FROM agent_session_store_meta)`).run(
+      forgottenJournalChatKey('')
+    )
   }
 }
 
