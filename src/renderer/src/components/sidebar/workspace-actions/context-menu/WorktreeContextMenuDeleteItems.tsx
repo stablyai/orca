@@ -3,8 +3,8 @@ import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { getMissingProjectHostId } from '../deletion/delete-worktree-flow'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import { shouldShowWorktreeContextMenuDeleteShortcut } from './use-worktree-context-menu-delete-shortcut'
 
@@ -29,9 +29,8 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
     !isMultiContext &&
     !folderWorkspaceId &&
     threadDeleteCount === 0 &&
-    !worktree.isMainWorktree &&
     repo == null &&
-    !isPairedWebClientWindow()
+    getMissingProjectHostId(worktree) !== null
   const label = contextDeletePending
     ? t('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
     : threadDeleteCount > 1

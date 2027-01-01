@@ -17,7 +17,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   getWorktreeExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
@@ -106,18 +106,22 @@ export function resolveWorktreeDeleteConfirmation(args: {
   return { skipConfirm, allowSkipConfirm }
 }
 
-function openMissingProjectForgetModal(
-  state: ReturnType<typeof useAppStore.getState>,
-  target: Worktree
-): void {
-  state.openModal('forget-ssh-workspace', {
+/** Only rows restored for another Orca server outlive their project; this app can just forget them. */
+export function getMissingProjectHostId(
+  target: Pick<Worktree, 'hostId' | 'isMainWorktree'>
+): ExecutionHostId | null {
+  const host = parseExecutionHostId(target.hostId)
+  return host?.kind === 'runtime' && !target.isMainWorktree && !isPairedWebClientWindow()
+    ? host.id
+    : null
+}
+
+function openMissingProjectForget(target: Worktree, executionHostId: ExecutionHostId): void {
+  useAppStore.getState().openModal('forget-ssh-workspace', {
     worktreeId: target.id,
     worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
     displayName: target.displayName,
-    resolution: {
-      kind: 'missing-project',
-      executionHostId: target.hostId ?? LOCAL_EXECUTION_HOST_ID
-    }
+    resolution: { kind: 'missing-project', executionHostId }
   })
 }
 
@@ -196,8 +200,9 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     })
     return
   }
-  if (isMissingRepo && !isPairedWebClientWindow()) {
-    openMissingProjectForgetModal(state, target)
+  const missingProjectHostId = isMissingRepo ? getMissingProjectHostId(target) : null
+  if (missingProjectHostId) {
+    openMissingProjectForget(target, missingProjectHostId)
     return
   }
 
@@ -275,10 +280,13 @@ export function runWorktreeBatchDelete(
       openWslOfflineWorkspaceForget(state, targets[0], offlineDistro)
       return true
     }
-    if (!targets[0].isMainWorktree && singleTargetRepo?.isMissingRepo) {
-      openMissingProjectForgetModal(state, targets[0])
-      return true
-    }
+  }
+  const missingProjectHostId = singleTargetRepo?.isMissingRepo
+    ? getMissingProjectHostId(targets[0])
+    : null
+  if (missingProjectHostId) {
+    openMissingProjectForget(targets[0], missingProjectHostId)
+    return true
   }
 
   // Bulk removal can destroy multiple directories; retain explicit confirmation.

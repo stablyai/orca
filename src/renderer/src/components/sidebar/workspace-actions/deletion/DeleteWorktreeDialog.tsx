@@ -62,7 +62,7 @@ import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dial
 /** `removable` is set when Orca can forget the worktree and leave its folder on this computer. */
 function resolveKeepFolderRemoval(
   isSingleDelete: boolean,
-  worktree: Worktree | undefined,
+  worktree: Worktree | null,
   repos: readonly Repo[]
 ): { isUnprovenanced: boolean; removable: Worktree | null } {
   if (!isSingleDelete || !worktree) {
@@ -100,13 +100,7 @@ function RemoveFromOrcaButton({
       resolution: { kind: 'local-unprovenanced', executionHostId: LOCAL_EXECUTION_HOST_ID }
     })
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      disabled={disabled}
-      onClick={openRemoveFromOrca}
-    >
+    <Button variant="outline" size="sm" disabled={disabled} onClick={openRemoveFromOrca}>
       {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
     </Button>
   )

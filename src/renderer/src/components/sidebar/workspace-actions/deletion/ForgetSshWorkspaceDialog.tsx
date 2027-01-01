@@ -18,11 +18,7 @@ import { wslDistroNotInstalled } from '@/components/wsl-move/wsl-bridge-offline'
 import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
@@ -130,10 +126,6 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
     !wslUncPathSubject(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? '')?.drive
       ? resolution.distro
       : null
-  const isLocalFilesStayForget =
-    resolution.kind === 'local-unprovenanced' ||
-    (resolution.kind === 'missing-project' &&
-      resolution.executionHostId === LOCAL_EXECUTION_HOST_ID)
   const description = goneDistro
     ? t(
         'wslMove.offline.removeNotInstalled',
@@ -146,7 +138,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
           '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
           { name: displayName, distro: resolution.distro }
         )
-      : isLocalFilesStayForget
+      : resolution.kind === 'local-unprovenanced'
         ? t(
             'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
             'This only removes {{name}} from Orca. It is still on your disk.',
