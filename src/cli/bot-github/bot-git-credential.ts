@@ -3,7 +3,7 @@
 import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
 import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_GIT_CONFIG_BEFORE_ENV } from '#shared/bots/connectors/bot-github-stand-in-env'
+import { BOT_GIT_PARAMETERS } from '#shared/bots/connectors/bot-github-stand-in-env'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
 
@@ -53,8 +53,8 @@ async function personsGit(
   operation: 'fill' | 'approve' | 'reject',
   request: string
 ): Promise<string | null> {
-  const { GIT_CONFIG_GLOBAL: _orcas, ...env } = process.env
-  const before = process.env[BOT_GIT_CONFIG_BEFORE_ENV]
+  const { GIT_CONFIG_PARAMETERS: parameters = '', ...env } = process.env
+  const own = parameters.replace(BOT_GIT_PARAMETERS, '').trim()
   const asked = await runProcess({
     program: 'git',
     args: ['credential', operation],
@@ -63,7 +63,7 @@ async function personsGit(
     timeoutMs: null,
     env: {
       ...env,
-      ...(before === undefined ? {} : { GIT_CONFIG_GLOBAL: before }),
+      ...(own ? { GIT_CONFIG_PARAMETERS: own } : {}),
       GIT_TERMINAL_PROMPT: '0'
     }
   })

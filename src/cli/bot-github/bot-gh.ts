@@ -1,12 +1,13 @@
 // `gh` in a bot's chat whose computer has no gh sign-in: the real gh, with the Orca app's sign-in for
 // the one repository the command is about. Orca is asked at each command, so none is ever too old.
 import { runProcess, spawnProcess } from '@orca/process-host'
-import { readFileSync } from 'node:fs'
+import { fstatSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'
 import { BOT_GITHUB_DIR_ENV } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { ReadInputs } from './bot-gh-inputs'
 import {
   commandFirst,
   ghTarget,
@@ -43,11 +44,13 @@ export async function runBotGh(given: readonly string[], ask: AskSignIn): Promis
   if (printsSignIn(args)) {
     return refuse('gh and git are signed in for this bot; the sign-in itself is not shown.')
   }
-  let input: string | undefined
-  if (onlyAPersonMay(args, () => (input ??= readFileSync(0, 'utf8')))) {
+  const inputs = new ReadInputs()
+  if (onlyAPersonMay(args, (file) => inputs.read(file))) {
     return refuse(PERSON_ONLY)
   }
-  return await runGh(given, { ...env, ...appEnv(signIn.token) }, input)
+  return await inputs.handOn(given, (again, input) =>
+    runGh(again, { ...env, ...appEnv(signIn.token) }, input)
+  )
 }
 
 function refuse(message: string): number {
@@ -87,7 +90,7 @@ async function folderRemote(): Promise<string | null> {
     }
     if (key === 'url') {
       urls.set(name, urls.get(name) ?? value)
-    } else {
+    } else if (value !== 'other') {
       resolved = value === 'base' ? name : value
     }
   }
@@ -98,11 +101,20 @@ async function folderRemote(): Promise<string | null> {
   return (name ? urls.get(name) : [...urls.values()][0]) ?? null
 }
 
-function runGh(args: readonly string[], env: NodeJS.ProcessEnv, input?: string): Promise<number> {
+function isOpen(fd: number): boolean {
+  try {
+    fstatSync(fd)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function runGh(args: readonly string[], env: NodeJS.ProcessEnv, input?: Buffer): Promise<number> {
   // A shell's <(…) is an open file of this process that gh must get under the same number.
   const open = args.flatMap((arg) => {
-    const fd = Number(/\/dev\/fd\/(\d+)$/.exec(arg)?.[1])
-    return fd > 2 && fd < 256 ? [fd] : []
+    const fd = Number(/^(?:[^=\s]+=)?@?\/dev\/fd\/(\d+)$/.exec(arg)?.[1])
+    return fd > 2 && fd < 256 && isOpen(fd) ? [fd] : []
   })
   const extra = Array.from({ length: Math.max(2, ...open) - 2 }, (_, index) =>
     open.includes(index + 3) ? index + 3 : ('ignore' as const)
@@ -114,6 +126,8 @@ function runGh(args: readonly string[], env: NodeJS.ProcessEnv, input?: string):
       env,
       stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit', ...extra]
     })
+    // gh may end before it has read everything; its exit code says why.
+    child.stdin?.on('error', () => {})
     child.stdin?.end(input)
     child.once('error', (error: NodeJS.ErrnoException) =>
       reject(

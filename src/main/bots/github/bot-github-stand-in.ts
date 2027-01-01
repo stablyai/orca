@@ -1,16 +1,16 @@
-// The gh and git settings a bot's chat starts with where its computer has no gh sign-in: a `gh` ahead
-// of the real one, and a git settings file that includes the person's own and asks Orca only last.
+// What a bot's chat starts with where its computer has no gh sign-in: a `gh` ahead of the real one,
+// Orca as git's credential helper for GitHub, and a name for commits where the person has set none.
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, parse } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import {
   gitHubAppUserAddress,
   type GitHubAppUser
 } from '#shared/bots/connectors/bot-github-sign-in'
 import {
   BOT_GH_COMMAND,
-  BOT_GIT_CONFIG_BEFORE_ENV,
-  BOT_GIT_CREDENTIAL_COMMAND,
+  BOT_GIT_PARAMETERS,
   BOT_GITHUB_DIR_ENV
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 
@@ -21,31 +21,33 @@ const GH_STAND_IN = `#!/bin/sh\nexec "$ORCA_CLI_COMMAND" ${BOT_GH_COMMAND} "$@"\
 const quoted = (value: string): string =>
   `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`
 
-function botGitConfig(
-  appUser: GitHubAppUser | null,
-  env: { before: string | undefined; xdg: string | undefined }
-): string {
+type Env = Readonly<Record<string, string | undefined>>
+
+/** The app's name for commits, and the person's own settings after it, which win. */
+function gitNameFile(appUser: GitHubAppUser, env: Env): string {
   const own =
-    env.before === undefined
-      ? [`${env.xdg || '~/.config'}/git/config`, '~/.gitconfig']
-      : [env.before]
+    env.GIT_CONFIG_GLOBAL === undefined
+      ? [`${env.XDG_CONFIG_HOME || '~/.config'}/git/config`, '~/.gitconfig']
+      : [env.GIT_CONFIG_GLOBAL]
   return [
-    // First, so a name the person has set wins over it.
-    ...(appUser
-      ? [
-          '[user]',
-          `\tname = ${quoted(appUser.login)}`,
-          `\temail = ${quoted(gitHubAppUserAddress(appUser))}`
-        ]
-      : []),
+    '[user]',
+    `\tname = ${quoted(appUser.login)}`,
+    `\temail = ${quoted(gitHubAppUserAddress(appUser))}`,
     ...own.filter(Boolean).flatMap((path) => ['[include]', `\tpath = ${quoted(path)}`]),
-    // The empty helper clears the person's; Orca's asks those first (bot-git-credential.ts).
-    '[credential "https://github.com"]',
-    '\thelper = ""',
-    `\thelper = ${quoted(`!"$ORCA_CLI_COMMAND" ${BOT_GIT_CREDENTIAL_COMMAND}`)}`,
-    '\tuseHttpPath = true',
     ''
   ].join('\n')
+}
+
+async function personHasGitName(env: Env): Promise<boolean> {
+  const asked = await runProcess({
+    program: 'git',
+    args: ['config', '--get', 'user.email'],
+    // Outside every repository: one repository's name is not the person's.
+    cwd: parse(process.cwd()).root,
+    env: { ...process.env, ...env },
+    timeoutMs: 3_000
+  }).catch(() => null)
+  return asked?.code === 0 && asked.stdout.trim() !== ''
 }
 
 /** Whole or not at all: another chat may be running the file. */
@@ -61,26 +63,32 @@ export async function putInPlace(path: string, contents: string, mode: number): 
 /** What the session's environment gains, over `env`; the files are written first. */
 export async function prepareBotGitHubStandIn(
   root: string,
-  env: Readonly<Record<string, string | undefined>>,
+  env: Env,
   appUser: GitHubAppUser | null
 ): Promise<Record<string, string>> {
   const bin = join(root, 'bin')
   await Promise.all([bin, join(root, 'gh')].map((dir) => mkdir(dir, { recursive: true })))
-  const before =
-    env[BOT_GITHUB_DIR_ENV] === undefined ? env.GIT_CONFIG_GLOBAL : env[BOT_GIT_CONFIG_BEFORE_ENV]
-  const settings = botGitConfig(appUser, { before, xdg: env.XDG_CONFIG_HOME })
-  // Named by what it says: chats that start with different settings never share one.
-  const name = createHash('sha256').update(settings).digest('hex').slice(0, 12)
-  const gitConfig = join(root, `gitconfig-${name}`)
-  await Promise.all([
-    putInPlace(join(bin, 'gh'), GH_STAND_IN, 0o755),
-    putInPlace(gitConfig, settings, 0o600)
-  ])
+  await putInPlace(join(bin, 'gh'), GH_STAND_IN, 0o755)
   const path = (env.PATH ?? '').split(delimiter).filter((entry) => entry && entry !== bin)
+  const parameters = env.GIT_CONFIG_PARAMETERS ?? ''
   return {
     PATH: [bin, ...path].join(delimiter),
-    GIT_CONFIG_GLOBAL: gitConfig,
     [BOT_GITHUB_DIR_ENV]: root,
-    ...(before === undefined ? {} : { [BOT_GIT_CONFIG_BEFORE_ENV]: before })
+    GIT_CONFIG_PARAMETERS: parameters.includes(BOT_GIT_PARAMETERS)
+      ? parameters
+      : `${parameters} ${BOT_GIT_PARAMETERS}`.trim(),
+    // Only then: with a settings file of Orca's, `git config --global` would write there.
+    ...(appUser && !(await personHasGitName(env))
+      ? { GIT_CONFIG_GLOBAL: await writeGitNameFile(root, appUser, env) }
+      : {})
   }
+}
+
+async function writeGitNameFile(root: string, appUser: GitHubAppUser, env: Env): Promise<string> {
+  const settings = gitNameFile(appUser, env)
+  // Named by what it says: chats that start with different settings never share one.
+  const name = createHash('sha256').update(settings).digest('hex').slice(0, 12)
+  const file = join(root, `gitconfig-${name}`)
+  await putInPlace(file, settings, 0o600)
+  return file
 }

@@ -1,5 +1,4 @@
 // What a gh command line is about: its repository, and whether only a person may do it.
-import { readFileSync } from 'node:fs'
 import { GITHUB_REPOSITORY_PATTERN } from '#shared/bots/connectors/bot-github-sign-in'
 
 type GhTarget =
@@ -45,8 +44,15 @@ function flagValues(args: readonly string[], short: string | null, long: string)
   })
 }
 
-// A link after any other flag is that flag's value (a comment's text, say), not what it is about.
-const FLAGS_WITHOUT_VALUE = new Set(['--web', '-w', '--comments'])
+// What follows one of these is its value, not what the command is about.
+const VALUE_FLAGS = new Set(
+  (
+    '-b --body -t --title -n --notes --subject -c --comment -d --description -h --homepage -S --search ' +
+    '-q --jq --template --branch --default-branch --add-topic --remove-topic --source --remote --team'
+  ).split(' ')
+)
+const API_VALUE_FLAG =
+  /^(-i?[fFHqtpX]|--(raw-field|field|header|method|jq|template|preview|input|hostname|cache))$/
 
 /** gh takes -R before its command too; the command then comes first here. */
 export function commandFirst(args: readonly string[]): readonly string[] {
@@ -68,45 +74,52 @@ export function ghTarget(
   if ((host ?? env.GH_HOST ?? 'github.com').toLowerCase() !== 'github.com') {
     return { kind: 'elsewhere' }
   }
-  const link = (arg: string, index: number) => {
+  const itself = args.filter((_, index) => {
     const before = args[index - 1] ?? ''
-    return isLink(arg) && (!before.startsWith('-') || FLAGS_WITHOUT_VALUE.has(before))
-  }
+    // `gh pr view -c` is --comments, which takes no value.
+    return !VALUE_FLAGS.has(before) || (before === '-c' && args[1] === 'view')
+  })
   const named =
     flagValues(args, '-R', '--repo').at(-1) ??
-    (args[0] === 'api' ? apiRepository(args) : args.find(link)) ??
+    (args[0] === 'api' ? apiRepository(args) : itself.find(isLink)) ??
     (args[0] === 'repo'
-      ? args.slice(2).find((arg) => GITHUB_REPOSITORY_PATTERN.test(arg))
+      ? itself.slice(2).find((arg) => GITHUB_REPOSITORY_PATTERN.test(arg))
       : null) ??
     env.GH_REPO ??
     folderRemote
   return named ? repositoryNamed(named) : { kind: 'unnamed' }
 }
 
+/** A `gh api` call without its flags and their values. */
+function apiWords(args: readonly string[]): string[] {
+  return args.filter(
+    (arg, index) => !arg.startsWith('-') && !API_VALUE_FLAG.test(args[index - 1] ?? '')
+  )
+}
+
 function apiRepository(args: readonly string[]): string | null {
-  const path = args
+  const path = apiWords(args)
     .map((arg) => /^(?:https:\/\/api\.github\.com)?\/?repos\/([^/{}:]+\/[^/?{}:]+)/.exec(arg)?.[1])
     .find(Boolean)
   if (path) {
     return path
   }
+  const fields = [...flagValues(args, '-f', '--raw-field'), ...flagValues(args, '-F', '--field')]
+  const inline = /\brepository\(([^)]*)\)/.exec(fields.join(' '))?.[1] ?? ''
   const field = (name: string) =>
-    args.map((arg) => new RegExp(`^${name}=([\\w.-]+)$`).exec(arg)?.[1]).find(Boolean)
-  const inline = /repository\(\s*owner:\s*"([\w-]+)"\s*,?\s*name:\s*"([\w.-]+)"/.exec(
-    args.join(' ')
-  )
-  const owner = field('owner') ?? inline?.[1]
-  const name = field('name') ?? field('repo') ?? inline?.[2]
+    fields.map((given) => new RegExp(`^${name}=([\\w.-]+)$`).exec(given)?.[1]).find(Boolean) ??
+    new RegExp(`\\b${name}:\\s*"([\\w.-]+)"`).exec(inline)?.[1]
+  const owner = field('owner')
+  const name = field('name') ?? field('repo')
   return owner && name ? `${owner}/${name}` : null
 }
 
 export const PERSON_ONLY =
   "orca-bots doesn't approve or merge pull requests. Ask a person to do it on GitHub."
 
-/** Approving or merging, as gh's own command or through `gh api`. `stdin` is read only for a body
- *  that comes from there. An api call whose body can't be read counts as one. */
-export function onlyAPersonMay(args: readonly string[], stdin: () => string): boolean {
-  const words = args.filter((arg) => !arg.startsWith('-'))
+/** Approving or merging, as gh's own command or through `gh api`. `read` gives a file the call names
+ *  ('-' is stdin). An api call whose body can't be read counts as one. */
+export function onlyAPersonMay(args: readonly string[], read: (file: string) => string): boolean {
   if (args[0] === 'pr') {
     const verb = args.slice(1).find((arg, i, rest) => {
       const after = rest[i - 1]
@@ -120,7 +133,8 @@ export function onlyAPersonMay(args: readonly string[], stdin: () => string): bo
   if (args[0] !== 'api') {
     return false
   }
-  const path = words.find((word) => /(^|\/)(repos|repositories)\/|graphql\/?$/.test(word)) ?? ''
+  const path =
+    apiWords(args).find((word) => /(^|\/)(repos|repositories)\/|graphql\/?$/.test(word)) ?? ''
   const pathname = (path.split('?')[0] ?? '').replace(/\/+$/, '')
   if (/\/pulls\/[^/]+\/merge$/i.test(pathname)) {
     return !/^(get|head)$/i.test(flagValues(args, '-X', '--method').at(-1) ?? 'GET')
@@ -130,27 +144,28 @@ export function onlyAPersonMay(args: readonly string[], stdin: () => string): bo
   if (!isReview && !isGraphql) {
     return false
   }
-  const body = requestBody(args, stdin)
+  const body = requestBody(args, read)
   if (body === null) {
     return true
   }
-  // The event itself, as a field, in a query or in JSON; never the word in a comment's text.
-  const approves = /^[\w[\]]+=APPROVE$|\bevent:\s*APPROVE\b|"APPROVE"/im.test(body)
+  // The event itself, never the word in a comment's text; a query may name its variable anything.
+  const approves = isReview
+    ? /^event=APPROVE$|"event"\s*:\s*"APPROVE"/im.test(body)
+    : /^[\w[\]]+=APPROVE$|\bevent:\s*APPROVE\b|"APPROVE"/im.test(body)
   return isReview
     ? approves
-    : /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b/.test(body) ||
+    : /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\s*\(/.test(body) ||
         (approves && /\b(add|submit)PullRequestReview\b/.test(body))
 }
 
 /** The fields and files a `gh api` call sends, as one text; null when one can't be read. */
-function requestBody(args: readonly string[], stdin: () => string): string | null {
-  const read = (file: string) => (file === '-' ? stdin() : readFileSync(file, 'utf8'))
+function requestBody(args: readonly string[], read: (file: string) => string): string | null {
   try {
     return [
       ...flagValues(args, '-f', '--raw-field'),
       ...flagValues(args, '-F', '--field').map((field) => {
-        const file = /^[^=]+=@(.+)$/s.exec(field)?.[1]
-        return file === undefined ? field : read(file)
+        const [, name, file] = /^([^=]+)=@(.+)$/s.exec(field) ?? []
+        return file === undefined ? field : `${name}=${read(file)}`
       }),
       ...flagValues(args, null, '--input').map(read)
     ].join('\n')
@@ -174,7 +189,8 @@ export function needsNoSignIn(args: readonly string[]): boolean {
   return (
     command === undefined ||
     args.includes('--help') ||
-    args.includes('-h') ||
+    // Before a value it is --homepage or --hostname.
+    args.at(-1) === '-h' ||
     ['--version', 'version', 'help', 'completion', 'config', 'alias', 'extension'].includes(
       command
     ) ||
