@@ -64,6 +64,21 @@ it('edits and runs the visible cell without changing skipped notebook records', 
   ])
 })
 
+it('preserves the cell language override when Code is selected again', () => {
+  const content = bashNotebook([
+    {
+      id: 'query',
+      cell_type: 'code',
+      metadata: { vscode: { languageId: 'sql' } },
+      source: ['SELECT 1'],
+      outputs: [],
+      execution_count: null
+    }
+  ])
+
+  expect(updateIpynbCellKind(content, 0, 'code')).toBe(content)
+})
+
 it('gives a cell that repeats an earlier id one of its own', () => {
   const copies = ['a()', 'b()'].map((code) => ({ cell_type: 'code', source: [code], id: 'copy' }))
   const [first, second] = parseIpynb(withIpynbCellIds(bashNotebook(copies))).cells
