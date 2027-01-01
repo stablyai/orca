@@ -1,5 +1,6 @@
 import { COMPOSER_TOP_FRAME_PREFIX } from '#shared/terminal/input/terminal-composer-draft'
 import type { RuledScreen } from './screen-input-veto'
+import { claudeStartupMenuFooterRows } from './startup-dialog-blocked-signals'
 
 // Every Claude menu, picker and text entry ends with what its Esc key does. A turn's "esc to interrupt" is no menu.
 const CLAUDE_MENU_KEY_ROW_RE = /\besc to (?:go back|back|cancel|clear|close|exit|skip)\b/i
@@ -32,6 +33,7 @@ export function showsOpenClaudeMenu(screen: Pick<RuledScreen, 'lines'> | null): 
   const tail = painted.slice(-3)
   return (
     (CLAUDE_MENU_KEY_ROW_RE.test(tail.join(' ').replace(/\s+/g, ' ')) ||
+      claudeStartupMenuFooterRows(painted) > 0 ||
       tail.some((line) => CLAUDE_COVERED_INPUT_RE.test(line)) ||
       painted.some((line) => CLAUDE_MENU_TOP_RE.test(line))) &&
     !showsInputBox(lines)

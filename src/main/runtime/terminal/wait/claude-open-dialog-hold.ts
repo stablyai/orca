@@ -1,4 +1,5 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { claudeStartupMenuFooterRows } from './startup-dialog-blocked-signals'
 
 // Why a cap: Esc posts no hook, so with no screen to read a dismissed dialog's row can outlive it;
 // a draft can be misread or Orca's own.
@@ -64,13 +65,17 @@ export function showsClaudeDialog(lines: readonly string[]): boolean {
   return (
     region.some((line) => CLAUDE_DIALOG_FOOTER_RE.test(line)) ||
     CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(region)) ||
+    claudeStartupMenuFooterRows(region) > 0 ||
     hasCursoredOptionList(region)
   )
 }
 
 /** Only the footer of an open dialog, never older rows or a typed list that look like one. */
 export function endsInClaudeDialog(lines: readonly string[]): boolean {
-  return CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(dialogRegion(lines)))
+  const region = dialogRegion(lines)
+  return (
+    CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(region)) || claudeStartupMenuFooterRows(region) > 0
+  )
 }
 
 /** Without a hook, require both the active option list and the question's keyboard footer. */

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import { isClaudeDialogHoldingPane, showsClaudeQuestion } from './claude-open-dialog-hold'
+import {
+  endsInClaudeDialog,
+  isClaudeDialogHoldingPane,
+  showsClaudeQuestion
+} from './claude-open-dialog-hold'
+import { showsOpenClaudeMenu } from './claude-open-menu'
 
 const NOW = 1_800_000_000_000
 // Captured from Claude Code 2.1.341: every option carries a description row.
@@ -76,5 +81,31 @@ describe('isClaudeDialogHoldingPane', () => {
       expect(hold(1, null, 'working', question)).toBe(true)
       expect(hold(1, null, 'working', [...question, ...COMPOSER])).toBe(false)
     }
+  })
+
+  it('holds on open 2.1.358 startup menus but releases once answered or quoted', () => {
+    const singleServer = [
+      '  New MCP server found in this project: demo',
+      '    Use this MCP server',
+      '  ❯ Continue without using this MCP server',
+      '  enter to confirm · esc to reject'
+    ]
+    const wrappedSingleServer = [
+      ...singleServer.slice(0, -1),
+      '  enter to confirm · esc to',
+      '  reject'
+    ]
+    expect(hold(1, singleServer)).toBe(true)
+    expect(hold(1, wrappedSingleServer)).toBe(true)
+    expect(showsOpenClaudeMenu({ lines: singleServer })).toBe(true)
+    expect(showsOpenClaudeMenu({ lines: wrappedSingleServer })).toBe(true)
+
+    // Answered menu above the composer or active turn must not hold.
+    expect(hold(1, [...singleServer, ...COMPOSER])).toBe(false)
+    const working = [...singleServer, '  ✻ Working…', '  esc to interrupt']
+    expect(hold(1, working)).toBe(false)
+    expect(endsInClaudeDialog(working)).toBe(false)
+    expect(showsOpenClaudeMenu({ lines: working })).toBe(false)
+    expect(showsOpenClaudeMenu({ lines: ['  Press esc to reject changes'] })).toBe(false)
   })
 })
