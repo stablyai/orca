@@ -144,7 +144,7 @@ export const BOT_TEMPLATES_PLANNING: readonly BotTemplate[] = [
         what: 'Changes on watched pages',
         rrule: '0 9 * * 1',
         prompt:
-          'Check the pages my owner picked with the change-watch skill and post what changed since the last check, with before and after. If nothing changed, say so in one line.'
+          'Check the pages my owner picked with the change-watch skill. Report new baselines, failed page loads and real changes with before and after. Otherwise, end quietly on scheduled runs and confirm no changes in one line when my owner asks.'
       }
     ],
     events: [],
