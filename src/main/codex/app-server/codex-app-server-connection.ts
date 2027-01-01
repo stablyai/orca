@@ -13,7 +13,6 @@ import {
 } from './codex-app-server-session'
 import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-dispatch'
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
-import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import * as admission from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
@@ -154,31 +153,8 @@ async function connectCodexAppServer(
     options.onRequestId?.(id)
     const timeoutMs =
       options.timeoutMs === undefined ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS : options.timeoutMs
-    return new Promise<unknown>((resolve, reject) => {
-      // Null requests are bounded by their caller; timed requests belong to this call.
-      const timer =
-        timeoutMs === null
-          ? undefined
-          : setTimeout(() => {
-              dispatcher.timeOutPending(id)
-              reject(
-                withProviderRequestTimeout(
-                  new CodexAppServerTimeoutError(
-                    `codex app-server ${method} exceeded ${timeoutMs}ms`
-                  ),
-                  { method, timeoutMs }
-                )
-              )
-            }, timeoutMs)
-      dispatcher.addPending(id, { method, resolve, reject, timer, onReply: options.onReply })
-      try {
-        sendLine(params === undefined ? { method, id } : { method, id, params })
-      } catch (error) {
-        dispatcher.deletePending(id)
-        clearTimeout(timer)
-        reject(error instanceof Error ? error : new Error(String(error)))
-      }
-    })
+    const { onReply } = options
+    return dispatcher.sendRequest(id, { method, params, timeoutMs, onReply }, sendLine)
   }
 
   /** False when the turn that asked is already gone with the child. */

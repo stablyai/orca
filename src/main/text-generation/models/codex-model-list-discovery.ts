@@ -70,17 +70,8 @@ export function startCodexModelListDiscovery(stdin: Writable): CodexModelListDis
   const request = (method: string, params?: Record<string, unknown>): Promise<unknown> =>
     failure
       ? Promise.reject(failure)
-      : new Promise((resolve, reject) => {
-          const id = nextRequestId++
-          // The caller's process deadline bounds every request.
-          dispatcher.addPending(id, { method, resolve, reject, timer: undefined })
-          try {
-            write(params === undefined ? { method, id } : { method, id, params })
-          } catch (error) {
-            dispatcher.deletePending(id)
-            reject(error instanceof Error ? error : new Error(String(error)))
-          }
-        })
+      : // The caller's process deadline bounds every request.
+        dispatcher.sendRequest(nextRequestId++, { method, params, timeoutMs: null }, write)
 
   const models = (async (): Promise<CommitMessageModel[] | null> => {
     await request('initialize', {
