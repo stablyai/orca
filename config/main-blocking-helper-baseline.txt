@@ -620,7 +620,7 @@
 6 src/main/kimi/hook-service.ts
 8 src/main/kiro/hook-service.ts
 5 src/main/kiro/standalone-hooks.ts
-14 src/main/linear/accounts/linear-account-client.ts
+13 src/main/linear/accounts/linear-account-client.ts
 1 src/main/linear/accounts/linear-legacy-viewer-store.ts
 1 src/main/linear/accounts/linear-login-store.ts
 10 src/main/linear/accounts/linear-token-store.ts
