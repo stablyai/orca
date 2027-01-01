@@ -1,9 +1,5 @@
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
-  isSecretUnavailableError,
-  SecretUnavailableError
-} from '../credentials/protected-secret-async-cache'
-import {
   inCredentialFileOrder,
   credentialFileExists,
   stageCredentialFile
@@ -127,13 +123,7 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
           ? await decryptOrLegacyPlaintext(raw)
           : plaintextOnly(raw)
       return cachedOpenAiSpeechApiKey
-    } catch (error) {
-      if (isSecretUnavailableError(error)) {
-        throw new Error(
-          'OpenAI API key could not be decrypted because the key store is unavailable',
-          { cause: error }
-        )
-      }
+    } catch {
       throw new Error('OpenAI API key could not be decrypted')
     }
   })
@@ -142,7 +132,7 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
 // Without sealing, another store's ciphertext cannot be a usable key.
 function plaintextOnly(raw: Buffer): string {
   if (classifyUnenvelopedCredential(raw) !== 'plaintext') {
-    throw new SecretUnavailableError('OpenAI API key could not be decrypted')
+    throw new Error('sealed by another secret store')
   }
   return raw.toString('utf8')
 }

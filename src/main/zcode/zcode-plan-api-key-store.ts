@@ -9,10 +9,7 @@ import {
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
-import {
-  isSecretUnavailableError,
-  SecretUnavailableError
-} from '../credentials/protected-secret-async-cache'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
@@ -61,7 +58,7 @@ async function readEnvelope(envelope: ZcodePlanApiKeyEnvelope): Promise<string> 
     return envelope.payload.toString('utf8')
   }
   if (!(await canUnsealElectronSyncSecret())) {
-    throw new SecretUnavailableError('GLM Coding Plan API key could not be decrypted')
+    throw new Error('GLM Coding Plan API key could not be decrypted')
   }
   return unsealElectronSyncSecret(envelope.payload)
 }

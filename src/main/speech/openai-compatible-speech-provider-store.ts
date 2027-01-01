@@ -1,13 +1,7 @@
-import {
-  isSecretUnavailableError,
-  SecretUnavailableError
-} from '../credentials/protected-secret-async-cache'
 import { ApiKeyFileUnreadableError } from '../credentials/api-key-file-unreadable-error'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { z } from 'zod'
-import {
-  isElectronSyncEncryptionAvailable,
-  liveElectronSyncEncryptionAvailable
-} from '../credentials/electron-sync-secret-sealing'
+import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
@@ -44,24 +38,21 @@ const providerSchema = lazyZodSchema(
 export async function readOpenAiCompatibleSpeechProvider(
   liveAvailable?: boolean
 ): Promise<OpenAiCompatibleSpeechProvider | null> {
-  let available: boolean
-  try {
-    available =
-      liveAvailable ??
-      (await liveElectronSyncEncryptionAvailable()) ??
-      isElectronSyncEncryptionAvailable()
-  } catch (cause) {
-    throw new SecretUnavailableError('The key store is unavailable', { cause })
+  if (!(await store.has())) {
+    return null
   }
-  const raw = await store.read(available).catch((error: unknown) => {
-    if (isSecretUnavailableError(error)) {
-      throw new Error(
-        'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable',
-        { cause: error }
-      )
+  const raw = await store.read(liveAvailable).catch((error: unknown) => {
+    if (error instanceof Error && error.message.startsWith('secrets_unavailable:')) {
+      throw new Error('OpenAI-compatible speech provider API key could not be decrypted', {
+        cause: error
+      })
     }
     throw error
   })
+  return parseProvider(raw)
+}
+
+function parseProvider(raw: string | null): OpenAiCompatibleSpeechProvider | null {
   if (raw === null) {
     return null
   }
@@ -101,13 +92,20 @@ export async function resolveOpenAiCompatibleSpeechProviderInput(
 }
 
 async function savedKeyFor(baseUrl: string, liveAvailable?: boolean): Promise<string> {
+  const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
   try {
-    const saved = await readOpenAiCompatibleSpeechProvider(liveAvailable)
+    const saved = parseProvider(await store.readForUpdate(available))
     return saved !== null && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
       ? saved.apiKey
       : ''
   } catch (error) {
-    if (isSecretUnavailableError(error) || error instanceof ApiKeyFileUnreadableError) {
+    if (isSecretUnavailableError(error)) {
+      throw new Error(
+        'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable',
+        { cause: error }
+      )
+    }
+    if (error instanceof ApiKeyFileUnreadableError) {
       throw error
     }
     return ''

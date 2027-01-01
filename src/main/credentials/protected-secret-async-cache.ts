@@ -198,25 +198,16 @@ async function unsealString(ciphertext: string): Promise<string> {
     : store.decryptString(cipher)
 }
 
-export class SecretUnavailableError extends Error {}
-
 export function isSecretUnavailableError(error: unknown): boolean {
-  const seen = new Set<Error>()
-  let current: unknown = error
-  while (current instanceof Error && !seen.has(current)) {
-    seen.add(current)
-    if (
-      current instanceof SecretUnavailableError ||
-      current.name === 'AbortError' ||
-      current.message.startsWith('secrets_unavailable:') ||
-      current.message.includes('Orca disconnected') ||
-      current.message.startsWith('Too many ')
-    ) {
-      return true
-    }
-    current = current.cause
+  if (!(error instanceof Error)) {
+    return false
   }
-  return false
+  return (
+    error.name === 'AbortError' ||
+    error.message.startsWith('secrets_unavailable:') ||
+    error.message.includes('Orca disconnected') ||
+    error.message.startsWith('Too many ')
+  )
 }
 
 async function runBoundedConcurrency(
