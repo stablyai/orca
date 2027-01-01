@@ -15,7 +15,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { useWebSessionTabsSync } from '../web-session-tabs-sync/use-web-session-tabs-sync'
 import { resetWebSessionTabsSyncTestState } from '../web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
-import { reorderTabInGroup } from '../workspace-layout/commands/tab-group-layout-owner-commands'
+import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { moveTabToNewPaneColumn } from '@/components/tab-bar/pane-actions/tab-move-to-pane-column'
 import { useTeammateViewLifetime } from './teammate-view-lifetime'
 import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
