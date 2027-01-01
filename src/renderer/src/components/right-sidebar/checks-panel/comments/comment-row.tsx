@@ -1,10 +1,5 @@
-import { GitHubImageTextarea } from '@/components/github/GitHubImageTextarea'
-import {
-  useGitHubImagePending,
-  type GitHubImageIntake
-} from '@/components/github/use-github-image-uploads'
-import React, { useCallback, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
+import React from 'react'
 import { cn } from '@/lib/class-names'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { reviewCommentMarkdown } from './review-comment-markdown'
@@ -24,33 +19,11 @@ import {
   QueueForAgentButton,
   ResolveButton
 } from './comment-controls'
-import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { isMutablePRConversationComment } from '#shared/github/comments/pr-comment-mutability'
-import { commentBodyKeepingBlockIndent } from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
+import { CommentEditForm } from './comment-edit-form'
+import { useCommentEdit } from './use-comment-edit'
 
-export function CommentRow({
-  reviewKey,
-  imageUploadAddress,
-  comment,
-  botAuthorOverrides,
-  isReply,
-  showResolve,
-  showReply,
-  selectionControl,
-  actionState,
-  isQueued,
-  replyDisabled,
-  replyDisabledReason,
-  presentation,
-  now,
-  onResolve,
-  onReply,
-  onEditComment,
-  onDeleteComment,
-  onSetReaction,
-  onQueueForAgent,
-  onOpenLocation
-}: {
+type CommentRowProps = {
   reviewKey: string
   imageUploadAddress?: GitHubImageIntake['address']
   comment: PRComment
@@ -76,68 +49,35 @@ export function CommentRow({
   ) => Promise<boolean>
   onQueueForAgent?: () => void
   onOpenLocation?: (path: string, line?: number) => void
-}): React.JSX.Element {
+}
+
+export function CommentRow({
+  reviewKey,
+  imageUploadAddress,
+  comment,
+  botAuthorOverrides,
+  isReply,
+  showResolve,
+  showReply,
+  selectionControl,
+  actionState,
+  isQueued,
+  replyDisabled,
+  replyDisabledReason,
+  presentation,
+  now,
+  onResolve,
+  onReply,
+  onEditComment,
+  onDeleteComment,
+  onSetReaction,
+  onQueueForAgent,
+  onOpenLocation
+}: CommentRowProps): React.JSX.Element {
   const t = useTranslate()
-  const images = useGitHubImagePending()
   const automated = isBotPRComment(comment, botAuthorOverrides)
   const canMutateComment = isMutablePRConversationComment(comment)
-  const [startedEdit, setStartedEdit] = useState(false)
-  const {
-    body: unsentEdit,
-    edited,
-    setBody: setDraft,
-    sending: submittingEdit,
-    send: sendEdit,
-    discard: discardEdit
-  } = useUnsentReviewText(`${reviewKey}::edit:${comment.id}`)
-  const editing = startedEdit || edited
-  const draft = edited ? unsentEdit : comment.body
-
-  const handleStartEdit = useCallback((): void => setStartedEdit(true), [])
-
-  const closeEdit = useCallback((): void => {
-    setStartedEdit(false)
-    discardEdit()
-  }, [discardEdit])
-
-  const handleCancelEdit = useCallback(
-    (event: React.MouseEvent): void => {
-      event.stopPropagation()
-      closeEdit()
-    },
-    [closeEdit]
-  )
-
-  const handleSaveEdit = useCallback(
-    async (event: React.MouseEvent): Promise<void> => {
-      event.stopPropagation()
-      if (images.pendingRef.current) {
-        return
-      }
-      const sentBody = commentBodyKeepingBlockIndent(draft)
-      if (!onEditComment || !sentBody || sentBody === commentBodyKeepingBlockIndent(comment.body)) {
-        closeEdit()
-        return
-      }
-      // An untouched draft can differ by its trimmed whitespace; keep it shown while it saves.
-      setDraft(draft)
-      if (await sendEdit(() => onEditComment(comment, sentBody))) {
-        setStartedEdit(false)
-      }
-    },
-    [closeEdit, comment, draft, images.pendingRef, onEditComment, sendEdit, setDraft]
-  )
-
-  const handleDelete = useCallback((): void => {
-    void onDeleteComment?.(comment)
-  }, [comment, onDeleteComment])
-
-  const sentBody = commentBodyKeepingBlockIndent(draft)
-  const canSaveEdit =
-    !images.pending &&
-    !submittingEdit &&
-    sentBody.length > 0 &&
-    sentBody !== commentBodyKeepingBlockIndent(comment.body)
+  const edit = useCommentEdit({ reviewKey, comment, onEditComment })
   const relativeTime = formatPrCommentRelativeTime(comment.createdAt, now, t)
 
   const authorAvatar = comment.authorAvatarUrl ? (
@@ -155,10 +95,179 @@ export function CommentRow({
       {comment.author}
     </span>
   )
-  const queueButton =
-    !isReply && onQueueForAgent ? <QueueForAgentButton onQueueForAgent={onQueueForAgent} /> : null
+  const botBadge = automated ? (
+    <span className={presentation.botBadge}>
+      {t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
+    </span>
+  ) : null
+  // Only a thread's first comment says where the thread is and how it stands.
+  const locationAndState = !isReply ? (
+    <>
+      <CommentLocationLabel
+        comment={comment}
+        className={presentation.pathBadge}
+        onOpenLocation={onOpenLocation}
+      />
+      <PRCommentActionBadge
+        actionState={actionState}
+        isQueued={isQueued}
+        presentation={presentation}
+      />
+    </>
+  ) : null
 
-  const hoverActions = !editing ? (
+  const commentActions = !edit.editing ? (
+    <div className="flex shrink-0 items-center gap-0.5">
+      {!presentation.useCardLayout && !isReply && onQueueForAgent ? (
+        <QueueForAgentButton onQueueForAgent={onQueueForAgent} />
+      ) : null}
+      <CommentHoverActions
+        comment={comment}
+        botAuthorOverrides={botAuthorOverrides}
+        actionState={actionState}
+        showResolve={showResolve}
+        showReply={showReply}
+        replyDisabled={replyDisabled}
+        replyDisabledReason={replyDisabledReason}
+        onResolve={onResolve}
+        onReply={onReply}
+        onStartEdit={canMutateComment && onEditComment ? edit.start : undefined}
+        onDelete={
+          canMutateComment && onDeleteComment ? () => void onDeleteComment(comment) : undefined
+        }
+        onQueueForAgent={!isReply ? onQueueForAgent : undefined}
+      />
+    </div>
+  ) : null
+
+  const cardMetaRow =
+    presentation.useCardLayout && !isReply ? (
+      <div
+        className={
+          selectionControl
+            ? presentation.commentHeaderMetaWithSelection
+            : presentation.commentHeaderMeta
+        }
+      >
+        {relativeTime ? <span>{relativeTime}</span> : null}
+        {botBadge}
+        {locationAndState}
+        {onQueueForAgent ? (
+          <QueueForAgentButton
+            className="ml-auto can-hover:opacity-0 group-hover/comment:opacity-100 group-focus-within/comment:opacity-100"
+            onQueueForAgent={onQueueForAgent}
+          />
+        ) : null}
+      </div>
+    ) : null
+
+  const authorLine =
+    presentation.useCardLayout && !isReply ? (
+      <>
+        <div className={presentation.commentHeaderPrimary}>
+          {selectionControl}
+          {authorAvatar}
+          {authorName}
+          {commentActions}
+        </div>
+        {cardMetaRow}
+      </>
+    ) : (
+      <>
+        {selectionControl}
+        {authorAvatar}
+        {authorName}
+        {relativeTime ? (
+          <span className={presentation.time} aria-hidden={presentation.time === 'hidden'}>
+            {presentation.useCardLayout ? `· ${relativeTime}` : relativeTime}
+          </span>
+        ) : null}
+        {botBadge}
+        {locationAndState}
+        <div className="flex-1" />
+        {commentActions}
+      </>
+    )
+
+  return (
+    <div
+      className={cn(
+        'group/comment min-w-0',
+        presentation.commentRow,
+        isReply && presentation.commentRowReply,
+        comment.isResolved && presentation.resolvedContainer
+      )}
+    >
+      <div className="min-w-0">
+        <div
+          className={cn(
+            isReply && presentation.useCardLayout
+              ? presentation.commentHeaderReply
+              : presentation.commentHeader
+          )}
+        >
+          {authorLine}
+        </div>
+        {edit.editing ? (
+          <CommentEditForm
+            edit={edit}
+            imageUploadAddress={imageUploadAddress}
+            className={presentation.useCardLayout ? 'px-3 pb-3' : isReply ? 'pl-5' : 'pl-[22px]'}
+          />
+        ) : (
+          <div className={isReply ? presentation.commentBodyReply : presentation.commentBody}>
+            <CommentMarkdown
+              content={comment.body}
+              className={presentation.commentBodyMarkdown}
+              extension={reviewCommentMarkdown}
+            />
+            <CommentReactions
+              reactions={comment.reactions}
+              onReactionChange={
+                comment.reactionSubjectId && onSetReaction
+                  ? (content, reacted) => onSetReaction(comment, content, reacted)
+                  : undefined
+              }
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Shown on hover or keyboard focus: resolve, reply, copy and the rest behind a menu. */
+function CommentHoverActions({
+  comment,
+  botAuthorOverrides,
+  actionState,
+  showResolve,
+  showReply,
+  replyDisabled,
+  replyDisabledReason,
+  onResolve,
+  onReply,
+  onStartEdit,
+  onDelete,
+  onQueueForAgent
+}: Pick<
+  CommentRowProps,
+  | 'comment'
+  | 'botAuthorOverrides'
+  | 'actionState'
+  | 'showResolve'
+  | 'showReply'
+  | 'replyDisabled'
+  | 'replyDisabledReason'
+  | 'onResolve'
+  | 'onReply'
+  | 'onQueueForAgent'
+> & {
+  onStartEdit?: () => void
+  onDelete?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
     <div className="flex items-center gap-0.5 can-hover:opacity-0 group-hover/comment:opacity-100 has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:opacity-100 transition-opacity">
       {showResolve &&
         comment.threadId != null &&
@@ -191,179 +300,10 @@ export function CommentRow({
       <CommentMoreMenu
         comment={comment}
         botAuthorOverrides={botAuthorOverrides}
-        onStartEdit={canMutateComment && onEditComment ? handleStartEdit : undefined}
-        onDelete={canMutateComment && onDeleteComment ? handleDelete : undefined}
-        onQueueForAgent={!isReply ? onQueueForAgent : undefined}
+        onStartEdit={onStartEdit}
+        onDelete={onDelete}
+        onQueueForAgent={onQueueForAgent}
       />
-    </div>
-  ) : null
-
-  const commentActions = !editing ? (
-    <div className="flex shrink-0 items-center gap-0.5">
-      {presentation.useCardLayout ? null : queueButton}
-      {hoverActions}
-    </div>
-  ) : null
-
-  const cardMetaRow =
-    presentation.useCardLayout && !isReply ? (
-      <div
-        className={
-          selectionControl
-            ? presentation.commentHeaderMetaWithSelection
-            : presentation.commentHeaderMeta
-        }
-      >
-        {relativeTime ? <span>{relativeTime}</span> : null}
-        {automated ? (
-          <span className={presentation.botBadge}>
-            {t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
-          </span>
-        ) : null}
-        <CommentLocationLabel
-          comment={comment}
-          className={presentation.pathBadge}
-          onOpenLocation={onOpenLocation}
-        />
-        <PRCommentActionBadge
-          actionState={actionState}
-          isQueued={isQueued}
-          presentation={presentation}
-        />
-        {onQueueForAgent ? (
-          <QueueForAgentButton
-            className="ml-auto can-hover:opacity-0 group-hover/comment:opacity-100 group-focus-within/comment:opacity-100"
-            onQueueForAgent={onQueueForAgent}
-          />
-        ) : null}
-      </div>
-    ) : null
-
-  const authorLine =
-    presentation.useCardLayout && !isReply ? (
-      <>
-        <div className={presentation.commentHeaderPrimary}>
-          {selectionControl}
-          {authorAvatar}
-          {authorName}
-          {commentActions}
-        </div>
-        {cardMetaRow}
-      </>
-    ) : (
-      <>
-        {selectionControl}
-        {authorAvatar}
-        {authorName}
-        {relativeTime ? (
-          <span className={presentation.time} aria-hidden={presentation.time === 'hidden'}>
-            {presentation.useCardLayout ? `· ${relativeTime}` : relativeTime}
-          </span>
-        ) : null}
-        {automated && (
-          <span className={presentation.botBadge}>
-            {t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
-          </span>
-        )}
-        {!isReply && (
-          <CommentLocationLabel
-            comment={comment}
-            className={presentation.pathBadge}
-            onOpenLocation={onOpenLocation}
-          />
-        )}
-        {!isReply ? (
-          <PRCommentActionBadge
-            actionState={actionState}
-            isQueued={isQueued}
-            presentation={presentation}
-          />
-        ) : null}
-        <div className="flex-1" />
-        {commentActions}
-      </>
-    )
-
-  return (
-    <div
-      className={cn(
-        'group/comment min-w-0',
-        presentation.commentRow,
-        isReply && presentation.commentRowReply,
-        comment.isResolved && presentation.resolvedContainer
-      )}
-    >
-      <div className="min-w-0">
-        <div
-          className={cn(
-            isReply && presentation.useCardLayout
-              ? presentation.commentHeaderReply
-              : presentation.commentHeader
-          )}
-        >
-          {authorLine}
-        </div>
-        {editing ? (
-          <div
-            className={cn(
-              'mt-1 flex flex-col gap-1.5',
-              presentation.useCardLayout ? 'px-3 pb-3' : isReply ? 'pl-5' : 'pl-[22px]'
-            )}
-          >
-            <GitHubImageTextarea
-              imageUpload={
-                imageUploadAddress
-                  ? { address: imageUploadAddress, onPending: images.onPending }
-                  : undefined
-              }
-              autoFocus={startedEdit}
-              aria-label={t(
-                'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
-                'Edit comment'
-              )}
-              value={draft}
-              onValueChange={setDraft}
-              onClick={(event) => event.stopPropagation()}
-              className="min-h-[60px] w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-[11px] leading-snug text-foreground"
-            />
-            <div className="flex justify-end gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                disabled={submittingEdit}
-                onClick={handleCancelEdit}
-              >
-                {t('auto.components.right.sidebar.checks.panel.content.b062f55f29', 'Cancel')}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                disabled={!canSaveEdit}
-                onClick={(event) => void handleSaveEdit(event)}
-              >
-                {t('auto.components.right.sidebar.checks.panel.content.f6a40263ff', 'Save')}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className={isReply ? presentation.commentBodyReply : presentation.commentBody}>
-            <CommentMarkdown
-              content={comment.body}
-              className={presentation.commentBodyMarkdown}
-              extension={reviewCommentMarkdown}
-            />
-            <CommentReactions
-              reactions={comment.reactions}
-              onReactionChange={
-                comment.reactionSubjectId && onSetReaction
-                  ? (content, reacted) => onSetReaction(comment, content, reacted)
-                  : undefined
-              }
-            />
-          </div>
-        )}
-      </div>
     </div>
   )
 }
