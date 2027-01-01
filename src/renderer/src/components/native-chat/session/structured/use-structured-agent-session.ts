@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { useQueuedMessageEditTransport } from '../../queue/editing/use-queued-message-edit-transport'
 import { useNativeChatViewGuardRef } from '../../pane/ownership/native-chat-view-memory'
 import type { StructuredAgentSessionViewArgs } from './structured-agent-session-view-contract'
@@ -216,6 +217,11 @@ export function useStructuredAgentSession(
       loadOlder
     }
   })
+  const { streamedReply } = transcript
+  const readMessages = useCallback(
+    () => (streamedReply ? readStreamedTranscript(streamedReply).messages : messages),
+    [messages, streamedReply]
+  )
   const send = (...input: Parameters<typeof sends.send>) =>
     // Legacy: an older host refuses sends while a command runs; removable once those hosts age out.
     (!commandPending.current || hostStatesTurnScopes(transportState.journalItems)) &&
@@ -301,10 +307,7 @@ export function useStructuredAgentSession(
     /** Reply text past `messages`, for the transcript of a view that holds it. */
     streamedReply: transcript.streamedReply,
     /** The conversation with the reply's newest words, which `messages` may be behind. */
-    readMessages: () =>
-      transcript.streamedReply
-        ? readStreamedTranscript(transcript.streamedReply).messages
-        : messages,
+    readMessages,
     status: transportEnabled ? state.status : 'ready',
     /** Last send-return reason; failed reads use readRefusal, never raw read error text. */
     error: sends.error,
