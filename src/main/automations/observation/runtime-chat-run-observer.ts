@@ -1,6 +1,6 @@
 import {
   automationRunResultNotRecorded,
-  chatRunSignInFailure,
+  chatRunSendSignInFailure,
   resolveChatAutomationRun,
   withProviderDetail
 } from './automation-chat-run-observation'
@@ -38,6 +38,39 @@ export function resolveAutomationChatRunMessageId(
     : null
 }
 
+type ConversationStore = Awaited<
+  ReturnType<OrcaRuntimeService['parts']['host']['openAgentSessionRecordStore']>
+>
+type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+
+// Only a failure at or after the latest agent switch belongs to the chat's current agent.
+function chatSignInAgent(
+  store: ConversationStore,
+  sessionId: string,
+  fence?: number
+): string | null {
+  const chat = store.getConversation(sessionId)
+  return chat && fence !== undefined && fence >= (chat.providerSwitchedAtFence ?? 1)
+    ? (tuiAgentDisplayName(chat.provider) ?? null)
+    : null
+}
+
+async function readReturnedCard(
+  host: SessionHost,
+  sessionId: string,
+  messageId: string,
+  signal: AbortSignal
+) {
+  try {
+    const read = await (
+      await host.journalReads(sessionId)
+    ).queue({ kind: 'get', messageId, facts: { reopenFloor: null } }, { signal })
+    return read.kind === 'get' && read.card?.state === 'returned' ? read.card : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
  *  message id, rather than through a launch that leaves a receipt. */
 export async function observeAutomationChatRun(
@@ -63,23 +96,6 @@ export async function observeAutomationChatRun(
     }
   }
   const sessionId = run.chatSessionId
-  // Only a failure at or after the latest agent switch belongs to the chat's current agent.
-  const signInAgent = (fence?: number): string | null => {
-    const chat = store.getConversation(sessionId)
-    return chat && fence !== undefined && fence >= (chat.providerSwitchedAtFence ?? 1)
-      ? (tuiAgentDisplayName(chat.provider) ?? null)
-      : null
-  }
-  const readReturnedCard = async () => {
-    try {
-      const read = await (
-        await host.journalReads(sessionId)
-      ).queue({ kind: 'get', messageId, facts: { reopenFloor: null } }, { signal })
-      return read.kind === 'get' && read.card?.state === 'returned' ? read.card : undefined
-    } catch {
-      return undefined
-    }
-  }
   const automation =
     options?.automation ??
     runtime.parts.host
@@ -153,7 +169,7 @@ export async function observeAutomationChatRun(
           }
           const returnedCard =
             queued && 'queued' in queued && queued.queued.state === 'returned'
-              ? await readReturnedCard()
+              ? await readReturnedCard(host, sessionId, messageId, signal)
               : undefined
           if (!current()) {
             continue
@@ -191,26 +207,15 @@ export async function observeAutomationChatRun(
             }
           }
           if (observation) {
-            const rejected = returnedCard
-              ? snapshot.submissions.find(
-                  (entry) =>
-                    entry.clientMessageId === (returnedCard.consumedAs ?? messageId) &&
-                    entry.dispatchState === 'rejected'
-                )
-              : !(queued && 'queued' in queued) &&
-                  submission?.dispatchState === 'rejected' &&
-                  !turnItem
-                ? submission
-                : undefined
-            const signIn = chatRunSignInFailure(
-              returnedCard ? returnedCard.returnedRejection : rejected?.rejection,
-              signInAgent(rejected?.fence)
+            const signIn = chatRunSendSignInFailure(
+              { snapshot, messageId, queued, returnedCard, submission, turnItem },
+              (fence) => chatSignInAgent(store, sessionId, fence)
             )
             finish(
               signIn
                 ? { ...observation, ...signIn }
                 : await withProviderDetail(observation, turnItem, host, sessionId, () =>
-                    signInAgent(submission?.fence)
+                    chatSignInAgent(store, sessionId, submission?.fence)
                   )
             )
             return

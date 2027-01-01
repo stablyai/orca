@@ -116,10 +116,7 @@ function observationForResolvedRun(
 }
 
 /** The sign-in steps for a run whose own failure proves `agent` is signed out; null for any other. */
-export function chatRunSignInFailure(
-  failure: unknown,
-  agent: string | null
-): AutomationRunFailure | null {
+function chatRunSignInFailure(failure: unknown, agent: string | null): AutomationRunFailure | null {
   const fact = readAgentSessionFailureFact(failure)
   if (fact?.kind !== 'notSignedIn' || !agent) {
     return null
@@ -127,6 +124,34 @@ export function chatRunSignInFailure(
   const errorParams = { agent, ...(fact.account ? { account: fact.account } : {}) }
   const error = automationRunAgentAuthErrorText(errorParams)
   return error ? { error, errorCode: 'agentAuthFailed', errorParams } : null
+}
+
+/** Sign-in failure for a returned queued card or rejected send before a turn started. */
+export function chatRunSendSignInFailure(
+  input: {
+    snapshot: AgentJournalSnapshot
+    messageId: string
+    queued: AgentSessionSendResult | null
+    returnedCard: { consumedAs?: string | null; returnedRejection?: unknown } | undefined
+    submission: AgentJournalSnapshot['submissions'][number] | undefined
+    turnItem: AgentJournalSnapshot['items'][number] | undefined
+  },
+  signInAgent: (fence?: number) => string | null
+): AutomationRunFailure | null {
+  const { snapshot, messageId, queued, returnedCard, submission, turnItem } = input
+  const rejected = returnedCard
+    ? snapshot.submissions.find(
+        (entry) =>
+          entry.clientMessageId === (returnedCard.consumedAs ?? messageId) &&
+          entry.dispatchState === 'rejected'
+      )
+    : !(queued && 'queued' in queued) && submission?.dispatchState === 'rejected' && !turnItem
+      ? submission
+      : undefined
+  return chatRunSignInFailure(
+    returnedCard ? returnedCard.returnedRejection : rejected?.rejection,
+    signInAgent(rejected?.fence)
+  )
 }
 
 /** A failed turn's provider words added for the run's Details. The run's snapshot holds only
