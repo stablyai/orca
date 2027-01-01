@@ -81,6 +81,17 @@ it('sorts amounts with direction marks around the sign and currency by value', (
   ])
 })
 
+it('keeps padded numbers numeric through runs of direction marks', () => {
+  const rows = [
+    ['amount', 'price'],
+    ['-5\u200e\u200f', '\u200e $-1.500'],
+    ['\u200e -5e1', '$-2.500'],
+    ['20', '$3.000']
+  ]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3])
+  expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 1, 3])
+})
+
 it('sorts amounts with a fullwidth minus sign by value', () => {
   // Why: CJK exports write negative signs as U+FF0D; without it the whole column sorts as text.
   const rows = [['amount'], ['－0.5'], ['－0.25'], ['－300'], ['300'], ['1200']]

@@ -109,7 +109,16 @@ function compareExactly(a: string, b: string): number {
 
 // RTL number formats add direction marks around signs and units. Never join digits across a mark.
 function amountInput(text: string): string {
-  return text.trim().replace(/^[\u061c\u200e\u200f]+|[\u061c\u200e\u200f](?=[\p{Sc}%]|$)/gu, '')
+  if (!/[\u061c\u200e\u200f]/.test(text)) {
+    return text.trim()
+  }
+  return text.replace(/[\s\u061c\u200e\u200f]+/g, (gap: string, start: number) => {
+    const end = start + gap.length
+    if (start === 0 || end === text.length) {
+      return ''
+    }
+    return /^[\p{Sc}%]/u.test(text.slice(end)) ? gap.replace(/[\u061c\u200e\u200f]/g, '') : gap
+  })
 }
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
