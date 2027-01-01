@@ -98,8 +98,9 @@ export async function filesHere(
   files: MovedFiles,
   home: string
 ): Promise<void> {
-  // Again, as Orca may have started anew since the check: each file has the other bots' entries too.
-  await assertRead(stores)
+  // Again, as Orca may have started anew since the check, or without Orca Cloud: each file has the other
+  // bots' entries too, and the package is deleted once the bot is here.
+  await checkMovedFiles(stores, botId, files)
   stores.lookAround.update(botId, () => ({ state: files.look, result: undefined }))
   await stores.lookAround.flushed()
   await stores.memory.historyMoved(botId, files.memory)
