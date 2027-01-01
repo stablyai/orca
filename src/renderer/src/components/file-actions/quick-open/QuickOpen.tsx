@@ -114,7 +114,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   // Restore the opening surface because Radix trigger restoration is suppressed.
   const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible, {
     preferCapturedElement: 'if-takes-typing',
-    focusFrontEditor: focusFrontTab
+    focusFrontTab
   })
 
   // Reset only on open; file-load/exclusion identity changes must not erase a typed query.

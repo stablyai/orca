@@ -23,7 +23,7 @@ export function useModalReturnFocus(
   visible: boolean,
   {
     preferCapturedElement = false,
-    focusFrontEditor
+    focusFrontTab
   }: {
     /**
      * Return to the opening element while it exists; store state cannot see floating panels or chat tabs.
@@ -31,8 +31,8 @@ export function useModalReturnFocus(
      * `only` never guesses another editor when the opening element is gone.
      */
     preferCapturedElement?: boolean | 'if-takes-typing' | 'only'
-    /** Called when the opening element is gone, instead of taking the first editor on the page. */
-    focusFrontEditor?: () => void
+    /** Called when the opening element is gone, instead of taking the first editor or terminal on the page. */
+    focusFrontTab?: () => void
   } = {}
 ): {
   captureReturnFocus: () => void
@@ -108,8 +108,8 @@ export function useModalReturnFocus(
     if (focusCapturedElement()) {
       return
     }
-    if (focusFrontEditor) {
-      afterClose(focusFrontEditor)
+    if (focusFrontTab) {
+      afterClose(focusFrontTab)
       return
     }
     focusFirstMatchingSurface([
@@ -117,7 +117,7 @@ export function useModalReturnFocus(
       '.rich-markdown-editor[contenteditable="true"]',
       '.markdown-preview'
     ])
-  }, [afterClose, focusCapturedElement, focusFirstMatchingSurface, focusFrontEditor])
+  }, [afterClose, focusCapturedElement, focusFirstMatchingSurface, focusFrontTab])
 
   const focusSimulatorSurface = useCallback((): void => {
     if (focusCapturedElement()) {
@@ -127,8 +127,12 @@ export function useModalReturnFocus(
   }, [focusCapturedElement, focusFirstMatchingSurface])
 
   const focusFallbackSurface = useCallback((): void => {
+    if (focusFrontTab) {
+      afterClose(focusFrontTab)
+      return
+    }
     focusFirstMatchingSurface(['.xterm-helper-textarea', '.monaco-editor textarea'])
-  }, [focusFirstMatchingSurface])
+  }, [afterClose, focusFirstMatchingSurface, focusFrontTab])
 
   const requestBrowserFocus = useCallback((detail: BrowserFocusRequestDetail): void => {
     queueBrowserFocusRequest(detail)
