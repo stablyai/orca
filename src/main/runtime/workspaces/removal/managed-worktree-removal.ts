@@ -159,13 +159,14 @@ export class ManagedWorktreeRemoval {
         if (!registeredWorktree && !mods.failedWorktreeRemovals.get(removalTarget.id)?.trashPath) {
           await mods.assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
         }
-        const assertShown = () =>
+        const assertShown = (row = registeredWorktree) =>
           mods.assertShownCheckout(
             repo!.path,
             registeredWorktree?.path ?? removalTarget.path,
             registeredWorktree && options.shownCheckoutId,
             localWorktreeGitOptions,
-            () => this.host.changes.notifyWorktrees(repo!.id)
+            () => this.host.changes.notifyWorktrees(repo!.id),
+            row?.checkoutId
           )
         await assertShown()
         if (

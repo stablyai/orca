@@ -48,13 +48,8 @@ const PROJECT_ENV_FAILURE = Object.freeze({
 
 const SIGTERM_GRACE_MS = 2_000
 
-function requireArchiveStopped(stopped: boolean): void {
-  if (!stopped) {
-    throw new Error(
-      'The archive script timed out and Orca could not confirm that its processes stopped. Check them before retrying removal.'
-    )
-  }
-}
+const UNCONFIRMED_STOP =
+  'The archive script timed out and Orca could not confirm that its processes stopped. Check them before retrying removal.'
 
 /** Bound retained output without failing chatty hooks that otherwise succeed. */
 const HOOK_OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024
@@ -181,7 +176,7 @@ export async function runHook(
     verifyCheckout?: () => Promise<void>
   } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
-): Promise<{ success: boolean; output: string; exitCode?: number }> {
+): Promise<HookProcessOutcome> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
   const hooks = options.hooks ?? (await getEffectiveHooksAsync(repo, hooksPath))
@@ -237,8 +232,8 @@ export async function runHook(
     }).then(
       (result) => {
         // Stopping wsl.exe cannot prove the guest command stopped.
-        if (options.requireStoppedOnTimeout) {
-          requireArchiveStopped(!result.timedOut)
+        if (options.requireStoppedOnTimeout && result.timedOut) {
+          throw new Error(UNCONFIRMED_STOP)
         }
         return classifyHookProcessResult(result, { hookName, cwd, timeoutMs })
       },
@@ -276,11 +271,13 @@ export async function runHook(
         await hookCommand.cleanup?.()
         throw error
       }
-      return new Promise<HookProcessOutcome>((resolve) => {
+      let stopped: Promise<boolean> | undefined
+      const closed = Promise.withResolvers<boolean>()
+      const outcome = await new Promise<HookProcessOutcome>((resolve) => {
         // Keep the timeout verdict even when a TERM handler exits successfully.
         let settled = false
         let deadline: NodeJS.Timeout | undefined
-        const settle = (result: HookProcessOutcome, stopped?: Promise<boolean>): void => {
+        const settle = (result: HookProcessOutcome): void => {
           if (settled) {
             return
           }
@@ -294,14 +291,7 @@ export async function runHook(
             result.output +=
               '\nOutput hidden to protect project values. Check the local archive command in Project Settings.'
           }
-          resolve(
-            stopped
-              ? stopped.then((quiet) => {
-                  requireArchiveStopped(quiet)
-                  return result
-                })
-              : result
-          )
+          resolve(result)
         }
         // exec ignores detached; spawn creates the process group needed for tree termination.
         let child: ReturnType<typeof spawn>
@@ -345,6 +335,7 @@ export async function runHook(
           )
         })
         child.on('close', (code, signal) => {
+          closed.resolve(true)
           settle(
             classifyHookProcessResult(
               {
@@ -360,26 +351,32 @@ export async function runHook(
         // Arming after settlement could later signal a reused PID.
         if (!settled) {
           deadline = setTimeout(() => {
-            const timedOut = classifyHookProcessResult(
-              { code: null, stdout: readSink(stdout), stderr: readSink(stderr), timedOut: true },
-              { hookName, cwd, timeoutMs }
+            settle(
+              classifyHookProcessResult(
+                { code: null, stdout: readSink(stdout), stderr: readSink(stderr), timedOut: true },
+                { hookName, cwd, timeoutMs }
+              )
             )
+            // Terminate descendants too, with a SIGTERM grace period for cooperative hooks to clean up.
             const term = signalProcessTree(child, 'SIGTERM')
             if (options.requireStoppedOnTimeout) {
-              // Windows taskkill already forces the tree. POSIX must verify the whole group after KILL.
-              settle(
-                timedOut,
+              stopped =
                 process.platform === 'win32'
                   ? term
                   : delay(SIGTERM_GRACE_MS).then(() => forceTerminateProcessTree(child))
-              )
-            } else {
-              settle(timedOut)
-              setTimeout(() => void forceTerminateProcessTree(child), SIGTERM_GRACE_MS).unref?.()
+              return
             }
+            setTimeout(() => {
+              void forceTerminateProcessTree(child)
+            }, SIGTERM_GRACE_MS).unref?.()
           }, timeoutMs)
         }
       })
+      const drained = () => Promise.race([closed.promise, delay(1000, false, { ref: false })])
+      if (stopped && (!(await stopped) || !(await drained()))) {
+        throw new Error(UNCONFIRMED_STOP)
+      }
+      return outcome
     },
     // Writing the runner failed; runHook still reports a failed hook rather than rejecting.
     (error: unknown) => hookSpawnFailure(error, { hookName, cwd })

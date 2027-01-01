@@ -106,14 +106,12 @@ export function resolveUnattendedArchiveHook(
     return file.unreadable ? 'unreadable' : undefined
   }
   try {
-    const trust = getCommittedRepoTrustedOrcaHooks(store, repo.id)
-    if (
-      trust[repo.id]?.all &&
-      canUseRepoWideTrust(trust, store.getRepoRegistrations(repo.id), repo.id)
-    ) {
+    const { id } = repo
+    const trust = getCommittedRepoTrustedOrcaHooks(store, id)
+    if (trust[id]?.all && canUseRepoWideTrust(trust, store.getRepoRegistrations(id), id)) {
       return
     }
-    const hashes = approvedOrcaHookContentHashes(trust, repo.id, 'archive')
+    const hashes = approvedOrcaHookContentHashes(trust, id, 'archive')
     if (hashes.includes(hashOrcaHookTrustContent(script))) {
       return
     }

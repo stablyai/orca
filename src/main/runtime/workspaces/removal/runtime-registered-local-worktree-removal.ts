@@ -1,4 +1,3 @@
-import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 import { track } from '../../../telemetry/client'
 import { resolveUnattendedArchiveHook } from '../../../workspace-hooks/created-worktree-setup-trust'
 import { isFolderRepo } from '#shared/repository/repo-kind'
@@ -12,8 +11,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import {
   describeArchiveHookVerdict,
   WorktreeArchiveHookFailedError,
-  type ArchiveHookOverride,
-  type ArchiveHookSkipped
+  type ArchiveHookOverride
 } from '#shared/worktree/removal/archive-hook-removal-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -101,7 +99,7 @@ type RegisteredRemoval = {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   /** Refuses a checkout other than the one the person was shown. */
-  assertShown: () => Promise<void>
+  assertShown: (row: GitWorktreeInfo) => Promise<void>
   keepCompanionChanges?: boolean
   keepUncommittedChanges?: boolean
   deleteBranch: boolean
@@ -144,18 +142,15 @@ async function runRemovalArchive(args: RegisteredRemoval) {
     linkedPaths: initialLinks,
     archiveOnlyInCheckout
   } = await readWorktreeRemovalConfig(repo, canonicalPath)
-  let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookRan = false
   const hostId = getRepoExecutionHostId(repo)
-  let archiveHookFailed: RemoveWorktreeResult['archiveHookFailed']
   const skipReason = args.autoArchive && resolveUnattendedArchiveHook(repo, archiveFile, args.store)
-  let archiveHookSkipped: ArchiveHookSkipped | undefined = skipReason
-    ? { reason: skipReason }
-    : undefined
+  const fields: CallerStopAcceptedFields = skipReason
+    ? { archiveHookSkipped: { reason: skipReason } }
+    : {}
   const run = args.runHooks || (args.autoArchive && !skipReason)
-  const automatic = args.autoArchive && run && !!hooks?.scripts.archive
   const local = repo.hookSettings?.scripts.archive
   const policy = repo.hookSettings?.commandSourcePolicy
   const assertCompanionsClean = (): Promise<void> =>
@@ -188,21 +183,22 @@ async function runRemovalArchive(args: RegisteredRemoval) {
   if (archiveUnreadable && args.runHooks && !(await isCheckoutMissing())) {
     assertArchiveApproved(args.approvedArchiveHash)
   }
-  if (hooks?.scripts.archive && !archiveHookSkipped) {
+  if (hooks?.scripts.archive && !fields.archiveHookSkipped) {
     if (!run) {
-      warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
-      console.warn(`[hooks] ${warning}`)
-      archiveHookSkipped = { reason: 'skipped' }
+      fields.warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
+      console.warn(`[hooks] ${fields.warning}`)
+      fields.archiveHookSkipped = { reason: 'skipped' }
     } else if (await isCheckoutMissing()) {
-      archiveHookSkipped = { reason: 'checkout-missing' }
+      fields.archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
       assertArchiveApproved(args.approvedArchiveHash)
-      if (automatic && !args.force) {
+      if (args.autoArchive && !args.force) {
         await assertCompanionsClean()
         const checked = await prepareRegisteredLocalWorktreeRemoval({
           ...args,
           checkoutGuard: args.target.checkoutGuard,
+          validatedRow: args.prelistedWorktrees && registeredWorktree,
           linkedPaths: initialLinks
         })
         if (!checked) {
@@ -220,7 +216,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
         checkoutGuard: args.target.checkoutGuard,
         onNonBlockingFailure: args.autoArchive
           ? (failure) => {
-              archiveHookFailed = failure
+              fields.archiveHookFailed = failure
             }
           : undefined,
         verifyInstance: () => {
@@ -232,13 +228,13 @@ async function runRemovalArchive(args: RegisteredRemoval) {
           if (!owner || owner.path !== repo.path || isFolderRepo(owner)) {
             throw differentCheckoutAtPathError(canonicalPath)
           }
-          const settings = owner.hookSettings
+          const current = owner.hookSettings
           const reason =
-            settings?.scripts.archive !== local || settings?.commandSourcePolicy !== policy
+            current?.scripts.archive !== local || current?.commandSourcePolicy !== policy
               ? 'settings-changed'
               : resolveUnattendedArchiveHook(owner, archiveFile, args.store)
           if (reason) {
-            archiveHookSkipped = { reason }
+            fields.archiveHookSkipped = { reason }
             throw revoked
           }
         },
@@ -252,44 +248,33 @@ async function runRemovalArchive(args: RegisteredRemoval) {
         }
         throw error
       })
-      archiveHookRan = !archiveHookOverride && !archiveHookSkipped && !archiveHookFailed
+      archiveHookRan =
+        !archiveHookOverride && !fields.archiveHookSkipped && !fields.archiveHookFailed
     }
-  } else if (archiveOnlyInCheckout && !archiveHookSkipped) {
-    archiveHookSkipped = { reason: 'checkout-only' }
+  } else if (archiveOnlyInCheckout && !fields.archiveHookSkipped) {
+    fields.archiveHookSkipped = { reason: 'checkout-only' }
   }
 
-  const attempted = Boolean(archiveHookRan || archiveHookOverride || archiveHookFailed)
-  const acceptedFields = {
-    ...(args.autoArchive && archiveHookRan ? { archiveHookRan: true as const } : {}),
-    ...(archiveHookFailed ? { archiveHookFailed } : {}),
-    ...(archiveHookOverride ? { archiveHookOverride } : {}),
-    ...(archiveHookSkipped ? { archiveHookSkipped } : {}),
-    ...(warning ? { warning } : {})
+  const attempted = Boolean(archiveHookRan || archiveHookOverride || fields.archiveHookFailed)
+  if (args.autoArchive && archiveHookRan) {
+    fields.archiveHookRan = true
   }
-  const settledArchiveFields = {
-    ...acceptedFields,
-    ...(archiveHookRan ? { archiveHookRan: true as const } : {})
+  if (archiveHookOverride) {
+    fields.archiveHookOverride = archiveHookOverride
   }
-  return {
-    attempted,
-    automatic,
-    assertCompanionsClean,
-    unshownCheck,
-    acceptedFields,
-    settledArchiveFields
-  }
+  const refresh = run && !!hooks?.scripts.archive
+  return { attempted, refresh, assertCompanionsClean, unshownCheck, fields, archiveHookRan }
 }
 
 async function acceptRuntimeRegisteredLocalWorktreeRemoval(
   args: RegisteredRemoval
 ): Promise<RemoveWorktreeResult> {
-  const archive = await worktreeRemovalLifetime.withPreparation(() => runRemovalArchive(args))
-  const { acceptedFields, attempted } = archive
+  const archive = await runRemovalArchive(args)
   const report = (error: unknown): never => {
-    if (attempted && error instanceof Error) {
-      const failure = acceptedFields.archiveHookFailed ?? acceptedFields.archiveHookOverride
+    if (archive.attempted && error instanceof Error) {
+      const failure = archive.fields.archiveHookFailed ?? archive.fields.archiveHookOverride
       error.message += failure
-        ? `\nArchive script failed: ${describeArchiveHookVerdict(failure)}. ${terminalSafeLine(failure.output).trim()}`
+        ? `\nArchive script failed: ${describeArchiveHookVerdict(failure)}.`
         : '\nThe archive script already ran.'
     }
     throw error
@@ -304,16 +289,12 @@ async function finishAfterArchive(
 ): Promise<RemoveWorktreeResult> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const { attempted, unshownCheck, acceptedFields, settledArchiveFields } = archive
-  const reason = acceptedFields.archiveHookSkipped?.reason
+  const { attempted, unshownCheck, fields, archiveHookRan } = archive
+  const reason = fields.archiveHookSkipped?.reason
   if (args.autoArchive && (attempted || reason)) {
-    const skipped =
-      reason === 'unreadable'
-        ? reason
-        : reason === 'not-approved' || reason === 'changed-since-approval'
-          ? 'unapproved'
-          : 'unavailable'
-    const outcome = reason ? skipped : acceptedFields.archiveHookFailed ? 'failed' : 'ran'
+    const unapproved = reason === 'not-approved' || reason === 'changed-since-approval'
+    const skipped = reason === 'unreadable' ? reason : unapproved ? 'unapproved' : 'unavailable'
+    const outcome = reason ? skipped : fields.archiveHookFailed ? 'failed' : 'ran'
     track('cli_archive_hook_outcome', { outcome })
   }
   await archive.assertCompanionsClean()
@@ -323,9 +304,7 @@ async function finishAfterArchive(
   const reuse =
     !args.isArchive &&
     !args.keepUncommittedChanges &&
-    !archive.automatic &&
-    !attempted &&
-    reason !== 'checkout-missing' &&
+    !archive.refresh &&
     !registeredWorktree.locked &&
     args.target.checkoutGuard?.gitdir
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
@@ -342,6 +321,10 @@ async function finishAfterArchive(
     beforeUnlockCheck: attempted ? args.assertShown : undefined
   })
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
+  const settledArchiveFields = {
+    ...fields,
+    ...(archiveHookRan ? { archiveHookRan: true as const } : {})
+  }
   if (!prepared) {
     const branch = normalizeLocalBranchRef(registeredWorktree.branch)
     // The hook removed the checkout; if it also deleted the branch, there is nothing to restore.
@@ -357,7 +340,7 @@ async function finishAfterArchive(
       localOptions,
       acquireWatcherRemoval: args.acquireWatcherRemoval,
       teardown: async () => {
-        await args.stopPtys(acceptedFields)
+        await args.stopPtys(fields)
         await args.beforeCheckoutDelete?.(registeredWorktree)
         args.retirePreservedBranch?.()
       }
@@ -369,7 +352,7 @@ async function finishAfterArchive(
       await args.finishRemoval(result, true, registeredWorktree.head)
     }
     args.publish()
-    return withArchiveFields(result, acceptedFields)
+    return withArchiveFields(result, fields)
   }
   const { refreshed, guard, removeLinkedPaths } = prepared
   if (args.isArchive && guard.markerOptions.forbidAnyMarker) {
@@ -382,7 +365,7 @@ async function finishAfterArchive(
     let accepted = false
     try {
       await prepared.verifyUnlocked()
-      await args.stopPtys(acceptedFields)
+      await args.stopPtys(fields)
       if (args.beforeCheckoutDelete || args.retirePreservedBranch) {
         await guard.verify()
       }
@@ -435,7 +418,7 @@ async function finishAfterArchive(
       admissionFailed: () => gate.finish(false)
     })
     await waitForWorktreeRemovalAcceptance(args.target.id)
-    return { removing: true, ...acceptedFields }
+    return { removing: true, ...fields }
   }
   return background ? worktreeRemovalLifetime.withPreparation(prepare) : prepare()
 }

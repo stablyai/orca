@@ -180,6 +180,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
+  validatedRow?: GitWorktreeInfo
   canSkipLocked?: boolean
   verifyCompanions?: () => Promise<void>
   /** Runs once the checkout guard is taken, so what it accepts stays pinned until deletion. */
@@ -211,12 +212,14 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     accepted: args.checkoutGuard,
     prelistedWorktrees: args.prelistedWorktrees
   })
-  const refreshed = findRegisteredDeletableWorktree(
-    repo.path,
-    canonicalWorktreePath,
-    refreshedWorktrees,
-    CLIENT_REMOVAL_HOME
-  )
+  const refreshed =
+    args.validatedRow ??
+    findRegisteredDeletableWorktree(
+      repo.path,
+      canonicalWorktreePath,
+      refreshedWorktrees,
+      CLIENT_REMOVAL_HOME
+    )
   if (!refreshed) {
     const { branch, head } = registeredWorktree
     // A row still on this branch (or, when detached, at this commit) means the worktree moved.

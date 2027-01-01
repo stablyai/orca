@@ -26,13 +26,8 @@ type PreservedBranchResult = {
 export function printHookWarning(result: HookWarningResult, json: boolean, skip = false): void {
   if (skip) {
     delete result.archiveHookSkipped
-  }
-  if (skip && result.warning?.startsWith('orca.yaml archive hook skipped for ')) {
-    const end = '; pass --run-hooks to run it.'
-    const index = result.warning.indexOf(end)
-    if (index !== -1) {
-      result.warning = result.warning.slice(index + end.length).trim() || undefined
-    }
+    const skipped = /^orca\.yaml archive hook skipped for .*?; pass --run-hooks to run it\.\s*/s
+    result.warning = result.warning?.replace(skipped, '') || undefined
   }
   if (json) {
     return
@@ -40,10 +35,8 @@ export function printHookWarning(result: HookWarningResult, json: boolean, skip 
   if (result.warning) {
     console.error(`warning: ${result.warning}`)
   }
-  if (
-    result.archiveHookSkipped &&
-    (!result.warning || result.archiveHookSkipped.reason !== 'skipped')
-  ) {
+  const reason = result.archiveHookSkipped?.reason
+  if (reason && (!result.warning || reason !== 'skipped')) {
     const message = {
       'checkout-missing':
         "archive script didn't run because the worktree checkout was already missing.",
@@ -61,7 +54,7 @@ export function printHookWarning(result: HookWarningResult, json: boolean, skip 
         'Skipped the archive script because orca.yaml changed since approval. Review it again in Orca.',
       unreadable: 'Skipped the archive script because Orca could not read orca.yaml.'
     }
-    console.error(`warning: ${message[result.archiveHookSkipped.reason]}`)
+    console.error(`warning: ${message[reason]}`)
   }
   const { archiveHookFailed, archiveHookOverride } = result
   const failure = archiveHookFailed

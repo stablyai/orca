@@ -60,6 +60,7 @@ export async function archiveProjectEnv(
     },
     repoId,
     principal: { kind: 'user-terminal' },
+    loadHooks: async (path) => (await import('./hooks')).loadHooksAsync(path),
     stage: 'runtime',
     resolveSecrets: async (params) => {
       const { getHostProjectSecretBindingStore } =
