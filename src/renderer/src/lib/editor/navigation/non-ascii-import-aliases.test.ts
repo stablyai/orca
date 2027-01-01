@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { findLocalSymbolImport } from './import-path-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
-import { findPythonAbsoluteSymbolImport } from './polyglot-import-resolvers'
+import { extractJavaPackageName } from './package-sibling-resolver'
+import {
+  findJavaLocalSymbolImport,
+  findJavaTypeImport,
+  findPythonAbsoluteSymbolImport
+} from './polyglot-import-resolvers'
 
 describe('non-ASCII import aliases', () => {
   it('follows import and re-export aliases with non-ASCII identifiers', () => {
@@ -57,5 +62,40 @@ describe('non-ASCII import aliases', () => {
       isModuleTarget: true,
       candidates: expect.arrayContaining(['模块.py'])
     })
+  })
+
+  it('follows Java imports and packages with non-ASCII identifiers', () => {
+    const source = [
+      'package app;',
+      'import 示例.工具.计算器;',
+      'import static 示例.工具.计算器.相加;',
+      'import 示例.模型.*;',
+      'class Main {}'
+    ].join('\n')
+    const currentPath = 'src/main/java/app/Main.java'
+    expect(findJavaLocalSymbolImport(source, currentPath, '计算器')).toMatchObject({
+      importedName: '计算器',
+      candidates: expect.arrayContaining(['src/main/java/示例/工具/计算器.java'])
+    })
+    expect(findJavaLocalSymbolImport(source, currentPath, '相加')).toMatchObject({
+      importedName: '相加',
+      candidates: expect.arrayContaining(['src/main/java/示例/工具/计算器.java'])
+    })
+    expect(findJavaLocalSymbolImport(source, currentPath, '用户')).toMatchObject({
+      importedName: '用户',
+      candidates: expect.arrayContaining(['src/main/java/示例/模型/用户.java'])
+    })
+    expect(extractJavaPackageName('package 示例.工具;\nclass 计算器 {}')).toBe('示例.工具')
+
+    const typeImport = findJavaTypeImport({
+      sourceText: source,
+      lineText: '  计算器 c;',
+      lineNumber: 5,
+      column: 3,
+      symbolName: '计算器'
+    })
+    expect(typeImport?.isNamedLike('src/main/java/示例/工具/计算器.java')).toBe(true)
+    expect(typeImport?.isDeclaredIn('package 示例.工具;\nclass 计算器 {}')).toBe(true)
+    expect(typeImport?.isDeclaredIn('package 其他.工具;\nclass 计算器 {}')).toBe(false)
   })
 })
