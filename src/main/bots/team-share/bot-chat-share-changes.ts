@@ -93,18 +93,40 @@ export async function setBotChatShare(
   chatId: string,
   share: BotChatShare
 ): Promise<void> {
+  lastAsked.set(chatId, share)
+  try {
+    await saveBotChatShare(runtime, bot, chatId, share)
+  } finally {
+    if (lastAsked.get(chatId) === share) {
+      lastAsked.delete(chatId)
+    }
+  }
+}
+
+/** What people asked for last, by chat, while it is being saved. */
+const lastAsked = new Map<string, BotChatShare>()
+
+async function saveBotChatShare(
+  runtime: OrcaRuntimeService,
+  bot: SharedBot,
+  chatId: string,
+  share: BotChatShare
+): Promise<void> {
   const { botChatShares } = runtime.parts.orchestration.getOrchestrationDb()
   const saved = () => botChatShares.listBotChatShares([chatId]).get(chatId) ?? NOT_SHARED
-  const save = (next: BotChatShare): BotChatShare => {
+  const save = (next: BotChatShare): void => {
     const before = saved()
     const { share: now, people, gained, lost } = whoIsIn(runtime, bot, chatId, next, before)
     const openedBy = before.openedBy?.filter((id) => people.includes(id))
-    const row = { ...audienceOf(now), ...(openedBy?.length ? { openedBy } : {}) }
+    const row = {
+      everyone: now.everyone,
+      accountIds: now.accountIds,
+      ...(openedBy?.length ? { openedBy } : {})
+    }
     if (!isDeepStrictEqual(row, before)) {
       botChatShares.setBotChatShare(bot.id, chatId, row)
       runtime.parts.bots.chatSharesChanged({ botId: bot.id, gained, lost })
     }
-    return audienceOf(row)
   }
   const { people, gained } = whoIsIn(runtime, bot, chatId, share, saved())
   if (gained.length === 0) {
@@ -118,19 +140,14 @@ export async function setBotChatShare(
     )
     return
   }
-  const kept = save({ everyone: false, accountIds: people.filter((id) => !gained.includes(id)) })
+  save({ everyone: false, accountIds: people.filter((id) => !gained.includes(id)) })
   await withdrawWhatTheLostWrote(runtime, chatId, { unopened: true })
-  // Whoever changed it meanwhile, as the owner who stopped it, comes first.
-  if (!isDeepStrictEqual(audienceOf(saved()), kept)) {
+  // Whoever asked for something else meanwhile, as the owner who stopped it, comes first.
+  if (lastAsked.get(chatId) !== share) {
     throw new Error('Whom this chat is shared with changed meanwhile. Try again.')
   }
   save(share)
 }
-
-const audienceOf = ({ everyone, accountIds }: BotChatShare): BotChatShare => ({
-  everyone,
-  accountIds
-})
 
 /** So the cards go at once: the same question stops every one that is about to run. `unopened`: also in a
  *  chat that isn't open. */
@@ -163,7 +180,7 @@ export async function endChatSharesOfFormerTeammates(runtime: OrcaRuntimeService
   await Promise.all(
     (shares?.listEveryBotChatShare() ?? []).flatMap(({ botId, sessionId, share }) => {
       const bot = bots.find(({ id }) => id === botId)
-      return bot ? [setBotChatShare(runtime, bot, sessionId, share)] : []
+      return bot ? [saveBotChatShare(runtime, bot, sessionId, share)] : []
     })
   )
 }

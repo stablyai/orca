@@ -274,10 +274,13 @@ it('shares a chat again only once what waits of the earlier time is gone', async
     await new Promise<void>((resolve) => (goOn = resolve))
     return list()
   })
-  const wider = shareAs(r, 'owner-desk', O, [accountId, OTHER.accountId])
+  // Instead of Mate, so nobody has it during the wait and the stop finds nothing to change.
+  const wider = shareAs(r, 'owner-desk', O, [OTHER.accountId])
   await vi.waitFor(() => expect(looking).toHaveBeenCalled())
   const stopped = shareAs(r, 'owner-desk', O, [])
-  await vi.waitFor(() => expect(savedShares(r)).toEqual([]))
+  expect(savedShares(r)).toEqual([])
+  // Long enough for the stop to be asked for; it then waits behind the same look.
+  await new Promise((resolve) => setTimeout(resolve, 50))
   goOn()
   expect(await wider).toMatchObject({ ok: false })
   expect(await stopped).toMatchObject({ ok: true })

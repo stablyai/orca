@@ -364,7 +364,7 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
       )
     ]
   })
-  const shared = readBotChatSharedWith(sources, bot, read.chats.map(hostIdOf), viewer)
+  const shared = readBotChatSharedWith(sources, bot, read.chats.map(hostIdOf))
   const named = (person: WorkPerson): BotChatWhose =>
     person === 'owner' ? person : botChatPerson(bot, person.accountId)
   return {
@@ -388,13 +388,11 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
         }
       }
       const whose = named(person)
-      const share = shared.get(hostIdOf(chat))
+      const sharedWith = shared.get(hostIdOf(chat))
       return {
         ...chat,
         ...(typeof whose === 'object' ? { person: whose } : {}),
-        ...(share ? { sharedWith: share.sharedWith } : {}),
-        // Never their own, nor a closed one, which opens no chat that could clear it.
-        ...(share?.unseen && !chat.closed && !sameBotHome(person, viewer) ? { unseen: true } : {}),
+        ...(sharedWith ? { sharedWith } : {}),
         ...(others.size > 0 ? { workPeople: [...others.values()].map(named) } : {}),
         running: workers(chat.running),
         finished: workers(chat.finished)

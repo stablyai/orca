@@ -4,7 +4,7 @@
 // search and news.
 import type { Bot } from '#shared/bot-types'
 import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
-import type { BotChatSharedWith } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotChatSharedWith, BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { botChatPerson } from '#shared/bots/chats/bot-chat-people'
@@ -46,23 +46,18 @@ export function chatsSharedWith(
   )
 }
 
-/** Whom each of these chats, by /clear root, is shared with, as their share rows name them, and whether it
- *  is new to the reader. */
+/** Whom each of these chats, by /clear root, is shared with, as their share rows name them. */
 export function readBotChatSharedWith(
   sources: BotConversationActsForSources,
   bot: Pick<Bot, 'shares'>,
-  chatIds: readonly string[],
-  reader: BotHomeOf
-): ReadonlyMap<string, { sharedWith: BotChatSharedWith; unseen: boolean }> {
+  chatIds: readonly string[]
+): ReadonlyMap<string, BotChatSharedWith> {
   return new Map(
     [...countedShares(sources, chatIds)].map(([chatId, share]) => [
       chatId,
       {
-        sharedWith: {
-          ...(share.everyone ? { everyone: true as const } : {}),
-          people: share.accountIds.map((accountId) => botChatPerson(bot, accountId))
-        },
-        unseen: reader !== 'owner' && isNewTo(share, reader.accountId)
+        ...(share.everyone ? { everyone: true as const } : {}),
+        people: share.accountIds.map((accountId) => botChatPerson(bot, accountId))
       }
     ])
   )
@@ -70,6 +65,34 @@ export function readBotChatSharedWith(
 
 const isNewTo = (share: BotChatShare, accountId: string): boolean =>
   chatSharedWith(share, accountId) && !share.openedBy?.includes(accountId)
+
+/** A Member's own list with what is new in it: a chat shared with them that they have not opened. Anyone
+ *  else saw the chat before. Nor is a closed one new, which opens no chat that could clear it. */
+export function withNewSharedChats<T extends { chats: BotChatTreeChat[] }>(
+  sources: BotConversationActsForSources,
+  read: T,
+  { accountId }: { accountId: string }
+): T {
+  const shares = countedShares(
+    sources,
+    read.chats.map(({ chatId }) => chatId)
+  )
+  if (shares.size === 0) {
+    return read
+  }
+  return {
+    ...read,
+    chats: read.chats.map((chat) => {
+      const share = shares.get(chat.chatId)
+      return share &&
+        isNewTo(share, accountId) &&
+        !chat.closed &&
+        chat.person?.accountId !== accountId
+        ? { ...chat, unseen: true }
+        : chat
+    })
+  }
+}
 
 /** A teammate opened a chat, on any device: one shared with them is new to them no more. */
 export function noteSharedChatOpened(
