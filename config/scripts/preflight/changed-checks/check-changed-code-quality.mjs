@@ -565,7 +565,7 @@ export function main(
         !isSuppressedDiagnostic(diagnostic, root) &&
         !isCastingDirectiveUnusedWarning(diagnostic, root, fileCache) &&
         !isUnloadedPluginDirectiveUnusedWarning(diagnostic, root, scan.label, fileCache) &&
-        ((scan.wholeFileIn?.test(normalizedDiagnosticPath(root, diagnostic.filename)) &&
+        ((wholeFiles.includes(normalizedDiagnosticPath(root, diagnostic.filename)) &&
           !ADDED_LINES_ONLY.has(diagnostic.code)) ||
           diagnosticTouchesAddedLines(
             diagnostic,
