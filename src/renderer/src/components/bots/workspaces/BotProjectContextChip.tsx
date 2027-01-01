@@ -37,10 +37,11 @@ export function BotProjectContextChip({
   const repos = useAppStoreKey('repos')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
 
-  const pairedHost = parseExecutionHostId(bot.hostId)?.kind === 'runtime' ? bot.hostId : null
+  const { hostId, projectId, projectSecretGrants } = bot
+  const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : null
   const listed = useAppStoreEntry('repoCatalogByHost', pairedHost, Boolean)
   const project = useMemo(() => {
-    const stored = bot.projectId && projects.find((entry) => entry.id === bot.projectId)
+    const stored = projectId && projects.find((entry) => entry.id === projectId)
     if (!stored || !pairedHost) {
       return stored
     }
@@ -52,7 +53,7 @@ export function BotProjectContextChip({
       return null
     }
     return botHostProject(stored, repos, pairedHost)
-  }, [bot.projectId, listed, pairedHost, projectHostSetups, projects, repos])
+  }, [projectId, listed, pairedHost, projectHostSetups, projects, repos])
 
   const contextSummary = useMemo(() => {
     if (!project) {
@@ -70,7 +71,7 @@ export function BotProjectContextChip({
       }
     }
     const matchedRepos = repos.filter(
-      (repo) => repoIds.has(repo.id) && (!listed || getRepoExecutionHostId(repo) === bot.hostId)
+      (repo) => repoIds.has(repo.id) && (!listed || getRepoExecutionHostId(repo) === hostId)
     )
     // One repo checked out on several machines is still one repo.
     const repoNames = new Map<string, string>()
@@ -86,7 +87,7 @@ export function BotProjectContextChip({
         : Array.from(repoNames, ([key, label]) => ({ key, label }))
     const envKeys = Object.keys(project.config?.envVars ?? {})
     const declaredSecrets = project.config?.secretDeclarations ?? []
-    const grantSet = new Set(bot.projectSecretGrants ?? [])
+    const grantSet = new Set(projectSecretGrants ?? [])
     const grantedCount = declaredSecrets.filter((decl) => grantSet.has(decl.name)).length
     const instructionsPath = project.config?.instructionsPath?.trim() || null
     return {
@@ -98,7 +99,7 @@ export function BotProjectContextChip({
       grantedCount,
       instructionsPath
     }
-  }, [bot.hostId, bot.projectSecretGrants, listed, project, projectHostSetups, repos])
+  }, [hostId, projectSecretGrants, listed, project, projectHostSetups, repos])
 
   if (!project || !contextSummary) {
     return null
