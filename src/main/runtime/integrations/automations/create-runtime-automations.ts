@@ -1,5 +1,5 @@
 import type { Automation } from '#shared/automations/automation-definition'
-import { DeliverAgainError } from '../../../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { RuntimeCommandsDeps } from '../../construction/runtime-commands-contract'
 import { RuntimeAutomationCommands } from './runtime-automation-commands'
 import { RuntimeAutomationController } from './runtime-automation-controller'

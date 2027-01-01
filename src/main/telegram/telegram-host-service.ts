@@ -34,7 +34,7 @@ import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import type { UpdateBotFn } from './telegram-setup-service'
 import { defaultTelegramStatePath, TelegramStateStore } from './telegram-state-store'
-import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import { telegramConnectorOn } from './telegram-switch'
 
 export type TelegramHostServiceDeps = {
