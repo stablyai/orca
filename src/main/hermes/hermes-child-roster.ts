@@ -125,6 +125,18 @@ export class HermesChildRoster {
     private readonly enqueue: (payload: Record<string, unknown>) => void
   ) {}
 
+  /** Older Orca builds used the subagent id, and a kept agent may still carry that row as running. */
+  settleSubagentIdRow({ subagentId }: HermesSubagentSnapshot): void {
+    if (subagentId) {
+      this.enqueue({
+        type: 'status',
+        rootSessionId: this.rootSessionId,
+        childSessionId: subagentId,
+        state: 'unverifiable'
+      })
+    }
+  }
+
   /** Returns true if any tracked state, metadata, tokens, or messages changed. */
   applySnapshot(snapshot: HermesSubagentSnapshot, seedOnly: boolean, seedPass = false): boolean {
     for (const [segmentId, cursor] of Object.entries(snapshot.nextCursors)) {
@@ -150,14 +162,8 @@ export class HermesChildRoster {
       return false
     }
 
-    if (seedPass && !seedOnly && snapshot.subagentId) {
-      // Older Orca builds used this id, and a kept agent may still carry that row as running.
-      this.enqueue({
-        type: 'status',
-        rootSessionId: this.rootSessionId,
-        childSessionId: snapshot.subagentId,
-        state: 'unverifiable'
-      })
+    if (seedPass && !seedOnly) {
+      this.settleSubagentIdRow(snapshot)
     }
 
     const wasTerminal =

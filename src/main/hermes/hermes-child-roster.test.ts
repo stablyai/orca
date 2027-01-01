@@ -184,6 +184,28 @@ it('keeps one id per child when Hermes stores its _subagent_id after the first r
     expect((await second.poll()).ended).toMatchObject([
       { handle: { id: 'child' }, outcome: 'succeeded', lastMessage: 'All migrations are safe.' }
     ])
+    second.observer.dispose()
+
+    // The child's end reaches the next attach before its first database read does.
+    const third = attach(true)
+    third.translator.subagents.translate(
+      [{ id: 'sa-child', state: 'working' }],
+      { thread: 'root' },
+      1001
+    )
+    third.observer.observeUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call',
+      title: 'delegate_task',
+      status: 'completed',
+      rawOutput: { results: [{ subagent_id: 'sa-child' }] }
+    })
+    expect((await third.poll()).ended).toMatchObject([
+      { handle: { id: 'sa-child' }, outcome: 'unknown' },
+      { handle: { id: 'sa-nested' }, outcome: 'unknown' },
+      { handle: { id: 'child' }, outcome: 'succeeded', lastMessage: 'All migrations are safe.' }
+    ])
+    expect(third.translator.subagents.openIds).not.toContain('sa-child')
   } finally {
     for (const observer of observers) {
       observer.dispose()
