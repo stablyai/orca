@@ -1,6 +1,7 @@
 // A Claude run that ended while Orca was closed may have finished its turn in its own transcript.
 // Read that file (no Claude process) before the death settlement, so a finished turn isn't cut.
 
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
@@ -11,7 +12,10 @@ import {
   claudeProviderHandleLeafUuid,
   isAgentSessionProviderHandleInNamespace
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentJournalItemKey as itemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey as itemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
@@ -25,6 +29,7 @@ import { supportsClaudeStructuredLocation } from '../structured/launch/claude-st
 import { isPermanentJournalFailure } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import type * as pending from '../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import { claudePromptUuidForSubmission } from '../structured/lifecycle/claude-structured-session-id'
 import { claudeTurnPromptUuid } from './claude-turn-prompt-uuid'
 import { scanClaudeUsageLimitProof } from './claude-usage-limit-proof'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
@@ -202,6 +207,25 @@ export async function catchUpClaudeGoneRun(
   } finally {
     release()
   }
+}
+
+export async function claudeGoneRunNeverRead(
+  record: StructuredAgentSessionGoneRun['record'],
+  turnPrompt: string | undefined,
+  clientMessageId: string
+): Promise<boolean> {
+  const { sessionId, launchDirectory } = record
+  const session = claudeGoneRunHead(record)?.providerSessionId
+  const leafUuid = session && claudeTurnPromptUuid(sessionId, session, turnPrompt)
+  const filePath = leafUuid && (await findTranscript(record, session, launchDirectory))?.filePath
+  // Null unless every line from the turn's own prompt to the end is whole.
+  const read = { strictSuffix: true, check: () => {} }
+  if (!filePath || !(await readClaudeTranscriptTail({ ...read, filePath, leafUuid }))) {
+    return false
+  }
+  // Searched as text: messages Claude read together share one row, which names the others elsewhere.
+  const sent = claudePromptUuidForSubmission(sessionId, agentJournalSubmissionKey(clientMessageId))
+  return !(await readFile(filePath, 'utf8')).includes(sent)
 }
 
 /** The run's transcript, found once: under the home it last launched in, the chat's, or another. */

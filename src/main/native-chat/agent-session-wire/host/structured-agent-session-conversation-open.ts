@@ -24,6 +24,7 @@ import {
 import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
+import { returnUnreadStructuredAgentSessionSends } from './structured-agent-session-unread-sends'
 import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
 import type {
   StructuredAgentSessionHostDeps,
@@ -331,6 +332,8 @@ async function settleGoneGeneration(
     const cap = fg && transient && !repaired && prove ? running?.item : undefined
     const rep = deps.store?.replacedRuntime(record.sessionId)
     const p = await pendingRepair.settleStaleAndCapturePendingRepair(record, journal, rep, cap)
+    const { adapter } = deps.agents?.registration(record.provider) ?? {}
+    await returnUnreadStructuredAgentSessionSends(adapter, record, journal)
     return p ? { pendingGoneRunRepair: p } : {}
   } catch (error) {
     assertCurrent?.()

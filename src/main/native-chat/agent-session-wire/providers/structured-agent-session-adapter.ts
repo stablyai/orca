@@ -370,6 +370,12 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   copyConversation?: CopyStructuredAgentSessionConversation
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<'incomplete' | void>
+  /** Whether its agent's own history proves that a gone run, cut in this prompt's turn, never read a send. */
+  goneRunNeverRead?(
+    record: StructuredAgentSessionGoneRun['record'],
+    turnPrompt: string | undefined,
+    clientMessageId: string
+  ): Promise<boolean>
   /** Read-only exact-turn usage-limit proof for a foreground root settled during a transient outage. */
   proveGoneRunUsageLimit?(
     input: pendingRepair.StructuredAgentSessionPendingGoneRunProofInput

@@ -7,6 +7,7 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
   type AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -19,7 +20,14 @@ import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-s
 import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { crashCutResumeMarker } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
+import { catchUpClaudeGoneRun, claudeGoneRunNeverRead } from './claude-gone-run-catch-up'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { claudePromptUuidForSubmission } from '../structured/lifecycle/claude-structured-session-id'
+import {
+  liftStructuredQueueRestartHold,
+  structuredQueuePauses
+} from '../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-pause'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
 vi.mock('node:fs/promises', { spy: true })
@@ -29,6 +37,7 @@ vi.mock('node:fs/promises', { spy: true })
 const PROVIDER = '7c0d3c55-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
 const NOW = 1_800_000_000_000
 const at = (second: number) => new Date(NOW + second * 1000).toISOString()
+const STEER = '1800000004000-0123456789abcdef0123456789abcdef'
 const numbers = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => String(from + index)).join('\n')
 
@@ -99,6 +108,12 @@ async function relaunchAfter(
     savePartialReply?: boolean
     transcriptHome?: string
     clientMessageId?: string
+    /** A queued message was handed to the running turn. */
+    steered?: true
+    /** Claude died while it wrote a line. */
+    tornEnd?: true
+    /** Nothing proves the run ended. */
+    unproven?: true
   } = {},
   background?: true | typeof catchUpClaudeGoneRun,
   newerHelper = false
@@ -111,7 +126,7 @@ async function relaunchAfter(
   await mkdir(join(writeHome, 'projects', '-workspace'), { recursive: true })
   await writeFile(
     join(writeHome, 'projects', '-workspace', `${PROVIDER}.jsonl`),
-    `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
+    `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n${options.tornEnd ? '{"type":"us' : ''}`
   )
   const base = claudeRecord(leafUuid, PROVIDER)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record fixture with this test's account home and its run's death.
@@ -120,12 +135,14 @@ async function relaunchAfter(
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir },
     lease: {
       ...base.lease,
-      deathEvidence: {
-        kind: 'exit-observed',
-        detail: 'SIGTERM',
-        observedAt: NOW + 60_000,
-        ownerFence: 1
-      }
+      deathEvidence: options.unproven
+        ? null
+        : {
+            kind: 'exit-observed',
+            detail: 'SIGTERM',
+            observedAt: NOW + 60_000,
+            ownerFence: 1
+          }
     }
   } as AgentSessionRecord
   const view = agentSessionConversationView(record)
@@ -164,6 +181,26 @@ async function relaunchAfter(
       { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
     )
   }
+  if (options.steered) {
+    const body: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'And by twos?' }]
+    }
+    await live.queuedMessages.insert({ messageId: 'card', body, deliveryMode: 'queue' })
+    await live.appendSubmission(
+      {
+        clientMessageId: STEER,
+        payloadFingerprint: agentSessionSendBodyFingerprint(record.sessionId, body),
+        body,
+        fence: 1,
+        handoverRecorded: true
+      },
+      { messageId: 'card', expect: 'waiting' }
+    )
+    const turnScope = { kind: 'turn', turnItemId: turn.itemId } as const
+    await live.resolveDispatch({ clientMessageId: STEER, state: 'pending', fence: 1, turnScope })
+  }
   if (newerHelper) {
     await live.appendItem(
       { provider: 'orca', clientMessageId: 'new-helper' },
@@ -185,7 +222,8 @@ async function relaunchAfter(
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
           ({
             adapter: {
-              catchUpGoneRun: typeof background === 'function' ? background : catchUpClaudeGoneRun
+              catchUpGoneRun: typeof background === 'function' ? background : catchUpClaudeGoneRun,
+              goneRunNeverRead: claudeGoneRunNeverRead
             }
           } as unknown as StructuredAgentRegistration)
         : null
@@ -205,7 +243,15 @@ async function relaunchAfter(
     item.body.kind === 'message' && item.body.role === 'assistant'
       ? item.body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
       : ''
+  // What continuing the cut turn does: only a restart's own pause goes.
+  await liftStructuredQueueRestartHold(journal, view.currentFence)
   return {
+    waiting: (await journal.queuedMessages.list()).map(({ messageId, state }) => [
+      messageId,
+      state
+    ]),
+    paused: (await structuredQueuePauses(journal)).length > 0,
+    steer: (await journal.reads.submission(STEER))?.dispatchState,
     warnings: entries.map((entry) => `${entry.message} ${JSON.stringify(entry.fields)}`),
     turnItemId: turn.itemId,
     kinds: items.map((item) => item.body.kind),
@@ -281,6 +327,42 @@ it("the turn before's end never finishes a prompt Claude never wrote down", asyn
 
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.offer?.activity?.state).toBe('working')
+})
+
+// Loses a message, or sends one twice, when it goes wrong.
+it('returns a handed-over message as a paused card only when the whole record proves it unread', async () => {
+  const uuid = claudePromptUuidForSubmission(
+    claudeRecord('a0', PROVIDER).sessionId,
+    agentJournalSubmissionKey(STEER)
+  )
+  const cut = [...before, asked, firstPart]
+  const unread = await relaunchAfter(cut, { steered: true })
+  expect(unread).toMatchObject({
+    warnings: [],
+    steer: 'rejected',
+    waiting: [['card', 'waiting']],
+    paused: true
+  })
+
+  const read = row('q1', 'a1', 5, {
+    type: 'attachment',
+    attachment: { type: 'queued_command', prompt: 'And by twos?', source_uuid: uuid }
+  })
+  // Claude names a message it joined to another only outside the conversation's rows.
+  const joined = { type: 'system', subtype: 'absorbed', commandUuid: uuid }
+  const steered = { steered: true } as const
+  for (const [transcript, options] of [
+    [[...cut, read], steered],
+    [[...cut, joined], steered],
+    [cut, { ...steered, tornEnd: true }],
+    [cut, { ...steered, unproven: true }],
+    [before, steered]
+  ] as const) {
+    expect(await relaunchAfter([...transcript], options)).toMatchObject({
+      steer: 'unknown',
+      waiting: []
+    })
+  }
 })
 
 it('admits no terminal append when retirement races the exact turn read', async () => {

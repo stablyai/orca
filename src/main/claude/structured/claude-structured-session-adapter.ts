@@ -171,6 +171,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     input
   ) => copyClaudeConversation(input, (await this.deps.resolveLaunchEnv?.()) ?? {})
   catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
+  goneRunNeverRead = claudeGoneRun.claudeGoneRunNeverRead
   proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
   proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   reconcileAtRestHistory = this.atRestHistory.reconcile
