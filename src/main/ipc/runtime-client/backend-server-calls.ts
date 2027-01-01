@@ -34,7 +34,7 @@ export function installBackendServerCalls(
       await backend.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
         channel: 'runtimeEnvironments:prepareBrowserClientHostPlacement',
         senderId: 0,
-        args: [{ selector, preference: 'auto', requireStatus: true }]
+        args: [{ selector, preference: 'auto', requireStatus: true, nextTab: true }]
       })
     )
   )
