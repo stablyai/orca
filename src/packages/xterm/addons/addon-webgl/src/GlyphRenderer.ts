@@ -130,7 +130,9 @@ export class GlyphRenderer extends Disposable {
   private _atlas: ITextureAtlas | undefined;
   private _lastSeenPageLayoutVersion: number = -1;
   private _pageOverflowWarned: boolean = false;
+  // High-water mark (max uploaded slot + 1) because atlas pages are uploaded on demand.
   private _uploadedTextureCount: number = 0;
+  private _rowUsedPages = new Uint32Array(0);
   private _firstDirtyRow = 0;
   private _lastDirtyRow = 0;
   private _gapStart = 0;
@@ -411,6 +413,11 @@ export class GlyphRenderer extends Disposable {
     this._firstDirtyRow = 0;
     this._lastDirtyRow = terminal.rows - 1;
     this._gapStart = this._gapEnd = 0;
+    if (this._rowUsedPages.length !== terminal.rows) {
+      this._rowUsedPages = new Uint32Array(terminal.rows);
+    } else {
+      this._rowUsedPages.fill(0);
+    }
 
     // Clear vertices
     if (this._vertices.count !== newCount) {
@@ -453,9 +460,17 @@ export class GlyphRenderer extends Disposable {
 
     this._uploadVertices(renderModel.lineLengths);
 
-    // Bind the atlas page texture if they have changed. AtlasPage.version is globally
-    // monotonic, so a page object swap at the same index (which happens after a page merge)
-    // is detected by the same comparison.
+    const lineLengths = renderModel.lineLengths;
+    let usedPagesMask = 0;
+    for (let y = 0; y < lineLengths.length; y++) {
+      if (lineLengths[y] > 0) {
+        usedPagesMask |= this._rowUsedPages[y];
+      }
+    }
+
+    // Upload only atlas pages referenced by non-empty rows (usedPagesMask) when their version
+    // changes; AtlasPage.version is globally monotonic, so a page swap at the same index matches
+    // the same comparison. Unreferenced slots holding a replaced page generation are released to 1x1.
     // Clamp defensively in case the atlas unexpectedly exceeds texture capacity.
     const pageCount = Math.min(this._atlas.pages.length, this._atlasTextures.length);
     if (this._atlas.pages.length > this._atlasTextures.length && !this._pageOverflowWarned) {
@@ -463,19 +478,25 @@ export class GlyphRenderer extends Disposable {
       this._logService.warn(`Atlas page count (${this._atlas.pages.length}) exceeds the renderer's texture capacity (${this._atlasTextures.length}), some glyphs will not render correctly`);
     }
     for (let i = 0; i < pageCount; i++) {
-      if (this._atlas.pages[i].version !== this._atlasTextures[i].version) {
-        this._bindAtlasPageTexture(gl, this._atlas, i);
+      const page = this._atlas.pages[i];
+      const texture = this._atlasTextures[i];
+      if ((usedPagesMask & (1 << i)) !== 0) {
+        if (page.version !== texture.version) {
+          this._bindAtlasPageTexture(gl, this._atlas, i);
+          this._uploadedTextureCount = Math.max(this._uploadedTextureCount, i + 1);
+        }
+      } else if (i < this._uploadedTextureCount && texture.pageGeneration !== -1 && texture.pageGeneration !== page.generation) {
+        this._releaseAtlasTexture(gl, i);
       }
     }
     // Merging or evicting pages shrinks the page list, release the textures of pages that no
     // longer exist as they would otherwise keep their full size in GPU memory until reused.
     for (let i = pageCount; i < this._uploadedTextureCount; i++) {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, this._atlasTextures[i].texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255]));
-      this._atlasTextures[i].version = -1;
+      this._releaseAtlasTexture(gl, i);
     }
-    this._uploadedTextureCount = pageCount;
+    if (pageCount < this._uploadedTextureCount) {
+      this._uploadedTextureCount = pageCount;
+    }
 
     // Draw the viewport
     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, this._uploadedLength / Constants.INDICES_PER_CELL);
@@ -533,13 +554,26 @@ export class GlyphRenderer extends Disposable {
 
   private _uploadRows(activeBuffer: Float32Array, lineLengths: Uint32Array, first: number, last: number, offset: number, length: number): number {
     const gl = this._gl;
+    const attributes = this._vertices.attributes;
+    const cols = this._terminal.cols;
     // WebGL copies the fully overwritten prefix synchronously. No pane reads a previous upload.
     let count = 0;
     for (let y = first; y <= last; y++) {
-      const start = y * this._terminal.cols * Constants.INDICES_PER_CELL;
-      const row = this._vertices.attributes.subarray(start, start + lineLengths[y] * Constants.INDICES_PER_CELL);
+      const start = y * cols * Constants.INDICES_PER_CELL;
+      const rowEnd = start + lineLengths[y] * Constants.INDICES_PER_CELL;
+      const row = attributes.subarray(start, rowEnd);
       activeBuffer.set(row, count);
       count += row.length;
+      let mask = 0;
+      for (let cell = start; cell < rowEnd; cell += Constants.INDICES_PER_CELL) {
+        if (attributes[cell + 2] !== 0 && attributes[cell + 3] !== 0) {
+          const page = attributes[cell + 4];
+          if (page >= 0 && page < 32) {
+            mask |= 1 << page;
+          }
+        }
+      }
+      this._rowUsedPages[y] = mask;
     }
 
     if (count === length) {
@@ -563,6 +597,16 @@ export class GlyphRenderer extends Disposable {
     for (const glTexture of this._atlasTextures) {
       glTexture.version = -1;
     }
+  }
+
+  private _releaseAtlasTexture(gl: IWebGL2RenderingContext, i: number): void {
+    const texture = this._atlasTextures[i];
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255]));
+    texture.version = -1;
+    texture.pageGeneration = -1;
+    texture.uploadedGlyphs = 0;
   }
 
   private _bindAtlasPageTexture(gl: IWebGL2RenderingContext, atlas: ITextureAtlas, i: number): void {
