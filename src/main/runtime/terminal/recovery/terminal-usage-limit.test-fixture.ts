@@ -1,3 +1,4 @@
+import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
 import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { normalizeClaudeEvent } from '#shared/agent-hook-listener/providers/claude/claude-events'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
@@ -459,3 +460,32 @@ export const workerStopCases = [
   'held refused',
   'held exhausted'
 ]
+
+export async function observeLimitAlerts(
+  trigger: TerminalUsageLimit,
+  row: AgentStatusIpcPayload,
+  pane: string
+) {
+  const alerts: number[] = []
+  let current = makeRow({ state: 'working', mainAgent: undefined })
+  const news = new TerminalAgentTurnNews({
+    readHookRow: () => trigger.withLimitSwitch(current),
+    prepare: () => null,
+    deliver: () => alerts.push(Date.now() - NOW),
+    setTimer: startUnrefTimeout
+  })
+  try {
+    news.observe({ ...heldEnd, heldFailure: undefined })
+    current = row
+    trigger.observe(heldEnd, row)
+    news.observe(heldEnd)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await endHeldCommand(trigger, row)
+    news.observe(movedToDone(pane === 'closed' ? { to: 'rest', transition: null } : {}))
+    await vi.advanceTimersByTimeAsync(10_000)
+    return { alerts, finished: news['finishedTurnByPane'].size }
+  } finally {
+    news.dispose()
+    vi.useRealTimers()
+  }
+}
