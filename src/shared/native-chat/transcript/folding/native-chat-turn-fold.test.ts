@@ -430,12 +430,11 @@ describe('background commands in a settled turn', () => {
     expect(folded[0]?.id).toBe('reply')
     expect(folded[0]?.completedAt).toBe(9_000)
     // Overlapping tools can finish out of row order; the latest end still anchors the pause.
-    const overlapping = foldToolMessages([
-      reply,
-      result('tool-2', 9_000),
-      result('tool-1', 4_500)
-    ])
+    const overlapping = foldToolMessages([reply, result('tool-2', 9_000), result('tool-1', 4_500)])
     expect(overlapping[0]?.completedAt).toBe(9_000)
+    // An older host sends no tool end; the reply's own end would count the tool's run as thinking.
+    const unknown = foldToolMessages([reply, { ...result('tool-1', 0), completedAt: undefined }])
+    expect(unknown[0]?.completedAt).toBeUndefined()
   })
 
   it('does not let an ended command break a bot reply kept before a quiet marker', () => {

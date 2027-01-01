@@ -1,5 +1,6 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
 import {
+  foldedToolEnd,
   foldToolMessages,
   nativeChatTurnsMayJoin,
   type NativeChatToolFoldKinds
@@ -164,29 +165,26 @@ function substituteProse(
       (source) =>
         source.journalPosition && (kinds.get(source) === 'tool' || kinds.get(source) === 'sidecar')
     )
-  // Fold keeps the latest tool end; a changed head alone must not drop or replace it.
-  const { completedAt: _headEnd, ...rest } = next
-  const completedAt = lastFoldedEnd(sources, kinds)
   const replacement: NativeChatMessage = {
-    ...rest,
-    ...(completedAt === undefined ? {} : { completedAt }),
+    ...next,
+    completedAt: foldedUnitEnd(sources, kinds),
     blocks: [...next.blocks, ...target.blocks.slice(old.blocks.length)],
     ...(contribution ? { foldedJournalPosition: contribution.journalPosition } : {})
   }
   return before.rows.map((row) => (row === target ? replacement : row))
 }
 
-/** The latest end time a full fold leaves on the head: its own, or any tool member's if later. */
-function lastFoldedEnd(
+/** The end a full fold leaves on the head. */
+function foldedUnitEnd(
   sources: readonly NativeChatMessage[],
   kinds: NativeChatToolFoldKinds
 ): number | undefined {
-  let end: number | undefined
-  for (const [index, source] of sources.entries()) {
-    if (source.completedAt === undefined || (index !== 0 && kinds.get(source) !== 'tool')) {
-      continue
+  let end = sources[0]!.completedAt
+  for (let index = 1; index < sources.length; index += 1) {
+    const source = sources[index]!
+    if (kinds.get(source) === 'tool') {
+      end = foldedToolEnd(end, source)
     }
-    end = end === undefined ? source.completedAt : Math.max(end, source.completedAt)
   }
   return end
 }
@@ -251,11 +249,9 @@ function substituteTool(
   if (!old.blocks.every((block, index) => target.blocks[offset + index] === block)) {
     return null
   }
-  const { completedAt: _foldedEnd, ...rest } = target
-  const completedAt = lastFoldedEnd(sources, kinds)
   const replacement: NativeChatMessage = {
-    ...rest,
-    ...(completedAt === undefined ? {} : { completedAt }),
+    ...target,
+    completedAt: foldedUnitEnd(sources, kinds),
     blocks: [
       ...target.blocks.slice(0, offset),
       ...next.blocks,
