@@ -3,16 +3,15 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 
-// TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/test-only-source-path.mjs'
 import { collectCachedCandidates } from './cached-localization-candidates.mjs'
 import { isVisibleObjectKey } from './localization-visible-object-keys.mjs'
 import {
-  COPY_PRESERVING_BINARY_OPERATORS,
   expressionNameText,
   findAncestor,
   hasAncestorObjectPropertyName,
+  isCopyPreservingBinaryOperator,
   isDeferredScopeBoundary,
   isInsideConditionalConditionOrElementKey,
   isSearchKeywordTupleText,
@@ -141,7 +140,7 @@ function lineAndColumn(sourceFile, node) {
   return { line: position.line + 1, column: position.character + 1 }
 }
 
-function stringParts(node) {
+function stringParts(ts, node) {
   if (ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
     return [{ text: node.text, dynamic: false }]
   }
@@ -154,7 +153,7 @@ function stringParts(node) {
   ]
 }
 
-function isInsideLocalizationCall(node) {
+function isInsideLocalizationCall(ts, node) {
   let current = node.parent
   while (current) {
     if (ts.isCallExpression(current)) {
@@ -168,7 +167,7 @@ function isInsideLocalizationCall(node) {
   return false
 }
 
-function isJsxAttributeValue(node) {
+function isJsxAttributeValue(ts, node) {
   const parent = node.parent
   if (!parent) {
     return undefined
@@ -182,7 +181,7 @@ function isJsxAttributeValue(node) {
   return undefined
 }
 
-function ancestorJsxAttributeName(node) {
+function ancestorJsxAttributeName(ts, node) {
   let child = node
   let current = node.parent
   while (current) {
@@ -208,7 +207,7 @@ function ancestorJsxAttributeName(node) {
   return undefined
 }
 
-function isRenderedJsxExpression(node) {
+function isRenderedJsxExpression(ts, node) {
   let current = node.parent
   while (current) {
     if (ts.isJsxExpression(current)) {
@@ -231,7 +230,7 @@ function isRenderedJsxExpression(node) {
       continue
     }
     if (ts.isBinaryExpression(current)) {
-      if (!COPY_PRESERVING_BINARY_OPERATORS.has(current.operatorToken.kind)) {
+      if (!isCopyPreservingBinaryOperator(current.operatorToken.kind)) {
         return false
       }
       current = current.parent
@@ -259,7 +258,7 @@ function isVisibleCallExpression(call) {
   )
 }
 
-function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
+function isUserVisibleCallArgument(ts, node, includeNativeDialogFields = false) {
   const call = findAncestor(node, ts.isCallExpression)
   if (!call || !isVisibleCallExpression(call)) {
     return false
@@ -268,15 +267,15 @@ function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
   return !callPropertyName || isVisibleObjectKey(callPropertyName, includeNativeDialogFields)
 }
 
-function isInsideNonCopyJsxElement(node) {
+function isInsideNonCopyJsxElement(ts, node) {
   const element = findAncestor(node, (ancestor) => ts.isJsxElement(ancestor))
   return Boolean(element && NON_COPY_JSX_ELEMENTS.has(element.openingElement.tagName.getText()))
 }
 
-function classifyStringNode(node, includeNativeDialogFields = false) {
+function classifyStringNode(ts, node, includeNativeDialogFields = false) {
   if (
     hasAncestorObjectPropertyName(node, CLASS_PROPERTY_NAMES) ||
-    isInsideNonCopyJsxElement(node) ||
+    isInsideNonCopyJsxElement(ts, node) ||
     isInsideConditionalConditionOrElementKey(node, isVisibleCallExpression)
   ) {
     return undefined
@@ -287,21 +286,21 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
       node,
       (ancestor) =>
         ts.isBinaryExpression(ancestor) &&
-        !COPY_PRESERVING_BINARY_OPERATORS.has(ancestor.operatorToken.kind),
+        !isCopyPreservingBinaryOperator(ancestor.operatorToken.kind),
       isDeferredScopeBoundary
     )
   ) {
     return undefined
   }
 
-  const jsxAttributeName = isJsxAttributeValue(node)
+  const jsxAttributeName = isJsxAttributeValue(ts, node)
   if (jsxAttributeName) {
     return USER_VISIBLE_JSX_ATTRIBUTES.has(jsxAttributeName)
       ? `jsx-attribute:${jsxAttributeName}`
       : undefined
   }
 
-  const ancestorAttributeName = ancestorJsxAttributeName(node)
+  const ancestorAttributeName = ancestorJsxAttributeName(ts, node)
   if (ancestorAttributeName) {
     return USER_VISIBLE_JSX_ATTRIBUTES.has(ancestorAttributeName)
       ? `jsx-attribute:${ancestorAttributeName}`
@@ -317,7 +316,7 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
     return undefined
   }
 
-  if (isUserVisibleCallArgument(node, includeNativeDialogFields)) {
+  if (isUserVisibleCallArgument(ts, node, includeNativeDialogFields)) {
     return 'user-visible-call'
   }
 
@@ -329,7 +328,7 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
     return undefined
   }
 
-  if (isRenderedJsxExpression(node)) {
+  if (isRenderedJsxExpression(ts, node)) {
     return 'jsx-expression'
   }
 
@@ -360,6 +359,7 @@ export function collectLocalizationCandidates(
   root = process.cwd(),
   options = {}
 ) {
+  const ts = getTypeScript()
   const sourceKind =
     filePath.endsWith('.tsx') || filePath.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const sourceFile = ts.createSourceFile(
@@ -376,7 +376,7 @@ export function collectLocalizationCandidates(
     const value = compactText(text)
     if (
       !hasHumanLanguageText(value) ||
-      isInsideLocalizationCall(node) ||
+      isInsideLocalizationCall(ts, node) ||
       isSearchKeywordTupleText(node)
     ) {
       return
@@ -422,13 +422,13 @@ export function collectLocalizationCandidates(
     ) {
       const kind =
         catalogDataKind(relativePath, node) ??
-        classifyStringNode(node, options.includeNativeDialogFields) ??
+        classifyStringNode(ts, node, options.includeNativeDialogFields) ??
         (isErrorMessage(relativePath, node) &&
-        stringParts(node).some(({ text }) => / \S/.test(text))
+        stringParts(ts, node).some(({ text }) => / \S/.test(text))
           ? 'error-message'
           : undefined)
       if (kind) {
-        for (const part of stringParts(node)) {
+        for (const part of stringParts(ts, node)) {
           pushReport(node, kind, part.text, part.dynamic)
         }
       }

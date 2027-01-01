@@ -2,9 +2,9 @@
 // for bots made from a link) and the review's tool ticks. Create writes the reviewed version whole.
 import type { ReactElement, ReactNode } from 'react'
 import { View } from 'react-native'
-import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
-import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-types'
-import { freeBotName } from '../../../../src/shared/bots/create/bot-template-view'
+import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '#shared/bot-avatar'
+import { BOT_NAME_MAX_LENGTH, type BotAgent } from '#shared/bot-types'
+import { freeBotName } from '#shared/bots/create/bot-template-view'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -193,6 +193,7 @@ export function MobileBotShareCreate(props: {
         }}
         trailing={{
           label: t('bots.new.create', 'Create'),
+          symbol: 'check',
           onPress: () => void create(),
           disabled: !canCreate,
           busy: creating

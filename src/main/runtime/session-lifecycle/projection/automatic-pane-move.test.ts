@@ -1,3 +1,4 @@
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import { automaticAccountSwitchContinuedSchema } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { moveLimitedTerminalPane } from '../../terminal/recovery/terminal-usage-limit-onward'
 import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
@@ -7,70 +8,26 @@ import type {
   ClaudeRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import {
+  CUSTOM_CLI_AGENT_ID_ENV,
+  type CustomCliAgentConfig
+} from '#shared/agent-launch/custom-cli-agents'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import {
-  EMPTY_TAIL_LINE_RING,
-  EMPTY_TRANSCRIPT_LINE_RING
-} from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
+import { makeManagedAccount, makePty } from './automatic-pane-move.test-fixture'
 import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
 import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 import { makeMockRuntime } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
-
-function makePty(ptyId: string): RuntimePtyWorktreeRecord {
-  return {
-    ptyId,
-    incarnationId: null,
-    worktreeId: 'wt-1',
-    connectionId: null,
-    runtimeSessionOwned: false,
-    isWsl: null,
-    wslDistro: null,
-    launchConfig: null,
-    launchToken: null,
-    launchIncarnationId: null,
-    launchAgent: null,
-    launchCommandAgent: null,
-    agentSessionOwners: [],
-    foregroundAgent: null,
-    connected: true,
-    disconnectedAt: null,
-    lastExitCode: null,
-    lastExitCause: null,
-    lastAgentStatus: null,
-    lastAgentStatusObservedLive: false,
-    lastAgentStatusStartedAtEpochMs: null,
-    lastAgentStatusRichInvalidatedAtEpochMs: null,
-    lastOscTitle: null,
-    lastOscTitleAt: null,
-    lastOscTitleEpochMs: null,
-    managementTitle: null,
-    managementTitleAt: null,
-    controllerTitle: null,
-    title: null,
-    titleUpdatedAt: null,
-    lastOutputAt: null,
-    tailBuffer: EMPTY_TAIL_LINE_RING,
-    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
-    tailTranscriptChars: 0,
-    tailPartialLine: '',
-    tailPendingAnsi: '',
-    tailRedrawCursor: null,
-    tailTruncated: false,
-    tailLinesTotal: 0,
-    tailPreview: '',
-    waitBlockedAt: null
-  }
-}
 
 function makePane(
   ptyId: string,
@@ -203,23 +160,14 @@ it.each([
   }
 )
 
-function makeManagedAccount(
-  id: string,
-  email: string,
-  managedAuthPath: string
-): ClaudeManagedAccount {
-  return {
-    id,
-    email,
-    managedAuthPath,
-    authMethod: 'subscription-oauth',
-    createdAt: 0,
-    updatedAt: 0,
-    lastAuthenticatedAt: 0
-  }
+type ClaudeMoveEntry = {
+  ptyId: string
+  paneKey: string
+  pty: RuntimePtyWorktreeRecord
+  row: AgentStatusIpcPayload
 }
 
-it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+function claudeMoveFixture() {
   const managed: ClaudeManagedAccount[] = [
     makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
     makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
@@ -238,8 +186,9 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     activeAccountIdsByRuntime: { host: id, wsl: {} }
   })
   const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
-  const run = (specs: [string, string, string, true?][]) => {
-    const entries = specs.map(([ptyId, leaf, id, shared]) => ({
+  let selected = 'acct-b'
+  const run = (specs: [string, string, string, true?][], fresh = 'claude') => {
+    const entries = specs.map(([ptyId, leaf, id, shared]): ClaudeMoveEntry => ({
       ptyId,
       paneKey: key(leaf),
       pty: makePty(ptyId),
@@ -257,10 +206,11 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
           id,
           transcriptPath: `/tmp/claude-acct-a/projects/repo/${id}.jsonl`
         }
-      } satisfies AgentStatusIpcPayload
+      }
     }))
     const ptys = new Map(entries.map((e) => [e.ptyId, e.pty]))
     const restarted: string[] = []
+    const resumed: (string | undefined)[] = []
     let onRestart: (() => void) | undefined
     const moves = new ClaudeRunningPaneMoves(
       {
@@ -270,21 +220,42 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
         savedSessionOf: () => undefined,
         isAgentTeamsLead: () => false,
         foregroundName: async () => 'claude',
-        readForeground: async () => true
+        restartRead: 'retry',
+        readForeground: (id, agent, mode) =>
+          readAgentPaneForeground(
+            {
+              getForegroundProcess: async () => 'claude',
+              confirmForegroundProcess: async () => fresh
+            },
+            id,
+            agent,
+            mode
+          )
       },
       {
         refusalBeforeStop: () => null,
-        restart: async (ptyId) => {
+        restart: async (ptyId, session, current) => {
+          if (current && !(await current())) {
+            onRestart?.()
+            return { ok: false, reason: 'busy' }
+          }
           restarted.push(ptyId)
+          resumed.push(session.providerSession?.id)
+          const next = `${ptyId}-next`
+          const entry = entries.find((e) => e.ptyId === ptyId)!
+          entry.ptyId = next
+          entry.pty = { ...entry.pty, ptyId: next }
+          ptys.delete(ptyId)
+          ptys.set(next, entry.pty)
           onRestart?.()
-          return { ok: true, ptyId: `${ptyId}-next` }
+          return { ok: true, ptyId: next }
         },
         readUnsentText: async () => false,
         composerHoldsUnsentText: () => false
       },
       {
         getSettings: () => ({ ...getDefaultSettings('/tmp'), claudeManagedAccounts: managed }),
-        getAccounts: () => accts('acct-b'),
+        getAccounts: () => accts(selected),
         tellWindowPaneHeld: () => {}
       }
     )
@@ -297,7 +268,7 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
       agyPanePlans: async () => undefined,
       handleByPtyId: new Map(),
       claudeAgentTeams: { holdsHandle: () => false },
-      accounts: { getClaudeAccountsSnapshot: () => accts('acct-b') },
+      accounts: { getClaudeAccountsSnapshot: () => accts(selected) },
       store: () => undefined,
       isReattachedPty: () => false,
       getPtyRecordForPaneKey: (k) => entries.find((e) => e.paneKey === k)?.pty,
@@ -313,15 +284,118 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
       forgetAgyInvocation: () => {}
     }
     const adapter = createClaudeAutomaticTerminalAdapter(runtime)
-    return { moves, adapter, restarted, wait: () => new Promise<void>((r) => (onRestart = r)) }
+    return {
+      moves,
+      adapter,
+      entries,
+      restarted,
+      resumed,
+      wait: () => new Promise<void>((r) => (onRestart = r))
+    }
   }
-  const change = (runningSessions: 'restart' | 'ask') => ({
-    target: { runtime: 'host' as const },
-    before: { state: accts('acct-a'), accountId: 'acct-a' },
-    after: { state: accts('acct-b'), accountId: 'acct-b' },
-    runningSessions
-  })
+  const change = (runningSessions: 'restart' | 'ask', from = 'acct-a', to = 'acct-b') => {
+    selected = to
+    return {
+      target: { runtime: 'host' as const },
+      before: { state: accts(from), accountId: from },
+      after: { state: accts(to), accountId: to },
+      runningSessions
+    }
+  }
 
+  return { run, change, key }
+}
+
+it('leaves an editor in the terminal when Claude exits between listing and the first stop', async () => {
+  const { run, change } = claudeMoveFixture()
+  const pane = run([['pty-own', '02', 'own-job']], 'nvim')
+  const done = pane.wait()
+  await pane.moves.move(change('restart'))
+  await done
+  expect(pane.restarted).toEqual([])
+})
+
+it('moves a custom agent on the selected account and its latest conversation, never one with its own login', async () => {
+  const agent = (
+    id: string,
+    env: Record<string, string>,
+    command = 'claude',
+    args = ['--model', 'opus']
+  ): CustomCliAgentConfig => ({
+    id,
+    name: id,
+    command,
+    args,
+    env,
+    hookPreset: 'claude-hooks',
+    promptInjectionMode: 'argv'
+  })
+  const agents = [
+    agent('claude-work', { CLAUDE_CONFIG_DIR: '~/.claude-work' }),
+    agent('claude-gateway', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
+    agent('claude-opus', {}),
+    agent('claude-outlived', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
+    agent('claude-settings', {}, 'claude', ['--settings', '/home/user/glm.json']),
+    agent('claude-wrapper', {}, 'claude-glm'),
+    agent('claude-mantle', { CLAUDE_CODE_USE_MANTLE: '1' }),
+    agent('claude-aws', { CLAUDE_CODE_USE_ANTHROPIC_AWS: '1' }),
+    agent('claude-gcp', { CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1' }),
+    agent('claude-headers', { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer token' }),
+    agent('claude-keychain', { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/home/user/.claude-keychain' }),
+    agent('claude-token', { CLAUDE_CODE_OAUTH_TOKEN: 'setup-token' })
+  ]
+  syncCustomCliProcessConfigs(agents)
+  try {
+    const { run, change } = claudeMoveFixture()
+    const panes = run([
+      ['claude-work', '01', 'own-folder-job'],
+      ['claude-gateway', '02', 'gateway-job'],
+      ['claude-opus', '03', 'conv-1'],
+      ['claude-outlived', '04', 'outlived-job'],
+      ['claude-settings', '05', 'settings-job'],
+      ['claude-wrapper', '06', 'wrapper-job'],
+      ['claude-mantle', '07', 'mantle-job'],
+      ['claude-aws', '08', 'aws-job'],
+      ['claude-gcp', '09', 'gcp-job'],
+      ['claude-headers', '10', 'headers-job'],
+      ['claude-keychain', '11', 'keychain-job'],
+      ['claude-token', '12', 'token-job']
+    ])
+    for (const [index, config] of agents.entries()) {
+      const { pty, row } = panes.entries[index]!
+      pty.launchConfig = {
+        agentCommand: [config.command, ...config.args].join(' '),
+        agentArgs: config.args.join(' '),
+        agentEnv: { ...config.env, [CUSTOM_CLI_AGENT_ID_ENV]: config.id }
+      }
+      row.agentType = config.id
+    }
+    // A terminal that outlived the app: only its status row names the agent.
+    panes.entries[3]!.pty.launchConfig = null
+    const firstMove = panes.wait()
+    expect(await panes.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 0 })
+    await firstMove
+    await new Promise((resolve) => setImmediate(resolve))
+    panes.entries[2]!.row.providerSession = {
+      key: 'session_id',
+      id: 'conv-2',
+      transcriptPath: '/tmp/claude-acct-b/projects/repo/conv-2.jsonl'
+    }
+    const secondMove = panes.wait()
+    expect(await panes.moves.move(change('restart', 'acct-b', 'acct-a'))).toEqual({
+      restarting: 1,
+      notMoved: 0
+    })
+    await secondMove
+    expect(panes.restarted).toEqual(['claude-opus', 'claude-opus-next'])
+    expect(panes.resumed).toEqual(['conv-1', 'conv-2'])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
+})
+
+it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+  const { run, change, key } = claudeMoveFixture()
   const alone = run([['pty-shared', '01', 'shared-job', true]])
   expect(await alone.moves.move(change('ask'))).toBeUndefined()
   expect(await alone.moves.move(change('restart'))).toBeUndefined()
@@ -471,4 +545,39 @@ it('requires a closed reason for every missed terminal continuation', () => {
   expect(schema.safeParse({ ...missed, reason: 'unsent_input' }).success).toBe(true)
   expect(schema.safeParse(recovered).success).toBe(true)
   expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
+})
+
+it('automatic move warns for unsent text when the stop gate refuses with unsent_input', async () => {
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    readUnsentText: async () => false,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async () => ({ ok: false, reason: 'unsent_input' })
+  })
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'b',
+    panes: async () => [],
+    paneAccount: () => 'a',
+    paneStillMoves: async () => true
+  }
+  const pane = makePane('p1', 't1:l1', 's1')
+  expect(await mover.movePane('claude', adapter, pane)).toEqual({
+    moved: false,
+    reason: 'unsent_input'
+  })
+  expect(held).toEqual(['t1:l1'])
+})
+
+it('tells the window when the stop gate held a background Claude for its prompt editor', async () => {
+  const { run, change } = claudeMoveFixture()
+  const { moves } = run([['pty-a', '01', 'sess-a']])
+  vi.spyOn(moves['restarts'], 'restart').mockResolvedValue({ ok: false, reason: 'unsent_input' })
+  const held = vi.spyOn(moves['host'], 'tellWindowPaneHeld')
+  await moves.move(change('restart'))
+  await vi.waitFor(() => expect(held).toHaveBeenCalledWith('pty-a', 'wt-1'))
 })

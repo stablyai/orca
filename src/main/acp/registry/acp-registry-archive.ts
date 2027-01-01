@@ -3,7 +3,7 @@
 import { getMainHttpClient } from '../../network/http-client'
 import type { AcpRegistryBinaryTarget } from './acp-registry-catalog'
 
-export type AcpRegistryArchiveFormat = 'tar.gz' | 'zip' | 'file'
+type AcpRegistryArchiveFormat = 'tar.gz' | 'zip' | 'file'
 
 const UNSUPPORTED_ARCHIVE_SUFFIXES = ['.tar.bz2', '.tbz2', '.tar.xz', '.txz', '.7z', '.rar']
 

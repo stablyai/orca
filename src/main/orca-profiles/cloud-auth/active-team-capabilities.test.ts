@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
 import {
   captureAgentCliPolicy,
   checkTeamPolicyExpiry,

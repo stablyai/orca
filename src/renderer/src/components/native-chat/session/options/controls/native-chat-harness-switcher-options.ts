@@ -1,29 +1,29 @@
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
-} from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { pickerConfirmsOption } from './native-chat-harness-switcher-effort'
+import { pickerConfirmsOption, withPiSessionEfforts } from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
 export type NativeChatComposerPickedSwitch = {
@@ -89,7 +89,7 @@ export function harnessSwitcherValue(
 }
 
 /** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
-const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
+export const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
   row.kind.type === 'select' &&
   !row.kind.placeholder &&
   (row.disabledReason === 'available-after-session-start' ||
@@ -102,6 +102,9 @@ export function liveHarnessPick(
   entry: AgentPickerEntry | undefined,
   modelPicked = false
 ): [SessionOptionDescriptor, SessionOptionValue][] {
+  const newModel =
+    picked?.model !== undefined &&
+    live.some((row) => row.id === 'model' && descriptorValue(row) !== picked.model)
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
@@ -121,6 +124,15 @@ export function liveHarnessPick(
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }
+      // Recheck the live menu if the chat changed while dragging. A new model has its own levels.
+      if (
+        entry?.agent === 'pi' &&
+        id === 'effort' &&
+        !newModel &&
+        (row.kind.type !== 'select' || !row.kind.choices.some((choice) => choice.value === value))
+      ) {
+        return []
+      }
       if (
         !row.settable &&
         !(repick && modelRowStillLoading(row)) &&
@@ -132,11 +144,13 @@ export function liveHarnessPick(
     })
 }
 
-function mergeLiveActiveCatalog(
-  entry: AgentPickerEntry,
+export function mergeLiveActiveCatalog<
+  T extends { agent: string; catalog: AgentPickerEntry['catalog'] }
+>(
+  entry: T,
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
-): AgentPickerEntry {
+): T {
   if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }
@@ -249,7 +263,15 @@ export function buildHarnessSwitcherChatEntries(
     if (entry.agent !== activeAgent) {
       return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
     }
-    const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const catalog = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const merged =
+      entry.agent === 'pi' && liveOptions
+        ? withPiSessionEfforts(
+            catalog,
+            liveModel,
+            liveOptions.find((row) => row.id === 'effort')
+          )
+        : catalog
     // A running session with its own model list does not need defaults for a new chat.
     const useLive =
       selectedAgent === activeAgent &&

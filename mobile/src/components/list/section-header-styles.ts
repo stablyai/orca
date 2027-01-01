@@ -42,7 +42,7 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
   pairInline: { alignItems: 'center' },
   first: { paddingTop: spacing.xs },
   pressed: { opacity: 0.6 },
-  title: { ...type.sectionHeader, color: colors.textSecondary, flexShrink: 1 },
+  title: { ...type.sectionHeaderProminent, color: colors.textSecondary, flexShrink: 1 },
   lg: { ...type.sectionHeaderProminent, color: colors.textPrimary, flexShrink: 1 },
   count: { ...type.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

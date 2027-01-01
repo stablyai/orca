@@ -4,6 +4,7 @@ import {
   savedChatPermissionMode
 } from './agent-chat-permission-support'
 import {
+  type AgentChatPermissionMode,
   accessRank,
   isAgentChatPermissionChoice,
   isAgentChatPermissionMode
@@ -19,9 +20,10 @@ export function switchedChatPermissionMode(
   agent: string,
   pickedMode: string | undefined,
   current: { provider: string; permissionMode?: string },
-  configured?: ConfiguredChatPermission | null
+  configured: ConfiguredChatPermission | null | undefined,
+  declaredModes: readonly AgentChatPermissionMode[] | undefined
 ): string | undefined {
-  const support = savableChatPermissionModes(agent)
+  const support = savableChatPermissionModes(agent, declaredModes)
   if (!support) {
     return undefined
   }

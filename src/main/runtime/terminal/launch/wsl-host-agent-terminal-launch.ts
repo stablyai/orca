@@ -25,7 +25,7 @@ import {
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type WslHostAgentProbe = {
+type WslHostAgentProbe = {
   isWslHost?: boolean
   mounts?: readonly string[]
   homePath?: string

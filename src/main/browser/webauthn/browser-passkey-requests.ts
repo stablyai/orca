@@ -10,7 +10,7 @@ import type { BrowserPasskeyRequest } from '#shared/browser/runtime/runtime-brow
 import { BrowserPasskeyPendingGuestIndex } from './browser-passkey-guest-index'
 import { BrowserPasskeyNoticeThrottle } from './browser-passkey-notice-throttle'
 
-export type BrowserPasskeyRendererContext = {
+type BrowserPasskeyRendererContext = {
   browserPageId: string
   renderer: WebContents
 }

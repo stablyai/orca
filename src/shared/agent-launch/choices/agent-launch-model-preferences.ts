@@ -21,12 +21,12 @@ export {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from './opencode-model-refusals'
 
-export type AgentLaunchModelPreferenceRefusal = {
+type AgentLaunchModelPreferenceRefusal = {
   code: 'invalid_argument' | 'capability_unsupported'
   message: string
 }
 
-export type AgentLaunchModelPreferenceCheck =
+type AgentLaunchModelPreferenceCheck =
   | { preferences: Omit<AgentLaunchPreferences, 'listedEfforts'> | undefined }
   | { refusal: AgentLaunchModelPreferenceRefusal }
 
@@ -47,8 +47,8 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
-  /** Efforts the launching host's own listing offers this model; absent when it could not be read. */
-  listedEfforts?: readonly string[]
+  /** Efforts the launching host lists for this model. Null means the listing timed out. */
+  listedEfforts?: readonly string[] | null
 }): AgentLaunchModelPreferenceCheck {
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
@@ -86,10 +86,9 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', piRefusal)
   }
 
+  const listedEfforts = args.listedEfforts ?? undefined
   if (args.effort && !requiresLiveEffortOption(args.agent)) {
-    const supported = args.listedEfforts
-      ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
-      : ''
+    const supported = listedEfforts ? ` Supported efforts: ${listedEfforts.join(', ')}.` : ''
     if ((args.agent === 'opencode' || args.agent === 'opencode2') && args.model.includes('#')) {
       return refuse(
         'invalid_argument',
@@ -103,12 +102,15 @@ export function checkAgentLaunchModelPreferences(args: {
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
     const accepted = option
-      ? launchAcceptsChoice(catalog, model, option, args.effort, args.listedEfforts)
+      ? launchAcceptsChoice(catalog, model, option, args.effort, listedEfforts)
       : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
     if (!accepted) {
       return refuse(
         'invalid_argument',
-        `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.${supported}`
+        // Older remote retries recognize “requested launch preferences” as a pre-launch refusal.
+        args.listedEfforts === null
+          ? `Timed out checking the requested launch preferences for ${args.agent} model ${args.model} (effort ${args.effort}). The model list did not finish loading.`
+          : `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.${supported}`
       )
     }
   }
@@ -128,7 +130,7 @@ export function checkAgentLaunchModelPreferences(args: {
     [],
     undefined,
     undefined,
-    args.listedEfforts
+    listedEfforts
   )
   // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (

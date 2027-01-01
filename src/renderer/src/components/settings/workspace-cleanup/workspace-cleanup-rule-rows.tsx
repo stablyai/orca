@@ -7,7 +7,7 @@ import {
   WORKSPACE_CLEANUP_POLICY_MIN_DAYS,
   type WorkspaceCleanupInactiveAction,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { Collapse } from '@/components/ui/collapse'
 import { Switch } from '../../ui/switch'
 import {
@@ -39,7 +39,7 @@ export type { WorkspaceCleanupRuleMatches }
 export type WorkspaceCleanupRulePhase = 'checking' | 'enabling' | 'saving'
 
 /** The Workspace Cleanup page's change in flight; a project's custom rules leave it unset. */
-export type WorkspaceCleanupRuleOperation = {
+type WorkspaceCleanupRuleOperation = {
   pending: { key: WorkspaceCleanupRuleKey; phase: WorkspaceCleanupRulePhase } | null
   /** A rule whose turn-on check failed and can be tried again. */
   failedKey: WorkspaceCleanupRuleKey | null

@@ -2,10 +2,10 @@ import * as z from 'zod'
 import {
   attachmentTextChunkSchema,
   type AttachmentTextRead
-} from '../../../../src/shared/attachment-text/attachment-text-source'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
+} from '#shared/attachment-text/attachment-text-source'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
-import { nativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
+import { nativeChatAttachmentPreviewKind } from '#shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { MOBILE_HTML_PREVIEW_MAX_BYTES } from '../preview/mobile-html-page-cache'
 import { AttachmentContentError } from './mobile-chat-attachment-errors'

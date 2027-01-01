@@ -16,8 +16,8 @@ import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import {
   dashboardCardDisplayState,
   type DashboardCard
-} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+} from '#shared/agent-status/presentation/dashboard-snapshot'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { DashboardHostBadge } from './DashboardHostBadge'
@@ -41,7 +41,7 @@ function formatStartedAgo(startedAt: number, now: number, t: Translate = transla
   })
 }
 
-/** Count from completion when present, otherwise start, matching the worktree sidebar. */
+/** Count from completion when present, otherwise start. */
 function displayTimestamp(card: DashboardCard): number {
   return card.finishedAt ?? card.startedAt
 }

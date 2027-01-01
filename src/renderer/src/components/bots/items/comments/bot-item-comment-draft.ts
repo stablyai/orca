@@ -16,7 +16,7 @@ import {
   createBotItemReplyTargetHook,
   putBackBotItemReplyTarget,
   type BotItemReplyTargetStore
-} from '../../../../../../shared/bots/items/bot-item-reply-target'
+} from '#shared/bots/items/bot-item-reply-target'
 
 export function botItemCommentDraftScope(bot: BotRef, uid: string): string {
   return `bot-item-comment:${botRefKey(bot)}:${uid}`

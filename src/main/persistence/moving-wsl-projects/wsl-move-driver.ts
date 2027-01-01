@@ -22,7 +22,7 @@ import {
   removeWslMoveCutover,
   writeWslMoveCutover
 } from './cutover-recovery/wsl-move-cutover-journal'
-import { journalSleptWslMove } from './execution/wsl-move-driver-journal'
+import { journalSleptWslMove, sleptHistoryRefusal } from './execution/wsl-move-driver-journal'
 import { unlistedWslMoveWorkspacesCheck } from './execution/wsl-move-unlisted-workspaces'
 import { withWslMoveLeftOnSource } from './execution/wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps, WslMoveHost } from './execution/wsl-move-driver-ports'
@@ -54,8 +54,10 @@ import {
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
 import { refuseForUnkeptText } from './execution/wsl-move-driver-unkept-text'
 import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
+import { stopIfWslMoveChanged } from './execution/wsl-move-driver-unchanged'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
+import { wslMoveHostDropDetails } from './execution/wsl-move-host-drop'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
 import { resetWslMoveToZero } from './cutover-recovery/wsl-move-reset'
 import {
@@ -96,7 +98,10 @@ export async function moveProjectsToWslHost(
           afterMove.checkUnlisted = unlistedWslMoveWorkspacesCheck(tracked, prepared)
         })
           .catch((error: unknown) =>
-            putBack(tracked, null, migrationId, errorMessage(error), error)
+            putBack(tracked, null, migrationId, errorMessage(error), {
+              distro: request.distro,
+              error
+            })
           )
           .finally(() => {
             releaseWslMoveRun(request.distro, running)
@@ -172,7 +177,8 @@ async function runMove(
   if (otherDistro) {
     return otherDistro
   }
-  if (signal.aborted || deps.mayPause?.() === false) {
+  // Asked only while not cancelled, and a cancel during the question still counts.
+  if (signal.aborted || (await deps.mayPause?.()) === false || signal.aborted) {
     return refusal('wsl_move_cancelled')
   }
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
@@ -211,6 +217,7 @@ async function runMove(
       {
         ...deps.quiesce,
         gateInputs: () => deps.gateInputs(scope),
+        listPanes: () => deps.listPanes(scope),
         writeCutover: (cutover) => writeWslMoveCutover(deps.userDataPath, cutover),
         removeCutover: (id) => removeWslMoveCutover(deps.userDataPath, id),
         now: deps.now
@@ -228,7 +235,7 @@ async function runMove(
       return wslMoveQuiesceRefusal(quiesced)
     }
     const result = await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept).catch(
-      (error: unknown) => putBack(deps, host, migrationId, errorMessage(error), error)
+      (error: unknown) => putBack(deps, host, migrationId, errorMessage(error), { distro, error })
     )
     // The projects this start left say why in the result: an automatic move has no dialog.
     return withWslMoveLeftOnSource(result, prepared)
@@ -253,6 +260,11 @@ async function moveQuiesced(
       throw new WslMoveStop('wsl_move_cancelled')
     }
   }
+  // Until the fence, a paused tab could be opened, print more and be paused again.
+  await slept.rereadChanged()
+  if (slept.problems.length > 0) {
+    throw new WslMoveStop('wsl_move_export_incomplete', sleptHistoryRefusal(slept.problems))
+  }
   // Under the fence: the same export must still come out, or something in scope changed.
   const startedAt = new Date(quiesced.startedAt)
   let again: ReturnType<WslMoveDriverDeps['exportManifest']>
@@ -263,15 +275,7 @@ async function moveQuiesced(
   } catch (error) {
     throw isWslMoveScopeChanged(error) ? new WslMoveStop('wsl_move_scope_changed') : error
   }
-  // State the payload leaves out (left-behind items, automations on here) is outside the digest.
-  if (
-    again.manifest.manifestSha256 !== quiesced.manifestSha256 ||
-    again.blockers.length > 0 ||
-    JSON.stringify(again.automationsToReenable) !==
-      JSON.stringify(quiesced.automationsToReenable ?? [])
-  ) {
-    throw new WslMoveStop('wsl_move_scope_changed')
-  }
+  stopIfWslMoveChanged(quiesced, again)
   stopIfCancelled()
   deps.progress({ distro, step: 'copying', migrationId, phase: quiesced.phase })
   const staged = await stageWslMove(deps, host, quiesced)
@@ -288,7 +292,7 @@ async function moveQuiesced(
   })
   await sendWslMoveBlobs(host, staged, blobs)
   stopIfCancelled()
-  await saveWindowsBeforeCommit(deps, prepared, migrationId)
+  await saveWindowsBeforeCommit(migrationId)
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
@@ -318,9 +322,16 @@ async function putBack(
   host: WslMoveHost | null,
   migrationId: string,
   detail: string,
-  cause?: unknown
+  failure?: { distro: string; error: unknown }
 ): Promise<WslMoveResult> {
-  const failed = { migrationId, errorCode: wslMoveErrorCode(cause) }
+  const cause = failure?.error
+  // Before the reset, whose own calls to the host may fail for another reason.
+  const dropped = failure && wslMoveHostDropDetails(failure.distro, cause)
+  const failed = {
+    migrationId,
+    errorCode: wslMoveErrorCode(cause),
+    ...dropped
+  }
   unlockWslMoveWindowsWithoutCommit(migrationId)
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>
   try {
@@ -340,11 +351,11 @@ async function putBack(
   if (detail === 'wsl_move_cancelled') {
     return refusal(detail, { afterPause: true })
   }
-  if (detail === 'wsl_move_scope_changed') {
-    return refusal(detail)
-  }
   if (cause instanceof WslMoveStop && cause.refusal) {
     return cause.refusal
+  }
+  if (detail === 'wsl_move_scope_changed') {
+    return refusal(detail)
   }
   return { outcome: 'reset', ...failed, detail }
 }

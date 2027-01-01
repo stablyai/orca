@@ -1,6 +1,6 @@
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
-export type PublishedSessionSource = Pick<AgentStatusEntry, 'executionHost' | 'orcaSessionId'> & {
+type PublishedSessionSource = Pick<AgentStatusEntry, 'executionHost' | 'orcaSessionId'> & {
   providerSession?: AgentStatusEntry['providerSession'] | null
 }
 

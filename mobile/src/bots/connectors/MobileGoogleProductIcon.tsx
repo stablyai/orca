@@ -1,5 +1,5 @@
 import Svg, { G, Path } from 'react-native-svg'
-import type { GoogleServiceChoice } from '../../../../src/shared/google/google-scopes'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
 
 type Part = readonly [fill: string, d: string]
 

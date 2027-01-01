@@ -21,13 +21,13 @@ export function settleAutomationTriggers(automation: Automation): void {
 }
 
 /** Every event rule, the webhook's against the matcher too; throws in words a bot can act on. */
-export function assertAutomationTriggers(automation: Automation): void {
+function assertAutomationTriggers(automation: Automation): void {
   assertAutomationEventTriggers(automation)
   assertAutomationWebhookRule(automation)
 }
 
 /** Throws, in words a bot can act on, when the automation's webhook rule can't be saved. */
-export function assertAutomationWebhookRule(automation: Automation): void {
+function assertAutomationWebhookRule(automation: Automation): void {
   const rule = automationWebhookTrigger(automation)
   if (!rule) {
     return

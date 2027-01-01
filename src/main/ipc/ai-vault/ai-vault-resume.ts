@@ -1,16 +1,17 @@
-import { AiVaultPrepareSessionResumeParams } from '../../../shared/rpc-contract/ai-vault/ai-vault-params'
+import { AiVaultPrepareSessionResumeParams } from '#shared/rpc-contract/ai-vault/ai-vault-params'
 import { prepareStructuredChatCliFork } from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { chatFolderNow } from '../../ai-vault/scope/moved-chat-folders'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AiVaultPrepareSessionResumeRequest,
   AiVaultPrepareSessionResumeResult,
   AiVaultSessionResumePreparation
-} from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { prepareAntigravitySlotTerminalResume } from '../../ai-vault/deletion/host-session-delete'
 import { assertLegacyAiVaultResumeAllowed } from '../../ai-vault/structured-sessions/structured-session-ownership'
 import { tryEnsureStructuredAgentSessionHostForResume } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
@@ -19,7 +20,7 @@ import { wakeNativeChatTranscriptDistro } from '../../native-chat/transcript-dis
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { withInstalledOpenCode2Command } from '../../opencode2/installed-opencode2-command'
 import { prepareAiVaultSessionHandoff } from './ai-vault-handoff'
-import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+import type { AiVaultSessionHandoffArgs } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 
 export type AiVaultResumeHandlerOptions = {
   getUserDataPath?: () => string
@@ -62,6 +63,7 @@ export async function prepareAiVaultSessionResume(
     if (
       !('sourceChat' in args) &&
       !('copyCommandOnly' in args) &&
+      !('chatFolder' in args) &&
       args.agent === 'antigravity' &&
       !args.fork
     ) {
@@ -86,6 +88,9 @@ export async function prepareAiVaultSessionResume(
   // Why: the desktop process must never materialize transcript paths owned by an SSH host.
   if (executionHost?.kind === 'ssh') {
     return { useRealCodexHome: false }
+  }
+  if ('chatFolder' in args) {
+    return chatFolderNow(args)
   }
   if ('copyCommandOnly' in args) {
     return withInstalledOpenCode2Command(args, { useRealCodexHome: false })

@@ -42,7 +42,7 @@ type Candidate = {
  *  running top-level workers other chats started on Runs `?1` coordinates. That arm seeks `?1`'s
  *  Runs by session id, then only their active Dispatches (CROSS JOIN pins the order), so it grows
  *  with neither settled work nor other chats' Dispatches. */
-export const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at, f.dispatch_id, f.state, f.changed_at,
+const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at, f.dispatch_id, f.state, f.changed_at,
          c.assignee_pane_key, c.assignee_handle, c.process_incarnation
        FROM worker_dock_delegations d
        JOIN worker_dock_facts f INDEXED BY worker_dock_source_state_time

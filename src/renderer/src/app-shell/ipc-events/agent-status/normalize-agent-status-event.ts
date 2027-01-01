@@ -14,6 +14,7 @@ export function normalizeAgentStatusEvent(
     passiveWaitReason: data.restoredUnconfirmed ? undefined : data.passiveWaitReason,
     prompt: data.prompt,
     agentType: data.agentType,
+    harness: data.harness,
     model: data.model,
     modelSwitchCommand: data.modelSwitchCommand,
     toolName: data.toolName,

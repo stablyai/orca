@@ -4,8 +4,8 @@ import {
   type NativeChatAnswerOperation,
   type NativeChatAnswerSendHooks,
   type NativeChatAnswerSource
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import { createNativeChatAnswerGivenBackHook } from '../../../../../../src/shared/native-chat/input/questions/use-native-chat-answer-given-back'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { createNativeChatAnswerGivenBackHook } from '#shared/native-chat/input/questions/use-native-chat-answer-given-back'
 
 const NO_SUBMISSIONS: NativeChatAnswerSource['submissions'] = []
 

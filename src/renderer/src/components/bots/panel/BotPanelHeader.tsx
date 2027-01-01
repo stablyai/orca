@@ -43,7 +43,7 @@ import { appStoreActions } from '@/store/actions'
 type BotNowCounts = Pick<BotNow, 'needsYou' | 'working'>
 
 /** What the bot runs next, for the header's Idle line. */
-export type BotNextRun = { name: string; at: number }
+type BotNextRun = { name: string; at: number }
 
 /** Its automations, for the header's line while its own chat is quiet. */
 export type BotQuietFacts = {

@@ -1,19 +1,23 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatDraftDestination } from '../../composer/drafts/mobile-native-chat-draft-inputs'
+import type { MobileNativeChatOwnInputs } from '../../composer/delivery/mobile-native-chat-send'
 import {
   assignNativeChatPendingOccurrence,
   nativeChatPendingContentKey
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import {
   NATIVE_CHAT_PENDING_SEND_LIMIT,
   prunePendingSends,
+  rejectNativeChatPendingSend,
   matchNativeChatPendingSends,
   type NativeChatPendingSend
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 export type MobileNativeChatPendingMessage = NativeChatPendingSend & {
   // Phone-local preview URIs; these echoes retire only once their preview binds to a transcript row.
   images?: string[]
+  /** Refused, and kept in the chat with what sending it again needs. */
+  resend?: MobileNativeChatOwnInputs
 }
 
 export type MobileNativeChatSendOrigin = {
@@ -23,7 +27,6 @@ export type MobileNativeChatSendOrigin = {
   /** The draft it was typed in, when that answers a question: the chat's own message otherwise. */
   draftQuestion?: string | null
   pendingKey: string | null
-  earlierPendingIds?: readonly string[]
   normalizedText: string
   boundary: Pick<
     NativeChatPendingSend,
@@ -52,27 +55,66 @@ export function appendMobileNativeChatPending(
   id: string,
   origin: MobileNativeChatSendOrigin,
   text: string,
-  images?: string[],
-  settled?: ReadonlyMap<string, string>
+  images?: string[]
 ): PendingByKey {
-  const current = previous[key] ?? []
+  // Sent again, a refused message takes its own place back rather than showing twice.
+  const current = (previous[key] ?? []).filter((candidate) => candidate.id !== id)
   const claimed = new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
-  for (const earlier of origin.earlierPendingIds ?? []) {
-    const row = settled?.get(earlier)
-    if (row && !current.some((candidate) => candidate.id === earlier)) {
-      claimed.add(row)
+  const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(
+    current.filter((candidate) => candidate.delivery !== 'rejected'),
+    {
+      id,
+      text,
+      sentAt: origin.sentAt,
+      queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
+      ...origin.boundary,
+      ...(images?.length ? { images } : {}),
+      ...(claimed.size > 0 ? { claimedGluedRowIds: [...claimed] } : {})
     }
+  )
+  // Numbered here, or a refused copy still listed would make this one wait for a second row.
+  const next = [...current, { matchingOccurrence: 1, ...entry }]
+  // A refused message is the only copy of its words on screen, so it never counts.
+  let excess =
+    next.filter((item) => item.delivery !== 'rejected').length - NATIVE_CHAT_PENDING_SEND_LIMIT
+  return {
+    ...previous,
+    [key]: next.filter((item) => item.delivery === 'rejected' || excess-- <= 0)
   }
-  const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(current, {
-    id,
-    text,
-    sentAt: origin.sentAt,
-    queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
-    ...origin.boundary,
-    ...(images?.length ? { images } : {}),
-    ...(claimed.size > 0 ? { claimedGluedRowIds: [...claimed] } : {})
-  })
-  return { ...previous, [key]: [...current, entry].slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
+}
+
+function updatePendingEntry(
+  previous: PendingByKey,
+  id: string,
+  update: (entries: MobileNativeChatPendingMessage[]) => MobileNativeChatPendingMessage[]
+): PendingByKey {
+  const key = Object.keys(previous).find((each) => previous[each]!.some((item) => item.id === id))
+  return key === undefined ? previous : { ...previous, [key]: update(previous[key]!) }
+}
+
+/** Keeps a refused send where it is drawn, with what sending it again needs. */
+export function refuseMobileNativeChatPending(
+  previous: PendingByKey,
+  id: string,
+  resend: MobileNativeChatOwnInputs
+): PendingByKey {
+  return updatePendingEntry(previous, id, (entries) =>
+    rejectNativeChatPendingSend(entries, id).map((item) => {
+      if (item.id !== id) {
+        return item
+      }
+      // Without words, only its paths can tell its row from another photo's.
+      const imagePaths = item.text.trim() ? undefined : resend.images.map(({ path }) => path)
+      return { ...item, resend, ...(imagePaths ? { imagePaths } : {}) }
+    })
+  )
+}
+
+/** Takes a send out of the chat: its words went back to the box or the queue. */
+export function withdrawMobileNativeChatPending(previous: PendingByKey, id: string): PendingByKey {
+  return updatePendingEntry(previous, id, (entries) =>
+    rejectNativeChatPendingSend(entries, id).filter((item) => item.id !== id)
+  )
 }
 
 export function mergeWaitingSessionPending(
@@ -153,20 +195,4 @@ export function matchMobileNativeChatPending(
   const matches = current.length ? matchNativeChatPendingSends(current, messages) : []
   const next = current.filter((item, index) => !matches[index]?.retired || item.images?.length)
   return { visiblePending: next.length === current.length ? current : next, matches }
-}
-
-// A second send can start before an invocation arrives but be acknowledged after its owner retires.
-export function rememberMobileSkillEchoes(
-  settled: Map<string, string>,
-  current: MobileNativeChatPendingMessage[],
-  matches: ReturnType<typeof matchNativeChatPendingSends>
-): void {
-  for (const { index, foldedMatchId } of matches) {
-    if (foldedMatchId) {
-      settled.set(current[index]!.id, foldedMatchId)
-      if (settled.size > NATIVE_CHAT_PENDING_SEND_LIMIT) {
-        settled.delete(settled.keys().next().value!)
-      }
-    }
-  }
 }

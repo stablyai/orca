@@ -1,16 +1,16 @@
-import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
-import type { WindowItemRemap } from '../../../shared/window-ownership/window-claim-workspace-migration'
+import type { ItemGoneEvent } from '#shared/window-ownership/window-claim-mutations'
+import type { WindowItemRemap } from '#shared/window-ownership/window-claim-workspace-migration'
 import type {
   PrunedRestoreClaimsResult,
   RestoredWindowClaimRecord
-} from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowOwnershipView,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -18,7 +18,7 @@ import type {
   WindowBoundsRect,
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
 import {
@@ -105,7 +105,6 @@ export class WindowOwnershipService {
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
   private restoreSettlingRequested = false
-  private rowsArrivedForRestore = true
 
   constructor(
     ports: Partial<WindowOwnershipPorts> = {},
@@ -166,6 +165,11 @@ export class WindowOwnershipService {
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
   ownerOf = (ws: WorkspaceIdentity): string => this.groups.ownerOfTab(ws, null)
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
+  /** The window drawing this tab is open but not listening yet: it is starting or reloading. */
+  isTabWindowStarting = (ws: WorkspaceIdentity, tabId: string): boolean => {
+    const windowKey = this.groups.ownerOfTab(ws, tabId)
+    return this.ports.windows.isLive(windowKey) && !this.ports.windows.isReady(windowKey)
+  }
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
   claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()
@@ -212,7 +216,8 @@ export class WindowOwnershipService {
     const claims = this.pendingRestore?.claims ?? Promise.withResolvers<void>()
     this.claimsReadyPromise = claims.promise
     const resolveClaimsReady = (): void => claims.resolve()
-    this.rowsArrivedForRestore = true
+    this.restoreSettlingRequested = false
+    this.state.onRestoreRowsApplied = undefined
     const run = runBeginRestore(
       this.state,
       this.ports,
@@ -220,7 +225,7 @@ export class WindowOwnershipService {
       resolveClaimsReady,
       (task) => this.enqueueMutation(task),
       (arrived) => {
-        this.rowsArrivedForRestore = arrived
+        this.state.onRestoreRowsApplied = arrived ? undefined : this.resumeOwnerSettlement
       },
       owners
     )
@@ -233,9 +238,15 @@ export class WindowOwnershipService {
   getRestoredWindowRecord = (windowKey: string): RestoredWindowClaimRecord | undefined =>
     this.state.restoredRecordsByKey.get(windowKey)
 
-  finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<void> => {
+  finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<boolean> => {
     await this.readyPromise
-    await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
+    return this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
+  }
+
+  private resumeOwnerSettlement = (): void => {
+    if (this.restoreSettlingRequested) {
+      this.settleOwners()
+    }
   }
 
   settleOwners = (): void => {
@@ -243,7 +254,7 @@ export class WindowOwnershipService {
     if (this.state.frozenForQuit) {
       return
     }
-    if (this.state.hasMembershipClaims() && !this.rowsArrivedForRestore) {
+    if (this.state.hasMembershipClaims() && this.state.onRestoreRowsApplied) {
       console.info('[window-ownership] initial rows pending after restore; skipping adoption')
       return
     }
@@ -345,9 +356,7 @@ export class WindowOwnershipService {
     for (const windowKey of listDeadClaimedWindowKeys(this.state, this.ports)) {
       void this.handleWindowUnregistered(windowKey)
     }
-    if (this.restoreSettlingRequested) {
-      this.settleOwners()
-    }
+    this.resumeOwnerSettlement()
     this.onQuitAborted?.()
   }
   private baseCtx = () => ({

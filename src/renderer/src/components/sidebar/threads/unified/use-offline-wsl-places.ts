@@ -29,7 +29,7 @@ const NO_WORKSPACES: readonly Worktree[] = []
 /** Where an offline WSL workspace is marked: its project's heading covers it, or only its row can. */
 type OfflinePlace = 'heading' | 'row'
 
-export type OfflineWslPlaces = {
+type OfflineWslPlaces = {
   heading: (owner: WslBridgeOfflineOwner) => boolean
   of: (worktree: Worktree, repo: Repo | null | undefined) => OfflinePlace | null
 }

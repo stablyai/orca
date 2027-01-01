@@ -4,9 +4,9 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { runProcessSync } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
+import { nodeModeEnv } from '#shared/runtime/install-sibling-require'
 import { usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
-import type { RuntimeTerminalUnavailableReason } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
+import type { RuntimeTerminalUnavailableReason } from '#shared/remote-runtime/protocol/runtime-capability-degradation'
 import {
   buildToolchainProbeCommand,
   parseBuildToolchainProbe,
@@ -151,7 +151,12 @@ export function buildNodePtyLoadProbeScript(nodePtyDir: string): string {
   ].join('')
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 function resolveNodePtyDir(): string | null {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return null
+  }
   try {
     // Resolve without loading; native execution belongs only in the child.
     return dirname(require.resolve('node-pty/package.json'))

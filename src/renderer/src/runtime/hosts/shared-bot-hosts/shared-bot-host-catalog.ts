@@ -5,20 +5,21 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseSharedFolderWorkspaceId } from '#shared/workspace/identity/shared-folder-workspace-id'
 import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   applySharedHostMembership,
   indexSharedBotHosts,
@@ -78,9 +79,38 @@ export function installSharedBotHostCatalog(
   onHostsChanged: SharedBotHostsChanged = () => {}
 ): () => void {
   hostsChanged = onHostsChanged
-  const stop = window.api.sharedBotHosts.onChanged(setState)
-  firstAnswer = window.api.sharedBotHosts.list().then(setState, () => {})
+  let revision = 0
+  let latest: Promise<void>
+  const refresh = (): Promise<void> => {
+    const request = ++revision
+    const answer: Promise<void> = window.api.sharedBotHosts
+      .list()
+      .then(
+        (state) => {
+          if (request === revision) {
+            setState(state)
+          }
+        },
+        () => {}
+      )
+      .then(() => (answer === latest ? undefined : latest))
+    latest = answer
+    return answer
+  }
+  const stop = window.api.sharedBotHosts.onChanged((state) => {
+    revision++
+    setState(state)
+  })
+  const off = window.api.ssh?.onBackendConnectionChanged?.((connected) => {
+    revision++
+    if (connected) {
+      void refresh()
+    }
+  })
+  firstAnswer = refresh()
   return () => {
+    revision++
+    off?.()
     stop()
     firstAnswer = Promise.resolve()
     const before = catalog
@@ -298,6 +328,18 @@ function useSharedHostValue<T>(
 
 export function useIsSharedBotHost(hostId: ExecutionHostId | undefined): boolean {
   return useSharedHostValue(hostId, (host) => host !== null)
+}
+
+/** The name of an agent no longer shared, while its row is still shown; null for any other host. */
+export function useEndedSharedBotName(environmentId: string | null): string | null {
+  const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)
+  return useSharedHostValue(hostId, (host) => (host?.ended ? host.botName : null))
+}
+
+/** Why an agent still shared with this account can't be used for now: its owner left the team. */
+export function useSharedBotOwnerLeaving(environmentId: string | null): BotOwnerLeft | null {
+  const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)
+  return useSharedHostValue(hostId, (host) => host?.ownerLeaving ?? null)
 }
 
 /** `sharedBotHostOf`, followed for its changes. */

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { classifyRemotePairingHostname } from './remote-pairing-address'
+import { encodePairingOffer } from './pairing'
+import { cleanPastedPairingCode } from './pasted-pairing-code'
+import { classifyRemotePairingHostname, parseHostAccessLink } from './remote-pairing-address'
 
 describe('classifyRemotePairingHostname', () => {
   it('treats only IPv6 literals in fc00::/7 and fe80::/10 as LAN, never DNS names', () => {
@@ -18,5 +20,35 @@ describe('classifyRemotePairingHostname', () => {
   it('treats a host as a private IPv4 address only when every label is a number, never a DNS name', () => {
     expect(classifyRemotePairingHostname('10.0.0.1e0')).toBe('public')
     expect(classifyRemotePairingHostname('10.0.0.1')).toBe('lan')
+  })
+})
+
+describe('a pasted access link', () => {
+  it('reads the same through line breaks and quotes, but is never picked out of a message', () => {
+    const link = encodePairingOffer({
+      v: 2,
+      endpoint: 'ws://192.168.1.20:6768',
+      deviceToken: 'device-token',
+      publicKeyB64: 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc='
+    })
+    const wrapped = link.replace(/.{40}/g, '$&\n  ')
+
+    for (const pasted of [
+      wrapped,
+      `"${link}"`,
+      // Why: Notes and Messages turn typed quotes into curly ones.
+      `\u201c${link}\u201d`,
+      `<${wrapped}>`,
+      `" <${link}> "`,
+      wrapped.slice('orca://pair?code='.length)
+    ]) {
+      expect(parseHostAccessLink(cleanPastedPairingCode(pasted))).toMatchObject({
+        ok: true,
+        value: { displayEndpoint: '192.168.1.20:6768' }
+      })
+    }
+    for (const message of [`Use this: ${link}`, `${link} #do not connect`]) {
+      expect(parseHostAccessLink(cleanPastedPairingCode(message)).ok).toBe(false)
+    }
   })
 })
