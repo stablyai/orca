@@ -88,6 +88,10 @@ const closeGuards = new Set<WindowCloseGuard>()
 // Ignore repeated close requests while a guard’s dialog is pending.
 let closeInFlight = false
 
+export function isWindowCloseInFlight(): boolean {
+  return closeInFlight
+}
+
 /** Unmounting Terminal hands rich close handling back to App’s fallback. */
 export function setWindowCloseRequestHandler(handler: WindowCloseRequestHandler | null): void {
   activeHandler = handler

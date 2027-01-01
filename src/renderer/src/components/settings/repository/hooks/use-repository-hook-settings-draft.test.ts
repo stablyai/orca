@@ -13,6 +13,11 @@ vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
   }
 }))
 
+let closing = false
+vi.mock('@/app-shell/shutdown/window-close-request-coordinator', () => ({
+  isWindowCloseInFlight: () => closing
+}))
+
 const repoWith = (setup: string, archive: string): Pick<Repo, 'hookSettings'> => ({
   hookSettings: { ...getDefaultRepoHookSettings(), scripts: { setup, archive } }
 })
@@ -126,4 +131,22 @@ it('closes the window on the waiting save, which then carries every field still 
   await act(async () => answer[0](false))
   await act(async () => answer[1](true))
   expect(await closes).toBe(true)
+})
+
+it('keeps the window open for a script refused while another unsaved field held the close', async () => {
+  const repo = {}
+  const answer: ((saved: boolean) => void)[] = []
+  const onUpdateHookSettings = () => new Promise((resolve) => answer.push(resolve))
+  const { result } = renderHook(() =>
+    useRepositoryHookSettingsDraft({ repo, repoHostIdentity: 'local', onUpdateHookSettings })
+  )
+  act(() => result.current.updateScriptDraft('setup', 'pnpm install'))
+  act(() => result.current.commitScriptDraft())
+
+  closing = true
+  await act(async () => answer[0](false))
+  expect(await saveBeforeClose()).toBe(false)
+  closing = false
+  // Told once; the next close goes through.
+  expect(await saveBeforeClose()).toBe(true)
 })
