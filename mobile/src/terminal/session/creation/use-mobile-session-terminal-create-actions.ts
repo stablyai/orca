@@ -303,15 +303,15 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (typeof createdHandle === 'string') {
         if (options?.initialPrompt?.trim()) {
           void client
-            .sendRequest(
-              'terminal.send',
-              buildTerminalSendParams({
+            .sendRequest('terminal.send', {
+              ...buildTerminalSendParams({
                 terminal: createdHandle,
                 text: options.typedPrompt ?? options.initialPrompt,
                 enter: options.enter !== false,
                 deviceToken: deviceTokenRef.current
-              })
-            )
+              }),
+              interactivePromptSeen: null
+            })
             .then((sendResponse) => {
               if (!sendResponse.ok) {
                 throw new Error(sendResponse.error.message || terminalCreateCopy.sendNotesFailed())
