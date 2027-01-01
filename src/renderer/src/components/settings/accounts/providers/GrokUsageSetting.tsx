@@ -1,0 +1,76 @@
+import type { ReactNode } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { Badge } from '../../../ui/badge'
+import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
+import { getWindowSections } from '../../../status-bar/usage/provider-usage-labels'
+import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
+
+/** One line per limit Grok reported; lines are named only when there is more than one. */
+export function GrokUsageSetting({
+  usage,
+  keywords,
+  accountLabel,
+  children
+}: {
+  usage: ProviderRateLimits
+  keywords?: string[]
+  accountLabel?: string
+  children?: ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const lines = getWindowSections(usage, t).flatMap(({ label, window }) =>
+    window ? [{ label, window }] : []
+  )
+  const monthlyTitle = t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
+  return (
+    <SearchableSetting
+      title={
+        usage.weekly
+          ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
+          : monthlyTitle
+      }
+      description={
+        usage.weekly
+          ? t(
+              'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
+              'Same weekly credit % as the grok /usage screen in the terminal.'
+            )
+          : t(
+              'auto.components.settings.GrokAccountsSection.75e396bf42',
+              'Included monthly usage for Grok unified-billing accounts.'
+            )
+      }
+      keywords={usage.monthly ? [...(keywords ?? []), monthlyTitle] : keywords}
+      className="py-3"
+    >
+      <div className="space-y-1">
+        {lines.map(({ label, window }, index) => (
+          <div key={label} className="flex items-center gap-2 text-xs">
+            <Badge variant="secondary">
+              <AccountUsagePercentage usedPercent={window.usedPercent} />
+            </Badge>
+            {lines.length > 1 ? <span className="text-muted-foreground">{label}</span> : null}
+            {window.resetDescription ? (
+              <span className="text-muted-foreground">
+                {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
+                  when: window.resetDescription
+                })}
+              </span>
+            ) : null}
+            {usage.status === 'error' ? (
+              <span className="shrink-0 text-muted-foreground">
+                <UsageUpdatedAge updatedAt={usage.updatedAt} />
+              </span>
+            ) : null}
+            {index === 0 && accountLabel ? (
+              <span className="truncate text-muted-foreground">{accountLabel}</span>
+            ) : null}
+          </div>
+        ))}
+        {children}
+      </div>
+    </SearchableSetting>
+  )
+}
