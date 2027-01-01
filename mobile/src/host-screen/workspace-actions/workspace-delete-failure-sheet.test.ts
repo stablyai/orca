@@ -65,6 +65,13 @@ vi.mock('../../host-new-worktree-session-route', () => ({}))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ HostUpdateToast: () => null }))
 vi.mock('../catalog/host-repo-looks', () => ({ useRepoLookById: () => new Map() }))
 vi.mock('../host-new-bot-sheet', () => ({ HostNewBotSheet: () => null }))
+vi.mock('../../components/feedback/TransientToast', () => ({
+  TransientToast: () => null,
+  useTransientToast: () => ({ message: null, showToast: () => {} })
+}))
+vi.mock('../../session/chat-move/use-mobile-chat-move', () => ({
+  useMobileChatMove: () => ({ actions: [], sheet: null })
+}))
 vi.mock('../workspace-options/workspace-options-sheet', () => ({
   WorkspaceOptionsSheet: () => null
 }))
