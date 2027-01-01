@@ -38214,6 +38214,13 @@
     "queued": "In der Warteschlange",
     "readyForReview": "Für das Review freigeben",
     "resolveComments": "Kommentare auflösen",
-    "resolveConflicts": "Konflikte lösen"
+    "resolveConflicts": "Konflikte lösen",
+    "copyLink": "Link kopieren",
+    "copyLinkFailed": "Link konnte nicht kopiert werden",
+    "editTitle": "Titel bearbeiten",
+    "linkCopied": "Link kopiert",
+    "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
+    "openedAt": "Geöffnet: {{date}}",
+    "refreshing": "Wird aktualisiert…"
   }
 }
