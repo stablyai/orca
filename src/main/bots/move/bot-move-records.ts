@@ -1,0 +1,70 @@
+// What a moving bot has in Orca's own files, sent in one file with its home.
+import { readFile } from 'node:fs/promises'
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
+import { MovedItems } from '../items/bot-items-move'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import { BotFolderRefused } from './bot-move-folder'
+
+const Records = lazyZodSchema(() =>
+  z.strictObject({
+    /** Null without an items file. */
+    items: MovedItems.nullable(),
+    /** The chats that come along, and the id the bot's items name each by. */
+    chats: z.record(z.string(), z.string()),
+    /** The old computer, as its items name it. */
+    host: z.string().nullable()
+  })
+)
+type Records = z.infer<typeof Records>
+type Items = Pick<RuntimeBotsPart['botItems'], 'existingStore' | 'store' | 'chatRootOf' | 'numbers'>
+
+export async function readMovingRecords(
+  botItems: Items,
+  botId: string,
+  home: string,
+  sessionIds: readonly string[]
+): Promise<Records> {
+  const store = await botItems.existingStore(false)
+  return {
+    items: store ? await store.readMovingItems(botId, home) : null,
+    chats: Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)])),
+    host: await resolveBotItemRuntimeHostId()
+  }
+}
+
+const readRecords = async (path: string): Promise<Records> =>
+  Records.parse(JSON.parse(await readFile(path, 'utf8')))
+
+/** Refuses what could not be written once the move is decided. */
+export async function checkMovedRecords(botItems: Items, path: string): Promise<void> {
+  const { items } = await readRecords(path)
+  if (items?.rows.items.length && !(await botItems.store(false).takesMovedItems(items))) {
+    throw new BotFolderRefused('needs-update', 'items')
+  }
+}
+
+/** Safe to repeat. `moved`: each chat's id here by its old one. */
+export async function writeMovedRecords(
+  botItems: Items,
+  moveId: string,
+  path: string,
+  moved: Readonly<Record<string, string>>
+): Promise<void> {
+  const { items, chats, host } = await readRecords(path)
+  if (!items?.rows.items.length) {
+    return
+  }
+  const here = await resolveBotItemRuntimeHostId()
+  const ids = Object.entries(chats).flatMap(([id, root]) =>
+    moved[id] ? [id, root].map((old) => [old, moved[id]]) : []
+  )
+  if (host && here) {
+    ids.push([host, here])
+  }
+  const { newest } = await botItems
+    .store(false)
+    .writeMovedItems(moveId, items, Object.fromEntries(ids))
+  botItems.numbers.saw(newest)
+}

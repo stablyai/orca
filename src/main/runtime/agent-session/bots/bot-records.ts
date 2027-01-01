@@ -37,6 +37,10 @@ export function createBotRecords(
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
+    writeMovedRecords: async (...args) => {
+      const { writeMovedRecords } = await import('../../../bots/move/bot-move-records')
+      await writeMovedRecords(host.service.parts.bots.botItems, ...args)
+    },
     installArrivedChat: async (...args) => {
       const { installBotChat } = await import('../../rpc/methods/chat-move-install')
       await installBotChat({ runtime: host.service }, ...args)

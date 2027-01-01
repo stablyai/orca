@@ -25,6 +25,12 @@ import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
+import {
+  readMovingItems,
+  takesMovedItems,
+  writeMovedItems,
+  type MovedItems
+} from './bot-items-move'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
@@ -262,6 +268,12 @@ export class BotItemsStore {
     this.slackIntents.retire(...args)
   reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>
     this.slackIntents.reconcile(...args)
+
+  // A bot that moves between two computers
+  readMovingItems = (botId: string, home: string) => readMovingItems(this.db, botId, home)
+  takesMovedItems = (moved: MovedItems) => !this.readOnly && takesMovedItems(this.db, moved)
+  writeMovedItems = (moveId: string, moved: MovedItems, ids: Readonly<Record<string, string>>) =>
+    this.transactions.run(() => writeMovedItems(this.db, moveId, moved, ids))
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(

@@ -79,6 +79,12 @@ export type BotControllerDependencies = {
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
   /** Installs a chat of a bot that moved here from its kept file. */
+  /** Writes what a bot that moves here has in Orca's own files. Safe to repeat. */
+  writeMovedRecords?: (
+    moveId: string,
+    path: string,
+    moved: Readonly<Record<string, string>>
+  ) => Promise<void>
   installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
