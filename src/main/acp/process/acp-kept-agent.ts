@@ -2,6 +2,7 @@ import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
 import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { hasAcpAutoPermissionVersion } from '../launch/acp-launch-permission-modes'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
@@ -75,17 +76,23 @@ export function acpKeptLaunchStale(
 
 export function acpRelayLaunchIdentity(
   spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv' | 'sessionAutoPermission'>,
-  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
+  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey' | 'version'>,
   launchAccountKey?: string,
   permissionMode?: AgentChatPermissionChoice
 ): { markers: ProviderRelayWorkMarkers; note: string } {
   const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
-  const autoGrant =
-    !launch.fullAccess && spec.sessionAutoPermission !== undefined && permissionMode === 'auto'
+  const autoSpec =
+    !launch.fullAccess && permissionMode === 'auto' ? spec.sessionAutoPermission : undefined
+  const autoGrant = autoSpec !== undefined
+  const autoNote = !autoSpec
+    ? false
+    : hasAcpAutoPermissionVersion(launch.version, autoSpec.minimumVersion)
+      ? 'confirmed'
+      : 'pending'
   return {
     markers: acpRelayWorkMarkers(spec.agent, envGrant, autoGrant),
     note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant, autoGrant),
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant, autoNote),
       launchAccountKey
     )
   }
@@ -122,6 +129,7 @@ export async function launchRelayedAcpAgent(
     | 'botScopedMcp'
     | 'hostMcpConfigAbsent'
     | 'kept'
+    | 'version'
   >,
   processLaunch: ProviderProcessLaunch
 ): Promise<AcpRelayedProcess | null> {
@@ -146,7 +154,7 @@ export async function launchRelayedAcpAgent(
     spec.dialect.messageRowId
   )
   const { markers, note } = acpRelayLaunchIdentity(
-    spec,
+    launch.spec,
     launch,
     input.launchAccountKey,
     input.permissionMode

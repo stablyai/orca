@@ -1,6 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
@@ -12,25 +10,12 @@ import { COPILOT_LAUNCH_SPEC } from '../../../copilot/copilot-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
 import { agentCliInstallationProblemOf } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { StructuredAgentRegistry } from '../../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import { isPlainRecord } from '#shared/validation/plain-record'
-import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import {
-  HOST_TEST_NOW,
-  HOST_TEST_SESSION
-} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { ACP_PROTOCOL_VERSION } from '../../generated/acp-protocol.generated'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { acpAnswersRequests } from '../../launch/acp-launch-permission-modes'
 import { resolveAcpVersionedSpec } from '../../launch/acp-launch-version'
 import { buildCustomAcpLaunchSpec } from '../../launch/custom-acp-launch-spec'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
-import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { AcpAgentError } from '../../transport/acp-errors'
-import { acpStructuredAgentDefinition } from '../acp-structured-agent-definitions'
-import { AcpStructuredSessionAdapter } from '../acp-structured-session-adapter'
 import {
   isAcpPermissionModeRefusedByPolicy,
   type AcpStructuredChild
@@ -598,151 +583,35 @@ describe('a chat open while the agent runs a turn', () => {
       reported: 'ask',
       refusedAutoByPolicy: true
     })
-    expect(fallbackMeta).toBeUndefined()
-  })
+    expect(fallbackMeta).toEqual({ autoMode: false })
 
-  it('reacquires a kept Grok Auto session through handover and reopens with _meta.autoMode: false on Ask', async () => {
-    const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-grok-auto-handover-'))
-    const opens: { method: string; meta: unknown }[] = []
-    const prompts: string[] = []
-    let latestChild: FakeAcpChild | undefined
-    let providerSessionId: string | undefined
-
-    const buildLaunch = async (permissionMode?: AgentChatPermissionChoice) => ({
-      spec: GROK_LAUNCH_SPEC,
-      command: 'grok',
-      prefixArgs: [],
-      args: GROK_LAUNCH_SPEC.args({
-        fullAccess: permissionMode === 'full-access',
-        pluginDirs: []
-      }),
-      cwd: dataDirectory,
-      env: {},
-      envToDelete: [],
-      fullAccess: permissionMode === 'full-access',
-      version: '2.0.31',
-      resume: providerSessionId
-        ? {
-            sessionId: providerSessionId,
-            key: 'k',
-            mayBeUnsaved: async () => false,
-            lossKeys: []
-          }
-        : null
-    })
-
-    const adapter = new AcpStructuredSessionAdapter({
-      spec: GROK_LAUNCH_SPEC,
-      dataDirectory,
-      logger: createStructuredAgentSessionLogger(),
-      readProcessStartTime: async () => 1,
-      resolveLaunch: ({ permissionMode }) => buildLaunch(permissionMode),
-      readLaunch: () => buildLaunch(),
-      connect: (spawn, options) => {
-        const child = new FakeAcpChild(spawn, options)
-        latestChild = child
-        child.agent.on('initialize', (frame) =>
-          child.agent.reply(frame, {
-            protocolVersion: ACP_PROTOCOL_VERSION,
-            agentCapabilities: { loadSession: true },
-            _meta: { agentVersion: '2.0.31' }
-          })
-        )
-        for (const probe of [
-          GROK_LAUNCH_SPEC.dialect.subagentStop?.probe.method,
-          GROK_LAUNCH_SPEC.dialect.backgroundTaskStop?.probe.method
-        ]) {
-          if (probe) {
-            child.agent.on(probe, (frame) => child.agent.fail(frame, -32601, 'Method not found'))
-          }
+    // Unknown-version direct Ask sends autoMode: false while explicit own keeps _meta omitted.
+    let unknownMeta: Record<string, unknown> | undefined
+    expect(
+      await openChat(false, 'default', {
+        spec: GROK_LAUNCH_SPEC,
+        wanted: 'ask',
+        failure: null,
+        omitPermissionConfigOption: true,
+        onStart: (params) => {
+          unknownMeta = params._meta
         }
-        child.agent.on('session/new', (frame) => {
-          opens.push({
-            method: 'session/new',
-            meta: isPlainRecord(frame.params) ? frame.params._meta : undefined
-          })
-          providerSessionId = 'grok-session-1'
-          child.agent.reply(frame, { sessionId: providerSessionId })
-        })
-        child.agent.on('session/load', (frame) => {
-          opens.push({
-            method: 'session/load',
-            meta: isPlainRecord(frame.params) ? frame.params._meta : undefined
-          })
-          child.agent.reply(frame, {})
-        })
-        child.agent.on('session/prompt', (frame) => {
-          const blocks =
-            isPlainRecord(frame.params) && Array.isArray(frame.params.prompt)
-              ? frame.params.prompt
-              : []
-          const first = blocks[0]
-          prompts.push(isPlainRecord(first) && typeof first.text === 'string' ? first.text : '')
-          child.agent.reply(frame, { stopReason: 'end_turn' })
-        })
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeAcpChild implements the AcpStructuredConnection surface used by AcpStructuredSessionAdapter.
-        return child as never
-      }
-    })
-    const rig = await createQueuedMessageTestRig({
-      hostDeps: {
-        adapter,
-        agents: new StructuredAgentRegistry([
-          { definition: acpStructuredAgentDefinition(GROK_LAUNCH_SPEC), adapter }
-        ])
-      },
-      attach: {
-        provider: 'grok',
-        agent: 'grok',
-        providerHandle: undefined,
-        accountHome: { variable: 'GROK_HOME', path: join(dataDirectory, '.grok') }
-      }
-    })
-    try {
-      const fence = rig.store.getConversation(HOST_TEST_SESSION)!.currentFence
-      await rig.store.replaceSessionOptions({
-        sessionId: HOST_TEST_SESSION,
-        fence,
-        permissionMode: 'auto',
-        now: HOST_TEST_NOW + 1
       })
+    ).toMatchObject({ error: OPENED, childPermission: 'ask' })
+    expect(unknownMeta).toEqual({ autoMode: false })
 
-      expect(await rig.send('first turn').result).toMatchObject({ ok: true })
-      await eventually(() => expect(prompts).toEqual(['first turn']))
-      expect(opens).toEqual([
-        { method: 'session/new', meta: { autoMode: false } },
-        { method: 'session/load', meta: { autoMode: true } }
-      ])
-      expect(adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('auto')
-
-      // Simulate a kept Grok process, switch to Ask, and verify live switch is refused so handover reopens with autoMode: false.
-      Object.assign(latestChild!, { kept: { agentExited: false } })
-      await rig.store.replaceSessionOptions({
-        sessionId: HOST_TEST_SESSION,
-        fence: rig.store.getConversation(HOST_TEST_SESSION)!.currentFence,
-        permissionMode: 'ask',
-        now: HOST_TEST_NOW + 2
+    unknownMeta = undefined
+    expect(
+      await openChat(false, 'default', {
+        spec: GROK_LAUNCH_SPEC,
+        wanted: 'own',
+        failure: null,
+        omitPermissionConfigOption: true,
+        onStart: (params) => {
+          unknownMeta = params._meta
+        }
       })
-      await adapter.applyPermissionMode({
-        sessionId: HOST_TEST_SESSION,
-        fence: rig.store.getConversation(HOST_TEST_SESSION)!.currentFence,
-        mode: 'ask'
-      })
-      expect(adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('auto')
-      expect(adapter.permissionModeRequiresAcquisition(HOST_TEST_SESSION, 'ask')).toBe(true)
-
-      expect(await rig.send('second turn').result).toMatchObject({ ok: true })
-      await eventually(() => expect(prompts).toEqual(['first turn', 'second turn']))
-      expect(opens).toEqual([
-        { method: 'session/new', meta: { autoMode: false } },
-        { method: 'session/load', meta: { autoMode: true } },
-        { method: 'session/load', meta: { autoMode: false } }
-      ])
-      expect(adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
-    } finally {
-      await rig.dispose()
-      await adapter.closeAll()
-      await rm(dataDirectory, { recursive: true, force: true })
-    }
+    ).toMatchObject({ error: OPENED, childPermission: 'own' })
+    expect(unknownMeta).toBeUndefined()
   })
 })

@@ -122,6 +122,15 @@ function validAppVersion(value: unknown): string | null {
   return typeof value === 'string' && isValidAppVersion(value) ? value : null
 }
 
+/** True when `version` is a valid app version meeting `minimumVersion`. */
+export function hasAcpAutoPermissionVersion(
+  version: string | null | undefined,
+  minimumVersion: string
+): boolean {
+  const valid = validAppVersion(version)
+  return valid !== null && hasReachedAppVersion(valid, minimumVersion)
+}
+
 /** Version reported by `initialize`: standard `agentInfo.version`, else `_meta.agentVersion` (Grok). */
 export function acpInitializedAgentVersion(initialized: {
   agentInfo?: { version?: string } | null
@@ -220,11 +229,12 @@ export function reconcileAcpSessionAutoPermission(input: {
         'autoPermissionUnavailable'
       )
     }
+    const permissionMeta = acpSessionAutoPermissionMeta(input.child.spec, 'ask')
     input.child.spec = { ...input.child.spec, sessionAutoPermission: undefined }
     input.child.autoUnavailableByPolicy = true
     input.child.permission = 'ask'
     input.options.applied.set('permissionMode', 'ask')
-    return { permissionFallback: 'ask' }
+    return { permissionMeta, permissionFallback: 'ask' }
   }
   return { permissionMeta: acpSessionAutoPermissionMeta(input.child.spec, effective) }
 }

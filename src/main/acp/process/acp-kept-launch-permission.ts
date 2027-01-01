@@ -1,7 +1,14 @@
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { jsonRpcResultOf } from '../../provider-relay/relayed-json-rpc-lines'
+import { InitializeResponseSchema } from '../generated/acp-protocol.generated'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import {
+  acpInitializedAgentVersion,
+  acpLaunchGrantArgs,
+  acpLaunchPermission,
+  hasAcpAutoPermissionVersion
+} from '../launch/acp-launch-permission-modes'
 
 type Spec = Pick<
   AcpLaunchSpec,
@@ -11,6 +18,7 @@ type Spec = Pick<
 const FULL_ACCESS_NOTE = 'full-access'
 const FULL_ACCESS_ENV_NOTE = 'full-access-env'
 const AUTO_NOTE = 'auto'
+const AUTO_PENDING_NOTE = 'auto-pending'
 const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
@@ -21,16 +29,18 @@ export const acpLaunchNote = (
   fullAccess: boolean,
   toolsKey = '',
   envGrant = false,
-  autoGrant = false
+  autoGrant: false | 'confirmed' | 'pending' = false
 ): string =>
   `${
     fullAccess
       ? envGrant
         ? FULL_ACCESS_ENV_NOTE
         : FULL_ACCESS_NOTE
-      : autoGrant
+      : autoGrant === 'confirmed'
         ? AUTO_NOTE
-        : ASK_NOTE
+        : autoGrant === 'pending'
+          ? AUTO_PENDING_NOTE
+          : ASK_NOTE
   }${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
@@ -69,7 +79,7 @@ async function keptLaunchFullAccess(
   if (access === FULL_ACCESS_NOTE || access === FULL_ACCESS_ENV_NOTE) {
     return true
   }
-  if (access === ASK_NOTE) {
+  if (access === ASK_NOTE || access === AUTO_NOTE || access === AUTO_PENDING_NOTE) {
     return false
   }
   const commandLine = await readCommandLine(pid).catch(() => undefined)
@@ -78,6 +88,20 @@ async function keptLaunchFullAccess(
   }
   const args = new Set(commandLine.split(/[\0\s]+/))
   return flags.every((flag) => args.has(flag))
+}
+
+function keptAutoConfirmedByInitialize(
+  initializeLine: string | null | undefined,
+  minimumVersion: string
+): boolean {
+  if (!initializeLine) {
+    return false
+  }
+  const parsed = InitializeResponseSchema.safeParse(jsonRpcResultOf(initializeLine))
+  return (
+    parsed.success &&
+    hasAcpAutoPermissionVersion(acpInitializedAgentVersion(parsed.data), minimumVersion)
+  )
 }
 
 /**
@@ -89,7 +113,11 @@ export async function keptAcpLaunchPermission(
   spec: Spec,
   relayed: {
     reattached: boolean
-    child: { pid: number; attachResult?: { launchNote?: string } | null }
+    child: {
+      pid: number
+      attachResult?: { launchNote?: string } | null
+      initializeLine?: string | null
+    }
   } | null,
   launch: { fullAccess: boolean },
   acquire: { permissionMode?: AgentChatPermissionChoice },
@@ -97,7 +125,16 @@ export async function keptAcpLaunchPermission(
 ) {
   const note = relayed?.child.attachResult?.launchNote
   const access = note?.split(TOOLS_KEY)[0]
-  if (relayed?.reattached && spec.sessionAutoPermission !== undefined && access === AUTO_NOTE) {
+  if (
+    relayed?.reattached &&
+    spec.sessionAutoPermission !== undefined &&
+    (access === AUTO_NOTE ||
+      (access === AUTO_PENDING_NOTE &&
+        keptAutoConfirmedByInitialize(
+          relayed.child.initializeLine,
+          spec.sessionAutoPermission.minimumVersion
+        )))
+  ) {
     return acpLaunchPermission(spec, false, 'auto')
   }
   const kept = relayed?.reattached
@@ -107,7 +144,7 @@ export async function keptAcpLaunchPermission(
   if (
     relayed?.reattached &&
     spec.sessionAutoPermission !== undefined &&
-    kept === false &&
+    kept !== true &&
     permission === 'auto'
   ) {
     return acpLaunchPermission(spec, false, 'ask')

@@ -99,15 +99,21 @@ describe('kept ACP launch permission', () => {
   })
 
   it('tracks kept Grok Auto relays separately from Ask and tags them rollback-safely', async () => {
-    const noted = (note: string) => ({
+    const noted = (note: string, initializeLine?: string) => ({
       reattached: true,
-      child: { pid: 42, attachResult: { launchNote: note } }
+      child: {
+        pid: 42,
+        attachResult: { launchNote: note },
+        ...(initializeLine === undefined ? {} : { initializeLine })
+      }
     })
+    const initLine = (result: Record<string, unknown>) =>
+      JSON.stringify({ jsonrpc: '2.0', id: 1, result })
     const noRead = async () => {
       throw new Error('no command line read')
     }
 
-    // A kept Grok Auto relay reports Auto even when the chat now wants Ask or Full access, forcing restart.
+    // A kept Grok Auto relay with a confirmed launch note reports Auto even when the chat now wants Ask or Full access.
     for (const [launch, wanted] of [
       [{ fullAccess: false }, { permissionMode: 'ask' as const }],
       [{ fullAccess: true }, { permissionMode: 'full-access' as const }],
@@ -122,6 +128,63 @@ describe('kept ACP launch permission', () => {
           noRead
         )
       ).toMatchObject({ permission: 'auto', launchArgsGrantFullAccess: false })
+    }
+
+    // An unconfirmed Auto launch note restores Auto only when kept initialize confirmed 2.0.25+;
+    // after a first-start unknown-version fallback to Ask, reattach must keep Ask without restoring Auto.
+    const unconfirmedFallback = noted(
+      'auto-pending tools=t',
+      initLine({ protocolVersion: 1, agentCapabilities: { loadSession: true } })
+    )
+    expect(
+      await keptAcpLaunchPermission(
+        GROK_LAUNCH_SPEC,
+        unconfirmedFallback,
+        { fullAccess: false },
+        { permissionMode: 'ask' },
+        noRead
+      )
+    ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    expect(
+      await keptAcpLaunchPermission(
+        GROK_LAUNCH_SPEC,
+        unconfirmedFallback,
+        { fullAccess: false },
+        { permissionMode: 'auto' },
+        noRead
+      )
+    ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    expect(
+      await keptAcpLaunchPermission(
+        GROK_LAUNCH_SPEC,
+        noted(
+          'auto-pending tools=t',
+          initLine({ protocolVersion: 1, _meta: { agentVersion: '2.0.24' } })
+        ),
+        { fullAccess: false },
+        { permissionMode: 'ask' },
+        noRead
+      )
+    ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    for (const confirmedInit of [
+      initLine({ protocolVersion: 1, _meta: { agentVersion: '2.0.31' } }),
+      initLine({ protocolVersion: 1, agentInfo: { name: 'grok', version: '2.0.31' } })
+    ]) {
+      for (const [launch, wanted] of [
+        [{ fullAccess: false }, { permissionMode: 'ask' as const }],
+        [{ fullAccess: true }, { permissionMode: 'full-access' as const }],
+        [{ fullAccess: false }, { permissionMode: 'auto' as const }]
+      ] as const) {
+        expect(
+          await keptAcpLaunchPermission(
+            GROK_LAUNCH_SPEC,
+            noted('auto-pending tools=t', confirmedInit),
+            launch,
+            wanted,
+            noRead
+          )
+        ).toMatchObject({ permission: 'auto', launchArgsGrantFullAccess: false })
+      }
     }
 
     // A kept Ask or unannotated non-bypass Grok relay stays Ask when the chat now wants Auto.
@@ -144,15 +207,23 @@ describe('kept ACP launch permission', () => {
       )
     ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
 
-    // Rollback safety: Grok Auto relays use a distinct agent tag so older builds retire them instead of reusing under Ask.
-    const grokAuto = acpRelayLaunchIdentity(
+    // Rollback safety: Grok Auto relays use a distinct agent tag; only pre-launch confirmed versions write `auto`.
+    const grokAutoConfirmed = acpRelayLaunchIdentity(
+      GROK_LAUNCH_SPEC,
+      { fullAccess: false, toolsKey: 't', version: '2.0.31' },
+      undefined,
+      'auto'
+    )
+    expect(grokAutoConfirmed.markers.agent).toBe('acp-auto:grok')
+    expect(grokAutoConfirmed.note).toBe('auto tools=t account=null')
+    const grokAutoPending = acpRelayLaunchIdentity(
       GROK_LAUNCH_SPEC,
       { fullAccess: false, toolsKey: 't' },
       undefined,
       'auto'
     )
-    expect(grokAuto.markers.agent).toBe('acp-auto:grok')
-    expect(grokAuto.note).toBe('auto tools=t account=null')
+    expect(grokAutoPending.markers.agent).toBe('acp-auto:grok')
+    expect(grokAutoPending.note).toBe('auto-pending tools=t account=null')
     expect(
       acpRelayLaunchIdentity(
         GROK_LAUNCH_SPEC,
