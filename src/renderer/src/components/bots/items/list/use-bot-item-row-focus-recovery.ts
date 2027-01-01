@@ -7,6 +7,7 @@ import { revealFocusBelowBotPanelHeader } from '../../panel/BotPanelStickyHeader
 import { focusFellToNothing } from '../../needs-you/use-needs-you-focus'
 import { survivingRow } from './bot-item-row-picks'
 import { focusBotItemRow } from './bot-item-row-tab-stops'
+import type { BotItemsViewport } from './bot-items-viewport'
 
 type HeldRowControl = { control: HTMLElement; uid: string; at: number }
 
@@ -34,7 +35,8 @@ export function useBotItemRowFocusRecovery(
   items: readonly BotItem[],
   enabled: boolean,
   disabled: boolean,
-  searching: boolean
+  searching: boolean,
+  viewport: BotItemsViewport
 ): {
   onFocus: (event: React.FocusEvent<HTMLDivElement>) => void
   onBlur: (event: React.FocusEvent<HTMLDivElement>) => void
@@ -147,7 +149,16 @@ export function useBotItemRowFocusRecovery(
       forget()
       return
     }
-    const targetUid = items[survivingRow(items, prevItemsRef.current, held)]?.uid
+    const box = searching ? null : viewport.read()
+    // Outside search, focus handed to a row out of view would scroll the panel away from what's being read.
+    const takes = (index: number): boolean => {
+      if (searching) {
+        return true
+      }
+      const rect = findRowNode(el, items[index]!.uid)?.getBoundingClientRect()
+      return Boolean(box && rect && rect.top < box.bottom && rect.bottom > box.top)
+    }
+    const targetUid = items[survivingRow(items, prevItemsRef.current, held, takes)]?.uid
     const targetRow = targetUid ? findRowNode(el, targetUid) : null
     if (!targetRow) {
       forget()
