@@ -63,8 +63,9 @@ export function useBotShareCandidate(
   // A rebuild carries the note on screen, so its candidate digests as that publish would.
   const noteRef = useRef(note)
   const noteEdited = useRef(kept?.note !== undefined)
-  // The note the dialog opened with, which an edit is measured against.
+  // What the dialog opened with or last published, which an edit is measured against.
   const baseNote = useRef('')
+  const baseSelection = useRef<BotShareSelection>({})
   const changedPicks = useRef<BotShareSelection>(kept?.picks ?? {})
   const ticks = useRef<BotShareTicks>(kept?.ticks ?? new Map())
   const [building, setBuilding] = useState(true)
@@ -111,6 +112,7 @@ export function useBotShareCandidate(
         picked = applyTicks(last.selection, ticks.current, candidate.available)
         setSelection(picked)
         baseNote.current = last.setupNote
+        baseSelection.current = last.selection
         if (!noteEdited.current) {
           setNote(last.setupNote)
         }
@@ -171,11 +173,6 @@ export function useBotShareCandidate(
     return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
   }
 
-  const committed =
-    built !== null &&
-    !building &&
-    !error &&
-    JSON.stringify(built.selection) === JSON.stringify(selection)
   return {
     candidate: built?.candidate ?? null,
     selection,
@@ -184,14 +181,21 @@ export function useBotShareCandidate(
       noteEdited.current = true
       setNote(next)
     },
-    committed,
-    hasUnpublishedEdits: () => noteRef.current !== baseNote.current || ticks.current.size > 0,
+    committed:
+      built !== null &&
+      !building &&
+      !error &&
+      JSON.stringify(built.selection) === JSON.stringify(selection),
+    hasUnpublishedEdits: () => {
+      // A tick switched back stays recorded, so the picks themselves are compared once listed.
+      const changed = built
+        ? recordTicks(new Map(), baseSelection.current, selection, built.candidate.available)
+        : ticks.current
+      return note !== baseNote.current || changed.size > 0
+    },
     markPublished: () => {
-      noteRef.current = note
       baseNote.current = note
-      noteEdited.current = false
-      ticks.current = new Map()
-      changedPicks.current = {}
+      baseSelection.current = selection
     },
     building,
     error,

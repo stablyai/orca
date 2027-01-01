@@ -65,20 +65,7 @@ async function pressOutside(): Promise<void> {
 it('sends once and locks every choice until the publish ends', async () => {
   let fail = (_error: Error): void => {}
   publish.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)))
-  await act(async () => {
-    render(
-      createElement(BotSharePreview, {
-        bot: { ...makeTestBot({ id: 'b1', name: 'Tide helper' }), hostId: 'local' },
-        onClose: () => {},
-        linkState: {
-          read: { kind: 'read', link: null },
-          setLink: () => {},
-          reread: () => {},
-          otherLinks: false
-        }
-      })
-    )
-  })
+  await renderPreview()
   const memory = screen.getByRole('switch')
   const button = screen.getByRole('button', { name: 'Publish link' })
   await act(async () => {
@@ -114,6 +101,18 @@ it('keeps a typed setup note when an outside press would close the dialog', asyn
   expect(onClose).not.toHaveBeenCalled()
   expect(screen.getByRole('textbox', { name: 'Setup note' })).toBeTruthy()
   fireEvent.keyDown(document, { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+it('keeps a changed tick on an outside press until it is switched back', async () => {
+  const onClose = vi.fn()
+  await renderPreview(onClose)
+  await settleOutsideListener()
+  await act(async () => screen.getByRole('switch').click())
+  await pressOutside()
+  expect(onClose).not.toHaveBeenCalled()
+  await act(async () => screen.getByRole('switch').click())
+  await pressOutside()
   expect(onClose).toHaveBeenCalledTimes(1)
 })
 
