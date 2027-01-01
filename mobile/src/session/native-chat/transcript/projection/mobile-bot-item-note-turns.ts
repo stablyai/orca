@@ -225,8 +225,9 @@ export function orderBotTurnAsks(
 const NO_COMPLETIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map()
 
 /** Maps each settled quiet-turn note row id to the item uids that were previously asked by this
- *  bot, woken by item mail, and explicitly transitioned to done. Never fires for canceled,
- *  unscoped/non-quiet turns, unrelated items, or duplicate closes of the same ask. */
+ *  bot, woken by item mail in that same turn (before any wakeup boundary), and explicitly
+ *  transitioned to done. Never fires for canceled, unscoped/non-quiet turns, unrelated wake
+ *  turns, unrelated items, or duplicate closes of the same ask. */
 export function quietItemMailCompletions(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
@@ -236,13 +237,27 @@ export function quietItemMailCompletions(
     return NO_COMPLETIONS
   }
   const askedUids = new Set<string>()
-  const wokenUids = new Set<string>()
+  const wokenByTurn = new Map<string, Set<string>>()
   let completions: Map<string, Set<string>> | null = null
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!
+    const turnKey = turnKeys[index]
+    if (isAgentSessionReplyBoundary(row)) {
+      if (turnKey !== undefined) {
+        wokenByTurn.delete(turnKey)
+      }
+      continue
+    }
     if (isBotItemMail(row)) {
-      for (const uid of askedUids) {
-        wokenUids.add(uid)
+      if (turnKey !== undefined && askedUids.size > 0) {
+        let turnWoken = wokenByTurn.get(turnKey)
+        if (!turnWoken) {
+          turnWoken = new Set()
+          wokenByTurn.set(turnKey, turnWoken)
+        }
+        for (const uid of askedUids) {
+          turnWoken.add(uid)
+        }
       }
       continue
     }
@@ -250,14 +265,17 @@ export function quietItemMailCompletions(
     if (!note || note.by !== 'bot') {
       continue
     }
-    const turnKey = turnKeys[index]
     const isQuietTurn = turnKey !== undefined && quietTurns?.has(turnKey) === true
+    const turnWoken = turnKey !== undefined ? wokenByTurn.get(turnKey) : undefined
     for (const [uid, status] of noteFinalStatuses(note)) {
       if (status !== 'done' && status !== 'canceled') {
         continue
       }
-      const wasWoken = wokenUids.delete(uid)
+      const wasWoken = turnWoken?.has(uid) === true
       askedUids.delete(uid)
+      for (const uids of wokenByTurn.values()) {
+        uids.delete(uid)
+      }
       if (status === 'done' && wasWoken && isQuietTurn) {
         completions ??= new Map()
         let uids = completions.get(row.id)

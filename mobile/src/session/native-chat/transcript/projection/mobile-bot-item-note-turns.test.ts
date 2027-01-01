@@ -40,6 +40,25 @@ const itemMail = (id: string): NativeChatMessage =>
     }
   })
 
+const otherAgentMail = (id: string): NativeChatMessage =>
+  msg(id, 'user', {
+    from: {
+      kind: 'agent',
+      senders: [
+        {
+          party: { address: 'dispatch:other', terminalHandle: null, orcaSessionId: null },
+          name: 'OtherWorker'
+        }
+      ],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 's',
+        dispatchId: 'other',
+        messages: [{ messageId: `msg_${id}`, runId: 'r', from: 'dispatch:other' }]
+      }
+    }
+  })
+
 const askNote = (noteId: string, uid: string): BotItemNoteView => ({
   noteId,
   by: 'bot',
@@ -145,6 +164,24 @@ it('emits one quiet receipt only for done on the same asked and mailed item', ()
         ],
         ['u1', 'm1', 'm1', 'm1'],
         new Set(['m1'])
+      )
+    )
+  ).toEqual([])
+
+  // Earlier item mail in m1 must not credit a later quiet close in unrelated agent-mail turn m2.
+  expect(
+    entriesOf(
+      quietItemMailCompletions(
+        [
+          msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
+          itemMail('m1'),
+          msg('a_wait', 'assistant', { blocks: [{ type: 'text', text: 'Still waiting' }] }),
+          otherAgentMail('m2'),
+          msg('n_done', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'done') }),
+          msg('q2', 'assistant', { blocks: [{ type: 'text', text: 'NO_REPLY' }] })
+        ],
+        ['u1', 'm1', 'm1', 'm2', 'm2', 'm2'],
+        new Set(['m2'])
       )
     )
   ).toEqual([])
