@@ -63,7 +63,7 @@ export function openBounds(viewport: HTMLElement): {
 } {
   const { top, bottom } = viewport.getBoundingClientRect()
   const card = stateCardOf(viewport)
-  const covered = card?.style.position === 'sticky' ? card.offsetHeight : 0
+  const covered = card?.style.position === 'sticky' ? card.getBoundingClientRect().height : 0
   return { top: top + covered, bottom, height: viewport.clientHeight - covered }
 }
 
