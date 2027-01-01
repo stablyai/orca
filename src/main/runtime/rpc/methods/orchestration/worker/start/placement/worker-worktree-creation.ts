@@ -9,8 +9,7 @@ import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   formatUnattendedSetupSkipWarning,
-  readUnattendedSetupTrustContext,
-  resolveUnattendedSetupLaunch
+  resolveWorkerSetupLaunch
 } from '../../../../../../../workspace-hooks/effective-hook-config'
 import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -171,11 +170,11 @@ export async function createWorkerWorktree(args: {
 }> {
   const { runtime, db, dispatchId, requestedWorktree, target, params, effects } = args
   const repo = await runtime.showRepo(target.repoSelector)
-  const setupLaunch = resolveUnattendedSetupLaunch(
-    repo,
-    params.setup,
-    readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
-  )
+  const setupLaunch = await resolveWorkerSetupLaunch(runtime, repo, {
+    repoSelector: target.repoSelector,
+    baseBranch: params.baseBranch,
+    setup: params.setup
+  })
   const action = requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level'
   const creating = { dispatchId, stage: 'worktree_creating' }
   const recordWorktreeLeft = (id: string): void => {
@@ -274,6 +273,7 @@ export async function createWorkerWorktree(args: {
   const warning = joinWorkerStartWarnings(
     created.warning,
     formatUnattendedSetupSkipWarning({
+      approvedByRequest: setupLaunch.approvedByRequest,
       hookFound: setupReceipt.hookFound,
       state: setupReceipt.state,
       setupTrustMismatch: Boolean(created.setupTrustMismatch),
