@@ -92,7 +92,7 @@ function restoreLooseLines(root: Element, takesBlock: boolean): void {
       lines.push(node)
     } else if (
       node.textContent?.trim() ||
-      (node instanceof Element && (node.matches('img') || hasContent(node)))
+      (node instanceof Element && (node.matches('img, hr') || hasContent(node)))
     ) {
       return
     }
@@ -133,7 +133,7 @@ function readCodeLines(code: Element): string {
     if (node instanceof Text || node.nodeName === 'BR') {
       const part = node instanceof Text ? node.data : '\n'
       if (part) {
-        text += owesBreak && !part.startsWith('\n') ? `\n${part}` : part
+        text += owesBreak && !/^[ \t]*\n/.test(part) ? `\n${part}` : part
         owesBreak = false
       }
       return
