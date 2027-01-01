@@ -260,7 +260,6 @@ export function useChecksPanelManualRefresh(
               isCurrentRequest() &&
               checksPanelReviewStableKey(asyncResultKeyRef.current) ===
                 checksPanelReviewStableKey(prRequestKey)
-            // Warm the shared PR details cache only when a visible sidebar details consumer observes this PR.
             if (
               hasActivePullRequestSidebarDetailsSubscriber(
                 getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)

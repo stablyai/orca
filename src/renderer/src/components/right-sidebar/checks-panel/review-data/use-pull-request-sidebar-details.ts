@@ -220,7 +220,6 @@ function startSidebarDetailsFetch(
   return attempt
 }
 
-/** Forces a fresh sidebar PR details read into the shared module cache (used by manual Refresh). */
 export function refreshPullRequestSidebarDetails(
   repo: Repo,
   pr: SidebarDetailsPR
@@ -309,7 +308,8 @@ export function usePullRequestSidebarDetails(
     if (current?.pending) {
       const pendingMeta = pendingReadRevisions.get(current.pending)
       if (cardChanged && pendingMeta && pendingMeta.dispatchedRevision !== currentRevision) {
-        if (isNewEntry && Date.parse(p.updatedAt ?? '') < Date.parse(pendingMeta.updatedAt ?? '')) {
+        const latest = (pendingMeta.followUpPR ?? pendingMeta).updatedAt
+        if (isNewEntry && Date.parse(p.updatedAt ?? '') < Date.parse(latest ?? '')) {
           return
         }
         pendingMeta.followUpPR = p

@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { vi } from 'vitest'
+import { countIo, expectIoAtScale, wrapIo } from '#shared/testing/operation-count.test-support'
 import type { Repo } from '#shared/repository/repo-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
@@ -32,11 +33,7 @@ export const makePR = (number: number, ov?: Partial<PRInfo>): PRInfo => ({
   ...ov
 })
 
-export const makeDetails = (
-  pr: PRInfo,
-  body = 'PR description body',
-  itemOverrides: Partial<GitHubWorkItemDetails['item']> = {}
-): GitHubWorkItemDetails => ({
+export const makeDetails = (pr: PRInfo, body = 'PR description body'): GitHubWorkItemDetails => ({
   body,
   comments: [],
   timelineItems: [],
@@ -53,8 +50,7 @@ export const makeDetails = (
     createdAt: '2026-12-16T09:00:00Z',
     headSha: pr.headSha,
     prRepo: pr.prRepo,
-    labels: [],
-    ...itemOverrides
+    labels: []
   }
 })
 
@@ -96,4 +92,35 @@ export async function countCacheNotifies(fn: () => PromiseLike<unknown>): Promis
   return Promise.resolve(fn())
     .then(() => onNotify.mock.calls.length)
     .finally(unsub)
+}
+
+export async function checkReads(
+  rpc: number,
+  run: (size: number, reads: () => number) => Promise<void>
+) {
+  const io = countIo()
+  try {
+    await expectIoAtScale(
+      () => io.read(),
+      (base, size) => run(size, () => io.delta(base).rpc),
+      { io, n: 10, ceiling: { fs: 0, rpc, sql: 0 } }
+    )
+  } finally {
+    io.restore()
+  }
+}
+
+type ReadArgs = { number: number; wakeWslDistro?: boolean }
+export function detailsDriver(resolve = (n: number) => makeDetails(makePR(n))) {
+  const read = vi.fn(async (args: ReadArgs): Promise<GitHubWorkItemDetails | null> =>
+    resolve(args.number)
+  )
+  const gh = { ...window.api?.gh, workItemDetails: wrapIo('rpc', read) }
+  vi.stubGlobal('api', { ...window.api, gh })
+  const hold = () => {
+    const held = Promise.withResolvers<GitHubWorkItemDetails | null>()
+    read.mockReturnValueOnce(held.promise)
+    return held
+  }
+  return { read, hold, wakes: () => read.mock.calls.map(([args]) => args.wakeWslDistro) }
 }

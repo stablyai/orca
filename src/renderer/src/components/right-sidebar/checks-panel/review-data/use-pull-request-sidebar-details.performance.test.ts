@@ -6,10 +6,16 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { workItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
 import type { Repo } from '#shared/repository/repo-types'
-import { makeDetails, makePR, REPO } from '../pull-request-sidebar-details.test-harness'
+import { wrapIo } from '#shared/testing/operation-count.test-support'
+import {
+  checkReads,
+  detailsDriver,
+  makeDetails,
+  makePR,
+  REPO
+} from '../pull-request-sidebar-details.test-harness'
 import {
   getSidebarWorkItemDetailsCacheKey,
   refreshPullRequestSidebarDetails,
@@ -25,44 +31,43 @@ function HookProbe(p: { repo: Repo; pr: PRInfo; prFetchedAt?: number; snap: Hook
 }
 
 describe('usePullRequestSidebarDetails target validation, save isolation, and race fencing', () => {
+  const pr = makePR(42)
+  const keyA = getSidebarWorkItemDetailsCacheKey(REPO, pr)
   const movedPR = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
   let root: Root
   const tick = (ms = 10) => act(async () => vi.advanceTimersByTimeAsync(ms))
-  const mountPR = async (pr: PRInfo, snap: HookSnap, repo = REPO) => {
-    act(() => root.render(createElement(HookProbe, { repo, pr, prFetchedAt: Date.now(), snap })))
+  const snap: HookSnap = { current: null }
+  const show = (at: number, cards: PRInfo[], repo = REPO) => {
+    const snaps = cards.map((_, i): HookSnap => (i === cards.length - 1 ? snap : { current: null }))
+    const readers = cards.map((pr, i) =>
+      createElement(HookProbe, {
+        repo,
+        pr,
+        snap: snaps[i],
+        prFetchedAt: i === 0 ? at : undefined
+      })
+    )
+    act(() => root.render(createElement(Fragment, null, ...readers)))
+    return snaps
+  }
+  const mountPR = async (pr: PRInfo, repo = REPO) => {
+    show(Date.now(), [pr], repo)
     await tick()
   }
   const settle = (fn: () => void) => act(async () => (fn(), await vi.advanceTimersByTimeAsync(10)))
-  const pumpUpdates = async (pr: PRInfo, snap: HookSnap, count = 3, stepMs = 5_000) => {
-    for (let i = 0; i < count; i += 1) {
+  const pumpUpdates = async (pr: PRInfo, count: number, stepMs = 5000) => {
+    for (let i = 0; i < count; i++) {
       await tick(stepMs)
-      await mountPR(pr, snap)
+      await mountPR(pr)
     }
   }
-  const createDetailsDriver = (resolveOk: (number: number) => GitHubWorkItemDetails) => {
-    const state: {
-      mode: 'ok' | 'reject' | 'null'
-      held: PromiseWithResolvers<GitHubWorkItemDetails | null> | null
-      calls: number
-      wakeFlags: (boolean | undefined)[]
-    } = { mode: 'ok', held: null, calls: 0, wakeFlags: [] }
-    const workItemDetails = async (args: { number: number; wakeWslDistro?: boolean }) => {
-      state.calls += 1
-      state.wakeFlags.push(args.wakeWslDistro)
-      if (state.held) {
-        const p = state.held
-        state.held = null
-        return p.promise
-      }
-      if (state.mode === 'reject') {
-        throw new Error('transient details failure')
-      }
-      return state.mode === 'null' ? null : resolveOk(args.number)
-    }
-    vi.stubGlobal('api', { ...window.api, gh: { ...window.api?.gh, workItemDetails } })
-    return state
-  }
-
+  const budget = (rpc: number, run: Parameters<typeof checkReads>[1]) =>
+    checkReads(rpc, (size, reads) => {
+      act(() => root.render(null))
+      workItemDetailsCache.clear()
+      return run(size, reads)
+    })
+  const failure = new Error('transient details failure')
   beforeEach(() => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
@@ -78,6 +83,11 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
   })
 
   it('rejects mismatched fork/app#42 details returned for upstream/app#42 on a legacy paired server', async () => {
+    const status = {
+      protocolVersion: RUNTIME_PROTOCOL_VERSION,
+      runtimeId: 'rt-legacy-1',
+      capabilities: []
+    }
     const executionHostId = 'runtime:env-legacy-details-target'
     const pairedRepo: Repo = { ...REPO, id: 'repo-paired-legacy', executionHostId }
     const prFor = (owner: string) =>
@@ -92,21 +102,13 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
       ...window.api,
       runtimeEnvironments: {
         ...window.api?.runtimeEnvironments,
-        call: vi.fn(async ({ method, params }: { method: string; params?: unknown }) =>
-          method === 'status.get'
-            ? {
-                id: '1',
-                ok: true,
-                result: {
-                  protocolVersion: RUNTIME_PROTOCOL_VERSION,
-                  runtimeId: 'rt-legacy-1',
-                  capabilities: []
-                }
-              }
-            : method === 'github.workItemDetails'
-              ? (receivedParams.push(params), { id: '2', ok: true, result: forkDetails })
-              : { id: '3', ok: true, result: null }
-        )
+        call: async ({ method, params }: { method: string; params?: unknown }) => {
+          if (method === 'github.workItemDetails') {
+            receivedParams.push(params)
+            return { id: '2', ok: true, result: forkDetails }
+          }
+          return { id: '1', ok: true, result: method === 'status.get' ? status : null }
+        }
       }
     })
     const cacheKey = getSidebarWorkItemDetailsCacheKey(pairedRepo, upstreamPR)
@@ -119,24 +121,19 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     })
 
     workItemDetailsCache.clear()
-    const snap: HookSnap = { current: null }
-    await mountPR(upstreamPR, snap, pairedRepo)
+    await mountPR(upstreamPR, pairedRepo)
     expect(snap.current?.details).toBeNull()
     expect(workItemDetailsCache.get(cacheKey)?.details).toBeNull()
     expect(snap.current?.error).toContain('upstream/app#42')
   })
 
-  it.each(['settled', 'started', 'queued'])(
-    'isolates a %s read across account changes',
-    async (phase) => {
-      const pr = makePR(42)
-      const snap: HookSnap = { current: null }
+  it.each(['settled', 'started', 'queued'])('isolates a %s read across account changes', (phase) =>
+    budget(phase === 'queued' ? 3 : 2, async (size, reads) => {
       let user = 'alice'
       const account = () => ({ ...REPO, ghAccount: { host: 'github.com', user } })
-      let calls = 0
       const gate = Promise.withResolvers<void>()
       const workItemDetails = async (args: { expectedGhAccount?: Repo['ghAccount'] | null }) => {
-        const first = ++calls === 1
+        const first = reads() === 1
         if (first && phase === 'queued') {
           await gate.promise
         }
@@ -149,153 +146,163 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
         }
         return result
       }
-      vi.stubGlobal('api', { ...window.api, gh: { ...window.api?.gh, workItemDetails } })
+      vi.stubGlobal('api', {
+        ...window.api,
+        gh: { ...window.api?.gh, workItemDetails: wrapIo('rpc', workItemDetails) }
+      })
       const switchTo = async (login: string) => {
         user = login
-        await mountPR(pr, snap, account())
-        return [calls, snap.current?.details?.body]
+        await mountPR(pr, account())
+        return [reads(), snap.current?.details?.body]
       }
       const initial = phase === 'settled' ? 'read as alice' : undefined
       expect(await switchTo('alice')).toEqual([1, initial])
       expect(await switchTo('bob')).toEqual([2, 'read as bob'])
+      for (let i = 0; i < size; i++) {
+        await mountPR(pr, account())
+      }
       await settle(() => gate.resolve())
       expect(snap.current?.details?.body).toBe('read as bob')
-      const total = phase === 'queued' ? 3 : 2
-      expect(await switchTo('alice')).toEqual([total, 'read as alice'])
-    }
+      await switchTo('alice')
+      expect(snap.current?.details?.body).toBe('read as alice')
+    })
   )
 
-  it('binds setBody to its originating PR so a late save after switching A -> B patches A and leaves B untouched', async () => {
-    const d = createDetailsDriver((n) => makeDetails(makePR(n), `PR #${n} initial body`))
-    const [prA, prB] = [makePR(42), makePR(99)]
-    const [keyA, keyB] = [
-      getSidebarWorkItemDetailsCacheKey(REPO, prA),
-      getSidebarWorkItemDetailsCacheKey(REPO, prB)
-    ]
-    const snap: HookSnap = { current: null }
-    await mountPR(prA, snap)
-    expect(snap.current?.details?.body).toBe('PR #42 initial body')
-    const setBodyA = snap.current!.setBody
+  it('binds setBody to its originating PR so a late save after switching A -> B patches A and leaves B untouched', () =>
+    budget(3, async (size, reads) => {
+      const d = detailsDriver((n) => makeDetails(makePR(n), `PR #${n} initial body`))
+      const prB = makePR(99)
+      const keyB = getSidebarWorkItemDetailsCacheKey(REPO, prB)
+      await mountPR(pr)
+      expect(snap.current?.details?.body).toBe('PR #42 initial body')
+      const setBodyA = snap.current!.setBody
 
-    await mountPR(prB, snap)
-    expect(snap.current?.details?.body).toBe('PR #99 initial body')
+      await pumpUpdates(prB, size, 10)
+      expect(snap.current?.details?.body).toBe('PR #99 initial body')
 
-    const activeBReload = (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
-    await act(async () => (snap.current?.reloadDetails(), await Promise.resolve()))
-    const bPendingBefore = workItemDetailsCache.get(keyB)?.pending
-    expect(bPendingBefore).toBeDefined()
+      const activeBReload = d.hold()
+      await act(async () => (snap.current?.reloadDetails(), await Promise.resolve()))
+      const bPendingBefore = workItemDetailsCache.get(keyB)?.pending
+      expect(bPendingBefore).toBeDefined()
 
-    act(() => setBodyA('PR #42 saved late'))
-    expect([
-      snap.current?.details?.body,
-      workItemDetailsCache.get(keyB)?.pending,
-      workItemDetailsCache.get(keyA)?.details?.body
-    ]).toEqual(['PR #99 initial body', bPendingBefore, 'PR #42 saved late'])
+      act(() => setBodyA('PR #42 saved late'))
+      expect([
+        snap.current?.details?.body,
+        workItemDetailsCache.get(keyB)?.pending,
+        workItemDetailsCache.get(keyA)?.details?.body
+      ]).toEqual(['PR #99 initial body', bPendingBefore, 'PR #42 saved late'])
 
-    await settle(() => activeBReload.resolve(makeDetails(prB, 'PR #99 refreshed body')))
-    expect(snap.current?.details?.body).toBe('PR #99 refreshed body')
-    await mountPR(prA, snap)
-    expect([d.calls, snap.current?.details?.body]).toEqual([3, 'PR #42 saved late'])
-  })
+      await settle(() => activeBReload.resolve(makeDetails(prB, 'PR #99 refreshed body')))
+      expect(snap.current?.details?.body).toBe('PR #99 refreshed body')
+      await mountPR(pr)
+      expect([reads(), snap.current?.details?.body]).toEqual([3, 'PR #42 saved late'])
+    }))
 
-  const sharedRead = (current: PRInfo) => {
-    const d = createDetailsDriver(() => makeDetails(current, 'new'))
-    const first = (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
-    const snap: HookSnap = { current: null }
-    const show = (at: number, ...cards: PRInfo[]) => {
-      const readers = cards.map((pr, i) => {
-        const target = i === cards.length - 1 ? snap : { current: null }
-        const prFetchedAt = i === 0 ? at : undefined
-        return createElement(HookProbe, { repo: REPO, pr, snap: target, prFetchedAt })
-      })
-      act(() => root.render(createElement(Fragment, null, ...readers)))
-    }
-    return { d, first, snap, show }
-  }
-
-  it('shares one read when nine older cards join the current reader', async () => {
-    const { d, first, snap, show } = sharedRead(movedPR)
-    const older = Array.from({ length: 9 }, () => makePR(42))
-    show(1, movedPR)
-    await tick()
-    show(1, movedPR, ...older)
-    show(2, movedPR, ...older)
-    await settle(() => first.resolve(makeDetails(movedPR)))
-    expect([d.calls, snap.current?.details?.headSha]).toEqual([1, 'sha-42-v2'])
-  })
+  const card = (headSha: string, minute?: number) =>
+    makePR(42, { headSha, updatedAt: minute == null ? undefined : `2026-12-16T10:0${minute}:00Z` })
+  const start = card('start', 1)
+  const push = card('push', 3)
+  const older = card('older', 0)
+  const middle = card('middle', 2)
+  const unknown = card('unknown')
+  const newer = card('newer', 4)
+  it.each([
+    // Latest known card, newcomer, first reply, final card, reads.
+    [start, older, start, start, 1],
+    [start, middle, start, middle, 2],
+    [start, card('equal', 1), start, card('equal', 1), 2],
+    [start, unknown, start, unknown, 2],
+    [start, newer, start, newer, 2],
+    [push, older, older, push, 2],
+    [push, middle, middle, push, 2],
+    [push, card('equal', 3), push, card('equal', 3), 2],
+    [push, unknown, push, unknown, 2],
+    [push, newer, push, newer, 2]
+  ] as const)('keeps the latest revision (%#)', (latest, join, reply, final, rpc) =>
+    budget(rpc, async (size) => {
+      const first = detailsDriver(() => makeDetails(final)).hold()
+      show(1, [start])
+      await tick()
+      show(2, [latest])
+      const readers = show(3, [latest, ...Array<PRInfo>(size - 1).fill(join)])
+      await settle(() => first.resolve(makeDetails(reply)))
+      expect(readers.map((r) => r.current?.details?.headSha)).toEqual(
+        Array(size).fill(final.headSha)
+      )
+    })
+  )
 
   it.each(['ok', 'reject'] as const)(
     'keeps one push follow-up when a second reader reports the original head again (%s)',
-    async (mode) => {
-      const a = makePR(42)
-      const b = makePR(42, { headSha: 'sha-42-v2' })
-      const { d, first, snap, show } = sharedRead(b)
-      show(1, a, a)
-      await tick()
-      show(1, a, b)
-      show(2, a, b)
-      d.mode = mode
-      if (mode === 'reject') {
-        await settle(() => first.reject(new Error('stale read failed')))
-        show(Date.now(), a, b)
+    (mode) =>
+      budget(2, async (size, reads) => {
+        const b = makePR(42, { headSha: 'sha-42-v2' })
+        const d = detailsDriver(() => makeDetails(b, 'new'))
+        const first = d.hold()
+        show(1, [pr, pr])
         await tick()
-        expect([d.calls, snap.current?.hasFailedRead]).toEqual([2, true])
-      } else {
-        await settle(() => first.resolve(makeDetails(a, 'old')))
-        expect([d.calls, snap.current?.details?.body]).toEqual([2, 'new'])
-      }
-    }
+        show(1, [pr, b])
+        for (let i = 0; i < size; i++) {
+          show(i + 2, [pr, b])
+        }
+        if (mode === 'reject') {
+          d.read.mockRejectedValue(failure)
+          await settle(() => first.reject(new Error('stale read failed')))
+          show(Date.now(), [pr, b])
+          await tick()
+          expect([reads(), snap.current?.hasFailedRead]).toEqual([2, true])
+        } else {
+          await settle(() => first.resolve(makeDetails(pr, 'old')))
+          expect([reads(), snap.current?.details?.body]).toEqual([2, 'new'])
+        }
+      })
   )
 
-  it('fences failed warm revalidations across mounted prFetchedAt updates, preserves errors on null, and retires stale reads on setBody', async () => {
-    let bodyVersion = 'warm A'
-    const d = createDetailsDriver((n) => makeDetails(makePR(n), bodyVersion))
-    const prA = makePR(42)
-    const keyA = getSidebarWorkItemDetailsCacheKey(REPO, prA)
-    const snap: HookSnap = { current: null }
+  it('fences failed warm revalidations across mounted prFetchedAt updates, preserves errors on null, and retires stale reads on setBody', () =>
+    budget(7, async (size, reads) => {
+      let bodyVersion = 'warm A'
+      const d = detailsDriver((n) => makeDetails(makePR(n), bodyVersion))
 
-    await mountPR(prA, snap)
-    expect([d.calls, d.wakeFlags, snap.current?.details?.body]).toEqual([1, [undefined], 'warm A'])
+      await mountPR(pr)
+      expect([reads(), d.wakes(), snap.current?.details?.body]).toEqual([1, [undefined], 'warm A'])
 
-    await tick(301_000)
-    d.mode = 'reject'
-    await mountPR(prA, snap)
-    expect([d.calls, snap.current?.details?.body]).toEqual([2, 'warm A'])
-    expect(workItemDetailsCache.get(keyA)?.error).toContain('transient details failure')
-    await pumpUpdates(prA, snap)
-    expect(d.calls).toBe(2)
+      await tick(301_000)
+      d.read.mockRejectedValueOnce(failure)
+      await mountPR(pr)
+      expect([reads(), snap.current?.details?.body]).toEqual([2, 'warm A'])
+      expect(workItemDetailsCache.get(keyA)?.error).toContain('transient details failure')
+      await pumpUpdates(pr, size)
+      expect(reads()).toBe(2)
 
-    d.mode = 'null'
-    await settle(() => snap.current?.reloadDetails())
-    expect([d.calls, d.wakeFlags.at(-1), snap.current?.details?.body]).toEqual([3, true, 'warm A'])
-    expect(workItemDetailsCache.get(keyA)?.error).toContain('transient details failure')
-    await pumpUpdates(prA, snap)
-    expect(d.calls).toBe(3)
+      d.read.mockResolvedValueOnce(null)
+      await settle(() => snap.current?.reloadDetails())
+      expect([reads(), d.wakes().at(-1), snap.current?.details?.body]).toEqual([3, true, 'warm A'])
+      expect(workItemDetailsCache.get(keyA)?.error).toContain('transient details failure')
+      await pumpUpdates(pr, size)
+      expect(reads()).toBe(3)
 
-    d.mode = 'ok'
-    bodyVersion = 'recovered warm A'
-    act(() => root.render(null))
-    await tick(50)
-    await mountPR(prA, snap)
-    expect([d.calls, snap.current?.details?.body]).toEqual([4, 'recovered warm A'])
-    expect(workItemDetailsCache.get(keyA)?.error).toBeUndefined()
+      bodyVersion = 'recovered warm A'
+      act(() => root.render(null))
+      await tick(50)
+      await mountPR(pr)
+      expect([reads(), snap.current?.details?.body]).toEqual([4, 'recovered warm A'])
+      expect(workItemDetailsCache.get(keyA)?.error).toBeUndefined()
 
-    d.mode = 'reject'
-    await pumpUpdates(movedPR, snap, 4, 1_000)
-    expect([d.calls, snap.current?.hasFailedRead]).toEqual([5, true])
+      d.read.mockRejectedValueOnce(failure)
+      await pumpUpdates(movedPR, size, 1_000)
+      expect([reads(), snap.current?.hasFailedRead]).toEqual([5, true])
 
-    d.mode = 'ok'
-    bodyVersion = 'fresh body after save'
-    const staleInFlight = (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
-    await act(async () => (snap.current?.reloadDetails(), await Promise.resolve()))
-    const beforeSave = d.calls
-    act(() => snap.current?.setBody('edited body saved locally'))
-    expect(snap.current?.details?.body).toBe('edited body saved locally')
-    await settle(() => staleInFlight.resolve(makeDetails(movedPR, 'stale body before save')))
-    expect(snap.current?.hasFailedRead).toBe(false)
-    expect(d.calls).toBe(beforeSave + 1)
-    expect(snap.current?.details?.body).toBe('fresh body after save')
-  })
+      bodyVersion = 'fresh body after save'
+      const staleInFlight = d.hold()
+      await act(async () => (snap.current?.reloadDetails(), await Promise.resolve()))
+      const beforeSave = reads()
+      act(() => snap.current?.setBody('edited body saved locally'))
+      expect(snap.current?.details?.body).toBe('edited body saved locally')
+      await settle(() => staleInFlight.resolve(makeDetails(movedPR, 'stale body before save')))
+      expect(snap.current?.hasFailedRead).toBe(false)
+      expect(reads()).toBe(beforeSave + 1)
+      expect(snap.current?.details?.body).toBe('fresh body after save')
+    }))
 
   it.each([
     ['cold', 'ok'],
@@ -303,40 +310,43 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     ['cold', 'null'],
     ['warm', 'reject'],
     ['warm', 'null']
-  ] as const)('follows an advanced PR head after a %s read settles as %s', async (cache, mode) => {
-    const prA = makePR(42)
-    const prB = movedPR
-    let response = makeDetails(prA, 'warm body A')
-    const d = createDetailsDriver(() => response)
-    const snap: HookSnap = { current: null }
-    if (cache === 'warm') {
-      await mountPR(prA, snap)
-      expect([d.calls, snap.current?.details?.body]).toEqual([1, 'warm body A'])
-      await tick(301_000)
-    }
+  ] as const)('follows an advanced PR head after a %s read settles as %s', (cache, mode) =>
+    budget(cache === 'warm' ? 3 : 2, async (size, reads) => {
+      let response = makeDetails(pr, 'warm body A')
+      const d = detailsDriver(() => response)
+      if (cache === 'warm') {
+        await mountPR(pr)
+        expect([reads(), snap.current?.details?.body]).toEqual([1, 'warm body A'])
+        await tick(301_000)
+      }
 
-    response = makeDetails(prB, 'body for SHA B')
-    const inFlightA = (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
-    const expectedWhilePending = cache === 'warm' ? 2 : 1
-    await mountPR(prA, snap)
-    expect(d.calls).toBe(expectedWhilePending)
-    await tick(1_000)
-    await mountPR(prB, snap)
-    expect(d.calls).toBe(expectedWhilePending)
-    d.mode = mode
-    await settle(() =>
-      mode === 'reject'
-        ? inFlightA.reject(new Error('failed A'))
-        : inFlightA.resolve(mode === 'null' ? null : makeDetails(prA, 'stale body for SHA A'))
-    )
-    expect(d.calls).toBe(expectedWhilePending + 1)
-    if (mode === 'ok') {
-      expect(snap.current?.details).toEqual(response)
-    } else {
-      await pumpUpdates(prB, snap)
-      expect(d.calls).toBe(expectedWhilePending + 1)
-    }
-  })
+      response = makeDetails(movedPR, 'body for SHA B')
+      const inFlightA = d.hold()
+      const expectedWhilePending = cache === 'warm' ? 2 : 1
+      await mountPR(pr)
+      expect(reads()).toBe(expectedWhilePending)
+      await pumpUpdates(movedPR, size, 10)
+      expect(reads()).toBe(expectedWhilePending)
+      if (mode === 'reject') {
+        d.read.mockRejectedValue(failure)
+      }
+      if (mode === 'null') {
+        d.read.mockResolvedValue(null)
+      }
+      await settle(() =>
+        mode === 'reject'
+          ? inFlightA.reject(new Error('failed A'))
+          : inFlightA.resolve(mode === 'null' ? null : makeDetails(pr, 'stale body for SHA A'))
+      )
+      expect(reads()).toBe(expectedWhilePending + 1)
+      if (mode === 'ok') {
+        expect(snap.current?.details).toEqual(response)
+      } else {
+        await pumpUpdates(movedPR, size)
+        expect(reads()).toBe(expectedWhilePending + 1)
+      }
+    })
+  )
 
   it('defers details-cache mutation listeners until first consumer or write and invalidates retained entries after unmount', async () => {
     const MUTATED_EVT = 'orca:github-work-item-details-cache-mutated'
@@ -356,7 +366,6 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
       ])
       await import('../ChecksPanel')
       await import('@/components/github-item-dialog/load-item-details/use-github-work-item-details')
-      const pr = makePR(42)
       const key = hookMod.getSidebarWorkItemDetailsCacheKey(REPO, pr)
       expect(hookMod.hasActivePullRequestSidebarDetailsSubscriber(key)).toBe(false)
       await expect(refreshMod.refreshGitHubSidebarCaches(REPO, pr)).resolves.toBeUndefined()
