@@ -154,7 +154,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
           package-manager-cache: false
 
       - name: Compute adhoc version
@@ -163,7 +162,6 @@ jobs:
         env:
           REF: ${{ inputs.ref || github.ref_name }}
           LABEL: ${{ inputs.label }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Old branch refs may predate adhoc version scripts; report that explicitly.
@@ -174,10 +172,13 @@ jobs:
             fi
           done
           # Unpublishing deletes releases but leaves version-owning tags; use tags to prevent updater regression.
-          # On lookup failure the script falls back to package.json.
-          published="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api \
-            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
-            --jq '.[].ref | sub("^refs/tags/"; "")' || true)"
+          # Plain git, because the API allowance all workflows share can be used up. package.json alone is far too low.
+          published="$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" 'refs/tags/v*' |
+            sed 's#.*refs/tags/##')" || published=''
+          if [[ -z "$published" ]]; then
+            echo "::error::Could not read the published version tags, so this build would get too low a version. Rerun the job."
+            exit 1
+          fi
           ORCA_PUBLISHED_VERSIONS="$published" ORCA_ADHOC_LABEL="${LABEL:-$REF}" \
             node "$(if [ -f config/scripts/release/versioning/adhoc-build-version.mjs ]; then printf %s config/scripts/release/versioning/adhoc-build-version.mjs; else printf %s config/scripts/adhoc-build-version.mjs; fi)" \
             >"$RUNNER_TEMP/adhoc-identity.txt"
@@ -282,6 +283,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      # Only GitHub's refusals stopped a chip: its draft is kept for "Re-run failed jobs".
+      refused: ${{ contains(steps.*.outputs.refused, 'true') && 'true' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -476,24 +480,29 @@ jobs:
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
 
+      - name: Checkout workflow packaging scripts
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          # .build is never packaged.
+          path: .build/workflow-tools
+          sparse-checkout: |
+            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+            config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs
+            config/scripts/release/publication/github-refusals.mjs
+            src/shared/updater/requirements/macos-darwin-floor.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Wait for the qualified adhoc draft before signing
+        id: draft_wait
         uses: actions/github-script@v8
         with:
-          retries: 3
           script: |
-            const deadline = Date.now() + 30 * 60_000
-            while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
-              const draft = jobs.find(job => job.name === 'prepare-adhoc-mac-release')
-              if (draft?.status === 'completed') {
-                if (draft.conclusion !== 'success') throw new Error(`Adhoc draft did not succeed: ${draft.conclusion}`)
-                return
-              }
-              await new Promise(resolve => setTimeout(resolve, 30_000))
-            }
-            throw new Error('Timed out waiting for the qualified adhoc draft')
+            const { waitForAdhocDraft } = await import(
+              `${process.env.GITHUB_WORKSPACE}/.build/workflow-tools/config/scripts/release/publication/github-refusals.mjs`
+            )
+            await waitForAdhocDraft({ github, context, core })
 
       - name: Verify macOS signing environment
         run: node config/scripts/desktop-distribution/macos/verify-macos-release-env.mjs
@@ -511,18 +520,6 @@ jobs:
         with:
           name: orcad-template
           path: out/orcad-template
-
-      - name: Checkout workflow packaging scripts
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .workflow-tools
-          sparse-checkout: |
-            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
-            config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs
-            src/shared/updater/requirements/macos-darwin-floor.ts
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
 
       - wait: mac-rust
 
@@ -581,8 +578,8 @@ jobs:
         run: |
           set -euo pipefail
           # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
-          node .workflow-tools/config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
-          node .workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
+          node .build/workflow-tools/config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
+          node .build/workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
 
       - name: Mint adhoc repo token
         id: app_token
@@ -594,8 +591,10 @@ jobs:
           repositories: orca-adhoc
 
       - name: Upload verified architecture assets to the draft
+        id: upload_assets
         shell: bash
         env:
+          GH_TOTAL_MINUTES: '30'
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           TAG: v${{ needs.orcad-template-support.outputs.version }}
           MAC_ARCH: ${{ matrix.arch }}
@@ -603,7 +602,7 @@ jobs:
           set -euo pipefail
           files=()
           while IFS= read -r file; do files+=("dist/$file"); done < ".build/mac-manifests/$MAC_ARCH-assets.txt"
-          gh release upload "$TAG" "${files[@]}" --repo "$ADHOC_REPO" --clobber
+          node .build/workflow-tools/config/scripts/release/publication/github-refusals.mjs release upload "$TAG" "${files[@]}" --repo "$ADHOC_REPO" --clobber
 
       - name: Upload optional Bun AOT runtime asset
         continue-on-error: true
@@ -731,11 +730,13 @@ jobs:
         if: >-
           (failure() || cancelled()) && needs.prepare-adhoc-mac-release.outputs.tag != '' &&
           steps.publish_live.outcome != 'success' &&
-          (cancelled() || needs.build-adhoc-mac-arch.result != 'success' ||
+          (cancelled() ||
+          (needs.build-adhoc-mac-arch.result != 'success' && needs.build-adhoc-mac-arch.outputs.refused != 'true') ||
+          (needs.build-adhoc-mac-arch.result == 'success' &&
           !(contains(steps.*.outputs.refused, 'true') || steps.app_token.outcome == 'failure' ||
           steps.scripts.outcome == 'failure' || steps.manifests.outcome == 'failure' ||
           (steps.fresh_token.outcome == 'failure' && steps.merge.outcome != 'failure' &&
-          steps.qualification.outcome != 'failure')))
+          steps.qualification.outcome != 'failure'))))
         shell: bash
         env:
           GH_TOKEN: ${{ steps.fresh_token.outputs.token || steps.app_token.outputs.token }}
@@ -769,6 +770,9 @@ jobs:
           fi
           jq_filter+=" | map(select((.publishedAt // \"\") != \"\"))"
           jq_filter+=" | map(select((.publishedAt | fromdateiso8601) < $cutoff)) | .[].tagName"
+          # A draft kept for a rerun is useless once the run's one-day artifacts are gone. Its tag carries its age.
+          draft_cutoff="$(date -u -d '2 days ago' +%Y%m%d%H%M%S)"
+          jq_filter="($jq_filter), (.[] | select(.isDraft) | .tagName | select(test(\"-adhoc\\\\.[0-9]{14}$\")) | select((split(\".\") | last) < \"$draft_cutoff\"))"
           stale="$(gh release list --repo "$ADHOC_REPO" --limit 200 --json tagName,publishedAt,isDraft \
             --jq "$jq_filter")"
           if [[ -z "$stale" ]]; then

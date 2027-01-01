@@ -18,7 +18,8 @@ import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo, RepoKind } from '#shared/repository/repo-types'
 import {
   getRepoHostIdentity,
-  getRepoHostIdentityForParts
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
 } from '#shared/repository/repo-host-identity'
 import { getRepoKind } from '#shared/repository/repo-kind'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
@@ -165,6 +166,17 @@ function getPendingSetupByHost(
   return setups
 }
 
+/** Whether the setup has a checkout; `repoIdentities` holds each repo's `getRepoHostIdentity`. */
+export function isReadyProjectHostSetup(
+  setup: ProjectHostSetup,
+  repoIdentities: ReadonlySet<HostScopedRepoKey>
+): boolean {
+  return (
+    setup.setupState === 'ready' &&
+    repoIdentities.has(getRepoHostIdentityForParts(setup.repoId, setup.hostId))
+  )
+}
+
 function buildReadySetupOptions({
   projectId,
   projectHostSetups,
@@ -179,8 +191,7 @@ function buildReadySetupOptions({
     const host = hostById.get(setup.hostId)
     return (
       setup.projectId === projectId &&
-      setup.setupState === 'ready' &&
-      eligibleRepoIds.has(getRepoHostIdentityForParts(setup.repoId, setup.hostId)) &&
+      isReadyProjectHostSetup(setup, eligibleRepoIds) &&
       Boolean(host) &&
       !isEphemeralVmProjectHost(host) &&
       !isRuntimeOwnedSshSetupHost(setup.hostId)

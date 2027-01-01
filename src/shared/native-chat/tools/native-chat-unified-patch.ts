@@ -1,4 +1,4 @@
-import { decodeGitCQuotedPath } from '../../git/paths/git-cquoted-path'
+import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import { FILE_SECTION_START, isFileHeaderPair } from './native-chat-diff'
 import { MAX_EDIT_LINES, splitEditContent, type NativeChatEditLine } from './native-chat-edit-model'
 

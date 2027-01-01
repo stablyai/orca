@@ -2,7 +2,7 @@
 // director's edge admin key (not its assignment lease key), with its own purpose and audience (desktops never receive one)
 // and the SHA-256 of the exact request body, so a token cannot authorise a different payload.
 //   POST /__admin/assign  { userId, relayHostId, cellId, assignmentEpoch, devices? }
-//   POST /__admin/export  { relayHostId }  freezes the host for the move away (409 while connected)
+//   POST /__admin/export  { userId, relayHostId }  freezes the user's host for the move away (409 while connected)
 //   POST /__admin/erase   { userId, relayHostId }
 //   POST /__admin/verify  { relayHostId, kind, tokenHash }  read-only: is this phone credential valid
 //                         here? (devices paired or rotated on the edge are not in Postgres)
@@ -96,7 +96,11 @@ export const AssignBodySchema = z
   )
 export type AssignBody = z.infer<typeof AssignBodySchema>
 
-export const ExportBodySchema = z.object({ relayHostId: z.string().regex(HOST_ID) }).strict()
+export const ExportBodySchema = z
+  .object({ userId: z.string().min(1), relayHostId: z.string().regex(HOST_ID) })
+  .strict()
+// From a director deployed before `userId`: answered busy, never exported.
+export const UserlessExportBodySchema = ExportBodySchema.omit({ userId: true })
 export const DrainBodySchema = z.object({ relayHostId: z.string().regex(HOST_ID) }).strict()
 // The credential's SHA-256 (base64url), as stored: the director never sends the token itself.
 export const VerifyBodySchema = z

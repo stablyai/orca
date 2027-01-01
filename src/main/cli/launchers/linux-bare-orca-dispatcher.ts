@@ -22,7 +22,7 @@ import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 // Only marked dispatchers may be replaced; user-owned commands must survive repeat starts.
 const DISPATCHER_MARKER = '# orca-serve-bare-orca-dispatcher'
 
-export type LinuxBareOrcaDispatcherOptions = {
+type LinuxBareOrcaDispatcherOptions = {
   /** Packaged app resources root; the bundled `orca-ide` launcher lives under it. */
   resourcesPath: string
   homePath?: string
@@ -36,12 +36,9 @@ export type LinuxBareOrcaDispatcherOptions = {
   appImageDeadlineAt?: number
 }
 
-export type LinuxBareOrcaDispatcherState =
-  | 'installed'
-  | 'skipped-foreign'
-  | 'skipped-launcher-missing'
+type LinuxBareOrcaDispatcherState = 'installed' | 'skipped-foreign' | 'skipped-launcher-missing'
 
-export type LinuxBareOrcaDispatcherResult = {
+type LinuxBareOrcaDispatcherResult = {
   state: LinuxBareOrcaDispatcherState
   dispatcherPath: string
   target: string | null
@@ -79,7 +76,7 @@ export function buildBareOrcaCliScript(launcherPath: string): string {
  * Orca's own children reach this app's CLI, or a clear error once it is gone, never another `orca`
  * (GNOME's screen reader shares the name). Anyone else gets the next real `orca` on PATH first.
  */
-export function buildBareOrcaDispatcherScript(launcherPath: string): string {
+function buildBareOrcaDispatcherScript(launcherPath: string): string {
   return [
     '#!/usr/bin/env bash',
     `launcher=${quotePosixShellDoubleQuotedApostrophe(launcherPath)}`,

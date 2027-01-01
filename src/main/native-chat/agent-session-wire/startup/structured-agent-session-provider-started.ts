@@ -17,7 +17,7 @@ import {
   saveStructuredAgentSessionListing,
   saveStructuredAgentSessionStartReadbackListing
 } from './structured-agent-session-start-listing'
-import type { StructuredAgentSessionStartupAttempts } from './structured-agent-session-startup-attempt'
+import type { StructuredAgentSessionStartupAttempts } from './structured-agent-session-startup-deadlines'
 import {
   noteStructuredAgentSessionRuntimeOptions,
   noteStructuredAgentSessionReportedOptions

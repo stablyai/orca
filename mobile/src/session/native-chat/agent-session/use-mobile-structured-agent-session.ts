@@ -1,6 +1,7 @@
 import { useMobileStructuredAsyncQuestions } from './use-mobile-structured-async-questions'
 import { useMobileStructuredReadError } from './use-mobile-structured-read-error'
 import { useMobileChatAttentionReadState } from '../status/use-mobile-chat-attention-read'
+import { useMobileStartFailureId } from '../status/use-mobile-start-failure-id'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
@@ -260,6 +261,7 @@ export function useMobileStructuredAgentSession(
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
+      askers: state.askers,
       status,
       transcriptLoading: status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state, sessionState.retryRead),
@@ -306,6 +308,11 @@ export function useMobileStructuredAgentSession(
       send: rewindState.sendWithOutcome
     }),
     unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
+    startFailureId: useMobileStartFailureId(state, {
+      client,
+      sessionId,
+      enabled: statusFeedEnabled
+    }),
     promptSuggestion: sessionState.promptSuggestion,
     preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
     harnessSwitch: {

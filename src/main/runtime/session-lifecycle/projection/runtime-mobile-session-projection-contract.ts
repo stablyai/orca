@@ -68,6 +68,11 @@ export type RuntimeMobileSessionProjectionHost = {
     retained: RuntimeAgentRowSnapshot | null,
     getRows: (paneKey: string) => AgentStatusIpcPayload[]
   ): { agentStatus: AgentStatusEntry } | Record<string, never>
+  /** `status` with the question the pane's terminal shows, which its hooks can have wrong. */
+  withShownQuestion?(
+    paneKey: string,
+    status: AgentStatusEntry | undefined
+  ): AgentStatusEntry | undefined
   /** The host saw the pane's user end its agent (`refusesPaneResume`'s user-end half). */
   paneResumeRetired?(paneKey: string): boolean
   sanitizeGroups(

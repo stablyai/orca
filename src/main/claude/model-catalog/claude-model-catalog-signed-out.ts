@@ -1,8 +1,6 @@
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
-import {
-  claudeCustomHeadersCarryCredential,
-  claudeSendsCustomAuthHeader
-} from '../structured/startup/claude-structured-init-proof'
+import { claudeCustomHeadersCarryCredential } from '#shared/agent-accounts/claude/claude-custom-headers'
+import { claudeSendsCustomAuthHeader } from '../structured/startup/claude-structured-init-proof'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 /** A first-party CLI with no credential and no other provider or endpoint is signed out. */

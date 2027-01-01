@@ -19,8 +19,11 @@ import {
 } from '#shared/connector-bot-github-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
-import { addGitHubAccount, openGitHubInstall } from '@/lib/bot-github-install-record'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import {
+  addGitHubAccount,
+  openGitHubInstall
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'

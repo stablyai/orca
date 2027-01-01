@@ -1,7 +1,6 @@
 import type { ComposerGroups } from '../composer-groups'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback } from 'react'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { useAppStore } from '@/store/index'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -67,7 +66,7 @@ export function useQuickCreationExecution(
   const executeQuickCreation = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: string | null,
       workspaceNameSeed: string,
       workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
       repoId: string,
@@ -163,6 +162,10 @@ export function useQuickCreationExecution(
         prompt: quickDraftPrompt ?? quickPrompt,
         promptDelivery
       })
+      if (ephemeralVmRecipe) {
+        // The picker has no VM host yet. Keep the user's choice across provisioning and retries.
+        ephemeralVmRecipe.preferChat = options?.preferChat
+      }
 
       const { prepareQuickComposerStartup } = await loadQuickStartupPlan()
       const quickStartup = await prepareQuickComposerStartup({

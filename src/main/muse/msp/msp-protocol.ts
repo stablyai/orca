@@ -88,7 +88,7 @@ export const mspInitializeResultSchema = lazyZodSchema(() =>
 )
 export type MspInitializeResult = z.infer<typeof mspInitializeResultSchema>
 
-export const mspModelEffortVariantSchema = lazyZodSchema(() =>
+const mspModelEffortVariantSchema = lazyZodSchema(() =>
   z
     .looseObject({
       effort: z.string().optional(),
@@ -108,7 +108,7 @@ export const mspModelEffortVariantSchema = lazyZodSchema(() =>
     })
 )
 
-export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
+const mspModelCatalogEntrySchema = lazyZodSchema(() =>
   z.looseObject({
     modelId: z.string(),
     displayLabel: z.string(),
@@ -133,7 +133,7 @@ export const mspModelListResultSchema = lazyZodSchema(() =>
   })
 )
 
-export const mspSessionSchema = lazyZodSchema(() =>
+const mspSessionSchema = lazyZodSchema(() =>
   z.looseObject({
     sessionId: z.string(),
     activeTurnId: z.string().nullish(),
@@ -156,7 +156,7 @@ export const mspSessionSchema = lazyZodSchema(() =>
 )
 export type MspSessionSnapshot = z.infer<typeof mspSessionSchema>
 
-export const mspPendingRequestPointerSchema = lazyZodSchema(() =>
+const mspPendingRequestPointerSchema = lazyZodSchema(() =>
   z.looseObject({
     kind: z.string(),
     approvalId: z.string().optional(),
@@ -214,7 +214,7 @@ export const mspApprovalRequirementRefSchema = lazyZodSchema(() =>
 )
 export type MspApprovalRequirementRef = z.infer<typeof mspApprovalRequirementRefSchema>
 
-export const mspApprovalChoiceSchema = lazyZodSchema(() =>
+const mspApprovalChoiceSchema = lazyZodSchema(() =>
   z.looseObject({
     choiceId: z.string(),
     decision: z.string(),
@@ -226,7 +226,7 @@ export const mspApprovalChoiceSchema = lazyZodSchema(() =>
 )
 export type MspApprovalChoice = z.infer<typeof mspApprovalChoiceSchema>
 
-export const mspApprovalStageSchema = lazyZodSchema(() =>
+const mspApprovalStageSchema = lazyZodSchema(() =>
   z.looseObject({
     index: z.number().int().optional(),
     command: z.string().optional(),
@@ -236,7 +236,7 @@ export const mspApprovalStageSchema = lazyZodSchema(() =>
   })
 )
 
-export const mspApprovalSubjectSchema = lazyZodSchema(() =>
+const mspApprovalSubjectSchema = lazyZodSchema(() =>
   z.looseObject({
     kind: z.string(),
     command: z.string().optional(),
@@ -256,7 +256,7 @@ export const mspApprovalSubjectSchema = lazyZodSchema(() =>
 )
 export type MspApprovalSubject = z.infer<typeof mspApprovalSubjectSchema>
 
-export const mspApprovalSubagentOriginSchema = lazyZodSchema(() =>
+const mspApprovalSubagentOriginSchema = lazyZodSchema(() =>
   z.looseObject({
     subagentId: z.string(),
     childSessionId: z.string(),
@@ -283,7 +283,7 @@ export const mspApprovalRequestSchema = lazyZodSchema(() =>
 )
 export type MspApprovalRequest = z.infer<typeof mspApprovalRequestSchema>
 
-export const mspUserInputOptionSchema = lazyZodSchema(() =>
+const mspUserInputOptionSchema = lazyZodSchema(() =>
   z.looseObject({
     label: z.string(),
     description: z.string().optional(),
@@ -300,7 +300,7 @@ export const mspUserInputOptionSchema = lazyZodSchema(() =>
   })
 )
 
-export const mspUserInputQuestionSchema = lazyZodSchema(() =>
+const mspUserInputQuestionSchema = lazyZodSchema(() =>
   z.looseObject({
     id: z.string(),
     header: z.string().optional(),
@@ -331,7 +331,7 @@ export const mspUserInputRequestSchema = lazyZodSchema(() =>
 )
 export type MspUserInputRequest = z.infer<typeof mspUserInputRequestSchema>
 
-export const mspTokenUsageSchema = lazyZodSchema(() =>
+const mspTokenUsageSchema = lazyZodSchema(() =>
   z.looseObject({
     inputTokens: z.number().int().nonnegative().optional(),
     outputTokens: z.number().int().nonnegative().optional(),
@@ -343,7 +343,7 @@ export const mspTokenUsageSchema = lazyZodSchema(() =>
 )
 export type MspTokenUsage = z.infer<typeof mspTokenUsageSchema>
 
-export const mspWorkflowChildSchema = lazyZodSchema(() =>
+const mspWorkflowChildSchema = lazyZodSchema(() =>
   z.looseObject({
     childId: z.string(),
     attempt: z.number().int().nonnegative(),

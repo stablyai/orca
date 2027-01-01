@@ -12,7 +12,11 @@ import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { worktreeMetaHostFor } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
 import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
-import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
+import {
+  BACKGROUND_WORKSPACE_FIELDS,
+  setsOnly,
+  WORKTREE_METADATA_DOMAINS
+} from '../../profile-save-domains'
 import {
   type StateWriteOptions,
   type WriteSchedulingOperations,
@@ -135,6 +139,7 @@ function applyWorktreeMetaUpdateForHost(
     ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
     ...(preservesTaskFolderRoots ? { preservesTaskFolderRoots: true } : {}),
     ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
+    ...(setsOnly(BACKGROUND_WORKSPACE_FIELDS, meta) ? { background: true } : {}),
     notifiesWorktreeMetaListeners: true
   }
   const previousForListeners =
@@ -258,6 +263,7 @@ export function setWorktreeMetaBatchForHost(
               : {}),
             ...(preservesUnreadState ? { preservesUnreadState: true } : {}),
             ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
+            ...(applied.every(({ options }) => options?.background) ? { background: true } : {}),
             notifiesWorktreeMetaListeners: true
           }
       scheduling.scheduleSave(WORKTREE_METADATA_DOMAINS, undefined, undefined, options)
