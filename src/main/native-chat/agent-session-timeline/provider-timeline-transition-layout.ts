@@ -67,6 +67,7 @@ export function planProviderTimelineBarrier(
     event.type === 'input.accepted' ||
     event.type === 'request.withdrawn' ||
     event.type === 'request.subject' ||
+    (event.type === 'provider.frame' && event.keepsOpenText === true) ||
     (event.type === 'item.update' &&
       (event.keepsOpenText ||
         (event.body.kind === 'message' &&

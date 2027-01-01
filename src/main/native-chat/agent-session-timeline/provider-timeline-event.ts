@@ -134,7 +134,14 @@ export type ProviderTimelineEvent =
       turn?: string
     }
   /** Unmodeled traffic uses the bounded fallback row. */
-  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
+  | ({
+      type: 'provider.frame'
+      frameKind: string
+      payload: unknown
+      /** Content of a running call's progress, which can arrive inside an anonymous message. */
+      keepsOpenText?: true
+    } & Produced &
+      Joined)
   /** Record only host-provable session-end outcomes. */
   | {
       type: 'session.ended'

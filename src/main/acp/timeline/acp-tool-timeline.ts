@@ -246,18 +246,23 @@ export class AcpToolTimeline {
     if (state !== 'running') {
       this.unseen.delete(update.toolCallId)
     }
+    const keepsOpenText =
+      isUpdate &&
+      previous !== undefined &&
+      !previous.pending &&
+      !unseen &&
+      !pending &&
+      state === 'running'
     return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${update.toolCallId}`,
         body,
         join,
-        ...(isUpdate && previous && !previous.pending && !unseen && !pending && state === 'running'
-          ? { keepsOpenText: true as const }
-          : {}),
+        ...(keepsOpenText ? { keepsOpenText } : {}),
         ...(unseen ? { keepsSavedCall: true as const } : {})
       },
-      ...toolCompanionEvents(update, body, dialect, join)
+      ...toolCompanionEvents(update, body, dialect, join, keepsOpenText)
     ]
   }
 
