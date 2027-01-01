@@ -36532,6 +36532,14 @@
       "wordsGo": "„{{words}}“ von {{name}} entfällt.",
       "today": "Heutige Zeile",
       "declines": "Der Wunsch von {{name}} wird abgelehnt."
+    },
+    "board": {
+      "title": "Bot-Board",
+      "changeStatus": "Status von {{title}} ändern, derzeit {{status}}",
+      "offlineBots": "Nicht angezeigt, solange ihr Computer offline ist: {{names}}",
+      "close": "Bot-Board schließen",
+      "details": "Elementdetails",
+      "searchOlder": "Ältere Elemente durchsuchen"
     }
   },
   "plugins": {

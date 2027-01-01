@@ -37347,6 +37347,14 @@
       "wordsGo": "« {{words}} » de {{name}} disparaît.",
       "today": "Ligne actuelle",
       "declines": "Le souhait de {{name}} est refusé."
+    },
+    "board": {
+      "title": "Tableau des bots",
+      "changeStatus": "Changer le statut de {{title}}, actuellement {{status}}",
+      "offlineBots": "Non affichés tant que leur ordinateur est hors ligne : {{names}}",
+      "close": "Fermer le tableau des bots",
+      "details": "Détails de l’élément",
+      "searchOlder": "Rechercher dans les éléments plus anciens"
     }
   },
   "plugins": {

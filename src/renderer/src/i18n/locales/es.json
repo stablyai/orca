@@ -37347,6 +37347,14 @@
       "wordsGo": "Se quita «{{words}}» de {{name}}.",
       "today": "La línea de hoy",
       "declines": "Se rechaza la petición de {{name}}."
+    },
+    "board": {
+      "title": "Tablero de bots",
+      "changeStatus": "Cambiar el estado de {{title}}, ahora {{status}}",
+      "offlineBots": "No se muestran mientras su equipo está sin conexión: {{names}}",
+      "close": "Cerrar el tablero de bots",
+      "details": "Detalles del elemento",
+      "searchOlder": "Buscar en elementos anteriores"
     }
   },
   "plugins": {

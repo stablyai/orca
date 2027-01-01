@@ -36673,6 +36673,14 @@
       "wordsGo": "{{name}}의 “{{words}}” 문구가 사라집니다.",
       "today": "현재 문구",
       "declines": "{{name}}의 요청이 거절됩니다."
+    },
+    "board": {
+      "title": "Bots 보드",
+      "changeStatus": "{{title}} 상태 변경, 현재 {{status}}",
+      "offlineBots": "컴퓨터가 오프라인이라 표시되지 않음: {{names}}",
+      "close": "Bots 보드 닫기",
+      "details": "항목 세부 정보",
+      "searchOlder": "이전 항목 검색"
     }
   },
   "plugins": {

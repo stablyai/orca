@@ -36572,6 +36572,14 @@
       "wordsGo": "{{name}} 的“{{words}}”将被移除",
       "today": "当前内容",
       "declines": "{{name}} 的愿望将被拒绝"
+    },
+    "board": {
+      "title": "Bots 看板",
+      "changeStatus": "更改“{{title}}”的状态，当前为{{status}}",
+      "offlineBots": "电脑离线，暂不显示：{{names}}",
+      "close": "关闭 Bots 看板",
+      "details": "事项详情",
+      "searchOlder": "搜索更早的事项"
     }
   },
   "speechModelUpdate": {

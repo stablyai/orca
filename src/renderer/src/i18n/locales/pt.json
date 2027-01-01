@@ -37254,6 +37254,14 @@
       "wordsGo": "O trecho “{{words}}” de {{name}} será removido.",
       "today": "Linha de hoje",
       "declines": "O pedido de {{name}} é recusado."
+    },
+    "board": {
+      "title": "Quadro de bots",
+      "changeStatus": "Alterar o status de {{title}}, agora {{status}}",
+      "offlineBots": "Não exibidos enquanto o computador deles está offline: {{names}}",
+      "close": "Fechar o quadro de bots",
+      "details": "Detalhes do item",
+      "searchOlder": "Buscar em itens mais antigos"
     }
   },
   "speechModelUpdate": {

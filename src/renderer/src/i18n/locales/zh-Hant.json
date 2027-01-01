@@ -36526,6 +36526,14 @@
       "wordsGo": "{{name}} 的「{{words}}」會被移除。",
       "today": "目前這一行",
       "declines": "{{name}} 的請求會被拒絕。"
+    },
+    "board": {
+      "title": "Bots 看板",
+      "changeStatus": "變更「{{title}}」的狀態，目前為{{status}}",
+      "offlineBots": "電腦離線，暫不顯示：{{names}}",
+      "close": "關閉 Bots 看板",
+      "details": "項目詳細資料",
+      "searchOlder": "搜尋更早的項目"
     }
   },
   "plugins": {

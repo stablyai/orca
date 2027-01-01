@@ -36713,6 +36713,14 @@
       "wordsGo": "{{name}} の「{{words}}」はなくなります。",
       "today": "現在の行",
       "declines": "{{name}} の要望は拒否されます。"
+    },
+    "board": {
+      "title": "Bots ボード",
+      "changeStatus": "{{title}} のステータスを変更（現在: {{status}}）",
+      "offlineBots": "コンピュータがオフラインのため表示されていません: {{names}}",
+      "close": "Bots ボードを閉じる",
+      "details": "項目の詳細",
+      "searchOlder": "古い項目を検索"
     }
   },
   "speechModelUpdate": {

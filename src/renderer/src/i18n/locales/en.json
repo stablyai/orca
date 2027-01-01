@@ -36640,6 +36640,14 @@
       "wordsGo": "{{name}}’s “{{words}}” goes away.",
       "today": "Today’s line",
       "declines": "{{name}}’s wish is declined."
+    },
+    "board": {
+      "title": "Bot board",
+      "changeStatus": "Change status of {{title}}, now {{status}}",
+      "offlineBots": "Not shown while their computer is offline: {{names}}",
+      "close": "Close bot board",
+      "details": "Item details",
+      "searchOlder": "Search older items"
     }
   },
   "plugins": {

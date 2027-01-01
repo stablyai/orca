@@ -46,6 +46,7 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
+  backLabel,
   named = false,
   onColdRestoreOutcome
 }: {
@@ -56,6 +57,8 @@ export function BotItemPane({
   walk: BotItemWalkState
   offline: boolean
   onBack: () => void
+  /** Names where Back goes, when it isn't the bot's Home. */
+  backLabel?: string
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
   onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
@@ -64,7 +67,13 @@ export function BotItemPane({
   // Suppress auto-focus throughout a cold restore so reopening after restart never steals focus from chat.
   const takeFocus = useLatestHandler(() => !walk.coldPhase && canBotItemPaneTakeFocus())
   return (
-    <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
+    <BotItemPaneFrame
+      walk={walk}
+      offline={offline}
+      onBack={onBack}
+      backLabel={backLabel}
+      owner={named ? bot : null}
+    >
       {(slots) => (
         <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
           <BotItemSnoozeScope>
@@ -96,12 +105,15 @@ export function BotItemPaneFrame({
   walk,
   offline,
   onBack,
+  backLabel,
   owner = null,
   children
 }: {
   walk: BotItemWalkState
   offline: boolean
   onBack: () => void
+  /** Names where Back goes, when it isn't the bot's Home. */
+  backLabel?: string
   /** Whose item it is, named after Back. */
   owner?: Bot | null
   children: (slots: BotItemPaneSlots) => React.ReactNode
@@ -197,7 +209,7 @@ export function BotItemPaneFrame({
       <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground">
         <Button variant="ghost" size="xs" onClick={onBack}>
           <ArrowLeft />
-          {t('bots.items.tab', 'Home')}
+          {backLabel ?? t('bots.items.tab', 'Home')}
         </Button>
         {owner ? (
           <span className="flex min-w-0 items-center gap-1.5 px-1 text-foreground">

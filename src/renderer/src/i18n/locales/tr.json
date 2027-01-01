@@ -36423,6 +36423,14 @@
       "wordsGo": "{{name}} tarafından eklenen “{{words}}” kaldırılır.",
       "today": "Bugünkü satır",
       "declines": "{{name}} tarafından iletilen istek reddedilir."
+    },
+    "board": {
+      "title": "Bot panosu",
+      "changeStatus": "{{title}} durumunu değiştir, şu an {{status}}",
+      "offlineBots": "Bilgisayarları çevrimdışıyken gösterilmez: {{names}}",
+      "close": "Bot panosunu kapat",
+      "details": "Öğe ayrıntıları",
+      "searchOlder": "Daha eski öğelerde ara"
     }
   },
   "plugins": {
