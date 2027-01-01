@@ -171,12 +171,7 @@ function AccountReadFailure({ limits }: { limits: ProviderRateLimits }): React.J
       ? t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
       : getProviderUsageStatusLabel(limits, t)
   const message = getProviderUsageErrorMessage(limits, t)
-  return (
-    <AccountUsageUnavailable
-      label={label}
-      reason={message === label ? (limits.error ?? message) : message}
-    />
-  )
+  return <AccountUsageUnavailable label={label} reason={message === label ? undefined : message} />
 }
 
 const AccountReading = React.memo(function AccountReading({
