@@ -273,7 +273,10 @@ describe('settings:set proxy transition barrier', () => {
     const setSettings = ipcHandlers.get('settings:set')
     expect(setSettings).toBeTypeOf('function')
 
+    const firstWrite = createDeferred()
+    storeHarness.onUpdateSettings = () => firstWrite.resolve()
     return {
+      firstWrite: firstWrite.promise,
       isProxySessionApplicationReady,
       prepareElectronUpdaterProxySession,
       invokeSettingsSet: (args: Partial<GlobalSettings>) =>
@@ -287,7 +290,7 @@ describe('settings:set proxy transition barrier', () => {
       throw new Error('simulated chunk load failure')
     })
 
-    const { invokeSettingsSet } = await setupRuntime(storeHarness)
+    const { invokeSettingsSet, firstWrite } = await setupRuntime(storeHarness)
     const proxyUrl = 'http://proxy-retry.example:8080'
 
     await expect(invokeSettingsSet({ httpProxyUrl: proxyUrl })).rejects.toThrow()
@@ -297,6 +300,7 @@ describe('settings:set proxy transition barrier', () => {
     vi.doUnmock('./settings-set-handler')
 
     const retryPromise = invokeSettingsSet({ httpProxyUrl: proxyUrl })
+    await Promise.race([firstWrite, retryPromise])
     await vi.waitFor(() => {
       expect(defaultSession.pendingSetProxy).toHaveLength(1)
       expect(browserSession.pendingSetProxy).toHaveLength(1)
@@ -327,10 +331,11 @@ describe('settings:set proxy transition barrier', () => {
 
   it('keeps concurrent requests held across overlapping proxy transitions until the newest policy settles', async () => {
     const storeHarness = createFakeStore()
-    const { invokeSettingsSet } = await setupRuntime(storeHarness)
+    const { invokeSettingsSet, firstWrite } = await setupRuntime(storeHarness)
 
     const first = invokeSettingsSet({ httpProxyUrl: 'http://proxy-1.example:8080' })
     const second = invokeSettingsSet({ httpProxyUrl: 'http://proxy-2.example:8080' })
+    await Promise.race([firstWrite, first, second])
     await vi.waitFor(() => {
       expect(defaultSession.pendingSetProxy).toHaveLength(1)
       expect(browserSession.pendingSetProxy).toHaveLength(1)
