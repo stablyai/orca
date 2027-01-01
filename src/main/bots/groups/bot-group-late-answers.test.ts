@@ -1,6 +1,6 @@
 // Every end of a member's work is saved at its own place in the room, once, and the other members
 // read the room in that order.
-import { SWITCHED_ON_RECORDS } from '../move/no-moving-bots.test-fixture'
+import { NO_MOVING_BOTS, SWITCHED_ON_RECORDS } from '../move/no-moving-bots.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -302,6 +302,15 @@ it('puts an answer that ends while a post is being sent below it, so the member 
   expect(context).not.toContain('Northbean.')
   expect(await cafe.shown()).toEqual(['slow', 'quick', 'Fourteen.', 'next', 'Northbean. ^slow'])
   expect(await cafe.read('milo')).toEqual(['Northbean.'])
+})
+
+// Else the bot goes, leaves the room, and never answers the post.
+it('ends the move of the bot that a post asks', async () => {
+  const turnsAway = vi.spyOn(NO_MOVING_BOTS, 'turnsAway')
+  const text = '@milo next?'
+  await room().groups.send({ groupId: 'room', messageId: 'next', text, revision: 1 })
+  expect(turnsAway.mock.calls).toEqual([['milo']])
+  turnsAway.mockRestore()
 })
 
 it.each(['before its end was noted', 'before its place was saved'])(

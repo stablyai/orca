@@ -42,6 +42,7 @@ const rule = (id: string, account: string, minutesBefore: number): AutomationGoo
 // Waited for, a bot that is being moved would hold up every other bot; taken for run, its event is lost.
 it('keeps an event due for a bot that is being moved, and goes on with the others', async () => {
   let isMoving = true
+  let now = NOW
   const ran: string[] = []
   const state: GoogleTriggerState = { accounts: {}, listeners: {} }
   const checker = new GoogleTriggerChecker({
@@ -64,13 +65,16 @@ it('keeps an event due for a bot that is being moved, and goes on with the other
     },
     readState: () => state,
     writeState: () => {},
-    now: () => NOW,
+    now: () => now,
     tickMs: 60_000
   })
   await checker.tick()
+  // The meeting has started by then.
+  now += 15 * 60_000
   await checker.tick()
   expect(ran).toEqual(['other'])
   isMoving = false
+  await checker.tick()
   await checker.tick()
   expect(ran).toEqual(['other', 'leaving'])
   checker.stop()
