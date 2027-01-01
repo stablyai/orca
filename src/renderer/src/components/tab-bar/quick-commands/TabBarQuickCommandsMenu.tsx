@@ -208,7 +208,7 @@ export function TabBarQuickCommandsMenu({
           <LazyOverlayBoundary
             boundaryId="tab-bar.quick-commands-menu-content"
             openKey={menuOpen}
-            onFail={() => setMenuOpen(false)}
+            onFail={closeMenu}
           >
             <LazyTabBarQuickCommandsMenuContent
               fallback={null}
