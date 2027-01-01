@@ -15,6 +15,7 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
+import { agentCopyBase, selectsAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
@@ -29,11 +30,18 @@ export async function probeWorkerOpenCodeModelLaunchSupport(
   params: { agent?: string; model?: string },
   target: { worktree?: string }
 ): Promise<boolean> {
+  // An OpenCode copy is probed on the route it launches with: its own command and env.
+  const copyBase = params.agent ? agentCopyBase(params.agent) : null
+  const agent = copyBase ?? params.agent
   return Boolean(
     params.model &&
-    params.agent &&
-    workers.resolveOrchestrationAgentLauncher(params.agent) === 'opencode' &&
-    (await workers.probeOrchestrationOpenCodeModelLaunchSupport({ ...target, model: params.model }))
+    agent &&
+    workers.resolveOrchestrationAgentLauncher(agent) === 'opencode' &&
+    (await workers.probeOrchestrationOpenCodeModelLaunchSupport({
+      ...target,
+      model: params.model,
+      ...(copyBase ? { agentCopy: params.agent } : {})
+    }))
   )
 }
 
@@ -55,7 +63,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   let terminalRefusal: string | undefined
   if (
     args.reopensTerminal &&
-    launchParams.agent === 'opencode' &&
+    selectsAgent(launchParams.agent, 'opencode') &&
     (launchParams.model || launchParams.effort)
   ) {
     // A follow-up's model and effort are always inherited, so they drop rather than refuse.
@@ -63,7 +71,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
       launchParams,
       OPENCODE_RESUME_PREFERENCES_REFUSAL
     )
-  } else if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
+  } else if (
+    !createsWorktree &&
+    selectsAgent(launchParams.agent, 'opencode') &&
+    launchParams.model
+  ) {
     try {
       openCodeModelLaunchSupported = await refuseUnmatchedWorkerSelector(targetLabel, () =>
         probeWorkerOpenCodeModelLaunchSupport(runtime.parts.workers, launchParams, {

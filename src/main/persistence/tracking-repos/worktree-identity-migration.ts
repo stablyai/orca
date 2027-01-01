@@ -1,4 +1,8 @@
 import {
+  hostWorktreeTarget,
+  type HostWorktreeTarget
+} from '#shared/worktree/host-qualified-identity'
+import {
   folderWorkspaceKey,
   type WorkspaceKey,
   worktreeWorkspaceKey
@@ -93,6 +97,7 @@ export type WorktreeIdentityMigrationState = Pick<PersistedState, 'worktreeMeta'
       | 'workspaceSession'
       | 'workspaceSessionsByHostId'
       | 'mobileClientTabSelectionsByDeviceId'
+      | 'terminalConversationCopies'
     >
   > & {
     ui?: Partial<PersistedState['ui']>
@@ -109,6 +114,21 @@ function worktreeKeyedRecords(state: WorktreeIdentityMigrationState): Record<str
     ui?.notificationsMutedByWorktree
   ]
   return records.filter((record) => record !== undefined)
+}
+
+/** Only local hooks write these rows. Two spellings of a checkout can each have conversations. */
+export function migrateTerminalConversationCopies(
+  state: WorktreeIdentityMigrationState,
+  target: HostWorktreeTarget,
+  newId: string
+): boolean {
+  const copies = state.terminalConversationCopies
+  if (target.hostId !== LOCAL_EXECUTION_HOST_ID || target.id === newId || !copies?.[target.id]) {
+    return false
+  }
+  const { [target.id]: source, ...rest } = copies
+  state.terminalConversationCopies = { ...rest, [newId]: { ...source, ...copies[newId] } }
+  return true
 }
 
 /** Mutate worktree references in place (sessions are replaced); return whether anything changed so callers can gate persistence. */
@@ -142,6 +162,10 @@ export function migrateWorktreeIdentity(
     return true
   }
   let changed = moveKey(state.worktreeMeta)
+  if (hostId) {
+    const target = hostWorktreeTarget({ id: oldWorktreeId, hostId })
+    changed = migrateTerminalConversationCopies(state, target, newWorktreeId) || changed
+  }
   // Retain the prior ID so existing terminal sessions do not become orphans.
   const newMeta = state.worktreeMeta[newWorktreeId]
   if (newMeta) {

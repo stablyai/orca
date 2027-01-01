@@ -1,3 +1,5 @@
+import { isClaudeCopy } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { claudeCopyHasOwnLogin } from '../../../providers/accounts/agent-copy-login'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
@@ -13,10 +15,18 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
+  | {
+      readonly kind: 'unknown'
+      readonly token?: string
+      readonly handedOver?: boolean
+      /** Billing only. Keep no environment values from an unconfirmed launch. */
+      readonly claudeCopyOwnLogin?: boolean
+    }
   | {
       readonly kind: 'gone'
       readonly incarnationId: PtyIncarnationId | null
+      /** This shell started without a copy's environment. Unknown after a cold reattach. */
+      readonly plainShell?: boolean
       /** The launch command's own exit status; absent when main can't tell. */
       readonly exitCode?: number
     }
@@ -31,6 +41,7 @@ export type LaunchEvidence =
     }
 
 export type PtyLaunchFacts = {
+  readonly isWsl?: boolean | null
   incarnationId: PtyIncarnationId | null
   launchEvidence?: LaunchEvidence
   launchConfig?: SleepingAgentLaunchConfig | null
@@ -53,6 +64,18 @@ export function heldLaunchConfig(
     (sameAgentIdentity(evidence.agent, agent) || customAgentIdOfLaunch(evidence.config) === agent)
     ? evidence.config
     : undefined
+}
+
+function hasOwnClaudeLogin(config: SleepingAgentLaunchConfig | undefined, isWsl: boolean): boolean {
+  return !!config && isClaudeCopy(config.agentCopy) && claudeCopyHasOwnLogin(config.agentEnv, isWsl)
+}
+
+/** The terminal keeps its launch environment even while the foreground check is pending. */
+export function terminalUsesClaudeCopyLogin(pty: PtyLaunchFacts | null | undefined): boolean {
+  const evidence = pty?.launchEvidence
+  return evidence?.kind === 'unknown'
+    ? evidence.claudeCopyOwnLogin === true
+    : hasOwnClaudeLogin(heldLaunchConfig(pty, 'claude'), pty?.isWsl === true)
 }
 
 /** Past this, a shell without command marks may be back in front of an exited agent. */
@@ -126,7 +149,7 @@ export function recordFreshLaunch(pty: PtyLaunchFacts, launch: Partial<HeldLaunc
           config,
           startedAt: Date.now()
         }
-      : { kind: 'gone', incarnationId: pty.incarnationId }
+      : { kind: 'gone', incarnationId: pty.incarnationId, plainShell: !config?.agentCopy }
 }
 
 /** A finished command or confirmed exit; sticky for this process until a fresh launch. */
@@ -134,7 +157,14 @@ export function retireLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | null = pty.incarnationId
 ): void {
-  pty.launchEvidence = { kind: 'gone', incarnationId }
+  const previous = pty.launchEvidence
+  const plainShell =
+    previous && previous.kind !== 'unknown' && previous.incarnationId === incarnationId
+      ? previous.kind === 'held'
+        ? !previous.config.agentCopy
+        : previous.plainShell
+      : undefined
+  pty.launchEvidence = { kind: 'gone', incarnationId, plainShell }
   pty.launchConfig = null
 }
 
@@ -180,6 +210,15 @@ export function isLaunchGone(pty: PtyLaunchFacts): boolean {
   return evidence?.kind === 'gone' && evidence.incarnationId === pty.incarnationId
 }
 
+export function isPlainShell(pty: PtyLaunchFacts | null): boolean {
+  const evidence = pty?.launchEvidence
+  return (
+    evidence?.kind === 'gone' &&
+    evidence.incarnationId === pty?.incarnationId &&
+    evidence.plainShell === true
+  )
+}
+
 /** Learning the first id of the same process binds its evidence; a new process can't still run its
  *  predecessor's launch, and the newcomer establishes its own. */
 export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId | null): void {
@@ -221,6 +260,7 @@ export function recordReattachedLaunch(
   const pending: LaunchEvidence = {
     kind: 'unknown',
     token: note?.launchToken,
+    claudeCopyOwnLogin: hasOwnClaudeLogin(note?.launchConfig, pty.isWsl === true),
     handedOver: source === 'pane' && note?.handoverPgid !== undefined
   }
   pty.launchEvidence = pending

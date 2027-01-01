@@ -92,6 +92,7 @@ export const forkParentSessionIdSchema = lazyZodSchema(() =>
 
 export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
   z.object({
+    agentCopy: z.string().optional(),
     agentCommand: z.string().optional(),
     agentArgs: z.string(),
     agentEnv: sleepingAgentLaunchEnvSchema,

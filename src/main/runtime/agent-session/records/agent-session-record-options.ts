@@ -62,6 +62,9 @@ export function replaceAgentSessionRecordOptions(
         : (replacement.pendingModelChange ?? undefined)
     return {
       ...rest,
+      ...(replacement.agentCopy !== undefined
+        ? { agentCopy: replacement.agentCopy ?? undefined }
+        : {}),
       options: { ...replacement.options },
       ...(changedBy && isPersonsPick(changedBy)
         ? { lastModelPick: modelPick(record, replacement.options.model, changedBy.at) }
@@ -170,6 +173,7 @@ export function recordAgentSessionRanOptions(
 }
 
 export type LaunchPatchMeta = {
+  agentCopy?: string | null
   now: number
   by?: AgentSessionChangeOrigin
   label: (
@@ -215,7 +219,14 @@ export async function buildLaunchOptionsPatch(
     pmc = same ? (prev ? null : undefined) : nextPmc
   }
   const pending = pmc !== undefined ? { pendingModelChange: pmc } : {}
-  return { sessionId: r.sessionId, fence: r.lease.runtimeFence, options, ...pending, now: meta.now }
+  return {
+    sessionId: r.sessionId,
+    fence: r.lease.runtimeFence,
+    options,
+    ...pending,
+    now: meta.now,
+    ...(meta.agentCopy !== undefined ? { agentCopy: meta.agentCopy } : {})
+  }
 }
 
 export const buildAtRestLaunchPatch = async (

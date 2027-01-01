@@ -1,3 +1,4 @@
+import { terminalPaneLaunch } from '#shared/workspace-layout/terminal-topology/terminal-pane-launch'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -111,7 +112,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
               : {}),
             ...(ptyId ? { ptyId } : {}),
             ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
-            ...(tabWide && tab.launchAgent ? { launchAgent: tab.launchAgent } : {}),
+            ...terminalPaneLaunch(tab, leafId, tabWide),
             ...(layout ? { parentLayout: cloneTerminalLayoutSnapshot(layout) } : {}),
             ...(tab.color != null ? { color: tab.color } : {}),
             ...(tab.isPinned ? { isPinned: true } : {}),

@@ -94,6 +94,17 @@ it.each([
     }
   },
   {
+    host: 'does not have the desktop copy',
+    environmentId: 'env-copy',
+    missing: null,
+    copy: 'claude.work',
+    expected: {
+      agentLaunchRoute: 'terminal-tui',
+      startup: { command: 'claude-work --permission-mode default' },
+      launchInputs: { sessionOptions: { agentCopy: 'claude.work' } }
+    }
+  },
+  {
     host: 'would run its own permission instead',
     environmentId: 'env-older',
     missing: 'agentSession.create.options-mode.v1',
@@ -104,7 +115,7 @@ it.each([
   }
 ])(
   'keeps the Ask permission on a new VM whose server $host',
-  async ({ environmentId, missing, expected }) => {
+  async ({ environmentId, missing, copy, expected }) => {
     const status = createCompatibleRuntimeStatusResponse()
     status.result.capabilities = status.result.capabilities?.filter(
       (capability) => capability !== missing && capability !== 'environment.doctor.v1'
@@ -114,7 +125,17 @@ it.each([
       ...pending.request,
       agent: 'claude',
       agentLaunchRoute: 'terminal-tui',
-      startup: { command: 'claude --permission-mode default' },
+      startup: {
+        command: copy ? 'claude-work --permission-mode default' : 'claude --permission-mode default'
+      },
+      ...(copy
+        ? {
+            launchInputs: {
+              sessionOptions: { agentCopy: copy },
+              chatSessionOptions: { agentCopy: copy }
+            }
+          }
+        : {}),
       ephemeralVmRecipe: {
         recipeId: 'vm',
         sourceRepoId: 'repo',

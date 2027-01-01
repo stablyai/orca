@@ -2,6 +2,7 @@
  * Best-effort only: unresolved workspace, chat default, absent layout owner or occupied pane falls back to publication at spawn.
  * After restart the pane behaves as an ordinary pane. */
 
+import { agentCopyIdFromLaunchOptions } from '#shared/agent-launch/catalog/agent-copies'
 import { randomUUID } from 'node:crypto'
 import type {
   AgentLaunchPlacementReceipt,
@@ -20,10 +21,8 @@ import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layou
 import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { trackRunningAgentLaunchPane } from '../../../../agent-launch/agent-launch-pane-attachment'
 import type { AgentLaunchPaneVerdict } from '../../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
-import {
-  decideAgentLaunchMode,
-  readAgentLaunchModeSettings
-} from '../../../../agent-launch/agent-launch-mode'
+import { decideAgentLaunchMode } from '../../../../agent-launch/agent-launch-mode'
+import { readAgentLaunchModeSettings } from '../../../../agent-launch/agent-launch-mode-settings'
 import type { RpcContext } from '../../core'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchOperationCallerKey } from './agent-launch-replay'
@@ -174,6 +173,7 @@ export async function publishAgentLaunchTabEarly(
       tabId: pane.tabId,
       leafId: pane.leafId,
       launchAgent: params.agent,
+      launchAgentCopy: agentCopyIdFromLaunchOptions(params.sessionOptions, params.chatOptions),
       viewMode: 'terminal' as const,
       ...(params.placement ? { placement: params.placement } : {}),
       viewer: agentLaunchTabViewerRule(context, params.presentation),

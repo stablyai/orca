@@ -10,6 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -142,7 +143,10 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const settings = args.runtime.parts.host.requireStore().getSettings()
+  const settings = applyAgentCopyById(
+    args.runtime.parts.host.requireStore().getSettings(),
+    args.launchPreferences?.agentCopy
+  )
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
@@ -169,7 +173,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(args.launchPreferences?.agentCopy ? { agentCopy: args.launchPreferences.agentCopy } : {})
   })
   args.effects.push({
     kind: 'terminal',

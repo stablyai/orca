@@ -11,6 +11,11 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import {
+  buildPaneAccountRestartStartup,
+  resolveAgentAccountRestartResumeStartup
+} from '../accounts/agent-account-restart-startup'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 
 const initialAppStoreState = useAppStore.getState()
@@ -190,5 +195,163 @@ describe('stale sleeping records whose conversation is claimed by a live pane', 
 
     captureAllSleepingAgentSessions('periodic')
     expect(recordOfPane()).toBeUndefined()
+  })
+})
+
+describe('restoring a workspace with a deleted copy', () => {
+  afterEach(() => {
+    useAppStore.setState(initialAppStoreState, true)
+    vi.unstubAllGlobals()
+  })
+  function seed() {
+    vi.stubGlobal('window', {
+      api: {},
+      setTimeout,
+      clearTimeout,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {}
+    })
+    const now = Date.now()
+    const missing = staleRecord({
+      capturedAt: now,
+      updatedAt: now,
+      launchConfig: { agentCopy: 'claude.gone', agentArgs: '', agentEnv: {} }
+    })
+    const other = staleRecord({
+      capturedAt: now + 1,
+      updatedAt: now + 1,
+      tabId: 'tab-2',
+      paneKey: makePaneKey('tab-2', LEAF_ID),
+      providerSession: { key: 'session_id', id: 'sess-2' }
+    })
+    useAppStore.setState({
+      settings: { ...getDefaultSettings('/tmp'), agentCopies: [] },
+      tabsByWorktree: { 'wt-1': [] },
+      sleepingAgentSessionsByPaneKey: { [missing.paneKey]: missing, [other.paneKey]: other }
+    })
+  }
+  it('wakes the other conversation and keeps the unavailable record', () => {
+    seed()
+    expect(resumeSleepingAgentSessionsForWorktree('wt-1', { suppressNavigation: true })).toBe(1)
+    const state = useAppStore.getState()
+    expect(state.sleepingAgentSessionsByPaneKey[PANE_KEY]?.launchConfig?.agentCopy).toBe(
+      'claude.gone'
+    )
+    expect(
+      Object.values(state.pendingStartupByTabId).map((start) => start.resumeProviderSession?.id)
+    ).toEqual(['sess-2'])
+  })
+  it.each(['codex', 'antigravity'] as const)(
+    'never replaces a deleted %s copy with a fresh base agent on account restart',
+    (agent) => {
+      seed()
+      const tabId = 'copy-tab'
+      const paneKey = makePaneKey(tabId, LEAF_ID)
+      const agentCopy = `${agent}.gone`
+      const restart = () =>
+        buildPaneAccountRestartStartup(agent, {
+          worktreeId: 'wt-1',
+          tabId,
+          leafId: LEAF_ID
+        })
+      useAppStore.setState({
+        sleepingAgentSessionsByPaneKey: {
+          [paneKey]: staleRecord({
+            tabId,
+            paneKey,
+            agent,
+            providerSession: {
+              key: agent === 'codex' ? 'session_id' : 'conversation_id',
+              id: 'saved'
+            },
+            launchConfig: { agentCopy, agentArgs: '', agentEnv: {} }
+          })
+        },
+        tabsByWorktree: { 'wt-1': [{ ...terminalTab(tabId, 'wt-1'), launchAgent: agent }] }
+      })
+      expect(restart()).toBeNull()
+      useAppStore.setState({
+        settings: {
+          ...getDefaultSettings('/tmp'),
+          agentCopies: [{ agent, id: agentCopy, name: 'Work' }]
+        }
+      })
+      expect(restart()?.resumeProviderSession?.id).toBe('saved')
+    }
+  )
+  it('keeps a Codex copy on account restart before the first conversation', () => {
+    const agent = 'codex'
+    seed()
+    const tabId = 'fresh-tab'
+    const worktreeId = 'wt-1'
+    const paneKey = makePaneKey(tabId, LEAF_ID)
+    const agentCopy = `${agent}.work`
+    const launchConfig = {
+      agentCopy,
+      agentCommand: 'work-cli --quiet',
+      agentArgs: '--quiet',
+      agentEnv: { MODE: 'work' }
+    }
+    const restart = () =>
+      buildPaneAccountRestartStartup(agent, { worktreeId, tabId, leafId: LEAF_ID })
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/tmp'),
+        agentCopies: [{ agent, id: agentCopy, name: 'Work' }]
+      },
+      tabsByWorktree: {
+        [worktreeId]: [
+          { ...terminalTab(tabId, worktreeId), launchAgent: agent, launchAgentCopy: agentCopy }
+        ]
+      }
+    })
+    useAppStore.getState().registerAgentLaunchConfig(paneKey, launchConfig, {
+      agentType: agent,
+      tabId,
+      leafId: LEAF_ID
+    })
+    expect(restart()).toMatchObject({
+      command: launchConfig.agentCommand,
+      env: launchConfig.agentEnv,
+      launchConfig
+    })
+  })
+  it.each(['codex', 'antigravity'] as const)(
+    'refuses a deleted %s copy before the first conversation on account restart',
+    (agent) => {
+      seed()
+      const tabId = 'deleted-fresh-tab'
+      const worktreeId = 'wt-1'
+      const agentCopy = `${agent}.gone`
+      useAppStore.setState({
+        tabsByWorktree: {
+          [worktreeId]: [
+            { ...terminalTab(tabId, worktreeId), launchAgent: agent, launchAgentCopy: agentCopy }
+          ]
+        }
+      })
+      useAppStore
+        .getState()
+        .registerAgentLaunchConfig(
+          makePaneKey(tabId, LEAF_ID),
+          { agentCopy, agentCommand: 'old-cli', agentArgs: '', agentEnv: {} },
+          { agentType: agent, tabId, leafId: LEAF_ID }
+        )
+      expect(
+        buildPaneAccountRestartStartup(agent, { worktreeId, tabId, leafId: LEAF_ID })
+      ).toBeNull()
+    }
+  )
+  it('excludes only the deleted copy from an account switch', () => {
+    seed()
+    const restart = (tabId: string) =>
+      resolveAgentAccountRestartResumeStartup('claude', {
+        worktreeId: 'wt-1',
+        tabId,
+        leafId: LEAF_ID
+      })
+    expect(restart('tab-1')).toBeNull()
+    expect(restart('tab-2')?.resumeProviderSession?.id).toBe('sess-2')
   })
 })

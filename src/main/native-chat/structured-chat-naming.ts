@@ -48,6 +48,7 @@ function namingRecordStillCurrent(
 ): boolean {
   return (
     current !== null &&
+    current.agentCopy === record.agentCopy &&
     userNameVersionMatches &&
     (automatic
       ? current.conversationNameSource !== 'user'
@@ -110,7 +111,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     applicable,
     prepare,
     execute: async (request, firstPrompt) => {
-      if (!applicable(request)) {
+      // The naming service cannot guarantee a copy's command and account. Keep the local seed.
+      if (request.record.agentCopy || !applicable(request)) {
         return
       }
       const name = await generateName(

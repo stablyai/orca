@@ -257,7 +257,7 @@ export function useAgentMenuObservation(
     selectionFor: (
       agent: string | null,
       surface?: AgentLaunchSurface,
-      preferredSurface?: 'chat'
+      options?: { preferredSurface?: 'chat'; copyId?: string | null }
     ) => {
       // A chat row can open through a host-run chat program; a terminal still needs the CLI.
       const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
@@ -268,7 +268,7 @@ export function useAgentMenuObservation(
       const selection = resolveAgentMenuSelection({
         agent,
         surface,
-        preferredSurface,
+        ...options,
         settings,
         executionHostId,
         inventoryReady:

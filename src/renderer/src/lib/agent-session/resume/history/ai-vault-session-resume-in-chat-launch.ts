@@ -286,8 +286,10 @@ function notifyAiVaultSessionResumeInChatFailure(
     toast.error(cliConversationNotSavedYet(rowAgent))
     return
   }
-  // The host refuses this before any chat opens, so the toast says where it was saved.
-  if (failure?.code === 'agent_session_identity_required' && failure.details?.otherFolder) {
+  if (
+    failure?.code === 'agent_session_identity_required' &&
+    (failure.details?.otherFolder || failure.details?.reason === 'agentCopyMissing')
+  ) {
     toast.error(agentSessionWriteFailureText(failure, 'read-history'))
     return
   }

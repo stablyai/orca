@@ -21,6 +21,7 @@ export async function assertSettingsWriteAllowed(
   // A person at a paired desktop app: never the orca CLI (this host's or a pairing's), a phone or a browser.
   if (
     (PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => params[key] !== undefined) ||
+      params.agentCopies !== undefined ||
       params.chatNaming !== undefined) &&
     !isPairedDesktopPerson(context)
   ) {

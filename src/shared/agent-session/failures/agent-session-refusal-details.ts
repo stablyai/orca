@@ -106,6 +106,8 @@ const AGENT_SESSION_REFUSAL_REASONS = {
     'claudeAccountSetupFailed',
     /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
     'codexSystemHomeMissing',
+    /** The selected agent copy is turned off for new starts. */
+    'agentCopyDisabled',
     /** Settings → Agents → Command names no program this host can run. */
     'agentCommandNotRunnable',
     /** The runtime Orca installs for the agent is not installed on this host. */
@@ -160,7 +162,12 @@ const AGENT_SESSION_REFUSAL_REASONS = {
     'mailOwnerUnconfirmed'
   ],
   agent_session_checkpoint_stale: ['fenceStale', 'leaseMoved', 'recordMissing'],
-  agent_session_identity_required: ['recordMissing', 'transcriptNotFound', 'transcriptUnreadable'],
+  agent_session_identity_required: [
+    'recordMissing',
+    'transcriptNotFound',
+    'transcriptUnreadable',
+    'agentCopyMissing'
+  ],
   agent_session_operation_conflict: ['fingerprintMismatch', 'operationIdReused', 'handoffInFlight'],
   agent_session_operation_expired: ['operationExpired'],
   agent_session_operation_capacity: ['operationCapacity'],

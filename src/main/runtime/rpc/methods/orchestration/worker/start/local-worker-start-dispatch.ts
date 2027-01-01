@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
@@ -94,6 +95,8 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
+    // A retry without --agent starts this copy again, or refuses once the copy is gone.
+    ...(params.agent && isAgentCopyId(params.agent) ? { agentCopy: params.agent } : {}),
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',

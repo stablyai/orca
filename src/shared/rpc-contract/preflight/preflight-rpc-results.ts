@@ -68,6 +68,7 @@ export type InstalledCustomCliAgent = {
 }
 
 export type InstalledAgentsReply = {
+  copies?: { id: string; name: string; agent: TuiAgent }[]
   agents: TuiAgent[]
   /** Enabled custom CLI agents whose executable is present on this host; older hosts omit it. */
   customCliAgents?: InstalledCustomCliAgent[]

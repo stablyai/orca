@@ -80,12 +80,13 @@ export function rowLabel(row: NewTabAgentMenuRow, t: Translate = translate): str
     row.kind === 'chat' || row.kind === 'chat-unavailable' || row.kind === 'terminal'
       ? row.displayName
       : undefined
-  const label = displayName ?? getAgentLabel(row.agent)
+  const label = row.copy?.name ?? displayName ?? getAgentLabel(row.agent)
   return row.kind === 'cli'
     ? `${label} ${t('auto.components.tab.bar.QuickLaunchButton.cliTag', '(CLI)')}`
     : label
 }
 
 export function rowId(row: NewTabAgentMenuRow): string {
-  return `${row.kind === 'chat-unavailable' ? 'chat' : row.kind}:${row.agent}`
+  const id = row.copy?.id ?? row.agent
+  return `${row.kind === 'chat-unavailable' ? 'chat' : row.kind}:${id}`
 }

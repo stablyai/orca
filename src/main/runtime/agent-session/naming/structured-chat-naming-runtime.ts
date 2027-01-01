@@ -57,7 +57,7 @@ function canRegenerateConversationName(
   record: Parameters<NonNullable<StructuredChatNamingDeps['canGenerate']>>[0],
   current: StructuredChatNamingSettings
 ): boolean {
-  if (record.location.wslDistro !== null) {
+  if (record.agentCopy || record.location.wslDistro !== null) {
     return false
   }
   const recipe = resolveSourceControlActionRecipe({

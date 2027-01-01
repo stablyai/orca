@@ -1,4 +1,5 @@
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
@@ -10,7 +11,8 @@ export async function resolveWorkerConfiguredAgentParams<T extends { agent?: str
   params: T,
   resolveTarget: () => Promise<WorkerAgentTarget>
 ): Promise<T> {
-  if (!params.agent || isTuiAgent(params.agent)) {
+  // A copy id is not a command alias: worker launch resolves it against this host's saved copies.
+  if (!params.agent || isTuiAgent(params.agent) || isAgentCopyId(params.agent)) {
     return params
   }
   const agent = await workers.resolveOrchestrationAgentLauncherForTarget(

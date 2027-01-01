@@ -106,6 +106,8 @@ export class UsageLimitAccountHolds {
     )
     const auto = host.usageLimitAutoContinue
     this.auto = auto
+    const copyHasOwnLogin = (home: AgentSessionAccountHome | null) =>
+      record && home && auto?.copyHasOwnLogin?.(record, home)
     const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
     const binding = {
       witness: record ? auto?.accountWitness?.(record.provider) : undefined,
@@ -132,8 +134,8 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        // A copy can override the provider's selected launch home.
+        const target = JSON.stringify([binding.witness, record.provider, record.agentCopy ?? null])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
@@ -152,7 +154,12 @@ export class UsageLimitAccountHolds {
           ? null
           : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
         const payer = hit.route === 'system' ? null : hitAccountId
-        const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
+        const renewed =
+          !movedTo &&
+          !limited.signedOut &&
+          !hit.copyHome &&
+          !copyHasOwnLogin(home) &&
+          adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
         movedTo =
           savedMove || (!movedTo && isSignedOutReSignInMove(host, id, binding.launchFence, limited))
@@ -168,8 +175,10 @@ export class UsageLimitAccountHolds {
         relaunchedOn = hit.relaunched && !savedMove ? home : null
         const path = agentSessionAccountHomePath(home)
         if (auto?.accountUsage && home && path) {
-          const key = JSON.stringify([binding.witness, record.provider, path])
-          const reading = this.readings.get(key) ?? auto.accountUsage(record.provider, home)
+          // A copy can bill through a token or gateway even in the same home.
+          const key = JSON.stringify([target, path])
+          const reading =
+            this.readings.get(key) ?? auto.accountUsage(record.provider, home, record.agentCopy)
           this.readings.set(key, reading)
           scope = await reading
         }
@@ -200,7 +209,8 @@ export class UsageLimitAccountHolds {
       savedMove,
       selected,
       group: demand ?? group,
-      targetHold: scope?.nonSubscription ? undefined : adapter?.targetHold,
+      targetHold:
+        scope?.nonSubscription || copyHasOwnLogin(movedTo) ? undefined : adapter?.targetHold,
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)

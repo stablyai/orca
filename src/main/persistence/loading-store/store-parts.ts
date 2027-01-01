@@ -1,3 +1,4 @@
+import { TerminalConversationCopies } from './workspace-sessions/terminal-conversation-copies'
 import type { StoreRuntimeState } from './store-runtime-state'
 import { WORKSPACE_SESSION_DOMAINS } from '../workspace-session-domains'
 import { StateSerializationSecretHandlingOperations } from './profile-writing/state-serialization-secret-handling'
@@ -128,6 +129,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
     layoutCommands,
     ptyBindings: new PtyBindingPersistenceOperations(runtime, sessions, writes),
     automations: new AutomationPersistence(runtime, flushBarriers, preferences),
+    terminalConversationCopies: new TerminalConversationCopies(runtime, scheduling),
     mobileTabSelections: new MobileTabSelectionPersistence(runtime, scheduling),
     sparsePresets: new SparsePresetPersistence(runtime, scheduling),
     retiredWorktreeNames: new RetiredWorktreeNamePersistence(runtime, scheduling),

@@ -80,6 +80,8 @@ export type NewTabAgentMenuRow =
     | { kind: 'terminal'; agent: string; custom?: true; displayName?: string }
   ) & {
     executionHostId?: ExecutionHostId
+    /** A named copy of the agent, which starts with the copy's own launch setup. */
+    copy?: { id: string; name: string }
     /** From the host's own settings, which this computer may not have. */
     icon?: AgentRowIcon
   }

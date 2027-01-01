@@ -1,8 +1,9 @@
 import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { searchAgentPickerSetups } from '../../../../../shared/agent-launch/picker/agent-launch-picker-search'
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
+import {
+  agentPickerEntryKey,
+  type AgentPickerDraft,
+  type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPickerSetupIdentity } from '../../agent/agent-launch-picker-drafts'
 import {
@@ -217,22 +218,25 @@ export function matchingAgentPickerLaunchOptions(
 ): TabAgentLaunchOption[] {
   return searchAgentPickerSetups(entries, query, { directOnly: true }).map((setup) => {
     const surface = setup.entry.defaultSurface
+    const copy = setup.entry.copy ? { copy: setup.entry.copy } : {}
     return {
       agent: setup.entry.agent,
       label: setup.label,
       aliases: [],
-      id: `setup:${setup.entry.agent}:${setup.model.id}:${setup.choices.options?.effort ?? ''}:${surface}`,
+      id: `setup:${agentPickerEntryKey(setup.entry)}:${setup.model.id}:${setup.choices.options?.effort ?? ''}:${surface}`,
       row:
         surface === 'chat'
           ? {
               agent: setup.entry.agent,
               kind: 'chat',
-              executionHostId: setup.entry.rows[0]?.executionHostId
+              executionHostId: setup.entry.rows[0]?.executionHostId,
+              ...copy
             }
           : {
               agent: setup.entry.agent,
               kind: 'cli',
-              executionHostId: setup.entry.rows[0]?.executionHostId
+              executionHostId: setup.entry.rows[0]?.executionHostId,
+              ...copy
             },
       ...(surface === 'chat' ? { reason: entrySetupLabel(setup.entry) } : {}),
       preset: { model: setup.model.id, effort: setup.choices.options?.effort },
@@ -247,6 +251,8 @@ export function configuredAgentPickerLaunchOption(
   draft: AgentPickerDraft,
   terminalPending?: boolean
 ): TabAgentLaunchOption {
+  // A copy's panel launches the copy, not its base agent.
+  const copy = option.row?.copy ? { copy: option.row.copy } : {}
   return terminalReadyOption(
     {
       ...option,
@@ -255,12 +261,14 @@ export function configuredAgentPickerLaunchOption(
           ? {
               agent: draft.agent,
               kind: 'chat',
-              executionHostId: option.row?.executionHostId
+              executionHostId: option.row?.executionHostId,
+              ...copy
             }
           : {
               agent: draft.agent,
               kind: 'cli',
-              executionHostId: option.row?.executionHostId
+              executionHostId: option.row?.executionHostId,
+              ...copy
             },
       setup: draft
     },

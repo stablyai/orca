@@ -36,6 +36,7 @@ export type MobileTerminalCommandOptions = {
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   agent?: TuiAgent
   agentPrompt?: string
+  restoreAgentCopy?: string
   launchConfig?: SleepingAgentLaunchConfig
   launchAgent?: TuiAgent
 }
@@ -185,6 +186,9 @@ export class RuntimeMobileTerminalCommands {
       ...resolveWslHostAgentLaunchInputs(
         resolveAgentStartupPlanInputs({
           agent: opts.agent,
+          ...(opts.restoreAgentCopy
+            ? { sessionOptions: { agentCopy: opts.restoreAgentCopy }, restoringTab: true }
+            : {}),
           settings,
           // Quote for the execution host, even when the mobile client runs another OS.
           platform: launchRuntime.platform,

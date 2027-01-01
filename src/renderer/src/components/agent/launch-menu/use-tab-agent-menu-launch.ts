@@ -10,6 +10,7 @@ import {
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { AGENT_COPY_OPTION_ID } from '#shared/agent-launch/catalog/agent-copies'
 import { agentPickerChatModel } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
@@ -58,6 +59,27 @@ export function getCatalogEntry(agent: string): { id: string; label: string } | 
   }
   const label = getAgentLabel(agent)
   return { id: agent, label }
+}
+
+function menuLaunchOptions(
+  worktreeId: string,
+  row: Exclude<NewTabAgentMenuRow, { kind: 'chat-unavailable' }>,
+  chosen: ReturnType<typeof agentPickerFreshLaunchInputs> | undefined
+) {
+  const { copy, agent } = row
+  if (!copy) {
+    return chosen ?? { chatSessionOptions: botChatDefaults(worktreeId, agent) }
+  }
+  // The chat can read a separate view of the panel's picks. Both must name the copy.
+  const identity = { [AGENT_COPY_OPTION_ID]: copy.id }
+  return {
+    ...chosen,
+    requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+    sessionOptions: { ...chosen?.sessionOptions, ...identity },
+    ...(chosen?.chatSessionOptions
+      ? { chatSessionOptions: { ...chosen.chatSessionOptions, ...identity } }
+      : {})
+  }
 }
 
 export function useTabAgentMenuLaunch({
@@ -115,7 +137,8 @@ export function useTabAgentMenuLaunch({
         return true
       }
       const entry = getCatalogEntry(agent)
-      const label = entry?.label ?? agent
+      const { copy } = row
+      const label = copy?.name ?? entry?.label ?? agent
       const chosen =
         draft &&
         agentPickerFreshLaunchInputs(
@@ -127,7 +150,7 @@ export function useTabAgentMenuLaunch({
           pickerEntry
         )
       const requestId = createNonSecureContextUuid()
-      if (chosen && row.kind === 'chat' && !botOfHome(worktreeId)) {
+      if (!copy && chosen && row.kind === 'chat' && !botOfHome(worktreeId)) {
         rememberNewChatPick(
           { agent, route: 'structured-native-chat', executionHostId: row.executionHostId },
           chosen,
@@ -144,10 +167,7 @@ export function useTabAgentMenuLaunch({
             }
           : {}),
         agent,
-        ...(chosen
-          ? chosen
-          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
-            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
+        ...menuLaunchOptions(worktreeId, row, chosen),
         worktreeId,
         groupId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.

@@ -1,9 +1,11 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
+import { ComposerAgentCopyChoice } from './ComposerAgentCopyChoice'
 import { AgentSettingsButton } from './AgentSettingsButton'
 import { ComposerAgentPicker } from './ComposerAgentPicker'
 
@@ -14,6 +16,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
   | 'onQuickAgentChange'
+  | 'agentCopy'
+  | 'onAgentCopyChange'
   | 'detectedAgentIds'
   | 'disabledTuiAgents'
   | 'onOpenAgentSettings'
@@ -35,6 +39,8 @@ export function NewWorkspaceComposerAgentSection({
   agentPickerDraft,
   agentSetupDisabled,
   onQuickAgentChange,
+  agentCopy,
+  onAgentCopyChange,
   onOpenAgentSettings,
   createDisabled,
   onCreate,
@@ -56,6 +62,7 @@ export function NewWorkspaceComposerAgentSection({
         </div>
         <ComposerAgentPicker
           quickAgent={quickAgent}
+          agentCopy={agentCopy}
           agentSurfaceRows={agentSurfaceRows}
           detectedAgentIds={detectedAgentIds}
           disabledTuiAgents={disabledTuiAgents}
@@ -67,6 +74,13 @@ export function NewWorkspaceComposerAgentSection({
           defaultTuiAgent={defaultTuiAgent}
           onSetDefaultAgent={onSetDefaultAgent}
         />
+        {isTuiAgent(quickAgent) && onAgentCopyChange ? (
+          <ComposerAgentCopyChoice
+            agent={quickAgent}
+            value={agentCopy ?? null}
+            onChange={onAgentCopyChange}
+          />
+        ) : null}
       </div>
 
       <div className="!mb-2 flex items-center gap-2">

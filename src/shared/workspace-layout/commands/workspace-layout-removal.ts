@@ -1,3 +1,4 @@
+import { withoutPaneLaunch } from '../terminal-topology/terminal-pane-launch'
 import { hasOtherEditorView } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { removeGroupLayoutLeaf } from '../tab-groups/tab-group-layout-tree'
 import { withoutKey } from '../persistence/stored-record-fields'
@@ -103,7 +104,11 @@ export function retireTerminalPane(
     }
     nextWorkspace = {
       ...workspace,
-      tabs: workspace.tabs.map((entry) => (entry.id === tab.id ? { ...tab, panes } : entry))
+      tabs: workspace.tabs.map((entry) =>
+        entry.id === tab.id
+          ? { ...tab, terminal: withoutPaneLaunch(tab.terminal, leafId), panes }
+          : entry
+      )
     }
   }
   return withWorkspace(model, workspaceKey, {

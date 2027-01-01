@@ -1,5 +1,11 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
-import type { ConfiguredChatPermission } from '../../../shared/agent-launch/permissions/agent-chat-switch-permission'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { findAgentCopy, type AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
+import { savableChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import {
+  copySwitchPermission,
+  type ConfiguredChatPermission
+} from '../../../shared/agent-launch/permissions/agent-chat-switch-permission'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   hasTypedAgentPermission,
@@ -26,6 +32,9 @@ import {
   type NewChatPermissionSettings
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
+export type BotSwitchPermissionSettings = NewChatPermissionSettings &
+  Pick<AgentCopySettings, 'agentCopies'>
+
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
   /** The bot whose current group seat this session is; undefined once it left. */
@@ -37,6 +46,7 @@ export function createBotProviderSwitchSync(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
+    getSettings?: () => Pick<AgentCopySettings, 'agentCopies'>
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
@@ -76,11 +86,16 @@ export function createBotProviderSwitchSync(
     const parsedLaunch = botLaunchFromChoices({ options: record.options })
     const launch =
       parsedLaunch && BotLaunchSchema.safeParse(parsedLaunch).success ? parsedLaunch : null
+    const copyId = agentCopyForAgent(record.agentCopy, record.provider)
     const updated = await deps.bots.setHome(
       bot.id,
       'owner',
       { sessionId: record.sessionId, agent: record.provider },
-      { agent: record.provider, launch }
+      {
+        agent: record.provider,
+        launch,
+        agentCopy: copyId ? findAgentCopy(deps.getSettings?.(), copyId)?.id : undefined
+      }
     )
     await linkBotOwnSkills(botHomeFolder(updated), {
       agent: record.provider,
@@ -134,22 +149,28 @@ export function createBotDefaultTargetResolver(
   }
 }
 
-/** As a new chat of this bot or app starts: the bot's pinned Permissions, else the Settings default. */
+/** A copy must respect both the bot pin and any explicit permission on the target agent. */
 export function createConfiguredPermissionMode(deps: {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
-  getSettings: () => NewChatPermissionSettings
+  getSettings: () => BotSwitchPermissionSettings
 }) {
   return (agent: string, record: AgentSessionRecord): ConfiguredChatPermission => {
     const settings = deps.getSettings()
     const pinned = deps.botOfRecord(record)?.permissionMode
-    return {
-      mode: configuredChatPermissionMode(agent, pinned, settings),
-      agentOverride:
-        !pinned &&
-        isTuiAgent(agent) &&
-        hasTypedAgentPermission(settings) &&
-        resolveAgentPermission(agent, settings).source === 'agent'
+    const configured = configuredChatPermissionMode(agent, pinned, settings)
+    const resolved =
+      isTuiAgent(agent) && hasTypedAgentPermission(settings)
+        ? resolveAgentPermission(agent, settings)
+        : undefined
+    const override = resolved?.source === 'agent' ? resolved.choice : undefined
+    const support = record.agentCopy && savableChatPermissionModes(agent)
+    if (!support) {
+      return { mode: configured, agentOverride: !pinned && override !== undefined }
     }
+    const copyId = agentCopyForAgent(record.agentCopy, agent)
+    const permission = copyId && findAgentCopy(settings, copyId)?.permission
+    const cap = copySwitchPermission(support, permission, pinned, override)
+    return { mode: cap ?? configured, agentOverride: cap !== undefined }
   }
 }
 
@@ -157,7 +178,7 @@ export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
-    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & BotSwitchPermissionSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {

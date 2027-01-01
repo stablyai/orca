@@ -1,3 +1,5 @@
+import { ComposerAgentCopyChoice } from './ComposerAgentCopyChoice'
+import { quickWorkspacePickSurface } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import React, { type ComponentProps } from 'react'
 import { Settings, Terminal } from 'lucide-react'
@@ -24,6 +26,8 @@ const NO_CONTACTS: readonly AgentPickerChoice[] = []
 /** The create form's agent field: `chip` for the start page's prompt box. */
 export function ComposerAgentPicker({
   quickAgent,
+  agentCopy,
+  onAgentCopyChange,
   agentSurfaceRows,
   detectedAgentIds,
   disabledTuiAgents,
@@ -45,6 +49,8 @@ export function ComposerAgentPicker({
 }: Pick<
   NewWorkspaceComposerCardProps,
   | 'quickAgent'
+  | 'agentCopy'
+  | 'onAgentCopyChange'
   | 'agentSurfaceRows'
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
@@ -146,11 +152,23 @@ export function ComposerAgentPicker({
   const pick = useLatestHandler<
     Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
     void
-  >((agent, picked, entry) => {
-    const draft = picked && entry ? withShownTerminalEffort(entry, picked) : picked
-    onQuickAgentChange(agent, draft?.surface, draft, entry)
+  >((agent, picked, entry, surface) => {
+    const draft =
+      picked && entry && !(agentCopy && agent === quickAgent)
+        ? withShownTerminalEffort(entry, picked)
+        : picked
+    onQuickAgentChange(
+      agent,
+      quickWorkspacePickSurface(
+        { agent, draft, surface },
+        { agent: quickAgent, copyId: agentCopy, surface: agentSurfaceRows?.surface }
+      ),
+      draft,
+      entry
+    )
   })
   const create = useLatestHandler(onCreate)
+  const copyRoute = agentCopy ? agentSurfaceRows?.selection.choice?.route : undefined
   const picker = (
     <AgentLaunchPicker
       draftScope={draftScope}
@@ -165,6 +183,7 @@ export function ComposerAgentPicker({
       model={agentSurfaceRows?.model ?? loading}
       agent={quickAgent}
       value={agentPickerDraft}
+      shownSurface={copyRoute && (copyRoute === 'terminal-tui' ? 'terminal' : 'chat')}
       cli={agentSurfaceRows?.selection.cli === true}
       getPendingEntries={pending ? getPendingEntries : undefined}
       setupDisabled={agentSetupDisabled}
@@ -186,6 +205,13 @@ export function ComposerAgentPicker({
   return chip ? (
     <div ref={field} className="flex min-w-0">
       {picker}
+      {!contact && isTuiAgent(quickAgent) && onAgentCopyChange ? (
+        <ComposerAgentCopyChoice
+          agent={quickAgent}
+          value={agentCopy ?? null}
+          onChange={onAgentCopyChange}
+        />
+      ) : null}
     </div>
   ) : (
     picker

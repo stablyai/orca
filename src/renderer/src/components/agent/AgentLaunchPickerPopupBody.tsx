@@ -36,6 +36,7 @@ export type AgentLaunchPickerPopupBodyProps = {
   onSelectAgent: (agent: AgentPickerEntry['agent']) => void
   onPick: DropdownProps['onPick']
   onClose: () => void
+  shownSurface?: DropdownProps['shownSurface']
   choices: readonly AgentPickerChoice[] | undefined
   blankTerminal: AgentPickerChoice | null
   onSelectBlankTerminal: MenuProps['onSelectBlankTerminal']
@@ -108,6 +109,7 @@ export default function AgentLaunchPickerPopupBody(
         onPaneChange={props.onSelectAgent}
         onPick={props.onPick}
         onClose={onClose}
+        shownSurface={props.shownSurface}
         choices={choices?.map(closing)}
         blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
       />

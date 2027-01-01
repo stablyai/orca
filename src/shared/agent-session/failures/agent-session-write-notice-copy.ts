@@ -53,6 +53,8 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   unsupported:
     'This needs a newer Orca on the computer running this chat. Update Orca there, then try again.',
   notAvailable: "This isn't available in this chat.",
+  agentCopyDisabled: 'This agent copy is turned off.',
+  agentCopyMissing: 'The agent copy for this conversation no longer exists on this computer.',
   cannotRunHere: "Orca can't run this agent in a chat here.",
   unreachable: "Orca couldn't reach the agent.",
   recordFailed: "Orca couldn't save this to the chat's history.",

@@ -1,4 +1,7 @@
-import { savedConversationAccount } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import {
+  recordLaunchConfigForStatus,
+  savedConversationAccount
+} from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { AppState } from '../../../types'
 import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
@@ -154,7 +157,12 @@ export function invocationLaunchConfig(args: {
 }): SleepingAgentLaunchConfig | undefined {
   const { record, agentType, providerSession } = args
   if (args.statement !== undefined || args.launchAttested === false) {
-    return args.statement ?? savedConversationAccount(record, args)
+    return (
+      args.statement ??
+      (record?.launchConfig?.agentCopy && record.agent === agentType
+        ? recordLaunchConfigForStatus(record, args)
+        : savedConversationAccount(record, args))
+    )
   }
   if (args.registry || !record?.launchConfig || record.agent !== conversationAgentOf(agentType)) {
     return args.registry
@@ -199,7 +207,11 @@ export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): Pa
   }
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
   // Without its custom agent's id, the record would resume as plain Claude.
-  if (record?.launchConfig && !customAgentIdOfLaunch(record.launchConfig)) {
+  if (
+    record?.launchConfig &&
+    !record.launchConfig.agentCopy &&
+    !customAgentIdOfLaunch(record.launchConfig)
+  ) {
     const { launchConfig: _note, ...withoutNote } = record
     const launchConfig = savedConversationAccount(record, {
       agentType: record.agent,

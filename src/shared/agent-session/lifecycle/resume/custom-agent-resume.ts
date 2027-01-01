@@ -1,3 +1,4 @@
+import { agentCopyBase } from '../../../agent-launch/catalog/agent-copy-id'
 import {
   configKeepsOwnClaudeLogin,
   CUSTOM_CLAUDE_OWN_LOGIN_ENV,
@@ -44,11 +45,18 @@ export function customAgentIdOfLaunch(
   return launchConfig?.agentEnv[CUSTOM_CLI_AGENT_ID_ENV]
 }
 
-/** Whether a custom agent, as it was started or as a restart would start it, may use a login of its own
- *  instead of the selected Claude account. */
-export function customAgentKeepsOwnClaudeLogin(
-  launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv'> | null | undefined
+/** A copy or custom agent on its own login cannot follow the selected account. */
+export function launchKeepsOwnClaudeLogin(
+  launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv' | 'agentCopy'> | null | undefined,
+  platform: NodeJS.Platform,
+  isWsl: boolean
 ): boolean {
+  if (launchConfig?.agentCopy) {
+    const base = agentCopyBase(launchConfig.agentCopy)
+    if (base === 'claude' || base === 'claude-agent-teams') {
+      return envNamesOwnClaudeLogin(launchConfig.agentEnv, { platform, isWsl })
+    }
+  }
   const id = customAgentIdOfLaunch(launchConfig)
   if (!id) {
     return false

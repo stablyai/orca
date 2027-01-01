@@ -1,3 +1,4 @@
+import { UnknownResumeCopyError } from '#shared/agent-launch/choices/resume-launch-recipe'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { ProviderSessionHolders } from './provider-session-holders'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -190,7 +191,13 @@ export class PaneOwnedResume {
       record,
       record === fromHookRows,
       captured?.rows
-    ).catch(() => null)
+    ).catch((error: unknown) => {
+      if (error instanceof UnknownResumeCopyError) {
+        resumeClaim.settleFailure(false)
+        throw error
+      }
+      return null
+    })
     if (!resume) {
       resumeClaim.settleFailure(false)
       return wakeResolution(vetoed, sleep, 'shell_other', reboot)

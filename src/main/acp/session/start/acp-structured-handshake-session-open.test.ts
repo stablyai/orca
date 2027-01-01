@@ -531,6 +531,7 @@ describe('pre-session authenticate failure on reopen', () => {
 
 describe('clearing a pinned bot model', () => {
   const firstId = 'chat-1'
+  const login = (path: string) => ({ variable: 'GEMINI_HOME', path })
   const old = { model: 'old' }
   const acp = acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
   function launchSyncHarness(
@@ -564,7 +565,7 @@ describe('clearing a pinned bot model', () => {
         adapter: {},
         agents: { definition: () => definition },
         logger: { warn: () => {}, error: () => {} },
-        launchAccountHome: async () => ({ variable: 'GEMINI_HOME', path: '/fixture/next' }),
+        launchAccountHome: async (r: AgentSessionRecord) => login(r.agentCopy ? '/work' : '/next'),
         modelCatalog: {
           prepareSaved: async (params: AgentModelCatalogReadParams) => read(params),
           read: async (params: AgentModelCatalogReadParams) =>
@@ -666,9 +667,7 @@ describe('clearing a pinned bot model', () => {
     'keeps saved labels when %s cannot resolve a login',
     async (agent) => {
       const { records, deps, clear } = launchSyncHarness(agent, old, () => saved)
-      deps.launchAccountHome = async () => {
-        throw new Error('offline')
-      }
+      deps.launchAccountHome = () => Promise.reject(new Error('offline'))
       await clear(agent === 'codex' ? { model: 'new' } : {})
       expect(records.get(firstId)?.pendingModelChange).toMatchObject(labels)
     }
@@ -733,17 +732,20 @@ describe('clearing a pinned bot model', () => {
     expect(records.get(firstId)?.options).toEqual({ model: 'new' })
   })
 
-  it('uses the running login and otherwise the next launch login', async () => {
+  it('uses the running login or each copy’s next launch login', async () => {
     const { records, sessions, clear } = launchSyncHarness('antigravity', old, ({ records }) => {
       const home = records?.scoped?.accountHome
       return listing(home && 'path' in home ? home.path : 'stale')
     })
-    records.set('live', { ...records.get(firstId)!, sessionId: 'live' })
-    const accountHome = { variable: 'GEMINI_HOME', path: '/fixture/live' }
-    sessions.set('live', { child: { accountHome } })
+    const first = records.get(firstId)!
+    records.set('live', { ...first, sessionId: 'live' })
+    records.set('copy', { ...first, sessionId: 'copy', agentCopy: 'antigravity.work' })
+    sessions.set('live', { child: { accountHome: login('/fixture/live') } })
     await clear()
-    expect(records.get(firstId)?.options).toEqual({ model: '/fixture/next' })
+    expect(records.get(firstId)?.options).toEqual({ model: '/next' })
     expect(records.get('live')?.options).toEqual({ model: '/fixture/live' })
+    expect(records.get('copy')?.pendingModelChange?.toModelLabel).toBe('Default /work')
+    expect(records.get('copy')?.options?.model).toBe('/work')
   })
 
   it('ignores unverified and unavailable display rows', async () => {

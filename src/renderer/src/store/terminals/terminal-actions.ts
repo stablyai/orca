@@ -99,6 +99,7 @@ export type TerminalActions = {
       /** `id` is a mirrored host tab's `web-terminal-` id, minted here and never taken from IPC. */
       mirroredHostTab?: boolean
       launchAgent?: TuiAgent
+      launchAgentCopy?: string
       /** The pane a host `agent.launch` laid out before its agent existed, while its fate is open. */
       agentLaunchPane?: TerminalTab['agentLaunchPane']
       quickCommandLabel?: string | null
@@ -141,7 +142,8 @@ export type TerminalActions = {
     }
   ) => void
   setGeneratedTabTitlesFromAgentPrompts: (updates: readonly GeneratedTabTitleUpdate[]) => void
-  clearTabLaunchAgent: (tabId: string) => void
+  /** `leafId`: the pane whose agent ended; the other panes keep their copies. */
+  clearTabLaunchAgent: (tabId: string, leafId?: string) => void
   /** alsoTabTitle applies updateTabTitle in the same store update. */
   setRuntimePaneTitle: (
     tabId: string,

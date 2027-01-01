@@ -38,6 +38,7 @@ import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/sta
 import { installedOpenCode2Command } from '../../../opencode2/installed-opencode2-command'
 import { resolveLocalLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import {
   resolveTuiAgentLaunchRawArgs,
   resolveTuiAgentLaunchEnv
@@ -158,7 +159,14 @@ export class RuntimeAgentSessionResumption {
       identity,
       canonicalWorktreeId: workspace.id
     })
-    const settings = store.getSettings()
+    const savedSettings = store.getSettings()
+    // A copy resumes with its own launch setup; one deleted since refuses before any terminal exists.
+    const copyId = request.launchPreferences?.agentCopy
+    const copy = copyId ? findAgentCopy(savedSettings, copyId) : undefined
+    if (copyId && copy?.agent !== request.agent) {
+      throw new Error(`Unknown agent copy "${copyId}"`)
+    }
+    const settings = copy ? applyAgentCopy(savedSettings, copy) : savedSettings
     const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, request.agent)
     const { platform } = launchRuntime
     const shell = agentLaunchQuotingShell(launchRuntime)
@@ -192,6 +200,7 @@ export class RuntimeAgentSessionResumption {
           ...(installedCommand ? { [request.agent]: installedCommand } : {})
         },
         ...(restored ?? {
+          agentCopy: copyId,
           agentArgs:
             request.agentArgs !== undefined
               ? request.agentArgs

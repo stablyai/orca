@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import * as creation from '../../methods/structured-sessions/creation/structured-agent-session-create-lazy'
+import {
+  createStructuredWorkerSession,
+  releaseStructuredWorkerSession
+} from '../../methods/orchestration/structured-workers/orchestration-structured-worker-session'
+import { reopenWorkerChat } from '../../methods/orchestration/worker/follow-up/worker-follow-up-placement'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 import {
   mintStructuredWorkerHandle,
@@ -217,12 +223,73 @@ describe('follow-up custody for retained worker chats', () => {
     vi.restoreAllMocks()
   })
 
+  it('observes the created chat copy even when it differs from the worker request', async () => {
+    vi.spyOn(creation, 'createStructuredAgentSessionForWorktreeLazily').mockImplementation(
+      async ({ envelope }) => {
+        const { sessionId } = envelope
+        h.records.set(sessionId, { ...sessionRecord(sessionId), agentCopy: 'claude.saved' })
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker reads only the fence and the persisted record on success.
+        return { ok: true, value: { fence: 7 } } as never
+      }
+    )
+    const created = await createStructuredWorkerSession({
+      runtime: h.runtime,
+      worktreeId: WORKSPACE_X,
+      dispatchId: 'new-worker',
+      agent: 'claude',
+      agentCopy: 'claude.requested',
+      person: 'no-one'
+    })
+    try {
+      expect(created.agentCopy).toBe('claude.saved')
+    } finally {
+      releaseStructuredWorkerSession(created.identity.sessionId, {
+        forgetStructuredSessionMail: () => {}
+      })
+    }
+  })
+
+  it('reads the copy from the reopened chat record', async () => {
+    h.records.get(SESSION_Y)!.agentCopy = 'claude.saved'
+    const reopened = await reopenWorkerChat(h.runtime, h.db, handle)
+    expect(reopened.chatSession?.agentCopy).toBe('claude.saved')
+  })
+
+  it.each([true, false])(
+    'reopens a copy worker in its original chat with disabled=%s',
+    async (disabled) => {
+      const agentCopy = 'claude.gateway'
+      const settings = {
+        agentCopies: [{ id: agentCopy, agent: 'claude', name: 'Gateway', disabled }]
+      }
+      const store = { getSettings: () => settings }
+      const client = { disabledTuiAgents: [] }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker only reads the settings here.
+      vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(store as never)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch validation checks the disabled agents.
+      vi.spyOn(h.runtime.parts.host, 'getClientSettings').mockReturnValue(client as never)
+      h.records.get(SESSION_Y)!.agentCopy = agentCopy
+      h.db.db
+        .prepare('UPDATE worker_dispatches SET start_options = ? WHERE dispatch_id = ?')
+        .run(JSON.stringify({ agent: 'claude', agentCopy }), owner.id)
+      const result = resultOf(await send())
+      expect(result).toMatchObject({
+        state: 'ready',
+        launch: { effective: { agent: 'claude', sessionAgentCopy: 'claude.gateway' } }
+      })
+      expect(deliveredTo).toEqual([{ sessionId: SESSION_Y, expectedRuntimeFence: 7 }])
+      expect(visible.has(SESSION_Y)).toBe(true)
+    }
+  )
+
   it('moves the only owned row before publishing or delivering the same saved conversation', async () => {
+    h.records.get(SESSION_Y)!.agentCopy = 'claude.saved'
     h.records.get(SESSION_X)!.permissionMode = 'ask'
     h.records.get(SESSION_Y)!.permissionMode = 'full-access'
     const resource = h.db.workerTerminals.getWorkerTerminalResourceByOwner(owner.id)
     const receipt = resultOf(await send())
     expect(receipt).toMatchObject({ runId, delivery: 'reopened', followUpOf: owner.id })
+    expect(receipt.launch).toMatchObject({ effective: { sessionAgentCopy: 'claude.saved' } })
     expect(receipt.taskId).not.toBe(owner.task_id)
     const newOwner = String(receipt.dispatchId)
     const expected = [

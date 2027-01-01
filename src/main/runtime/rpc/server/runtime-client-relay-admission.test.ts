@@ -180,6 +180,16 @@ describe('relay admission for paired clients', () => {
     )
   })
 
+  it("relays a desktop app's change to agent copies, but not a browser tab's", async () => {
+    const { registry, forward, call } = desktop()
+    const laptop = registry.addDevice('Laptop', 'runtime')
+    const params = { agentCopies: [{ id: 'claude.work', name: 'Work', agent: 'claude' }] }
+    const browser = await call(laptop, 'settings.update', OWN_WSL, true, true, params)
+    expect(outcomeOf(browser, forward)).toBe('refused:forbidden')
+    const app = await call(laptop, 'settings.update', OWN_WSL, true, false, params)
+    expect(outcomeOf(app, forward)).toBe('relayed')
+  })
+
   it('never relays a token-only socket, or from a desktop that does not relay', async () => {
     const plain = desktop()
     const laptop = plain.registry.addDevice('Laptop', 'runtime')

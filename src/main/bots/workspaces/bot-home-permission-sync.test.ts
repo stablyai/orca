@@ -7,7 +7,7 @@ import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
-import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import { syncBotHomePermission, syncDefaultBotHomePermissions } from './bot-home-permission-sync'
 import { homesFollowed, type BotHomeFollowChanges } from '../core/bot-controller-store'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -19,11 +19,11 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 /** Home chats by session; moving `home-b` waits for `releaseB`. */
-function heldHomeHost(modes: Record<string, string>) {
+function heldHomeHost(modes: Record<string, string>, agentCopy?: string) {
   const records = new Map(
     Object.entries(modes).map(([id, permissionMode]) => [
       id,
-      { provider: 'claude', permissionMode, lease: { runtimeFence: null } }
+      { provider: 'claude', agentCopy, permissionMode, lease: { runtimeFence: null } }
     ])
   )
   let releaseB = (): void => {}
@@ -140,6 +140,78 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     }
   })
 
+  it('follows the Home copy permission even when the default grants full access', async () => {
+    const { records } = heldHomeHost({ home: 'ask' }, 'claude.work')
+    const { permissionMode: _pin, ...bot } = makeTestBot({
+      agent: 'claude',
+      agentCopy: 'claude.work',
+      chatSessionId: 'home'
+    })
+    const copy = { id: 'claude.work', agent: 'claude', name: 'Work', permission: 'ask' }
+    const settings = { agentPermissionDefault: 'full-access', agentCopies: [copy] }
+    const runtime = {
+      parts: {
+        bots: { records: { list: () => [bot], setHomePermissionFollowed: async () => {} } },
+        orchestration: { getExistingOrchestrationDbForReceipts: () => null },
+        host: { requireStore: () => ({ getSettings: () => settings }) }
+      }
+    }
+    const pass = (copiesOnly = false) =>
+      syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0],
+        copiesOnly
+      )
+    try {
+      await pass()
+      expect(records.get('home')?.permissionMode).toBe('ask')
+      settings.agentCopies = []
+      await pass(true)
+      expect(records.get('home')?.permissionMode).toBe('ask')
+      settings.agentCopies = [{ ...copy, id: 'claude.renamed' }]
+      await pass()
+      expect(records.get('home')?.permissionMode).toBe('ask')
+      settings.agentCopies = [copy]
+      copy.permission = 'own'
+      await pass(true)
+      expect(records.get('home')?.permissionMode).toBe('own')
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('revokes full access after copy deletion only on an explicit reset to Default', async () => {
+    const { records } = heldHomeHost({ home: 'full-access' }, 'claude.work')
+    const { permissionMode: _pin, ...bot } = makeTestBot({
+      agent: 'claude',
+      agentCopy: 'claude.work',
+      chatSessionId: 'home'
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+    const runtime = {
+      parts: {
+        bots: { records: { list: () => [bot], setHomePermissionFollowed: async () => {} } },
+        orchestration: { getExistingOrchestrationDbForReceipts: () => null },
+        host: {
+          requireStore: () => ({
+            getSettings: () => ({ agentPermissionDefault: 'ask', agentCopies: [] })
+          })
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+      }
+    } as unknown as Parameters<typeof syncBotHomePermission>[0]
+    try {
+      await syncDefaultBotHomePermissions(runtime, true)
+      expect(records.get('home')?.permissionMode).toBe('full-access')
+      await syncDefaultBotHomePermissions(runtime)
+      expect(records.get('home')?.permissionMode).toBe('full-access')
+      await syncBotHomePermission(runtime, bot.id)
+      expect(records.get('home')?.permissionMode).toBe('ask')
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
   it('leaves followed chats as they were while a team blocks full access, and moves them after', async () => {
     const { records } = heldHomeHost({ 'home-full': 'full-access', 'home-ask': 'ask' })
     const homeBot = (id: string, chatSessionId: string, followed: 'full-access' | 'ask'): Bot => {
@@ -201,15 +273,18 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
 
   it("moves a Default bot's recorded group seats with the default and the owner's pick, never widening an unrecorded one", async () => {
     const follow = 'bot-group-member-follow'
+    const missingCopy = 'bot-group-member-deleted-copy'
     const unseenTight = 'bot-group-member-unseen-tight'
     const unseenDefault = 'bot-group-member-unseen-default'
-    const seat = (permissionMode: string) => ({
+    const seat = (permissionMode: string, agentCopy?: string) => ({
       provider: 'claude',
+      agentCopy,
       permissionMode,
       lease: { runtimeFence: null }
     })
     const records = new Map([
       [follow, seat('ask')],
+      [missingCopy, seat('ask', 'claude.gone')],
       [unseenTight, seat('ask')],
       [unseenDefault, seat('auto')]
     ])
@@ -237,7 +312,10 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       agent: 'claude',
       chatSessionId: null
     })
-    let saved: Bot = { ...baseBot, homePermissionFollowed: { [follow]: 'ask' } }
+    let saved: Bot = {
+      ...baseBot,
+      homePermissionFollowed: { [follow]: 'ask', [missingCopy]: 'ask' }
+    }
     const member = (sessionId: string) => ({ botId: saved.id, sessionId })
     const db = new OrchestrationDb(':memory:')
     db.botGroups.ensureBotGroupTables()
@@ -250,7 +328,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       revision: 1,
       createdAt: 1,
       replyMode: { kind: 'bot', botId: saved.id },
-      members: [member(follow), member(unseenTight)],
+      members: [member(follow), member(unseenTight), member(missingCopy)],
       threads: [{ id: 'thread', createdAt: 1, members: [member(unseenDefault)] }]
     })
     const runtime = {
@@ -292,10 +370,12 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     try {
       await sync()
       expect(records.get(follow)?.permissionMode).toBe('auto')
+      expect(records.get(missingCopy)?.permissionMode).toBe('ask')
       // A seat from before seats were followed may hold an unrecorded pick: it is kept, never widened.
       expect(records.get(unseenTight)?.permissionMode).toBe('ask')
       expect(saved.homePermissionFollowed).toEqual({
         [follow]: 'auto',
+        [missingCopy]: 'ask',
         [unseenTight]: 'picked',
         [unseenDefault]: 'auto'
       })
@@ -306,6 +386,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       const owner = { runtime } as unknown as RpcContext
       await updateBot({ botId: saved.id, updates: { permissionMode: 'full-access' } }, owner)
       expect([...records.values()].map((record) => record.permissionMode)).toEqual([
+        'full-access',
         'full-access',
         'full-access',
         'full-access'

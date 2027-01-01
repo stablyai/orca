@@ -19,7 +19,10 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
-import { refuseWindowsOnlyCreateAgent } from './worktree-create-agent-refusal'
+import {
+  refuseDisabledWorktreeCopy,
+  refuseWindowsOnlyCreateAgent
+} from './worktree-create-agent-refusal'
 import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
 import type { WorktreeStartupPlans } from '../startup/worktree-startup-plans'
 import type { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
@@ -56,6 +59,7 @@ export class ManagedWorktreeCreation {
     events: RuntimeWorkspaceCreateEvents
   ): Promise<CreateWorktreeResult> {
     const store = this.host.requireStore()
+    refuseDisabledWorktreeCopy(args, store.getSettings())
 
     const { assertOpenCodeModelLaunchPreferencesAbsent } =
       await import('../../../opencode/model-launch/opencode-model-startup-plan')

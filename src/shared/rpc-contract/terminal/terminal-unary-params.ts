@@ -54,6 +54,7 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     envToDelete: z.array(z.string().min(1).max(256)).max(32).optional(),
     launchConfig: z
       .object({
+        agentCopy: z.string().optional(),
         agentCommand: z.string().optional(),
         agentArgs: z.string(),
         agentEnv: z.record(z.string(), z.string()),

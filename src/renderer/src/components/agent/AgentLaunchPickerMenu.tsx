@@ -7,6 +7,7 @@ import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picke
 import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerResultsScroller } from './AgentPickerResultsScroller'
+import { useAgentPickerEntriesWithCopies } from './launch-menu/AgentCopyMenuItems'
 import {
   AgentPickerMenuRow,
   type AgentPickerActiveSetup,
@@ -35,10 +36,11 @@ import {
   listAgentPickerEntries
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentInstallOffers } from './AgentInstallOffers'
-import type {
-  AgentPickerDraft,
-  AgentPickerDraftOwner,
-  AgentPickerEntry
+import {
+  agentPickerEntryKey,
+  type AgentPickerDraft,
+  type AgentPickerDraftOwner,
+  type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 /** Drops kept setups whose workspace, repo or host is gone. */
@@ -202,13 +204,13 @@ export function AgentLaunchPickerMenu({
   const visible = [...matchingEntries]
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
-    const entry = entries.find((entry) => entry.agent === activeSetup.agent)
+    const entry = entries.find((entry) => agentPickerEntryKey(entry) === activeSetup.entryKey)
     if (
       entry &&
       activeSetup.preset &&
       !setups.some(
         (setup) =>
-          setup.entry.agent === entry.agent &&
+          setup.entry === entry &&
           setup.model.id === activeSetup.preset?.model &&
           setup.choices.options?.effort === activeSetup.preset.effort
       )
@@ -336,16 +338,18 @@ export function AgentLaunchPickerMenu({
             <>
               {visible.map((entry) => {
                 const source = draftForEntry?.(entry)
+                // A copy is launched, never picked as an agent or the default.
+                const base = !entry.copy
                 return (
                   <AgentPickerMenuRow
-                    key={entry.agent}
+                    key={agentPickerEntryKey(entry)}
                     draftScope={draftScope}
                     entry={entry}
                     mode={mode}
                     searchDefault={showSearchDefault && entry === firstEntry}
                     searchExcluded={!matchingEntries.includes(entry)}
                     source={source}
-                    selected={value?.agent === entry.agent ? value : undefined}
+                    selected={base && value?.agent === entry.agent ? value : undefined}
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
@@ -354,9 +358,11 @@ export function AgentLaunchPickerMenu({
                     terminalBlocked={terminalBlocked}
                     runLaunch={runLaunch}
                     onSelectAgent={onSelectAgent}
-                    isDefault={defaultAgent === entry.agent}
-                    onSetDefault={onSetDefault}
-                    shortcut={mode !== 'select' ? shortcutLabels?.get(entry.agent) : undefined}
+                    isDefault={base && defaultAgent === entry.agent}
+                    onSetDefault={base ? onSetDefault : undefined}
+                    shortcut={
+                      base && mode !== 'select' ? shortcutLabels?.get(entry.agent) : undefined
+                    }
                   />
                 )
               })}
@@ -364,9 +370,9 @@ export function AgentLaunchPickerMenu({
                 const source = draftForEntry?.(setup.entry)
                 return (
                   <AgentPickerMenuRow
-                    key={`${setup.entry.agent}:${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
+                    key={`${agentPickerEntryKey(setup.entry)}:${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
                     draftScope={draftScope}
-                    draftId={`${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
+                    draftId={`${setup.entry.copy ? `${setup.entry.copy.id}:` : ''}${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
                     initialModel={setup.model.id}
                     initialEffort={setup.choices.options?.effort}
                     entry={setup.entry}
@@ -379,7 +385,9 @@ export function AgentLaunchPickerMenu({
                     searchDefault={showSearchDefault && setup === firstSetup}
                     searchExcluded={!matchingSetups.includes(setup)}
                     source={source}
-                    selected={value?.agent === setup.entry.agent ? value : undefined}
+                    selected={
+                      !setup.entry.copy && value?.agent === setup.entry.agent ? value : undefined
+                    }
                     onSelectAgent={onSelectAgent}
                     disabled={disabled}
                     terminalBlocked={terminalBlocked}
@@ -425,6 +433,9 @@ export function SubscribedAgentLaunchPickerMenu({
 }: Omit<ComponentProps<typeof AgentLaunchPickerMenu>, 'entries'> & {
   inventory: AgentPickerInventorySource
 }) {
-  const entries = useAgentPickerInventoryEntries(inventory)
+  const entries = useAgentPickerEntriesWithCopies(
+    useAgentPickerInventoryEntries(inventory),
+    props.model?.state === 'settled' ? props.model.detection.detectedIds : null
+  )
   return <AgentLaunchPickerMenu {...props} entries={entries} />
 }

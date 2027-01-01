@@ -1,4 +1,6 @@
-import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { launchArgsSetEffort } from '../launch/structured-agent-copy-launch'
+import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
@@ -212,14 +214,16 @@ export async function installOnJournal(
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
-    launchArgsSetEffort: async (agent) => {
-      const args = await deps.resolveLaunchArgs(agent)
-      const effort = getAgentSessionOptionLaunchCatalog(agent)?.unknownModelOptions?.find(
-        (option) => option.id === 'effort'
-      )
-      return effort?.apply.removeAgentArgs?.(args).length !== args.length
-    },
+    launchArgsSetEffort: (agent, agentCopy) => launchArgsSetEffort(deps, agent, agentCopy),
     resolveLaunchEnv: (provider) => context.environment.resolveAgentEnvironment(provider),
+    resolveClaudeCopyHome: (copyId) => {
+      const copy = deps.resolveAgentCopyLaunch?.('claude', copyId)
+      if (!copy) {
+        throw new Error(`Unknown agent copy "${copyId}"`)
+      }
+      const env = claudeCopyAccountEnv(copy.commandSettings.agentDefaultEnv?.claude, copy.launchEnv)
+      return env && defaultClaudeConfigDir(env)
+    },
     resolveWorkspacePath: deps.resolveWorkspacePath,
     checkpointFolder: wslMovedChatCheckpointFolder,
     ...(deps.createWorkspacePathResolver

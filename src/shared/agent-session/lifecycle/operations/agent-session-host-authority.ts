@@ -92,6 +92,8 @@ export type AgentLaunchPreferences = {
   model?: string
   effort?: string
   mode?: string
+  /** The named agent copy to start, whose command, arguments and environment replace the agent's. */
+  agentCopy?: string
   /** Host-only: efforts the launching host's own listing offers this model; never read from a client. */
   listedEfforts?: readonly string[]
 }

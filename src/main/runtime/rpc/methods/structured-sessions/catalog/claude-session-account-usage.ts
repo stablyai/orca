@@ -1,5 +1,7 @@
 import { stat } from 'node:fs/promises'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import {
   acquiredAgentSessionAccount,
@@ -13,6 +15,7 @@ import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account
 import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
 import type { ClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-router'
+import { claudeCopyAccountEnv } from '../../../../../claude-accounts/profiles/routing/claude-copy-account-env'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { withoutEndlessClaudeWait } from '../../../../../claude-accounts/runtime-auth/claude-saved-login-use'
 import {
@@ -21,6 +24,7 @@ import {
 } from '../../../../../claude-accounts/sign-in/claude-account-folder'
 import { buildClaudeChildProcessEnv } from '../../../../../claude/child-process/claude-child-process-environment'
 import {
+  defaultClaudeConfigDir,
   withoutInheritedClaudeConfigDir,
   withClaudeConfigDirEnv
 } from '../../../../../claude/structured/launch/claude-config-dir-pin'
@@ -51,6 +55,24 @@ function sameHome(left: string, right: string): boolean {
   )
 }
 
+/** The login a copy brings itself, which wins over the selected account at its next start. */
+function copyLogin({ record, runtime }: Parameters<SessionAccountUsageReader>[0]) {
+  // A chat moved here from another agent keeps that agent's copy, which this launch does not use.
+  const copyId = agentCopyForAgent(record.agentCopy, 'claude')
+  const env = copyId
+    ? findAgentCopy(runtime.parts.host.requireStore().getSettings(), copyId)?.env
+    : undefined
+  const accountEnv = claudeCopyAccountEnv(env, undefined)
+  if (!accountEnv) {
+    return undefined
+  }
+  const home = defaultClaudeConfigDir(accountEnv)
+  return {
+    recipe: { route: 'system' as const, home, configDir: home },
+    hasToken: Boolean(readEnvironmentVariable(accountEnv, 'CLAUDE_CODE_OAUTH_TOKEN'))
+  }
+}
+
 export const readClaudeAccountUsage: SessionAccountUsageReader = async (request) => {
   const { store } = request.host.deps
   const liveAccount = () => {
@@ -61,15 +83,21 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async (request)
       : null
   }
   const running = liveAccount()
-  const result = await readUsage(request, running?.recipe)
+  const own = copyLogin(request)
+  const usesToken = own?.hasToken === true && running?.recipe.route !== 'managed'
+  const result = await readUsage(request, running?.recipe ?? own?.recipe, usesToken)
   return liveAccount()?.spawnToken === running?.spawnToken ? result : { status: 'failed' }
 }
 
 async function readUsage(
   { record, runtime, signal }: Parameters<SessionAccountUsageReader>[0],
-  running: ClaudeAccountRecipe | undefined
+  running: ClaudeAccountRecipe | undefined,
+  usesToken: boolean
 ): ReturnType<SessionAccountUsageReader> {
-  const settings = runtime.parts.host.requireStore().getSettings()
+  const settings = applyAgentCopyById(
+    runtime.parts.host.requireStore().getSettings(),
+    record.agentCopy
+  )
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -79,9 +107,21 @@ async function readUsage(
     structuredAgentSettingsEnv('claude', settings),
     process.platform
   )
+  // A bare token names no account, and the folder's own login is not the one in use.
+  const tokenUsage = {
+    status: 'ok' as const,
+    account: { kind: 'unknown' as const },
+    rateLimits: makeClaudeUsageResult('unavailable', null, {})
+  }
   const router = getClaudeProfileRouter()
   if (!router) {
-    const home = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    if (usesToken) {
+      return tokenUsage
+    }
+    const home =
+      record.agentCopy && running
+        ? running.home
+        : requireLegacyAgentSessionAccountHome(record.accountHome).path
     const guestEnv = withClaudeConfigDirEnv(env, home)
     const email = (
       await folderLogin(readEnvironmentVariable(guestEnv, 'CLAUDE_CONFIG_DIR', process.platform))
@@ -103,6 +143,10 @@ async function readUsage(
         attemptedSources: []
       })
     }
+  }
+  // Claude bills an API key or gateway before it uses a token, so only now is the token the login.
+  if (usesToken) {
+    return tokenUsage
   }
   const { authPreparation, login, readLogin } = profile
   let { account } = profile

@@ -8,6 +8,7 @@ import {
 import React, { useRef, useState } from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
+import { AgentCopyMenuItems } from './AgentCopyMenuItems'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -225,6 +226,17 @@ export function ProjectedAgentMenuItems({
             </React.Fragment>
           )
         })
+      )}
+      {/* The picker lists each copy as its own entry, with the base agent's submenu. */}
+      {pickerInventory ? null : (
+        <AgentCopyMenuItems
+          rows={rows}
+          detectedIds={detectedIds}
+          disabled={disabled}
+          terminalPending={model.terminalPending}
+          runLaunch={runLaunch}
+          menuHostId={model.pickerContext?.executionHostId}
+        />
       )}
       <div
         // A mouse the menu opened under sends enter without focus, so blur could not release it.

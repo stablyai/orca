@@ -1,3 +1,4 @@
+import { WORKER_START_VIEW } from './worker-start-agent-view'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -231,3 +232,27 @@ test.each([
     expect(printed).toEqual([])
   }
 )
+
+test('compact worker-start JSON only reports a copy observed by the host', () => {
+  const requested = { agent: 'claude', model: 'haiku', sessionAgentCopy: 'claude.requested' }
+  const compact = (sessionAgentCopy?: string) =>
+    JSON.parse(
+      JSON.stringify(
+        WORKER_START_VIEW.fields({
+          dispatchId: 'dispatch',
+          taskId: 'task',
+          state: 'ready',
+          launch: { requested, effective: { agent: 'claude', model: 'haiku', sessionAgentCopy } }
+        })
+      )
+    )
+  expect(compact('claude.local')).toMatchObject({
+    agent: 'claude',
+    sessionAgentCopy: 'claude.local'
+  })
+  expect(compact('claude.gateway')).toMatchObject({
+    agent: 'claude',
+    sessionAgentCopy: 'claude.gateway'
+  })
+  expect(compact()).not.toHaveProperty('sessionAgentCopy')
+})

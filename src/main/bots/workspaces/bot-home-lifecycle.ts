@@ -58,6 +58,7 @@ export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
     | 'bots'
+    | 'assertCanStartChat'
     | 'createChat'
     | 'showTab'
     | 'isTabActive'
@@ -82,6 +83,7 @@ export function botHomeLifecycle(
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
     }
+    deps.assertCanStartChat?.(bot)
     const replaced = botHome(bot, of)
     const hadOld = Boolean(replaced && host.deps.store.getConversation(replaced))
     // Read before the close, which makes another tab its workspace's active one.

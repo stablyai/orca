@@ -75,7 +75,7 @@ export async function askHostCreateSupport(
   worktree: string,
   agent: string,
   resumeFrom?: StructuredLaunchResumeAdmission,
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; agentCopy?: string }
 ): Promise<HostCreateSupport> {
   const signal = options?.signal
   throwIfSignalAborted(signal)
@@ -99,7 +99,12 @@ export async function askHostCreateSupport(
       const support = await callStructuredAgentSession(
         target,
         'agentSession.createSupport',
-        { worktree, agent, ...(asksWriters ? { resumeFrom } : {}) },
+        {
+          worktree,
+          agent,
+          ...(options?.agentCopy ? { agentCopy: options.agentCopy } : {}),
+          ...(asksWriters ? { resumeFrom } : {})
+        },
         rpcOptions
       )
       if (support.supported !== true) {
@@ -147,9 +152,10 @@ export async function admitStructuredLaunchOnHost(
   target: RuntimeClientTarget,
   worktree: string,
   agent: string,
-  resumeFrom?: StructuredLaunchResumeAdmission
+  resumeFrom?: StructuredLaunchResumeAdmission,
+  agentCopy?: string
 ): Promise<StructuredLaunchAdmission> {
-  const asked = askHostCreateSupport(target, worktree, agent, resumeFrom).then(
+  const asked = askHostCreateSupport(target, worktree, agent, resumeFrom, { agentCopy }).then(
     (support): StructuredLaunchAdmission =>
       support.kind === 'unreachable' ? { kind: 'unreachable' } : support
   )

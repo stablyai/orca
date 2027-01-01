@@ -11,7 +11,8 @@ import {
   customAgentLaunchInputs,
   resolveComposerQuickAgentSelection,
   pickerInputsForOtherProject,
-  quickWorkspacePickerInputs
+  quickWorkspacePickerInputs,
+  withQuickWorkspaceAgentCopy
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { useAppStore } from '@/store/index'
 import { useComposerHostPairing } from '@/lib/workspace/creation/composer-host-pairing'
@@ -19,15 +20,26 @@ import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-h
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
+import { agentPickerChoiceSeeds } from '#shared/agent-launch/picker/agent-launch-picker-defaults'
+import {
+  agentPickerEntriesFromRows,
+  type AgentPickerDraft,
+  type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { pickQuickWorkspaceAgent } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import {
+  pickForCopy,
+  selectComposerAgent,
+  type ComposerAgentSelection
+} from './composer-agent-selection'
+import {
+  baseChatOptions,
+  type ComposerAgentPick,
+  type ComposerModalData
+} from './composer-modal-data'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
-import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 
 /** Older drafts only identify the owner through their original placement. */
@@ -60,6 +72,26 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
   return detected && new Set(detected)
 }
 
+// A serialized start page has no transient defaults. Rebuild from this host's menu.
+function restoredChatEntry(pick: ComposerAgentPick | undefined, model: NewTabAgentMenuModel) {
+  if (
+    pick?.draft?.surface !== 'chat' ||
+    pick[baseChatOptions] ||
+    model.state !== 'settled' ||
+    !model.pickerContext?.settings
+  ) {
+    return undefined
+  }
+  const settings = model.pickerContext.settings
+  return agentPickerEntriesFromRows(
+    model.rows,
+    model.detection.detectedIds ?? [],
+    (agent) => agentPickerChoiceSeeds(agent, settings),
+    (agent) => agent,
+    model.defaultTuiAgent
+  ).find((row) => row.agent === pick.agent)
+}
+
 /** A loading menu may still list it, so only a settled one rules it out. */
 function customChatOffered(model: NewTabAgentMenuModel, agent: string): boolean {
   return (
@@ -74,7 +106,7 @@ export function useComposerQuickAgent(
   modalData: ComposerModalData,
   noProject: { active: boolean; selected: boolean; agentRows: ComposerAgentRows | null }
 ) {
-  const [selection, setSelection] = useState(() => {
+  const [selection, setSelection] = useState<ComposerAgentSelection>(() => {
     const saved = modalData.resumed?.agent
     const pick: ComposerAgentPick | undefined = saved
       ? { ...saved, target: saved.target ?? savedTarget(modalData) }
@@ -143,9 +175,9 @@ export function useComposerQuickAgent(
   // Older drafts can only identify their host once the saved project appears in the catalog.
   useEffect(() => {
     if (pickIsForTarget && target && quickAgentPick && (!original?.hostId || pairing.updated)) {
-      setSelection({ saved, pick: { ...quickAgentPick, target } })
+      setSelection({ ...selection, pick: { ...quickAgentPick, target } })
     }
-  }, [original?.hostId, pairing.updated, pickIsForTarget, quickAgentPick, saved, target])
+  }, [original?.hostId, pairing.updated, pickIsForTarget, quickAgentPick, selection, target])
   // Detection can briefly omit the picked CLI; selectionFor blocks Create until it returns.
   const pickedForTarget = !saved && pickIsForTarget
   // Derived, never stored: a fallback must not erase the pick.
@@ -170,7 +202,11 @@ export function useComposerQuickAgent(
     if (!quickAgentPick) {
       return undefined
     }
-    const { agent, surface, draft, launch } = quickAgentPick
+    const { agent, agentCopy, surface, draft, launch } = quickAgentPick
+    // A recipe or pending project can have a copy pick before it has a host.
+    if (agentCopy && !original?.hostId && original?.projectId === projectId && !target) {
+      return { agent, agentCopy, surface, target: original }
+    }
     // A VM has no host to compare yet; provisioning checks whether it can open the picked surface.
     if (startsVm && !target) {
       return { agent, surface }
@@ -179,39 +215,41 @@ export function useComposerQuickAgent(
       return { agent }
     }
     if (!draft) {
-      return { agent, surface, target }
+      return { agent, agentCopy, surface, target }
     }
+    const executionHostId = parseRoutableExecutionHostId(target.hostId)?.id
     const inputs =
       launch ??
       (isTuiAgent(agent)
-        ? quickWorkspacePickerInputs(
-            draft,
-            undefined,
-            parseRoutableExecutionHostId(target.hostId)?.id
-          )
+        ? quickWorkspacePickerInputs(draft, undefined, executionHostId, agentCopy)
         : customAgentLaunchInputs(draft))
     return {
       agent,
+      agentCopy,
       surface,
       target,
+      [baseChatOptions]: quickAgentPick[baseChatOptions],
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
       launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
-  }, [quickAgentPick, startsVm, target, pickIsForTarget, pickIsForHost])
+  }, [quickAgentPick, startsVm, target, pickIsForTarget, pickIsForHost, original, projectId])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
   // A pick from another host drops its surface, but a custom agent only runs as a chat.
   const quickAgentSurface =
     activePick?.surface ?? (quickAgent && !isTuiAgent(quickAgent) ? 'chat' : undefined)
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
+  const agentCopy = activePick?.agentCopy ?? null
+  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface, {
+    copyId: agentCopy
+  })
   const readPickerInputs = useCallback(
-    (): ReturnType<typeof quickWorkspacePickerInputs> => activePick?.launch ?? {},
-    [activePick]
+    () => withQuickWorkspaceAgentCopy(activePick?.launch ?? {}, agentCopy),
+    [activePick, agentCopy]
   )
   const { choice } = launchSelection
   const rememberPick = useCallback(
     (chatModel: string | undefined) =>
-      rememberNewChatPick(choice, activePick?.launch?.launchInputs, chatModel),
-    [activePick, choice]
+      !agentCopy && rememberNewChatPick(choice, activePick?.launch?.launchInputs, chatModel),
+    [activePick, choice, agentCopy]
   )
 
   const handleQuickAgentChange = useCallback(
@@ -221,19 +259,21 @@ export function useComposerQuickAgent(
       draft?: AgentPickerDraft,
       entry?: AgentPickerEntry
     ) => {
-      const launch =
-        draft && target
-          ? !agent || isTuiAgent(agent)
-            ? quickWorkspacePickerInputs(
-                draft,
-                entry,
-                parseRoutableExecutionHostId(target.hostId)?.id
-              )
-            : customAgentLaunchInputs(draft)
-          : undefined
-      setSelection({ pick: { agent, surface, target, draft, launch }, saved: false })
+      const copy = agent === quickAgent ? agentCopy : null
+      setSelection(
+        selectComposerAgent(
+          {
+            agent,
+            agentCopy: copy,
+            surface,
+            target: target ?? (copy ? { projectId } : undefined),
+            draft
+          },
+          entry
+        )
+      )
     },
-    [target]
+    [target, agentCopy, quickAgent, projectId]
   )
 
   return {
@@ -250,8 +290,16 @@ export function useComposerQuickAgent(
         ((original.projectId && !noProject.selected && cardProps.selectedProjectId === null) ||
           (original.hostId === hostId && pairing.pending))
       ) {
-        const { agent, surface, draft, launch } = quickAgentPick
-        return { agent, surface, target: original, draft, launch }
+        const { agent, agentCopy, surface, draft, launch } = quickAgentPick
+        return {
+          agent,
+          agentCopy,
+          surface,
+          target: original,
+          draft,
+          launch,
+          [baseChatOptions]: quickAgentPick[baseChatOptions]
+        }
       }
       return scopedPick
     },
@@ -261,6 +309,27 @@ export function useComposerQuickAgent(
     rememberPick,
     launchSelection,
     handleQuickAgentChange,
+    agentCopy,
+    onAgentCopyChange: (copy: string | null) => {
+      if (!quickAgent || !isTuiAgent(quickAgent)) {
+        return
+      }
+      const draft = activePick?.draft
+      const entry =
+        (pickIsForTarget ? selection.entry : undefined) ??
+        restoredChatEntry(activePick, observation.model)
+      setSelection(
+        pickForCopy(
+          { ...selection, pick: activePick, entry },
+          {
+            agent: quickAgent,
+            agentCopy: copy,
+            target: target ?? { projectId },
+            draft
+          }
+        )
+      )
+    },
     agentSurfaceRows: agentRows
       ? {
           model: observation.model,

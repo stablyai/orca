@@ -62,6 +62,7 @@ const sess = (id: string, onA = false): AgentProviderSessionMetadata => ({
 })
 
 it('excludes shared Claude viewers from switch moves and stranded notices while keeping saved-fallback refusal and shared Codex resume', async () => {
+  const proxy = { ANTHROPIC_BASE_URL: 'https://proxy.example' }
   const specs = [
     { n: '01', ptyId: 'pty-shared', shared: true, session: sess('s-shared', true) },
     { n: '02', ptyId: 'pty-shared-no-path', shared: true, session: sess('s-np') },
@@ -76,6 +77,14 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
     settings: {
       ...getDefaultSettings('/tmp'),
       agentStatusHooksEnabled: true,
+      agentCopies: [
+        {
+          id: 'claude.work',
+          agent: 'claude',
+          name: 'Work',
+          env: { ...proxy, CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+        }
+      ],
       claudeManagedAccounts: managed
     },
     tabsByWorktree: {
@@ -115,6 +124,40 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
       }
     )
   }
+
+  const copyPane = makePaneKey('t1', leaf('04'))
+  const record = {
+    paneKey: copyPane,
+    worktreeId: 'wt-1',
+    agent: 'claude' as const,
+    providerSession: sess('s-own', true),
+    launchConfig: {
+      agentCopy: 'claude.work',
+      agentArgs: '',
+      agentEnv: { ...proxy, CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+    },
+    prompt: '',
+    state: 'done' as const,
+    capturedAt: 1,
+    updatedAt: 1
+  }
+  useAppStore.setState({ sleepingAgentSessionsByPaneKey: { [copyPane]: record } })
+  const switchOptions = {
+    owner: { kind: 'local' },
+    target: { runtime: 'host' },
+    fromAccountId: 'acct-a',
+    toAccountId: 'acct-b',
+    host
+  } as const
+  expect((await findClaudeSwitchSessions(switchOptions)).onAccount).toEqual([])
+  useAppStore.setState({
+    sleepingAgentSessionsByPaneKey: {
+      [copyPane]: { ...record, launchConfig: { ...record.launchConfig, agentEnv: proxy } }
+    }
+  })
+  const switching = await findClaudeSwitchSessions(switchOptions)
+  expect(switching.onAccount.map((r) => r.ptyId)).toEqual(['pty-own'])
+  useAppStore.setState({ sleepingAgentSessionsByPaneKey: {} })
 
   const startup = (agent: 'claude' | 'codex', n: string) =>
     buildPaneAccountRestartStartup(agent, { tabId: 't1', leafId: leaf(n), worktreeId: 'wt-1' })

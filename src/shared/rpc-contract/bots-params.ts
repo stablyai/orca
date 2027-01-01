@@ -1,3 +1,4 @@
+import { agentCopyBase } from '../agent-launch/catalog/agent-copy-id'
 import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -251,6 +252,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    agentCopy,
     projectId,
     removeMember,
     removeMembers,
@@ -365,6 +367,15 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (agentCopy) {
+    next.agentCopy = agentCopy
+  } else if (agentCopy === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
+    delete next.agentCopy
+  }
+  // A copy belongs to its agent; one of another agent would refuse every chat, so it is dropped.
+  if (next.agentCopy && agentCopyBase(next.agentCopy) !== next.agent) {
+    delete next.agentCopy
   }
   return rest.agent !== undefined && rest.agent !== bot.agent
     ? withUnrecordedBotHomeAgents(next, bot.agent)

@@ -1,4 +1,11 @@
-import { isAbsolute } from 'node:path'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import {
+  isClaudeCopy,
+  safeClaudeCopyEnv,
+  absoluteClaudeFolder,
+  claudeCopyAccountEnv
+} from '../profiles/routing/claude-copy-account-env'
+import { withClaudeProfileTerminalEnv } from '../profiles/routing/claude-profile-installed-router'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
@@ -30,7 +37,7 @@ export function customCliNamesClaudeFolder(
   expandCustomCliHomeEnv(childEnv, isWsl)
   // Claude would keep its login inside the project if the folder it receives were not absolute.
   const folder = readUserClaudeConfigDirAsSet(childEnv) ?? ''
-  return isWsl ? folder.startsWith('/') : isAbsolute(folder)
+  return absoluteClaudeFolder(folder, isWsl)
 }
 
 /** What a pane's env must change for a direct Claude start to match the pane's `claude` function. */
@@ -53,4 +60,26 @@ export function claudePaneAccountEnv(
         env,
         envToDelete: [...envToDelete, 'CLAUDE_CONFIG_DIR', CLAUDE_INJECTED_CONFIG_DIR_ENV]
       }
+}
+
+export async function prepareClaudeTerminalAccount(
+  args: { env?: Record<string, string>; launchConfig?: SleepingAgentLaunchConfig },
+  target: ClaudeAccountSelectionTarget,
+  prepare?: (target: ClaudeAccountSelectionTarget) => Promise<ClaudeRuntimeAuthPreparation>
+): Promise<ClaudeRuntimeAuthPreparation | null> {
+  const config = args.launchConfig
+  if (config && isClaudeCopy(config.agentCopy)) {
+    const own = claudeCopyAccountEnv(config.agentEnv, args.env, target.runtime === 'wsl')
+    if (own) {
+      args.env = own
+      return null
+    }
+    if (args.env) {
+      args.env = safeClaudeCopyEnv(args.env, target.runtime === 'wsl')
+    }
+  } else if (customCliNamesClaudeFolder(args.env, target)) {
+    return null
+  }
+  args.env = withClaudeProfileTerminalEnv(args.env, target)
+  return prepare ? await prepare(target) : null
 }

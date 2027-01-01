@@ -84,6 +84,7 @@ export type WindowLayoutCommand =
       isPinned?: boolean
       viewMode?: 'terminal' | 'chat'
       clearLaunchAgent?: true
+      leafId?: string
     }
   | {
       type: 'movePaneToNewTab'

@@ -1,3 +1,4 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -11,7 +12,13 @@ import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc
 import type { InstalledCustomCliAgent } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-type InstalledAgent = { id: string; name: string; default: boolean; custom?: true }
+type InstalledAgent = {
+  id: string
+  name: string
+  default: boolean
+  custom?: true
+  copyOf?: TuiAgent
+}
 type InstalledAgentsResult = { agents: InstalledAgent[] }
 
 export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
@@ -29,13 +36,16 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const { settings } = response.result
     // Launch refuses agents turned off in Settings → Agents, so they are not offered here.
     const disabled = new Set(settings?.disabledTuiAgents ?? [])
-    const builtInAgents: InstalledAgent[] = response.result.agents
-      .filter((id) => !disabled.has(id))
-      .map((id) => ({
-        id,
-        name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
-        default: settings?.defaultTuiAgent === id
-      }))
+    const installed = response.result.agents.filter((id) => !disabled.has(id))
+    // A copy runs its base agent's CLI, so it is offered wherever that agent is.
+    const copies = (response.result.copies ?? [])
+      .filter((copy) => installed.includes(copy.agent))
+      .map((copy) => ({ id: copy.id, name: copy.name, default: false, copyOf: copy.agent }))
+    const builtInAgents: InstalledAgent[] = installed.map((id) => ({
+      id,
+      name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
+      default: settings?.defaultTuiAgent === id
+    }))
     const seen = new Set(builtInAgents.map((agent) => agent.id))
     const customCliAgents: InstalledAgent[] = (response.result.customCliAgents ?? [])
       .filter((entry: InstalledCustomCliAgent) => !seen.has(entry.id))
@@ -46,7 +56,7 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
         custom: true as const
       }))
     printResult<InstalledAgentsResult>(
-      { ...response, result: { agents: [...builtInAgents, ...customCliAgents] } },
+      { ...response, result: { agents: [...builtInAgents, ...copies, ...customCliAgents] } },
       json,
       formatInstalled
     )
@@ -85,6 +95,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
       result: {
         agents: response.result,
         customCliAgents: undefined,
+        copies: undefined,
         settings
       }
     }
@@ -106,7 +117,13 @@ function formatInstalled({ agents }: InstalledAgentsResult): string {
   }
   return agents
     .map((agent) => {
-      const suffix = agent.default ? ' (default)' : agent.custom ? ' (custom CLI)' : ''
+      const suffix = agent.copyOf
+        ? ` (copy of ${TUI_AGENT_DISPLAY_NAMES[agent.copyOf] ?? agent.copyOf})`
+        : agent.default
+          ? ' (default)'
+          : agent.custom
+            ? ' (custom CLI)'
+            : ''
       return `${agent.id.padEnd(20)} ${agent.name}${suffix}`
     })
     .join('\n')

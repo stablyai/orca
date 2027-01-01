@@ -56,7 +56,12 @@ export function usePendingNativeChatOptions(
               chatSessionOptions: { [id]: encoded }
             })
           }
-          if (agent && target && (id === 'model' || id === 'effort')) {
+          if (
+            agent &&
+            target &&
+            !pendingCreationChatOptions(current)?.agentCopy &&
+            (id === 'model' || id === 'effort')
+          ) {
             rememberChosenModel(
               target,
               agent,

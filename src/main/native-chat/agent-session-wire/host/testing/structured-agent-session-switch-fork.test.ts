@@ -121,6 +121,7 @@ describe('forking a reply across an in-chat provider switch', () => {
     const current = await createRig({
       attach: {
         agent: 'antigravity',
+        agentCopy: 'antigravity.work',
         provider: 'antigravity',
         providerHandle: undefined,
         accountHome: antigravityHostAccountHome('/private-fixture/agy')
@@ -157,8 +158,32 @@ describe('forking a reply across an in-chat provider switch', () => {
     expect(child).not.toContain('CODEX_REPLY')
     expect(JSON.stringify(original)).toContain('CODEX_REPLY')
     const copiedNew = await forkIntent(current, SESSION, agentJournalItemKey(newer))
+    expect(copiedNew.agentCopy).toBeUndefined()
     expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
   })
+})
+
+it('hands the active copy environment to a native conversation fork', async () => {
+  const copy = { id: 'codex.work', agent: 'codex' as const, name: 'Work', env: { GATEWAY: 'yes' } }
+  const copyConversation = vi.fn(async () => ({ sessionId: 'fixture-native-fork' }))
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    attach: { agentCopy: copy.id },
+    hostDeps: { resolveWorkspacePath: async () => tmpdir() },
+    wrapAdapter: (adapter) => ({ ...adapter, copyConversation })
+  })
+  const turn = await rig.workingSend()
+  const reply = await codexReply(rig, 'first', 'Source reply')
+  await rig.settleAccepted(turn, 'first')
+  await resolveStructuredAgentSessionForkIntent({
+    host: rig.host,
+    agent: copy.agent,
+    location: rig.store.requireWritableRecord(SESSION).location,
+    readAgentCopySettings: () => ({ agentCopies: [copy] }),
+    forkFrom: { sessionId: SESSION, throughItemId: agentJournalItemKey(reply) },
+    envelope: { sessionId: randomUUID(), clientOperationId: hostTestOperationId() }
+  })
+  expect(copyConversation).toHaveBeenCalledWith(expect.objectContaining({ copyEnv: copy.env }))
 })
 
 const rollout = (home: string, id: string) =>

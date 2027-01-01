@@ -1,3 +1,5 @@
+import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { recordFreshLaunch, recordReattachedLaunch } from '../launch/launch-evidence'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -63,6 +65,26 @@ export const makePty = (ptyId = PTY_ID): RuntimePtyWorktreeRecord =>
     connectionId: null,
     connected: true
   }) as unknown as RuntimePtyWorktreeRecord
+
+export function makeClaudePty(
+  config: SleepingAgentLaunchConfig,
+  reattached: boolean,
+  agent: 'claude' | 'claude-agent-teams'
+): RuntimePtyWorktreeRecord {
+  const pty = { ...makePty(), incarnationId: 'process' }
+  if (reattached) {
+    // Hydration replays the limit before the foreground check settles.
+    recordReattachedLaunch(
+      pty,
+      pty.incarnationId,
+      { launchToken: 'launch', launchConfig: config },
+      'main'
+    )
+  } else {
+    recordFreshLaunch(pty, { agent, token: 'launch', config })
+  }
+  return pty
+}
 
 export const makeMockRuntime = (
   pty: RuntimePtyWorktreeRecord,

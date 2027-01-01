@@ -247,6 +247,7 @@ export function StartPageComposer({
         startsThread ? (props.noProject?.selected ? null : (worktreeId ?? null)) : 'new',
         quickAgent,
         props.agentPickerDraft,
+        props.agentCopy,
         contacts.pickedKey,
         command?.value,
         startsThread

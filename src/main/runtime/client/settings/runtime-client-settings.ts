@@ -8,6 +8,7 @@ import {
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { provenAccountId } from '../../agent-session/records/agent-session-account-move'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -262,9 +263,13 @@ export class RuntimeClientSettingsController {
     }
     const settings = this.store.getSettings()
     const record =
-      mutation.type === 'apply-picks' && mutation.agent === 'claude' && mutation.sessionId
+      mutation.type === 'apply-picks' && mutation.sessionId
         ? getStructuredAgentSessionHost()?.deps?.store.getConversation(mutation.sessionId)
         : undefined
+    // The client may not have received the session's first status yet.
+    if (agentCopyForAgent(record?.agentCopy, mutation.agent)) {
+      return
+    }
     // A live chat can still be running on the previous account after an automatic switch.
     const owner = record?.provider === 'claude' ? provenAccountId(record) : undefined
     const next = applyNativeChatSessionOptionSettingsMutation(

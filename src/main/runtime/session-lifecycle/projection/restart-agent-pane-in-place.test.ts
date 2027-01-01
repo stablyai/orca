@@ -390,3 +390,34 @@ it('resumes a custom Claude agent that only its status row names with its own ar
   expect(resumed?.command).toMatch(/^claude .*--model.*opus.*--resume.*conversation/)
   expect(resumed?.env).toMatchObject({ FOO: 'bar', ORCA_CUSTOM_CLI_AGENT_ID: 'claude-opus' })
 })
+
+it('restarts only the saved conversation with its copy after the pane outlives the app', async () => {
+  const { runtime, store } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const pty = runtime.parts.records.ptysById.get(RUNNING)!
+  const saved = store.getWorkspaceSession().sleepingAgentSessionsByPaneKey![`${TAB}:${LEAF}`]!
+  saved.launchConfig = {
+    agentCopy: 'claude.work',
+    agentArgs: '',
+    agentEnv: { CLAUDE_CONFIG_DIR: join(folder, 'work') }
+  }
+  const resolve = (id: string) =>
+    runtime.parts.launches.paneRestartCommands.resolve(pty, {
+      agent: 'claude',
+      providerSession: { key: 'session_id', id }
+    })
+  const settings = store.getSettings()
+  const getSettings = vi.spyOn(store, 'getSettings').mockReturnValue({
+    ...settings,
+    agentCopies: [{ agent: 'claude', id: 'claude.work', name: 'Work', disabled: true }]
+  })
+  expect(await resolve('conversation')).toMatchObject({
+    launchConfig: { agentCopy: 'claude.work' },
+    env: { CLAUDE_CONFIG_DIR: join(folder, 'work') }
+  })
+  const other = await resolve('another')
+  expect(other?.command).toContain('another')
+  expect(other?.env?.CLAUDE_CONFIG_DIR).toBeUndefined()
+
+  getSettings.mockRestore()
+  expect(await resolve('conversation')).toBeNull()
+})

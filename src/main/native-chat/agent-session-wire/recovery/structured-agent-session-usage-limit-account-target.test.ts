@@ -1,3 +1,5 @@
+import { usageLimitAccountSources } from '../../../runtime/agent-session/installation/usage-limit-account-usage'
+import { structuredAgentSettingsEnv } from '../../../runtime/agent-session/environment/structured-agent-launch-env'
 import { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
 import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -198,4 +200,92 @@ it('targets the selected account only for a moved cut with a current witness', a
     ['reset', undefined],
     ['timer', undefined]
   ])
+})
+
+it.each([
+  ['base', 'copy'],
+  ['copy', 'base']
+])('keeps separate Claude account homes in one pass for %s then %s', async (first, second) => {
+  const holds = new UsageLimitAccountHolds()
+  const chat = (sessionId: string, path: string, agentCopy?: string) => {
+    const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path }
+    return agentSessionRecordFixture({
+      sessionId,
+      agentCopy,
+      accountHome,
+      launchedAccount: { fence: CUT.fence, route: 'system', accountHome }
+    })
+  }
+  const base = chat('base', '/homes/.claude')
+  const copy = chat('copy', '/homes/.claude-work', 'claude.work')
+  const cut = { ...CUT, chain: 0, resetsAt: SWITCHED + 3600000 }
+  holds.beginPass(SWITCHED)
+  for (const id of [first, second]) {
+    const record = id === 'base' ? base : copy
+    await holds.attribute(
+      id,
+      {
+        store: { getRecord: () => record },
+        launchAccountHome: async (current) => current.accountHome
+      },
+      { ...cut, launchAccount: record.launchedAccount },
+      SWITCHED
+    )
+    expect(holds.movesAccount(id, cut)).toBe(false)
+    expect(holds.movedAndDue(id, cut, SWITCHED)).toBe(false)
+  }
+})
+
+it.each([
+  ['base', 'copy'],
+  ['copy', 'base']
+])('isolates Claude subscription usage in a shared home for %s then %s', async (first, second) => {
+  const holds = new UsageLimitAccountHolds()
+  const source = { home: '/homes/.claude', provenance: 'fixture' }
+  const settings = {
+    agentCopies: [
+      {
+        id: 'claude.work',
+        name: 'Work',
+        agent: 'claude' as const,
+        env: { ANTHROPIC_BASE_URL: 'https://gateway.example' }
+      }
+    ]
+  }
+  const usageLimitAutoContinue = {
+    isEnabled: () => true,
+    isWorkspaceAsleep: () => false,
+    subscribe: () => () => {},
+    ...usageLimitAccountSources({
+      rateLimits: () => ({
+        usageReadingAccount: () => source,
+        usageReading: () => ({
+          ...reading({ usedPercent: 100, resetsAt: SWITCHED + 3600000 }),
+          provider: 'claude'
+        }),
+        requestUsageReading: () => false
+      }),
+      settings: () => settings,
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 1,
+      claudeLaunchEnv: (value) => structuredAgentSettingsEnv('claude', value),
+      processEnvironment: {}
+    })
+  }
+  holds.beginPass(SWITCHED)
+  for (const id of [first, second]) {
+    const record = agentSessionRecordFixture({
+      sessionId: id,
+      agentCopy: id === 'copy' ? 'claude.work' : undefined,
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: source.home }
+    })
+    await holds.attribute(
+      id,
+      { store: { getRecord: () => record }, usageLimitAutoContinue },
+      CUT,
+      SWITCHED
+    )
+  }
+  expect(holds.readsSpent('base', SWITCHED)).toBe(true)
+  expect(holds.readsSpent('copy', SWITCHED)).toBe(false)
 })

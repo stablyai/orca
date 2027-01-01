@@ -1,4 +1,5 @@
 // The settings view's root: the bot's card, then Agent, how it works, Schedule, Soul and memory, Access and Notifications, then Delete.
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 import { useContext, useState } from 'react'
 import {
   Activity,
@@ -293,7 +294,8 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
-  const agent = botAgentLabel(bot.agent)
+  const copies = useAppStoreKey('settings', (settings) => settings?.agentCopies)
+  const agent = botCopyName(bot, copies) ?? botAgentLabel(bot.agent)
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
   const mounted = useMountedRef()

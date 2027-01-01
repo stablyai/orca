@@ -126,6 +126,8 @@ const ROW = {
   shellOverride: own('tab.terminal', 'shellOverride'),
   forceHostRuntime: own('tab.terminal', 'forceHostRuntime'),
   startupCwd: own('tab.terminal', 'startupCwd'),
+  launchAgentCopiesByLeafId: own('tab.terminal', 'launchAgentCopiesByLeafId'),
+  launchAgentCopy: own('tab.terminal', 'launchAgentCopy'),
   launchAgent: own('tab.terminal', 'launchAgent'),
   // Drop transient legacy pendingActivationSpawn writes. agentLaunchPane may survive a window reload while pending, but restart treats the pane as ordinary.
   agentLaunchPane: 'unwritten',

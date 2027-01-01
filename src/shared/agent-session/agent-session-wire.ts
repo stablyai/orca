@@ -353,7 +353,8 @@ export type AgentSessionStatusSummary = {
   /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
   personSentAt?: number
 } & AgentSessionHostExecutionFields &
-  AgentSessionStatusPermissionFields
+  AgentSessionStatusPermissionFields &
+  Pick<AgentSessionRecord, 'agentCopy'>
 
 export type AgentSessionConversationName = {
   sessionId: string
@@ -498,6 +499,4 @@ export type AgentSessionCommandsResult = {
   commandsPending?: boolean
 }
 
-export type AgentSessionContinuationContext =
-  | { status: 'current'; capturedText?: string; transcriptPath?: string; truncated?: boolean }
-  | { status: 'superseded' }
+export type { AgentSessionContinuationContext } from './conversation-context/agent-session-continuation'

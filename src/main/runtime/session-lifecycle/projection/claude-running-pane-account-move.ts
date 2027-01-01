@@ -1,6 +1,6 @@
 import {
   conversationAgentOf,
-  customAgentKeepsOwnClaudeLogin,
+  launchKeepsOwnClaudeLogin,
   launchConfigNamedByStatus
 } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
@@ -231,7 +231,13 @@ export class ClaudeRunningPaneMoves {
     }
     const record = this.panes.savedSessionOf(pty, recorded)
     const launch = pty.launchConfig ?? record?.launchConfig
-    if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, row?.agentType))) {
+    if (
+      launchKeepsOwnClaudeLogin(
+        launchConfigNamedByStatus(launch, row?.agentType),
+        process.platform,
+        false
+      )
+    ) {
       return null
     }
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined

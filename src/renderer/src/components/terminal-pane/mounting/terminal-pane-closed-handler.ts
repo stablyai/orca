@@ -84,7 +84,7 @@ export function createTerminalPaneClosedHandler(
       .getState()
       .tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
     if (!isDetachedToTab && shouldClearLaunchAgentForClosedPane(terminalTab, closedPtyId)) {
-      useAppStore.getState().clearTabLaunchAgent(tabId)
+      useAppStore.getState().clearTabLaunchAgent(tabId, closedPane?.leafId)
     }
     const binding = panePtyBindingsRef.current.get(paneId)
     binding?.dispose()

@@ -5,6 +5,7 @@ import { AiVaultAgentSchema } from './ai-vault-agent-schema'
 export const AiVaultChatForkSourceSchema = lazyZodSchema(() =>
   z.object({
     agent: AiVaultAgentSchema,
+    agentCopy: z.string().min(1).optional(),
     sourceAgent: AiVaultAgentSchema,
     sessionId: z.string().min(1),
     filePath: z.string(),

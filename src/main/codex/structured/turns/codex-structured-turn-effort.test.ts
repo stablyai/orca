@@ -1,6 +1,7 @@
 // Codex sends an effort below every level of its model as is, and the API refuses the turn with HTTP 400 (#82734).
 import { expect, it } from 'vitest'
-import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { launchArgsSetEffort as checkLaunchEffort } from '../../../runtime/agent-session/launch/structured-agent-copy-launch'
+import { resolveStructuredAgentCopyLaunch } from '../../../runtime/agent-session/installation/structured-agent-copy-launch-resolver'
 import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions
@@ -17,10 +18,8 @@ import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
 import { translateCodexNotification } from '../session-lifecycle/codex-structured-provider-events'
-import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
-import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
 import { captureStructuredExecutionOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-execution-options'
 import { readStructuredAgentSessionOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
@@ -48,46 +47,13 @@ import {
   structuredAgentSessionShownSnapshot
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
 
-const MODEL = 'gpt-6.3-astra'
-const LEVELS_TO_XHIGH = ['low', 'medium', 'high', 'xhigh']
-const LEVELS = [...LEVELS_TO_XHIGH, 'max']
-
-async function codexHost(
-  row: Record<string, unknown> | null,
-  saved: Record<string, string>,
-  openedEffort = 'minimal'
-) {
-  const store = new AgentModelCatalogStore()
-  const { models } = await listCodexModelPages(async () => ({
-    data: row ? [{ model: MODEL, ...row }] : [],
-    nextCursor: null
-  }))
-  store.recordSuccess('account', 'codex', { models, origin: 'probe', complete: true }, 'discovery')
-  const sent: { method: string; params?: Record<string, unknown> }[] = []
-  const request: CodexTurnHost['connection']['request'] = async (method, params) => {
-    sent.push({ method, params })
-    return { turn: { id: 'turn' } }
-  }
-  const host = {
-    threadId: 'thread',
-    options: new Map(Object.entries(saved)),
-    reportedOptions: { model: MODEL, effort: openedEffort },
-    appliedTurnOptions: { model: MODEL, effort: openedEffort },
-    appliedTurnInputOptions: { ...saved },
-    catalogAccess: { store, fingerprint: 'account', accountHomePath: '/codex' },
-    dispatchEchoes: createCodexDispatchEchoes(),
-    turnOpenWaits: createCodexTurnOpenWaits(),
-    connection: { request }
-  } satisfies CodexTurnHost
-  return { host, sent }
-}
-
-function row(levels: string[], defaultReasoningEffort?: string) {
-  return {
-    supportedReasoningEfforts: levels.map((reasoningEffort) => ({ reasoningEffort })),
-    defaultReasoningEffort
-  }
-}
+import {
+  codexHost,
+  LEVELS,
+  LEVELS_TO_XHIGH,
+  MODEL,
+  row
+} from './codex-structured-turn-effort.test-fixture'
 
 it.each([
   ['an unsupported effort runs as the model default', row(LEVELS, 'medium'), 'minimal', 'medium'],
@@ -498,8 +464,13 @@ const PICKED = { model: MODEL, effort: 'persistent' }
 /** A chat with these saved options: its host's real answer and the picker state an app holds. */
 async function savedCodexChat(
   options: Record<string, string>,
-  launchArgsSetEffort?: (chat: { record: AgentSessionRecord }) => Promise<boolean>,
-  listed = WITHOUT_PERSISTENT
+  launchArgsSetEffort?: (
+    chat: { record: AgentSessionRecord },
+    provider: AgentSessionRecord['provider'],
+    copy?: string
+  ) => Promise<boolean>,
+  listed = WITHOUT_PERSISTENT,
+  agentCopy?: string
 ) {
   const { models } = await listCodexModelPages(async () => ({
     data: [
@@ -510,7 +481,7 @@ async function savedCodexChat(
     nextCursor: null
   }))
   const chat: { record: AgentSessionRecord } = {
-    record: { ...agentSessionRecordFixture(), provider: 'codex', options }
+    record: { ...agentSessionRecordFixture(), provider: 'codex', options, agentCopy }
   }
   const { sessionId } = chat.record
   const session = {
@@ -539,7 +510,12 @@ async function savedCodexChat(
         captureRead: () => undefined,
         read: async () => ({ origin: 'probe', fetchedAt: 0, models })
       },
-      ...(launchArgsSetEffort ? { launchArgsSetEffort: () => launchArgsSetEffort(chat) } : {})
+      ...(launchArgsSetEffort
+        ? {
+            launchArgsSetEffort: (provider: AgentSessionRecord['provider'], copy?: string) =>
+              launchArgsSetEffort(chat, provider, copy)
+          }
+        : {})
     }
   }
   const answer = await readStructuredAgentSessionOptions(
@@ -556,6 +532,33 @@ async function savedCodexChat(
   )
   return { agents, answer, chat, models, state }
 }
+
+it('uses the resting Codex copy arguments to decide whether to send a replacement effort', async () => {
+  const host = {
+    requireStore: () => ({
+      getSettings: () => ({
+        agentCopies: [{ id: 'codex.blue', name: 'Blue', agent: 'codex' as const }]
+      })
+    }),
+    structuredAgentLaunchEnv: () => ({})
+  }
+  const deps = {
+    resolveLaunchArgs: () => ['--reasoning-effort', 'high'],
+    resolveAgentCopyLaunch: (agent: string, id: string) =>
+      resolveStructuredAgentCopyLaunch(host, agent, id)
+  }
+  const { state } = await savedCodexChat(
+    PICKED,
+    (_, agent, id) => checkLaunchEffort(deps, agent, id),
+    WITHOUT_PERSISTENT,
+    'codex.blue'
+  )
+  const { selection } = structuredAgentSessionMessageSendControl(
+    structuredAgentSessionOptionView(state, undefined, {}),
+    false
+  )
+  expect(selection?.effort).toBe('low')
+})
 
 it.each<
   [

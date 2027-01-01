@@ -134,6 +134,8 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  /** `--agent <copy id>`: the named agent copy the worker's chat runs as. */
+  agentCopy?: string
   person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
@@ -142,6 +144,7 @@ export async function createStructuredWorkerSession(args: {
   fence: number
   /** The provider options the session launches with: the dispatch's model seed and explicit overrides replacing any other model's saved selection, or the host's new-chat seed when no model is named. */
   options?: Readonly<Record<string, string>>
+  agentCopy?: string
 }> {
   const sessionId = randomUUID()
   // Register before attach builds child env or missing ORCA_TERMINAL_HANDLE can misroute orchestration to the coordinator.
@@ -177,6 +180,7 @@ export async function createStructuredWorkerSession(args: {
       person: args.person,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
+      ...(args.agentCopy ? { agentCopy: args.agentCopy } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
       ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
       // Dispatching a worker is background work; it must not pull the surface away from the user.
@@ -199,22 +203,15 @@ export async function createStructuredWorkerSession(args: {
     }
     const options = await seedListedAntigravityFamily(host, record)
     ensureStructuredWorkerSessionBinding(identity)
-    return { identity, host, fence: created.value.fence, options }
+    return { identity, host, fence: created.value.fence, options, agentCopy: record.agentCopy }
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
     structuredWorkerIdentities.forget(identity.handle)
-    if (structuredCreateMayHaveCommitted(created)) {
+    if (!created || created.ok || !isDefinitiveAgentSessionCreateRefusal(created.refusal.code)) {
       await discardStructuredWorkerSession(sessionId, args.runtime)
     }
     throw error
   }
-}
-
-/** Only definitive refusal proves no session exists. Unknown/throws after attach may leave a live child and tab, so attempt cleanup. */
-function structuredCreateMayHaveCommitted(
-  created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
-): boolean {
-  return !created || created.ok || !isDefinitiveAgentSessionCreateRefusal(created.refusal.code)
 }
 
 /** Failed starts close the child, hide its durable tab, then retire its live tab only after successful close.

@@ -47,6 +47,8 @@ export const terminalTabSchema = lazyZodSchema(() =>
     shellOverride: z.string().min(1).optional().catch(undefined),
     forceHostRuntime: z.boolean().optional().catch(undefined),
     // Retain the idle agent icon before hooks fire; unknown IDs degrade to absent without resetting the session.
+    launchAgentCopiesByLeafId: z.record(z.string(), z.string().min(1)).optional().catch(undefined),
+    launchAgentCopy: z.string().min(1).optional().catch(undefined),
     launchAgent: z
       .custom<TuiAgent>((v) => isTuiAgent(v))
       .optional()

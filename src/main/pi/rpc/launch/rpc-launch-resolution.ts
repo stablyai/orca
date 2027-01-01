@@ -248,6 +248,8 @@ export function piRpcLaunchPart(
       launch: {
         command,
         prefixArgs,
+        // A copy's chat runs its saved Arguments; the agent's own chat keeps none, as before.
+        ...(basis.copy?.launchArgs.length ? { extraArgs: basis.copy.launchArgs } : {}),
         fullAccess: deps.resolveFullAccess?.() ?? true,
         previous,
         ...(sessionFile || forkFile

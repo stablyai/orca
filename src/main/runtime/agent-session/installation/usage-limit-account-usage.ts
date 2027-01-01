@@ -1,3 +1,8 @@
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  chatCopyHasOwnLogin,
+  claudeNonSubscriptionEnv
+} from '../../../providers/accounts/agent-copy-login'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
@@ -23,10 +28,6 @@ import {
 } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import {
-  CLAUDE_NON_SUBSCRIPTION_ENV,
-  isNonSubscriptionEnvInUse
-} from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -35,9 +36,7 @@ import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-l
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
-type AccountUsageReader = NonNullable<
-  NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
->
+type AutoContinue = NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>
 
 /** Orca's managed account behind a reading; a different login in the same home changes it. Null
  *  for System Default, where nothing on main names the login a reading saw. */
@@ -76,6 +75,7 @@ type AccountSettings = Partial<
     | 'codexManagedAccounts'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
+    | 'agentCopies'
     | 'agentDefaultEnv'
     | 'httpProxyUrl'
     | 'httpProxyBypassRules'
@@ -108,7 +108,8 @@ export type UsageLimitAccountSourceDeps = {
  *  source. An attribution counts only while the witness it was computed under still holds. */
 export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   accountWitness: (provider: string) => string
-  accountUsage: AccountUsageReader
+  accountUsage: NonNullable<AutoContinue['accountUsage']>
+  copyHasOwnLogin: NonNullable<AutoContinue['copyHasOwnLogin']>
 } {
   const ids = new WeakMap<WitnessedSource, number>()
   let nextId = 0
@@ -130,7 +131,8 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   return {
     accountWitness: (provider) =>
       `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
-    accountUsage: async (provider, accountHome) => {
+    copyHasOwnLogin: (record, home) => chatCopyHasOwnLogin(deps.settings, record, home),
+    accountUsage: async (provider, accountHome, agentCopy) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()
       if ((provider !== 'claude' && provider !== 'codex') || !path || !service) {
@@ -145,13 +147,12 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           prewarm: false,
           resolveEnvironment: deps.shellEnvironment,
           resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings),
-          resolveAgentLaunchEnv: () => deps.claudeLaunchEnv(settings),
+          resolveAgentLaunchEnv: () =>
+            deps.claudeLaunchEnv(applyAgentCopyById(settings, agentCopy)),
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
-        if (
-          CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
-        ) {
+        if (claudeNonSubscriptionEnv(env)) {
           return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
         }
       }

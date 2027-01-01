@@ -1,4 +1,6 @@
 // A bot automation's agent: the bot's, or its own agent and model for runs in a new conversation.
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Collapse } from '@/components/ui/collapse'
 import { BotAgentLaunchPicker } from '@/components/bots/chats/BotAgentLaunchPicker'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
@@ -12,9 +14,9 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 
 /** "Claude Code · Opus 5.5": what the bot's own setup runs. */
-function botSetupDetail(bot: Pick<Bot, 'agent' | 'launch'>): string {
+function botSetupDetail(bot: Pick<Bot, 'agent' | 'launch'>, agentLabel: string): string {
   const model = launchModelLabel(bot.agent, bot.launch?.model)
-  return [botAgentLabel(bot.agent), model].filter(Boolean).join(' · ')
+  return [agentLabel, model].filter(Boolean).join(' · ')
 }
 
 export function AutomationBotAgentField({
@@ -23,9 +25,10 @@ export function AutomationBotAgentField({
   onChange
 }: {
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'agent' | 'launch' | 'hostId' | 'folderWorkspaceId'>
+  bot: Pick<Bot, 'name' | 'agent' | 'agentCopy' | 'launch' | 'hostId' | 'folderWorkspaceId'>
   onChange: (target: AutomationBotTarget) => void
 }): React.JSX.Element {
+  const copies = useAppStoreKey('settings', (settings) => settings?.agentCopies)
   const t = useTranslate()
   const setup = botAutomationSetup(target, bot)
   const menu = useBotAgentMenu(bot.hostId, true, setup.agent)
@@ -55,7 +58,7 @@ export function AutomationBotAgentField({
                   label: t('automations.botTarget.agentSameAsBot', 'Same as {{name}}', {
                     name: bot.name
                   }),
-                  detail: botSetupDetail(bot),
+                  detail: botSetupDetail(bot, botCopyName(bot, copies) ?? botAgentLabel(bot.agent)),
                   agent: bot.agent,
                   chosen: !setup.own,
                   onChoose: () => {

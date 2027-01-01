@@ -81,6 +81,8 @@ export type PersistedState = {
   retiredWorktreeNamesByNamespace?: Record<string, RetiredNameRegistry>
   /** Per paired device last tab selection by worktree; keeps mobile navigation across host restarts. */
   mobileClientTabSelectionsByDeviceId?: PersistedMobileClientTabSelections
+  /** Host-local copy ids by workspace, agent and terminal conversation. */
+  terminalConversationCopies?: Record<string, Record<string, string>>
   worktreeMeta: Record<string, WorktreeMeta>
   /** Canonical host/instance metadata; optional for legacy profiles. */
   worktreeMetaByIdentity?: Record<string, WorktreeMeta>

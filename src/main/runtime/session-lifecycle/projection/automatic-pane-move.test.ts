@@ -315,6 +315,29 @@ it('leaves an editor in the terminal when Claude exits between listing and the f
   expect(pane.restarted).toEqual([])
 })
 
+it('restarts a proxy copy on account switch unless it supplies its own token', async () => {
+  const { run, change } = claudeMoveFixture()
+  const panes = run([
+    ['pty-proxy', '01', 'proxy-job'],
+    ['pty-token', '02', 'token-job']
+  ])
+  const proxy = { ANTHROPIC_BASE_URL: 'https://proxy.example' }
+  panes.entries[0]!.pty.launchConfig = {
+    agentCopy: 'claude.proxy',
+    agentArgs: '',
+    agentEnv: proxy
+  }
+  panes.entries[1]!.pty.launchConfig = {
+    agentCopy: 'claude.work',
+    agentArgs: '',
+    agentEnv: { ...proxy, CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+  }
+  const done = panes.wait()
+  expect(await panes.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 0 })
+  await done
+  expect(panes.restarted).toEqual(['pty-proxy'])
+})
+
 it('moves a custom agent on the selected account and its latest conversation, never one with its own login', async () => {
   const agent = (
     id: string,

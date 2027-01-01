@@ -1,4 +1,10 @@
-import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
+import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
 import type { Bot } from '#shared/bot-types'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
@@ -81,5 +87,30 @@ export function withPausedBots(
     const own = pausedBots.filter((_, index) => rowOnBotHost(row, hosts[index]))
     const pausedBot = automationPausedBot(row.automation, own)?.name
     return pausedBot ? { ...row, pausedBot } : row
+  })
+}
+
+/** A paired computer can have both the same bot ID and the same copy ID. */
+export function withBotCopyNames(
+  rows: readonly AutomationListRow[],
+  bots: readonly Bot[],
+  desktopAliasEnvironmentId: string | null,
+  copies: AgentCopySettings['agentCopies']
+): readonly AutomationListRow[] {
+  if (!copies?.length) {
+    return rows
+  }
+  const host = automationListBotHost(LOCAL_EXECUTION_HOST_ID, desktopAliasEnvironmentId)
+  const local = new Map(
+    bots.filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID).map((bot) => [bot.id, bot])
+  )
+  return rows.map((row) => {
+    const target = row.automation.bot
+    if (!target || target.runsIn !== 'new' || target.agentSetup || !rowOnBotHost(row, host)) {
+      return row
+    }
+    const bot = local.get(target.botId)
+    const copyName = bot && botCopyName(bot, copies)
+    return copyName ? { ...row, botCopyName: copyName } : row
   })
 }

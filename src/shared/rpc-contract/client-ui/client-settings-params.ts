@@ -8,6 +8,7 @@ import type { TaskProvider } from '../../work-items/task-providers'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { normalizeDisabledTuiAgents } from '../../agent-launch/catalog/tui-agent-selection'
+import { normalizeAgentCopies } from '../../agent-launch/catalog/agent-copies'
 import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
@@ -144,6 +145,10 @@ export const SettingsUpdateObject = lazyZodSchema(() =>
       agentDefaultEnv: z
         .unknown()
         .transform((value) => normalizeTuiAgentEnvRecord(value))
+        .optional(),
+      agentCopies: z
+        .unknown()
+        .transform((value) => normalizeAgentCopies(value))
         .optional(),
       defaultTaskSource: TaskProviderParam.optional(),
       visibleTaskProviders: z.array(TaskProviderParam).optional(),

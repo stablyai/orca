@@ -22,6 +22,7 @@ export type AgentPaneConversationIdentity = {
   executionHostId: ExecutionHostId
   connectionId: string | null
   agent: AgentType
+  agentCopy?: string
   providerSession?: AgentProviderSessionMetadata
   firstStateStartedAt?: number
   promptCandidates?: readonly string[]
@@ -76,7 +77,8 @@ export function projectAgentPaneConversation(
   ) => AppState['agentConversationsByPaneKey'] = (entries, key, value) =>
     replaceRecordEntries(entries, [[key, value]]),
   executionHostId?: ExecutionHostId,
-  source?: AgentConversationSource
+  source?: AgentConversationSource,
+  launch?: { agentCopy?: string }
 ): AppState['agentConversationsByPaneKey'] {
   const current = state.agentConversationsByPaneKey ?? {}
   const agent = entry.agentType
@@ -97,6 +99,7 @@ export function projectAgentPaneConversation(
   }
   const sameProvider = !acceptance.reset
   const carried = sameProvider ? previous : undefined
+  const agentCopy = launch ? launch.agentCopy : carried?.agentCopy
   const providerSession =
     carried?.providerSession &&
     (!source?.providerSession ||
@@ -116,6 +119,7 @@ export function projectAgentPaneConversation(
   if (
     previous &&
     sameProvider &&
+    previous.agentCopy === agentCopy &&
     previous.providerSession === providerSession &&
     previous.firstStateStartedAt === firstStateStartedAt &&
     previous.promptCandidates === promptCandidates &&
@@ -129,6 +133,7 @@ export function projectAgentPaneConversation(
     executionHostId: ownerHostId,
     connectionId: entry.connectionId ?? null,
     agent,
+    ...(agentCopy ? { agentCopy } : {}),
     ...(acceptance.continuity ? { continuity: acceptance.continuity } : {}),
     ...(providerSession ? { providerSession } : {}),
     ...(firstStateStartedAt !== undefined ? { firstStateStartedAt } : {}),

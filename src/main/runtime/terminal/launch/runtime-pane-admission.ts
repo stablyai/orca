@@ -71,6 +71,7 @@ function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPane
       direction,
       ...(equalize ? { equalize } : {}),
       ...(args.splitRollback ? { splitRollback: args.splitRollback } : {}),
+      ...(args.launchConfig?.agentCopy ? { launchAgentCopy: args.launchConfig.agentCopy } : {}),
       newLeafId: leafId
     }
   }
@@ -89,6 +90,9 @@ function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPane
       ? {
           creation: {
             ...(args.cwd ? { startupCwd: args.cwd } : {}),
+            ...(args.launchConfig?.agentCopy
+              ? { launchAgentCopy: args.launchConfig.agentCopy }
+              : {}),
             ...(args.launchAgent ? { launchAgent: args.launchAgent } : {}),
             ...(args.launchRuntime?.pty.shellOverride
               ? { shellOverride: args.launchRuntime.pty.shellOverride }

@@ -89,7 +89,7 @@ export function useSourceControlActionAgentChoice(args: {
     args.terminalOnly
       ? 'terminal'
       : (args.livePick ?? (savedSurface === 'terminal' ? 'terminal' : undefined)),
-    !args.terminalOnly && savedSurface === 'chat' ? 'chat' : undefined
+    { preferredSurface: !args.terminalOnly && savedSurface === 'chat' ? 'chat' : undefined }
   )
   const enabledDetectedAgents = detectedAgents.filter((agent) =>
     isTuiAgentEnabled(agent, disabledAgents)

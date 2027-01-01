@@ -64,7 +64,7 @@ export function collapseParkedTerminalLeaf(
     ? state.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
     : undefined
   if (shouldClearLaunchAgentForClosedPane(terminalTab, ptyId ?? layout?.ptyIdsByLeafId?.[leafId])) {
-    appStoreActions.clearTabLaunchAgent(tabId)
+    appStoreActions.clearTabLaunchAgent(tabId, leafId)
   }
   appStoreActions.setTabLayout(tabId, detached.sourceLayout)
   releaseTerminalScrollIntentKey(leafId)

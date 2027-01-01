@@ -24,6 +24,7 @@ export function createResumeRecordControls({
     getWorkspaceSessionHostIdForWorktree,
     getWorkspaceSessionHostIdsForTab: (worktreeId, tabId) =>
       sessions.sessionHostIdsOfTab(worktreeId, tabId),
+    getPtyRecordForPaneKey: (paneKey) => records.getPtyRecordForPaneKey(paneKey),
     getLaunchStatementForPaneKey: (paneKey, report) =>
       launches.getLaunchStatementForPaneKey(paneKey, report)
   })

@@ -14,11 +14,16 @@ export function runsOnChatAgent(automation: Pick<Automation, 'bot'>): boolean {
 }
 
 /** The agent an automation's runs start on, by name. */
-export function automationAgentLabel(automation: Pick<Automation, 'bot' | 'agentId'>): string {
+export function automationAgentLabel(
+  automation: Pick<Automation, 'bot' | 'agentId'>,
+  botCopyName?: string
+): string {
   if (runsOnChatAgent(automation)) {
     return translate('automations.botTarget.agentInChat', "This chat's agent")
   }
-  return automation.bot ? botAgentLabel(automation.agentId) : getAgentLabel(automation.agentId)
+  return automation.bot
+    ? (botCopyName ?? botAgentLabel(automation.agentId))
+    : getAgentLabel(automation.agentId)
 }
 
 /** The chat a bot automation's runs continue: the one it names, else the bot's Chat. Null for a new

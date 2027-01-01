@@ -6,7 +6,7 @@ import {
   isAgentSessionRewindRecord,
   type AgentSessionRewindRecord
 } from './rewind/agent-session-rewind'
-import { isAgentSessionLaunchArgs } from './records/agent-session-launch-args'
+import { isPersistedAgentSessionLaunchSetup } from './records/agent-session-launch-args'
 import {
   hasValidOptionalConversationNamingFields,
   type AgentSessionProviderConversationTitle
@@ -170,6 +170,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
+  /** The chat's original copy. Switching back to its agent resumes the copy. */
+  agentCopy?: string
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
   /** The chat on another computer this one continues; rows up to `through` came along. */
   movedFrom?: {
@@ -279,9 +281,7 @@ function isPersistedAgentSessionObservationLease(
     isRecord(lease) &&
     isAgentSessionId(lease.sessionId) &&
     isPersistedAgentSessionRuntimeKind(lease.runtimeKind) &&
-    typeof lease.runtimeFence === 'number' &&
-    Number.isSafeInteger(lease.runtimeFence) &&
-    lease.runtimeFence >= 0 &&
+    isNonNegativeSafeInteger(lease.runtimeFence) &&
     (lease.handoffStage === null || isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
     (lease.provenHandleLinkId === null || isBoundedString(lease.provenHandleLinkId, 128)) &&
     (lease.ownerProcess === null || isAgentSessionProcessIdentity(lease.ownerProcess)) &&
@@ -343,7 +343,7 @@ export function isPersistedAgentSessionObservationRecord(
       isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
     (record.movedFrom === undefined || isMovedFrom(record.movedFrom)) &&
     hasValidOptionalConversationNamingFields(record) &&
-    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+    isPersistedAgentSessionLaunchSetup(record) &&
     hasValidOptionalProviderSwitchFields(record) &&
     !Object.hasOwn(record, 'launchEnv') &&
     isPersistedAgentSessionObservationLease(record.lease) &&

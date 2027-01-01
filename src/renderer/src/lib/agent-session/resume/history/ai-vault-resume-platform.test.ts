@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { AiVaultChatForkSourceSchema } from '#shared/ai-vault/contracts/ai-vault-chat-fork-contract'
+import { buildAiVaultCliForkStartupForWorktree } from './ai-vault-session-fork-startup'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { resolveAiVaultSessionLaunchTarget } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 import type { AiVaultResumePlatformState } from './ai-vault-resume-platform'
@@ -92,4 +94,40 @@ describe('resuming from a Windows folder workspace', () => {
       ).toBe('unsupported')
     }
   })
+})
+
+it('opens a native chat in the CLI with its copy or refuses before launching', () => {
+  const session = AiVaultChatForkSourceSchema.parse({
+    agent: 'claude',
+    sourceAgent: 'claude',
+    agentCopy: 'claude.gateway',
+    sessionId: 'chat-a',
+    filePath: 'history.jsonl',
+    cwd: 'C:\\repo',
+    codexHome: null,
+    executionHostPlatform: 'win32'
+  })
+  const copy = {
+    agent: 'claude' as const,
+    id: 'claude.gateway',
+    name: 'Gateway',
+    command: 'gateway',
+    args: '--verbose',
+    env: { CLAUDE_CONFIG_DIR: 'copy-home' }
+  }
+  const launch = (agentCopies: (typeof copy & { disabled?: true })[]) =>
+    buildAiVaultCliForkStartupForWorktree({
+      state: stateWithShell('cmd.exe'),
+      worktreeId: WORKSPACE,
+      session,
+      copied: false,
+      owner: null,
+      settings: { agentCopies }
+    })
+  const result = launch([copy])
+  expect(result?.command).toMatch(/gateway.*--verbose.*--resume.*chat-a.*--fork-session/)
+  expect(result?.env).toMatchObject({ CLAUDE_CONFIG_DIR: 'copy-home' })
+  expect(result?.launchConfig?.agentCopy).toBe('claude.gateway')
+  expect(() => launch([])).toThrow('Unknown agent copy')
+  expect(() => launch([{ ...copy, disabled: true }])).toThrow('turned off')
 })

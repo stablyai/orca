@@ -75,3 +75,46 @@ it('refuses a create whose agent the window starts later, and leaves the first t
   })
   await expect(create(['claude'])).resolves.toEqual({})
 })
+
+it('allows a copy with a distro command when the base agent is Windows-only', async () => {
+  const args = buildManagedWorktreeCreateArgs(
+    WorktreeCreate.parse({
+      repo: 'repo',
+      name: 'app',
+      agentStartedLater: 'claude',
+      startupSessionOptions: { agentCopy: 'claude.work' }
+    }),
+    {}
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the repo's remote status matters.
+  const repo = { id: 'repo', path: '/home/dev/app' } as never
+  const settings = {
+    agentCopies: [
+      { id: 'claude.work', agent: 'claude' as const, name: 'Work', command: '/opt/bin/claude' }
+    ]
+  }
+  await expect(
+    refuseWindowsOnlyCreateAgent(Promise.resolve({}), args, repo, settings)
+  ).resolves.toEqual({})
+})
+
+it('refuses a deferred turned-off copy before creating the workspace', async () => {
+  const settings = { agentCopies: [{ id: 'claude.off', name: 'Off', disabled: true }] }
+  const host = { requireStore: () => ({ getSettings: () => settings }) }
+  const creation = new ManagedWorktreeCreation(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal precedes repo resolution.
+    ...([host] as unknown as ConstructorParameters<typeof ManagedWorktreeCreation>)
+  )
+  await expect(
+    creation.create({
+      repoSelector: 'repo',
+      name: 'app',
+      agentStartedLater: 'claude',
+      startupSessionOptions: { agentCopy: 'claude.off' }
+    })
+  ).rejects.toMatchObject({
+    code: 'agent_unconfigured',
+    message: 'This agent copy is turned off.',
+    data: { effectsApplied: false }
+  })
+})

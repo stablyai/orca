@@ -44,6 +44,19 @@ describe('an ended launch', () => {
     expect(repeatsSleptReport(record, 'pty', copy, () => true)).toBe(false)
   })
 
+  it('retains a copy whose only environment setting is the data account', () => {
+    const config = {
+      agentCopy: 'opencode.work',
+      agentArgs: '',
+      agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a' }
+    }
+    expect(
+      resolveResumeLaunchRecipe(config, record.agent, record.providerSession, {
+        agentCopies: [{ id: 'opencode.work', agent: 'opencode', name: 'Work' }]
+      })
+    ).toEqual(config)
+  })
+
   it('wakes with the same account and only current connection settings', () => {
     const settings = {
       agentDefaultEnv: {

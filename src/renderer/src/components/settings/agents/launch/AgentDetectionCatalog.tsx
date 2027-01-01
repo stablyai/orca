@@ -8,7 +8,6 @@ import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { agentCatalogRowInitiallyExpanded } from './agent-catalog-row-expansion'
 import { AgentCatalogRowHost } from './AgentCatalogRowHost'
 import type { AgentCatalogRowHost as RowHost } from './agent-catalog-row-placement'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
 import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
@@ -72,6 +71,7 @@ export function AgentDetectionCatalog({
   activeServerName,
   onRefresh,
   getRowProps,
+  getCopyRows,
   installedExtraCount = 0,
   installedAction,
   installedFooter
@@ -85,6 +85,8 @@ export function AgentDetectionCatalog({
   activeServerName: string | null
   onRefresh: () => void
   getRowProps: (agent: AgentCatalogEntry, isDetected: boolean) => AgentCatalogRowProps
+  /** The agent's copies, each a card of its own right after the agent's. */
+  getCopyRows?: (agent: AgentCatalogEntry, isDetected: boolean) => AgentCatalogRowProps[]
   installedExtraCount?: number
   installedAction?: React.ReactNode
   installedFooter?: React.ReactNode
@@ -92,36 +94,52 @@ export function AgentDetectionCatalog({
   const t = useTranslate()
   const installedBody = useRef<HTMLDivElement>(null)
   const availableBody = useRef<HTMLDivElement>(null)
-  const [hosts] = useState(() => new Map<TuiAgent, RowHost>())
-  const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<TuiAgent, boolean>>>({})
-  const [undetectedOpen, setUndetectedOpen] = useState(false)
+  const [hosts] = useState(() => new Map<string, RowHost>())
+  const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<string, boolean>>>({})
+  const [undetectedPick, setUndetectedOpen] = useState<boolean | null>(null)
   const undetectedRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setUndetectedOpen(true))
 
   const sections = [
     { agents: detectedAgents, installed: true },
     { agents: undetectedAgents, installed: false }
-  ]
-  const rows = sections.flatMap(({ agents, installed }) =>
-    agents.map((agent) => ({ agent, row: getRowProps(agent, installed) }))
-  )
-  const arriving = rows.filter(({ agent }) => !Object.hasOwn(expandedByAgent, agent.id))
-  if (arriving.length > 0) {
+  ].map(({ agents, installed }) => ({
+    installed,
+    rows: agents.flatMap((agent) =>
+      [getRowProps(agent, installed), ...(getCopyRows?.(agent, installed) ?? [])].map((row) => ({
+        key: row.rowId ?? row.agentId,
+        row
+      }))
+    )
+  }))
+  const rows = sections.flatMap((section) => section.rows)
+  // A copy is the user's own setup and may run its own command, so its card is not folded away.
+  const undetectedOpen =
+    undetectedPick ??
+    sections.some(({ installed, rows }) => !installed && rows.some(({ row }) => row.copy))
+  const arriving = rows.filter(({ key }) => !Object.hasOwn(expandedByAgent, key))
+  // A deleted copy's state must not outlive its card: a new copy may be given the same id.
+  const shown = new Set(rows.map(({ key }) => key))
+  const gone = Object.keys(expandedByAgent).filter((key) => key.includes('.') && !shown.has(key))
+  if (arriving.length > 0 || gone.length > 0) {
     setExpandedByAgent({
-      ...expandedByAgent,
+      ...Object.fromEntries(Object.entries(expandedByAgent).filter(([key]) => !gone.includes(key))),
       ...Object.fromEntries(
-        arriving.map(({ agent, row }) => [agent.id, agentCatalogRowInitiallyExpanded(row)])
+        arriving.map(({ key, row }) => [
+          key,
+          row.initiallyExpanded === true || agentCatalogRowInitiallyExpanded(row)
+        ])
       )
     })
   }
   useLayoutEffect(() => {
-    for (const { agents, installed } of sections) {
+    for (const { rows: sectionRows, installed } of sections) {
       const parent = (installed ? installedBody : availableBody).current
       if (!parent) {
         continue
       }
       let before: HTMLElement | null = null
-      for (const agent of agents.toReversed()) {
-        const host = hosts.get(agent.id)
+      for (const { key } of sectionRows.toReversed()) {
+        const host = hosts.get(key)
         if (!host) {
           continue
         }
@@ -223,23 +241,23 @@ export function AgentDetectionCatalog({
           <UndetectedAgentsDisclosure
             count={undetectedAgents.length}
             open={undetectedOpen}
-            onToggle={() => setUndetectedOpen((open) => !open)}
+            onToggle={() => setUndetectedOpen(!undetectedOpen)}
             revealRef={undetectedRevealRef}
             rowsRef={availableBody}
           />
         ) : null}
         {/* A stable portal target preserves drafts and pending writes when a row changes cards. */}
-        {rows.map(({ agent, row }) => (
+        {rows.map(({ key, row }) => (
           <AgentCatalogRowHost
-            key={agent.id}
+            key={key}
             registry={hosts}
             row={{
               ...row,
-              expanded: expandedByAgent[agent.id] ?? false,
+              expanded: expandedByAgent[key] ?? false,
               onExpandedChange: (expanded) =>
                 setExpandedByAgent((previous) => ({
                   ...previous,
-                  [agent.id]: expanded
+                  [key]: expanded
                 }))
             }}
           />

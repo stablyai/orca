@@ -66,6 +66,7 @@ export type LayoutCommand =
       equalize?: boolean
       /** The new pane's id, when the runtime minted it before applying. */
       newLeafId?: string
+      launchAgentCopy?: string
     })
   | (On & {
       type: 'closePane'
@@ -140,6 +141,8 @@ export type LayoutCommand =
       viewMode?: 'terminal' | 'chat'
       /** The tab's agent launched and ended: a restore must not launch it again. */
       clearLaunchAgent?: true
+      /** With clearLaunchAgent: the pane whose agent ended; the other panes keep their copies. */
+      leafId?: string
     })
   | (On & { type: 'setChatPane'; tabId: string; leafId: string | null })
   | (On & {

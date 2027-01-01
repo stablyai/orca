@@ -1,3 +1,4 @@
+import { terminalUsesClaudeCopyLogin } from '../launch/launch-evidence'
 import type { BoundedMap } from '#shared/collections/bounded-map'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -76,6 +77,10 @@ export async function handleTerminalLimit(
     return UNMOVED
   }
   const pane = resolved.timedOut ? null : resolved.pane
+  // A copy can write its transcript in a host folder while billing a different login.
+  if (adapter.provider === 'claude' && terminalUsesClaudeCopyLogin(pane?.pty)) {
+    return UNMOVED
+  }
   const account = pane ? terminal.paneAccount(pane) : undefined
   if (!pane || account === undefined) {
     entry.unhydrated =

@@ -89,8 +89,10 @@ export class PaneRestartCommands {
               launchConfig: launchConfigNamedByStatus(
                 (pty.launchConfig && pty.launchEvidence?.kind === 'held' && recorded) ||
                   pty.launchConfig ||
-                  // Without its id, a custom agent would resume as plain Claude on another login.
-                  (recorded && customAgentIdOfLaunch(recorded) ? recorded : undefined),
+                  // The same conversation can outlive the PTY launch and still need its own login.
+                  (recorded && (recorded.agentCopy || customAgentIdOfLaunch(recorded))
+                    ? recorded
+                    : undefined),
                 row?.agentType
               )
             })

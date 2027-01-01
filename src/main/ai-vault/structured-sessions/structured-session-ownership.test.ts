@@ -1,9 +1,14 @@
-import { mkdirSync, mkdtempSync, rmdirSync, rmSync, symlinkSync } from 'node:fs'
+import { prepareStructuredChatCliFork } from './structured-chat-cli-fork'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { mkdirSync, mkdtempSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { agentSessionLeaseFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -477,6 +482,60 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
       worktreePath: '/work/old-folder'
     })
   ).toBe('/work/old-folder')
+})
+
+it('opens a Claude terminal fork only after the chat has run in the new copy folder', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-chat-fork-'))
+  try {
+    const home = join(root, 'copy')
+    const fixture = agentSessionRecordFixture()
+    const record = {
+      ...fixture,
+      agentCopy: 'claude.gateway',
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: root },
+      providerHandleChain: [
+        {
+          ...fixture.providerHandleChain[0]!,
+          handle: claudeProviderHandle(PROVIDER_SESSION, 'leaf')
+        }
+      ],
+      launchedAccount: {
+        fence: 2,
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home },
+        copyHome: true as const
+      }
+    }
+    const bucket = join(home, 'projects', 'workspace')
+    mkdirSync(bucket, { recursive: true })
+    const filePath = join(bucket, `${PROVIDER_SESSION}.jsonl`)
+    writeFileSync(filePath, '{"uuid":"leaf"}\n')
+    let selected = home
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fork reads only the source record, workspace, copy folder and saved content.
+    setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          selectWritableRecord: () => ({ kind: 'present' }),
+          requireWritableRecord: () => record
+        },
+        resolveWorkspacePath: async () => root,
+        resolveClaudeCopyHome: () => selected
+      },
+      savedContent: async () => 'content'
+    } as never)
+    const fork = () =>
+      prepareStructuredChatCliFork(
+        {
+          sourceChat: { sessionId: record.sessionId, workspaceId: record.location.workspaceId },
+          fork: true
+        },
+        async () => ({ useRealCodexHome: false })
+      )
+    expect((await fork()).cliForkSource).toMatchObject({ agentCopy: 'claude.gateway', filePath })
+    selected = join(root, 'new-copy')
+    await expect(fork()).rejects.toThrow('Send a message')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 it.skipIf(process.platform === 'win32')(

@@ -1,3 +1,8 @@
+import {
+  agentCopyIdFromLaunchOptions,
+  applyAgentCopyById,
+  withoutAgentCopyOption
+} from '#shared/agent-launch/catalog/agent-copies'
 import { isAgentCommand } from '../../callers/agent-command'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
@@ -74,24 +79,32 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      const agentCopy = agentCopyIdFromLaunchOptions(options, chatOptions)
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
+      const modelSeed = (requested: Record<string, string> & { model: string }) =>
+        supportedStructuredSeedOptions(
+          agent,
+          structuredLaunchModelSeedOptions(
+            applyAgentCopyById(context.runtime.parts.host.requireStore().getSettings(), agentCopy),
+            agent,
+            requested
+          )
+        )
+      // The copy rides in its own create field; as an option a host would refuse it.
+      const chosen = withoutAgentCopyOption(chatOptions)
       const seeded =
-        chatOptions ??
-        (supported.model
-          ? supportedStructuredSeedOptions(
-              agent,
-              structuredLaunchModelSeedOptions(
-                context.runtime.parts.host.requireStore().getSettings(),
-                agent,
-                { ...supported, model: supported.model }
-              )
-            )
-          : Object.keys(supported).length > 0
-            ? supported
-            : undefined)
+        // A copy's chat picked onto a model still starts on the copy's saved choices for it.
+        agentCopy && chosen?.model
+          ? { ...modelSeed({ ...chosen, model: chosen.model }), ...chosen }
+          : (chosen ??
+            (supported.model
+              ? modelSeed({ ...supported, model: supported.model })
+              : Object.keys(supported).length > 0
+                ? supported
+                : undefined))
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||
@@ -129,6 +142,7 @@ export function agentLaunchSurfaceFactory(
         author: chatAuthorOf(context.callerScope),
         ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
+        ...(agentCopy ? { agentCopy } : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),

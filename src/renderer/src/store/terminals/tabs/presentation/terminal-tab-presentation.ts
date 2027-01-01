@@ -15,6 +15,7 @@ import {
   enqueueBatchedRuntimePaneTitleWrite,
   isBatchingRuntimePaneTitleWrites
 } from './runtime-pane-title-batch-scope'
+import { withoutEndedLaunch } from '#shared/workspace-layout/terminal-topology/terminal-pane-launch'
 import { clearPaneTitleAuthoritativeRevision } from './renderer-owned-pane-title'
 import {
   adoptTerminalTabOwnerMetadataOnlyBuckets,
@@ -161,7 +162,7 @@ export function createTerminalTabPresentationActions(
         return result.patch ?? state
       })
     },
-    clearTabLaunchAgent: (tabId) => {
+    clearTabLaunchAgent: (tabId, leafId) => {
       set((s) => {
         const ownerWorktreeId = getTerminalTabOwnerWorktreeId(s.tabsByWorktree, tabId)
         if (!ownerWorktreeId) {
@@ -170,13 +171,18 @@ export function createTerminalTabPresentationActions(
         const tabs = s.tabsByWorktree[ownerWorktreeId] ?? []
         const tabIndex = tabs.findIndex((t) => t.id === tabId)
         const currentTab = tabs[tabIndex]
-        if (!currentTab?.launchAgent) {
+        if (
+          !currentTab ||
+          (!currentTab.launchAgent && !(leafId && currentTab.launchAgentCopiesByLeafId?.[leafId]))
+        ) {
           return s
         }
-        const { launchAgent: _launchAgent, ...tabWithoutLaunchAgent } = currentTab
-        void _launchAgent
         const nextTabs = [...tabs]
-        nextTabs[tabIndex] = tabWithoutLaunchAgent
+        nextTabs[tabIndex] = withoutEndedLaunch(
+          currentTab,
+          leafId,
+          s.terminalLayoutsByTabId[tabId]?.root?.type !== 'split'
+        )
         scheduleRuntimeGraphSync()
         return {
           tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[ownerWorktreeId, nextTabs]])

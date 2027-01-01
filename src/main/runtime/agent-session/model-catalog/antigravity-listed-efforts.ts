@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copy-id'
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { checkAgentLaunchModelPreferences } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
@@ -31,11 +34,25 @@ export async function readAntigravityListedEfforts(
   params: { agent?: string; model?: string; effort?: string; terminal?: string },
   resolveTarget: ResolveTarget
 ): Promise<readonly string[] | null | undefined> {
-  const { agent, model, effort } = params
+  const { agent: selector, model, effort } = params
+  const agent = selector && (agentCopyBase(selector) ?? selector)
   if (agent !== 'antigravity' || !model || !effort || params.terminal) {
     return undefined
   }
   try {
+    const settings = runtime.parts.host.requireStore().getSettings()
+    // A different command or account cannot borrow the host agent's listing.
+    if (selector && selector !== agent) {
+      const copy = findAgentCopy(settings, selector)
+      if (
+        !copy ||
+        copy.command !== settings.agentCmdOverrides?.[agent] ||
+        copy.args !== settings.agentDefaultArgs?.[agent] ||
+        !isDeepStrictEqual(copy.env, settings.agentDefaultEnv?.[agent])
+      ) {
+        return undefined
+      }
+    }
     const catalog = await terminalModelCatalog(runtime, resolveTarget)
     const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
     const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {

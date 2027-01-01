@@ -1,6 +1,12 @@
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
+import { agentSessionRecordFixture } from '../../../testing/agent-session-record-test-fixture'
 import * as handoff from '../../operations/structured-agent-session-provider-handoff'
 import { expect, it, vi } from 'vitest'
-import type { AgentChatPermissionChoice } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  newChatPermissionModeForSettings,
+  type AgentChatPermissionChoice
+} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { createConfiguredPermissionMode } from '../../../../bots/chats/bot-provider-switch-sync'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
@@ -541,4 +547,178 @@ it('re-checks running background work right before replacing the process during 
   } finally {
     await rig.dispose()
   }
+})
+
+it.each([
+  ['ask', 'full-access', 'own', undefined],
+  ['own', undefined, 'full-access', 'own'],
+  ['own', 'own', 'full-access', 'own']
+] as const)(
+  'keeps Own through a round trip with default %s, agent %s, copy %s and chat pick %s',
+  async (agentPermissionDefault, claude, permission, pick) => {
+    const copy = { id: 'claude.work', name: 'Work', agent: 'claude', permission } as const
+    const settings = {
+      agentPermissionDefault,
+      agentPermissionOverrides: { claude },
+      agentCopies: [copy]
+    }
+    const rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      attach: { agentCopy: copy.id },
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async (agent) =>
+          agent === 'codex'
+            ? { variable: 'CODEX_HOME', path: '/private-fixture/codex' }
+            : { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' },
+        configuredPermissionMode: createConfiguredPermissionMode({
+          botOfRecord: () => null,
+          getSettings: () => settings
+        })
+      }
+    })
+    try {
+      const initial = newChatPermissionModeForSettings(
+        'claude',
+        applyAgentCopyById(settings, copy.id)
+      )
+      await rig.store.replaceSessionOptions({
+        sessionId: SESSION,
+        fence: rig.store.getConversation(SESSION)!.currentFence,
+        permissionMode: pick ?? initial!,
+        now: 1_700_000_000_000
+      })
+      await rig.settleAccepted(await rig.workingSend(), 'first')
+      for (const agent of ['codex', 'claude']) {
+        const sent = await rig.workingSend({
+          targetSelection: { agent },
+          fence: rig.store.getConversation(SESSION)!.currentFence
+        })
+        await rig.settleAccepted(sent, agent)
+        expect(rig.store.getRecord(SESSION)).toMatchObject({
+          provider: agent,
+          agentCopy: copy.id,
+          permissionMode: 'own'
+        })
+      }
+    } finally {
+      await rig.dispose()
+    }
+  }
+)
+
+it('limits both directions of a copy switch by agent, copy, chat and queued pick', () => {
+  const modes = ['ask', 'accept-edits', 'auto', 'own', 'full-access'] as const
+  // Each row gives the expected results against the five columns in modes.
+  const limits = {
+    ask: ['ask', 'ask', 'ask', 'ask', 'ask'],
+    'accept-edits': ['ask', 'accept-edits', 'accept-edits', 'accept-edits', 'accept-edits'],
+    auto: ['ask', 'accept-edits', 'auto', 'auto', 'auto'],
+    own: ['ask', 'accept-edits', 'auto', 'own', 'own'],
+    'full-access': modes
+  } as const
+  const limit = (a: AgentChatPermissionChoice, b: AgentChatPermissionChoice) =>
+    limits[a][modes.indexOf(b)]
+  for (const [agent, other] of [
+    ['claude', 'codex'],
+    ['codex', 'claude']
+  ] as const) {
+    const supported = (mode: AgentChatPermissionChoice) =>
+      agent === 'codex' && mode === 'accept-edits' ? 'ask' : mode
+    const id = `${agent}.work`
+    for (const setting of modes) {
+      for (const permission of modes) {
+        const configured = createConfiguredPermissionMode({
+          botOfRecord: () => null,
+          getSettings: () => ({
+            agentPermissionDefault: 'ask',
+            agentPermissionOverrides: { [agent]: setting },
+            agentCopies: [{ id, name: 'Work', agent, permission }]
+          })
+        })
+        for (const chat of modes) {
+          const record = agentSessionRecordFixture({
+            sessionId: SESSION,
+            provider: other,
+            agentCopy: id,
+            permissionMode: chat
+          })
+          const expected = limit(limit(supported(setting), supported(permission)), supported(chat))
+          for (const pick of [undefined, ...modes]) {
+            const result = handoff.queuedPickPermissionMode(agent, pick, record, {
+              agents: { definition: () => null },
+              configuredPermissionMode: configured
+            })
+            expect
+              .soft(result, [agent, setting, permission, chat, pick].join('/'))
+              .toBe(pick ? limit(expected, supported(pick)) : expected)
+          }
+        }
+      }
+    }
+  }
+})
+
+it('keeps a bot pin on a returning copy without a permission and honors a stricter agent override', () => {
+  const record = agentSessionRecordFixture({
+    sessionId: SESSION,
+    provider: 'codex',
+    agentCopy: 'claude.work',
+    permissionMode: 'full-access'
+  })
+  for (const [pin, claude, permission] of [
+    ['ask', 'full-access', undefined],
+    ['full-access', 'ask', 'full-access'],
+    ['full-access', 'full-access', 'ask']
+  ] as const) {
+    const configured = createConfiguredPermissionMode({
+      botOfRecord: () => makeTestBot({ permissionMode: pin }),
+      getSettings: () => ({
+        agentPermissionDefault: 'full-access',
+        agentPermissionOverrides: { claude },
+        agentCopies: [{ id: 'claude.work', name: 'Work', agent: 'claude', permission }]
+      })
+    })
+    expect
+      .soft(
+        handoff.queuedPickPermissionMode('claude', 'full-access', record, {
+          agents: { definition: () => null },
+          configuredPermissionMode: configured
+        })
+      )
+      .toBe('ask')
+  }
+})
+
+it('does not turn Own into Full access away from a copy or after an agent with no approval modes', () => {
+  const configured = createConfiguredPermissionMode({
+    botOfRecord: () => null,
+    getSettings: () => ({
+      agentPermissionDefault: 'own',
+      agentPermissionOverrides: { codex: 'full-access' },
+      agentCopies: [{ id: 'claude.work', name: 'Work', agent: 'claude', permission: 'full-access' }]
+    })
+  })
+  const record = agentSessionRecordFixture({
+    sessionId: SESSION,
+    provider: 'claude',
+    agentCopy: 'claude.work',
+    permissionMode: 'own'
+  })
+  expect
+    .soft(
+      handoff.queuedPickPermissionMode('codex', undefined, record, {
+        agents: { definition: () => null },
+        configuredPermissionMode: configured
+      })
+    )
+    .toBe('own')
+  const pi = { ...record, provider: 'pi', permissionMode: undefined }
+  expect(
+    handoff.queuedPickPermissionMode('claude', undefined, pi, {
+      agents: { definition: () => null },
+      configuredPermissionMode: configured
+    })
+  ).toBe('own')
 })

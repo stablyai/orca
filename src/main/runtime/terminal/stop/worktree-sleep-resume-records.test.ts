@@ -100,6 +100,15 @@ it('only keeps the account of the same conversation on host sleep without a held
   })
 })
 
+it('keeps the same saved copy on host sleep when its launch is gone', async () => {
+  const launchConfig = { ...FIRST_SETTINGS, agentCopy: 'claude.work' }
+  const capture = await captureSleep(
+    { ...savedFirstSession, launchConfig },
+    { incarnationId: 'inc-2', launchEvidence: { kind: 'gone', incarnationId: 'inc-2' } }
+  )
+  expect(capture.get('pty-1')?.records[0]?.launchConfig).toEqual(launchConfig)
+})
+
 afterEach(() => {
   syncCustomCliProcessConfigs([])
 })

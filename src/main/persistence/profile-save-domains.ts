@@ -145,6 +145,7 @@ export const WORKTREE_IDENTITY_MIGRATION_DOMAINS: readonly string[] = [
   ...WORKTREE_METADATA_PRUNE_DOMAINS,
   ...WORKSPACE_SESSION_DOMAINS,
   'mobileClientTabSelectionsByDeviceId',
+  'terminalConversationCopies',
   'ui'
 ]
 

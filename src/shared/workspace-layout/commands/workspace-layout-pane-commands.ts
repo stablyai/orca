@@ -1,5 +1,10 @@
 // Pane IDs and their keyed data/scrollback survive moves.
 
+import {
+  terminalPaneLaunch,
+  withAddedPaneLaunch,
+  withoutPaneLaunch
+} from '../terminal-topology/terminal-pane-launch'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import {
   equalizeLayout,
@@ -65,7 +70,17 @@ export function splitPane(
   }
   const leafId = command.newLeafId ?? context.mintLeafId()
   const root = insertPaneSplit(tab.panes.root!, command, leafId)
-  const next = updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root } })
+  const terminal = withAddedPaneLaunch(
+    tab.terminal,
+    tab.panes.root!,
+    leafId,
+    command.launchAgentCopy
+  )
+  const next = updateTab(model, command.workspace, {
+    ...tab,
+    terminal,
+    panes: { ...tab.panes, root }
+  })
   if (!next.ok) {
     return next
   }
@@ -266,6 +281,7 @@ export function movePaneToNewTab(
   const ordinal = getNextTerminalOrdinal(
     terminals.map((entry) => ({ defaultTitle: entry.terminal.defaultTitle, title: '' }))
   )
+  const launch = terminalPaneLaunch(tab.terminal, leafId, false)
   const moved: LayoutTerminalTab = {
     id,
     entityId: id,
@@ -276,6 +292,10 @@ export function movePaneToNewTab(
     kind: 'terminal',
     terminal: {
       defaultTitle: `Terminal ${ordinal}`,
+      ...launch,
+      ...(launch.launchAgentCopy
+        ? { launchAgentCopiesByLeafId: { [leafId]: launch.launchAgentCopy } }
+        : {}),
       ...(startupCwd ? { startupCwd } : {}),
       ...(tab.terminal.shellOverride ? { shellOverride: tab.terminal.shellOverride } : {})
     },
@@ -286,6 +306,7 @@ export function movePaneToNewTab(
   }
   const source: LayoutTerminalTab = {
     ...tab,
+    terminal: withoutPaneLaunch(tab.terminal, leafId),
     panes: { ...tab.panes, root: removeLayoutLeaf(tab.panes.root, leafId) }
   }
   if (source.panes.chatLeafId === leafId) {

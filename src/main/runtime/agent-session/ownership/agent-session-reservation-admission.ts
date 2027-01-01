@@ -61,6 +61,8 @@ export type AgentSessionReserveRequest = {
   accountHome: AgentSessionAccountHome
   /** Arguments pinned on first reservation so owner replacement repeats the same launch. */
   launchArgs?: AgentSessionLaunchArgs
+  /** The named agent copy a new chat runs as; written only when the record is founded. */
+  agentCopy?: string
   /** Initial provider options persisted before the first process is acquired. */
   options?: Readonly<Record<string, string>>
   /** Saved catalog rows those options are admitted against; transient, never written. */

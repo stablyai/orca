@@ -1,3 +1,4 @@
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -44,15 +45,12 @@ export async function withoutBotLaunchChoicesOffHost(args: {
   } catch {
     // The terminal's own launch reports a host that cannot be resolved.
   }
-  const { model, effort } = launch.preferences
-  if (modelFromBotChat) {
-    // Refuses an effort the caller named, which cannot apply without a model.
-    return resolveWorkerLaunchPreferences({
-      agent,
-      effort: effortFromBotChat ? undefined : effort
-    })
-  }
-  return { preferences: { model }, receipt: createWorkerLaunchReceipt({ agent, model }) }
+  const { model, effort, agentCopy } = launch.preferences
+  // Refuse an explicit effort without a model. The copy still owns the terminal command.
+  const settled = modelFromBotChat
+    ? resolveWorkerLaunchPreferences({ agent, effort: effortFromBotChat ? undefined : effort })
+    : { preferences: { model }, receipt: createWorkerLaunchReceipt({ agent, model }) }
+  return agentCopy ? { ...settled, preferences: { ...settled.preferences, agentCopy } } : settled
 }
 
 /** A fresh worker a bot's chat starts runs on that chat's agent, model and effort, unless the start names its own. */
@@ -70,9 +68,14 @@ export function withBotWorkerLaunchDefaults(
   const chat = record
     ? { agent: record.provider, options: record.options }
     : { agent: bot.agent, options: botLaunchSeedOptions(bot.launch) }
-  const agent = params.agent ?? chat.agent
+  const copy = agentCopyForAgent((record ?? bot).agentCopy ?? undefined, chat.agent)
+  const agent = params.agent ?? copy ?? chat.agent
+  if (copy && agent !== copy) {
+    return params
+  }
   // A paired server resolves its own aliases, so only the agent's id is known to match there.
-  const launcher = params.on ? agent : resolveLauncher(parts.workers, agent)
+  const launcher =
+    agent === copy ? chat.agent : params.on ? agent : resolveLauncher(parts.workers, agent)
   if (!isTuiAgent(chat.agent) || launcher !== chat.agent) {
     return params
   }
@@ -108,6 +111,10 @@ export function withBotWorkerLaunchDefaults(
         openCodeModelLaunchSupported: true
       })
     ) &&
-    !agentCommandOverrideRefusal(parts.host, chat.agent, { model, effort })
+    !agentCommandOverrideRefusal(parts.host, chat.agent, {
+      model,
+      effort,
+      agentCopy: copy
+    })
   return { ...params, agent, ...(keepsEffort ? { effort, effortFromBotChat: true } : {}) }
 }

@@ -37,6 +37,7 @@ export function usageLimitCutLaunch(
 ): {
   home: AgentSessionAccountHome | null
   relaunched: boolean
+  copyHome?: true
   launchFence?: number
   /** The saved account (or special auth token) the cut's launch ran on. */
   accountId?: string
@@ -56,6 +57,7 @@ export function usageLimitCutLaunch(
     home: relaunched ? null : own ? own.accountHome : null,
     relaunched,
     ...(relaunched ? { launchFence: launched.fence } : {}),
+    ...(own?.copyHome ? { copyHome: true as const } : {}),
     ...(own?.accountId ? { accountId: own.accountId } : {}),
     ...(route ? { route } : {})
   }

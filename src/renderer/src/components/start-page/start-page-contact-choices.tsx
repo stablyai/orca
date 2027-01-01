@@ -10,8 +10,8 @@ import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { botSettingsModelLabel } from '@/components/settings/bots/bot-settings-model-label'
-import type { Bot } from '#shared/bot-types'
+import { botRunsOn } from './start-page-bot'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
 import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -42,17 +42,13 @@ function ContactPicture({ contact }: { contact: StartPageContact | undefined }):
   )
 }
 
-const botRunsOn = ({ agent, launch }: Bot): AgentPickerChoice['bot'] => {
-  const model = botSettingsModelLabel(agent, undefined, launch?.model)?.label
-  return { runsOn: model ?? getAgentLabel(agent), usesChatDefault: !model }
-}
-
 /** Bots and groups atop the box's own agent menu; past the first three, its search or a click finds them. */
 function useStartPageContactChoices(
   { offered, list, pickedKey, onPick }: StartPageContactsProps,
   pickedName?: string
 ): readonly AgentPickerChoice[] {
   const t = useTranslate()
+  const copies = useAppStoreKey('settings', (settings) => settings?.agentCopies)
   return useMemo(() => {
     if (!offered) {
       return []
@@ -71,7 +67,7 @@ function useStartPageContactChoices(
             ? t('agentPicker.contactGroup', 'Bot group')
             : t('agentPicker.contactBot', 'Bot'),
         icon: <ContactPicture contact={contact} />,
-        bot: 'bot' in contact.source ? botRunsOn(contact.source.bot) : {},
+        bot: 'bot' in contact.source ? botRunsOn(contact.source.bot, copies, getAgentLabel) : {},
         checked: contact.key === pickedKey,
         leading: listed,
         searchOnly: !listed,
@@ -90,7 +86,7 @@ function useStartPageContactChoices(
       })
     }
     return choices
-  }, [offered, list, pickedKey, pickedName, onPick, t])
+  }, [offered, list, pickedKey, pickedName, onPick, t, copies])
 }
 
 export function useStartPageContactPicker({

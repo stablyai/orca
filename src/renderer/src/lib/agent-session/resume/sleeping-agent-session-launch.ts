@@ -28,8 +28,11 @@ import {
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  resolveResumeLaunchRecipe,
+  UnknownResumeCopyError
+} from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { translate } from '@/i18n/i18n'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
@@ -106,17 +109,27 @@ export function launchSleepingAgentSession(
   const state = useAppStore.getState()
   const launchConfig = record.launchConfig
   const { resumeTarget, launchCwd } = getResumeLaunchContext(state, record.worktreeId)
-  const startupPlan = buildAgentResumeStartupPlan({
-    agent: record.agent,
-    providerSession: record.providerSession,
-    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(
+  let recipe
+  try {
+    recipe = resolveResumeLaunchRecipe(
       launchConfig,
       record.agent,
       record.providerSession,
       // Why null: this client's proxy and CA paths are wrong on a paired server.
       clientRunsWorkspace(state, record.worktreeId) ? state.settings : null
-    ),
+    )
+  } catch (error) {
+    if (!(error instanceof UnknownResumeCopyError)) {
+      throw error
+    }
+    toast.error(error.message)
+    return false
+  }
+  const startupPlan = buildAgentResumeStartupPlan({
+    agent: record.agent,
+    providerSession: record.providerSession,
+    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
+    ...recipe,
     customCliAgents:
       readAgentLaunchPreferencesForWorktree(state, record.worktreeId).customCliAgents ?? [],
     platform: resumeTarget.platform,

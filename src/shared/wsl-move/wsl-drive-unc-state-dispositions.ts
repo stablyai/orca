@@ -26,6 +26,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   // Keyed by the new-worktree folder, which the converted project recomputes on Windows.
   retiredWorktreeNamesByNamespace: 'keep',
   mobileClientTabSelectionsByDeviceId: 'rewrite',
+  terminalConversationCopies: 'rewrite',
   worktreeMeta: 'rewrite',
   worktreeMetaByIdentity: 'rewrite',
   worktreeIdentityAliases: 'rewrite',

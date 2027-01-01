@@ -10,6 +10,7 @@ import {
 } from '#shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '#shared/repository/repo-types'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { agentCopyIdFromLaunchOptions } from '#shared/agent-launch/catalog/agent-copies'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -288,6 +289,10 @@ async function withVmLaunchRoute(
 function needsDesktopAgentSetup(request: WorktreeCreationRequest, agent: TuiAgent): boolean {
   const { settings } = useAppStore.getState()
   return (
+    !!agentCopyIdFromLaunchOptions(
+      request.launchInputs?.sessionOptions,
+      request.launchInputs?.chatSessionOptions
+    ) ||
     Object.keys(settings?.agentDefaultEnv?.[agent] ?? {}).length > 0 ||
     hasExplicitTuiLaunchCommand(settings, agent) ||
     Boolean(settings?.agentDefaultArgs?.[agent]?.trim() || request.launchInputs?.agentArgs?.trim())

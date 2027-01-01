@@ -47,6 +47,7 @@ export type ResumeRecordTab = { id: string; title?: string }
 
 export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAgentLaunchConfig {
   return {
+    ...(config.agentCopy ? { agentCopy: config.agentCopy } : {}),
     ...(config.agentCommand ? { agentCommand: config.agentCommand } : {}),
     agentArgs: config.agentArgs,
     agentEnv: { ...config.agentEnv },
@@ -157,6 +158,7 @@ export function savedConversationAccount(
 
 export function isAccountOnlyLaunchConfig(config: SleepingAgentLaunchConfig): boolean {
   return (
+    !config.agentCopy &&
     !config.agentCommand &&
     !config.agentArgs &&
     !config.ompResumeFilePath &&

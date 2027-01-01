@@ -14,7 +14,8 @@ export function isAgentSessionCreateAdmissionRefusal(
       refusal.code === 'agent_session_ownership_unknown') &&
       refusal.details?.reason === 'conversationHeldElsewhere') ||
     (refusal.code === 'agent_session_identity_required' &&
-      (refusal.details?.reason === 'transcriptNotFound' ||
+      (refusal.details?.reason === 'agentCopyMissing' ||
+        refusal.details?.reason === 'transcriptNotFound' ||
         refusal.details?.reason === 'transcriptUnreadable')) ||
     (refusal.code === 'agent_session_operation_invalid' &&
       (refusal.details?.reason === 'workerTaskOpen' ||

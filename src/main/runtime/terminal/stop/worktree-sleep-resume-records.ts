@@ -113,8 +113,9 @@ export async function captureWorktreeSleepResumeRecords(args: {
       const launchConfig =
         savedLaunchConfigOf(
           row.agentType,
-          // Without its id, a custom agent would resume as plain Claude on another login.
-          statement ?? (customAgentIdOfLaunch(recorded) ? recorded : undefined)
+          // A saved copy or custom agent could otherwise resume on another login.
+          statement ??
+            (recorded?.agentCopy || customAgentIdOfLaunch(recorded) ? recorded : undefined)
         ) ?? (statement === null ? savedConversationAccount(savedRecord, row) : undefined)
       records.push({
         paneKey,

@@ -1,4 +1,6 @@
 // Carry a bot's Permissions choice into its existing Home chats and group seats, through the composer pill's own path.
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { isAgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
 import type { Bot } from '#shared/bot-types'
 import type { BotHomeFollowChanges } from '../core/bot-controller-store'
@@ -68,7 +70,8 @@ async function applyBotPermission(
   runtime: HomePermissionRuntime,
   bot: Bot,
   followOnly: boolean,
-  groupLookup: BotGroupPermissionLookup
+  groupLookup: BotGroupPermissionLookup,
+  copiesOnly = false
 ): Promise<BotHomeFollowChanges> {
   const groupSessionIds = groupLookup.byBotId.get(bot.id) ?? []
   // A reset to Default makes every chat follow; a Home with no entry takes the default next pass.
@@ -107,7 +110,19 @@ async function applyBotPermission(
       if (!record || entry === 'picked') {
         continue
       }
-      const mode = configuredChatPermissionMode(record.provider, bot.permissionMode, settings)
+      const copy = agentCopyForAgent(record.agentCopy, record.provider)
+      // Only an explicit reset can apply the fallback default after a copy disappears.
+      if (
+        (copiesOnly && !copy) ||
+        (followOnly && settings && copy && !findAgentCopy(settings, copy))
+      ) {
+        continue
+      }
+      const mode = configuredChatPermissionMode(
+        record.provider,
+        bot.permissionMode,
+        settings && applyAgentCopyById(settings, copy)
+      )
       if (!mode) {
         continue
       }
@@ -291,12 +306,17 @@ const PERMISSION_DEFAULT_SETTINGS = [
 /** A bot on Default runs its Home chats and group seats on the Settings default as it is now, not
  *  as it was when each chat started; one whose mode was picked in the chat keeps it. Runs at the
  *  chat host's start, for chats made under an older default, and on every change to the default. */
-export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): Promise<void> {
+export function syncDefaultBotHomePermissions(
+  runtime: HomePermissionRuntime,
+  copiesOnly = false
+): Promise<void> {
   // Whole passes in turn, through their save: a pass must not read entries the last one has yet to save.
-  return runKeyedSerializedOperation(defaultPassQueue, 'pass', () => defaultPass(runtime))
+  return runKeyedSerializedOperation(defaultPassQueue, 'pass', () =>
+    defaultPass(runtime, copiesOnly)
+  )
 }
 
-async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
+async function defaultPass(runtime: HomePermissionRuntime, copiesOnly: boolean): Promise<void> {
   const defaults = runtime.parts.bots.records.list().filter((bot) => !bot.permissionMode)
   if (defaults.length === 0) {
     return
@@ -315,7 +335,7 @@ async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
           return {
             bot,
             requests,
-            changes: await applyBotPermission(runtime, bot, true, groupLookup)
+            changes: await applyBotPermission(runtime, bot, true, groupLookup, copiesOnly)
           }
         })
       )
@@ -342,6 +362,8 @@ export function followBotPermissionDefault(
   onSettingsChanged?.((updates) => {
     if (PERMISSION_DEFAULT_SETTINGS.some((key) => key in updates)) {
       void syncDefaultBotHomePermissions(runtime)
+    } else if ('agentCopies' in updates) {
+      void syncDefaultBotHomePermissions(runtime, true)
     }
   })
 }

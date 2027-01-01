@@ -154,7 +154,7 @@ export async function readStructuredAgentSessionOptionsAtRest(
   const standIn =
     record.provider === 'codex' &&
     picked.standIn &&
-    !(await deps.launchArgsSetEffort?.(record.provider).catch(() => true))
+    !(await deps.launchArgsSetEffort?.(record.provider, record.agentCopy).catch(() => true))
       ? picked.standIn
       : undefined
   const effort =

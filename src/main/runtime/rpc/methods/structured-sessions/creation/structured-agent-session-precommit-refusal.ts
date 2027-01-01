@@ -16,6 +16,7 @@ import { AgentConversationCopyError } from '../../../../../native-chat/conversat
 import { wslOfflineOf } from '../../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { wslBridgeOfflineSentence } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { AGENT_COPY_DISABLED_MESSAGE } from '#shared/agent-launch/catalog/agent-copies'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type StructuredCreateRefused = { refusal: AgentSessionWireRefusal }
@@ -61,6 +62,16 @@ const PRECOMMIT_REFUSAL_MESSAGE = 'Orca cannot open a structured agent chat for 
 function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefusal {
   // A refusal the host raised keeps its situation; a bare code names none.
   if (isAgentSessionRefusalError(error)) {
+    if (error.refusal.details?.reason === 'agentCopyMissing') {
+      return error.refusal
+    }
+    if (error.refusal.details?.reason === 'agentCopyDisabled') {
+      return {
+        ...error.refusal,
+        message: AGENT_COPY_DISABLED_MESSAGE,
+        createAttemptRefusedBeforeCommit: true
+      }
+    }
     const refusal = agentSessionRefusalFromReference(
       error.refusal,
       error.cause instanceof AgentConversationCopyError

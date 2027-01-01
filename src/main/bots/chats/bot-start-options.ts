@@ -8,6 +8,7 @@ import {
   type NewChatPermissionSettings
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import {
   explicitStructuredLaunchSeedOptions,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
@@ -22,26 +23,36 @@ type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
  * Background work (Look around, tidy-up, an automation's new conversation) never reads the model
  * remembered from the owner's last chat pick: without the bot's own model it takes the owner's
  * explicit default for the agent (Settings > Agents), else the agent's own default. A launch that
- * sets only options keeps them over that default.
+ * sets only options keeps them over that default. A bot that runs as an agent copy takes the copy's
+ * explicit default instead.
  */
 export function botStartOptions(
   settings: () => LaunchSettings,
-  bot: Pick<Bot, 'agent' | 'launch'>,
+  bot: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>,
   background: boolean
 ): Record<string, string> {
   const own = botLaunchSeedOptions(bot.launch)
   if (!background || own?.model) {
     return own ?? {}
   }
+  const saved = settings()
   return {
-    ...explicitStructuredLaunchSeedOptions(settings(), bot.agent),
+    ...explicitStructuredLaunchSeedOptions(
+      saved && applyAgentCopyById(saved, bot.agentCopy ?? undefined),
+      bot.agent
+    ),
     ...own
   }
 }
 
+/** The agent a bot's chat starts, and the saved copy of it the bot runs as. */
+export function botSessionAgent(bot: Pick<Bot, 'agent' | 'agentCopy'>) {
+  return { agent: bot.agent, ...(bot.agentCopy ? { agentCopy: bot.agentCopy } : {}) }
+}
+
 export function botEffectiveLaunchOptions(
   settings: LaunchSettings,
-  bot: Pick<Bot, 'agent' | 'launch'>
+  bot: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>
 ): Record<string, string> {
   return supportedStructuredSeedOptions(
     bot.agent,
@@ -64,7 +75,9 @@ export function botEffectivePermissionMode(
 
 /** How a host's new chats start for a bot, its defaults included. */
 type BotNewChatOptions = {
-  launchOptions: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  launchOptions: (
+    bot: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>
+  ) => Readonly<Record<string, string>>
   permissionMode: (bot: Pick<Bot, 'agent' | 'permissionMode'>) => string | undefined
 }
 
@@ -101,6 +114,7 @@ type ReusableChatStore = {
   isSessionInBackground?: (sessionId: string) => boolean
   getRecord: (id: string) => {
     provider: string
+    agentCopy?: string
     permissionMode?: string
     options?: Readonly<Record<string, string>>
     stagedTargetSelection?: { agent: string }
@@ -124,7 +138,7 @@ export function findReusableEmptyBotChat(
   chats: readonly { chatId: string; empty: boolean }[],
   tabbed: ReadonlySet<string>,
   store: ReusableChatStore,
-  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
+  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode' | 'agentCopy'>,
   reusable: (chatId: string, newChatId?: string) => boolean,
   { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions,
   newChatId?: string
@@ -138,6 +152,7 @@ export function findReusableEmptyBotChat(
       const record = c.empty && open ? store?.getRecord(c.chatId) : null
       return (
         record?.provider === bot.agent &&
+        record.agentCopy === (bot.agentCopy ?? undefined) &&
         reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
           fellBackToAsk(c.chatId)
         ) &&

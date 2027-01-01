@@ -18,6 +18,7 @@ export function resolveClaudeLaunchPartFixture(
     providerHandle: AgentSessionJournalIdentity['providerHandle']
     readOnly?: ReadOnlySessionMode | null
     tools?: SessionMcpTools
+    copyEnv?: Record<string, string>
     workspaceTrust?: StructuredChatWorkspaceTrust
   },
   deps: Partial<ClaudeStructuredLaunchPartDeps> = {}
@@ -33,7 +34,15 @@ export function resolveClaudeLaunchPartFixture(
       record,
       launchDirectory: async () => launch.cwd,
       baseEnvironment: async () => ({}),
-      launchEnv: () => ({}),
+      launchEnv: () => launch.copyEnv ?? {},
+      ...(launch.copyEnv
+        ? {
+            copy: {
+              launchArgs: [],
+              resolveCommand: () => ({ command: '/usr/bin/claude', prefixArgs: [] })
+            }
+          }
+        : {}),
       environment: async () => ({}),
       visuals: async () => null,
       instructions: async () => null,
@@ -41,7 +50,7 @@ export function resolveClaudeLaunchPartFixture(
       linkedSkills: async () => NO_LINKED_SKILLS,
       ownSkills: async () => [],
       linkedSkillsRefused: () => {},
-      commandSettings: () => ({}),
+      commandSettings: () => ({ agentDefaultEnv: { claude: launch.copyEnv } }),
       readOnly: launch.readOnly ?? null,
       toolFree: false
     },

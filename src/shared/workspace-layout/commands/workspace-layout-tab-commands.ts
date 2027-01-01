@@ -2,6 +2,7 @@ import { filterRecord, omitStoredFields, withoutKey } from '../persistence/store
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import { withClosedTabs } from '../terminal-surfaces/closed-terminal-tab-tombstones'
+import { withoutEndedLaunch } from '../terminal-topology/terminal-pane-launch'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
 import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
 import {
@@ -71,7 +72,13 @@ export function createTerminalTab(
     ...(command.quickCommandLabel ? { quickCommandLabel: command.quickCommandLabel } : {}),
     ...(command.viewMode ? { viewMode: command.viewMode } : {}),
     kind: 'terminal',
-    terminal: { defaultTitle: `Terminal ${ordinal}`, ...command.creation },
+    terminal: {
+      defaultTitle: `Terminal ${ordinal}`,
+      ...command.creation,
+      ...(command.creation?.launchAgentCopy
+        ? { launchAgentCopiesByLeafId: { [leafId]: command.creation.launchAgentCopy } }
+        : {})
+    },
     panes: { root: { type: 'leaf', leafId } }
   }
   const placed = placeNewTab(workspace, command.workspace, tab, command, context)
@@ -200,7 +207,15 @@ export function setTabProps(
   }
   const next: LayoutTab =
     command.clearLaunchAgent && tab.kind === 'terminal'
-      ? { ...tab, ...props, terminal: omitStoredFields(tab.terminal, ['launchAgent']) }
+      ? {
+          ...tab,
+          ...props,
+          terminal: withoutEndedLaunch(
+            tab.terminal,
+            command.leafId,
+            tab.panes.root?.type !== 'split'
+          )
+        }
       : { ...tab, ...props }
   let updated = {
     ...workspace,

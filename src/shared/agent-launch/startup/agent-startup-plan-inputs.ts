@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { agentCopyIdFromOptions, applyAgentCopyFromOptions } from '../catalog/agent-copies'
 import {
   agentLaunchPermissionSettings,
   resolveTuiAgentLaunchEnv
@@ -14,6 +15,7 @@ export type AgentStartupSettings = Partial<
   Pick<
     GlobalSettings,
     | 'agentCmdOverrides'
+    | 'agentCopies'
     | 'agentDefaultArgs'
     | 'agentLaunchChoices'
     | 'agentDefaultEnv'
@@ -27,6 +29,7 @@ export type AgentStartupSettings = Partial<
 export type AgentStartupPlanInputs = {
   agent: TuiAgent
   cmdOverrides: Partial<Record<TuiAgent, string>>
+  agentCopy?: string
   agentArgs: string | null
   agentEnv: Record<string, string>
   platform: NodeJS.Platform
@@ -56,11 +59,17 @@ export function resolveAgentStartupPlanInputs(args: {
   /** `AgentLaunchPreferences.listedEfforts`, which admitted the requested effort. */
   listedEfforts?: readonly string[]
   sessionOptionsYieldToAgentArgs?: boolean
+  restoringTab?: boolean
   /** Orca types into this launch after start (worker, automation, handoff), not a user. */
   suppressStartupUpdatePrompt?: boolean
 }): AgentStartupPlanInputs {
   const { agent, platform, isRemote, sessionOptions } = args
-  const settings = agentLaunchPermissionSettings(agent, args.settings, sessionOptions)
+  const agentCopy = agentCopyIdFromOptions(sessionOptions)
+  const settings = agentLaunchPermissionSettings(
+    agent,
+    applyAgentCopyFromOptions(agent, args.settings, sessionOptions, args.restoringTab),
+    sessionOptions
+  )
   const shell =
     args.shell ??
     resolveLocalWindowsAgentStartupShell({
@@ -80,6 +89,7 @@ export function resolveAgentStartupPlanInputs(args: {
   })
   return {
     agent,
+    ...(agentCopy ? { agentCopy } : {}),
     cmdOverrides: settings.agentCmdOverrides ?? {},
     agentArgs: options.agentArgs ?? null,
     agentEnv: resolveTuiAgentLaunchEnv(agent, settings, platform),

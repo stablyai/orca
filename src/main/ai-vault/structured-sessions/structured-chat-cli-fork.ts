@@ -1,3 +1,5 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
@@ -87,12 +89,14 @@ export async function prepareStructuredChatCliFork(
       current.location.workspaceId !== record.location.workspaceId ||
       current.location.executionHostId !== record.location.executionHostId ||
       current.location.wslDistro !== record.location.wslDistro ||
+      current.agentCopy !== record.agentCopy ||
       currentHead?.linkId !== head.linkId
     ) {
       throw new HostCopyError('chatCopyNotOnHost')
     }
   }
   const agent = record.provider
+  const agentCopy = agentCopyForAgent(record.agentCopy, agent)
   // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
   const cwd =
     agentSessionPinnedLaunchDirectory(record) ??
@@ -115,6 +119,7 @@ export async function prepareStructuredChatCliFork(
     return {
       ...result,
       cliForkSource: {
+        ...(agentCopy ? { agentCopy } : {}),
         agent: copy.agent,
         // Older clients add this agent's launch flags to the copy's; its own CLI adds none.
         sourceAgent: copy.agent,
@@ -142,7 +147,8 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The saved conversation does not match this chat.')
     }
   } else {
-    const store = importer.conversationStore({ accountHome: record.accountHome, launchEnv })
+    const accountHome = chatForkHome(record, agentCopy, host.deps.resolveClaudeCopyHome)
+    const store = importer.conversationStore({ accountHome, launchEnv })
     filePath = store
       ? await importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
       : null
@@ -183,6 +189,7 @@ export async function prepareStructuredChatCliFork(
   return {
     ...result,
     cliForkSource: {
+      ...(agentCopy ? { agentCopy } : {}),
       agent,
       sourceAgent: agent,
       sessionId: providerSessionId,
@@ -192,4 +199,27 @@ export async function prepareStructuredChatCliFork(
       executionHostPlatform: process.platform
     }
   }
+}
+
+function chatForkHome(
+  record: AgentSessionRecord,
+  agentCopy: string | undefined,
+  resolveCopyHome?: (id: string) => string | undefined
+) {
+  if (record.provider !== 'claude' || (!agentCopy && !record.launchedAccount?.copyHome)) {
+    return record.accountHome
+  }
+  // Only a chat launch moves its history between folders. The terminal would resume the old file.
+  const home = record.launchedAccount?.accountHome ?? record.accountHome
+  const nextHome = agentCopy && resolveCopyHome?.(agentCopy)
+  if (
+    nextHome
+      ? !isLegacyAgentSessionAccountHome(home) || nextHome !== home.path
+      : record.launchedAccount?.copyHome
+  ) {
+    throw new Error(
+      'Send a message in the chat after changing the Claude folder, then open a copy in terminal.'
+    )
+  }
+  return home
 }

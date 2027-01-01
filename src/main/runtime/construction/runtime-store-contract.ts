@@ -1,6 +1,7 @@
 import type { ClientReadableSettings } from '#shared/rpc-contract/client-ui/client-readable-setting-declarations'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
+import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
@@ -21,6 +22,7 @@ export type RuntimeStoreParts = {
   bots: StorePart<'bots'>
   metadata: StorePart<'metadata'>
   projects: StorePart<'projects'>
+  terminalConversationCopies?: StorePart<'terminalConversationCopies'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
   hostRepoCatalogSnapshots?: Partial<StorePart<'hostRepoCatalogSnapshots'>>
 }
@@ -171,6 +173,7 @@ export type RuntimeStore = {
     unifiedSidebarView?: GlobalSettings['unifiedSidebarView']
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
+    agentCopies?: GlobalSettings['agentCopies']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
@@ -228,6 +231,7 @@ export type RuntimeStore = {
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
   } & Partial<HostOwnedSettings> &
+    AgentCopySettings &
     Partial<ClientReadableSettings> &
     Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions'>
   updateSettings?: (

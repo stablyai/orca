@@ -55,14 +55,21 @@ export async function startPendingTerminal(
   const resolveLaunchScope = () =>
     catalog.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct, reopensPane: true })
   const fallbackLaunchAgent = tab.launchAgent ?? trigger.fallbackLaunchAgent
+  if (resumeStartup === undefined && tab.launchAgentCopy && !fallbackLaunchAgent) {
+    throw new Error(`Unknown agent copy "${tab.launchAgentCopy}"`)
+  }
   if (resumeStartup === undefined && fallbackLaunchAgent) {
     let workspace
     try {
       workspace = await resolveLaunchScope()
       agentStartup = await launches().resolveMobileSessionTerminalCommand(workspace, {
-        agent: fallbackLaunchAgent
+        agent: fallbackLaunchAgent,
+        restoreAgentCopy: tab.launchAgentCopy
       })
-    } catch {
+    } catch (error) {
+      if (tab.launchAgentCopy) {
+        throw error
+      }
       // Disabled/unresolvable agents fall back to a tappable shell; runtime repair errors still refuse rather than hide failure under an agent icon.
       if (workspace) {
         launches().resolveAgentLaunchRuntime(workspace, fallbackLaunchAgent)

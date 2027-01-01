@@ -241,6 +241,7 @@ export function useSettingsNavigationMetadata(
               selfUpdatingServerLabel,
               repos,
               bots,
+              agentCopies: settings?.agentCopies,
               projectGroups,
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
@@ -288,6 +289,7 @@ export function useSettingsNavigationMetadata(
       selfUpdatingServerLabel,
       repos,
       bots,
+      settings?.agentCopies,
       projectGroups,
       projectHostSetupProjection,
       groupingSettings,

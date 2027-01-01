@@ -14,6 +14,7 @@ import {
   resolveLaunchedAgentExitEvidence,
   resolveTabAgentFromSignals
 } from '../../../../../shared/agent-status/identity/tab-agent-from-signals'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -79,6 +80,11 @@ export function useTabAgentIdentity(tab: TerminalTab) {
   )
   const hasCompletedHook = focusedCompletedHookAgent !== null
   const clearTabLaunchAgent = appStoreActions.clearTabLaunchAgent
+  const focusedLeafId = focusedPaneKey ? parsePaneKey(focusedPaneKey)?.leafId : undefined
+  // A split pane's own copy outlives the tab's launch, so its exit counts too.
+  const hasLaunch = Boolean(
+    tab.launchAgent || (focusedLeafId && tab.launchAgentCopiesByLeafId?.[focusedLeafId])
+  )
   const { ptyId, focusedPtyId, completedHookScopeKnown, hasRemoteRuntimePty } = useAppStoreFields(
     ['terminalLayoutsByTabId', 'ptyIdsByTabId'],
     useShallow((state) => {
@@ -159,7 +165,7 @@ export function useTabAgentIdentity(tab: TerminalTab) {
   ])
 
   useEffect(() => {
-    if (!tab.launchAgent) {
+    if (!hasLaunch) {
       return
     }
     // Why: AND ref with state — the ref is generation-safe this commit while state can lag one render behind a respawn.
@@ -175,12 +181,14 @@ export function useTabAgentIdentity(tab: TerminalTab) {
       processShellForeground
     })
     if (launchedAgentExited) {
-      clearTabLaunchAgent(tab.id)
+      clearTabLaunchAgent(tab.id, focusedLeafId)
     }
   }, [
     clearTabLaunchAgent,
     completedHookEvidence,
     focusedHookAgent,
+    focusedLeafId,
+    hasLaunch,
     siblingHookAgent,
     hasObservedAgentSignal,
     isRemoteLike,

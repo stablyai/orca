@@ -51,6 +51,7 @@ export function AutomationRunDetailsPage({
   back,
   nav,
   automation,
+  botCopyName,
   run: listedRun,
   runs,
   history,
@@ -70,6 +71,7 @@ export function AutomationRunDetailsPage({
   back: AutomationPageBack
   nav: React.ReactNode
   automation: Automation | null
+  botCopyName?: string
   run: AutomationRun
   /** The automation's history, newest first; Newer/Older step through it. */
   runs: readonly AutomationRun[]
@@ -103,7 +105,7 @@ export function AutomationRunDetailsPage({
   const agentLabel = automation
     ? !automation.bot && recordedProvider
       ? getAgentLabel(recordedProvider)
-      : automationAgentLabel(automation)
+      : automationAgentLabel(automation, botCopyName)
     : undefined
   const savedError = automationRunErrorText(run, agentLabel)
   const errorText =

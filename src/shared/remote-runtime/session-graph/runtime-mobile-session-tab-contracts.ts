@@ -38,6 +38,7 @@ export type RuntimeMobileSessionTerminalTab = {
   /** Event-only lead-turn end time for paired clients; never persisted in AgentStatusEntry. */
   turnCompletedAt?: number
   launchAgent?: TuiAgent
+  launchAgentCopy?: string
   /** Display only, resolved against the publishing host's custom CLI list. */
   customCliAgentId?: string
   /** Whether the host's launch owner attests that the Orca launch it admitted still runs here; older hosts omit it. */

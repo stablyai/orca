@@ -62,6 +62,7 @@ export function buildSettingsNavigationMetadata(
     selfUpdatingServerLabel,
     repos,
     bots = [],
+    agentCopies,
     projectGroups,
     projectGrouping
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
@@ -123,6 +124,7 @@ export function buildSettingsNavigationMetadata(
     selfUpdatingServerLabel,
     repos,
     bots,
+    agentCopies,
     projectGroups,
     projectGrouping
   }

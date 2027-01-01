@@ -24,7 +24,10 @@ import {
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import type { SessionHostPartitionOperations } from '../workspace-sessions/session-host-partitions'
-import { migrateWorktreeIdentity as migrateWorktreeIdentityOperation } from '../../tracking-repos/worktree-identity-migration'
+import {
+  migrateWorktreeIdentity as migrateWorktreeIdentityOperation,
+  migrateTerminalConversationCopies
+} from '../../tracking-repos/worktree-identity-migration'
 import {
   getAllWorktreeMetaForHost as getAllWorktreeMetaForHostOperation,
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
@@ -243,6 +246,8 @@ export class MetadataLineageOperations {
 
   migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string, merge = false): void {
     const state = this.runtime.state
+    // The local terminal history is independent of which host owns the legacy metadata.
+    const copiesChanged = migrateTerminalConversationCopies(state, target, newWorktreeId)
     const legacyChanged =
       ownsRawIdBucket(state, target) &&
       migrateWorktreeIdentityOperation(state, target.id, newWorktreeId, merge)
@@ -252,10 +257,12 @@ export class MetadataLineageOperations {
       newWorktreeId,
       target.hostId
     )
-    if (legacyChanged || canonicalChanged) {
+    if (legacyChanged || copiesChanged || canonicalChanged) {
       // Legacy identity moves also touch sessions, lineage, mobile selections and UI state.
       this.saveDomains(
-        legacyChanged ? saved.WORKTREE_IDENTITY_MIGRATION_DOMAINS : saved.WORKTREE_METADATA_DOMAINS
+        legacyChanged || copiesChanged
+          ? saved.WORKTREE_IDENTITY_MIGRATION_DOMAINS
+          : saved.WORKTREE_METADATA_DOMAINS
       )
     }
   }

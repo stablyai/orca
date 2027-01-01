@@ -1,3 +1,4 @@
+import { terminalPaneLaunch } from '../terminal-topology/terminal-pane-launch'
 // A terminal tab's compatible session.tabs rows from main's layout record and pane view.
 
 import {
@@ -106,7 +107,7 @@ export function terminalRows(
       leafId,
       ...(leaf?.ptyId ? { ptyId: leaf.ptyId } : {}),
       ...(leaf?.incarnationId ? { incarnationId: leaf.incarnationId } : {}),
-      ...(tabWide && tab.terminal.launchAgent ? { launchAgent: tab.terminal.launchAgent } : {}),
+      ...terminalPaneLaunch(tab.terminal, leafId, tabWide),
       ...(tab.terminal.startupCwd ? { startupCwd: tab.terminal.startupCwd } : {}),
       parentLayout,
       ...(tab.color != null ? { color: tab.color } : {}),

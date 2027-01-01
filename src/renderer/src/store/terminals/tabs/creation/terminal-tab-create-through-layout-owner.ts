@@ -51,7 +51,8 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
           'shellOverride',
           'startupCwd',
           'forceHostRuntime',
-          'launchAgent'
+          'launchAgent',
+          'launchAgentCopy'
         ])
       : {})
   }
@@ -71,6 +72,7 @@ export function mainFirstTerminalCreationFields(tab: TerminalTab) {
     ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
     ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
     ...(tab.forceHostRuntime ? { forceHostRuntime: true } : {}),
+    ...(tab.launchAgentCopy ? { launchAgentCopy: tab.launchAgentCopy } : {}),
     ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {})
   }
 }

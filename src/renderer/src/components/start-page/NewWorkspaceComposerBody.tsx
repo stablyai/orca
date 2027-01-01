@@ -358,6 +358,8 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     chipAgentIds,
     pickerDraft,
     handleQuickAgentChange,
+    agentCopy,
+    onAgentCopyChange,
     agentSurfaceRows
   } = agent
   const replacePendingAdd =
@@ -439,6 +441,8 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
           })
         }
         onQuickAgentChange={handleQuickAgentChange}
+        agentCopy={agentCopy}
+        onAgentCopyChange={onAgentCopyChange}
         {...cardProps}
         startPage={
           page.composerProps && {

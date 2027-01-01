@@ -4,7 +4,7 @@ import type { DaemonLaunchNotes } from './daemon-launch-note'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
-import { isLaunchGone, recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
+import { isLaunchGone, recordFreshLaunch } from '../launch/launch-evidence'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
@@ -70,7 +70,8 @@ export class RegisteredLaunches {
       recordFreshLaunch(pty, { agent: launchAgent, token: launchToken, config: launchConfig })
       this.daemonNotes.arm(pty)
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
-      retireLaunch(pty)
+      recordFreshLaunch(pty)
+      pty.launchConfig = null
       pty.launchAgent = null
       pty.launchCommandAgent = binding.launchedAgent ?? null
       pty.foregroundAgent = null

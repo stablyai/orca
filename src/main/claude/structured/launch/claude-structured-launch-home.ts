@@ -1,3 +1,4 @@
+import { carryClaudeCopyTranscript } from '../../transcripts/claude-copy-home-transcript'
 import { realpath } from 'node:fs/promises'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -48,6 +49,8 @@ export async function claudeLaunchResumesTranscript(input: {
   recordHome: string
   /** The home the chat last ran in, which may hold its transcript or rewind fork. */
   launchedHome?: string
+  carryCopyHistory?: boolean
+  requireCopyTranscript?: boolean
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
   /** Claude's --session-id collision check reads only the cwd's bucket, so skip the every-bucket scan. */
@@ -59,6 +62,23 @@ export async function claudeLaunchResumesTranscript(input: {
 }): Promise<boolean> {
   const { router, providerSessionId, claudeConfigDir, cwd, cwdBucketOnly } = input
   const hasHistory = input.leafUuid !== null || input.adopted === true
+  const previousHome = input.launchedHome ?? input.recordHome
+  // Claude writes no transcript before the first message, so only a chat with history can lose one.
+  const requireCopyTranscript = hasHistory && input.requireCopyTranscript
+  if (
+    input.carryCopyHistory &&
+    (previousHome !== claudeConfigDir || requireCopyTranscript) &&
+    !input.ephemeral
+  ) {
+    await carryClaudeCopyTranscript({
+      previousHome,
+      requireCopyTranscript,
+      claudeConfigDir,
+      providerSessionId,
+      cwd,
+      cwdBucketOnly
+    })
+  }
   if (!input.ephemeral && !router && !input.followDesktopSelection && hasHistory) {
     return true
   }

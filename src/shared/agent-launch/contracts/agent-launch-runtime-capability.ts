@@ -84,6 +84,9 @@ export const AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY =
 export const AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY =
   'agent.launch.setup-trust-mismatch.v1' as const
 
+// Host-advertised: starts the agent copy a launch's options name, or refuses one it lacks. Older
+// hosts drop the copy and start its base agent.
+export const AGENT_LAUNCH_AGENT_COPY_RUNTIME_CAPABILITY = 'agent.launch.agent-copy.v1' as const
 // Host-advertised: delivers `prompt: { delivery: 'draft' }` on terminal outcomes and keeps
 // structured chats at rest without submitting. Older hosts drop terminal drafts on agent.launch.
 export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-prompt.v1' as const
@@ -124,6 +127,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_AGENT_COPY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,

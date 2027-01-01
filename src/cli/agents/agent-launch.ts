@@ -1,3 +1,4 @@
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   callAgentLaunch,
@@ -83,7 +84,7 @@ async function resolveCustomAgentTarget(
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
   'agent launch': async ({ flags, client, cwd, json, rawArgs }) => {
     const rawAgent = getRequiredStringFlag(flags, 'agent')
-    if (!isTuiAgent(rawAgent)) {
+    if (!isTuiAgent(rawAgent) && !isAgentCopyId(rawAgent)) {
       const surface = readCliLaunchSurface(flags)
       if (client.isRemote && !flags.has('worktree')) {
         throw new RuntimeClientError(

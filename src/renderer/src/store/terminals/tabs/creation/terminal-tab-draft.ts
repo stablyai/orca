@@ -1,3 +1,4 @@
+import { agentCopyIdFromOptions } from '#shared/agent-launch/catalog/agent-copies'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveTerminalCreatedShell } from './terminal-created-shell'
 import {
@@ -33,6 +34,15 @@ import type { AppState } from '../../../types'
 export type CreateTabOptions = Parameters<TerminalSlice['createTab']>[3]
 
 export type ReservedTerminalTabIds = { id: string; initialLeafId: string }
+
+function terminalTabLaunchCopy(options: CreateTabOptions): string | undefined {
+  const startup = options?.pendingStartup
+  return (
+    options?.launchAgentCopy ??
+    startup?.launchConfig?.agentCopy ??
+    agentCopyIdFromOptions(startup?.agentLaunch?.launch.sessionOptions)
+  )
+}
 
 /** Build the terminal tab record and initial leaf id without mutating the store. */
 export function buildTerminalTabDraft(
@@ -79,6 +89,7 @@ export function buildTerminalTabDraft(
     options,
     facts
   )
+  const launchAgentCopy = terminalTabLaunchCopy(options)
   let tab: TerminalTab = {
     id,
     // Why: CLI-created background sessions already own a PTY, so reveal attaches instead of spawning a duplicate.
@@ -95,6 +106,7 @@ export function buildTerminalTabDraft(
     ...(createdShellOverride !== undefined ? { shellOverride: createdShellOverride } : {}),
     ...(startupCwd && startupCwd.length > 0 ? { startupCwd } : {}),
     ...(options?.forceHostRuntime ? { forceHostRuntime: true } : {}),
+    ...(launchAgentCopy ? { launchAgentCopy } : {}),
     ...(options?.launchAgent ? { launchAgent: options.launchAgent } : {}),
     ...(options?.agentLaunchPane ? { agentLaunchPane: options.agentLaunchPane } : {}),
     // Tag click-driven spawn so bind cannot reorder Recent/Smart via activity/sortEpoch.

@@ -89,6 +89,7 @@ export function publishAgentLaunchTab(
     initialLeafId: leafId,
     agentLaunchPane: launchPaneFor(request),
     launchAgent: request.launchAgent,
+    launchAgentCopy: request.launchAgentCopy,
     viewMode: request.viewMode,
     ...(placement.anchorTabId ? { afterTabId: placement.anchorTabId } : {}),
     ...(focuses ? {} : { activate: false, recordInteraction: false })
