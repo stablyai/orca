@@ -32,43 +32,34 @@ export type SkillFileWalkOptions = {
   onRepeatedSkillFolder?: (dirPath: string, listedDirPath: string) => void
 }
 
-function entersDirectory(name: string, options: SkillFileWalkOptions): boolean {
+const CODEX_PLUGIN_CACHE_ROOT = /[\\/]\.codex[\\/]plugins[\\/]cache[\\/]?$/iu
+
+/** Codex stages as `cache/<marketplace>/.plugin-install-XXXXXX`; deeper names belong to real plugins. */
+function isCodexPluginStagingDirectory(name: string, rootPath: string, dirPath: string): boolean {
+  return (
+    isCodexPluginStagingEntryName(name) &&
+    CODEX_PLUGIN_CACHE_ROOT.test(rootPath) &&
+    !relative(rootPath, dirPath).includes(sep)
+  )
+}
+
+function entersDirectory(
+  name: string,
+  rootPath: string,
+  dirPath: string,
+  options: SkillFileWalkOptions
+): boolean {
   return (
     name !== SKILL_FILE_NAME &&
     !isSkillStagingEntryName(name) &&
     !isClaudeSyncScratchDirectory(name) &&
+    !isCodexPluginStagingDirectory(name, rootPath, dirPath) &&
     !(options.skipHiddenDirectories && name.startsWith('.'))
   )
 }
 
 function holdsSkillFile(entries: readonly Dirent[]): boolean {
   return entries.some((entry) => entry.name === SKILL_FILE_NAME && !entry.isDirectory())
-}
-
-// Codex's own plugin cache root; only there do `plugin-install-*` folders mean a staging copy.
-const CODEX_PLUGIN_CACHE_TAIL = ['.codex', 'plugins', 'cache']
-
-function isCodexPluginCacheRoot(rootPath: string): boolean {
-  const segments = rootPath.split(/[\\/]+/u).filter(Boolean)
-  if (segments.length < CODEX_PLUGIN_CACHE_TAIL.length) {
-    return false
-  }
-  return segments
-    .slice(-CODEX_PLUGIN_CACHE_TAIL.length)
-    .every((segment, index) => segment.toLowerCase() === CODEX_PLUGIN_CACHE_TAIL[index])
-}
-
-function isSkippedEntryName(name: string, rootPath: string, dirPath: string): boolean {
-  if (isSkillStagingEntryName(name)) {
-    return true
-  }
-  // Codex creates its staging folders directly under the plugin cache root; installed plugins
-  // live deeper (cache/<plugin>/skills/<skill>) and may legitimately use a similar name.
-  return (
-    isCodexPluginStagingEntryName(name) &&
-    relative(rootPath, dirPath) === '' &&
-    isCodexPluginCacheRoot(rootPath)
-  )
 }
 
 /** Entry indexes of the plain child directories a walk enters. */
@@ -84,7 +75,7 @@ function enteredChildIndexes(
   }
   const indexes: number[] = []
   for (const [index, entry] of entries.entries()) {
-    if (!entry.isDirectory() || !entersDirectory(entry.name, options)) {
+    if (!entry.isDirectory() || !entersDirectory(entry.name, rootPath, dirPath, options)) {
       continue
     }
     // Directory entry names add one segment, so siblings share the depth verdict.
@@ -132,9 +123,8 @@ export async function findSkillFiles(
     const leaf = options.stopAtSkillDirectories === true && holdsSkillFile(entries)
     for (const [index, entry] of entries.entries()) {
       signal?.throwIfAborted()
-      // Hide transaction siblings so in-flight skills cannot appear twice or be deleted again,
-      // and Codex's leftover plugin staging copies under its plugin cache.
-      if (isSkippedEntryName(entry.name, rootPath, dirPath)) {
+      // Hide transaction siblings so in-flight skills cannot appear twice or be deleted again.
+      if (isSkillStagingEntryName(entry.name)) {
         continue
       }
       const entryPath = join(dirPath, entry.name)
@@ -163,7 +153,7 @@ export async function findSkillFiles(
       if (
         !leaf &&
         entry.isSymbolicLink() &&
-        entersDirectory(entry.name, options) &&
+        entersDirectory(entry.name, rootPath, dirPath, options) &&
         isWithinDepth(rootPath, entryPath, maxDepth)
       ) {
         // Follow provider directory links but guard realpaths against cycles.
