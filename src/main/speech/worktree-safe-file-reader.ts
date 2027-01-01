@@ -1,13 +1,19 @@
 import { constants as fsConstants, type Stats } from 'node:fs'
-import { lstat, open, realpath, type FileHandle } from 'node:fs/promises'
+import { lstat, open, readlink, realpath, type FileHandle } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isSensitiveOrExcludedPath } from '#shared/speech/dictation/dictation-symbol-extractor'
 import {
   isDescendantOrEqualAsync,
   isDescendantOrEqualExact
 } from '../filesystem/local-file-io/filesystem-path-containment'
+import {
+  readMacOsRootPinnedBatch,
+  resolveMacOsHandlePathsViaLsof
+} from './worktree-macos-pinned-reader'
 
 const BINARY_PROBE_BYTES = 8 * 1024
+const MAX_OPEN_HANDLE_BATCH = 24
+
 const NOFOLLOW_FLAG = typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0
 const NONBLOCK_FLAG = typeof fsConstants.O_NONBLOCK === 'number' ? fsConstants.O_NONBLOCK : 0
 const DIRECTORY_FLAG = typeof fsConstants.O_DIRECTORY === 'number' ? fsConstants.O_DIRECTORY : 0
@@ -19,18 +25,16 @@ export type WorkspaceScannerFsOps = {
   lstat: (path: string) => Promise<Stats>
   open: (path: string, flags: number) => Promise<FileHandle>
   realpath: (path: string) => Promise<string>
+  resolveHandlePaths?: (
+    handles: readonly FileHandle[],
+    signal?: AbortSignal
+  ) => Promise<(string | null)[]>
 }
 
 export const DEFAULT_SCANNER_FS_OPS: WorkspaceScannerFsOps = {
   lstat: (filePath) => lstat(filePath),
   open: (filePath, flags) => open(filePath, flags),
   realpath: (filePath) => realpath(filePath)
-}
-
-type VerifiedDirSegment = {
-  path: string
-  dev: number
-  ino: number
 }
 
 export function resolveWorktreeRelativeSegments(
@@ -96,6 +100,49 @@ async function closeQuietly(handle: FileHandle | null): Promise<void> {
   }
 }
 
+function isVerifiedContainedHandlePath(
+  worktreeRootRealPath: string,
+  fdRealPath: string | null
+): boolean {
+  if (!fdRealPath || fdRealPath.includes('\0') || fdRealPath.endsWith(' (deleted)')) {
+    return false
+  }
+  if (!isDescendantOrEqualExact(fdRealPath, worktreeRootRealPath)) {
+    return false
+  }
+  const rel = relative(worktreeRootRealPath, fdRealPath)
+  return Boolean(
+    rel &&
+    rel !== '.' &&
+    !rel.startsWith('..') &&
+    !isAbsolute(rel) &&
+    !isSensitiveOrExcludedPath(rel)
+  )
+}
+
+/**
+ * Resolves the kernel canonical path of each already-opened file handle.
+ * Fails closed (`null`) on platforms without an fd-bound path verifier so repeated directory
+ * swaps cannot bypass containment via separate pathname checks.
+ */
+async function defaultResolveHandlePaths(
+  handles: readonly FileHandle[],
+  signal?: AbortSignal
+): Promise<(string | null)[]> {
+  if (handles.length === 0 || signal?.aborted) {
+    return handles.map(() => null)
+  }
+  if (process.platform === 'linux') {
+    return Promise.all(
+      handles.map((handle) => readlink(`/proc/self/fd/${handle.fd}`).catch(() => null))
+    )
+  }
+  if (process.platform === 'darwin') {
+    return resolveMacOsHandlePathsViaLsof(handles, signal)
+  }
+  return handles.map(() => null)
+}
+
 /** On Linux, walks every directory segment through `/proc/self/fd/<fd>` with `O_NOFOLLOW` so
  *  swapping any intermediate directory component to a symlink cannot escape the worktree root. */
 async function readLinuxRootPinnedTextFile(
@@ -127,6 +174,10 @@ async function readLinuxRootPinnedTextFile(
     if (!openedStat.isFile()) {
       return null
     }
+    const fdPath = await readlink(`/proc/self/fd/${fileHandle.fd}`).catch(() => null)
+    if (!isVerifiedContainedHandlePath(worktreeRootRealPath, fdPath)) {
+      return null
+    }
     return await readBoundedTextFromHandle(fileHandle, maxBytes)
   } catch {
     return null
@@ -136,116 +187,179 @@ async function readLinuxRootPinnedTextFile(
   }
 }
 
-async function walkAndPinDirectories(
+async function openRegularCandidateHandle(
+  targetPath: string,
+  fsOps: WorkspaceScannerFsOps
+): Promise<FileHandle | null> {
+  let handle: FileHandle | null = null
+  try {
+    const preFileStat = await fsOps.lstat(targetPath)
+    if (preFileStat.isSymbolicLink() || !preFileStat.isFile()) {
+      return null
+    }
+    handle = await fsOps.open(targetPath, OPEN_READ_NOFOLLOW_FLAGS)
+    const openedStat = await handle.stat()
+    if (!openedStat.isFile()) {
+      await closeQuietly(handle)
+      return null
+    }
+    return handle
+  } catch {
+    await closeQuietly(handle)
+    return null
+  }
+}
+
+async function readHandleBoundChunk(
+  worktreeRootRealPath: string,
+  entries: readonly { index: number; targetPath: string }[],
+  maxBytes: number,
+  fsOps: WorkspaceScannerFsOps,
+  signal: AbortSignal | undefined,
+  results: (string | null)[]
+): Promise<void> {
+  const opened: { index: number; handle: FileHandle }[] = []
+  try {
+    for (const entry of entries) {
+      if (signal?.aborted) {
+        break
+      }
+      const handle = await openRegularCandidateHandle(entry.targetPath, fsOps)
+      if (handle) {
+        opened.push({ index: entry.index, handle })
+      }
+    }
+    if (opened.length === 0 || signal?.aborted) {
+      return
+    }
+    const resolvePaths = fsOps.resolveHandlePaths ?? defaultResolveHandlePaths
+    const fdPaths = await resolvePaths(
+      opened.map((item) => item.handle),
+      signal
+    )
+    for (let i = 0; i < opened.length; i += 1) {
+      if (signal?.aborted) {
+        break
+      }
+      if (!isVerifiedContainedHandlePath(worktreeRootRealPath, fdPaths[i] ?? null)) {
+        continue
+      }
+      results[opened[i]!.index] = await readBoundedTextFromHandle(
+        opened[i]!.handle,
+        maxBytes
+      ).catch(() => null)
+    }
+  } finally {
+    await Promise.all(opened.map((item) => closeQuietly(item.handle)))
+  }
+}
+
+/**
+ * Opens and reads up to `maxBytes` from a batch of files strictly bound to `worktreeRootRealPath`.
+ * Uses Linux `/proc/self/fd` traversal + `readlink`, macOS `fchdir` + `O_NOFOLLOW` + `F_GETPATH`,
+ * and fails closed whenever fd-bound containment verification is unavailable.
+ */
+export async function readVerifiedWorktreeTextFiles(
+  worktreeRootRealPath: string,
+  candidatePaths: readonly string[],
+  maxBytes: number,
+  options: { rawWorktreePath?: string; fsOps?: WorkspaceScannerFsOps; signal?: AbortSignal } = {}
+): Promise<(string | null)[]> {
+  const results: (string | null)[] = candidatePaths.map(() => null)
+  if (candidatePaths.length === 0 || options.signal?.aborted) {
+    return results
+  }
+  const fsOps = options.fsOps ?? DEFAULT_SCANNER_FS_OPS
+  const valid: { index: number; segments: string[]; targetPath: string }[] = []
+  for (let index = 0; index < candidatePaths.length; index += 1) {
+    const parsed = resolveWorktreeRelativeSegments(
+      worktreeRootRealPath,
+      candidatePaths[index]!,
+      options.rawWorktreePath
+    )
+    if (parsed) {
+      valid.push({ index, segments: parsed.segments, targetPath: parsed.targetPath })
+    }
+  }
+  if (valid.length === 0) {
+    return results
+  }
+  if (fsOps === DEFAULT_SCANNER_FS_OPS && process.platform === 'linux') {
+    for (const entry of valid) {
+      if (options.signal?.aborted) {
+        break
+      }
+      results[entry.index] = await readLinuxRootPinnedTextFile(
+        worktreeRootRealPath,
+        entry.segments,
+        maxBytes,
+        fsOps
+      )
+    }
+    return results
+  }
+  if (fsOps === DEFAULT_SCANNER_FS_OPS && process.platform === 'darwin') {
+    const contents = await readMacOsRootPinnedBatch(
+      worktreeRootRealPath,
+      valid.map((entry) => entry.segments),
+      maxBytes,
+      (fdPath) => isVerifiedContainedHandlePath(worktreeRootRealPath, fdPath),
+      options.signal
+    )
+    for (let i = 0; i < valid.length; i += 1) {
+      results[valid[i]!.index] = contents[i] ?? null
+    }
+    return results
+  }
+  for (let offset = 0; offset < valid.length; offset += MAX_OPEN_HANDLE_BATCH) {
+    if (options.signal?.aborted) {
+      break
+    }
+    await readHandleBoundChunk(
+      worktreeRootRealPath,
+      valid.slice(offset, offset + MAX_OPEN_HANDLE_BATCH),
+      maxBytes,
+      fsOps,
+      options.signal,
+      results
+    )
+  }
+  return results
+}
+
+/** Single-file convenience wrapper over `readVerifiedWorktreeTextFiles`. */
+export async function readVerifiedWorktreeTextFile(
+  worktreeRootRealPath: string,
+  candidatePath: string,
+  maxBytes: number,
+  options: { rawWorktreePath?: string; fsOps?: WorkspaceScannerFsOps; signal?: AbortSignal } = {}
+): Promise<string | null> {
+  const [content] = await readVerifiedWorktreeTextFiles(
+    worktreeRootRealPath,
+    [candidatePath],
+    maxBytes,
+    options
+  )
+  return content ?? null
+}
+
+async function verifyDirectoriesNonSymlink(
   worktreeRootRealPath: string,
   dirSegments: readonly string[],
   fsOps: WorkspaceScannerFsOps
-): Promise<VerifiedDirSegment[] | null> {
-  const verified: VerifiedDirSegment[] = []
+): Promise<boolean> {
   let current = worktreeRootRealPath
   for (const segment of dirSegments) {
     current = join(current, segment)
     const info = await fsOps.lstat(current)
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      return null
-    }
-    verified.push({ path: current, dev: info.dev, ino: info.ino })
-  }
-  return verified
-}
-
-async function verifyDirectoriesStillPinned(
-  verifiedDirs: readonly VerifiedDirSegment[],
-  fsOps: WorkspaceScannerFsOps
-): Promise<boolean> {
-  for (const expected of verifiedDirs) {
-    const info = await fsOps.lstat(expected.path)
-    if (info.isSymbolicLink() || !info.isDirectory()) {
-      return false
-    }
-    if (expected.ino !== 0 && (info.dev !== expected.dev || info.ino !== expected.ino)) {
       return false
     }
   }
   return true
 }
 
-/**
- * Opens and reads up to `maxBytes` from a file strictly bound to `worktreeRootRealPath`.
- * Closes CWE-367 directory-swap and leaf-symlink TOCTOU races using Linux `/proc/self/fd`
- * root-pinned `O_NOFOLLOW` traversal or cross-platform pre/post component `lstat` + `fstat` binding.
- */
-export async function readVerifiedWorktreeTextFile(
-  worktreeRootRealPath: string,
-  candidatePath: string,
-  maxBytes: number,
-  options: { rawWorktreePath?: string; fsOps?: WorkspaceScannerFsOps } = {}
-): Promise<string | null> {
-  const fsOps = options.fsOps ?? DEFAULT_SCANNER_FS_OPS
-  const parsed = resolveWorktreeRelativeSegments(
-    worktreeRootRealPath,
-    candidatePath,
-    options.rawWorktreePath
-  )
-  if (!parsed) {
-    return null
-  }
-  if (process.platform === 'linux' && fsOps === DEFAULT_SCANNER_FS_OPS) {
-    return readLinuxRootPinnedTextFile(worktreeRootRealPath, parsed.segments, maxBytes, fsOps)
-  }
-
-  let handle: FileHandle | null = null
-  try {
-    const dirSegments = parsed.segments.slice(0, -1)
-    const verifiedDirs = await walkAndPinDirectories(worktreeRootRealPath, dirSegments, fsOps)
-    if (!verifiedDirs) {
-      return null
-    }
-    const preFileStat = await fsOps.lstat(parsed.targetPath)
-    if (preFileStat.isSymbolicLink() || !preFileStat.isFile()) {
-      return null
-    }
-    handle = await fsOps.open(parsed.targetPath, OPEN_READ_NOFOLLOW_FLAGS)
-    const openedStat = await handle.stat()
-    if (!openedStat.isFile()) {
-      return null
-    }
-    if (
-      preFileStat.ino !== 0 &&
-      (openedStat.dev !== preFileStat.dev || openedStat.ino !== preFileStat.ino)
-    ) {
-      return null
-    }
-    // Re-verify every intermediate directory, leaf identity, and realpath AFTER open so a
-    // directory swap before lstat/open (even if swapped back afterward) cannot escape the root.
-    if (!(await verifyDirectoriesStillPinned(verifiedDirs, fsOps))) {
-      return null
-    }
-    const postFileStat = await fsOps.lstat(parsed.targetPath)
-    if (
-      postFileStat.isSymbolicLink() ||
-      !postFileStat.isFile() ||
-      (openedStat.ino !== 0 &&
-        (postFileStat.dev !== openedStat.dev || postFileStat.ino !== openedStat.ino))
-    ) {
-      return null
-    }
-    const postRealPath = await fsOps.realpath(parsed.targetPath)
-    if (!(await isDescendantOrEqualAsync(postRealPath, worktreeRootRealPath))) {
-      return null
-    }
-    const postRel = relative(worktreeRootRealPath, postRealPath)
-    if (!postRel || isSensitiveOrExcludedPath(postRel)) {
-      return null
-    }
-    return await readBoundedTextFromHandle(handle, maxBytes)
-  } catch {
-    return null
-  } finally {
-    await closeQuietly(handle)
-  }
-}
-
+/** Validates in-memory editor draft paths (no disk bytes are read from the target path). */
 export async function verifyContainedWorktreeDraftPath(
   worktreeRootRealPath: string,
   candidatePath: string,
@@ -261,8 +375,13 @@ export async function verifyContainedWorktreeDraftPath(
     return null
   }
   try {
-    const dirSegments = parsed.segments.slice(0, -1)
-    if (!(await walkAndPinDirectories(worktreeRootRealPath, dirSegments, fsOps))) {
+    if (
+      !(await verifyDirectoriesNonSymlink(
+        worktreeRootRealPath,
+        parsed.segments.slice(0, -1),
+        fsOps
+      ))
+    ) {
       return null
     }
     const fileInfo = await fsOps.lstat(parsed.targetPath)

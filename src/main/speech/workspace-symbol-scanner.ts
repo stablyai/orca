@@ -13,6 +13,7 @@ import type {
 import {
   DEFAULT_SCANNER_FS_OPS,
   readVerifiedWorktreeTextFile,
+  readVerifiedWorktreeTextFiles,
   resolveWorktreeRelativeSegments,
   verifyContainedWorktreeDraftPath,
   type WorkspaceScannerFsOps
@@ -183,8 +184,15 @@ export async function scanWorkspaceSymbolsWithStatus(
     (left, right) => Number(Boolean(right.active)) - Number(Boolean(left.active))
   )
 
+  const pendingDiskOpenFiles: {
+    filePath: string
+    relativePath: string
+    targetPath: string
+    active: boolean
+  }[] = []
+
   for (const openFile of prioritizedOpenFiles) {
-    if (scannedPaths.size >= maxFiles || options.signal?.aborted) {
+    if (scannedPaths.size + pendingDiskOpenFiles.length >= maxFiles || options.signal?.aborted) {
       break
     }
     const parsed = resolveWorktreeRelativeSegments(
@@ -195,7 +203,6 @@ export async function scanWorkspaceSymbolsWithStatus(
     if (!parsed || scannedPaths.has(parsed.targetPath)) {
       continue
     }
-    let content: string | null
     if (typeof openFile.dirtyDraftContent === 'string') {
       const verifiedPath = await verifyContainedWorktreeDraftPath(
         worktreeRootRealPath,
@@ -206,27 +213,45 @@ export async function scanWorkspaceSymbolsWithStatus(
       if (!verifiedPath) {
         continue
       }
-      content = openFile.dirtyDraftContent.slice(0, maxBytesPerFile)
-    } else {
-      content = await readVerifiedWorktreeTextFile(
-        worktreeRootRealPath,
-        openFile.filePath,
-        maxBytesPerFile,
-        { rawWorktreePath: options.worktreePath, fsOps }
-      )
-    }
-    if (content === null) {
+      scannedPaths.add(parsed.targetPath)
+      const content = openFile.dirtyDraftContent.slice(0, maxBytesPerFile)
+      if (content) {
+        addWeightedIdentifiers(
+          scores,
+          extractWorkspaceIdentifiers(content, parsed.relativePath),
+          openFile.active ? SCORE_ACTIVE_OPEN_FILE : SCORE_OPEN_FILE
+        )
+      }
       continue
     }
     scannedPaths.add(parsed.targetPath)
-    if (!content) {
-      continue
-    }
-    addWeightedIdentifiers(
-      scores,
-      extractWorkspaceIdentifiers(content, parsed.relativePath),
-      openFile.active ? SCORE_ACTIVE_OPEN_FILE : SCORE_OPEN_FILE
+    pendingDiskOpenFiles.push({
+      filePath: openFile.filePath,
+      relativePath: parsed.relativePath,
+      targetPath: parsed.targetPath,
+      active: Boolean(openFile.active)
+    })
+  }
+
+  if (pendingDiskOpenFiles.length > 0 && !options.signal?.aborted) {
+    const openContents = await readVerifiedWorktreeTextFiles(
+      worktreeRootRealPath,
+      pendingDiskOpenFiles.map((entry) => entry.filePath),
+      maxBytesPerFile,
+      { rawWorktreePath: options.worktreePath, fsOps, signal: options.signal }
     )
+    for (let index = 0; index < pendingDiskOpenFiles.length; index += 1) {
+      const content = openContents[index]
+      if (!content) {
+        continue
+      }
+      const entry = pendingDiskOpenFiles[index]!
+      addWeightedIdentifiers(
+        scores,
+        extractWorkspaceIdentifiers(content, entry.relativePath),
+        entry.active ? SCORE_ACTIVE_OPEN_FILE : SCORE_OPEN_FILE
+      )
+    }
   }
 
   if (options.conversationTexts && options.conversationTexts.length > 0) {
@@ -245,29 +270,29 @@ export async function scanWorkspaceSymbolsWithStatus(
     fsOps,
     options.signal
   )
-  for (let index = 0; index < recentFiles.length; index += 1) {
-    if (options.signal?.aborted) {
-      break
-    }
-    const file = recentFiles[index]!
-    const content = await readVerifiedWorktreeTextFile(
+  if (recentFiles.length > 0 && !options.signal?.aborted) {
+    const recentContents = await readVerifiedWorktreeTextFiles(
       worktreeRootRealPath,
-      file.canonicalPath,
+      recentFiles.map((file) => file.canonicalPath),
       maxBytesPerFile,
-      { fsOps }
+      { fsOps, signal: options.signal }
     )
-    if (!content) {
-      continue
+    for (let index = 0; index < recentFiles.length; index += 1) {
+      const content = recentContents[index]
+      if (!content) {
+        continue
+      }
+      const file = recentFiles[index]!
+      const recencyBonus = Math.max(
+        0,
+        SCORE_RECENT_FILE_BONUS - Math.floor((index * 10) / Math.max(1, recentFiles.length))
+      )
+      addWeightedIdentifiers(
+        scores,
+        extractWorkspaceIdentifiers(content, file.relativePath),
+        SCORE_RECENT_FILE_BASE + recencyBonus
+      )
     }
-    const recencyBonus = Math.max(
-      0,
-      SCORE_RECENT_FILE_BONUS - Math.floor((index * 10) / Math.max(1, recentFiles.length))
-    )
-    addWeightedIdentifiers(
-      scores,
-      extractWorkspaceIdentifiers(content, file.relativePath),
-      SCORE_RECENT_FILE_BASE + recencyBonus
-    )
   }
 
   const candidates = [...scores.entries()]

@@ -3,8 +3,10 @@ import {
   getRepoExecutionHostId,
   isRemoteExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
 import {
@@ -58,6 +60,7 @@ type VocabularyFolderWorkspaceView = {
 type VocabularyStoreView = {
   getSettings(): { voice?: VoiceSettings }
   getRepo(id: string): Repo | undefined
+  getRepos?: () => readonly Repo[]
   getFolderWorkspace?: (id: string) => VocabularyFolderWorkspaceView | undefined
   getWorkspaceSession?: (hostId?: string) => WorkspaceSessionState
 }
@@ -189,12 +192,27 @@ function resolveWorktreePathFromStore(
   return splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? null
 }
 
-function resolveRepoForWorktree(store: VocabularyStoreView, worktreeId: string): Repo | undefined {
+function resolveRepoForWorktree(
+  store: VocabularyStoreView,
+  worktreeId: string,
+  explicitHostId?: ExecutionHostId | null
+): Repo | undefined {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
     return undefined
   }
-  return store.getRepo(getRepoIdFromWorktreeId(worktreeId))
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const normalizedHostId = normalizeExecutionHostId(explicitHostId)
+  if (normalizedHostId && store.getRepos) {
+    const matched = createRepoRowExecutionHostLookup(store.getRepos()).byHost(
+      repoId,
+      normalizedHostId
+    )
+    if (matched) {
+      return matched
+    }
+  }
+  return store.getRepo(repoId)
 }
 
 function resolveExecutionHostId(
@@ -202,8 +220,9 @@ function resolveExecutionHostId(
   repo: Repo | undefined,
   folderWorkspace: VocabularyFolderWorkspaceView | undefined
 ): ExecutionHostId {
-  if (context?.executionHostId && isRemoteExecutionHostId(context.executionHostId)) {
-    return context.executionHostId
+  const explicitHostId = normalizeExecutionHostId(context?.executionHostId)
+  if (explicitHostId) {
+    return explicitHostId
   }
   if (repo) {
     const repoHost = getRepoExecutionHostId(repo)
@@ -526,7 +545,9 @@ export async function resolveBuiltInDictationTerms(
 ): Promise<DictationTerm[]> {
   const voice = store.getSettings().voice
   const worktreeId = context?.worktreeId
-  const repo = worktreeId ? resolveRepoForWorktree(store, worktreeId) : undefined
+  const repo = worktreeId
+    ? resolveRepoForWorktree(store, worktreeId, context?.executionHostId)
+    : undefined
   const folderWorkspace = worktreeId ? resolveFolderWorkspace(store, worktreeId) : undefined
   const manualTerms = dictationTermsFor(voice, {
     dictationTerms: context?.repoTerms ?? repo?.dictationTerms,
@@ -603,7 +624,7 @@ export async function warmWorkspaceDictationVocabulary(
   if (voice?.dictationWorkspaceVocabulary === false || !context?.worktreeId) {
     return
   }
-  const repo = resolveRepoForWorktree(store, context.worktreeId)
+  const repo = resolveRepoForWorktree(store, context.worktreeId, context.executionHostId)
   const folderWorkspace = resolveFolderWorkspace(store, context.worktreeId)
   const executionHostId = resolveExecutionHostId(context, repo, folderWorkspace)
   const conversationTexts = conversationTextsFromContext(

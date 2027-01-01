@@ -6,7 +6,8 @@ import {
   supportsDashComments,
   supportsHashComments,
   supportsJsRegexLiterals,
-  supportsSlashComments,
+  supportsSlashBlockComments,
+  supportsSlashLineComments,
   tryConsumeJsRegexLiteral,
   type SanitizerSyntax
 } from './dictation-symbol-syntax'
@@ -288,6 +289,7 @@ type StringScanState = {
   inLineComment: boolean
   inBlockComment: boolean
   canStartRegex: boolean
+  afterMemberDot: boolean
   templateBraceDepths: number[]
 }
 
@@ -306,6 +308,7 @@ function advanceInsideQuote(
     state.templateBraceDepths.push(1)
     state.quote = null
     state.canStartRegex = true
+    state.afterMemberDot = false
     out.push(' ', ' ')
     return index + 1
   }
@@ -314,17 +317,20 @@ function advanceInsideQuote(
       state.quote = null
       state.quoteLen = 1
       state.canStartRegex = false
+      state.afterMemberDot = false
       out.push(' ', ' ', ' ')
       return index + 2
     }
   } else if (ch === state.quote) {
     state.quote = null
     state.canStartRegex = false
+    state.afterMemberDot = false
     out.push(' ')
     return index
   } else if (ch === '\n' && state.quote !== '`') {
     state.quote = null
     state.canStartRegex = true
+    state.afterMemberDot = false
     out.push('\n')
     return index
   }
@@ -342,6 +348,7 @@ function tryOpenStringQuote(
   if (ch === '`') {
     state.quote = '`'
     state.quoteLen = 1
+    state.afterMemberDot = false
     out.push(' ')
     return index
   }
@@ -357,6 +364,7 @@ function tryOpenStringQuote(
   }
   state.quote = ch
   state.quoteLen = isTriple ? 3 : 1
+  state.afterMemberDot = false
   out.push(' ')
   if (isTriple) {
     out.push(' ', ' ')
@@ -373,10 +381,12 @@ function tryAdvanceTemplateBrace(ch: string, state: StringScanState, out: string
   if (ch === '{') {
     state.templateBraceDepths[state.templateBraceDepths.length - 1] = depth + 1
     state.canStartRegex = true
+    state.afterMemberDot = false
     out.push(ch)
     return true
   }
   if (ch === '}') {
+    state.afterMemberDot = false
     if (depth === 1) {
       state.templateBraceDepths.pop()
       state.quote = '`'
@@ -409,20 +419,23 @@ function tryStartComment(
     out.push(' ', ' ')
     return index + 1
   }
-  if (ch === '/' && supportsSlashComments(state.syntax)) {
-    if (text[index + 1] === '/' && (index === 0 || text[index - 1] !== ':')) {
-      if (state.syntax === 'auto' && isLikelyFloorDivision(text, index)) {
-        return null
-      }
-      state.inLineComment = true
-      out.push(' ', ' ')
-      return index + 1
+  if (
+    ch === '/' &&
+    text[index + 1] === '/' &&
+    supportsSlashLineComments(state.syntax) &&
+    (index === 0 || text[index - 1] !== ':')
+  ) {
+    if (state.syntax === 'auto' && isLikelyFloorDivision(text, index)) {
+      return null
     }
-    if (text[index + 1] === '*') {
-      state.inBlockComment = true
-      out.push(' ', ' ')
-      return index + 1
-    }
+    state.inLineComment = true
+    out.push(' ', ' ')
+    return index + 1
+  }
+  if (ch === '/' && text[index + 1] === '*' && supportsSlashBlockComments(state.syntax)) {
+    state.inBlockComment = true
+    out.push(' ', ' ')
+    return index + 1
   }
   return null
 }
@@ -441,12 +454,33 @@ function advanceCodeChar(
     }
     const word = text.slice(index, end)
     out.push(word)
-    state.canStartRegex = canRegexFollowWord(word)
+    // Property names like `stats.return` or `stats?.return` are member accesses, not keywords.
+    state.canStartRegex = !state.afterMemberDot && canRegexFollowWord(word)
+    state.afterMemberDot = false
     return end - 1
+  }
+  if ((ch === '+' && text[index + 1] === '+') || (ch === '-' && text[index + 1] === '-')) {
+    out.push(ch, ch)
+    // Preserve canStartRegex: postfix `x++`/`x--` keeps false (division next); prefix keeps true.
+    state.afterMemberDot = false
+    return index + 1
+  }
+  if (ch === '.') {
+    if (text[index + 1] === '.' && text[index + 2] === '.') {
+      out.push('.', '.', '.')
+      state.canStartRegex = true
+      state.afterMemberDot = false
+      return index + 2
+    }
+    out.push('.')
+    state.canStartRegex = false
+    state.afterMemberDot = true
+    return index
   }
   out.push(ch)
   if (ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n') {
     state.canStartRegex = canRegexFollowPunct(ch)
+    state.afterMemberDot = false
   }
   return index
 }
@@ -465,6 +499,7 @@ export function stripQuotedStringLiterals(text: string, filePath?: string): stri
     inLineComment: false,
     inBlockComment: false,
     canStartRegex: true,
+    afterMemberDot: false,
     templateBraceDepths: []
   }
 
@@ -494,6 +529,7 @@ export function stripQuotedStringLiterals(text: string, filePath?: string): stri
       if (regexEnd !== null) {
         out.push(' '.repeat(regexEnd - index + 1))
         state.canStartRegex = false
+        state.afterMemberDot = false
         index = regexEnd
         continue
       }

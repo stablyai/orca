@@ -4,6 +4,7 @@ export type SanitizerSyntax =
   | 'c-family'
   | 'python'
   | 'hash-comment'
+  | 'sql'
   | 'dash-comment'
 
 const PYTHON_EXTENSIONS = new Set(['py', 'pyi', 'pyw'])
@@ -53,7 +54,8 @@ const HASH_COMMENT_BASENAMES = new Set([
   'rakefile',
   'justfile'
 ])
-const DASH_COMMENT_EXTENSIONS = new Set(['sql', 'lua', 'hs', 'elm', 'ada'])
+const SQL_EXTENSIONS = new Set(['sql'])
+const DASH_COMMENT_EXTENSIONS = new Set(['lua', 'hs', 'elm', 'ada'])
 
 const REGEX_PREFIX_KEYWORDS = new Set([
   'return',
@@ -98,7 +100,7 @@ const REGEX_ALLOWING_PUNCT = new Set([
 
 const OPERAND_END_RE = /[\p{ID_Continue})\]]/u
 const FLOOR_DIV_RHS_START_RE = /[\p{ID_Continue}(+\-~]/u
-const PROSE_WORDS_RE = /[\p{ID_Continue}][ \t]+[\p{ID_Continue}]/u
+const ID_CONTINUE_RE = /[\p{ID_Continue}]/u
 const REGEX_FLAG_RE = /[A-Za-z]/
 
 export function detectSanitizerSyntax(filePath?: string): SanitizerSyntax {
@@ -127,14 +129,21 @@ export function detectSanitizerSyntax(filePath?: string): SanitizerSyntax {
   if (HASH_COMMENT_EXTENSIONS.has(ext)) {
     return 'hash-comment'
   }
+  if (SQL_EXTENSIONS.has(ext)) {
+    return 'sql'
+  }
   if (DASH_COMMENT_EXTENSIONS.has(ext)) {
     return 'dash-comment'
   }
   return 'auto'
 }
 
-export function supportsSlashComments(syntax: SanitizerSyntax): boolean {
+export function supportsSlashLineComments(syntax: SanitizerSyntax): boolean {
   return syntax === 'auto' || syntax === 'js' || syntax === 'c-family'
+}
+
+export function supportsSlashBlockComments(syntax: SanitizerSyntax): boolean {
+  return syntax === 'auto' || syntax === 'js' || syntax === 'c-family' || syntax === 'sql'
 }
 
 export function supportsHashComments(syntax: SanitizerSyntax): boolean {
@@ -142,7 +151,7 @@ export function supportsHashComments(syntax: SanitizerSyntax): boolean {
 }
 
 export function supportsDashComments(syntax: SanitizerSyntax): boolean {
-  return syntax === 'dash-comment'
+  return syntax === 'sql' || syntax === 'dash-comment'
 }
 
 export function supportsJsRegexLiterals(syntax: SanitizerSyntax): boolean {
@@ -151,7 +160,8 @@ export function supportsJsRegexLiterals(syntax: SanitizerSyntax): boolean {
 
 /**
  * In extensionless (`auto`) scans, distinguishes Python floor division (`a // b`) from a C/JS line
- * comment (`// comment`) so `pitch_limit = frame_count // audio_buffer` retains `audio_buffer`.
+ * comment (`// comment`) in O(N) total time across the input by stopping at the next `//`, `#`, or
+ * newline without rescanning the remainder of the line.
  */
 export function isLikelyFloorDivision(text: string, slashIndex: number): boolean {
   let prev = slashIndex - 1
@@ -168,15 +178,40 @@ export function isLikelyFloorDivision(text: string, slashIndex: number): boolean
   if (rhsStart >= text.length || !FLOOR_DIV_RHS_START_RE.test(text[rhsStart]!)) {
     return false
   }
-  let lineEnd = rhsStart
-  while (lineEnd < text.length && text[lineEnd] !== '\n' && text[lineEnd] !== '\r') {
-    lineEnd += 1
+  let inWord = false
+  let hadWordThenSpace = false
+  for (let pos = rhsStart; pos < text.length; pos += 1) {
+    const ch = text[pos]!
+    if (ch === '\n' || ch === '\r' || ch === '#') {
+      break
+    }
+    if (ch === '/' && text[pos + 1] === '/') {
+      break
+    }
+    if (
+      ch === '`' ||
+      ch === '"' ||
+      ch === "'" ||
+      (ch === ':' && text[pos + 1] === '/' && text[pos + 2] === '/')
+    ) {
+      return false
+    }
+    if (ID_CONTINUE_RE.test(ch)) {
+      if (hadWordThenSpace) {
+        return false
+      }
+      inWord = true
+    } else if (ch === ' ' || ch === '\t') {
+      if (inWord) {
+        hadWordThenSpace = true
+        inWord = false
+      }
+    } else {
+      inWord = false
+      hadWordThenSpace = false
+    }
   }
-  const rhs = text.slice(rhsStart, lineEnd).split('#', 1)[0]!.trim()
-  if (!rhs || rhs.includes('`') || rhs.includes('"') || rhs.includes("'")) {
-    return false
-  }
-  return !PROSE_WORDS_RE.test(rhs)
+  return true
 }
 
 export function canRegexFollowPunct(ch: string): boolean {

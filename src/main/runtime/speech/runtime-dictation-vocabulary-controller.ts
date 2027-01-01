@@ -1,9 +1,15 @@
 import { join } from 'node:path'
 import {
   getRepoExecutionHostId,
-  isRemoteExecutionHostId
+  isRemoteExecutionHostId,
+  normalizeExecutionHostId
 } from '#shared/execution-host/execution-host'
+import {
+  createRepoRowExecutionHostLookup,
+  resolveWorktreeExecutionHost
+} from '#shared/execution-host/worktree-execution-host-resolution'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   DictationVocabularySnapshot,
   DictationWorkspaceSymbolsResult
@@ -36,13 +42,50 @@ type DictationVocabularyControllerDeps = {
 }
 
 function isRemoteOwnedWorktree(store: RuntimeStore, resolved: ResolvedWorktree): boolean {
+  // Honor explicit worktree host before store.getRepo(repoId), which returns only the first row
+  // when one repoId has both local and remote registrations.
+  const explicitHostId = normalizeExecutionHostId(resolved.hostId)
+  if (explicitHostId) {
+    return isRemoteExecutionHostId(explicitHostId)
+  }
   const scope = parseWorkspaceKey(resolved.id)
   if (scope?.type === 'folder') {
     const folder = store.getFolderWorkspace?.(scope.folderWorkspaceId)
     return folder ? isRemoteExecutionHostId(getRepoExecutionHostId(folder)) : false
   }
+  const resolution = resolveWorktreeExecutionHost(
+    createRepoRowExecutionHostLookup(store.getRepos()),
+    { repoId: resolved.repoId, hostId: resolved.hostId }
+  )
+  if (resolution.kind === 'resolved') {
+    return isRemoteExecutionHostId(resolution.hostId)
+  }
+  if (resolution.reason === 'ambiguous' || resolution.reason === 'malformed') {
+    return true
+  }
   const repo = store.getRepo(resolved.repoId)
   return repo ? isRemoteExecutionHostId(getRepoExecutionHostId(repo)) : false
+}
+
+function resolveRepoForResolvedWorktree(
+  store: RuntimeStore,
+  resolved: ResolvedWorktree
+): Repo | undefined {
+  const scope = parseWorkspaceKey(resolved.id)
+  if (scope?.type === 'folder') {
+    return undefined
+  }
+  const explicitHostId = normalizeExecutionHostId(resolved.hostId)
+  if (explicitHostId) {
+    const matched = createRepoRowExecutionHostLookup(store.getRepos()).byHost(
+      resolved.repoId,
+      explicitHostId
+    )
+    if (matched) {
+      return matched
+    }
+  }
+  return store.getRepo(resolved.repoId)
 }
 
 function buildOwnerOpenFiles(
@@ -148,6 +191,7 @@ export class RuntimeDictationVocabularyController {
         store,
         worktreeId: resolved.id,
         worktreePath: resolved.path,
+        repo: resolveRepoForResolvedWorktree(store, resolved),
         session: this.deps.getWorkspaceSessionForWorktree(resolved.id),
         limit: params.limit,
         readConversationTexts,

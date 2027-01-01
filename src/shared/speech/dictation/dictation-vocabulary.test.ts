@@ -170,6 +170,16 @@ describe('extractWorkspaceIdentifiers', () => {
     expect(pyCounts.has('frame_count')).toBe(true)
     expect(pyCounts.has('audio_buffer')).toBe(true)
     expect(pyCounts.has('calc_pitch')).toBe(true)
+
+    const sqlBlock = '/* ` */\nSELECT PitchLimit FROM AudioBuffer;\n'
+    const sqlCounts = extractWorkspaceIdentifiers(sqlBlock, 'queries/audio.sql')
+    expect(sqlCounts.has('PitchLimit')).toBe(true)
+    expect(sqlCounts.has('AudioBuffer')).toBe(true)
+
+    const sqlDoubleSlash = 'SELECT PitchLimit // AudioBuffer;\n'
+    const sqlSlashCounts = extractWorkspaceIdentifiers(sqlDoubleSlash, 'queries/audio.sql')
+    expect(sqlSlashCounts.has('PitchLimit')).toBe(true)
+    expect(sqlSlashCounts.has('AudioBuffer')).toBe(true)
   })
 
   it('recognizes JavaScript regex literals before block-comment detection while preserving real comments', () => {
@@ -178,6 +188,11 @@ describe('extractWorkspaceIdentifiers', () => {
     const divisionThenComment =
       "const ratio = totalCount / divisor; /* block comment with 'quote' and `backtick` */\nexport const SpeechEngine = 1;\n"
     const keywordRegex = 'return /[/*]/g.test(input)\nexport const DictationCache = 1;\n'
+    const memberReturnDiv = 'const ratio = stats.return / totalCount / bufferSize\n'
+    const optionalMemberReturnDiv = 'const ratio = stats?.return / totalCount / bufferSize\n'
+    const postfixIncDiv = 'const ratio = frameCount++ / totalCount / bufferSize\n'
+    const postfixDecDiv = 'const ratio = frameCount-- / totalCount / bufferSize\n'
+    const memberReturnBlockComment = 'const ratio = stats.return / divisor /* CommentBody */\n'
 
     expect(extractWorkspaceIdentifiers(charClassRegex).has('PitchLimit')).toBe(true)
     expect(extractWorkspaceIdentifiers(charClassRegex, 'src/parser.ts').has('PitchLimit')).toBe(
@@ -190,22 +205,34 @@ describe('extractWorkspaceIdentifiers', () => {
     expect(extractWorkspaceIdentifiers(keywordRegex, 'src/cache.ts').has('DictationCache')).toBe(
       true
     )
+
+    for (const source of [memberReturnDiv, optionalMemberReturnDiv, postfixIncDiv, postfixDecDiv]) {
+      const counts = extractWorkspaceIdentifiers(source, 'src/metrics.ts')
+      expect(counts.has('totalCount'), `expected totalCount in ${source}`).toBe(true)
+      expect(counts.has('bufferSize'), `expected bufferSize in ${source}`).toBe(true)
+    }
+    const commentCounts = extractWorkspaceIdentifiers(memberReturnBlockComment, 'src/metrics.ts')
+    expect(commentCounts.has('CommentBody')).toBe(false)
   })
 
-  it('scans pathological repeated sensitive-word sequences in linear time without ReDoS', () => {
+  it('scans pathological repeated sensitive-word sequences and repeated // lines in linear time', () => {
     const probe819 = `${'// '}${'auth.'.repeat(819)}\nconst PitchLimit = 1\n`
     const probe4000 = `${'auth.'.repeat(4000)}\nconst PitchLimit = 1\n`
     const probeRepeatedColon = `${'password: '.repeat(2000)}\nconst PitchLimit = 1\n`
+    const probeRepeatedFloorDiv = `${'pitch_limit // '.repeat(4096)}audio_buffer\n`
 
     const start = performance.now()
     const first = extractWorkspaceIdentifiers(probe819)
     const second = extractWorkspaceIdentifiers(probe4000)
     const third = extractWorkspaceIdentifiers(probeRepeatedColon)
+    const fourth = extractWorkspaceIdentifiers(probeRepeatedFloorDiv, 'README.md')
     const elapsedMs = performance.now() - start
 
     expect(first.has('PitchLimit')).toBe(true)
     expect(second.has('PitchLimit')).toBe(true)
     expect(third.has('PitchLimit')).toBe(true)
+    expect(fourth.has('pitch_limit')).toBe(true)
+    expect(fourth.has('audio_buffer')).toBe(true)
     expect(elapsedMs).toBeLessThan(100)
   })
 

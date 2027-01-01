@@ -204,6 +204,70 @@ describe('RuntimeDictationVocabularyController', () => {
     expect(result.entries).toEqual([])
   })
 
+  it('honors resolved.hostId before store.getRepo when one repoId has mixed local and remote registrations', async () => {
+    const localWtPath = await createTempDir('orca-mixed-host-local-')
+    await writeFile(join(localWtPath, 'audio.ts'), 'export const MixedHostLocalSymbol = 7\n')
+    const remoteFirstRepo = makeFolderRepo({
+      id: 'repo-shared-id',
+      path: '/srv/remote-copy',
+      executionHostId: 'runtime:env-prod'
+    })
+    const localSecondRepo = makeFolderRepo({
+      id: 'repo-shared-id',
+      path: localWtPath,
+      executionHostId: 'local'
+    })
+    const localWorktreeId = composeWorktreeId(localSecondRepo.id, localWtPath)
+
+    const remoteFirstStore = partialRuntimeStore({
+      getRepos: () => [remoteFirstRepo, localSecondRepo],
+      // Simulates store.getRepo(id) returning the first (remote) registration.
+      getRepo: (id) => (id === 'repo-shared-id' ? remoteFirstRepo : undefined)
+    })
+    const localController = new RuntimeDictationVocabularyController({
+      getStore: () => remoteFirstStore,
+      resolveWorkspaceSelector: vi.fn().mockResolvedValue({
+        id: localWorktreeId,
+        repoId: 'repo-shared-id',
+        path: localWtPath,
+        hostId: 'local'
+      }),
+      resolveWorkspacePath: async () => localWtPath,
+      getWorkspaceSessionForWorktree: () => null,
+      readConversationTexts: () => []
+    })
+
+    const localScan = await localController.scanWorkspaceSymbols({
+      worktree: `id:${localWorktreeId}`
+    })
+    expect(localScan.completed).toBe(true)
+    expect(localScan.candidates.map((candidate) => candidate.term)).toContain(
+      'MixedHostLocalSymbol'
+    )
+
+    // Conversely, when the first registration is local but resolved.hostId is remote, never scan local disk.
+    const localFirstStore = partialRuntimeStore({
+      getRepos: () => [localSecondRepo, remoteFirstRepo],
+      getRepo: (id) => (id === 'repo-shared-id' ? localSecondRepo : undefined)
+    })
+    const remoteController = new RuntimeDictationVocabularyController({
+      getStore: () => localFirstStore,
+      resolveWorkspaceSelector: vi.fn().mockResolvedValue({
+        id: localWorktreeId,
+        repoId: 'repo-shared-id',
+        path: localWtPath,
+        hostId: 'runtime:env-prod'
+      }),
+      resolveWorkspacePath: async () => localWtPath,
+      getWorkspaceSessionForWorktree: () => null,
+      readConversationTexts: () => []
+    })
+    const remoteScan = await remoteController.scanWorkspaceSymbols({
+      worktree: `id:${localWorktreeId}`
+    })
+    expect(remoteScan).toEqual({ candidates: [], completed: false })
+  })
+
   it('routes two-host built-in and external vocabulary over real RpcDispatcher and enforces owner sharing gate', async () => {
     const localDir = await createTempDir('orca-two-host-local-')
     const remoteDir = await createTempDir('orca-two-host-remote-')

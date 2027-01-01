@@ -203,6 +203,70 @@ describe('scanWorkspaceSymbols', () => {
         })
       ).toBeNull()
       expect(swappedAndRestored).toBe(true)
+
+      // Case 3: Repeated directory swap across separate pathname checks (CWE-22):
+      // swap to outside symlink for pre-lstat/open, restore immediately after open (before any
+      // post-open check), swap back if a post-open leaf lstat runs, and restore before realpath.
+      // Only a handle-bound check rejects the opened outside file.
+      let leafLstatCalls = 0
+      let repeatedSwaps = 0
+      let subDirIsSymlink = false
+      const repeatedSwapOps: WorkspaceScannerFsOps = {
+        lstat: async (filePath) => {
+          if (filePath === targetFile) {
+            leafLstatCalls += 1
+            if ((leafLstatCalls === 1 || leafLstatCalls === 2) && !subDirIsSymlink) {
+              repeatedSwaps += 1
+              subDirIsSymlink = true
+              await rename(subDir, backupDir)
+              await symlink(realOutside, subDir)
+            }
+          }
+          return lstat(filePath)
+        },
+        open: async (filePath, flags) => {
+          const handle = await open(filePath, flags)
+          if (filePath === targetFile && subDirIsSymlink) {
+            subDirIsSymlink = false
+            await unlink(subDir)
+            await rename(backupDir, subDir)
+          }
+          return handle
+        },
+        realpath: async (filePath) => {
+          if (filePath === targetFile && subDirIsSymlink) {
+            subDirIsSymlink = false
+            await unlink(subDir)
+            await rename(backupDir, subDir)
+          }
+          return realpath(filePath)
+        }
+      }
+      expect(
+        await readVerifiedWorktreeTextFile(realWorktree, targetFile, 4096, {
+          fsOps: repeatedSwapOps
+        })
+      ).toBeNull()
+      expect(repeatedSwaps).toBeGreaterThanOrEqual(1)
+      expect(subDirIsSymlink).toBe(false)
+
+      // Legitimate nested file still reads cleanly via kernel fd-bound containment when unswapped.
+      expect(await readVerifiedWorktreeTextFile(realWorktree, targetFile, 4096)).toContain(
+        'SafeInnerSymbol'
+      )
+
+      // Fail closed when fd-bound canonical path verification is unavailable (e.g. unsupported OS).
+      const unavailableVerifierOps: WorkspaceScannerFsOps = {
+        lstat: (filePath) => lstat(filePath),
+        open: (filePath, flags) => open(filePath, flags),
+        realpath: (filePath) => realpath(filePath),
+        resolveHandlePaths: async (handles) => handles.map(() => null)
+      }
+      expect(
+        await readVerifiedWorktreeTextFile(realWorktree, targetFile, 4096, {
+          fsOps: unavailableVerifierOps
+        })
+      ).toBeNull()
     }
   )
 
