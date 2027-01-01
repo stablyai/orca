@@ -9,9 +9,10 @@ import {
   readDurableDraftFields,
   updateDurableDraftField
 } from '../../drafts/durable-draft-fields'
+import { draftTextHash } from '../../drafts/durable-draft-rows'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
 
-const savedStartSchema = z.object({ id: z.string(), target: z.string(), text: z.string() })
+const savedStartSchema = z.object({ id: z.string(), target: z.string(), textHash: z.string() })
 type SavedStart = z.infer<typeof savedStartSchema>
 
 /** `again`: this task went out under the id before, and its answer never came. */
@@ -43,9 +44,10 @@ export async function reserveLauncherStartId(
   text: string
 ): Promise<LauncherStartId> {
   const saved = readSavedStart(readDurableDraftFields(key).start)
+  const textHash = draftTextHash(text)
   if (
     saved?.target === target &&
-    saved.text === text &&
+    saved.textHash === textHash &&
     !waiting.has(saved.id) &&
     !isExpired(saved.id)
   ) {
@@ -54,7 +56,11 @@ export async function reserveLauncherStartId(
   }
   const id = structuredSessionOperationId()
   waiting.add(id)
-  updateDurableDraftField(key, 'start', JSON.stringify({ id, target, text } satisfies SavedStart))
+  updateDurableDraftField(
+    key,
+    'start',
+    JSON.stringify({ id, target, textHash } satisfies SavedStart)
+  )
   await flushDurableDraftFields(key)
   return { id, again: false }
 }
