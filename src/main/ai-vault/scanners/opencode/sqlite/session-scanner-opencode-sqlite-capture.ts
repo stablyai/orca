@@ -2,7 +2,7 @@ import {
   OPENCODE_CAPTURE_RECORD_LIMIT,
   OPENCODE_CAPTURE_TEXT_LIMIT
 } from './opencode-transcript-capture-limits'
-import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { timestampIso } from '../../../parsing/session-scanner-accumulator'
 import { asRecord } from '../../../parsing/session-record-fields'
 import { extractPartText, readOpenCodeSqliteSession } from './session-scanner-opencode-sqlite'
@@ -23,6 +23,7 @@ import {
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 // Capture shares session decoding with listing but selects the full transcript instead of the preview window.
 
@@ -68,7 +69,7 @@ function toCaptureRow(value: unknown): CaptureRow | null {
 
 /** Combine a tool call and outcome from one part using the text format shared by other providers. */
 function toolPartText(partData: string): { text: string; textTruncated: boolean } | null {
-  const part = asRecord(parseJson(partData))
+  const part = asRecord(parseJsonOrNull(partData))
   if (!part) {
     return null
   }
@@ -79,15 +80,7 @@ function toolPartText(partData: string): { text: string; textTruncated: boolean 
   return text.trim() ? { text, textTruncated: call.textTruncated } : null
 }
 
-function parseJson(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  } catch {
-    return null
-  }
-}
-
-export type OpenCodeSqliteCapture = {
+type OpenCodeSqliteCapture = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
 }
@@ -115,7 +108,7 @@ function buildCaptureQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
 }
 
 /** Join each turn’s text/reasoning into one searchable message, followed by separate tool messages. */
-export function readOpenCodeSessionMessages(
+function readOpenCodeSessionMessages(
   db: SyncDatabase,
   sessionId: string,
   agent: 'opencode' | 'zcode' = 'opencode'

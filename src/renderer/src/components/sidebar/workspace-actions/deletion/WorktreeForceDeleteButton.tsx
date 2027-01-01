@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Sonner hides toasts through collapsed stacking or its visible-toast limit.
 function isHiddenInToastStack(toastElement: Element): boolean {

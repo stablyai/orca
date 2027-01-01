@@ -1,13 +1,13 @@
 import { readFile, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   isWslUncPath,
   parseWslUncPath,
   toWindowsWslDrivePath,
   toWindowsWslPath
-} from '../../../../shared/file-access/wsl-paths'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+} from '#shared/file-access/wsl-paths'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export {
   REPACK_CONFIG_PROBE_REGEXP,
@@ -20,7 +20,7 @@ export {
 } from './repo-pack-repack-config'
 
 // Git 2.56.0 fixed concurrent MIDX readers returning missing objects when geometric repack deletes packs.
-export const GEOMETRIC_MAINTENANCE_MIN_VERSION = [2, 56] as const
+const GEOMETRIC_MAINTENANCE_MIN_VERSION = [2, 56] as const
 // Match Git's 12-hour gc.pid freshness limit (`builtin/gc.c:463`).
 const GC_PID_FRESHNESS_MS = 12 * 60 * 60_000
 
@@ -146,10 +146,17 @@ export async function hasRepoAlternates(commonDir: string): Promise<boolean> {
 }
 
 /** True when Git's `objects/maintenance.lock` is already held by another maintenance run. */
-export async function hasActiveMaintenanceLock(commonDir: string): Promise<boolean> {
+export async function hasActiveMaintenanceLock(
+  commonDir: string,
+  /** Receives how long the lock has been held. */
+  facts?: { lockAgeMs?: number }
+): Promise<boolean> {
   const lockPath = pathLibFor(commonDir).join(commonDir, 'objects', 'maintenance.lock')
   try {
-    await stat(lockPath)
+    const { mtimeMs } = await stat(lockPath)
+    if (facts) {
+      facts.lockAgeMs = Math.max(0, Date.now() - mtimeMs)
+    }
     return true
   } catch (error) {
     return !isFileMissing(error)

@@ -16,7 +16,7 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { LINUX_CLI_COMMAND_NAME } from '../packaged-assets/bundled-cli-launcher-path'
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
 
 const LAUNCHER_DIRECTORY_NAME = 'launcher'
 const LIVE_ENDPOINT_NAME = 'live'
@@ -25,7 +25,7 @@ const LAUNCHER_MARKER = '# orca-appimage-stable-launcher'
 const LAUNCHER_WAIT_SECONDS = 5
 const LAUNCHER_MAX_BYTES = 16 * 1024
 
-export type AppImageLauncherEndpoint = 'live' | 'installed'
+type AppImageLauncherEndpoint = 'live' | 'installed'
 
 export function resolveAppImageStableLauncherPath(cacheRootPath: string): string {
   return join(resolve(cacheRootPath), LAUNCHER_DIRECTORY_NAME, LINUX_CLI_COMMAND_NAME)

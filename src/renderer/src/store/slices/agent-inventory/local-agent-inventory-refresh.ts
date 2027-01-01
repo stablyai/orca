@@ -1,7 +1,7 @@
 import { emitAgentInventoryRefreshed } from './agent-inventory-refresh-events'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { filterEnabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   localAgentInventoryContextKey,
@@ -12,9 +12,9 @@ import { getLegacyLoadingPatch, getSupersededDetectPatch } from './local-agent-l
 import {
   isWslDistroNotRunningRefusal,
   isWslDistroStoppedRefusal
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   LocalAgentInventoryLifecycle,
   LocalAgentRefreshOptions
@@ -38,6 +38,12 @@ export const sameAgentList = (
   const existingSet = new Set(existing)
   return existingSet.size === new Set(next).size && next.every((agent) => existingSet.has(agent))
 }
+
+export const isWslPreflightContext = (
+  context: ReturnType<typeof getLocalAgentPreflightContext>
+): boolean =>
+  Boolean(context?.wslDistro || context?.wslDefault) ||
+  (context?.projectRuntime?.status === 'resolved' && context.projectRuntime.runtime.kind === 'wsl')
 
 export function refreshLocalAgentInventory(
   set: AppStoreSet,
@@ -199,11 +205,11 @@ export function refreshLocalAgentInventory(
             )
           }
         })
-        const isWslContext =
-          Boolean(context?.wslDistro || context?.wslDefault) ||
-          (context?.projectRuntime?.status === 'resolved' &&
-            context.projectRuntime.runtime.kind === 'wsl')
-        if (options.userInitiated && !isWslContext && result.modelCatalogsExpired !== false) {
+        if (
+          options.userInitiated &&
+          !isWslPreflightContext(context) &&
+          result.modelCatalogsExpired !== false
+        ) {
           emitAgentInventoryRefreshed({ kind: 'local' })
         }
       }

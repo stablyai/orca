@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { getQuestionTaker } from '../../orchestration/db/messages/mail-taker'
 import { dropReaderlessRunQuestions } from '../../orchestration/db/questions/readerless-run-questions'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 
@@ -33,12 +33,11 @@ describe("a Run whose coordinator's terminal ended", () => {
           }
         }
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a terminal exit reaches.
     runtime = new OrcaRuntimeService(store as never)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     registerBoundPty(runtime, 'pty-c', 'wt', null, {
       tabId: 'tab_c',
       leafId: LEAF,
@@ -77,7 +76,7 @@ describe("a Run whose coordinator's terminal ended", () => {
     const open = ask()
     expect(getQuestionTaker(db, open)).toBeNull()
 
-    await runtime.onPtyExit('pty-c', 0)
+    await runtime.parts.exits.onPtyExit('pty-c', 0)
 
     expect(getQuestionTaker(db, open)).toBe('dropped:no-reader')
     expect(getQuestionTaker(db, ask())).toBe('dropped:no-reader')
@@ -86,8 +85,8 @@ describe("a Run whose coordinator's terminal ended", () => {
   })
 
   it('keeps its coordinator through a restart in place', async () => {
-    runtime.intentionalPtyStops.mark('pty-c', 'replaced', null)
-    await runtime.onPtyExit('pty-c', 0)
+    runtime.parts.records.intentionalPtyStops.mark('pty-c', 'replaced', null)
+    await runtime.parts.exits.onPtyExit('pty-c', 0)
     expect(getQuestionTaker(db, ask())).toBeNull()
   })
 
@@ -101,7 +100,7 @@ describe("a Run whose coordinator's terminal ended", () => {
 
     beforeEach(() => {
       vi.useFakeTimers()
-      vi.spyOn(runtime, 'getAgentProviderSessionRows').mockReturnValue([
+      vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([
         {
           paneKey: PANE,
           connectionId: null,
@@ -113,16 +112,16 @@ describe("a Run whose coordinator's terminal ended", () => {
           providerSession: { key: 'session_id', id: CONVERSATION }
         }
       ])
-      runtime.coordinatorPanes.expectReplacementChat('claude', CONVERSATION, [PANE])
+      runtime.parts.stops.coordinatorPanes.expectReplacementChat('claude', CONVERSATION, [PANE])
     })
     afterEach(() => vi.useRealTimers())
 
     it('hands its Run and open ask to that chat, with no moment without a reader', async () => {
       const open = ask()
-      await runtime.onPtyExit('pty-c', 0)
+      await runtime.parts.exits.onPtyExit('pty-c', 0)
       expect(getQuestionTaker(db, open)).toBeNull()
 
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       await vi.advanceTimersByTimeAsync(60_000)
 
       expect(coordinator()).toEqual([null, CHAT])
@@ -131,20 +130,20 @@ describe("a Run whose coordinator's terminal ended", () => {
 
     it('retires the Run when no chat follows', async () => {
       const open = ask()
-      await runtime.onPtyExit('pty-c', 0)
+      await runtime.parts.exits.onPtyExit('pty-c', 0)
       await vi.advanceTimersByTimeAsync(60_000)
       expect(coordinator()).toEqual([null, null])
       expect(getQuestionTaker(db, open)).toBe('dropped:no-reader')
     })
 
     it('leaves the Run with a terminal that still runs, or with who took it meanwhile', async () => {
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       expect(coordinator()).toEqual([PANE, null])
 
-      await runtime.onPtyExit('pty-c', 0)
+      await runtime.parts.exits.onPtyExit('pty-c', 0)
       const taken = `tab_n:${OTHER_LEAF}`
       db.runBindings.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: taken })
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       expect(coordinator()).toEqual([taken, null])
     })
   })
@@ -188,12 +187,11 @@ describe("a Run whose coordinator's terminal ended", () => {
           }
         }
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a renderer close reaches.
     const window = new OrcaRuntimeService(store as never)
-    window.setOrchestrationDb(db)
+    window.parts.crew.setOrchestrationDb(db)
     db.runBindings.bindRun({
       runId,
       coordinatorHandle: null,
@@ -202,12 +200,12 @@ describe("a Run whose coordinator's terminal ended", () => {
     if (sleptTerminal) {
       // Slept in place: its record and pane stay, disconnected, and the sleep keeps its Runs.
       registerBoundPty(window, 'pty-s', 'wt', null, { tabId: 'tab_s', leafId: OTHER_LEAF })
-      window.intentionalPtyStops.mark('pty-s', 'reversible', null)
-      await window.onPtyExit('pty-s', 0)
+      window.parts.records.intentionalPtyStops.mark('pty-s', 'reversible', null)
+      await window.parts.exits.onPtyExit('pty-s', 0)
     }
     const open = ask()
     expect(getQuestionTaker(db, open)).toBeNull()
-    await window.closeTerminalSurfaceFromRenderer({
+    await window.parts.tabClose.closeTerminalSurfaceFromRenderer({
       worktreeId: 'wt',
       target: onlyPane
         ? { kind: 'pane', tabId: 'tab_s', leafId: OTHER_LEAF }

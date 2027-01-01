@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
-} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import '../../../orchestration/db/messages/mailbox-routing-page'
@@ -71,7 +71,7 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     if (!activeRunId) {
       throw new Error('expected a bound coordinator run')
     }
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_worker'
         ? WORKER_PANE_KEY
         : handle === 'term_coord'

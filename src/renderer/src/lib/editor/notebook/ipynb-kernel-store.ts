@@ -1,10 +1,11 @@
 import { useStore } from 'zustand'
 import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
-import type { PythonEnvironment } from '../../../../../shared/editor/notebooks/notebook-kernel-types'
+import type { PythonEnvironment } from '#shared/editor/notebooks/notebook-kernel-types'
 import type { CommittedDisplays } from './ipynb-display-updates'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type QueuedCell = { key: string; code: string }
 
@@ -43,6 +44,9 @@ export type NotebookKernelSession = {
   setup: KernelSetup | null
 }
 
+/** The notebook a kernel belongs to; a rename moves `filePath`, so awaiting code reads it again. */
+export type NotebookBinding = { readonly kernelId: string; filePath: string }
+
 const IDLE_SESSION: NotebookKernelSession = {
   trusted: false,
   status: 'off',
@@ -80,11 +84,40 @@ function loadEnvironments(): Record<string, PythonEnvironment> {
 export const store = createStore<{
   /** The interpreter chosen per notebook, remembered in Orca rather than in the .ipynb. */
   environments: Record<string, PythonEnvironment>
-  sessions: Record<string, NotebookKernelSession>
+  sessions: Record<string, NotebookKernelSession & { binding: NotebookBinding }>
 }>(() => ({ environments: loadEnvironments(), sessions: {} }))
+
+// Another window saved a choice: read it, or this window's next save would drop it.
+window.addEventListener('storage', ({ key }) => {
+  if (key === ENVIRONMENTS_STORAGE_KEY) {
+    // A live kernel, or one waiting on ipykernel setup, still uses the Python chosen here.
+    const inUse = Object.entries(store.getState().environments).filter(([filePath]) => {
+      const { status, setup } = getSession(filePath)
+      return status !== 'off' || setup
+    })
+    store.setState({ environments: { ...loadEnvironments(), ...Object.fromEntries(inUse) } })
+  }
+})
+
+/** Every session's binding by kernel, so a kernel frame finds its notebook without a scan. */
+const bindingsByKernel = new Map<string, NotebookBinding>()
 
 export function getSession(filePath: string): NotebookKernelSession {
   return store.getState().sessions[filePath] ?? IDLE_SESSION
+}
+
+export function forEachReadySession(fn: (binding: NotebookBinding) => void): void {
+  for (const session of Object.values(store.getState().sessions)) {
+    if (session.status === 'ready') {
+      fn(session.binding)
+    }
+  }
+}
+
+function createBinding(filePath: string): NotebookBinding {
+  const binding = { kernelId: createNonSecureContextUuid(), filePath }
+  bindingsByKernel.set(binding.kernelId, binding)
+  return binding
 }
 
 export function updateSession(
@@ -92,9 +125,43 @@ export function updateSession(
   update: (session: NotebookKernelSession) => Partial<NotebookKernelSession>
 ): void {
   store.setState(({ sessions }) => {
-    const session = sessions[filePath] ?? IDLE_SESSION
+    const session = sessions[filePath] ?? { ...IDLE_SESSION, binding: createBinding(filePath) }
     return { sessions: { ...sessions, [filePath]: { ...session, ...update(session) } } }
   })
+}
+
+export function notebookBinding(filePath: string): NotebookBinding | undefined {
+  return store.getState().sessions[filePath]?.binding
+}
+
+export function notebookPathOfKernel(kernelId: string): string | undefined {
+  return bindingsByKernel.get(kernelId)?.filePath
+}
+
+export function removeSession({ kernelId, filePath }: NotebookBinding): void {
+  bindingsByKernel.delete(kernelId)
+  store.setState(({ sessions }) => {
+    const { [filePath]: _closed, ...rest } = sessions
+    return { sessions: rest }
+  })
+}
+
+/** Moves a renamed notebook's session and chosen Python to its new path. */
+export function renameNotebookSession(from: string, to: string): void {
+  const { sessions, environments } = store.getState()
+  if (from === to || Object.hasOwn(sessions, to)) {
+    return
+  }
+  if (sessions[from]) {
+    const { [from]: moved, ...rest } = sessions
+    moved.binding.filePath = to
+    store.setState({ sessions: { ...rest, [to]: moved } })
+  }
+  if (environments[from]) {
+    const { [from]: environment, ...others } = environments
+    store.setState({ environments: { ...others, [to]: environment } })
+    saveEnvironments()
+  }
 }
 
 /** Kernel-level state; excludes run outputs so streaming output re-renders only its own cell. */
@@ -116,13 +183,13 @@ export function useNotebookKernelState(filePath: string) {
 }
 
 export function useCellRun(
-  filePath: string,
+  filePath: string | null,
   key: string
 ): { run: CellRun | undefined; queued: boolean } {
   return useStore(
     store,
     useShallow((state) => {
-      const session = state.sessions[filePath] ?? IDLE_SESSION
+      const session = state.sessions[filePath ?? ''] ?? IDLE_SESSION
       return { run: session.runs[key], queued: session.queue.some((cell) => cell.key === key) }
     })
   )
@@ -134,11 +201,11 @@ export function uncommittedRuns(session: NotebookKernelSession): [string, CellRu
 }
 
 /** Runs to write now; display updates alone wait until the kernel goes idle. */
-export function useUncommittedRunKeys(filePath: string): string[] {
+export function useUncommittedRunKeys(filePath: string | null): string[] {
   return useStore(
     store,
     useShallow((state) => {
-      const session = state.sessions[filePath] ?? IDLE_SESSION
+      const session = state.sessions[filePath ?? ''] ?? IDLE_SESSION
       const runs = uncommittedRuns(session)
       // Why: a display can update many times a second, and each write rebuilds the whole document.
       return runs.some(([, run]) => !run.displays) || runningCellKey(session) === null
@@ -155,10 +222,18 @@ export function runningCellKey(session: NotebookKernelSession): string | null {
 /** Queues cells. One already waiting or executing keeps its place and reruns only with new code. */
 export function queueCells(session: NotebookKernelSession, cells: QueuedCell[]): QueuedCell[] {
   const running = runningCellKey(session)
-  const queue = session.queue.map((queued) => cells.find(({ key }) => key === queued.key) ?? queued)
-  const fresh = cells.filter(({ key }) => !queue.some((queued) => queued.key === key))
-  const edited = fresh.filter(({ key, code }) => key === running && code !== session.runs[key].code)
-  return [...edited, ...queue, ...fresh.filter(({ key }) => key !== running)]
+  const queue = new Map(session.queue.map((cell) => [cell.key, cell]))
+  for (const cell of cells) {
+    queue.set(cell.key, cell)
+  }
+  const rerun = running === null ? undefined : queue.get(running)
+  if (rerun) {
+    queue.delete(rerun.key)
+    if (rerun.code !== session.runs[rerun.key].code) {
+      return [rerun, ...queue.values()]
+    }
+  }
+  return [...queue.values()]
 }
 
 export function setEnvironment(filePath: string, environment: PythonEnvironment): void {

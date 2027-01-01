@@ -153,8 +153,8 @@ export class AssignmentPlacement {
     let inventoryScope: AssignmentInventoryScope = 'none'
     while (true) {
       try {
-        return await assignOnce(
-          this.context,
+        return await assignOnce({
+          context: this.context,
           identity,
           inventoryScope,
           lockMode,
@@ -163,7 +163,7 @@ export class AssignmentPlacement {
           epochFloor,
           hostRequested,
           keepRegion
-        )
+        })
       } catch (error) {
         if (error instanceof AssignmentInventoryScopeChanged) {
           inventoryScope = 'all'

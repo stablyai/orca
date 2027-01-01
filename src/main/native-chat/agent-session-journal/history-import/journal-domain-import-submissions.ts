@@ -5,8 +5,8 @@ import type Database from '../../../sqlite/sync-database'
 import { journalOutcomeSource } from '../outcomes/journal-outcome-format'
 import { decodeJournalOutcome } from '../outcomes/journal-outcome-codec'
 import { outcomeFormat1EntryParsers } from '../outcomes/journal-outcome-format-1'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
   journalDomainSubmissionColumns
@@ -32,7 +32,7 @@ export type JournalDomainImportAttempt = JournalDomainSubmissionAttempt & {
 }
 
 /** Interpret frozen source facts only during the one-way import. */
-export function restoredJournalDomainSubmission(
+function restoredJournalDomainSubmission(
   state: JournalReducerState,
   submission: AgentJournalSubmission,
   ordinal: number,

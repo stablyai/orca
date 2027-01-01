@@ -1,15 +1,12 @@
 import { readFileSync, statSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import {
-  writeDurableSecureJsonFile,
-  writeSecureJsonFile
-} from '../../../../../shared/secure-storage/secure-file'
-import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
+import { writeDurableSecureJsonFile, writeSecureJsonFile } from '#shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
-import { isFileMissing } from '../../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
@@ -26,7 +23,8 @@ const TORN_READ_RETRY_MS = 25
  * - rows that appeared on disk since are kept, unless this process ever removed them: `removed`
  *   holds those ids, so a stale writer putting a revoked row back can't get it adopted;
  * - a sighting never goes backwards, so a stale writer cannot turn a paired row back into an
- *   unscanned (expirable, rotatable) offer.
+ *   unscanned (expirable, rotatable) offer. Only a date still to come, from a clock that was
+ *   ahead, gives way to a real sighting.
  */
 export function mergeDeviceRegistrySave(
   before: readonly DeviceEntry[],
@@ -47,9 +45,12 @@ export function mergeDeviceRegistrySave(
 }
 
 function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {
-  return diskLastSeenAt !== undefined && diskLastSeenAt > device.lastSeenAt
-    ? { ...device, lastSeenAt: diskLastSeenAt }
-    : device
+  if (diskLastSeenAt === undefined || diskLastSeenAt <= device.lastSeenAt) {
+    return device
+  }
+  return device.lastSeenAt > 0 && diskLastSeenAt > Date.now()
+    ? device
+    : { ...device, lastSeenAt: diskLastSeenAt }
 }
 
 /**

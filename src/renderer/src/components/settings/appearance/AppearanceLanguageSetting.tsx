@@ -4,11 +4,7 @@ import {
   LanguagePackDiscoverySummary,
   type LanguageSettingHint
 } from '@/components/languages/LanguagePackDiscoverySummary'
-import {
-  normalizeUiLanguage,
-  isPluginUiLanguage,
-  type UiLanguage
-} from '../../../../../shared/i18n/ui-language'
+import { normalizeUiLanguage, isPluginUiLanguage, type UiLanguage } from '#shared/i18n/ui-language'
 import { LanguagePickerDialog } from '@/components/languages/LanguagePickerDialog'
 import { useLanguageOfferAction } from '@/components/languages/use-language-offer-action'
 import {
@@ -18,7 +14,7 @@ import {
   type DeviceLanguageOffer
 } from '@/components/languages/device-language-offer'
 import { useLanguagePackCatalog } from '@/components/languages/use-language-pack-catalog'
-import { packPublisher } from '@/components/languages/language-pack-options'
+import { languageNames, packPublisher } from '@/components/languages/language-pack-options'
 import { currentFocusTarget, firstConnected } from '@/components/languages/focus-return'
 import { previousUiLanguageName } from '@/components/languages/previous-ui-language-name'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
@@ -132,7 +128,10 @@ export function AppearanceLanguageSetting({
               language: getUiLanguageNativeLabel('en')
             })
           : languages.choices[index],
-      keywords: [choice.value],
+      keywords:
+        choice.value === 'system'
+          ? [choice.value]
+          : [choice.value, languageNames(choice.value).english],
       lang: choice.value === 'system' ? undefined : choice.value
     })
   )
@@ -154,6 +153,7 @@ export function AppearanceLanguageSetting({
     builtIns: builtInOptions,
     installed: languages.packs,
     catalog: catalogSupported && catalog.loaded && !catalog.error ? catalog.packs : [],
+    searching: selectQuery.trim() !== '',
     t
   })
   const allOptions = dropdownGroups.flatMap((group) => group.options)

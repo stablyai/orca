@@ -1,6 +1,6 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { stripWithheldActionEffectsPage } from '../../../browser/agent-browser/agent-browser-withheld-page-text'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
@@ -20,7 +20,7 @@ import type {
   ElectronSidecarPageMetaPatch,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function isSidecarScreencastStreamOptions(value: unknown): value is SidecarScreencastStreamOptions {
   return isPlainRecord(value) && typeof value.sendBinary === 'function'

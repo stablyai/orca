@@ -6,7 +6,8 @@ import { QuestionReconciler, type QuestionReconcilerDeps } from './question-reco
 export function startRestingQuestionReconciler(
   db: OrchestrationDb,
   notices: QuestionReconcilerDeps['notices'],
-  reads: Partial<QuestionReconcilerDeps['reads']> = {}
+  reads: Partial<QuestionReconcilerDeps['reads']> = {},
+  holds?: QuestionReconcilerDeps['holds']
 ): { reconciler: QuestionReconciler; stop: () => void } {
   const reconciler = new QuestionReconciler(db, {
     reads: {
@@ -19,7 +20,9 @@ export function startRestingQuestionReconciler(
       botDeleted: () => false,
       ...reads
     },
+    readable: () => true,
     notices,
+    holds,
     sessionParty: (sessionId) => `session:${sessionId}`,
     terminalParty: () => null
   })

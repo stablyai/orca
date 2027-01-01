@@ -1,19 +1,16 @@
 /** Unsaved texts older moves never brought to the host: the rows kept here are their only copy. */
 import { createHash } from 'node:crypto'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { unsavedDraftFiles } from '../../../../shared/workspace-session/repeated-editor-files'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { WSL_MOVE_CUTOVER_PHASES, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/workspace/identity/workspace-scope'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 import type { Store } from '../../loading-store/store'
 import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
 import {
@@ -95,7 +92,7 @@ export function listWslMoveKeptEdits(
     for (const text of unsavedDraftFiles(files)) {
       const isHostBound = isHostBoundOpenFile(text)
       const keepsItsPath = hasStayed || isHostBound
-      if (!text.dirtyDraftContent || (isGone && !isHostBound)) {
+      if (text.dirtyDraftContent === undefined || (isGone && !isHostBound)) {
         continue
       }
       const file = keepsItsPath

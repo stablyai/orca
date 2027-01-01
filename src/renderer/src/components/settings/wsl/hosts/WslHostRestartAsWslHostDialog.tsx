@@ -30,8 +30,8 @@ export function WslHostRestartAsWslHostDialog({
           </DialogTitle>
           <DialogDescription className="break-words">
             {t(
-              'auto.components.settings.wslHosts.restartAsWslHost.description',
-              'Ends every terminal and agent on {{host}}, including ones an SSH host opened, then restarts Orca’s server as a WSL host.',
+              'auto.components.settings.wslHosts.restartAsWslHost.closeChatsFirst',
+              'Ends every terminal on {{host}}, including ones an SSH host opened, then restarts Orca’s server as a WSL host. Close running chats first: a running chat is ended too, or keeps the server from restarting.',
               { host: hostName ?? '' }
             )}
           </DialogDescription>

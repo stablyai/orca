@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { WORKSPACE_ARCHIVE_SUPPORTED } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { WORKSPACE_ARCHIVE_SUPPORTED } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 
@@ -32,7 +32,8 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         keywords: searchKeywords([
           ...cleanupKeywords(),
-          ['components.settings.workspaceCleanup.search.manual', 'manual']
+          ['components.settings.workspaceCleanup.search.manual', 'manual'],
+          ['components.settings.workspaceCleanup.manual.label', 'Delete workspaces you pick']
         ])
       },
       // The Automatic cleanup heading, shown whether rules are off, on or running.

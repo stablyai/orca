@@ -1,21 +1,23 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
   peekProfileStateAccessMachineIdentity,
   seedProfileStateAccessMachineIdentity
 } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { resolveGitCommonDir } from '../sparse-checkout/worktree-sparse-state'
 import {
   getErrorCode,
   gitExecOptions,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
 
+// Git keeps the format of a copied index even when a fresh checkout would use a different one.
 const CHECKOUT_CONFIG_REGEXP =
-  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
+  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|index\\.(version|skiphash)|feature\\.manyfiles|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
 const CONFIG_FINGERPRINT_TIMEOUT_MS = 5_000
 
 let machineIdentityInFlight: Promise<string | null> | null = null
@@ -181,4 +183,19 @@ export async function readEffectiveCheckoutConfigFingerprint(
     globalAttributesPath ? statToken(globalAttributesPath) : Promise.resolve('disabled')
   ])
   return `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`
+}
+
+/** The same settings as seen from a prepared checkout, to compare when it becomes a workspace. */
+export async function readPreparedCheckoutConfig(
+  preparedPath: string,
+  lockPath: string,
+  options: GitWorktreeExecOptions
+): Promise<string | null> {
+  const gitDir = dirname(lockPath)
+  return readEffectiveCheckoutConfigFingerprint(
+    preparedPath,
+    await resolveGitCommonDir(gitDir),
+    gitDir,
+    options
+  )
 }

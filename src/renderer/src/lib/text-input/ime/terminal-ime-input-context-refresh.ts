@@ -2,7 +2,7 @@ import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
 
 export type TerminalImeInputContextRefocusScheduler = (callback: () => void) => void
 
-export type TerminalImeInputContextRefreshOptions = {
+type TerminalImeInputContextRefreshOptions = {
   /** Override the macOS check (tests). Defaults to the navigator user agent. */
   isMac?: boolean
   /** Called with the settled owner when the scheduled refocus does not land. */

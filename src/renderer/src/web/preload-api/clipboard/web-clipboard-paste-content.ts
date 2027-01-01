@@ -3,13 +3,13 @@ import { getBrowserPlatform } from '../web-storage'
 import {
   assertClipboardTextWithinLimitWithYield,
   type ReadClipboardTextOptions
-} from '../../../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import {
   shouldProbeClipboardPasteImage,
   type ClipboardPasteContent,
   type ReadClipboardPasteContentOptions
-} from '../../../../../shared/clipboard/clipboard-paste-content'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/clipboard/clipboard-paste-content'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function readWebClipboardText(options?: ReadClipboardTextOptions): Promise<string> {
   return assertClipboardTextWithinLimitWithYield(

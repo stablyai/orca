@@ -1,8 +1,8 @@
 import {
   agentPickerCatalogAuthoritative,
   type AgentPickerRetainedSetup
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker-authority'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { launchDraftSources } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 
 export function retireAgentPickerSetups(

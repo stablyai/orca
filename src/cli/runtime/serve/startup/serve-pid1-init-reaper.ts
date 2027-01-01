@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 
 const BASH_CANDIDATES = ['/bin/bash', '/usr/bin/bash']
 
 /** Bash reaps PID 1’s orphans; a subshell restores INT/QUIT, and traps forward PID 1’s signals (#28147). */
-export const SERVE_INIT_REAPER_SCRIPT = [
+const SERVE_INIT_REAPER_SCRIPT = [
   '(trap - INT QUIT; exec "$@") 0<&0 &',
   'child=$!',
   'for sig in TERM INT HUP QUIT USR1 USR2; do trap "kill -$sig $child 2>/dev/null" "$sig"; done',
@@ -14,7 +15,7 @@ export const SERVE_INIT_REAPER_SCRIPT = [
   'wait "$child"'
 ].join('\n')
 
-export type ServeInitReaperDeps = {
+type ServeInitReaperDeps = {
   platform: NodeJS.Platform
   pid: number
   env: NodeJS.ProcessEnv
@@ -26,7 +27,7 @@ export type ServeInitReaperDeps = {
   warn: (line: string) => void
 }
 
-export type ServeInitReaperOutcome = 'not-pid1' | 'reexec' | 'unavailable'
+type ServeInitReaperOutcome = 'not-pid1' | 'reexec' | 'unavailable'
 
 const NO_REAPER_WARNING =
   '[serve] Orca is PID 1 and cannot reap orphaned processes, so they stay zombies. Run it under an init (docker run --init, tini, or bash).'
@@ -63,12 +64,18 @@ function servedCommand(deps: ServeInitReaperDeps): ServedCommand | null {
     }
     return { args: [image, ...cliArgs], env }
   }
-  const entry = evaluated ? ['--'] : [deps.argv[1] ?? '']
+  // An AOT program has no script file: its CLI entry puts the program's own path in argv[1].
+  const compiled = deps.argv[1] === deps.execPath
+  const entry = evaluated
+    ? ['--']
+    : compiled
+      ? buildOrcaInternalChildArgs('cli')
+      : [deps.argv[1] ?? '']
   return { args: [deps.execPath, ...deps.execArgv, ...entry, ...cliArgs], env: deps.env }
 }
 
 /** Replace Linux PID 1 serve with a Bash reaper; return only if no replacement occurred. */
-export function reexecServeUnderInitReaper(deps: ServeInitReaperDeps): ServeInitReaperOutcome {
+function reexecServeUnderInitReaper(deps: ServeInitReaperDeps): ServeInitReaperOutcome {
   if (deps.platform !== 'linux' || deps.pid !== 1) {
     return 'not-pid1'
   }

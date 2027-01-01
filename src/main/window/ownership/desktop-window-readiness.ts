@@ -1,6 +1,6 @@
 import { appWindowByKey } from '../app-window-registry'
 
-export type DesktopWindowReadinessSource = {
+type DesktopWindowReadinessSource = {
   readonly hasLayoutSubscription: (windowKey: string) => boolean
   readonly onLayoutSubscriptionReady: (listener: (windowKey: string) => void) => () => void
 }

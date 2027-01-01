@@ -1,5 +1,5 @@
-import { isUnobservedTerminalExit } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { RuntimeTerminalSummary } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { isUnobservedTerminalExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 type HostTerminalExitFacts = Partial<
   Pick<RuntimeTerminalSummary, 'verdict' | 'exitCause' | 'connected'>

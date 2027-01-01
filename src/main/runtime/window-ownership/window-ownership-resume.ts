@@ -1,12 +1,13 @@
+import type { RuntimeKey } from '../construction/runtime-key'
 import type { OrcaRuntimeService } from '../orca-runtime'
 
-const resumes = new WeakMap<WeakKey, PromiseWithResolvers<void>>()
+const resumes = new WeakMap<RuntimeKey, PromiseWithResolvers<void>>()
 
 /** One signal per runtime and freeze, including installer staging before Electron starts quitting. */
 export function pendingWindowOwnershipResume(
   runtime: OrcaRuntimeService
 ): Promise<void> | undefined {
-  if (!runtime.windowOwnership?.isFrozenForQuit()) {
+  if (!runtime.parts.window.windowOwnership?.isFrozenForQuit()) {
     return undefined
   }
   let resume = resumes.get(runtime)
@@ -17,7 +18,7 @@ export function pendingWindowOwnershipResume(
   return resume.promise
 }
 
-export function notifyWindowOwnershipResumed(runtime: WeakKey): void {
+export function notifyWindowOwnershipResumed(runtime: RuntimeKey): void {
   resumes.get(runtime)?.resolve()
   resumes.delete(runtime)
 }

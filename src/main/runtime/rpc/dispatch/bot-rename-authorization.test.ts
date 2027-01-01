@@ -12,7 +12,7 @@ it('lets a local CLI rename a bot without granting owner-only edits', async () =
     methods: BOT_METHODS.filter((method) => method.name === 'bots.update')
   })
   let saved = makeTestBot({ id: 'bot-1', chatSessionId: 'existing-chat' })
-  vi.spyOn(runtime.bots, 'update').mockImplementation(async (id, change) => {
+  vi.spyOn(runtime.parts.bots.records, 'update').mockImplementation(async (id, change) => {
     if (id !== saved.id) {
       throw new Error('Bot not found')
     }

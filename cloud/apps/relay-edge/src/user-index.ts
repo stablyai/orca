@@ -10,7 +10,7 @@ export const USER_INDEX_PENDING_KEY = 'userIndexPending'
 // write changes the row's user without touching the index.
 export const USER_INDEX_OWNER_KEY = 'userIndexOwner'
 export const USER_INDEX_RETRY_MIN_MS = 30_000
-export const USER_INDEX_RETRY_MAX_MS = 60 * 60 * 1000
+const USER_INDEX_RETRY_MAX_MS = 60 * 60 * 1000
 
 export type UserIndexOp = 'add' | 'remove'
 export type UserIndexPending = {

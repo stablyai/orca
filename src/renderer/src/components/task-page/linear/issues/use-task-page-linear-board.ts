@@ -4,7 +4,7 @@ import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import React, { useMemo, useCallback } from 'react'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import {
   writeLinearBoardIssueDragData,
   readLinearBoardIssueDragData
@@ -13,13 +13,14 @@ import { linearTeamStates } from '@/runtime/linear/runtime-linear-project-client
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import type { LinearDisplayProperty } from '../../../../../../shared/linear/issue-view-resume-state'
+import type { LinearDisplayProperty } from '#shared/linear/issue-view-resume-state'
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 import type { LinearGroupSection } from './task-page-linear-issue-grouping'
 
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
+import type { LinearWorkflowState } from '#shared/linear/workspace-types'
 
 export function useTaskPageLinearBoard(
   groups: Pick<
@@ -27,6 +28,7 @@ export function useTaskPageLinearBoard(
     'taskPage' | 'sourceHosts' | 'linearView' | 'linearBoardDrag' | 'linearListPage'
   >
 ) {
+  const t = useTranslate()
   const { settings } = groups.taskPage
   const { linearTaskSourceContext } = groups.sourceHosts
   const { linearGroupBy, linearOrderBy, setLinearDisplayProperties, setLinearTeamPropertyTouched } =
@@ -45,9 +47,10 @@ export function useTaskPageLinearBoard(
       groupLinearIssues(
         pagedLinearIssues,
         linearGroupBy === 'none' ? 'status' : linearGroupBy,
-        linearOrderBy
+        linearOrderBy,
+        t
       ),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy]
+    [pagedLinearIssues, linearGroupBy, linearOrderBy, t]
   )
   const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
   const handleLinearBoardCardDragStart = useCallback(
@@ -127,7 +130,8 @@ export function useTaskPageLinearBoard(
         const nextState: LinearIssue['state'] = {
           name: workflowState.name,
           type: workflowState.type,
-          color: workflowState.color
+          color: workflowState.color,
+          position: workflowState.position
         }
         const scope = getLinearSourceScope(linearTaskSourceContext ?? defaultScopeSource(settings))
         const result = await writeLinearIssue(
@@ -204,16 +208,14 @@ export function useTaskPageLinearBoard(
   }
 }
 
-export function getLinearStatusSectionState(
-  section: LinearGroupSection
-): LinearIssue['state'] | null {
+function getLinearStatusSectionState(section: LinearGroupSection): LinearIssue['state'] | null {
   if (!section.key.startsWith('status:')) {
     return null
   }
   return section.issues[0]?.state ?? null
 }
 
-export function findLinearWorkflowStateForStatus(
+function findLinearWorkflowStateForStatus(
   states: LinearWorkflowState[],
   targetState: LinearIssue['state']
 ): LinearWorkflowState | undefined {

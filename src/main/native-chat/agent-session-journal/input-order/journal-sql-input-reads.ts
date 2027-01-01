@@ -1,10 +1,11 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   JournalInputRead,
   JournalInputReadResult,
   JournalInputSingleRead,
   JournalInputSingleReadResult
 } from './journal-input-reads'
+import { PERSONAL_QUEUE_CARD_SQL } from '../database/journal-submission-window-indexes'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import {
   journalDomainInputCount,
@@ -23,7 +24,7 @@ import {
 } from './journal-domain-input-populations'
 import { journalDomainStoppedHistoryInputs } from '../stops/journal-domain-stopped-inputs'
 import { readJournalDomainEarliestAcceptedOperationSequence } from '../chat-reads/journal-domain-send-and-prompt-reads'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Named current-row reads run synchronously inside the caller's ready physical-epoch snapshot. */
 export function readJournalSqlInput(
@@ -63,6 +64,14 @@ function readInput(
       return { kind: operation.kind, submissions: [...journalDomainEnteredInputs(scope)] }
     case 'sending-submissions':
       return { kind: operation.kind, submissions: [...journalDomainSendingInputs(scope)] }
+    case 'waiting-person':
+      return {
+        kind: operation.kind,
+        answer: !!scope.db
+          .prepare(`SELECT 1 FROM journal_queue_cards
+            WHERE session_id=? AND epoch=? AND ${PERSONAL_QUEUE_CARD_SQL} AND state='waiting' LIMIT 1`)
+          .get(...scope.prefix)
+      }
     case 'pending-submissions':
       return { kind: operation.kind, submissions: [...journalDomainUnsettledInputs(scope, true)] }
     case 'unsettled-submissions':

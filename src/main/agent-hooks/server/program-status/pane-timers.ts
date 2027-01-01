@@ -1,4 +1,8 @@
-type PaneTimer = { timer: ReturnType<typeof setTimeout>; paneKey: string }
+type PaneTimer = {
+  timer: ReturnType<typeof setTimeout>
+  paneKey: string
+  run: (paneKey: string) => void
+}
 
 /** One unref'd timer per pane; remints move the callback to its current key. */
 export class PaneTimers {
@@ -12,6 +16,24 @@ export class PaneTimers {
   deferUnlessPending(paneKey: string, delayMs: number, run: (paneKey: string) => void): void {
     if (!this.byPaneKey.has(paneKey)) {
       this.start(paneKey, delayMs, run)
+    }
+  }
+
+  has(paneKey: string): boolean {
+    return this.byPaneKey.has(paneKey)
+  }
+
+  /** Runs the pane's pending callback now; false when none waits. */
+  flush(paneKey: string): boolean {
+    const entry = this.byPaneKey.get(paneKey)
+    this.cancel(paneKey)
+    entry?.run(paneKey)
+    return entry !== undefined
+  }
+
+  flushAll(): void {
+    for (const paneKey of this.byPaneKey.keys()) {
+      this.flush(paneKey)
     }
   }
 
@@ -44,6 +66,7 @@ export class PaneTimers {
   private start(paneKey: string, delayMs: number, run: (paneKey: string) => void): void {
     const entry: PaneTimer = {
       paneKey,
+      run,
       timer: setTimeout(
         () => {
           this.byPaneKey.delete(entry.paneKey)

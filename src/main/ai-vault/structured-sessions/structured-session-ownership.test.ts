@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -12,6 +12,10 @@ import { createStoreWorkspaceDirectoryReader } from '../../runtime/workspaces/ca
 import { parseResumeInvocations } from './resume-invocations'
 import { assertLegacyAiVaultResumeCommandAllowed } from './structured-session-ownership'
 import { installOwnership, PROVIDER_SESSION } from './structured-session-ownership.test-support'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { resolveStartupCwdWithFallback } from '../../pty/host-env/spawn-startup-target'
+import { RuntimeAgentLaunchPreparation } from '../../runtime/terminal/launch/runtime-agent-launch-preparation'
 
 // The host is process-wide: a shared test runner must not hand this partial one to the next file.
 afterEach(() => setStructuredAgentSessionHost(null))
@@ -412,7 +416,7 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
   }
 
   // Empty canonical row must not shadow a variant-spelling taskFolderRoot.
-  const variantMeta = {
+  const variantMeta: Record<string, WorktreeMeta> = {
     [nfcId]: baseMeta,
     [nfdId]: { ...baseMeta, taskFolderRoot: '/tasks/cafe-root' }
   }
@@ -432,7 +436,9 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
   ).toBe('/tasks/cafe-root')
 
   // Legacy hostless taskFolderRoot across multi-host repo twins must fail closed (throw), not drop taskFolderRoot.
-  const hostlessTaskMeta = { [nfcId]: { ...baseMeta, taskFolderRoot: '/tasks/shared-root' } }
+  const hostlessTaskMeta: Record<string, WorktreeMeta> = {
+    [nfcId]: { ...baseMeta, taskFolderRoot: '/tasks/shared-root' }
+  }
   const twinStore = partialRuntimeStore({
     getRepos: () => [localRepo, sshTwin],
     getAllWorktreeMeta: () => hostlessTaskMeta,
@@ -472,3 +478,93 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
     })
   ).toBe('/work/old-folder')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'checks the real startup cwd fallback before admitting a directory-scoped resume',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-resume-cwd-fallback-'))
+    try {
+      const plain = join(root, 'docs')
+      const literal = join(root, 'docs ')
+      mkdirSync(plain)
+      installOwnership({ provider: 'claude', launchDirectory: root })
+      const workspace = {
+        id: 'fixture',
+        path: root,
+        connectionId: null,
+        repo: null,
+        folderWorkspace: null
+      }
+      const launch = new RuntimeAgentLaunchPreparation({
+        getStore: () => null,
+        getRuntimeId: () => 'fixture-runtime',
+        getAccounts: () => {
+          throw new Error('account lookup is not part of admission')
+        },
+        ensureStructuredAgentSessionHost: async () => undefined
+      })
+      const command = { command: 'claude --continue', checkResume: 'command' as const }
+      const startup = () =>
+        resolveStartupCwdWithFallback(
+          {
+            worktreeId: workspace.id,
+            cwd: literal,
+            resolveStartupCwd: (_id, cwd, fallback) =>
+              resolveTerminalStartupCwd(root, cwd, fallback)
+          },
+          { shellOverride: undefined, terminalWindowsWslDistro: null }
+        )
+
+      // No process launches: compare the real target calculation with the real pre-start admission.
+      expect((await startup()).cwd).toBe(root)
+      await expect(
+        launch.checkFreshStart(workspace, literal, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+
+      // If the exact requested directory exists, it is not a fallback to the owned root.
+      mkdirSync(literal)
+      expect((await startup()).cwd).toBe(literal)
+      await expect(
+        launch.checkFreshStart(workspace, literal, undefined, command, command)
+      ).resolves.toBeUndefined()
+      await expect(
+        launch.checkFreshStart(workspace, plain, undefined, command, command)
+      ).resolves.toBeUndefined()
+
+      // A sibling with different literal whitespace and a different provider bucket is unrelated.
+      installOwnership({ provider: 'claude', launchDirectory: plain })
+      await expect(
+        launch.checkFreshStart(workspace, literal, undefined, command, command)
+      ).resolves.toBeUndefined()
+      await expect(
+        launch.checkFreshStart(workspace, plain, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+      installOwnership({ provider: 'claude', launchDirectory: literal })
+      await expect(
+        launch.checkFreshStart(workspace, plain, undefined, command, command)
+      ).resolves.toBeUndefined()
+      await expect(
+        launch.checkFreshStart(workspace, literal, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+      const bucketCollision = join(root, 'docs-')
+      mkdirSync(bucketCollision)
+      await expect(
+        launch.checkFreshStart(workspace, bucketCollision, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+
+      installOwnership({ provider: 'claude', launchDirectory: root })
+      // Literal aliases also retain the normal ownership fence.
+      rmdirSync(literal)
+      symlinkSync(root, literal)
+      await expect(
+        launch.checkFreshStart(workspace, literal, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+      installOwnership({ provider: 'claude', launchDirectory: literal })
+      await expect(
+        launch.checkFreshStart(workspace, root, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

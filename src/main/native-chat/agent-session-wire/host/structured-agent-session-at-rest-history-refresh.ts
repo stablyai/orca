@@ -1,11 +1,11 @@
 import type { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { releaseStaleChild } from './structured-agent-session-idle-child-history-refresh'
-import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentSessionConversationView,
   AgentSessionOwnerObservation
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
 import { noteStructuredAgentSessionCompacted } from './structured-agent-session-compacted-context'
 import type { StructuredAgentSessionConversationOpenDeps } from './structured-agent-session-conversation-open'
@@ -64,7 +64,7 @@ export function buildAtRestAuthorityCheck(
 }
 
 export type RefreshOpenAtRestHistoryContext = {
-  tasks?: StructuredAgentSessionTaskQueue
+  tasks?: Pick<StructuredAgentSessionTaskQueue, 'retireIfIdle'>
   clientDelivery?: { childWorkOpen: (id: string) => boolean }
   deps: Pick<
     StructuredAgentSessionConversationOpenDeps,
@@ -155,7 +155,8 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
     runtimeState: NonNullable<RefreshOpenAtRestHistoryContext['runtimeState']> & {
       startFlights: { has: (id: string) => boolean }
     }
-  }
+  },
+  onShown: (sessionId: string) => void
 ) {
   const scheduler = createStructuredAgentSessionAtRestHistoryScheduler({
     logger: () => context().deps.logger,
@@ -201,6 +202,7 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
       activeViewers.set(sessionId, tokens)
     }
     tokens.add(token)
+    onShown(sessionId)
     request(sessionId)
   }
   const release = (sessionId: string, token: symbol): void => {

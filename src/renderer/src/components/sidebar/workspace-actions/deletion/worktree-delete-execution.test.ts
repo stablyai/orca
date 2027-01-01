@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  confirmsForcedDelete,
+  getTrustedStoreGitStatus
+} from './delete-worktree-dirty-change-counts'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 
@@ -75,6 +80,45 @@ afterEach(() => {
   vi.useRealTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.clearAllMocks()
+})
+
+it('rejects a paired clean status after the same path was last read locally as clean', () => {
+  const local = makeWorktree({ id: 'repo1::/topic', repoId: TEST_REPO.id })
+  useAppStore.setState({ repos: [TEST_REPO] })
+  const { setGitStatus } = useAppStore.getState()
+  const clean = { entries: [], conflictOperation: 'unknown' as const }
+  setGitStatus(local.id, clean, 'local')
+  expect(getTrustedStoreGitStatus(local, useAppStore.getState())).toEqual([])
+  setGitStatus(local.id, clean, 'runtime:box')
+  expect(getTrustedStoreGitStatus(local, useAppStore.getState())).toBeUndefined()
+})
+
+it('keeps changes the confirmed dialog did not show', async () => {
+  const listed = makeTarget('listed', '/ws/listed')
+  const late = makeTarget('late', '/ws/late')
+  const slow = makeTarget('slow', '/ws/slow')
+  const unchecked = makeTarget('unchecked', '/ws/unchecked')
+  const targets = [listed, late, slow, unchecked]
+  const shown = {
+    checkStates: new Map([
+      [listed.id, 'complete' as const],
+      [late.id, 'complete' as const],
+      [slow.id, 'checking' as const]
+    ]),
+    counts: new Map([[listed.id, 1]])
+  }
+  useAppStore.setState({
+    worktreesByRepo: { repo: targets },
+    // All of them have changed files, which Git removes only when forced.
+    removeWorktree: async (_target, force) =>
+      force ? { ok: true } : { ok: false, error: 'It has changed files.' }
+  })
+  const removal = runWorktreeDeletesInParallel(targets, {
+    force: true,
+    mayForce: (target) => confirmsForcedDelete([], target, shown)
+  })
+  await vi.runAllTimersAsync()
+  expect((await removal).map(({ id }) => id)).toEqual([listed.id])
 })
 
 describe('Delete with Descendants', () => {

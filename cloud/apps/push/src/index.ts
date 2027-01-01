@@ -43,6 +43,8 @@ const shutdown = (): void => {
   const connections = new Promise<void>((resolve) => server.close(() => resolve()))
   void Promise.all([requests, connections, deliveries])
     .then(async () => {
+      // Requests that were still being saved can have left alerts to this instance.
+      await deliveryStore.releaseTexts().catch(() => {})
       closeTransports()
       await database.close()
       observability.stop()

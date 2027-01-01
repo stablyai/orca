@@ -1,4 +1,6 @@
+import { withManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -8,22 +10,23 @@ import {
   isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
-} from '../host-env/fresh-spawn-routing'
+} from '../../../pty/host-env/fresh-spawn-routing'
 import {
   mintPtySessionId,
   ptySessionIdForAgentCreateOperation
 } from '../../../daemon/sessions/pty-session-id'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
-import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
-import { localPtySpawnCwd } from '../host-env/spawn-cwd'
-import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
-import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
-import { droppedCodexResumeAgentCommand } from '../host-env/codex-resume'
 import {
+  isRuntimeWslBackgroundStart,
   markRuntimeWindowsFallbackSpawn,
-  type RuntimeCodexRestartEntry
-} from '../host-env/codex-restart-runtime'
-import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
+  type RuntimePtySpawnState
+} from './spawn-state'
+import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
+import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
+import { resolvePtySpawnHostEnv } from '../spawn/spawn-host-env'
+import { droppedCodexResumeAgentCommand } from '../../../pty/host-env/codex-resume'
+import type { RuntimeCodexRestartEntry } from '../../../pty/host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../../../pty/host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   ensureJcodeRuntimeDir,
@@ -45,7 +48,7 @@ export async function prepareRuntimePtySpawn(
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   // SSH execution is rejected here; remaining preparation belongs to this machine.
@@ -108,9 +111,12 @@ export async function prepareRuntimePtySpawn(
   ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
-  args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  const namesClaudeFolder = customCliNamesClaudeFolder(args.env, ctx.codexSelectionTarget)
+  if (!namesClaudeFolder) {
+    args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  }
   ctx.claudeAuth =
-    ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
+    ctx.isClaudeLaunch && !namesClaudeFolder && ctx.deps.prepareClaudeAuth
       ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
       : null
 
@@ -153,6 +159,9 @@ export async function prepareRuntimePtySpawn(
     })
   }
   const hostEnv = await resolvePtySpawnHostEnv({
+    savedRestore: args.resumeOrigin === 'saved' && !codexAccountRestart,
+    isRemote: Boolean(args.connectionId),
+    savedCodexAccountId: codexAccountRestart ? undefined : ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
@@ -183,6 +192,7 @@ export async function prepareRuntimePtySpawn(
   if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
     markRuntimeWindowsFallbackSpawn(ctx)
   }
+  ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
@@ -191,11 +201,14 @@ export async function prepareRuntimePtySpawn(
         droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ?? args.launchConfig.agentCommand
     }
   }
+  args.launchConfig = withManagedDataAccount(args.launchConfig, hostEnv.dataAccountId)
+  ctx.dataAccountAttachOnly = hostEnv.dataAccountAttachOnly
   ctx.launchCommand = hostEnv.launchCommand
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
+  ctx.codexLaunchAccount = hostEnv.codexLaunchAccount
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome

@@ -1,6 +1,6 @@
-import { agentJournalSubmissionProvenUnwritten } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { classifyDispatchRejection } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { classifyDispatchRejection } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 // Reducer and queue settlement must agree: ignored dispatch rows cannot change card state.
 
 /** Accepted/rejected states are terminal; late rows must never reopen them. */
@@ -15,7 +15,7 @@ export function journalDispatchRowApplies(
 }
 
 /** Requeue only proven-undelivered cards; ambiguous handoffs stay spent. */
-export type QueuedHandOffOutcome = 'returned' | 'waiting' | 'inDoubt'
+type QueuedHandOffOutcome = 'returned' | 'waiting' | 'inDoubt'
 
 export function queuedHandOffOutcome(
   rejected: Pick<

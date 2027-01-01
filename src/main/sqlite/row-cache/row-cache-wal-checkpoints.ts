@@ -1,5 +1,5 @@
-import { unrefTimer } from '../../../shared/timers/unref-timer'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { unrefTimer } from '#shared/timers/unref-timer'
+import { errorMessage } from '#shared/errors/error-message'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import { LazyWorkerThreadHost } from '../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
@@ -25,7 +25,7 @@ type CheckpointResult = { id: number; ok: boolean; catchUp?: boolean; unsupporte
  * wal_checkpoint mode as PASSIVE, which would checkpoint after every commit, so before 3.51 (NOOP)
  * the worker reports itself unsupported and every connection checkpoints itself again.
  */
-export const rowCacheCheckpointWorkerSource = `
+const rowCacheCheckpointWorkerSource = `
 const { parentPort } = require('node:worker_threads');
 const { pathToFileURL } = require('node:url');
 const { DatabaseSync } = require('node:sqlite');

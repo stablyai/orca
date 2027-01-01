@@ -11,7 +11,7 @@ import {
 } from './codex-rollout-prefetch-scope'
 import { codexSubagentIdentityReadDue } from './codex-subagent-roster'
 import { readsIdentity } from './codex-subagent-identity'
-import { normalizedTranscriptPath } from './codex-rollout-paths'
+import { normalizedTranscriptPath, sameRollout } from './codex-rollout-paths'
 import { SKIPPED_REVIEWER_RECOVERY } from './codex-subagent-reviewer'
 import { prefetchCodexSubagentTranscript } from './codex-subagent-transcript-reads'
 
@@ -40,7 +40,8 @@ async function prefetchParent(
     return
   }
   const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
-  if (transcript?.parent.filePath === path) {
+  if (transcript && sameRollout(transcript.parent.filePath, path)) {
+    transcript.parent.filePath = path
     await prefetchCodexSubagentTranscript(transcript, reads)
     return
   }
@@ -53,7 +54,7 @@ async function prefetchParent(
 }
 
 /** Reads off the main thread the rollouts this Codex hook's normalization would read, so it never opens a live rollout synchronously (#43539). */
-export async function prefetchCodexHookRolloutReads(
+async function prefetchCodexHookRolloutReads(
   state: HookListenerState,
   body: unknown,
   reads: PrefetchedRolloutReads = createPrefetchedRolloutReads()
@@ -96,7 +97,7 @@ export async function prefetchCodexHookRolloutReads(
       state.lastStatusByPaneKey.get(paneKey)?.providerSession?.transcriptPath
     await prefetchParent(reads, state, paneKey, parentPath)
   } else if (eventName === 'PermissionRequest' && transcriptPath) {
-    if (transcript?.parent.filePath === transcriptPath) {
+    if (sameRollout(transcript?.parent.filePath, transcriptPath)) {
       await prefetchParent(reads, state, paneKey, transcriptPath)
     } else {
       const path = normalizedTranscriptPath(transcriptPath)

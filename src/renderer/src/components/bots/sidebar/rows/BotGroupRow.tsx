@@ -8,11 +8,13 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotGroup } from '@/lib/bot-group-catalog'
+import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { useGroupItemCount } from './use-group-item-count'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../../avatars/BotAvatar'
@@ -27,8 +29,8 @@ import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from '../../core/bot-presentation'
 import { botGroupFaces } from '../../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotGroupFaces } from '../../groups/BotGroupFaces'
+import { isBotHomeOpenableHere } from '@/lib/workspace/ownership/route-bot-open'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
-import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -42,7 +44,6 @@ const createBotGroupStatusSelector = () =>
     ) => botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
   )
 
-// Only bots have counts of their own; a group's rooms are read live.
 const NO_ASKS: BotAskPanes = new Map()
 
 /** A group in the Bots section: its members' faces, then the room's newest post. */
@@ -99,6 +100,7 @@ export function BotGroupRow({
     [group, home]
   )
   const { count: asks } = useFolderAttention(entry, NO_ASKS)
+  const needsYou = asks + useGroupItemCount(group, members, now)
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -124,12 +126,12 @@ export function BotGroupRow({
       beginRename={beginRename}
       onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
-        if (routeWorkspaceSelectionToOwner(workspaceId, group.hostId)) {
-          return
-        }
+        const opensHere = isBotHomeOpenableHere(group)
         void openBotGroup(group)
           .then((roomId) => {
-            if (roomId !== null) {
+            // Another window shows the room then, so this one stays as it is.
+            const front = selectActiveBotGroupRoomId(useAppStore.getState())
+            if (roomId !== null && opensHere && front === roomId) {
               onOpen()
             }
           })
@@ -146,8 +148,8 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={offline || windowMarkerKey || asks ? null : botRowLineAge(line, now, intlLocale)}
-      needsYou={asks ? <BotNeedsYouBadge count={asks} /> : null}
+      age={offline || windowMarkerKey || needsYou ? null : botRowLineAge(line, now, intlLocale)}
+      needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
       line={
         windowMarkerKey ? null : (
           <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />

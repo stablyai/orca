@@ -2,10 +2,10 @@ import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/
 import {
   terminalLaunchFacts,
   type TerminalLaunchResult
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export type SavedTerminalLaunchResultsHost = {
+type SavedTerminalLaunchResultsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getPtyForPane(paneKey: string): RuntimePtyWorktreeRecord | null
 }

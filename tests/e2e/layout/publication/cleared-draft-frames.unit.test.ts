@@ -1,16 +1,16 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../src/shared/orca-profiles/constants'
-import { workspaceIdentityOf } from '../../../../src/shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../src/shared/window-ownership/window-group-claims'
-import { windowViewRecordOf } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceLayoutStreamEvent } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { windowViewRecordOf } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { windowViewPatchForMain } from '../../../../src/main/persistence/window-save-view'
 import { runWithDraftWriteWindow } from '../../../../src/main/runtime/terminal/surface/window-layout-editor-drafts'
 import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream'
 import type { WorkspaceLayoutStreamDeps } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream-reconcile'
-import { createWindowSessionFencer } from '../../../../src/main/runtime/window-ownership/window-view-session-fencer'
+import { createWindowSessionFencer } from '../../../../src/main/runtime/window-ownership/window-view/window-view-session-fencer'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import {
   fullLayoutFrameBuildPatch,
@@ -96,6 +96,7 @@ function openWindow(stored: WorkspaceSessionState, firstShare: WorkspaceShare = 
   const store: ReturnType<WorkspaceLayoutStreamDeps['store']> = {
     getWorkspaceSession: () => session,
     getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+    getAllWorkspaceSessionPartitionIds: () => [LOCAL_EXECUTION_HOST_ID],
     onWorkspaceSessionWritten: (listener) => {
       written = () => listener(LOCAL_EXECUTION_HOST_ID, new Set([WORKSPACE]))
       return () => {}

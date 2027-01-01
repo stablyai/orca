@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcBinarySender } from '../../rpc/transports/rpc-binary-sender'
+import { createScreencastProxy } from './browser-screencast-proxy'
 import { RuntimeBrowserScreencastController } from './runtime-browser-screencast-controller'
 
 type Deferred = {
@@ -173,4 +174,43 @@ describe('RuntimeBrowserScreencastController ownership across paused replacement
     sessionD1.finishTeardown()
     await Promise.all([c1.done, d1.done])
   })
+})
+
+it('delivers an error before end when the sidecar stops in the same read as ready', async () => {
+  const events: string[] = []
+  const controller = new RuntimeBrowserScreencastController({
+    getCommands: () => ({
+      browserScreencast: async (_, stream) => {
+        const proxy = createScreencastProxy(stream)
+        const capture = proxy.start(
+          {
+            type: 'ready',
+            subscriptionId: 'sub',
+            browserPageId: 'p',
+            format: 'jpeg',
+            tab: { browserPageId: 'p', index: 0, url: 'about:blank', title: '', active: true }
+          },
+          Promise.resolve(),
+          proxy.stop,
+          () => {}
+        )
+        proxy.emit({ type: 'error', message: 'Screen locked' })
+        proxy.stop()
+        return capture
+      }
+    }),
+    registerSubscriptionCleanup() {},
+    cleanupSubscription() {},
+    getDriver: () => ({ kind: 'idle' }),
+    setDriver() {},
+    notifyRemoteViewersChanged() {}
+  })
+  await controller.start(
+    { page: 'p', format: 'jpeg' },
+    {
+      sendBinary: () => true,
+      emit: (event) => events.push(event.type)
+    }
+  )
+  expect(events).toEqual(['ready', 'error', 'end'])
 })

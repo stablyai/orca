@@ -16,13 +16,13 @@ vi.mock('../bots/chats/bot-chat-session', () => ({
   })
 }))
 
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { ConnectorConversation } from '../../shared/connectors/connector-cloud-contract'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ConnectorConversation } from '#shared/connectors/connector-cloud-contract'
 import { findLink, writeLink } from '../external-conversations/external-conversation-links'
 import { replyTargetOf } from '../external-conversations/external-conversation-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 
 const THREAD = 'T1:C1:1800000000.000100'
 const TURN_ID = 1_800_000_000_300
@@ -87,17 +87,23 @@ const leave = (store: ReturnType<typeof createStore>, key: ConnectorConversation
   const ctx = {
     orchestrationCaller: { sessionId: 'session-bot1' },
     runtime: {
-      bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      requireStore: () => store,
-      getConnectorCloud: () => ({ cloudFeatures: () => new Set(['sends.mentioned']) }),
-      getExternalConversationSeam: () => ({
-        replyTarget: () => target,
-        queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-          await work(new AbortController().signal)
-          return undefined
+      parts: {
+        bots: {
+          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          getConnectorCloud: () => ({ cloudFeatures: () => new Set(['sends.mentioned']) }),
+          getExternalConversationSeam: () => ({
+            replyTarget: () => target,
+            queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+              await work(new AbortController().signal)
+              return undefined
+            }
+          }),
+          records: { enabled: () => true }
+        },
+        host: {
+          requireStore: () => store
         }
-      })
+      }
     }
   } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
   return CONNECTOR_LEAVE_THREAD_METHOD.handler({ sessionId: 'session-bot1' }, ctx)

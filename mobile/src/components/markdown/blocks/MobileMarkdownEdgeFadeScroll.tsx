@@ -10,7 +10,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { hexToRgb } from '../../../../../src/shared/color/rgba-contrast'
+import { hexToRgb } from '#shared/color/rgba-contrast'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
 

@@ -3,7 +3,7 @@ import {
   getPRCommentGroupId,
   isResolvedPRCommentGroup,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 
 /** A comment hidden on GitHub while shown stays in place, since moving its row would drop an open edit. */
 export function useIsFoldedComment(

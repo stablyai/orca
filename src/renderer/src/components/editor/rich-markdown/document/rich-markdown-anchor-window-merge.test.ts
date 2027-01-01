@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
-import { mergeLargeHunkWithAnchors } from './rich-markdown-anchor-window-merge'
-import { mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
+import { mergeLargeHunkWithAnchors } from '#shared/markdown/rich-markdown-source/rich-markdown-anchor-window-merge'
+import {
+  mergeWords3Way,
+  type BaseEdit
+} from '#shared/markdown/rich-markdown-source/rich-markdown-three-way-merge'
 
 type Edit = BaseEdit<string>
 
@@ -16,7 +19,7 @@ function applyEdits(base: string, edits: Edit[], offset = 0): string {
 
 // Texts here stay under the size that sends mergeWords3Way back into the anchored merge.
 function mergeDirect(base: string, ours: string, theirs: string): string | null {
-  return mergeWords3Way(base, ours, theirs, Infinity)
+  return mergeWords3Way(base, ours, theirs, { steps: Infinity, isShared: false })
 }
 
 function mergeAnchored(base: string, ours: string, theirsEdits: Edit[]): string | null {
@@ -42,7 +45,7 @@ it('applies an edit that the previous window spans, without repeating the tail',
     text('OLD0', 'OLD1'),
     `${lead}OLD0 rewritten ${tail}`,
     text('NEW0', 'NEW1'),
-    Infinity
+    { steps: Infinity, isShared: false }
   )
 
   expect(merged).toBe(`${lead}NEW0 rewritten | NEW1 ${tail}`)

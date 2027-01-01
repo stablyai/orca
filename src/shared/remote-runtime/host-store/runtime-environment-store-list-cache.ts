@@ -76,7 +76,7 @@ export function invalidateEnvironmentStoreWriteCaches(commands: EnvironmentStore
   }
 }
 
-export type CacheableEnvironmentStoreRead = Extract<
+type CacheableEnvironmentStoreRead = Extract<
   EnvironmentStoreCommand,
   {
     operation:

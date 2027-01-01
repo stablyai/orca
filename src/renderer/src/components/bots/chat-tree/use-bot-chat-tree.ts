@@ -64,7 +64,7 @@ function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
 }
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
-const chatTreeRead = createBotHostRead<BotChatTreeRead>(
+const chatTreeRead = createBotHostRead(
   'bots.chatTree',
   (result: BotChatTreeRead) => result,
   'Failed to read bot chats:',
@@ -83,7 +83,7 @@ export type BotChatTree = BotChatTreeRead & {
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
   state: BotHostReadState
-  /** The chats are the last good read after a refresh failed. */
+  /** The chats are the last good read after a refresh failed, or only what the host knows without its saved ones. */
   refreshFailed: boolean
   /** A read landed since this surface opened: the chats aren't only the kept ones. */
   landed: boolean
@@ -181,7 +181,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
       const shown = chats.find((chat) => chat.chatId === chatId)?.finished ?? []
       const last = shown.at(-1)
       loading.current.add(chatId)
-      void callBotRpc<BotChatTreeRead>({ hostId }, 'bots.chatTree', {
+      void callBotRpc({ hostId }, 'bots.chatTree', {
         botId,
         chatId,
         ...(last ? { finishedAfter: botChatTreeCursor(last) } : {})
@@ -209,7 +209,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
-    refreshFailed,
+    refreshFailed: refreshFailed || read?.chatsUnread === true,
     landed,
     changes,
     retry

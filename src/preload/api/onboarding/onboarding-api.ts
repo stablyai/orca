@@ -1,5 +1,5 @@
-import type { ChatUiLaunchTipVariant } from '../../../shared/feature-education/chat-ui-launch-tip-audience'
-import type { OnboardingState } from '../../../shared/onboarding/onboarding-state-types'
+import type { ChatUiLaunchTipVariant } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 
 export type OnboardingApi = {
   get: () => Promise<OnboardingState>
@@ -32,5 +32,5 @@ export type StarNagApi = {
   forceShow: () => Promise<void>
   onRecorderChanged: (callback: (enabled: boolean) => void) => () => void
   agentValueMoment: (count: number) => Promise<StarNagAgentValueMomentResult>
-  showAgentValueMoment: () => Promise<void>
+  showAgentValueMoment: () => Promise<'prepare-again' | void>
 }

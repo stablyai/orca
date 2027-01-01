@@ -3,7 +3,7 @@
 import type {
   EphemeralVmRecipeResult,
   JsonValue
-} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 
 export type EnvironmentProviderCapabilities = Readonly<{
   /** Suspend keeps memory and processes; false means suspend/resume is a reboot from disk. */
@@ -16,7 +16,7 @@ export type EnvironmentProviderCapabilities = Readonly<{
   idleStopMs: number | null
 }>
 
-export type EnvironmentProviderPhase =
+type EnvironmentProviderPhase =
   | 'provisioning'
   | 'booting'
   | 'connecting'
@@ -46,7 +46,7 @@ export type EnvironmentHandle = {
   driverState: Record<string, JsonValue>
 }
 
-export type EnvironmentSessionInfo = {
+type EnvironmentSessionInfo = {
   startedAt: number
   /** When the provider will end this session regardless of activity. */
   deadlineAt: number | null
@@ -94,7 +94,7 @@ export type EnvironmentProviderDriver = {
   ): Promise<EnvironmentStatusSnapshot>
 }
 
-export const ENVIRONMENT_PROVIDER_ERROR_CODES = [
+const ENVIRONMENT_PROVIDER_ERROR_CODES = [
   'unauthorized',
   'not_found',
   'conflict',
@@ -105,7 +105,7 @@ export const ENVIRONMENT_PROVIDER_ERROR_CODES = [
   'invalid_response'
 ] as const
 
-export type EnvironmentProviderErrorCode = (typeof ENVIRONMENT_PROVIDER_ERROR_CODES)[number]
+type EnvironmentProviderErrorCode = (typeof ENVIRONMENT_PROVIDER_ERROR_CODES)[number]
 
 export class EnvironmentProviderError extends Error {
   readonly code: EnvironmentProviderErrorCode

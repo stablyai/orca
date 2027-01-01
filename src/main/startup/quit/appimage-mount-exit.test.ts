@@ -3,7 +3,7 @@ import type * as fsPromises from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spawnProcess } from '@orca/process-host'
 import type * as DaemonFdClosingExec from '../../daemon/launch/daemon-fd-closing-exec'
-import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
+import { resolveAppImageRuntimeIdentity } from '../../cli/appimage/appimage-runtime-identity'
 import { installAppImageMountExit } from './appimage-mount-exit'
 
 vi.mock('../../daemon/launch/daemon-fd-closing-exec', async (importOriginal) => ({
@@ -11,7 +11,7 @@ vi.mock('../../daemon/launch/daemon-fd-closing-exec', async (importOriginal) => 
   resolveLinuxFdClosingExec: vi.fn(async () => undefined)
 }))
 
-vi.mock('../../updater/linux-package/appimage-runtime-identity', () => ({
+vi.mock('../../cli/appimage/appimage-runtime-identity', () => ({
   resolveAppImageRuntimeIdentity: vi.fn()
 }))
 

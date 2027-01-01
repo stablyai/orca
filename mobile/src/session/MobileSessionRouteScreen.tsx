@@ -7,7 +7,7 @@ import {
   useRef,
   useState
 } from 'react'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../../src/shared/remote-runtime/remote-runtime-client-error-classification'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   readRuntimeStatusProbe,
   startRuntimeStatusProbe
@@ -18,30 +18,34 @@ import { useLocalSearchParams } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { PageRouteUnavailableScreen } from '../mobile-web-shell/presentation/PageRouteUnavailableScreen'
+import { MobileSessionOpening } from './MobileSessionOpening'
 import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
 import { Alert, StyleSheet, View } from 'react-native'
 import { useAppActive } from '../hooks/use-now'
-import { useRouteShown } from '../navigation/route-shown'
+import { ScreenCoveredContext, useRouteShown } from '../navigation/route-shown'
 import { botLinkUnreachableLine } from '../bots/links/bot-link-copy'
 import { translate } from '../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { MobileStateView } from '../components/feedback/MobileStateView'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { stylesSheet } from './mobile-session-styles'
-import { useThemedStyles } from '../theme/themed-styles'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { SessionShellRequestScope } from './session-shell-request'
+import { SessionOpeningPaneContext } from './use-session-opens-on-chat'
 import { BotHomeEntry, type BotHomeRead } from './bot-home-entry'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { sessionWorktreeRecordRead } from '../worktree/catalog/session-worktree-record-operations'
 
 // Keep the screen importable by the page; native route modules mount the shell.
 export function MobileSessionRouteScreen() {
+  const params = useLocalSearchParams<Record<string, string | string[]>>()
+  const place = JSON.stringify([firstParam(params.hostId), firstParam(params.worktreeId)])
+  const [opened] = useState({ place, pane: firstParam(params.paneKey) })
   return (
     <SessionShellRequestScope>
-      <SessionArrival />
+      {/* This screen can move to another workspace, where that pane says nothing. */}
+      <SessionOpeningPaneContext value={opened.place === place ? opened.pane : ''}>
+        <SessionArrival />
+      </SessionOpeningPaneContext>
     </SessionShellRequestScope>
   )
 }
@@ -190,7 +194,7 @@ function SessionArrival() {
         />
       </>
     ) : (
-      <OpeningSession />
+      <MobileSessionOpening />
     )
   }
   return (
@@ -214,26 +218,7 @@ function RetryBotHomeRead({ attempt, recheck }: { attempt: number; recheck: () =
   return null
 }
 
-function OpeningSession({ itemOnly = false }: { itemOnly?: boolean }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <View style={styles.container}>
-      <MobileStateView
-        loading
-        title={
-          itemOnly
-            ? t('session.routeScreen.openingItem', 'Opening item')
-            : t('session.routeScreen.openingWorkspace', 'Opening workspace')
-        }
-      />
-    </View>
-  )
-}
-
 function MobileSessionRouteContent() {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
   const controller = useMobileSessionController()
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
@@ -241,15 +226,21 @@ function MobileSessionRouteContent() {
     !controller.lifecycle.accessoryPreferencesReady ||
     !controller.nativeChat.nativeChatController.sessionViewReady
   ) {
-    return <OpeningSession itemOnly={controller.route.itemOnly} />
+    return (
+      <MobileSessionOpening
+        title={controller.route.itemOnly ? controller.bot.coverTitle : undefined}
+      />
+    )
   }
   return (
     <>
-      <MobileSessionSurface controller={controller} />
-      {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
+      <ScreenCoveredContext value={controller.bot.coverBot}>
+        <MobileSessionSurface controller={controller} />
+      </ScreenCoveredContext>
+      {/* Opened only for an item or Settings, the bot's chat stays under a loading screen until that covers it. */}
       {controller.bot.coverBot ? (
-        <View style={[styles.container, StyleSheet.absoluteFill]}>
-          <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
+        <View style={StyleSheet.absoluteFill}>
+          <MobileSessionOpening title={controller.bot.coverTitle} />
         </View>
       ) : null}
     </>

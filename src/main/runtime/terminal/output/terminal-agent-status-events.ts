@@ -1,5 +1,5 @@
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '#shared/program-status/facet'
 
 export type RuntimeTerminalAgentStatusEvent = {
   ptyId: string

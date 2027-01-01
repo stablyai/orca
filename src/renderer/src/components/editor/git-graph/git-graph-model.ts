@@ -4,12 +4,12 @@ import {
   getGitHistoryLabelColor,
   type GitHistoryGraphState,
   type GitHistoryItemViewModel
-} from '../../../../../shared/git/history/git-history-graph'
+} from '#shared/git/history/git-history-graph'
 import type {
   GitHistoryGraphColorId,
   GitHistoryItem,
   GitHistoryResult
-} from '../../../../../shared/git/history/git-history-types'
+} from '#shared/git/history/git-history-types'
 
 // Owned by a mounted pane; callers publish immutable input arrays.
 export class GitGraphModel {

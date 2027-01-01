@@ -1,6 +1,6 @@
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 
-export type DaemonExitRecord = {
+type DaemonExitRecord = {
   pid: number
   code: number | null
   signal: NodeJS.Signals | null
@@ -9,7 +9,7 @@ export type DaemonExitRecord = {
   startedAtMs?: number | null
 }
 
-export type DaemonExitMatch = {
+type DaemonExitMatch = {
   pid: number | null
   launchNonce?: string | null
   startedAtMs?: number | null
@@ -296,7 +296,7 @@ export function getDaemonExitClassification(
   return classifyExitRecord(peekDaemonExitRecord(expected, nowMs) ?? undefined)
 }
 
-export function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal'>): string {
+function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal'>): string {
   if (exit.signal) {
     return `signal ${exit.signal}`
   }

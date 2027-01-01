@@ -8,9 +8,9 @@ import {
   type WorkspaceEmojiReplacement,
   type getActiveWorkspaceEmojiShortcode
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
-import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
+import type { StandardEmojiShortcodeEntry } from '#shared/text/emoji-shortcode-catalog'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import type {
   JiraIssueSelectOptions,
   RepoOption,
@@ -195,7 +195,10 @@ export function useSmartWorkspaceNameFieldActions(
           return
         }
         onRepoChange(targetRepo.id)
-        onGitHubItemSelect({ ...item, repoId: targetRepo.id } as GitHubWorkItem)
+        onGitHubItemSelect(
+          { ...item, repoId: targetRepo.id } as GitHubWorkItem,
+          targetRepo.id !== selectedRepo?.id ? { repo: targetRepo, sourceContext } : undefined
+        )
         setOpen(false)
         setCrossRepoPrompt(null)
       } finally {

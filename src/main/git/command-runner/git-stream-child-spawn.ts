@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
-import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
-import { boundChildOutputAfterExit } from '../../../shared/process-streams/bounded-child-output-drain'
+import { classifyGitCommand } from '#shared/git/commands/git-command-classification'
+import { boundChildOutputAfterExit } from '#shared/process-streams/bounded-child-output-drain'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -24,13 +24,13 @@ import {
   type WorkerThreadChildProcess
 } from '../../worker-thread-child-process/worker-thread-child-process'
 
-export type SpawnedGitStreamChild = {
+type SpawnedGitStreamChild = {
   child: ChildProcess | WorkerThreadChildProcess
   ownedGroupChild: ChildProcess | null
   ownedWorkerGroupChild: WorkerThreadChildProcess | null
 }
 
-export type GitStreamSpawnOptions = GitSpawnOptions & {
+type GitStreamSpawnOptions = GitSpawnOptions & {
   gitEnvRecipe?: GitEnvRecipe
 }
 

@@ -1,9 +1,9 @@
 import { subscribeAutoAckPresenceSignals } from '@/attention/agent-auto-ack-presence'
-import { DESKTOP_AWAY_SECONDS } from '../../../../../shared/app-lifecycle/presence/desktop-away-threshold'
+import { DESKTOP_AWAY_SECONDS } from '#shared/app-lifecycle/presence/desktop-away-threshold'
 import {
   DESKTOP_PRESENCE_REPORT_INTERVAL_MS,
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
-} from '../../../../../shared/app-lifecycle/presence/desktop-client-presence'
+} from '#shared/app-lifecycle/presence/desktop-client-presence'
 import type { WebRuntimeClient } from './web-runtime-client'
 import { subscribeWebRuntimeStatus, webRuntimeState } from './web-runtime-session'
 

@@ -3,7 +3,7 @@
 import {
   agentSessionFailureFact,
   type SubmissionRejectionKind
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
   DISPATCH_DOUBT_PROVIDER_IDLE
@@ -24,6 +24,11 @@ const UNSTARTED_VERDICT = {
   discarded: 'notDelivered',
   refused: 'providerRejected'
 } satisfies Record<string, SubmissionRejectionKind>
+
+/** A send Claude is done with; before `started`, it never ran. */
+export function claudeSendEnded(state: unknown): boolean {
+  return state === 'completed' || isTerminalState(state)
+}
 
 function isTerminalState(state: unknown): state is keyof typeof UNSTARTED_VERDICT {
   return state === 'cancelled' || state === 'discarded' || state === 'refused'

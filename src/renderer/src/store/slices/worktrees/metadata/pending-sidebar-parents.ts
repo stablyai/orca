@@ -1,9 +1,9 @@
 import {
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
-import { getCyclicLineageChildKeys } from '../../../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/worktree/host-qualified-identity'
+import { getCyclicLineageChildKeys } from '#shared/worktree/lineage/resolved-worktree-lineage'
+import type { Worktree } from '#shared/worktree/types'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

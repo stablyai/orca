@@ -19,18 +19,18 @@ import {
   useBotHostOrcaAccountSettled
 } from '@/lib/bot-host-orca-account'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   CONNECTOR_OFFER_NAMES,
   type ConnectorOffer
-} from '../../../../shared/bots/connectors/bot-connector-offer'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/bots/connectors/bot-connector-offer'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { OrcaCloudSignInLine } from '../bots/connectors/orca-cloud-sign-in'
 import {
   readOrcaCloudSignedOut,
   useOrcaCloudNeedsSignIn
 } from '../bots/connectors/orca-cloud-signed-out'
-import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import {
   BotConnectorsHostNotice,
   useServerNoticeState

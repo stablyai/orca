@@ -1,5 +1,5 @@
 import type { RuntimeClient } from '../runtime/client'
-import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,
@@ -11,7 +11,7 @@ function serverSuffix(serverFlag: string | undefined): string {
   return serverFlag ? ` ${serverFlag}` : ''
 }
 
-export function positionedMouseButtonIncompatibleMessage(serverFlag?: string): string {
+function positionedMouseButtonIncompatibleMessage(serverFlag?: string): string {
   return `This Orca runtime is too old for positioned mouse down/up. Update Orca on it or run \`orca browser mouse move${serverSuffix(serverFlag)}\` first.`
 }
 

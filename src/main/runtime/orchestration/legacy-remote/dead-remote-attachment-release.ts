@@ -10,7 +10,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from '../db/worker-terminal/worker-terminal-release-attempt'
 import { OrchestrationError } from '../orchestration-error'
 
-export type DeadRemoteAttachmentTerminalOutput = {
+type DeadRemoteAttachmentTerminalOutput = {
   kind: WorkerTerminalArchiveKind
   content: string
   archiveSource: string

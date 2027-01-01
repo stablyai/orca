@@ -17,11 +17,12 @@ import type { XtermConptyOptions } from '#shared/terminal/pty/native-process/xte
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 
-export type HeadlessTerminalModelsHost = {
+type HeadlessTerminalModelsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined
   getController(): RuntimePtyController | null
   getScrollbackRows(): number
+  rendersInlineImages(): boolean
   getSize(ptyId: string): { cols: number; rows: number } | null
   getLifecycleGeneration(ptyId: string): number
   forwardsQueryReply(ptyId: string, reply: string): boolean
@@ -82,7 +83,7 @@ export class HeadlessTerminalModels {
       }
     })
     if (isNativeWindowsConptyPty(ptyId)) {
-      emulator.installConptyPrimaryDeviceAttributesOverride()
+      emulator.installConptyPrimaryDeviceAttributesOverride(this.host.rendersInlineImages)
     }
     // Read latest viewer attributes at parse time; remain silent before the first push.
     emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
@@ -92,7 +93,7 @@ export class HeadlessTerminalModels {
     }
     const constructed: RuntimeHeadlessTerminal = {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: new KittyPlaceholderImages(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       providerOwnsScrollback,
@@ -117,7 +118,9 @@ export class HeadlessTerminalModels {
   /** Idempotently retrofit ConPTY DA1 when spawn metadata arrives after live bytes created the emulator. */
   ensureNativeWindowsConptyDa1Override(ptyId: string): void {
     if (isNativeWindowsConptyPty(ptyId)) {
-      this.live.get(ptyId)?.emulator.installConptyPrimaryDeviceAttributesOverride()
+      this.live
+        .get(ptyId)
+        ?.emulator.installConptyPrimaryDeviceAttributesOverride(this.host.rendersInlineImages)
     }
   }
 
@@ -188,8 +191,7 @@ export class HeadlessTerminalModels {
     }
   }
 
-  // Public: desktop-initiated clears (ipc/pty.ts) must also drop this mobile
-  // mirror or a resubscribing mobile client resurrects the cleared scrollback.
+  // The desktop's own clear calls this too, or a phone that resubscribes brings the scrollback back.
   async clear(ptyId: string): Promise<void> {
     const state = this.live.get(ptyId)
     if (!state) {

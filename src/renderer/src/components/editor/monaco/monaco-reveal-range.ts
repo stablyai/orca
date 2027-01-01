@@ -1,4 +1,6 @@
-export type MonacoRevealRange = {
+import type { DiskMatch } from '@/store/slices/editor/types/pending-editor-reveal'
+
+type MonacoRevealRange = {
   startLineNumber: number
   startColumn: number
   endLineNumber: number
@@ -77,4 +79,58 @@ export function modelRevealPosition(
     }
   }
   return { line: line + loneCrs, column: offset - modelLineStart + 1 }
+}
+
+type RevealPosition = { line: number; column: number; matchLength: number }
+
+/** Where a match read from disk stands in the editor, whose text may have moved on since. */
+export function locateDiskMatch(
+  editorLines: readonly string[],
+  position: RevealPosition,
+  { match, fileMatches = [] }: DiskMatch
+): RevealPosition {
+  const isClipped = match.displayColumn !== undefined
+  let diskLine = match.lineContent
+  let start = (match.displayColumn ?? match.column) - 1
+  if (isClipped && start > 0 && diskLine.startsWith('…')) {
+    diskLine = diskLine.slice(1)
+    start--
+  }
+  const end = start + (match.displayMatchLength ?? match.matchLength)
+  if (isClipped && end < diskLine.length && diskLine.endsWith('…')) {
+    diskLine = diskLine.slice(0, -1)
+  }
+  // Strip trailing CR after the truncation check so a literal '…\r' keeps its '…'.
+  diskLine = diskLine.replace(/\r$/, '')
+  const matchedText = diskLine.slice(start, end)
+  if (!matchedText) {
+    return position
+  }
+
+  const clipStart = position.column - 1 - start
+  const copies: RevealPosition[] = []
+  editorLines.forEach((text, index) => {
+    let offset = text === diskLine ? 0 : -1
+    if (isClipped) {
+      offset = text.startsWith(diskLine, clipStart) ? clipStart : text.indexOf(diskLine)
+    }
+    if (offset >= 0) {
+      copies.push({ ...position, line: index + 1, column: offset + start + 1 })
+    }
+  })
+  const diskCopies = new Set(
+    fileMatches.filter((m) => m.lineContent === match.lineContent).map((m) => m.line)
+  )
+  // Identical lines keep their order, so the third one on disk is the third one here.
+  if (copies.length > 0 && copies.length === diskCopies.size) {
+    return copies[[...diskCopies].filter((line) => line < match.line).length]
+  }
+  if (editorLines[position.line - 1]?.startsWith(matchedText, position.column - 1)) {
+    return position
+  }
+  const [nearest] = copies.sort(
+    (a, b) => Math.abs(a.line - position.line) - Math.abs(b.line - position.line)
+  )
+  // A bare caret: typing must not replace text that was never searched for.
+  return nearest ?? { ...position, matchLength: 0 }
 }

@@ -1,5 +1,5 @@
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import ts from 'typescript-api'
 import {
   literalString,
   propertyName,
@@ -8,7 +8,10 @@ import {
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { couldNameExport } from './event-loop-source-text.mjs'
 
-const FALLBACK_OPERATORS = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken])
+let compiler
+function getTypeScript() {
+  return (compiler ??= createRequire(import.meta.url)('typescript-api'))
+}
 
 function normalized(file) {
   return file.replaceAll('\\', '/')
@@ -19,6 +22,7 @@ function moduleKey(file) {
 }
 
 export function isValueReference(node) {
+  const ts = getTypeScript()
   const parent = node.parent
   if (
     ts.isImportSpecifier(parent) ||
@@ -45,6 +49,7 @@ function escapeRegExp(text) {
 }
 
 function isExportedDeclaration(declaration) {
+  const ts = getTypeScript()
   const statement = declaration.parent?.parent
   return (
     !!statement &&
@@ -53,7 +58,7 @@ function isExportedDeclaration(declaration) {
   )
 }
 
-const namedElements = (named) => (named && ts.isNamedImports(named) ? named.elements : [])
+const namedElements = (named, ts) => (named && ts.isNamedImports(named) ? named.elements : [])
 
 /**
  * Everything any collector needs from one file, without AST nodes, so a caller can drop the AST and count
@@ -61,6 +66,11 @@ const namedElements = (named) => (named && ts.isNamedImports(named) ? named.elem
  * { load: specifier }; { either: [a, b] } is a conditional or fallback, and null can never be gated.
  */
 export function extractUseFacts(source) {
+  const ts = getTypeScript()
+  const fallbackOperators = new Set([
+    ts.SyntaxKind.QuestionQuestionToken,
+    ts.SyntaxKind.BarBarToken
+  ])
   const facts = { modules: [], members: [], identifiers: [], aliases: [], destructures: [] }
   const references = new Map()
   function describe(node) {
@@ -87,7 +97,7 @@ export function extractUseFacts(source) {
     if (ts.isConditionalExpression(node)) {
       return { either: [describe(node.whenTrue), describe(node.whenFalse)] }
     }
-    if (ts.isBinaryExpression(node) && FALLBACK_OPERATORS.has(node.operatorToken.kind)) {
+    if (ts.isBinaryExpression(node) && fallbackOperators.has(node.operatorToken.kind)) {
       return { either: [describe(node.left), describe(node.right)] }
     }
     if (ts.isCallExpression(node)) {
@@ -114,7 +124,7 @@ export function extractUseFacts(source) {
       specifier: node.moduleSpecifier.text,
       defaultName: clause.name?.text,
       namespace: named && ts.isNamespaceImport(named) ? named.name.text : undefined,
-      names: namedElements(named)
+      names: namedElements(named, ts)
         .filter((element) => !element.isTypeOnly)
         .map((element) => [(element.propertyName ?? element.name).text, element.name.text])
     })
@@ -290,6 +300,7 @@ export function createGatedCallCollector(families, ratchetName) {
   // Count each gated value reference, alias use and re-export; imports and plain alias bindings alone do not count.
   // File-wide, not scope-aware: computed specifiers/members and non-const holder flows are unresolved; local wrappers are not traced.
   function collectUses(file, contents, parsedSource = undefined) {
+    const ts = getTypeScript()
     const analyze = hasMarker(file, contents)
     const source =
       parsedSource ?? ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, analyze)
@@ -304,8 +315,8 @@ export function createGatedCallCollector(families, ratchetName) {
     const used = new Set()
     const sites = []
     const namespaces = new Map(
-      families.flatMap((family) =>
-        (family.globals ?? []).map((name) => [name, new Set(Object.keys(family.advice))])
+      globals.flatMap((family) =>
+        family.globals.map((name) => [name, new Set(Object.keys(family.advice))])
       )
     )
     const functions = new Map(

@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { nodeFileContentsEqual } from '../../../shared/file-content/node-file-content-equality'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
 import { buildUnixCliLauncher } from '../../cli/launchers/cli-dev-launcher'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import {
   isBunCompiledExecutable,
   resolveOrcadInstallRoot,
@@ -18,7 +18,7 @@ import {
 import { orcadCompileCacheEnv } from '../runtime-launch/orcad-compile-cache'
 
 // The native Windows launcher selects server mode when this sibling config exists.
-export const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
+const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
 const RETIRED_LAUNCHER_SUFFIX = '.retired'
 
 let launcherPath: string | null = null
@@ -64,7 +64,7 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
   launcherPath = join(binDir, 'orca')
 }
 
-export function buildWindowsCliLauncherConfig(
+function buildWindowsCliLauncherConfig(
   nodePath: string,
   cliEntryPath: string,
   userDataPath: string,

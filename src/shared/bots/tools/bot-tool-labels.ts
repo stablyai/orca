@@ -1,4 +1,5 @@
 import type { BotOwnTool } from '../../bot-tools'
+import { botToolLauncher } from './bot-tool-launch-target'
 
 /** notion → Notion, globex-metrics → Globex metrics. */
 export function botToolTitle(name: string): string {
@@ -21,6 +22,11 @@ export function botToolSubtitle(tool: Pick<BotOwnTool, 'detail' | 'remote'>): st
     }
   }
   const [program = '', ...args] = tool.detail.split(/\s+/)
+  // Why: this text has lost its quotes, so what follows may be part of a secret.
+  const launcher = botToolLauncher([program, ...args])
+  if (launcher) {
+    return launcher
+  }
   const runs = args.find((arg) => !arg.startsWith('-')) ?? program
   const base = runs.split(/[\\/]/).filter(Boolean)
   // A script names its folder: node ~/tools/metrics-mcp/index.js → metrics-mcp.

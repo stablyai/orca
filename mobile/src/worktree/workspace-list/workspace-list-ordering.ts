@@ -1,21 +1,15 @@
 import type { Worktree } from './workspace-list-types'
-import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
-import type { WorkspaceSortBy } from '../../../../src/shared/workspace-view/workspace-view-options'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import type { WorkspaceSortBy } from '#shared/workspace-view/workspace-view-options'
 import {
   buildWorkspaceRowComparator,
   recentActivityWithCreateGrace
-} from '../../../../src/shared/workspace-view/workspace-row-sort'
-import {
-  compareCodePoints,
-  compareSidebarText
-} from '../../../../src/shared/sidebar-list/sorting/text-order'
-import { folderWorkspaceActivityAt } from '../../../../src/shared/sidebar-list/folders/folder-workspace-order'
+} from '#shared/workspace-view/workspace-row-sort'
+import { compareCodePoints, compareSidebarText } from '#shared/sidebar-list/sorting/text-order'
+import { folderWorkspaceActivityAt } from '#shared/sidebar-list/folders/folder-workspace-order'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 import { isFolderWorkspace } from './folder-workspace-lane-order'
-import {
-  compareSmartStamps,
-  type StampOrderRow
-} from '../../../../src/shared/sidebar-list/sorting/stamp-order'
+import { compareSmartStamps, type StampOrderRow } from '#shared/sidebar-list/sorting/stamp-order'
 
 function finiteOr(value: number | undefined, fallback: number): number {
   return value !== undefined && Number.isFinite(value) ? value : fallback
@@ -29,7 +23,7 @@ function getManualSortRank(worktree: Worktree): number | null {
 // Folder workspaces belong to no repo, so Project order falls back to their names, as on desktop.
 const repoSortLabel = (w: Worktree): string => (isFolderWorkspace(w) ? '' : w.repo)
 
-function sortActivityAt(w: Worktree): number {
+export function sortActivityAt(w: Worktree): number {
   const lastActivityAt = finiteOr(w.lastActivityAt, 0)
   return isFolderWorkspace(w)
     ? folderWorkspaceActivityAt(lastActivityAt, w.createdAt)

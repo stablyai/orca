@@ -2,11 +2,12 @@ import {
   isCaseInsensitiveRuntimeRoot,
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   fileUriToFilesystemPath,
-  filesystemPathToFileUri
-} from '../../../../../../shared/file-links/file-uri-path'
+  filesystemPathToFileUri,
+  resolveHrefFromFilesystemPath
+} from '#shared/file-links/file-uri-path'
 import { projectMarkdownHrefForClipboard } from '@/lib/editor/markdown/markdown-internal-links'
 
 export function isRelativeClipboardLink(href: string): boolean {
@@ -20,7 +21,7 @@ export function resolveRelativeClipboardLink(href: string, filePath: string): st
   }
   try {
     // Why: moving a link must keep its text, so a `#` here is never reinterpreted as part of the path.
-    const target = new URL(href, filesystemPathToFileUri(filePath))
+    const target = resolveHrefFromFilesystemPath(href, filePath)
     return target.protocol === 'file:' && fileUriToFilesystemPath(target) !== null
       ? target.toString()
       : null

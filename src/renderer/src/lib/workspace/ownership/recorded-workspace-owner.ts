@@ -7,8 +7,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { authorityKey } from '../../../../../shared/execution-host/host-authority'
+} from '#shared/execution-host/execution-host'
+import { authorityKey } from '#shared/execution-host/host-authority'
 import { resolveOwner } from './resolve-owner'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
 

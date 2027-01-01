@@ -1,7 +1,7 @@
 import type { SnapshotEntry } from './snapshot-ax-tree-walk'
 import type { CdpCommandSender } from '../debugger/cdp-command-sender'
 
-export const CURSOR_INTERACTIVE_ELEMENTS_EXPRESSION = `(() => {
+const CURSOR_INTERACTIVE_ELEMENTS_EXPRESSION = `(() => {
         const SKIP_ROLES = new Set(['button','link','textbox','checkbox','radio','tab',
           'menuitem','option','switch','slider','combobox','searchbox','spinbutton','treeitem',
           'menuitemcheckbox','menuitemradio']);

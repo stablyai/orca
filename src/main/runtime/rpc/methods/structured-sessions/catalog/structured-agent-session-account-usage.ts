@@ -22,7 +22,7 @@ import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 
-export function sessionAccountUsageOffer(
+function sessionAccountUsageOffer(
   record: AgentSessionRecord,
   settings: Partial<
     Pick<
@@ -108,8 +108,8 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
     const result = await read
     const offer = sessionAccountUsageOffer(
       record,
-      runtime.requireStore().getSettings(),
-      await runtime.getUsageRateLimits()?.getState()
+      runtime.parts.host.requireStore().getSettings(),
+      await runtime.parts.host.accounts.usageRateLimits()?.getState()
     )
     return {
       status: 'ok',
@@ -136,7 +136,7 @@ const READERS: Partial<Record<string, SessionAccountUsageReader>> = {
   antigravity: readAntigravityAccountUsage
 }
 
-export async function readSessionAccountUsage(request: Request): Promise<AgentSessionAccountUsage> {
+async function readSessionAccountUsage(request: Request): Promise<AgentSessionAccountUsage> {
   const reader = READERS[request.record.provider]
   if (!reader) {
     return { status: 'failed' }
@@ -165,6 +165,8 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
     name: 'agentSession.accountUsage',
     permission: 'workspace',
     share: 'not-shared',
+    // `/usage` in a Codex chat; phones offer it where the host advertises agent-session.account-usage.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async ({ sessionId }, ctx): Promise<AgentSessionAccountUsage> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
