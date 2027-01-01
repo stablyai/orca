@@ -64,6 +64,24 @@ function spans(
   return out
 }
 
+/** The factor that makes an image of this size fit one file; 1 when it already does. */
+function shrinkToOneImage(width: number, height: number): number {
+  return Math.min(
+    1,
+    MAX_FULL_PAGE_EDGE_PX / width,
+    MAX_FULL_PAGE_EDGE_PX / height,
+    Math.sqrt(MAX_FULL_PAGE_PIXELS / (width * height))
+  )
+}
+
+function fitsOneImage(width: number, height: number): boolean {
+  return (
+    width <= MAX_FULL_PAGE_EDGE_PX &&
+    height <= MAX_FULL_PAGE_EDGE_PX &&
+    width * height <= MAX_FULL_PAGE_PIXELS
+  )
+}
+
 /** Plans tiles over `rect` so each tile fits inside the drawn surface without wrapping. */
 function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): FullPageTilePlan {
   const totalWidth = Math.max(1, Math.ceil(rect.width))
@@ -72,24 +90,13 @@ function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): FullPag
     viewport.surface && viewport.surface.width >= 1 && viewport.surface.height >= 1
       ? viewport.surface
       : null
-  const imageWidth = totalWidth * viewport.pixelsPerCssPixel
-  const imageHeight = totalHeight * viewport.pixelsPerCssPixel
-  let shrink = Math.min(
-    1,
-    MAX_FULL_PAGE_EDGE_PX / imageWidth,
-    MAX_FULL_PAGE_EDGE_PX / imageHeight,
-    Math.sqrt(MAX_FULL_PAGE_PIXELS / (imageWidth * imageHeight))
+  let shrink = shrinkToOneImage(
+    totalWidth * viewport.pixelsPerCssPixel,
+    totalHeight * viewport.pixelsPerCssPixel
   )
-  let plan: FullPageTilePlan = {
-    originX: rect.x,
-    originY: rect.y,
-    scale: viewport.scale * shrink,
-    columns: [],
-    rows: []
-  }
   for (let attempt = 0; attempt < MAX_SHRINK_ITERATIONS; attempt++) {
     const pixelsPerCssPixel = viewport.pixelsPerCssPixel * shrink
-    plan = {
+    const plan: FullPageTilePlan = {
       originX: rect.x,
       originY: rect.y,
       scale: viewport.scale * shrink,
@@ -109,23 +116,14 @@ function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): FullPag
     const tiles = plan.columns.length * plan.rows.length
     const outputWidth = plan.columns.reduce((sum, column) => sum + column.size, 0)
     const outputHeight = plan.rows.reduce((sum, row) => sum + row.size, 0)
-    const fitsOutputBudget =
-      outputWidth <= MAX_FULL_PAGE_EDGE_PX &&
-      outputHeight <= MAX_FULL_PAGE_EDGE_PX &&
-      outputWidth * outputHeight <= MAX_FULL_PAGE_PIXELS
+    const oneImage = fitsOneImage(outputWidth, outputHeight)
     // Without a surface the tiles stay viewport-sized whatever the scale, so shrinking cannot help.
-    if (fitsOutputBudget && (tiles <= MAX_FULL_PAGE_TILES || !surface)) {
+    if (oneImage && (tiles <= MAX_FULL_PAGE_TILES || !surface)) {
       return plan
     }
-    shrink *= !fitsOutputBudget
-      ? Math.min(
-          outputWidth > MAX_FULL_PAGE_EDGE_PX ? MAX_FULL_PAGE_EDGE_PX / outputWidth : 1,
-          outputHeight > MAX_FULL_PAGE_EDGE_PX ? MAX_FULL_PAGE_EDGE_PX / outputHeight : 1,
-          outputWidth * outputHeight > MAX_FULL_PAGE_PIXELS
-            ? Math.sqrt(MAX_FULL_PAGE_PIXELS / (outputWidth * outputHeight))
-            : 1
-        ) * 0.999
-      : Math.sqrt(MAX_FULL_PAGE_TILES / tiles) * 0.99
+    shrink *= oneImage
+      ? Math.sqrt(MAX_FULL_PAGE_TILES / tiles) * 0.99
+      : shrinkToOneImage(outputWidth, outputHeight) * 0.999
   }
   throw new Error('The page is too large to capture as one image.')
 }
