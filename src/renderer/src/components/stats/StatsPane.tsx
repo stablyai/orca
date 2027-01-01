@@ -7,6 +7,7 @@ import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
+import { AntigravityUsagePane } from './AntigravityUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -70,7 +71,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'antigravity' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -101,6 +102,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'antigravity',
+    get label() {
+      return translate('auto.components.stats.StatsPane.antigravityTab', 'Antigravity')
     }
   },
   {
@@ -270,6 +277,8 @@ function StatsPaneContent({
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
+          ) : activeUsageTab === 'antigravity' ? (
+            <AntigravityUsagePane />
           ) : (
             <GrokUsagePane />
           )}

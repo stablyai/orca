@@ -5402,7 +5402,7 @@
         "94a5afe910": "SSH Hosts",
         "40d80bad8a": "Beta",
         "de0c2907a1": "Remote Orca Servers",
-        "b351014180": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
+        "b351014180": "Orca stats plus Claude, Codex, OpenCode, Muse, Antigravity token analytics and Grok subscription usage.",
         "d72a58b5b9": "Stats & Usage",
         "dcd0d9b74f": "Keyboard shortcuts for common actions.",
         "94295ebfb3": "Shortcuts",
@@ -8654,7 +8654,9 @@
           "99a91d3143": "Input",
           "e4bdcf0071": "tokens",
           "c756cda6a8": "Input, cached input, output, and reasoning totals by day.",
-          "609aa96e8b": "Daily usage"
+          "609aa96e8b": "Daily usage",
+          "cacheRead": "Cache read",
+          "output": "Output"
         },
         "CodexUsagePane": {
           "e0b988599d": "Total",
@@ -8767,7 +8769,8 @@
           "85457c02fe": "Claude",
           "b2cf4310ce": "Overview",
           "grokUsageTab": "Grok",
-          "trackingSince": "Tracking since {{value0}}"
+          "trackingSince": "Tracking since {{value0}}",
+          "antigravityTab": "Antigravity"
         },
         "UsageOverviewPane": {
           "33f7b043d2": "Providers",
@@ -8785,10 +8788,11 @@
           "c760c481c5": "Usage Overview",
           "55c910f4f1": "- some model prices are unavailable",
           "enableMuse": "Enable Muse",
-          "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
+          "noLocalUsageYet": "No local Claude, Codex, OpenCode, Muse, or Antigravity usage found yet. The overview will populate after the next agent session writes token logs.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
-          "sessionCount_other": "{{formatted}} sessions"
+          "sessionCount_other": "{{formatted}} sessions",
+          "enableAntigravity": "Enable Antigravity"
         },
         "share": {
           "card": {
@@ -8820,14 +8824,15 @@
             "0bba8ca244": "statistics",
             "0e2a0b6431": "usage",
             "372debfac0": "stats",
-            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
+            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse, Antigravity token analytics and Grok subscription usage.",
             "cb2430ae6a": "Stats & Usage",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "subscription",
             "d6e9f0a1b2": "credits",
             "a3b6c7d8e9": "grok usage",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "antigravityKeyword": "antigravity"
           }
         },
         "usage": {
@@ -8904,6 +8909,20 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "AntigravityUsageDetails": {
+          "dailyDescription": "Input, cached input, and output totals by day."
+        },
+        "AntigravityUsagePane": {
+          "recentSessionsDescription": "Most recent local Antigravity sessions in this scope.",
+          "scopeAll": "All local Antigravity usage",
+          "title": "Antigravity Usage Tracking",
+          "enableLabel": "Enable Antigravity usage analytics",
+          "disabledDescription": "Reads local Antigravity CLI and Orca session transcripts to show token, model, and session stats.",
+          "optionsLabel": "Antigravity usage options",
+          "refreshAriaLabel": "Refresh Antigravity usage",
+          "emptyMessage": "No local Antigravity usage found yet for this scope.",
+          "noCostNote": "Antigravity transcripts record tokens but not cost, so no cost estimate is shown."
         }
       },
       "sparse": {
@@ -12478,7 +12497,7 @@
           "c40dadaac8": "Mobile",
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Orca server.",
-          "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
+          "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse, Antigravity token analytics and Grok subscription usage.",
           "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
