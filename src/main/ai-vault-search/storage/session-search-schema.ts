@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
+import { hasCjk } from './session-search-cjk'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
 import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
@@ -12,6 +13,7 @@ import { TEXT_TASK_PROMPT_OPENINGS } from '#shared/text-generation/text-task-pro
 
 // Bump to discard and rebuild this transcript-derived cache.
 export const SESSION_SEARCH_SCHEMA_VERSION = 9
+export const CJK_SEARCH_FILES_VERSION = 5
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
@@ -242,19 +244,74 @@ const FILES_REPAIR_SQL =
   ) +
   sessionFilesRepairSql('orca_journal_task_folder_cwd_files_version', '1 = 1', '*#orca-journal:*')
 
+// Node 22 truncates SQLite function arguments at NUL. JSON escaping the
+// affected fields retains every CJK character for the writer's predicate.
+function cjkRepairMatch(
+  field: 'f.user_text' | 'f.assistant_text' | 's.title' | 'sessions.title'
+): string {
+  return `search_has_cjk(CASE WHEN instr(${field}, char(0)) THEN json_quote(${field}) ELSE ${field} END)`
+}
+
+export const CJK_SCHEDULE_PENDING_SQL = `
+INSERT OR IGNORE INTO cjk_rebuild_sessions(id)
+  SELECT DISTINCT m.session_row_id
+  FROM cjk_unchecked_messages p
+  CROSS JOIN messages m
+  CROSS JOIN messages_fts f
+  WHERE m.id = p.id AND f.rowid = m.id
+    AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = m.session_row_id
+      AND (${cjkRepairMatch('f.user_text')} OR ${cjkRepairMatch('f.assistant_text')}
+        OR ${cjkRepairMatch('s.title')}));
+DELETE FROM cjk_unchecked_messages;
+`
+
+// A pre-CJK writer can run after a downgrade. Its insert leaves a ticket; current writers
+// clear theirs only after writing both the original text and its shadow.
+const CJK_SEARCH_REPAIR_SQL = `
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS cjk_unchecked_messages(id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS cjk_rebuild_sessions(id INTEGER PRIMARY KEY);
+-- Grant a fresh retry budget only when the first repair ticket is inserted.
+-- Reopening the index or rediscovering a queued session must not reset failures.
+CREATE TRIGGER IF NOT EXISTS cjk_retry_failed_file AFTER INSERT ON cjk_rebuild_sessions BEGIN
+  UPDATE files SET state = 'current', fail_count = 0, failed_mtime_ms = NULL
+  WHERE session_row_id = NEW.id AND state = 'failed';
+END;
+CREATE TRIGGER IF NOT EXISTS cjk_track_message AFTER INSERT ON messages
+WHEN NEW.role IN ('user', 'assistant') BEGIN
+  INSERT OR REPLACE INTO cjk_unchecked_messages(id) VALUES (NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS cjk_forget_message AFTER DELETE ON messages BEGIN
+  DELETE FROM cjk_unchecked_messages WHERE id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS cjk_forget_session AFTER DELETE ON sessions BEGIN
+  DELETE FROM cjk_rebuild_sessions WHERE id = OLD.id;
+END;
+DROP TRIGGER IF EXISTS cjk_schedule_rebuild;
+INSERT OR IGNORE INTO cjk_unchecked_messages(id)
+  SELECT m.id FROM (SELECT 1 WHERE NOT EXISTS (
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
+  )) AS pending CROSS JOIN messages m WHERE m.role IN ('user', 'assistant');
+INSERT OR IGNORE INTO cjk_rebuild_sessions(id)
+  SELECT sessions.id FROM (SELECT 1 WHERE NOT EXISTS (
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
+  )) AS pending CROSS JOIN sessions WHERE ${cjkRepairMatch('sessions.title')};
+${CJK_SCHEDULE_PENDING_SQL}
+INSERT OR REPLACE INTO meta(key, value) VALUES ('cjk_search_files_version', '${CJK_SEARCH_FILES_VERSION}');
+COMMIT;
+`
+
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {
     version: SESSION_SEARCH_SCHEMA_VERSION,
     sql: `${SCHEMA_SQL}${FILES_REPAIR_SQL}`,
     afterSchema: (db) => {
-      db.prepare('INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
-        'index_incarnation',
-        randomUUID()
-      )
-      db.prepare('INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
-        'index_maintenance_generation',
-        '0'
-      )
+      db.function('search_has_cjk', (text) => (typeof text === 'string' && hasCjk(text) ? 1 : 0))
+      db.exec(CJK_SEARCH_REPAIR_SQL)
+      db.prepare(
+        `INSERT OR IGNORE INTO meta(key, value) VALUES
+          ('index_incarnation', ?), ('index_maintenance_generation', '0')`
+      ).run(randomUUID())
       // Each small commit adds an FTS segment; wider merges mean fewer levels rewriting it (#36666).
       db.prepare("INSERT INTO messages_fts(messages_fts, rank) VALUES ('automerge', 8)").run()
       // Older Cursor rows omitted the file-time fallback; repair metadata without rereading transcripts.

@@ -40,8 +40,7 @@ export class SessionSearchIndexer {
   private readonly loop: SessionSearchWorkLoop
   private readonly store: SessionSearchManagedStore
   private readonly unregister: () => void
-  /** Null means unobserved; an empty set records a real pass. */
-  private previousRootsWithFiles: ReadonlySet<string> | null = null
+  private readonly rootHistory: { withFiles?: ReadonlySet<string> } = {}
   private degradedRoots: SessionSearchDegradedRoot[] = []
   private lastReconcileAt: number | null = null
   private lastSweepCompletedAt: number | null = null
@@ -189,7 +188,7 @@ export class SessionSearchIndexer {
 
   async initialize(): Promise<void> {
     try {
-      await this.store.prepare()
+      await this.store.prepare('initialize')
     } catch (error) {
       await this.close()
       throw error
@@ -265,7 +264,7 @@ export class SessionSearchIndexer {
         full,
         skipPurge: !scheduled,
         recentPerAgent: this.recentPerAgent,
-        previousRootsWithFiles: this.previousRootsWithFiles ?? undefined,
+        rootHistory: this.rootHistory,
         readDeadline: () => {
           const startedAt = this.clock.now()
           return () => this.clock.now() - startedAt >= this.passDeadlineMs
@@ -282,7 +281,6 @@ export class SessionSearchIndexer {
       }
       this.statCache.endPass()
       this.degradedRoots = result.degradedRoots
-      this.previousRootsWithFiles = result.rootsWithFiles
       this.lastReconcileAt = this.clock.now()
       this.left = result.left
       // Repeat full discovery while backlogged so reads outside the recency window can progress.

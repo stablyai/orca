@@ -101,7 +101,7 @@ it('keeps one row per chat when passes list an archived copy apart from its live
     await Promise.all(live.map((path, index) => modifiedOn(path, `1${index}`)))
     await modifiedOn(archivedPath(codexHome, '02'), '05')
 
-    let previousRootsWithFiles: ReadonlySet<string> | undefined
+    const rootHistory: { withFiles?: ReadonlySet<string> } = {}
     let degradedRoots: string[] = []
     const rowsAfter = async (full: boolean) => {
       const result = await runSessionSearchPass({
@@ -109,10 +109,9 @@ it('keeps one row per chat when passes list an archived copy apart from its live
         roots,
         full,
         recentPerAgent: 2,
-        previousRootsWithFiles,
+        rootHistory,
         listings: new SessionSearchDirectoryListings()
       })
-      previousRootsWithFiles = result.rootsWithFiles
       degradedRoots = result.degradedRoots.map(({ root }) => root)
       return store
         .files()

@@ -10,13 +10,12 @@ import { SessionSearchWriteBuffer, SessionSearchStagingBudget } from './session-
 import { EMPTY_CONTENT_HASH, foldContentHash } from './session-search-content-hash'
 import {
   PARTIAL_FILE_CURSOR,
+  matchesFileCursor,
+  type SessionSearchFileCursor,
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
 } from './session-search-file-cursor'
-import {
-  SessionSearchFileRecords,
-  type SessionSearchFileCursor
-} from './session-search-file-records'
+import { SessionSearchFileRecords } from './session-search-file-records'
 import {
   commitSessionSearchBatchTransaction,
   DIRECT_SESSION_SEARCH_COMMIT_CHARS,
@@ -74,15 +73,16 @@ export class SessionSearchIndexWriter {
     if (this.closed) {
       return null
     }
-    const path = candidate.file.path
-    const cursor = this.records.cursor(path)
-    if (mode === 'append') {
-      if (cursor === undefined || cursor.byte_offset === PARTIAL_FILE_CURSOR) {
-        return null
-      }
-      if (cursor.byte_offset !== previousByteOffset) {
-        return null
-      }
+    const cursor = this.records.cursor(candidate.file.path)
+    // A legacy writer may have won the race with scanner store selection.
+    if (cursor?.repair && (this.scheduleDeferredCommit || mode === 'append')) {
+      return null
+    }
+    if (
+      mode === 'append' &&
+      (cursor?.byte_offset !== previousByteOffset || previousByteOffset === PARTIAL_FILE_CURSOR)
+    ) {
+      return null
     }
     // Empty decoded sessions still have resumable cursors; create their session row when content arrives.
     return this.buffered(candidate, cursor, mode === 'append', identity)
@@ -148,6 +148,7 @@ export class SessionSearchIndexWriter {
     // Recheck inside each transaction to prevent stale chunks resurrecting deleted or superseded rows.
     let expected = opened
     const openedSession = opened?.session_row_id ?? null
+    const repairing = Boolean(opened?.repair)
     let hash =
       append && openedSession !== null
         ? this.records.contentHash(openedSession)
@@ -185,16 +186,8 @@ export class SessionSearchIndexWriter {
     let fenced = false
 
     // A missing cursor cannot distinguish a first read from its removed source.
-    const current = (): boolean => {
-      if (lifetime.removed) {
-        return false
-      }
-      const row = this.records.cursor(path)
-      return (
-        row?.session_row_id === expected?.session_row_id &&
-        row?.byte_offset === expected?.byte_offset
-      )
-    }
+    const current = (): boolean =>
+      !lifetime.removed && matchesFileCursor(this.records.cursor(path), expected)
 
     const write = (
       outcome: TranscriptReadOutcome | null,
@@ -242,7 +235,7 @@ export class SessionSearchIndexWriter {
         if (!buffer.ready) {
           continue
         }
-        const named = identity?.() ?? null
+        const named = repairing ? null : (identity?.() ?? null)
         if (!named && buffer.spillReady) {
           buffer.spill()
           yieldNeeded = true
@@ -274,7 +267,8 @@ export class SessionSearchIndexWriter {
         stage(rows)
       },
       commit: (outcome) => {
-        if (released || fenced || this.closed) {
+        const interrupted = repairing && (outcome.incomplete || outcome.cancelled)
+        if (released || fenced || this.closed || interrupted) {
           discard()
           return false
         }

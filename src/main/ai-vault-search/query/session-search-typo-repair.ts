@@ -1,12 +1,8 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScope } from './session-search-engine-types'
 import { sentenceEndExpression } from './session-search-inner-words'
-import {
-  orExpression,
-  planSessionSearchQuery,
-  quoteFtsTerm,
-  scopedExpression
-} from './session-search-query-planner'
+import { orExpression, planSessionSearchQuery, quoteFtsTerm } from './session-search-query-planner'
+import { hasCjk } from '../storage/session-search-cjk'
 import { SessionSearchPostings } from './session-search-postings'
 
 const MIN_TERM_LENGTH = 4
@@ -86,7 +82,7 @@ export class SessionSearchTypoRepair {
     vocabulary = new SessionSearchVocabularyBudget()
   ): string | null {
     const lowered = term.toLowerCase()
-    if (lowered.length < MIN_TERM_LENGTH || lowered.length > MAX_TERM_LENGTH) {
+    if (lowered.length < MIN_TERM_LENGTH || lowered.length > MAX_TERM_LENGTH || hasCjk(lowered)) {
       return null
     }
     const ownExpression = orExpression(
@@ -94,7 +90,7 @@ export class SessionSearchTypoRepair {
     )
     if (
       this.countRows(ownExpression, postings) > 0 ||
-      this.countRows(scopedExpression(scope, sentenceEndExpression([term])), endPostings) > 0 ||
+      this.countRows(sentenceEndExpression([term], scope).scoped, endPostings) > 0 ||
       postings.exhausted
     ) {
       return null

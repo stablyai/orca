@@ -1,5 +1,12 @@
 import type { SessionSearchScope } from './session-search-engine-types'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
+import {
+  CJK_SPLIT_HANGUL,
+  cjkQueryParts,
+  CJK_TOKEN_SEPARATOR,
+  couldMatchSplitHangul,
+  hasCjk
+} from '../storage/session-search-cjk'
 
 // Roughly the characters SQLite keeps inside one token: keep in step with TOKENIZER in session-search-schema.ts.
 const INDEX_TOKEN = /[\p{L}\p{N}\p{M}\p{Co}_./+-]+/gu
@@ -68,7 +75,8 @@ export function planSessionSearchQuery(
   const terms = [...new Set(body)]
   const extra: string[] = []
   for (const term of terms) {
-    if (ACRONYM_NAME.test(term)) {
+    // Mixed CJK+ASCII tokens are searched as anchored CJK shadow phrases; splitting ASCII pieces would widen e.g. "API\u53E3" to any "api" hit.
+    if (hasCjk(term) || ACRONYM_NAME.test(term)) {
       continue
     }
     for (const piece of identifierShadowTerms(term, 12)) {
@@ -103,7 +111,103 @@ export function orExpression(terms: readonly string[]): string {
   return terms.map(quoteFtsTerm).join(' OR ')
 }
 
+const PROSE_COLUMNS = '{user_text assistant_text tool_text}'
 const CONVERSATION_COLUMNS = '{user_text assistant_text}'
+const CONVERSATION_CJK_COLUMNS = '{user_text assistant_text identifiers}'
+
+export type SessionSearchMatchExpression = {
+  match: string
+  scoped: string
+  cjk: boolean
+}
+
+function formatCjkPart(text: string, prefix: boolean): string {
+  return prefix ? `${quoteFtsTerm(text)}*` : quoteFtsTerm(text)
+}
+
+/** Build an FTS5 match expression for a single term, expanding CJK substrings into identifiers without widening non-CJK terms. */
+export function termMatchExpression(term: string, scope: SessionSearchScope): string {
+  if (term.includes(CJK_TOKEN_SEPARATOR)) {
+    return `${scope === 'all' ? PROSE_COLUMNS : CONVERSATION_COLUMNS}: ${quoteFtsTerm(term)}`
+  }
+  if (!hasCjk(term)) {
+    const quoted = quoteFtsTerm(term)
+    return scope === 'all' ? quoted : `${CONVERSATION_COLUMNS}: ${quoted}`
+  }
+  const parts = cjkQueryParts(term)
+  const shadow =
+    parts.kind === 'shadow-phrase'
+      ? parts.parts.map((part) => formatCjkPart(part.text, part.prefix)).join(' + ')
+      : formatCjkPart(parts.value, parts.kind === 'prefix')
+  if (couldMatchSplitHangul(term, term)) {
+    // Keep genuine jamo, including raw hits in installations still awaiting repair.
+    const raw = parts.kind === 'shadow-phrase' ? quoteFtsTerm(term) : shadow
+    const prose = scope === 'all' ? raw : `${CONVERSATION_COLUMNS}: ${raw}`
+    return `((${prose} NOT identifiers: ${quoteFtsTerm(CJK_SPLIT_HANGUL)}) OR identifiers: (${shadow}))`
+  }
+  if (parts.kind !== 'shadow-phrase') {
+    return scope === 'all' ? shadow : `${CONVERSATION_CJK_COLUMNS}: ${shadow}`
+  }
+  const verbatim = quoteFtsTerm(term)
+  const prose = scope === 'all' ? verbatim : `${CONVERSATION_COLUMNS}: ${verbatim}`
+  return `(${prose} OR identifiers: (${shadow}))`
+}
+
+export function phraseMatchExpression(
+  terms: readonly string[],
+  scope: SessionSearchScope
+): SessionSearchMatchExpression {
+  if (terms.length === 1) {
+    const term = terms[0]!
+    return {
+      match: termMatchExpression(term, 'all'),
+      scoped: termMatchExpression(term, scope),
+      cjk: hasCjk(term)
+    }
+  }
+  const expression = phraseExpression(terms)
+  // Overlapping CJK bigrams in one shadow are not separate words in a phrase.
+  const adjacentCjk = terms.some((term, i) => i > 0 && hasCjk(term) && hasCjk(terms[i - 1]!))
+  const proseOnly = adjacentCjk || terms.some((term) => term.includes(CJK_TOKEN_SEPARATOR))
+  if (couldMatchSplitHangul(terms[0] ?? '', terms.at(-1) ?? '')) {
+    const guard = `NOT identifiers: ${quoteFtsTerm(CJK_SPLIT_HANGUL)}`
+    const prose = `(${PROSE_COLUMNS}: ${expression} ${guard})`
+    const match = proseOnly ? prose : `(${prose} OR identifiers: ${expression})`
+    return {
+      match,
+      scoped: scope === 'all' ? match : `(${CONVERSATION_COLUMNS}: ${expression} ${guard})`,
+      cjk: true
+    }
+  }
+  const match = proseOnly ? `${PROSE_COLUMNS}: ${expression}` : expression
+  return {
+    match,
+    scoped: scope === 'all' ? match : scopedExpression(scope, expression),
+    cjk: false
+  }
+}
+
+export function andMatchExpression(
+  terms: readonly string[],
+  scope: SessionSearchScope
+): SessionSearchMatchExpression {
+  return {
+    match: terms.map((term) => termMatchExpression(term, 'all')).join(' AND '),
+    scoped: terms.map((term) => termMatchExpression(term, scope)).join(' AND '),
+    cjk: terms.some(hasCjk)
+  }
+}
+
+export function orMatchExpression(
+  terms: readonly string[],
+  scope: SessionSearchScope
+): SessionSearchMatchExpression {
+  return {
+    match: terms.map((term) => termMatchExpression(term, 'all')).join(' OR '),
+    scoped: terms.map((term) => termMatchExpression(term, scope)).join(' OR '),
+    cjk: terms.some(hasCjk)
+  }
+}
 
 // Parenthesize the expression so the column filter applies to every term.
 export function scopedExpression(scope: SessionSearchScope, expression: string): string {

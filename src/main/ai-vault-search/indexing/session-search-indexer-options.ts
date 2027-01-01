@@ -32,7 +32,7 @@ export const DEFAULT_SESSION_SEARCH_FULL_SWEEP_EVERY_CYCLES = 15
 export type SessionSearchManagedStore = SessionSearchIndexStore & {
   readonly generation: number
   committedStat(path: string): SessionCommittedStat | undefined
-  prepare(): Promise<void>
+  prepare(phase?: 'initialize'): Promise<void>
   flush(): Promise<void>
   retired(): Promise<void>
   shrinkMemory?(): void

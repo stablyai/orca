@@ -8,11 +8,8 @@ import type {
 import type SyncDatabase from '../../sqlite/sync-database'
 import { traceSessionSearch } from '../session-search-trace'
 import type { SessionContentHash } from './session-search-content-hash'
-import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
-import type {
-  SessionSearchFileCursor,
-  SessionSearchFileRecords
-} from './session-search-file-records'
+import { PARTIAL_FILE_CURSOR, type SessionSearchFileCursor } from './session-search-file-cursor'
+import type { SessionSearchFileRecords } from './session-search-file-records'
 import { insertSearchMessages } from './session-search-message-rows'
 import type {
   SessionSearchWriteBuffer,
