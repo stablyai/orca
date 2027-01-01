@@ -76,6 +76,15 @@ async function missingFileWriteTarget(filePath: string): Promise<string | null> 
   return targetFolderExists ? target : filePath
 }
 
+async function resolveLocalBytesWriteTarget(filePath: string): Promise<string | null> {
+  return realpath(filePath).catch((error: unknown) => {
+    if (isConfirmedFileNotFoundError(error)) {
+      return missingFileWriteTarget(filePath)
+    }
+    throw error
+  })
+}
+
 /**
  * Replaces a file's bytes atomically (sibling temp file, then rename) unless it no longer holds
  * the bytes the editor loaded. A symlink is followed, so its target is replaced, not the link.
@@ -88,12 +97,7 @@ export async function replaceLocalFileBytesIfUnchanged(
 ): Promise<FileWriteResult> {
   const filePath = windowsFsPath(requestedPath)
   return runLocalEditorWrite(filePath, async () => {
-    const target = await realpath(filePath).catch((error: unknown) => {
-      if (isConfirmedFileNotFoundError(error)) {
-        return missingFileWriteTarget(filePath)
-      }
-      throw error
-    })
+    const target = await resolveLocalBytesWriteTarget(filePath)
     if (target === null) {
       return { ok: false, diskConflict: 'changed' }
     }
@@ -127,6 +131,12 @@ export async function replaceLocalFileBytesIfUnchanged(
       }
       let diskConflict: 'changed' | 'missing' | null = null
       await renameFileWithWindowsRetryAsync(temp, target, async () => {
+        // Re-resolve before rename so a redirected link cannot overwrite its old target.
+        const currentTarget = await resolveLocalBytesWriteTarget(filePath)
+        if (currentTarget !== target) {
+          diskConflict = 'changed'
+          return false
+        }
         diskConflict = await byteWriteConflict(target, precondition)
         if (diskConflict !== null) {
           return false
