@@ -111,6 +111,25 @@ it('rechecks authority, login and outside credentials in the final spawn environ
   }
 })
 
+it('keeps an untrusted folder restricted when the start names an account', async () => {
+  const { accounts, resolve, input, dispose } = await setup()
+  try {
+    await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
+    const spawn = await captureSpawn(
+      async (request) => ({
+        ...(await resolve(request)),
+        beforeSpawn: async () => ({ settingSources: ['user'] })
+      }),
+      input
+    )
+    await expect(spawn.beforeSpawn!(spawn.cwd, spawn.env!)).resolves.toEqual({
+      settingSources: ['user']
+    })
+  } finally {
+    await dispose()
+  }
+})
+
 it('accepts a covered system proof only for the matching saved login and refuses a replayed target', async () => {
   const { rig, accounts, resolve, input, dispose, report } = await setup()
   try {

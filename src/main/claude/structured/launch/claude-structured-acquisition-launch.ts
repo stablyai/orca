@@ -244,8 +244,9 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       launch.beforeSpawn = async (cwd, env) => {
         await check(env, spawnDir)
         if (beforeSpawn) {
-          await beforeSpawn(cwd, env)
+          const override = await beforeSpawn(cwd, env)
           await check(env, spawnDir)
+          return override
         }
       }
     }

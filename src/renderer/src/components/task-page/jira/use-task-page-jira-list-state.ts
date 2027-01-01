@@ -80,7 +80,7 @@ export function useTaskPageJiraListState(
     },
     [setJiraSearchInput]
   )
-  const savedFilters = useTaskPageJiraSavedFilters(groups, setSavedFilterQuery)
+  const savedFilters = useTaskPageJiraSavedFilters(groups, jiraHasWorkspace, setSavedFilterQuery)
   const applyJiraSavedFilter = (filter: JiraSavedFilter) => {
     clearJiraFavouriteFilter()
     return savedFilters.applyJiraSavedFilter(filter)
@@ -173,11 +173,11 @@ export function useTaskPageJiraListState(
       ? decodedSiteIds.filter((siteId): siteId is string => typeof siteId === 'string')
       : []
     void Promise.all(
-      jiraPrioritySiteIds.map(async (siteId) => {
+      jiraPrioritySiteIds.map(async (siteId): Promise<[string, JiraPriority[]]> => {
         try {
-          return [siteId, await jiraListPrioritiesForTarget(owner, siteId)] as const
+          return [siteId, await jiraListPrioritiesForTarget(owner, siteId)]
         } catch {
-          return [siteId, [] as JiraPriority[]] as const
+          return [siteId, []]
         }
       })
     ).then((prioritiesBySite) => {
