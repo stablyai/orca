@@ -3305,7 +3305,7 @@
       "defaultSurfaceServerDescription": "Agentes iniciados por {{host}} usam este padrão, incluindo CLI e workers de orquestração. Agentes que você abre neste computador usam a configuração deste computador.",
       "cliUpdateCheck": {
         "title": "Atualizações das CLIs dos agentes",
-        "description": "Atualizar CLIs locais compatíveis entre sessões",
+        "description": "Mostrar lembretes de atualização ou atualizar automaticamente as CLIs compatíveis (macOS, Linux); atualizar as outras manualmente.",
         "keywordCli": "cli",
         "keywordUpdate": "atualizar",
         "keywordUpdates": "atualizações",
@@ -31452,6 +31452,7 @@
         "commentFailed": "Não foi possível criar o comentário",
         "projectCreateFailed": "Falha ao criar o projeto do Linear",
         "noApiKey": "Nenhuma chave de API armazenada.",
+        "changedWhileTested": "Esta conexão do Linear mudou durante o teste.",
         "workspaceAuthExpired": "A autenticação do Linear expirou para este espaço de trabalho.",
         "projectNameRequired": "O nome do projeto é obrigatório",
         "projectIdRequired": "O ID do projeto é obrigatório",
@@ -33035,6 +33036,13 @@
         "status": "gh desconectado · {{host}}",
         "line": "O gh está desconectado ({{host}}). Execute <code>gh auth login</code> nesse computador.",
         "copy": "Copiar {{text}}"
+      },
+      "worksAs": {
+        "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
+        "app": "Trabalha como orca-bots. Execute <code>gh auth login</code> em {{host}} para que ele trabalhe como você.",
+        "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
+        "copy": "Copiar {{text}}",
+        "thisComputer": "este computador"
       }
     },
     "upcoming": {
@@ -34511,7 +34519,10 @@
       "reachTeams": "Publicar no Microsoft Teams como {{name}}",
       "controlBriefOwnName": "Eles podem fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
       "controlBriefIfAddedOwnName": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
-      "reachOwnName": "Trabalhar no {{service}} como {{name}}"
+      "reachOwnName": "Trabalhar no {{service}} como {{name}}",
+      "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como orca-bots.",
+      "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como orca-bots.",
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
     },
     "automations": {
       "failed": "Falhou",
@@ -35381,6 +35392,7 @@
         "ownChats": "Você tem suas próprias conversas no computador de {{owner}}, usando as contas de {{owner}}.",
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
+        "membersSeeOwnChats": "Quem pode alterar {{name}} vê todas as conversas. As outras pessoas veem só as próprias.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado."
       },
       "shareBot": "Compartilhar bot…",
@@ -36568,7 +36580,8 @@
       "tab": "Pessoas",
       "search": "Buscar pessoas",
       "youOwner": "Você · proprietário",
-      "viewTabs": "Ver abas",
+      "lastChat": "Último chat {{when}}",
+      "notOpened": "Ainda não abriu {{name}}",
       "removeAccess": "Remover acesso…",
       "noMatch": "Ninguém corresponde.",
       "newSinceLooked": "Novidades desde a última vez que você viu",
@@ -36860,7 +36873,6 @@
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
       "unshared": "Este agente não está mais compartilhado.",
-      "ownerLeft": "{{owner}} não está mais em {{team}}, por isso {{bot}} não está mais compartilhado.",
       "removeEnded": "Remover {{bot}}"
     },
     "windowMenu": {
@@ -37623,7 +37635,7 @@
     "unconfirmed": "Não confirmado",
     "loading": "Carregando…",
     "choose": "Escolher…",
-    "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticHelp": "Atualiza as CLIs compatíveis. Atualize as outras manualmente.",
     "automaticDefaultHelp": "Atualiza o Claude Code. Selecione novamente para adicionar mais.",
     "autoHelpLabel": "Sobre as atualizações automáticas das CLIs de agentes",
     "autoHelpTitle": "O que a “Atualização automática” abrange",
@@ -38842,9 +38854,7 @@
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
     "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
-    "menuItem": "Mover para Espaço de Trabalho…",
-    "title": "Mover Aba para Espaço de Trabalho",
-    "description": "Escolha um espaço de trabalho do mesmo host."
+    "menuItem": "Mover para Espaço de Trabalho"
   },
   "pullRequestSidebar": {
     "changes": "Alterações",

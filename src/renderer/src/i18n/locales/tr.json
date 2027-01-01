@@ -2220,7 +2220,7 @@
       "defaultSurfaceServerDescription": "CLI ve orkestrasyon işçileri dahil, {{host}} tarafından başlatılan ajanlar bu varsayılanı kullanır. Bu bilgisayardan açtığınız ajanlar bu bilgisayarın ayarını kullanır.",
       "cliUpdateCheck": {
         "title": "Ajan CLI güncellemeleri",
-        "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
+        "description": "Desteklenen CLI'lar için güncelleme hatırlatmalarını gösterin veya bunları otomatik güncelleyin (macOS, Linux); diğerlerini elle güncelleyin.",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
@@ -30818,6 +30818,7 @@
         "createFailed": "Linear'da oluşturma işlemi gerçekleştirilemedi",
         "createdButUnavailable": "Sorun oluşturuldu ancak getirilemedi",
         "noApiKey": "Kayıtlı API anahtarı yok.",
+        "changedWhileTested": "Bu Linear bağlantısı test edilirken değişti.",
         "notConnected": "Linear'a bağlı değil",
         "projectCreateFailed": "Linear projesi oluşturulamadı",
         "projectIdRequired": "Proje kimliği gerekli",
@@ -33422,7 +33423,10 @@
       "reachTeams": "Microsoft Teams’te {{name}} olarak gönder",
       "controlBriefOwnName": "{{name}} botunu {{service}} içinde kendi adıyla çalıştırabilirler.",
       "controlBriefIfAddedOwnName": "Eklediğiniz herkes {{name}} botunu {{service}} içinde kendi adıyla çalıştırabilir.",
-      "reachOwnName": "{{service}} içinde {{name}} olarak çalışma"
+      "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
+      "controlBriefAsApp": "{{name}} botunu GitHub’da orca-bots olarak çalıştırabilirler.",
+      "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da orca-bots olarak çalıştırabilir.",
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
     },
     "automations": {
       "failed": "Başarısız",
@@ -33924,6 +33928,7 @@
         "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "membersSeeOwnChats": "{{name}} ajanını değiştirebilenler tüm sohbetlerini görür. Diğerleri yalnızca kendi sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar."
       },
       "none": "Yok",
@@ -35163,6 +35168,13 @@
         "status": "{{host}} üzerindeki gh oturumu kapalı",
         "line": "{{host}} üzerindeki gh oturumu kapalı. Orada <code>gh auth login</code> komutunu çalıştırın.",
         "copy": "{{text}} komutunu kopyala"
+      },
+      "worksAs": {
+        "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
+        "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
+        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
+        "copy": "{{text}} komutunu kopyala",
+        "thisComputer": "bu bilgisayar"
       }
     },
     "accessRequest": {
@@ -35750,7 +35762,8 @@
       "tab": "Kişiler",
       "search": "Kişilerde ara",
       "youOwner": "Siz · sahip",
-      "viewTabs": "Sekmeleri görüntüle",
+      "lastChat": "Son sohbet: {{when}}",
+      "notOpened": "Henüz {{name}} botunu açmadı",
       "removeAccess": "Erişimi kaldır…",
       "noMatch": "Eşleşen kimse yok.",
       "newSinceLooked": "Son baktığınızdan beri yeni",
@@ -36042,7 +36055,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor.",
-      "ownerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} artık paylaşılmıyor.",
       "removeEnded": "{{bot}} botunu kaldır"
     },
     "windowMenu": {
@@ -36967,7 +36979,7 @@
     "unconfirmed": "Doğrulanmadı",
     "loading": "Yükleniyor…",
     "choose": "Seç…",
-    "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticHelp": "Desteklenen CLI'ları günceller. Diğerlerini elle güncelleyin.",
     "automaticDefaultHelp": "Claude Code'u günceller. Daha fazlasını eklemek için yeniden seçin.",
     "autoHelpLabel": "Ajan CLI otomatik güncellemeleri hakkında",
     "autoHelpTitle": "“Otomatik güncelle” neleri kapsar",
@@ -38127,9 +38139,7 @@
     "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
     "failed": "Sekme o çalışma alanına taşınamadı.",
     "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir.",
-    "menuItem": "Çalışma Alanına Taşı…",
-    "title": "Sekmeyi Çalışma Alanına Taşı",
-    "description": "Aynı ana makinedeki bir çalışma alanını seçin."
+    "menuItem": "Çalışma Alanına Taşı"
   },
   "pullRequestSidebar": {
     "changes": "Değişiklikler",
