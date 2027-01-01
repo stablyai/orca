@@ -63,28 +63,20 @@ import type { AntigravityUsageProxySettings } from './antigravity-usage-proxy-en
 
 // Unsupported /usage spends quota; latch per runtime, program and version so a newer copy is not blocked.
 const unsupportedUsageRuntimes = new Set<string>()
+const unsupportedUsageKey = (runtimeKey: string, program?: string, version?: string | null) =>
+  program || version ? `${runtimeKey}\0${program ?? ''}\0${version ?? ''}` : runtimeKey
 
-function unsupportedUsageKey(
+export const isAntigravityUsageRuntimeUnsupported = (
   runtimeKey: string,
   program?: string,
   version?: string | null
-): string {
-  return program || version ? `${runtimeKey}\0${program ?? ''}\0${version ?? ''}` : runtimeKey
-}
+): boolean => unsupportedUsageRuntimes.has(unsupportedUsageKey(runtimeKey, program, version))
 
-export function isAntigravityUsageRuntimeUnsupported(
+export const markAntigravityUsageRuntimeUnsupported = (
   runtimeKey: string,
   program?: string,
   version?: string | null
-): boolean {
-  return unsupportedUsageRuntimes.has(unsupportedUsageKey(runtimeKey, program, version))
-}
-
-export function markAntigravityUsageRuntimeUnsupported(
-  runtimeKey: string,
-  program?: string,
-  version?: string | null
-): void {
+): void => {
   unsupportedUsageRuntimes.add(unsupportedUsageKey(runtimeKey, program, version))
 }
 

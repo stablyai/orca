@@ -12,7 +12,7 @@ import {
   resolveGrokSessionsDir
 } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
-import { chooseAntigravityHostProgram } from '../acp/launch/acp-launch-command'
+import { chooseAntigravityHostProgram } from '../managed-agent-cli/managed-agent-cli-choice'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../codex-cli/codex-read-only-app-server-args'
 import {
   findSourceControlAgentBinary,

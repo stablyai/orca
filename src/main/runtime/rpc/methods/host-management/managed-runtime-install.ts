@@ -11,11 +11,8 @@ import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import {
-  chooseAntigravityHostProgram,
-  findHostProgram,
-  resolveAcpLaunchCommand
-} from '../../../../acp/launch/acp-launch-command'
+import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
+import { chooseAntigravityHostProgram } from '../../../../managed-agent-cli/managed-agent-cli-choice'
 import { readWindowsDiscoveryPath } from '../../../../pty/environment/windows-app-path'
 import type { ManagedRuntimeProgram } from '#shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'

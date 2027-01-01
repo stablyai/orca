@@ -1,10 +1,11 @@
-import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { noteStockAgyVersion } from '../../../antigravity/accounts/agy-account-selection'
-import { savedAgyMinimum } from '../../../antigravity/antigravity-cli-version'
-import { chooseManagedAgentCli } from '../../../managed-agent-cli/managed-agent-cli-choice'
+import {
+  chooseAntigravityHostProgram,
+  readCachedHostCliVersion
+} from '../../../managed-agent-cli/managed-agent-cli-choice'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
@@ -27,7 +28,6 @@ import {
 } from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
-  ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
@@ -48,12 +48,8 @@ import {
   type AntigravityUsageProxySettings
 } from './antigravity-usage-proxy-env'
 
-const MAX_CACHED_HOST_VERSIONS = 16
 // Warm agy /usage reads take ~2.1–2.6s; skip failover spawns that cannot finish before the deadline.
 const MIN_PROXY_FAILOVER_REMAINING_MS = 3_000
-
-// Keyed by runner so production `runProcess` shares one bounded cache while test mocks stay isolated.
-const verifiedHostVersionsByRunner = new WeakMap<typeof runProcess, Map<string, string>>()
 
 const versionCacheKey = (runCommand: typeof runProcess): typeof runProcess =>
   runCommand === runWindowsAntigravityProbe ? runProcess : runCommand
@@ -137,38 +133,6 @@ export function buildAntigravityHostProbeEnv(
   return env
 }
 
-/** Choose between the host's own agy and Orca's managed copy using the shared version cache. */
-export function chooseHostAntigravityProgram(input: {
-  ownCommand: string | null
-  env: NodeJS.ProcessEnv
-  dataDirectory?: string | null
-  platform?: NodeJS.Platform
-  runCommand?: typeof runProcess
-  countUse?: boolean
-  wantManagedCopy?: boolean
-  loginShellCaptured?: boolean
-  signal?: AbortSignal
-}) {
-  const platform = input.platform ?? process.platform
-  const runCommand = input.runCommand ?? runProcess
-  return chooseManagedAgentCli({
-    agent: 'antigravity',
-    ownCommand: input.ownCommand,
-    minimumVersion: savedAgyMinimum(platform),
-    stayOwnBelowVersion: ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
-    readVersion: (program) =>
-      readHostAntigravityVersion(program, input.env, {
-        platform,
-        runCommand,
-        signal: input.signal
-      }),
-    dataDirectory: input.dataDirectory,
-    countUse: input.countUse,
-    wantManagedCopy: input.wantManagedCopy,
-    loginShellCaptured: input.loginShellCaptured
-  })
-}
-
 async function resolveAntigravityHostProgramChoice(
   command: string,
   options: {
@@ -184,7 +148,14 @@ async function resolveAntigravityHostProgramChoice(
     platform,
     env: envWithInstallDirectoriesOnPath(env, platform)
   })
-  return chooseHostAntigravityProgram({ ownCommand, env, platform, runCommand, signal })
+  return chooseAntigravityHostProgram({
+    ownCommand,
+    env,
+    platform,
+    runCommand,
+    cacheKey: runCommand && versionCacheKey(runCommand),
+    signal
+  })
 }
 
 /** Resolve host `agy` on PATH / installer folders, or Orca's managed copy per the shared choice rule. */
@@ -193,17 +164,6 @@ export async function resolveAntigravityHostProgram(
   options: Parameters<typeof resolveAntigravityHostProgramChoice>[1]
 ): Promise<string | null> {
   return (await resolveAntigravityHostProgramChoice(command, options)).command
-}
-
-async function hostBinaryFingerprint(program: string): Promise<string | null> {
-  try {
-    const info = await stat(program)
-    return info.isFile()
-      ? `${program}\0${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
-      : null
-  } catch {
-    return null
-  }
 }
 
 export type AntigravityVersionProbeResult = {
@@ -226,67 +186,15 @@ export type AntigravityVersionCheck =
   | { supported: true; version: string }
   | { supported: false; version: string | null }
 
-/** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged,
- *  remembering both new-enough and too-old versions in the one shared cache. */
-export async function readCachedHostAntigravityVersion(
-  program: string,
-  runCommand: typeof runProcess,
-  probeVersion: () => Promise<AntigravityVersionProbeResult>
-): Promise<string | null> {
-  const key = versionCacheKey(runCommand)
-  const fingerprint = await hostBinaryFingerprint(program)
-  const cache = verifiedHostVersionsByRunner.get(key)
-  const cachedVersion = fingerprint !== null ? cache?.get(fingerprint) : undefined
-  if (cachedVersion) {
-    return cachedVersion
-  }
-  const version = parseAntigravityVersionOutput(await probeVersion())
-  if (!version) {
-    return null
-  }
-  if (fingerprint !== null) {
-    const runnerCache = cache ?? new Map<string, string>()
-    verifiedHostVersionsByRunner.set(key, runnerCache)
-    const oldest =
-      runnerCache.size >= MAX_CACHED_HOST_VERSIONS ? runnerCache.keys().next().value : undefined
-    if (oldest !== undefined) {
-      runnerCache.delete(oldest)
-    }
-    runnerCache.set(fingerprint, version)
-  }
-  return version
-}
-
-/** Read a host `agy` binary's version through the shared stat-fingerprinted cache. */
-export function readHostAntigravityVersion(
-  program: string,
-  env: NodeJS.ProcessEnv,
-  {
-    platform = process.platform,
-    runCommand = runProcess,
-    signal
-  }: { platform?: NodeJS.Platform; runCommand?: typeof runProcess; signal?: AbortSignal } = {}
-): Promise<string | null> {
-  return readCachedHostAntigravityVersion(program, runCommand, () =>
-    runCommand({
-      program,
-      args: ANTIGRAVITY_VERSION_ARGS,
-      env: buildAntigravityHostProbeEnv(env, platform),
-      timeoutMs: ANTIGRAVITY_VERSION_TIMEOUT_MS,
-      maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
-      terminationBarrier: true,
-      signal
-    }).catch(() => emptyProbeResult())
-  )
-}
-
 /** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
 export async function verifyHostAntigravityVersion(
   program: string,
   runCommand: typeof runProcess,
   probeVersion: () => Promise<AntigravityVersionProbeResult>
 ): Promise<AntigravityVersionCheck> {
-  const version = await readCachedHostAntigravityVersion(program, runCommand, probeVersion)
+  const version = await readCachedHostCliVersion(program, versionCacheKey(runCommand), async () =>
+    parseAntigravityVersionOutput(await probeVersion())
+  )
   return version && hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)
     ? { supported: true, version }
     : { supported: false, version }

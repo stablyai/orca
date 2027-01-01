@@ -249,7 +249,7 @@ export class ReleaseLookupError extends Error {}
 /** Install exceeded its overall deadline or unpacking timed out. */
 export class InstallTimeoutError extends Error {}
 
-export type ManagedRuntimeInstallFailureKind =
+type ManagedRuntimeInstallFailureKind =
   | 'lookup_failed'
   | 'download_failed'
   | 'checksum'
@@ -297,14 +297,8 @@ export function installFailureKind(error: unknown): ManagedRuntimeInstallFailure
     return 'timed_out'
   }
   if (error instanceof RuntimeStartRefusedError) {
-    const observed = error.cause instanceof ManagedRuntimeStartError ? error.cause.failure : null
-    if (observed?.kind === 'version') {
-      return 'wrong_version'
-    }
-    if (observed?.kind === 'timeout') {
-      return 'timed_out'
-    }
-    return 'did_not_start'
+    const kind = error.cause instanceof ManagedRuntimeStartError ? error.cause.failure?.kind : null
+    return kind === 'version' ? 'wrong_version' : kind === 'timeout' ? 'timed_out' : 'did_not_start'
   }
   return 'other'
 }

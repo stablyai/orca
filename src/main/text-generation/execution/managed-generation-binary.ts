@@ -3,7 +3,7 @@ import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
 import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
-import { chooseAntigravityHostProgram } from '../../acp/launch/acp-launch-command'
+import { chooseAntigravityHostProgram } from '../../managed-agent-cli/managed-agent-cli-choice'
 import {
   installedManagedAgentCommand,
   isManagedAgentCli,

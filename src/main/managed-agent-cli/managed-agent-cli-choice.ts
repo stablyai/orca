@@ -1,7 +1,13 @@
-// One neutral rule choosing between the user's own agent CLI and Orca's managed copy.
+// One neutral rule choosing between the user's own agent CLI and Orca's managed copy,
+// plus the shared stat-fingerprinted `--version` cache for host binaries.
 
+import { stat } from 'node:fs/promises'
+import { runProcess } from '@orca/process-host'
+import { savedAgyMinimum } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { parseAntigravityCliVersion } from '../antigravity/antigravity-cli-version'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { captureLoginShellEnvironment } from '../shell-environment/login-shell-environment'
 import {
@@ -12,11 +18,15 @@ import {
   type ManagedAgentCliId
 } from './managed-agent-cli-registry'
 
-export type ManagedAgentCliChoiceInput = {
+const MAX_CACHED_HOST_VERSIONS = 16
+const AGY_MIN_UNIFIED_SESSION_VERSION = '1.5.30'
+// Keyed by runner so production `runProcess` shares one bounded cache while test mocks stay isolated.
+const cachedHostVersionsByRunner = new WeakMap<typeof runProcess, Map<string, string>>()
+
+type ManagedAgentCliChoiceInput = {
   agent: ManagedAgentCliId
   ownCommand: string | null
   minimumVersion: string
-  /** Own installs below this version stay untouched instead of switching to Orca's copy. */
   stayOwnBelowVersion?: string
   readVersion: (program: string) => Promise<string | null>
   dataDirectory?: string | null
@@ -25,7 +35,7 @@ export type ManagedAgentCliChoiceInput = {
   wantManagedCopy?: boolean
 }
 
-export type ManagedAgentCliChoice = {
+type ManagedAgentCliChoice = {
   command: string | null
   source: 'own' | 'managed' | null
   ownCommand: string | null
@@ -35,32 +45,80 @@ export type ManagedAgentCliChoice = {
   wantsManagedCopy: boolean
 }
 
-const choice = (overrides: Partial<ManagedAgentCliChoice> = {}): ManagedAgentCliChoice => ({
+const NONE_CHOICE: ManagedAgentCliChoice = {
   command: null,
   source: null,
   ownCommand: null,
   ownVersion: null,
   olderOwnPresent: false,
   mayMarkPrivateLoginReady: false,
-  wantsManagedCopy: false,
-  ...overrides
-})
+  wantsManagedCopy: false
+}
 
-function ownOutsideManagedRoot(
-  agent: ManagedAgentCliId,
-  ownCommand: string | null,
-  managed: string | null,
-  dataDirectory?: string | null
-): string | null {
-  if (!ownCommand || (managed && ownCommand === managed)) {
-    return null
+/** Skip repeat `--version` spawns while the host binary stat fingerprint is unchanged,
+ *  remembering both new-enough and too-old versions in the one shared cache. */
+export async function readCachedHostCliVersion(
+  program: string,
+  cacheKey: typeof runProcess,
+  probeVersion: () => Promise<string | null>
+): Promise<string | null> {
+  const info = await stat(program).catch(() => null)
+  const key = info?.isFile()
+    ? `${program}\0${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
+    : null
+  const cache = cachedHostVersionsByRunner.get(cacheKey)
+  if (key !== null && cache?.has(key)) {
+    return cache.get(key)!
   }
-  try {
-    const root = managedAgentCli(agent).runtime.root(dataDirectory ?? getProfileUserDataPath())
-    return isPathInsideOrEqual(root, ownCommand) ? null : ownCommand
-  } catch {
-    return ownCommand
+  const version = await probeVersion()
+  if (version && key !== null) {
+    const next = cache ?? new Map<string, string>()
+    cachedHostVersionsByRunner.set(cacheKey, next)
+    if (next.size >= MAX_CACHED_HOST_VERSIONS) {
+      next.delete(next.keys().next().value!)
+    }
+    next.set(key, version)
   }
+  return version
+}
+
+function readHostAgyVersion(
+  program: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  runCommand = runProcess,
+  cacheKey = runCommand,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const probeEnv: NodeJS.ProcessEnv = {
+    ...env,
+    AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
+    ...BACKGROUND_PROBE_NO_INSTALL_ENV
+  }
+  if (platform === 'win32') {
+    for (const k of Object.keys(probeEnv)) {
+      if (
+        k !== 'AGY_CLI_DISABLE_AUTO_UPDATE' &&
+        k.toUpperCase() === 'AGY_CLI_DISABLE_AUTO_UPDATE'
+      ) {
+        delete probeEnv[k]
+      }
+    }
+  }
+  return readCachedHostCliVersion(program, cacheKey, async () => {
+    const run = await runCommand({
+      program,
+      args: ['--version'],
+      env: probeEnv,
+      timeoutMs: 5_000,
+      maxOutputBytes: 512 * 1024,
+      terminationBarrier: true,
+      signal
+    }).catch(() => null)
+    return run && run.code === 0 && !run.timedOut && !run.signal
+      ? parseAntigravityCliVersion(run.stdout, run.stderr)
+      : null
+  })
 }
 
 /** Chooses between the user's own CLI and Orca's managed copy. Paths inside Orca's own folder
@@ -70,64 +128,108 @@ export async function chooseManagedAgentCli(
 ): Promise<ManagedAgentCliChoice> {
   const { agent, minimumVersion, stayOwnBelowVersion } = input
   const managed = installedManagedAgentCommand(agent)
-  const own = ownOutsideManagedRoot(agent, input.ownCommand, managed, input.dataDirectory)
+  let own = input.ownCommand && input.ownCommand !== managed ? input.ownCommand : null
+  if (own) {
+    try {
+      const root = managedAgentCli(agent).runtime.root(
+        input.dataDirectory ?? getProfileUserDataPath()
+      )
+      if (isPathInsideOrEqual(root, own)) {
+        own = null
+      }
+    } catch {}
+  }
   if (!own) {
     if (!managed) {
-      return choice()
+      return NONE_CHOICE
     }
     if (input.countUse) {
       managedAgentCommand(agent)
     }
     // "No own CLI" counts for readiness marks only when the login shell's PATH was actually read.
-    const shellCaptured =
+    const mayMarkPrivateLoginReady =
       input.loginShellCaptured ??
       (await captureLoginShellEnvironment({ cachedOnly: true })).status !== 'fallback'
-    return choice({ command: managed, source: 'managed', mayMarkPrivateLoginReady: shellCaptured })
+    return { ...NONE_CHOICE, command: managed, source: 'managed', mayMarkPrivateLoginReady }
   }
   // Without an installed copy and outside a chat start that can request one, own always wins.
   if (!managed && !input.wantManagedCopy) {
-    return choice({ command: own, source: 'own', ownCommand: own, mayMarkPrivateLoginReady: true })
+    return {
+      ...NONE_CHOICE,
+      command: own,
+      source: 'own',
+      ownCommand: own,
+      mayMarkPrivateLoginReady: true
+    }
   }
   const ownVersion = await input.readVersion(own)
   if (ownVersion === null || hasReachedAppVersion(ownVersion, minimumVersion)) {
-    return choice({
+    return {
+      ...NONE_CHOICE,
       command: own,
       source: 'own',
       ownCommand: own,
       ownVersion,
       mayMarkPrivateLoginReady: ownVersion !== null
-    })
+    }
   }
   if (stayOwnBelowVersion && !hasReachedAppVersion(ownVersion, stayOwnBelowVersion)) {
-    return choice({
+    return {
+      ...NONE_CHOICE,
       command: own,
       source: 'own',
       ownCommand: own,
       ownVersion,
       olderOwnPresent: true
-    })
+    }
   }
   if (managed) {
     if (input.countUse) {
       managedAgentCommand(agent)
     }
-    return choice({
+    return {
+      ...NONE_CHOICE,
       command: managed,
       source: 'managed',
       ownCommand: own,
       ownVersion,
       olderOwnPresent: true
-    })
+    }
   }
   if (input.wantManagedCopy) {
     requestManagedAgentCopy(agent)
   }
-  return choice({
+  return {
+    ...NONE_CHOICE,
     command: own,
     source: 'own',
     ownCommand: own,
     ownVersion,
     olderOwnPresent: true,
     wantsManagedCopy: true
+  }
+}
+
+/** Choose between the host's own agy and Orca's managed copy using the shared version cache. */
+export function chooseAntigravityHostProgram(
+  input: Omit<
+    ManagedAgentCliChoiceInput,
+    'agent' | 'minimumVersion' | 'stayOwnBelowVersion' | 'readVersion'
+  > & {
+    env: NodeJS.ProcessEnv
+    platform?: NodeJS.Platform
+    runCommand?: typeof runProcess
+    cacheKey?: typeof runProcess
+    signal?: AbortSignal
+  }
+): Promise<ManagedAgentCliChoice> {
+  const platform = input.platform ?? process.platform
+  return chooseManagedAgentCli({
+    ...input,
+    agent: 'antigravity',
+    minimumVersion: savedAgyMinimum(platform),
+    stayOwnBelowVersion: AGY_MIN_UNIFIED_SESSION_VERSION,
+    readVersion: (p) =>
+      readHostAgyVersion(p, input.env, platform, input.runCommand, input.cacheKey, input.signal)
   })
 }

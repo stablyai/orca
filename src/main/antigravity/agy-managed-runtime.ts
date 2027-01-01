@@ -36,8 +36,6 @@ const manifestSchema = lazyZodSchema(() =>
   })
 )
 
-export type AgyReleaseManifest = z.infer<typeof manifestSchema>
-
 /** The manifest naming this host's agy build; null where Google ships none (including musl Linux). */
 export function agyManifestPlatform(
   platform: NodeJS.Platform = process.platform,
@@ -56,10 +54,7 @@ export function agyManifestPlatform(
 }
 
 /** One shared reader of Google's agy manifest for both Orca's own copy and own-CLI update checks. */
-export async function fetchAgyManifest(
-  platform: string,
-  signal?: AbortSignal
-): Promise<AgyReleaseManifest> {
+export async function fetchAgyManifest(platform: string, signal?: AbortSignal) {
   const response = await getMainHttpClient().fetch(`${MANIFESTS}/${platform}.json`, {
     headers: { Accept: 'application/json' },
     signal
@@ -72,6 +67,7 @@ export async function fetchAgyManifest(
 }
 
 const agyCommand = (): string => (process.platform === 'win32' ? 'agy.exe' : 'agy')
+const executable = (folder: string): string => join(folder, agyCommand())
 
 async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin | null> {
   const platform = agyManifestPlatform()
@@ -82,9 +78,10 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   if (!hasReachedAppVersion(version, savedAgyMinimum())) {
     return null
   }
+  const isWin = process.platform === 'win32'
   // As Google's installer does, the download's name says what it is: a bare exe, or a tar.gz.
-  const format = new URL(url).pathname.endsWith(process.platform === 'win32' ? '.exe' : '.tar.gz')
-    ? process.platform === 'win32'
+  const format = new URL(url).pathname.endsWith(isWin ? '.exe' : '.tar.gz')
+    ? isWin
       ? 'file'
       : 'tar.gz'
     : null
@@ -100,8 +97,6 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
     executables: [agyCommand()]
   }
 }
-
-const executable = (folder: string): string => join(folder, agyCommand())
 
 // The archive names its binary `antigravity`; terminals given Orca's folder on PATH run `agy`.
 async function nameAgy(folder: string): Promise<void> {

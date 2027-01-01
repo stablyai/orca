@@ -10,7 +10,7 @@ import {
 import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { withCliCommandLookupPass } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
-import { chooseAntigravityHostProgram } from '../acp/launch/acp-launch-command'
+import { chooseAntigravityHostProgram } from '../managed-agent-cli/managed-agent-cli-choice'
 import {
   findSourceControlAgentBinary,
   spawnSourceControlAgent

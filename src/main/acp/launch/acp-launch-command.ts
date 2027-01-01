@@ -9,10 +9,8 @@ import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cl
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION } from '../../antigravity/acp/antigravity-host-acp'
+import { chooseAntigravityHostProgram } from '../../managed-agent-cli/managed-agent-cli-choice'
 import { installedManagedAgentVersion } from '../../managed-agent-cli/managed-agent-cli-registry'
-import { chooseHostAntigravityProgram as chooseAntigravityHostProgram } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
-
-export { chooseAntigravityHostProgram }
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
@@ -102,9 +100,7 @@ export async function resolveAcpLaunchCommand(
     const choice = await chooseAntigravityHostProgram({
       ownCommand,
       env,
-      dataDirectory: options.dataDirectory,
-      countUse: options.countUse,
-      wantManagedCopy: options.wantManagedCopy,
+      ...options,
       signal: options.operation?.signal
     })
     if (choice.source === 'own' && choice.command) {
@@ -117,7 +113,7 @@ export async function resolveAcpLaunchCommand(
     return {
       command: choice.command ?? spec.command,
       prefixArgs: [],
-      ...(version ? { version } : {}),
+      ...(version && { version }),
       mayMarkPrivateLoginReady: choice.mayMarkPrivateLoginReady
     }
   }
