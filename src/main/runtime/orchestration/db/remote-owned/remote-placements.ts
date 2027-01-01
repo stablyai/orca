@@ -71,9 +71,6 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
-      if (params.taskKind) {
-        db.tasks.setTaskKind(params.taskId, params.taskKind)
-      }
       resendRemoteReservation(db, existing, params.creator, params)
       const sendAttempt = existing.send_attempt + 1
       db.db
@@ -101,9 +98,6 @@ export function reserveRemotePlacement(
         taskId: params.taskId,
         runId: link.run_id
       })
-    }
-    if (params.taskKind && task.kind !== params.taskKind) {
-      db.tasks.setTaskKind(task.id, params.taskKind)
     }
     const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })
@@ -250,6 +244,8 @@ export function recordRemoteStart(
     conversationId: string
     dispatchId: string
     requestKey: string
+    /** The worker role this accepted start gives the home Task. */
+    kind?: 'worker' | 'reviewer'
     /** The workspace the server's answer says the start created. */
     worktreeId?: string | null
   }
@@ -266,6 +262,9 @@ export function recordRemoteStart(
       markRemoteAskerProven(db, adopted.dispatch_id, placement)
     }
     const settled = link && adopted ? settleRemoteStartAnswer(db, link, adopted, params) : undefined
+    if (settled && params.kind) {
+      db.tasks.setTaskKind(params.taskId, params.kind)
+    }
     if (settled && params.peerRunId) {
       noteRemoteRunLinkPeerRun(db, params.conversationId, params.peerRunId)
     }

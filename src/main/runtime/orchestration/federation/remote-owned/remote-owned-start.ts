@@ -183,6 +183,8 @@ export async function startRemoteOwnedWorker(
           createdByRunGeneration: run.consumer_generation
         }
   })
+  const requestedKind =
+    params.kind ?? (task.kind === 'worker' || task.kind === 'reviewer' ? task.kind : undefined)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
@@ -199,9 +201,7 @@ export async function startRemoteOwnedWorker(
   )
   const baseParams = {
     ...options,
-    ...(kindSupported && (task.kind === 'worker' || task.kind === 'reviewer')
-      ? { kind: task.kind }
-      : {}),
+    ...(kindSupported && requestedKind ? { kind: requestedKind } : {}),
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }
@@ -268,6 +268,7 @@ export async function startRemoteOwnedWorker(
       answeredTaskId: started.data.taskId,
       agent,
       worktreeId: answeredWorktreeId(receipt),
+      ...(requestedKind ? { kind: requestedKind } : {}),
       ...failedStartOutcome(receipt)
     })
     if (!recorded) {

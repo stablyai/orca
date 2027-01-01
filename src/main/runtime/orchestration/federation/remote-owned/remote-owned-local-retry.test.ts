@@ -50,7 +50,7 @@ type PairedServer = {
   startOnServer: (params: Record<string, unknown>, requestId: string) => Promise<unknown>
   /** Stops the attempt on the server and imports what its queue sends home. */
   stopOnServer: (dispatchId: string) => void
-  refuseNextStart: () => void
+  refuseNextStart: (code?: string) => void
   /** Imports the server's queue in order, as the relay does, stopping before the first item
    *  `holdBack` names, as a page that ends there would. */
   deliver: (conversationId: string, holdBack?: (item: QueuedState) => boolean) => void
@@ -79,7 +79,7 @@ async function withPairedServer(
       home.runtime.parts.orchestration,
       'resolveOrchestrationWorkerServer'
     ).mockResolvedValue(SERVER)
-    let refuseNext = false
+    let refuseNext: string | undefined
     let answerHook: ((conversationId: string) => void) | undefined
     let forged: ((sent: { adoptTaskId: string }) => unknown) | undefined
     vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
@@ -94,8 +94,9 @@ async function withPairedServer(
           }
         }
         if (refuseNext) {
-          refuseNext = false
-          throw new OrchestrationError('invalid_argument', 'Refused.', { effectsApplied: false })
+          const code = refuseNext
+          refuseNext = undefined
+          throw new OrchestrationError(code, 'Refused.', { effectsApplied: false })
         }
         if (forged) {
           const answer = forged(Object(payload))
@@ -166,8 +167,8 @@ async function withPairedServer(
       server,
       startOnServer,
       stopOnServer,
-      refuseNextStart: () => {
-        refuseNext = true
+      refuseNextStart: (code = 'invalid_argument') => {
+        refuseNext = code
       },
       deliver,
       beforeAnswer: (hook) => {
@@ -535,6 +536,111 @@ it('refuses an explicit worker role on a server that does not advertise it befor
     expect(home.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
     expect(server.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
   })
+})
+
+it('keeps the accepted reviewer role when a same-request start with a different kind is refused', async () => {
+  await withPairedServer(
+    async (paired) => {
+      const started = await paired.startOnServer(
+        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+        'req_role_same_key'
+      )
+      if (
+        !isStartReceipt(started) ||
+        !('taskId' in started) ||
+        typeof started.taskId !== 'string'
+      ) {
+        throw new Error('expected a start receipt from the server')
+      }
+      expect(paired.home.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+
+      paired.refuseNextStart('request_mismatch')
+      await expect(
+        paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'worker' },
+          'req_role_same_key'
+        )
+      ).rejects.toMatchObject({ code: 'request_mismatch' })
+
+      expect(paired.home.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+    },
+    {
+      capabilities: [
+        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+      ]
+    }
+  )
+})
+
+it('keeps the accepted reviewer role when a retry with a different kind is refused', async () => {
+  await withPairedServer(
+    async (paired) => {
+      vi.mocked(paired.server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+        new Error('ENOSPC: no space left on device')
+      )
+      const failed = await paired.startOnServer(
+        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+        'req_role_failed'
+      )
+      if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
+        throw new Error('expected a start receipt from the server')
+      }
+      expect(paired.home.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
+
+      paired.refuseNextStart()
+      await expect(
+        paired.startOnServer(
+          { task: failed.taskId, retryOf: failed.dispatchId, kind: 'worker' },
+          'req_role_retry'
+        )
+      ).rejects.toMatchObject({ code: 'invalid_argument' })
+
+      expect(paired.home.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
+    },
+    {
+      capabilities: [
+        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+      ]
+    }
+  )
+})
+
+it('updates the home Task role when the server accepts a retry with a different kind', async () => {
+  await withPairedServer(
+    async (paired) => {
+      vi.mocked(paired.server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+        new Error('ENOSPC: no space left on device')
+      )
+      const failed = await paired.startOnServer(
+        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+        'req_role_before_retry'
+      )
+      if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
+        throw new Error('expected a start receipt from the server')
+      }
+
+      const retried = await paired.startOnServer(
+        { task: failed.taskId, retryOf: failed.dispatchId, kind: 'worker' },
+        'req_role_retry_accepted'
+      )
+      expect(isStartReceipt(retried)).toBe(true)
+      expect(paired.home.db.tasks.getTask(failed.taskId)?.kind).toBe('worker')
+      expect(paired.server.db.tasks.getTask(failed.taskId)?.kind).toBe('worker')
+    },
+    {
+      capabilities: [
+        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+      ]
+    }
+  )
 })
 
 it('starts an unmarked worker on a server that does not advertise worker roles', async () => {
