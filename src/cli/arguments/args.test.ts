@@ -102,6 +102,10 @@ describe('parseArgs', () => {
   it.each([
     [['terminal', 'send', '--text', 'hi', '--enter=true'], 'enter'],
     [['cookie', 'set', '--name', 's', '--value', 'v', '--secure=false', '--secure'], 'secure'],
+    [
+      ['environment', 'add', '--pairing-code-stdin', 'orca://pair?code=fixture'],
+      'pairing-code-stdin'
+    ],
     [['orchestration', 'reset', '--all=false'], 'all'],
     [['bot', 'reply', '--leave-thread=false'], 'leave-thread'],
     [['orchestration', 'send', '--subject', 'hi', '--interrupt=yes'], 'interrupt'],

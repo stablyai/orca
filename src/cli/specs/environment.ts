@@ -59,12 +59,15 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
       section: 'Environments',
       summary: 'Save a remote Orca runtime from a pairing code'
     },
-    usage: 'orca environment add --name <name> --pairing-code <code> [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'pairing-code', 'name'],
+    usage:
+      'orca environment add --name <name> (--pairing-code <code> | --pairing-code-stdin) [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'pairing-code', 'pairing-code-stdin', 'name'],
+    booleanFlags: ['pairing-code-stdin'],
     notes: [
+      'Use --pairing-code-stdin to read one pairing code or access link from a pipe or redirected file. The code stays out of the command arguments.',
       'A code for a server that is already saved updates that server in place, keeping its name and id, once the server answers and accepts the code. Use this to pick up a new grant such as `orca pair --grant-desktop-control`.'
     ],
-    examples: ['orca environment add --name work-laptop --pairing-code orca://pair?code=...']
+    examples: ['orca environment add --name work-laptop --pairing-code-stdin < pairing.txt']
   },
   {
     path: ['environment', 'list'],
