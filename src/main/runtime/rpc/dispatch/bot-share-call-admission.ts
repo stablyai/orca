@@ -20,6 +20,8 @@ export type BotShareRefusal =
   | 'Automation not found.'
   /** Theirs to see, and an Admin's to do: answered with the Admins' names. */
   | 'member_refused'
+  /** Setting up a chat app that only the owner sets up on a team's bot. */
+  | 'owner_connects'
 
 export async function refuseBotShareCall(
   runtime: OrcaRuntimeService,
@@ -65,7 +67,11 @@ export async function refuseBotShareCall(
         .find((entry) => entry.id === named?.id)
       return automation &&
         (named?.toBotId ?? scope.botId) === scope.botId &&
-        teammateFindsAutomation(scope, automation)
+        teammateFindsAutomation(
+          scope,
+          automation,
+          runtime.parts.bots.records.shareRoles.teamOf(scope.botId) !== undefined
+        )
         ? null
         : 'Automation not found.'
     }
