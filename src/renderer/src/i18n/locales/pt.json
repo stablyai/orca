@@ -736,6 +736,7 @@
     },
     "loadingActivity": "Carregando atividade…",
     "loadingBots": "Carregando bots…",
+    "loadingThreads": "Carregando threads…",
     "createProject": {
       "errors": {
         "nameEmpty": "O nome não pode estar vazio",
@@ -29977,8 +29978,7 @@
       "switch": "Trocar",
       "usageOnly": "Somente uso",
       "openBrowser": "Abrir navegador",
-      "approveAccess": "O Orca adiciona a conta após você autorizar o acesso.",
-      "googleCode": "Digite o código do Google"
+      "approveAccess": "O Orca adiciona a conta após você autorizar o acesso."
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
