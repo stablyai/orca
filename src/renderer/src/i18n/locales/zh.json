@@ -23185,7 +23185,6 @@
       },
       "agentMessage": {
         "automationsSender": "自动化",
-        "itemsSender": "事项",
         "backgroundTasksSender": "后台任务",
         "sideChatSender": "支线聊天",
         "unnamedSender": "一个智能体",
@@ -31165,7 +31164,7 @@
       "windowsGitWorktrees": "Git for Windows 记录了此项目的部分工作树，WSL 主机上的 Git 无法使用这些记录。选择“修复”可将工作树改为指向 Linux 路径。无法修复的工作树会按名称列出",
       "windowsGitDir": "Git 文件夹通过 Windows 路径链接，WSL 主机上的 Git 无法解析该路径。这是 Git for Windows 为工作树或独立 Git 文件夹设置的链接。如果是工作树，请在 WSL 中从其主项目运行 git worktree repair，并将工作树文件夹作为参数。如果是独立 Git 文件夹，请将 .git 文件中的路径改为 Linux 路径。然后重新检查",
       "gitUnreadable": "Orca 未能及时读取其 Git 详细信息以进行检查，因此它会保留在此电脑上。请稍后重新检查",
-      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
+      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在文件资源管理器中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
       "hostPathConflict": "其文件夹已在 WSL 主机上对应另一个项目，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
       "movePathDuplicate": "此次移动中的另一个项目使用了相同的文件夹，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
       "savedStateBlocked": "Orca 暂时无法移动其部分已保存的数据，因此保留在此电脑上",
@@ -34146,6 +34145,7 @@
         "view": "查看邀请",
         "sharedWithYou": "{{owner}} 与你共享了它",
         "uses": "使用",
+        "ownChats": "你会在 {{owner}} 的电脑上拥有自己的聊天，并使用 {{owner}} 的账号。",
         "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
         "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
         "pausesThere": "那台电脑关机时它会暂停。"
@@ -35688,6 +35688,8 @@
       "noMatch": "没有与“{{query}}”匹配的结果",
       "owner": "所有者",
       "peopleWithAccess": "有访问权限的成员",
+      "accessWarningTeam": "你分享的对象可能对 {{host}} 和你的账户拥有与你相同的访问权限。",
+      "fullAccess": "完全访问",
       "remove": "移除",
       "removePerson": "移除 {{name}}",
       "resendInvite": "重新发送邀请",
@@ -35707,6 +35709,7 @@
       "discardTitleOne": "要放弃邀请吗？",
       "discardTitleMany": "要放弃 {{count}} 个邀请吗？",
       "removeAccess": {
+        "stillTeam": "{{firstName}} 仍可通过团队再次获得 {{agent}}。",
         "title": "要移除 {{name}} 的访问权限吗？",
         "body": "{{firstName}} 将失去对 {{agent}} 的访问权限，其设备也会与该智能体断开连接。对方在你电脑上的工作区及其中的终端将关闭，为对方创建的自动化将暂停。对方的聊天会保留。",
         "confirm": "移除访问权限"
@@ -35726,7 +35729,17 @@
         "confirm": "授予访问权限",
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
-      "teammate": "队友"
+      "teammate": "队友",
+      "everyone": {
+        "title": "团队所有人",
+        "tooMany": "{{team}} 的人数过多。一个 bot 最多可与 {{max}} 人共享。",
+        "paused": "已暂停，因为 Orca 目前无法确认 {{team}} 中有哪些人。",
+        "unreadable": "Orca 目前无法读取哪些人通过团队拥有 {{agent}}。",
+        "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
+        "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
+        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用 {{host}}。"
+      },
+      "member": "成员"
     },
     "sharingPage": {
       "teammates": "队友",
