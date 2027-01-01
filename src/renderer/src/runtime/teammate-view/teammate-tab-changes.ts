@@ -25,7 +25,8 @@ const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
 /** Those with a tab opened since this window last showed their workspace: a new set per change, so a
  *  render keeps the one it read. */
-let published: ReadonlySet<PersonWorkspaceKey> = new Set()
+const NONE: ReadonlySet<PersonWorkspaceKey> = new Set()
+let published = NONE
 
 function publish(): void {
   published = new Set(freshKeys)
@@ -158,7 +159,7 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   }
 }
 
-/** Watches these workspaces while mounted. */
+/** Watches these workspaces while mounted; watching none says nothing of what was seen before. */
 export function useTeammateTabChanges(
   keys: readonly PersonWorkspaceKey[],
   target: RuntimeClientTarget
@@ -179,5 +180,5 @@ export function useTeammateTabChanges(
       }
     }
   }, [joined, host])
-  return useSyncExternalStore(listeners.subscribe, () => published)
+  return useSyncExternalStore(listeners.subscribe, () => (joined ? published : NONE))
 }
