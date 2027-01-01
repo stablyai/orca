@@ -23,6 +23,7 @@ import {
   useBotChatShare,
   useBotChatSharePeople,
   useSaveChatShare,
+  useTakesChatShares,
   type BotChatSharePerson
 } from './use-bot-chat-share'
 import { useBotChatOfTab, type ChatTabOfSession } from './use-bot-chat-of-tab'
@@ -147,9 +148,13 @@ export function BotChatShareMenu(props: ChatShareMenuProps): React.JSX.Element |
   )
 }
 
-function StopSharingItem({ bot, chat, kind }: ChatShareMenuProps): React.JSX.Element {
+function StopSharingItem({ bot, chat, kind }: ChatShareMenuProps): React.JSX.Element | null {
   const t = useTranslate()
   const save = useSaveChatShare(bot, chat)
+  const takes = useTakesChatShares(bot)
+  if (!takes) {
+    return null
+  }
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   return (
     <Item onSelect={() => save({ everyone: false, accountIds: [] })}>

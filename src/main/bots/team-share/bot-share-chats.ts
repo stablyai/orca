@@ -393,8 +393,8 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
         ...chat,
         ...(typeof whose === 'object' ? { person: whose } : {}),
         ...(share ? { sharedWith: share.sharedWith } : {}),
-        // Their own chat is never new to them.
-        ...(share?.unseen && !sameBotHome(person, viewer) ? { unseen: true } : {}),
+        // Never their own, nor a closed one, which opens no chat that could clear it.
+        ...(share?.unseen && !chat.closed && !sameBotHome(person, viewer) ? { unseen: true } : {}),
         ...(others.size > 0 ? { workPeople: [...others.values()].map(named) } : {}),
         running: workers(chat.running),
         finished: workers(chat.finished)

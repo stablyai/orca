@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BOTS_CHAT_SHARE_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
@@ -34,13 +35,19 @@ function isViewersSideChat(bot: Bot, chat: BotChatTreeChat): boolean {
   )
 }
 
+/** Whether the host takes a change of whom a chat is shared with. */
+export function useTakesChatShares(bot: Bot): boolean {
+  const offered = useTeamSharingOffered()
+  return useBotHostHas(bot.hostId, BOTS_CHAT_SHARE_CAPABILITY) && offered
+}
+
 /** The people it can be shared with; null where sharing isn't offered. */
 export function useBotChatSharePeople(
   bot: Bot,
   chat: BotChatTreeChat
 ): BotChatSharePerson[] | null {
   const entries = useBotPeoplePick(bot)
-  const takes = useBotHostHas(bot.hostId, BOTS_CHAT_SHARE_CAPABILITY)
+  const takes = useTakesChatShares(bot)
   if (!takes || !entries || !isViewersSideChat(bot, chat)) {
     return null
   }
