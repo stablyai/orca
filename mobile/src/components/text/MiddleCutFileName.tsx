@@ -15,7 +15,11 @@ export function MiddleCutFileName({ name, style }: { name: string; style: StyleP
       </Text>
     )
   }
-  const split = sliceAtGraphemeCodeUnitLimit(name, name.length - keep).length
+  let split = sliceAtGraphemeCodeUnitLimit(name, name.length - keep).length
+  // A space at the edge of a piece is not drawn, so the cut moves into the word before it.
+  while (split > 1 && /\s/.test(name.slice(split - 1, split + 1))) {
+    split = sliceAtGraphemeCodeUnitLimit(name, split - 1).length
+  }
   return (
     <View style={styles.name}>
       <Text style={[style, styles.nameStart]} numberOfLines={1}>

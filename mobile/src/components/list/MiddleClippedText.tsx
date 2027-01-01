@@ -36,7 +36,12 @@ function middleClipSplit(units: string[]): number {
   if (separator > 0 && units.length - separator <= fit(units, MAX_TAIL, true)) {
     return separator
   }
-  return units.length - Math.min(fit(units, MAX_TAIL / 2, true), Math.floor(units.length / 2))
+  let split = units.length - Math.min(fit(units, MAX_TAIL / 2, true), Math.floor(units.length / 2))
+  // A space at the edge of a piece is not drawn, so the cut moves into the word before it.
+  while (split > 1 && /\s/.test(units.slice(split - 1, split + 1).join(''))) {
+    split -= 1
+  }
+  return split
 }
 
 /** One line cut in the middle (the page ignores ellipsizeMode="middle"): the start shrinks, the end stays. */
