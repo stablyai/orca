@@ -75,6 +75,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]: WindowRelayRow<M> } = 
   agentLaunchPaneVerdict: notice((event) => ({ worktreeId: event.worktreeId })),
   agentHookNotice: notice((ptyId) => ({ ptyId })),
   agentHeldForUnsentText: notice((ptyId) => ({ ptyId })),
+  terminalMoveFailed: notice(({ worktreeId }) => ({ worktreeId })),
   rememberLaunchRecipe: notice((_recipe, worktreeId) => ({ worktreeId })),
   resolveLegacyWorkerTerminalRecovery: notice((_paneKey, _resolution, ptyId) => ({ ptyId })),
   splitTerminal: act((_tabId, _paneRuntimeId, opts) => ({ worktreeId: opts.worktreeId })),

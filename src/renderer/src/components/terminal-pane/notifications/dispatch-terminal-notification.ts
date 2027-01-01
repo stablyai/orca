@@ -60,6 +60,7 @@ import {
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
+const requestedRegisteredFailures = new Set<string>()
 
 /** Only a hook row proves a finish its coordinator hears about; a title waiting for approval outranks one. */
 function completionTurnState(
@@ -97,6 +98,8 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
   /** Main delegated this hook to a fallback window while the owning main window is closed. */
   ownerWindowClosed?: boolean
+  /** Host settled an automatic account move whose old agent was stopped without continuing. */
+  settledMoveFailure?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
 }
@@ -162,6 +165,7 @@ export function dispatchTerminalNotification(
       : undefined
   // A launch restores the accepted turn; only later agent evidence can finish another one.
   if (
+    !event.settledMoveFailure &&
     event.source === 'agent-task-complete' &&
     storedAgentStatus?.state === 'done' &&
     storedAgentStatus.observation?.origin === 'launch' &&
@@ -197,6 +201,7 @@ export function dispatchTerminalNotification(
           : freshStoredAgentStatus))
       : undefined
   if (
+    !event.settledMoveFailure &&
     event.source === 'agent-task-complete' &&
     (isSupersededAgentCompletionSnapshot(storedAgentStatus, eventAgentStatusSnapshot) ||
       isAutoApprovedAntigravityPermission(
@@ -208,6 +213,18 @@ export function dispatchTerminalNotification(
       workspaceId: worktreeId,
       paneKey: event.paneKey
     })
+    return false
+  }
+  const failureStamp = agentStatus?.mainAgent?.limitSwitchRegistered
+    ? (agentStatus.turnEndedAt ??
+      agentStatus.mainAgent.stateStartedAt ??
+      agentStatus.stateStartedAt)
+    : undefined
+  const failureKey =
+    event.source === 'agent-task-complete' && event.paneKey && failureStamp !== undefined
+      ? `${event.paneKey}:${failureStamp}`
+      : null
+  if (failureKey && requestedRegisteredFailures.has(failureKey)) {
     return false
   }
   const agentNotificationStateStartedAt =
@@ -242,10 +259,10 @@ export function dispatchTerminalNotification(
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(
-      state,
-      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
-    )
+    createTerminalAttentionSurface(state, {
+      ownerWindowClosed: event.ownerWindowClosed === true,
+      settledMoveFailure: event.settledMoveFailure === true
+    })
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {
@@ -289,6 +306,12 @@ export function dispatchTerminalNotification(
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
     requested = true
+    if (failureKey) {
+      requestedRegisteredFailures.add(failureKey)
+      if (requestedRegisteredFailures.size > 128) {
+        requestedRegisteredFailures.delete(requestedRegisteredFailures.values().next().value!)
+      }
+    }
     const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
     const executionHost = notificationExecutionHostForOwner(owner)
     deliverAgentAttentionNotification(

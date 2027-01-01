@@ -33,6 +33,10 @@ const NOTICES: Record<string, Census> = {
     args: (n) => [n.pty, { kind: 'on', source: 'first_launch' }]
   },
   agentHeldForUnsentText: { fields: ['pty'], args: (n) => [n.pty, { agent: 'claude' }] },
+  terminalMoveFailed: {
+    fields: ['worktree'],
+    args: (n) => [{ worktreeId: n.worktree, tabId: TAB, row: { paneKey: PANE } }]
+  },
   agentLaunchPaneVerdict: {
     fields: ['worktree'],
     args: (n) => [{ worktreeId: n.worktree, tabId: TAB, leafId: LEAF, verdict: 'started' }]

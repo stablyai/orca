@@ -74,6 +74,7 @@ export function agentLaunchWindowNotices(routing: {
 }): Pick<
   RuntimeNotifier,
   | 'agentHeldForUnsentText'
+  | 'terminalMoveFailed'
   | 'agentHookNotice'
   | 'publishAgentLaunchTab'
   | 'agentLaunchPaneVerdict'
@@ -94,6 +95,7 @@ export function agentLaunchWindowNotices(routing: {
       routing.sendToTabOwner(recipe.tabId, 'ui:launchRecipe', recipe),
     agentHeldForUnsentText: (ptyId, event) =>
       routing.sendToPtyOwner(ptyId, 'ui:agentHeldForUnsentText', event),
+    terminalMoveFailed: (event) => routing.sendTabEvent('ui:terminalMoveFailed', event),
     agentHookNotice: (ptyId, notice) =>
       routing.sendToPtyOwner(ptyId, AGENT_HOOK_NOTICE_CHANNEL, notice)
   }

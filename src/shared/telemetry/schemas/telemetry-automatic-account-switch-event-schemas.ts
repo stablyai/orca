@@ -214,8 +214,8 @@ export function isTerminalHoldReason(value?: string): value is TerminalHoldReaso
   return terminalHoldReasons.some((reason) => value === reason)
 }
 export type TerminalMoveOutcome =
-  | { outcome: 'unmoved'; reason: TerminalHoldReason; reasonText?: string }
-  | { outcome: 'moved'; continued: false; reason: TerminalHoldReason }
+  | { outcome: 'unmoved'; reason: TerminalHoldReason; reasonText?: string; lost?: true }
+  | { outcome: 'moved'; continued: false; reason: TerminalHoldReason; lost?: true }
   | { outcome: 'moved'; continued: true; reason?: 'foreground_retry_recovered' }
 
 export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>

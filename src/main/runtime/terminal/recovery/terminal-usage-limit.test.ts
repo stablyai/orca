@@ -86,6 +86,8 @@ function makeClaudeHarness(options?: {
   followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
   replacementRow?: () => AgentStatusIpcPayload | null
   laterPaneRestart?: Promise<void>
+  dispatchId?: string | null
+  tellMoveFailed?: (row: AgentStatusIpcPayload) => void
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
   ) => Promise<AutomaticAccountSwitchResult | undefined>
@@ -133,6 +135,8 @@ function makeClaudeHarness(options?: {
 
   const restarted: { ptyId: string; followupPrompt?: string }[] = []
   const paneMover = new AutomaticPaneMover({
+    paneRestartDispatchId:
+      options && 'dispatchId' in options ? () => options.dispatchId : undefined,
     isSwitchingEnabled: () => options?.switchingEnabled ?? true,
     continuesAfterUsageLimit: () => options?.continuesAfterLimit ?? true,
     phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
@@ -213,6 +217,7 @@ function makeClaudeHarness(options?: {
       currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
     readCooldowns: () => cooldowns,
+    tellMoveFailed: options?.tellMoveFailed,
     now: options?.now ?? (() => NOW)
   })
   return {
@@ -467,6 +472,34 @@ describe('TerminalUsageLimit', () => {
     })
     expect(manualFloor.switchSpy).not.toHaveBeenCalled()
     expect(manualFloor.restarted).toEqual([])
+  })
+
+  it('tells once on a lost move and stays quiet on success, disable mid-move, newer turn and workers', async () => {
+    const row = (over: Partial<AgentStatusIpcPayload>) => () => makeRow(over)
+    const done = { state: 'done' as const, outcome: 'success' as const, stateStartedAt: NOW + 10 }
+    for (const [want, opts] of [
+      [1, {}],
+      [1, { replacementRow: row({ sessionBoundary: true }) }],
+      [0, { ok: true }],
+      [0, { off: true }],
+      [0, { replacementRow: row({ state: 'working', stateStartedAt: NOW + 10 }) }],
+      [0, { replacementRow: row({ stateStartedAt: NOW + 10, mainAgent: done }) }],
+      [0, { dispatchId: 'disp-1' }]
+    ] as const) {
+      const told: AgentStatusIpcPayload[] = []
+      const deliver = async () => (
+        'off' in opts && h.trigger.clearPendingOnward('claude'),
+        'ok' in opts
+      )
+      const h = makeClaudeHarness({
+        ...opts,
+        tellMoveFailed: (r) => told.push(r),
+        followup: { deliver }
+      })
+      h.trigger.observe(movedToDone())
+      await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+      expect(told.map((r) => !!r.mainAgent?.limitSwitchRegistered)).toEqual(want ? [true] : [])
+    }
   })
 })
 
