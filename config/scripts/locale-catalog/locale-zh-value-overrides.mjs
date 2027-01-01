@@ -259,5 +259,11 @@ export const ZH_VALUE_OVERRIDES = {
   Underline: '下划线',
   'Option as Alt': 'Option 作为 Alt',
   'Option composes special characters for your keyboard layout.':
-    'Option 键为你的键盘布局组合特殊字符'
+    'Option 键为你的键盘布局组合特殊字符',
+  'Close agent': '关闭智能体',
+  'Create workspaces inside a repo-named subfolder.': '在以仓库命名的子文件夹内创建工作区',
+  'review changes [commit|branch|pr], defaults to uncommitted':
+    '审查更改 [提交|分支|PR]，默认审查未提交的更改',
+  'If you see <b>Use this client for an AI-powered agent</b>, tick it.':
+    '如果看到 <b>将此客户端用于 AI 智能体</b>，请勾选'
 }
