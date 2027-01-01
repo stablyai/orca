@@ -1,7 +1,7 @@
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatTurnBarRows } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { isMobileBotUpdate } from '../projection/mobile-bot-update-groups'
-import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice-block'
 
 type Bars = ReadonlyMap<string, { index: number; above: boolean }>
 

@@ -7,10 +7,10 @@ import { useContext, useId, useState } from 'react'
 import { Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, GitFork, Info, Play } from 'lucide-react-native'
 import {
-  nativeChatNoticeBlock,
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice-block'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'

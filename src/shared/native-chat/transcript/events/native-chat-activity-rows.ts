@@ -10,7 +10,7 @@ import {
   nativeChatBotMessageCardOf,
   type NativeChatBotCardKind
 } from '../../bot-cards/native-chat-bot-card-kind'
-import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../notices/native-chat-notice-block'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
 import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-session/journal/agent-session-hook-outcome'
 import { PI_GOAL_EVENT_PRESENTATION } from '../notices/pi-goal-event'

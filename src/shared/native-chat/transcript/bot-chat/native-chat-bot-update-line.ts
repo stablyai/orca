@@ -21,7 +21,7 @@ import {
   nativeChatBotMessageCardOf,
   type NativeChatBotCardKind
 } from '../../bot-cards/native-chat-bot-card-kind'
-import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../notices/native-chat-notice-block'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import { nativeChatBotNoteAskedItems } from './native-chat-bot-chat-rows'
 

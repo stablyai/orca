@@ -16,7 +16,7 @@ import {
   type AutomationResultNote
 } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
-import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice-block'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'

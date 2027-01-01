@@ -20,7 +20,7 @@ import {
 } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
+import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice-block'
 import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent

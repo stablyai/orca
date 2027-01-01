@@ -1,5 +1,5 @@
 import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '#shared/native-chat/transcript/notices/native-chat-notice'
+import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '#shared/native-chat/transcript/notices/native-chat-notice-block'
 import {
   PI_GOAL_CUSTOM_TYPE,
   PI_GOAL_EVENT_FRAME_KIND,
