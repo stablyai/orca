@@ -238,12 +238,18 @@ export function recognizeCustomCliAgentProcess(
   return agent ? { agent, processName: normalized } : null
 }
 
-// Qoder's public dispatcher scripts route a leading non-flag argument to the IDE rather than the agent CLI.
+const QODER_IDE_ARGUMENT_RE =
+  /^(?:ide|chat|serve-web|tunnel|(?:~|\.{1,2})(?:[\\/]\S*)?|[\\/](?:[^\s\\/]*[\\/]\S*)?|[A-Za-z]:[\\/]\S*)$/
+
+// Qoder's dispatcher opens the IDE for these subcommands and existing paths; any other positional argument is a CLI prompt.
 function isQoderIdeLaunch(
   recognized: RecognizedAgentProcess | null,
   firstArg: string | undefined
 ): boolean {
-  return /^(?:qoder|qodercn)$/.test(recognized?.processName ?? '') && /^[^-]/.test(firstArg ?? '')
+  return (
+    /^(?:qoder|qodercn)$/.test(recognized?.processName ?? '') &&
+    QODER_IDE_ARGUMENT_RE.test(firstArg ?? '')
+  )
 }
 
 export function recognizeAgentProcessFromCommandLine(

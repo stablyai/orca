@@ -47,8 +47,14 @@ it.each([
   ['qodercn --resume s1', 'qoder-cn'],
   ['/bin/bash /Users/me/.qoder-cn/entry/qodercn .', null],
   ['/bin/bash /Users/me/.qoder-cn/entry/qodercn --resume s1', 'qoder-cn'],
-  ['/bin/bash /Users/me/.qoder/entry/qoder .', null]
-])('reads a leading path as a Qoder IDE launch in %s', (commandLine, agent) => {
+  ['/bin/bash /Users/me/.qoder/entry/qoder .', null],
+  ['qodercn "fix the login bug"', 'qoder-cn'],
+  ['node /usr/local/bin/qoder fix the login bug', 'qoder'],
+  ['qodercn /help', 'qoder-cn'],
+  ['qodercn ide', null],
+  ['qodercn C:\\repo', null],
+  ['qodercn \\\\server\\share', null]
+])('tells a Qoder IDE launch from a CLI prompt in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
