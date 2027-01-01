@@ -481,9 +481,13 @@ describe('worker fallback agents', () => {
       const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
         move.deliver(write)
       })
-      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true)).toBe(true)
+      const stored = vi.fn()
+      const report = () => true
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), report, stored)).toBe(true)
       await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
       handoffs.releaseOwedMail()
+      // Settled on disk too, so a restart does not send the old stop.
+      expect(stored).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(5 * 30_000)
       expect(write).toHaveBeenCalledTimes(1)
     } finally {
@@ -644,7 +648,10 @@ describe('worker fallback agents', () => {
     expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
   })
 
-  it('stops the replacement when someone stops the worker while it starts', async () => {
+  it.each([
+    ['stops the replacement', false],
+    ['warns of a replacement whose stop is unconfirmed', true]
+  ])('%s when someone stops the worker while it starts', async (_name, unconfirmed) => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
     workerHandles(fixture)
@@ -655,6 +662,9 @@ describe('worker fallback agents', () => {
     const create = terminals.getMockImplementation()!
     terminals.mockImplementationOnce(async (...args) => {
       await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+      if (unconfirmed) {
+        vi.mocked(fixture.runtime.parts.tabClose.closeTerminal).mockRejectedValue(new Error('busy'))
+      }
       return create(...args)
     })
     const report = vi.fn(() => true)
@@ -665,8 +675,14 @@ describe('worker fallback agents', () => {
     })
     const replacement = fixture.db.dispatches.getDispatchContext(first.taskId)!.id
     expect(replacement).not.toBe(first.dispatchId)
-    expect(fixture.db.workerDispatches.getWorkerDispatch(replacement)?.state).toBe('stopped')
-    expect(report).toHaveBeenCalledTimes(1)
+    const state = fixture.db.workerDispatches.getWorkerDispatch(replacement)?.state
+    expect(state === 'stopped').toBe(!unconfirmed)
+    expect(report).toHaveBeenCalledTimes(unconfirmed ? 0 : 1)
+    const mail = (kind: string) =>
+      fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, kind))?.body
+    expect(mail('agent-fallback')).toBeUndefined()
+    const warning = mail('agent-fallback-failed') ?? ''
+    expect(warning.includes(`Dispatch ${replacement} may still`)).toBe(unconfirmed)
   })
 
   it('starts no backup beside an abandoned helper, whose agent may still run', async () => {

@@ -40,7 +40,9 @@ type FallbackWorkers = Pick<
 function fallbackStartOptions(
   workers: FallbackWorkers,
   params: WorkerStartInput,
-  agent: string | undefined
+  agent: string | undefined,
+  /** The model the launch settled on: a bot chat's is dropped where its host cannot run it. */
+  model: string | null
 ) {
   const requested =
     params.fallbackAgents === undefined
@@ -63,7 +65,7 @@ function fallbackStartOptions(
     requested === undefined
       ? resolved.filter((entry) => !entry.model || !workerModelLaunchRefusal(entry.agent))
       : resolved
-  const entries = normalizeWorkerFallbackEntries({ agent, model: params.model }, usable)
+  const entries = normalizeWorkerFallbackEntries({ agent, model: model ?? undefined }, usable)
   return {
     ...workerFallbackFields(entries),
     ...(params.agentFallbackFrom ? { agentFallback: params.agentFallbackFrom } : {})
@@ -163,7 +165,12 @@ export function createLocalWorkerStartDispatch(
   }
 ) {
   // Refuses a changed fallback list before any effect.
-  const fallbackOptions = fallbackStartOptions(runtime.parts.workers, params, agent)
+  const fallbackOptions = fallbackStartOptions(
+    runtime.parts.workers,
+    params,
+    agent,
+    launchReceipt.requested.model
+  )
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(

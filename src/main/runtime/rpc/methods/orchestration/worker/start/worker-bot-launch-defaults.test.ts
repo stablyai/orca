@@ -1,3 +1,4 @@
+import type { FallbackAgentEntry } from '#shared/bots/fallback/fallback-agent-entries'
 import { afterEach, expect, it, vi } from 'vitest'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
@@ -46,6 +47,7 @@ type Start = {
   onNativeHost?: boolean | Error
   /** The user's own command for Claude in Settings. */
   claudeCommand?: string
+  sharedFallback?: FallbackAgentEntry[]
 }
 
 afterEach(() => {
@@ -100,7 +102,9 @@ async function startFromChat(start: Start) {
       }
       return onNativeHost
     })
-  vi.spyOn(runtime.parts.workers, 'getSharedFallbackAgents').mockReturnValue([{ agent: 'codex' }])
+  vi.spyOn(runtime.parts.workers, 'getSharedFallbackAgents').mockReturnValue(
+    start.sharedFallback ?? [{ agent: 'codex' }]
+  )
   vi.spyOn(runtime.parts.workers, 'probeOrchestrationOpenCodeModelLaunchSupport').mockRejectedValue(
     new OrchestrationError('capability_unsupported', 'OpenCode version not verified.')
   )
@@ -297,10 +301,13 @@ it("leaves the chat's model and effort off a workspace on another host", async (
   const inherited = await startFromChat({
     chat: OPUS_HIGH,
     chatSupported: false,
-    onNativeHost: false
+    onNativeHost: false,
+    sharedFallback: [{ agent: 'claude', model: 'opus' }]
   })
   expect(inherited.terminal).toMatchObject({ startupAgent: 'claude' })
   expect(inherited.terminal).not.toHaveProperty('launchPreferences')
+  // The worker may run another model there, so the fallback entry for the chat's stays.
+  expect(inherited.startOptions.fallbackEntries).toEqual([{ agent: 'claude', model: 'opus' }])
 
   const named = await startFromChat({
     chat: OPUS_HIGH,

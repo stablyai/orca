@@ -116,16 +116,19 @@ async function moveUnlessStopped(
       const failure = failedStart(receipt)
       // An unconfirmed start may still run its agent, so a cancelled move stops that one too.
       const mayRun = failure === undefined || receiptState(receipt) === 'outcome_unknown'
-      if (mayRun && cancelled() && (await stopReplacement(runtime, receipt))) {
+      const unwanted = mayRun && cancelled()
+      if (unwanted && (await stopReplacement(runtime, receipt))) {
         move.report()
         return
       }
-      if (failure === undefined) {
+      if (failure === undefined && !unwanted) {
         tellCreator(runtime, move, { agent, receipt, refusals })
         return
       }
       // A start that went this far may hold the Task, so no other agent starts after it.
-      refusals.push(`${agent}: ${failure}`)
+      refusals.push(
+        `${agent}: ${failure ?? 'someone stopped the worker while this one started, and Orca could not confirm this one stopped too'}`
+      )
       failedReceipt = receipt
       break
     } catch (error) {
@@ -148,7 +151,7 @@ async function moveUnlessStopped(
         mailbox: () => dispatchReportMailbox(db, dispatch),
         describe: (task) => ({
           subject: 'Worker could not move to a fallback agent',
-          body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it to start the task on its fallback agents, and none is known to have started (${refusals.join('; ')}). ${recoveryAdvice(dispatch, attempt)}`
+          body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it to start the task on its fallback agents, and none is confirmed to be working on it (${refusals.join('; ')}). ${recoveryAdvice(dispatch, attempt)}`
         }),
         payload: {
           taskId: dispatch.task_id,
