@@ -7,6 +7,8 @@ import { CORE_CHAT_VERBS, type CoreChatVerb } from '#shared/connectors/connector
 export const CHAT_TEXT_FILE_NOTE =
   'Pass multiline text as a file with --text-file <path> (- reads stdin), not a heredoc: heredocs can hang the shell when macOS pipe memory is low.'
 
+export const CHAT_ONE_FILE_NOTE = 'Takes one --file; to attach several files, run it once for each.'
+
 export const CHAT_WOKEN_NOTE =
   'To answer the thread that woke you, use `orca bot reply`; a post there is refused.'
 
@@ -30,6 +32,7 @@ type ChatAppSpecRegistration = {
 type CoreVerbShape = {
   readonly flags: readonly string[]
   readonly positional: readonly string[]
+  readonly singleUse?: readonly string[]
   readonly destructive?: true
   readonly aliasVerb?: string
 }
@@ -39,7 +42,11 @@ const CORE_VERB_SHAPES: Readonly<Record<CoreChatVerb, CoreVerbShape>> = {
   check: { flags: ['ref'], positional: ['ref'] },
   read: { flags: ['ref', 'limit', 'before'], positional: ['ref'] },
   post: { flags: ['ref', 'text', 'text-file'], positional: ['ref', 'text'] },
-  attach: { flags: ['ref', 'file', 'text', 'text-file'], positional: ['ref'] },
+  attach: {
+    flags: ['ref', 'file', 'text', 'text-file'],
+    positional: ['ref'],
+    singleUse: ['file']
+  },
   react: { flags: ['ref', 'emoji', 'remove'], positional: ['ref', 'emoji'] },
   edit: { flags: ['ref', 'text', 'text-file'], positional: ['ref', 'text'] },
   delete: { flags: ['ref'], positional: ['ref'], destructive: true, aliasVerb: 'rm' }
@@ -67,6 +74,7 @@ export function buildChatAppCommandSpecs(reg: ChatAppSpecRegistration): CommandS
       usage: config.usage,
       allowedFlags: [...GLOBAL_FLAGS, ...shape.flags, ...(config.extraFlags ?? [])],
       positionalArgs: [...shape.positional],
+      ...(shape.singleUse ? { singleUseFlags: [...shape.singleUse] } : {}),
       notes: [...config.notes]
     })
   }

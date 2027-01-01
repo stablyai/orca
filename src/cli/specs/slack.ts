@@ -2,6 +2,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   buildChatAppCommandSpecs,
+  CHAT_ONE_FILE_NOTE,
   CHAT_TEXT_FILE_NOTE,
   CHAT_WOKEN_NOTE
 } from '../chat-apps/chat-app-spec'
@@ -135,6 +136,7 @@ export const SLACK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         AS_BOT,
         PLACE,
         TO_PERSON,
+        CHAT_ONE_FILE_NOTE,
         'Any size Slack takes. To attach in the thread that woke you, use `orca bot reply --file`; an attach there is refused.'
       ]
     },
