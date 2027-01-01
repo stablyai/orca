@@ -467,7 +467,7 @@ describe('mobile terminal driver identity boundary', () => {
       draw(approvalTwo)
       expect(await submitRace).toMatchObject({ result: { send: { accepted: false } } })
 
-      // 5. Pointer release, Space, or Up arrow between rapid approval taps still holds the second tap.
+      // 5. Pointer release, Space, or arrow keys between rapid approval taps still hold the second tap.
       const sawTwo = {
         screenQuestionSeen: threadPromptDigest(readTerminalQuestion(approvalTwo)!)
       }
@@ -477,6 +477,7 @@ describe('mobile terminal driver identity boundary', () => {
       })
       expect(await send(' ', sawTwo)).toMatchObject({ result: { send: { accepted: true } } })
       expect(await send('\x1b[A', sawTwo)).toMatchObject({ result: { send: { accepted: true } } })
+      expect(await send('\x1b[D', sawTwo)).toMatchObject({ result: { send: { accepted: true } } })
       const tapTwo = send('1', sawTwo)
       await waitUntilHeld()
       draw(approvalThree)
@@ -528,6 +529,7 @@ describe('mobile terminal driver identity boundary', () => {
         '\x1b[<0;1;1m',
         ' ',
         '\x1b[A',
+        '\x1b[D',
         '1'
       ])
     } finally {

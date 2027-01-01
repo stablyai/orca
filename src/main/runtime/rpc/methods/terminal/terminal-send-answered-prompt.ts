@@ -19,11 +19,15 @@ const ANSWER_LANDS_MS = 2_000
 const LOOK_AGAIN_MS = 25
 const ESCAPE = '\x1b'
 // Why String.raw: the orcad bundle must stay ASCII, and the formatter unescapes regex literals.
-const FIELD_EDIT_KEYS_RE = new RegExp(String.raw`^(?:[ \b\x7F]|\x1B[\[O][\d;]*[CDFH])+$`)
-const SPACE_ONLY_RE = /^ +$/
+const BACKSPACE_KEYS_RE = new RegExp(String.raw`^[\b\x7F]+$`)
 const PREVIEW_OPTION_KEY_RE = /^[1-9]$/
 const OPTION_ROW_RE = new RegExp(String.raw`^\s*(?:[\u276F\u203A]\s*)?(\d{1,2})\.\s+(.+)$`)
 const TRAILING_ELLIPSIS_RE = new RegExp(String.raw`(?:\u2026|\.{3})+$`)
+const SUBMIT_TAB_RE = /ready\s+to\s+submit\s+your\s+answers/i
+const SUBMIT_ANSWERS_ROW_RE = new RegExp(
+  String.raw`^\s*(?:[\u276F\u203A]\s*)?1\.\s+Submit answers\b`,
+  'm'
+)
 
 type PendingAnswer = { shown: string; at: number; send: object }
 
@@ -82,8 +86,7 @@ function justAsked(paneKey: string, question: string, at: number): boolean {
 
 const needsPerson = (row: AgentStatusIpcPayload): boolean => hookRowAgentPhase(row) === 'needs-you'
 
-const clearsPendingAnswer = (text: string): boolean =>
-  FIELD_EDIT_KEYS_RE.test(text) && !SPACE_ONLY_RE.test(text)
+const clearsPendingAnswer = (text: string): boolean => BACKSPACE_KEYS_RE.test(text)
 
 const normalizeQuestionText = (text: string): string => text.replace(/\s+/g, '')
 
@@ -110,7 +113,12 @@ function isPreviewQuestionShown(
   digit: string
 ): boolean {
   const shown = question ? normalizeQuestionText(question) : ''
-  if (!shown || asked.length === 0) {
+  if (
+    !shown ||
+    asked.length === 0 ||
+    SUBMIT_TAB_RE.test(question ?? '') ||
+    SUBMIT_ANSWERS_ROW_RE.test(answers)
+  ) {
     return false
   }
   const optionIndex = Number(digit) - 1
