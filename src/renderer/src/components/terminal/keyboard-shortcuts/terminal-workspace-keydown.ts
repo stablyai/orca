@@ -1,3 +1,4 @@
+import { isInsideNativeChatCover } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import { getAdjacentPaneFocus } from '@/components/tab-group/focus-adjacent-pane'
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
@@ -233,6 +234,7 @@ export function handleTerminalWorkspaceKeyDown(
     context !== 'terminal' &&
     !event.isComposing &&
     handlePaneNavigation(
+      event.target,
       floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId,
       matchShortcut,
       claimTabSwitch
@@ -308,6 +310,7 @@ export function handleTerminalWorkspaceKeyDown(
 }
 
 function handlePaneNavigation(
+  target: EventTarget | null,
   worktreeId: string,
   matches: (action: KeybindingActionId) => boolean,
   claim: () => boolean
@@ -317,7 +320,7 @@ function handlePaneNavigation(
     : matches('tab.focusPreviousPane')
       ? 'previous'
       : null
-  if (!direction) {
+  if (!direction || isInsideNativeChatCover(target)) {
     return false
   }
   const groupId = useAppStore.getState().activeGroupIdByWorktree[worktreeId]
