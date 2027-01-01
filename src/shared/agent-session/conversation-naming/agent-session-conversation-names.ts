@@ -96,7 +96,8 @@ function readNamingNote(value: unknown): AgentSessionConversationName | null {
           ...('conversationNameSource' in value && value.conversationNameSource === 'user'
             ? { conversationNameSource: 'user' as const }
             : {}),
-          ...('unused' in value && value.unused === true ? { unused: true as const } : {})
+          ...('unused' in value && value.unused === true ? { unused: true as const } : {}),
+          ...('noPrompt' in value && value.noPrompt === true ? { noPrompt: true as const } : {})
         }
       : {})
   }
@@ -117,6 +118,7 @@ function sameNamingNote(
     a.movedTo?.sessionId === b.movedTo?.sessionId &&
     a.movedFrom === b.movedFrom &&
     a.unused === b.unused &&
+    a.noPrompt === b.noPrompt &&
     'forkedFrom' in a === 'forkedFrom' in b &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom)
   )
