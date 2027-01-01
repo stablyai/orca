@@ -166,9 +166,19 @@ function resolveSwitchedContinueRoot(
     return null
   }
   const fence = state.itemFence(ptr.turnItemId)
+  let afterModelRefusal: true | undefined
+  if (head.cause === 'quota') {
+    for (const row of state.select({ kind: 'users', after: rootPos, before: headPosition })) {
+      const previous = failedContinueOpener(state, row, floor)
+      if (previous?.cause === 'model-unavailable' && previous.tag === head.tag) {
+        afterModelRefusal = true
+        break
+      }
+    }
+  }
   const base = {
-    ...(ptr.afterModelRefusal && { afterModelRefusal: true as const }),
-    ...((head.cause === 'model-unavailable' || ptr.afterModelRefusal) && {
+    ...(afterModelRefusal && { afterModelRefusal }),
+    ...((head.cause === 'model-unavailable' || afterModelRefusal) && {
       launchAccount: state.itemLaunchAccount(ptr.turnItemId)
     }),
     ...(head.cause === 'model-unavailable' && {

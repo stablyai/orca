@@ -89,6 +89,7 @@ it.each([
 })
 
 it.each([
+  'slow-peer',
   'ten',
   'a-first',
   'b-first',

@@ -13,7 +13,8 @@ import {
 /** An automatic continue of a usage-limit cut; it claims the connector requests the cut owes. */
 export async function usageLimitContinueMutation(input: {
   sessionId: string
-  cut: Omit<HostUsageLimitCut, 'chain'> & SwitchReset
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut' | 'replyTurnItemId'> &
+    SwitchReset
   at: number
   expectedRuntimeFence: number
   stopsCommands?: boolean
@@ -45,8 +46,7 @@ export async function usageLimitContinueMutation(input: {
           usageLimitContinuation: {
             turnItemId: cut.turnItemId,
             resetsAt: cut.resetsAt,
-            resetFromSwitch: true,
-            ...((cut.modelRefused || cut.afterModelRefusal) && { afterModelRefusal: true as const })
+            resetFromSwitch: true
           }
         }
       : {})

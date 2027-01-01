@@ -123,8 +123,7 @@ export const SendParams = lazyZodSchema(() =>
         .object({
           turnItemId: Identifier('Invalid source turn item id'),
           resetsAt: z.number().finite(),
-          resetFromSwitch: z.literal(true),
-          afterModelRefusal: z.literal(true).optional()
+          resetFromSwitch: z.literal(true)
         })
         .strict()
         .optional(),

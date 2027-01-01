@@ -134,6 +134,20 @@ export function createAccountSwitchController(
           live.sleptAt === undefined
         ) &&
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
+      // Let already admitted launches finish on this login, for at most one sweep interval.
+      if (
+        current === true &&
+        cut.modelRefused &&
+        context.now() - cut.modelRefused.at < 10_000 &&
+        [...context.sessions.keys()].some(
+          (peer) =>
+            peer !== id &&
+            deliveryPending?.(peer) &&
+            store.getRecord(peer)?.provider === record.provider
+        )
+      ) {
+        return 'defer'
+      }
       return current === true &&
         record.provider === 'antigravity' &&
         context.deps.adapter?.usageLimitWork?.(id)?.schedule
@@ -173,15 +187,6 @@ export function createAccountSwitchController(
         const processedKeys = new Set<string>()
         let movedAny = false
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
-          // An already admitted Continue must finish launching on the login it was sent to.
-          if (
-            batch.some((c) => c.cut.modelRefused) &&
-            [...context.sessions.keys()].some(
-              (id) => deliveryPending?.(id) && store.getRecord(id)?.provider === provider
-            )
-          ) {
-            continue
-          }
           const currentAfter = adapter.after()
           const candidates = batch.filter((candidate) => {
             const current = candidate.cut.turnEndedAt > currentAfter && check(candidate)

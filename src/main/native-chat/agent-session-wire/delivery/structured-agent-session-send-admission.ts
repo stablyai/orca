@@ -1,4 +1,3 @@
-import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -67,7 +66,7 @@ export type StructuredSendAdmissionParams = {
   continuation?: true
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
-  usageLimitContinuation?: AgentJournalSubmission['usageLimitContinuation']
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 } & Pick<StructuredAgentSessionCaller, 'readsAgent'> &

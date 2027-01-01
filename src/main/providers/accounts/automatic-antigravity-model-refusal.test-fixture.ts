@@ -1,5 +1,6 @@
 import {
   type ModelRefusalScenario,
+  failReplacementModel,
   createAgyHarness,
   tracked,
   expectModelRecoveryTelemetry
@@ -13,9 +14,6 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
-import { restoreReplacementModel } from '../../acp/options/acp-new-session-model'
-import { applyAcpSessionOption } from '../../acp/options/acp-session-option-write'
-import { AcpStructuredOptions } from '../../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
@@ -43,48 +41,23 @@ import { DESTINATION, RESET } from './automatic-antigravity-account-switch.test-
 const MODEL = 'gemini-4-neon-high'
 const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
-type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
-
-function failReplacementModelOnB(mode: 'missing' | 'timeout', inherited: boolean) {
-  const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
-  const other = { modelId: 'other-model', name: 'Other' }
-  const availableModels = mode === 'timeout' ? [other, { modelId: MODEL, name: MODEL }] : [other]
-  options.adoptSession({ models: { currentModelId: other.modelId, availableModels } }, 'new')
-  const signal = new AbortController().signal
-  const never = () => new Promise<never>(() => {})
-  const connection = { exited: false, closed: false, setModel: never, setConfigOption: never }
-  return restoreReplacementModel(
-    {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads spec, resume, intendedOptions, and connection exited/closed.
-      launch: {
-        spec: ANTIGRAVITY_LAUNCH_SPEC,
-        resume: { cursor: JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL }) }
-      } as unknown as ReplacementInput['launch'],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads exited and closed on connection.
-      connection: connection as unknown as ReplacementInput['connection'],
-      options,
-      acquire: { options: inherited ? {} : { model: MODEL } },
-      deps: {},
-      signal
-    },
-    ANTIGRAVITY_LAUNCH_SPEC.conversationBackend,
-    (key, value) =>
-      applyAcpSessionOption(
-        { spec: ANTIGRAVITY_LAUNCH_SPEC, connection, options },
-        { key, value },
-        { agent: ANTIGRAVITY_LAUNCH_SPEC.agent, timeoutMs: 10, signal }
-      )
-  )
-}
-
 export async function runModelRefusalFallback(scenario: ModelRefusalScenario, inherited = false) {
   let [now, vaultReads, prepareFired] = [NOW, 0, false]
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
-  const waiting = ['ten', 'a-first', 'b-first', 'restart', 'worker', 'mail', 'manual'].includes(
-    scenario
-  )
+  const waiting = [
+    'slow-peer',
+    'ten',
+    'a-first',
+    'b-first',
+    'restart',
+    'worker',
+    'mail',
+    'manual'
+  ].includes(scenario)
   const background = scenario === 'worker' || scenario === 'mail'
-  let seeded = scenario !== 'ten'
+  const slow = scenario === 'slow-peer'
+  const pause = Promise.withResolvers<void>()
+  let seeded = scenario !== 'ten' && !slow
   const launched = new Map<string, string | undefined>()
   const refusedSessions = new Set<string>()
   let refusals = 0
@@ -176,10 +149,13 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       open: async (input) => {
         const account = launched.get(input.sessionId)
         if (account === (waiting ? 'c' : 'b') || (scenario === 'twice' && account === 'c')) {
+          if (slow && input.sessionId !== SESSION) {
+            await pause.promise
+          }
           refusedSessions.add(input.sessionId)
           refusals++
           const mode = scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing'
-          await failReplacementModelOnB(mode, inherited)
+          await failReplacementModel(MODEL, mode, inherited)
         }
         return scripted.open(input)
       },
@@ -255,8 +231,8 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       return turn
     }
     const ids = [SESSION]
-    if (scenario === 'ten') {
-      for (let i = 1; i < 10; i++) {
+    if (scenario === 'ten' || slow) {
+      for (let i = 1; i < (slow ? 2 : 10); i++) {
         const sessionId = `session-peer-${i}`
         const envelope = {
           sessionId,
@@ -315,13 +291,22 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         )
       ).toBe(true)
     )
+    if (slow) {
+      await eventually(() => expect(launched.get(ids[1])).toBe('c'))
+      await tick(0)
+      expect(selectedId()).toBe('c')
+      await tick(10_000)
+      expect(selectedId()).toBe('a')
+      pause.resolve()
+      await eventually(() => expect(refusals).toBe(2))
+    }
     if (scenario !== 'unconfirmed-refusal') {
       await eventually(async () => {
         await tick(0)
         expect(selectedId()).toBe(waiting ? (scenario === 'b-first' ? 'b' : 'a') : 'c')
       })
     }
-    if (scenario === 'ten') {
+    if (scenario === 'ten' || slow) {
       await tick(60_000)
       const initialRefusals = refusals
       expect(refusedSessions.size).toBe(initialRefusals)
@@ -333,7 +318,7 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         expect(delivered.map((d) => d.session).sort()).toEqual(ids.sort())
       })
       await tick()
-      expect(delivered.map((d) => d.account)).toEqual(Array(10).fill('a'))
+      expect(delivered.map((d) => d.account)).toEqual(Array(ids.length).fill('a'))
       expect(refusals).toBe(initialRefusals)
       return
     }
@@ -499,6 +484,7 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
     const accountB = h.vault().accounts.find((a) => a.id === 'b')
     expect([accountB?.credentials, accountB?.signedOutAt]).toEqual([DESTINATION, undefined])
   } finally {
+    pause.resolve()
     clock.mockRestore()
     await rig.dispose()
   }
