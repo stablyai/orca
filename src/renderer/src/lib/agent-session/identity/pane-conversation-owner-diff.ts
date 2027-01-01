@@ -103,7 +103,7 @@ function sameWorkspaceOwnerFact(
   )
 }
 
-export function collectDirtyConversationTabs(args: {
+type DirtyTabsQuery = {
   state: AppState
   prev: AiVaultTitleRequestInputs
   includeLastReported: boolean
@@ -115,123 +115,135 @@ export function collectDirtyConversationTabs(args: {
   candidateTabIdsByWorktreeId: ReadonlyMap<string, ReadonlySet<string>>
   ownerFactByWorktreeId: Map<string, WorkspaceOwnerFact>
   hasCandidateForTab: (state: AppState, tabId: string) => boolean
-}): Set<string> | null {
-  const {
-    state,
-    prev,
-    includeLastReported,
-    skipHostNamedTabs,
-    sleepingIndex,
-    conversationIndex,
-    byTabId,
-    worktreeIdByCandidateTabId,
-    candidateTabIdsByWorktreeId,
-    ownerFactByWorktreeId,
-    hasCandidateForTab
-  } = args
-  const dirty = new Set<string>()
-  const addAll = (diff: ReadonlySet<string> | null): boolean => {
-    if (diff === null) {
-      return false
-    }
-    for (const tabId of diff) {
-      dirty.add(tabId)
-    }
+}
+
+/** False when `tabIds` is null: the index cannot say which tabs changed. */
+function addTabs(dirty: Set<string>, tabIds: ReadonlySet<string> | null): boolean {
+  if (tabIds === null) {
+    return false
+  }
+  for (const tabId of tabIds) {
+    dirty.add(tabId)
+  }
+  return true
+}
+
+function mayHoldConversation(query: DirtyTabsQuery, tabId: string): boolean {
+  return (
+    query.byTabId.has(tabId) ||
+    query.worktreeIdByCandidateTabId.has(tabId) ||
+    query.hasCandidateForTab(query.state, tabId)
+  )
+}
+
+/** Whether the tab is still in the same workspace and its host still does, or does not, name it. */
+function keepsOwnerAndNaming(query: DirtyTabsQuery, tabId: string): boolean {
+  const { state, prev } = query
+  const prevOwner = query.worktreeIdByCandidateTabId.get(tabId)
+  const nextOwner = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
+  if (prevOwner === undefined || nextOwner !== prevOwner) {
+    return false
+  }
+  if (!query.skipHostNamedTabs) {
     return true
   }
+  const prevTab = findLastTabWithId(prev.tabsByWorktree, prevOwner, tabId)
+  const nextTab = findLastTabWithId(state.tabsByWorktree, nextOwner, tabId)
+  return Boolean(prevTab?.sessionTitleFromHost) === Boolean(nextTab?.sessionTitleFromHost)
+}
 
+function addMovedTabs(dirty: Set<string>, query: DirtyTabsQuery): boolean {
+  const { state, prev } = query
+  if (state.tabsByWorktree === prev.tabsByWorktree) {
+    return true
+  }
+  const changes = readTabMapChanges(state.tabsByWorktree, prev.tabsByWorktree)
+  if (changes?.kind !== 'addressed') {
+    return false
+  }
+  for (const tabId of changes.tabIds) {
+    if (mayHoldConversation(query, tabId) && !keepsOwnerAndNaming(query, tabId)) {
+      dirty.add(tabId)
+    }
+  }
+  return true
+}
+
+function addRearrangedTabs(dirty: Set<string>, query: DirtyTabsQuery): boolean {
+  const { state, prev } = query
+  if (state.terminalLayoutsByTabId === prev.terminalLayoutsByTabId) {
+    return true
+  }
+  const changes = readRecordChanges(state.terminalLayoutsByTabId, prev.terminalLayoutsByTabId)
+  if (changes?.kind !== 'addressed') {
+    return false
+  }
+  for (const tabId of changes.keys) {
+    if (!mayHoldConversation(query, tabId)) {
+      continue
+    }
+    const prevLayout = prev.terminalLayoutsByTabId[tabId]
+    const nextLayout = state.terminalLayoutsByTabId[tabId]
+    if (
+      prevLayout?.root !== nextLayout?.root ||
+      prevLayout?.activeLeafId !== nextLayout?.activeLeafId
+    ) {
+      dirty.add(tabId)
+    }
+  }
+  return true
+}
+
+/** Also stores the new facts, so the next call compares with them. */
+function refreshOwnerFacts(dirty: Set<string>, query: DirtyTabsQuery): void {
+  const { state, prev, candidateTabIdsByWorktreeId, ownerFactByWorktreeId } = query
+  const nonActiveChanged = nonActiveOwnerInputsChanged(state, prev)
+  if (!nonActiveChanged && !activeOwnerInputsChanged(state, prev)) {
+    return
+  }
+  const worktrees: Iterable<string | null | undefined> = nonActiveChanged
+    ? candidateTabIdsByWorktreeId.keys()
+    : [prev.activeWorktreeId, state.activeWorktreeId]
+  for (const worktreeId of worktrees) {
+    const tabs = worktreeId ? candidateTabIdsByWorktreeId.get(worktreeId) : undefined
+    if (!worktreeId || !tabs || tabs.size === 0) {
+      continue
+    }
+    const nextFact = computeWorkspaceOwnerFact(state, worktreeId, query.includeLastReported)
+    if (!sameWorkspaceOwnerFact(ownerFactByWorktreeId.get(worktreeId), nextFact)) {
+      ownerFactByWorktreeId.set(worktreeId, nextFact)
+      addTabs(dirty, tabs)
+    }
+  }
+}
+
+/** Null when a change names no tabs, so every tab has to be read again. */
+export function collectDirtyConversationTabs(query: DirtyTabsQuery): Set<string> | null {
+  const { state, prev, sleepingIndex, conversationIndex } = query
+  const dirty = new Set<string>()
   if (
     state.agentStatusByPaneKey !== prev.agentStatusByPaneKey &&
-    !addAll(state.agentStatusByPaneKey.sessionTabChangesSince(prev.agentStatusByPaneKey))
+    !addTabs(dirty, state.agentStatusByPaneKey.sessionTabChangesSince(prev.agentStatusByPaneKey))
   ) {
     return null
   }
   if (
     sleepingIndex &&
     state.sleepingAgentSessionsByPaneKey !== prev.sleepingAgentSessionsByPaneKey &&
-    !addAll(sleepingIndex.sync(state.sleepingAgentSessionsByPaneKey))
+    !addTabs(dirty, sleepingIndex.sync(state.sleepingAgentSessionsByPaneKey))
   ) {
     return null
   }
   if (
     conversationIndex &&
     state.agentConversationsByPaneKey !== prev.agentConversationsByPaneKey &&
-    !addAll(conversationIndex.sync(state.agentConversationsByPaneKey))
+    !addTabs(dirty, conversationIndex.sync(state.agentConversationsByPaneKey))
   ) {
     return null
   }
-  if (state.tabsByWorktree !== prev.tabsByWorktree) {
-    const tabChanges = readTabMapChanges(state.tabsByWorktree, prev.tabsByWorktree)
-    if (tabChanges?.kind !== 'addressed') {
-      return null
-    }
-    for (const tabId of tabChanges.tabIds) {
-      if (
-        !byTabId.has(tabId) &&
-        !worktreeIdByCandidateTabId.has(tabId) &&
-        !hasCandidateForTab(state, tabId)
-      ) {
-        continue
-      }
-      const prevOwner = worktreeIdByCandidateTabId.get(tabId)
-      const nextOwner = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
-      if (prevOwner !== undefined && nextOwner === prevOwner) {
-        if (!skipHostNamedTabs) {
-          continue
-        }
-        const prevTab = findLastTabWithId(prev.tabsByWorktree, prevOwner, tabId)
-        const nextTab = findLastTabWithId(state.tabsByWorktree, nextOwner, tabId)
-        if (Boolean(prevTab?.sessionTitleFromHost) === Boolean(nextTab?.sessionTitleFromHost)) {
-          continue
-        }
-      }
-      dirty.add(tabId)
-    }
+  if (!addMovedTabs(dirty, query) || !addRearrangedTabs(dirty, query)) {
+    return null
   }
-  if (state.terminalLayoutsByTabId !== prev.terminalLayoutsByTabId) {
-    const layoutChanges = readRecordChanges(
-      state.terminalLayoutsByTabId,
-      prev.terminalLayoutsByTabId
-    )
-    if (layoutChanges?.kind !== 'addressed') {
-      return null
-    }
-    for (const tabId of layoutChanges.keys) {
-      if (
-        !byTabId.has(tabId) &&
-        !worktreeIdByCandidateTabId.has(tabId) &&
-        !hasCandidateForTab(state, tabId)
-      ) {
-        continue
-      }
-      const prevLayout = prev.terminalLayoutsByTabId[tabId]
-      const nextLayout = state.terminalLayoutsByTabId[tabId]
-      if (
-        prevLayout?.root !== nextLayout?.root ||
-        prevLayout?.activeLeafId !== nextLayout?.activeLeafId
-      ) {
-        dirty.add(tabId)
-      }
-    }
-  }
-  const nonActiveChanged = nonActiveOwnerInputsChanged(state, prev)
-  if (nonActiveChanged || activeOwnerInputsChanged(state, prev)) {
-    const worktrees: Iterable<string | null | undefined> = nonActiveChanged
-      ? candidateTabIdsByWorktreeId.keys()
-      : [prev.activeWorktreeId, state.activeWorktreeId]
-    for (const worktreeId of worktrees) {
-      const tabs = worktreeId ? candidateTabIdsByWorktreeId.get(worktreeId) : undefined
-      if (!worktreeId || !tabs || tabs.size === 0) {
-        continue
-      }
-      const nextFact = computeWorkspaceOwnerFact(state, worktreeId, includeLastReported)
-      if (!sameWorkspaceOwnerFact(ownerFactByWorktreeId.get(worktreeId), nextFact)) {
-        ownerFactByWorktreeId.set(worktreeId, nextFact)
-        for (const tabId of tabs) {
-          dirty.add(tabId)
-        }
-      }
-    }
-  }
+  refreshOwnerFacts(dirty, query)
   return dirty
 }
