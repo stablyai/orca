@@ -55,12 +55,6 @@ const STAGED_REPLY_KEYS = [
   'bot_item_staged_reply_aborted',
   'bot_item_staged_reply_capacity'
 ] as const
-export const CLIENT_HOSTED_PAGE_RESTART_OUTCOME_KEYS = [
-  'client_hosted_page_restart_ok',
-  'client_hosted_page_restart_unavailable',
-  'client_hosted_page_restart_not_loaded',
-  'client_hosted_page_restart_ended'
-] as const
 const RENDERER_KEYS = [
   'browser_ok',
   'browser_page_changed',
@@ -88,8 +82,7 @@ const RENDERER_KEYS = [
   'doc_preview_recover_ok',
   'doc_preview_recover_fail',
   'editor_save_wake_ok',
-  'editor_save_owner_changed',
-  ...CLIENT_HOSTED_PAGE_RESTART_OUTCOME_KEYS
+  'editor_save_owner_changed'
 ] as const
 
 const SOURCES = ['ssh_managed', 'supervised_orcad', 'interactive', 'unknown'] as const

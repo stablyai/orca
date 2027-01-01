@@ -21,8 +21,7 @@ export function useBrowserPageReloadActions({
   webviewRef,
   retryGuestRecoveryRef,
   onUpdatePageStateRef,
-  onGuestMissing,
-  onReload
+  onGuestMissing
 }: {
   browserTab: BrowserPageState
   onInitializationAction?: (action: BrowserPageInitializationAction) => void
@@ -31,7 +30,6 @@ export function useBrowserPageReloadActions({
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
   /** Reload or Stop with no guest attached; omitted, both wait for one. */
   onGuestMissing?: (intent: 'stop' | 'reload') => void
-  onReload?: () => void
 }): {
   reloadWebviewOrRecoverGuest: (ignoreCache: boolean) => void
   runReloadTrigger: (trigger: BrowserReloadTrigger) => void
@@ -49,7 +47,6 @@ export function useBrowserPageReloadActions({
   )
   // Stable so shortcut listeners don't re-register on every page-state update.
   const reloadWebviewOrRecoverGuest = useLatestHandler((ignoreCache: boolean) => {
-    onReload?.()
     if (onInitializationAction) {
       onInitializationAction({ type: 'navigate', url: browserTab.url })
       return
@@ -79,23 +76,22 @@ export function useBrowserPageReloadActions({
   })
   const runReloadTrigger = useCallback(
     (trigger: BrowserReloadTrigger) => {
-      const intent = resolveBrowserReloadIntent(trigger, reloadState)
-      if (intent !== 'stop') {
-        onReload?.()
-      }
       if (onInitializationAction) {
         onInitializationAction(
-          intent === 'stop' ? { type: 'stop' } : { type: 'navigate', url: browserTab.url }
+          resolveBrowserReloadIntent(trigger, reloadState) === 'stop'
+            ? { type: 'stop' }
+            : { type: 'navigate', url: browserTab.url }
         )
         return
       }
       const webview = webviewRef.current
       if (!webview) {
         // Resolve the control's intent first so Stop never wakes a guest.
+        const intent = resolveBrowserReloadIntent(trigger, reloadState)
         onGuestMissing?.(intent === 'stop' ? 'stop' : 'reload')
         return
       }
-      switch (intent) {
+      switch (resolveBrowserReloadIntent(trigger, reloadState)) {
         case 'stop':
           if (!stopDeferredAttach(webview)) {
             webview.stop()
@@ -120,7 +116,6 @@ export function useBrowserPageReloadActions({
       browserTab,
       onGuestMissing,
       onInitializationAction,
-      onReload,
       onUpdatePageStateRef,
       reloadState,
       reloadWebviewOrRecoverGuest,

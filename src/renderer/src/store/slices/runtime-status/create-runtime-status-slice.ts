@@ -39,10 +39,6 @@ import {
   ensureBrowserClientHostsForRestoredPages,
   reclaimBrowserClientHostOnFirstContact
 } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
-import {
-  armClientHostedPagesForServerRestart,
-  clearClientHostedPageRestartsForEnvironments
-} from '@/diagnostics/telemetry/client-hosted-page-restart-telemetry'
 import { applyRuntimeHostStatusSnapshot, snapshotOutrunsCatalog } from './runtime-status-snapshot'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
@@ -218,7 +214,6 @@ export const createRuntimeStatusSlice: (
       ...new Set([...removedIds, ...peerReplacement.retired, ...relayedRetired])
     ]
     if (retiredEnvironmentIds.length > 0) {
-      clearClientHostedPageRestartsForEnvironments(retiredEnvironmentIds)
       evictInstalledAgentSkillDiscoveryForRuntimeEnvironments(retiredEnvironmentIds)
       get().purgeStaleRuntimeHostState?.(retiredEnvironmentIds)
       get().forgetAgentCliUpdateHosts?.(retiredEnvironmentIds)
@@ -329,9 +324,6 @@ export const createRuntimeStatusSlice: (
       const patch = environmentsChanged ? { runtimeEnvironments } : {}
       return statusUnchanged ? patch : stageHostStatuses(s, [[environmentId, nextEntry]], patch)
     })
-    if (runtimeRestarted) {
-      armClientHostedPagesForServerRestart(environmentId, get().remoteBrowserPageHandlesByPageId)
-    }
     if (runtimeRestarted || contactRegained) {
       void ensureBrowserClientHostOnRuntimeContact(get(), environmentId)
     } else if (firstContact) {

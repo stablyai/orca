@@ -17,7 +17,6 @@ import {
 } from './browser-client-page-retained-elements'
 import { browserClientPageRetainedKey } from './browser-client-page-retained-key'
 import { retireBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
-import { noteClientHostedPageRestartCrash } from '@/diagnostics/telemetry/client-hosted-page-restart-telemetry'
 import {
   resolveBrowserClientPageRetainedLimits,
   type BrowserClientPageRetainedLimits,
@@ -274,7 +273,6 @@ export class BrowserClientPageRetainedRegistry {
     if (this.pages.get(page.key) !== page || page.status === 'retiring') {
       return
     }
-    noteClientHostedPageRestartCrash(page.identity.browserPageId)
     if (page.status === 'attaching') {
       page.rejectMount(new Error('browser_client_page_renderer_process_gone'))
     }

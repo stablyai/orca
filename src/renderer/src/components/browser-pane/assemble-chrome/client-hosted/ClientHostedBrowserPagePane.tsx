@@ -20,8 +20,6 @@ import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs
 import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { ClientHostedBrowserPageStandIn } from './client-hosted-browser-page-stand-in'
 import { useClientHostedPageAttachment } from './use-client-hosted-page-attachment'
-import { useClientHostedPageRestartVerdict } from '@/diagnostics/telemetry/client-hosted-page-restart-telemetry'
-import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { watchBrowserClientPageGuestLoss } from '../../host-guest/recovery/browser-client-page-guest-loss'
 import { useClientHostedBrowserAnnotate } from '../../annotate/use-client-hosted-browser-annotate'
 import { ClientHostedBrowserPageOverlays } from './client-hosted-browser-page-overlays'
@@ -106,25 +104,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const setUrlFromGuest = useEffectEvent(onSetUrl)
   const recordHistoryFromGuest = useEffectEvent(appStoreActions.addBrowserHistoryEntry)
   const initialization = useClientHostedPageInitialization(props, attachmentError, loadFailureRef)
-  const environmentReachable = useRuntimeHostStatusSelector(
-    runtimeEnvironmentId,
-    (e) => !!e?.status
-  )
-  const { noteDocumentLoaded, noteReload } = useClientHostedPageRestartVerdict({
-    ...initialization,
-    browserPageId: browserTab.id,
-    environmentReachable,
-    isActive,
-    hasLoadError: Boolean(browserTab.loadError),
-    placementPending: placement === null,
-    isPageOpen: () =>
-      !!useAppStore
-        .getState()
-        .browserPagesByWorkspace[workspaceId]?.some((p) => p.id === browserTab.id),
-    isRestoredFromSession: () =>
-      useAppStore.getState().remoteBrowserPageHandlesByPageId[browserTab.id]
-        ?.restoredFromSession === true
-  })
   useLayoutEffect(() => {
     onUpdatePageStateRef.current = onUpdatePageState
     isActiveRef.current = isActive
@@ -149,7 +128,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
     onInitializationAction: initialization.initializationAction,
     webviewRef,
     onUpdatePageStateRef,
-    onReload: noteReload,
     ...attach.reloadRecovery
   })
 
@@ -197,7 +175,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const bindAnnotationGuest = annotate.bindGuest
 
   useLayoutEffect(() => {
-    noteDocumentLoaded(false)
     const viewport = pageBox.contentRef.current
     if (initialization.suppressAttachment) {
       setAttachmentError(null)
@@ -233,7 +210,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
       browserPageId: browserTab.id,
       pageHostGeneration,
       onLost: () => {
-        noteDocumentLoaded(false)
         guestAvailable = false
         releaseGuest()
         recoverLostGuest(viewport, pageHostGeneration)
@@ -278,14 +254,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
         (!isBlankBrowserUrl(state.url) || isBlankBrowserUrl(pending.url))
       ) {
         noteSettledNavigation()
-        noteDocumentLoaded(true)
-      } else if (
-        state.loadError ||
-        state.errorPage ||
-        state.hasCertificateFailure ||
-        !presentDocument
-      ) {
-        noteDocumentLoaded(false)
       }
       if (state.loadError) {
         loadFailureRef.current = state.loadError
@@ -327,7 +295,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
     })
     const unbindAnnotationDocument = bindAnnotationGuest(webview)
     const onFailLoad = createBrowserClientPageLoadFailureHandler(webview, (loadError) => {
-      noteDocumentLoaded(false)
       loadFailureRef.current = loadError
       updatePageStateFromGuest(browserTab.id, { loading: false, loadError })
     })
@@ -362,7 +329,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
     pageHostGeneration,
     bindAnnotationGuest,
     attach.remountRevision,
-    noteDocumentLoaded,
     noteSettledNavigation,
     setAttachmentError,
     wakeWhenShown,
@@ -370,7 +336,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
   ])
 
   const retryLostPage = async (): Promise<void> => {
-    noteReload()
     await ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), runtimeEnvironmentId)
     // Hosting again can already have brought the page back, or published a new generation on the server.
     if (!webviewRef.current) {

@@ -3,7 +3,6 @@ import type { RuntimeHostStatusSnapshot as Snap } from '#shared/remote-runtime/h
 import type { OrcadManagedDeployResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   classifyManagedUpdateDeferral,
-  CLIENT_HOSTED_PAGE_RESTART_OUTCOME_KEYS,
   REMOTE_OUTCOME_COUNTER_KEYS,
   REMOTE_OUTCOME_MAX_DAILY_COUNT as MAX_COUNT,
   type RemoteOutcomeCounterKey as Key,
@@ -14,7 +13,6 @@ import { isBeforeSharingResumed, resolveConsent } from './consent'
 
 type Emit = (name: 'remote_outcomes_daily', row: EventProps<'remote_outcomes_daily'>) => boolean
 const KEY_SET: ReadonlySet<string> = new Set(REMOTE_OUTCOME_COUNTER_KEYS)
-const PASSIVE_KEYS: ReadonlySet<string> = new Set(CLIENT_HOSTED_PAGE_RESTART_OUTCOME_KEYS)
 const BLOCKED = new Map<string, HostKey>([
   ['access-revoked', 'host_access_revoked'],
   ['server-replaced', 'host_server_replaced'],
@@ -37,9 +35,6 @@ export function flushRemoteOutcomes(shutdown = false) {
       return
     }
     clearRemoteOutcomes()
-    if (!Object.keys(saved.counts).some((key) => !PASSIVE_KEYS.has(key))) {
-      return
-    }
     const day = new Date(saved.day * 86_400_000).toISOString().slice(0, 10)
     const telemetry = bound?.store.getSettings().telemetry
     const resumed = telemetry?.sharingResumedDay

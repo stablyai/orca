@@ -184,12 +184,11 @@ export function useClientHostedPageAttachment(
       const page = { browserPageId, pageHostGeneration }
       const key = `${browserPageId}:${pageHostGeneration}`
       const freedOnly = options?.freedOnly === true
-      const s = { active: true, done: false, wake: noop, shown: noop, contact: noop, gap: noop }
+      const s = { active: true, wake: noop, shown: noop, contact: noop, gap: noop }
       const stopWait = () => void (s.shown(), s.contact(), (s.shown = s.contact = noop))
       const stopAll = () =>
         void ((s.active = false), stopWait(), s.gap(), s.wake(), (s.gap = s.wake = noop))
       const mount = (): void => {
-        s.done = true
         endRetry({ loading: true, loadError: null }, true)
         setGuestMissing(false)
         clearWatch()
@@ -204,7 +203,7 @@ export function useClientHostedPageAttachment(
             : s.active && (stopWatchRef.current = stopWait)
         )
       const fail = (watch?: ReturnType<typeof watchViewerReturn>, catchUp = false): void => {
-        void ((s.done = true), (s.gap = noop), endRetry({ loading: false }), setGuestMissing(false))
+        void ((s.gap = noop), endRetry({ loading: false }), setGuestMissing(false))
         if (onUnavailable) {
           return (watch?.stop(), onUnavailable())
         }
@@ -316,7 +315,6 @@ export function useClientHostedPageAttachment(
       s.shown = whenBrowserClientPageContainerShown(container, startWake)
       stopWakeRef.current = () => {
         stopAll()
-        s.done = true
         endRetry({ loading: false })
       }
       return stopWakeRef.current
