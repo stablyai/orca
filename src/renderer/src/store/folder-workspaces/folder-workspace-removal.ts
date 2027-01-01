@@ -8,21 +8,12 @@ import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspaceDeleteOptions } from '../repos/repo-state'
 import type { FolderWorkspaceMutationBodies } from './folder-workspace-mutations'
 import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
-import {
-  flushPurgedWorkspaceEdits,
-  holdConfirmedDiscards,
-  noticeRemovedUnsavedFiles
-} from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/purge/worktree-purge-closed-files'
+import { holdConfirmedDiscards } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FolderWorkspaceDeleteResult } from '#shared/rpc-contract/projects/project-rpc-results'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
@@ -57,10 +48,9 @@ import {
   getExecutionHostIdForFolderWorkspace
 } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { folderWorkspaceOwnerTarget } from './folder-workspace-routing'
+import { cleanUpRemovedFolderWorkspace } from './removed-folder-workspace-cleanup'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
-import { wslMovedFolderChatSession } from '../repos/wsl-moved-folder-chats'
 import { errorMessage } from '#shared/errors/error-message'
-import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 
 export function createFolderWorkspaceDeleteAction(
   set: AppStoreSet,
@@ -122,52 +112,15 @@ export function createFolderWorkspaceDeleteAction(
           owner.workspaceId === workspaceKey && launchDraftSource(scope)?.origin === origin
       )
       if (!selectFolderWorkspaces(get()).some((workspace) => workspace.id === folderWorkspaceId)) {
-        // Folder/worktree browser registry keys coincide; retire Chromium guests before renderer cleanup.
-        await Promise.resolve(get().shutdownWorktreeBrowsers(workspaceKey))
-        // Why here too: a server-hosted folder's local pages use this desktop's profile, which the server can't reach.
-        void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: workspaceKey })
-        const keptChats =
-          ownerHostId === LOCAL_EXECUTION_HOST_ID
-            ? null
-            : wslMovedFolderChatSession(get(), workspaceKey)
-        if (options?.confirmedDiscards) {
-          const purged = [{ id: workspaceKey, hostId: ownerHostId }]
-          flushPurgedWorkspaceEdits(get(), purged)
-          noticeRemovedUnsavedFiles(
-            get(),
-            worktreePurgeClosedFileIds(get(), purged),
-            options.confirmedDiscards
-          )
-        }
-        get().purgeWorktreeTerminalState([workspaceKey])
-        if (keptChats) {
-          const keys = [workspaceKey]
-          get().hydrateTabsSession(keptChats, {
-            replaceWorkspaceKeys: keys,
-            wslMovedChatWorkspaceKeys: keys
-          })
-        }
-        forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
-        chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys, {
-          preserveUnsentChatDrafts: options?.threadDelete?.preserveUnsentChatDrafts
-        })
+        await cleanUpRemovedFolderWorkspace(
+          get,
+          folderWorkspaceId,
+          ownerHostId,
+          chatDraftKeys,
+          options
+        )
       }
-      if (removalOutcome.archiveWarning) {
-        const warning = removalOutcome.archiveWarning
-        if (removalOutcome.deferredUnsupportedSharedCheck) {
-          const { hostId, groupId } = removalOutcome.deferredUnsupportedSharedCheck
-          void checkUnsupportedHostSharedArchiveScript(hostId, groupId).then((hasSharedScript) => {
-            if (hasSharedScript) {
-              warnIfArchiveHookDidNotRun({
-                ...warning,
-                archiveApproval: { ...warning.archiveApproval, hasSharedScript: true }
-              })
-            }
-          })
-        } else {
-          warnIfArchiveHookDidNotRun(warning)
-        }
-      }
+      warnAboutArchiveThatDidNotRun(removalOutcome)
       return true
     } catch (err) {
       console.error('Failed to delete folder workspace:', err)
@@ -217,6 +170,28 @@ export function createFolderWorkspaceDeleteAction(
       releaseDiscards()
     }
   }
+}
+
+function warnAboutArchiveThatDidNotRun({
+  archiveWarning,
+  deferredUnsupportedSharedCheck
+}: FolderWorkspaceOwnerRemovalOutcome): void {
+  if (!archiveWarning) {
+    return
+  }
+  if (!deferredUnsupportedSharedCheck) {
+    warnIfArchiveHookDidNotRun(archiveWarning)
+    return
+  }
+  const { hostId, groupId } = deferredUnsupportedSharedCheck
+  void checkUnsupportedHostSharedArchiveScript(hostId, groupId).then((hasSharedScript) => {
+    if (hasSharedScript) {
+      warnIfArchiveHookDidNotRun({
+        ...archiveWarning,
+        archiveApproval: { ...archiveWarning.archiveApproval, hasSharedScript: true }
+      })
+    }
+  })
 }
 
 const inFlightUnsupportedSharedArchiveChecks = new Map<string, Promise<boolean>>()

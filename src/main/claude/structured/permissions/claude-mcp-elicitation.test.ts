@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ElicitationRequest } from '@anthropic-ai/claude-agent-sdk'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { acpFormElicitationPresentation } from '../../../acp/requests/acp-form-elicitation'
 import { claudeElicitationForm } from './claude-mcp-elicitation'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
@@ -52,6 +53,22 @@ describe('claudeElicitationForm', () => {
       expect(() => answer(value)).toThrow(expect.objectContaining({ code: -32602 }))
     }
     expect(answer('480')).toEqual({ action: 'accept', content: { duration: 480 } })
+  })
+
+  it('asks for a yes or no when an ACP form has no fields', () => {
+    const form = (requestedSchema: object) =>
+      acpFormElicitationPresentation({ mode: 'form', message: 'Delete it?', requestedSchema })
+    for (const schema of [{}, { type: 'object', properties: {}, required: [] }]) {
+      const { body, reply } = form(schema)
+      expect(body).toMatchObject({ kind: 'approval', description: 'Delete it?', personOnly: true })
+      expect(reply({ kind: 'option', optionId: 'accept' })).toEqual({
+        action: 'accept',
+        content: {}
+      })
+      expect(reply({ kind: 'option', optionId: 'decline' })).toEqual({ action: 'decline' })
+      expect(reply(null)).toEqual({ action: 'cancel' })
+    }
+    expect(() => form({ properties: {}, required: ['token'] })).toThrow()
   })
 
   it('maps confirmations; declines unsafe or cut-off requests; pairs _other', () => {
