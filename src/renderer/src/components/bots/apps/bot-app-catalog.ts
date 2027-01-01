@@ -3,7 +3,6 @@
 // their own. A new MCP app is one BOT_MCP_APPS entry and its logo in BotAppBrandLogo.
 import type { ConnectorPluginApp } from '#shared/connector-bot-plugin-contract'
 import { translate } from '@/i18n/i18n'
-import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { BotConnector } from '../connectors/bot-connectors'
 import {
   BOT_APP_CATEGORIES,
@@ -19,6 +18,7 @@ import { botMcpAppLine } from '#shared/bots/connectors/bot-app-lines'
 
 export type { BotAppCategory }
 export { BOT_APP_CATEGORIES }
+export { matchesAppQuery } from '#shared/bots/bot-app-search'
 
 export function botAppCategoryName(category: BotAppCategory): string {
   switch (category) {
@@ -135,9 +135,4 @@ export function curatedComposioApps(connected: ReadonlySet<string>): ComposioCur
   return COMPOSIO_CURATED_APPS.filter(
     (app) => !hasDirectRoute(app.slug) && !connected.has(app.slug)
   )
-}
-
-export function matchesAppQuery(query: string, ...texts: string[]): boolean {
-  const needle = foldSearchText(query.trim())
-  return !needle || texts.some((text) => foldSearchText(text).includes(needle))
 }

@@ -5,8 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Plus, ListFilter, X } from 'lucide-react-native'
 import { botMcpAppLine } from '../../../src/shared/bots/connectors/bot-app-lines'
+import { matchesAppQuery } from '../../../src/shared/bots/bot-app-search'
 import { botMcpAppUrl } from '../../../src/shared/bots/connectors/bot-mcp-apps'
-import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   MCP_SERVER_CATALOG,
   MCP_SERVER_CATALOG_CATEGORIES,
@@ -90,13 +90,12 @@ export function MobileMcpAddSheet(props: {
   }
   const onHost = (entry: McpServerCatalogEntry) =>
     props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id)
-  const needle = foldSearchText(query.trim())
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)
   ).filter(
     (entry) =>
       (filter === null || entry.category === filter) &&
-      (needle === '' || foldSearchText(`${entry.name} ${botMcpAppLine(entry, t)}`).includes(needle))
+      matchesAppQuery(query, `${entry.name} ${botMcpAppLine(entry, t)}`)
   )
 
   useSheetPageFooter(

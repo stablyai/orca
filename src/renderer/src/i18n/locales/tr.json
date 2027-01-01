@@ -32742,7 +32742,8 @@
         "discord": "Kanallar, ileti dizileri ve doğrudan mesajlar",
         "telegram": "Gruplar, konular ve doğrudan mesajlar",
         "lark": "Gruplar, ileti dizileri ve doğrudan mesajlar",
-        "teams": "Kanallar, ileti dizileri ve doğrudan mesajlar"
+        "teams": "Kanallar, ileti dizileri ve doğrudan mesajlar",
+        "opennoe": "Proje hafızasını yapay zekâ uygulamaların arasında paylaş"
       },
       "composioLine": {
         "outlook": "Posta, takvim ve kişiler",
