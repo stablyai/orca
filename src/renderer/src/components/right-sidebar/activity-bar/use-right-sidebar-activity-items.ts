@@ -100,7 +100,10 @@ export function useRightSidebarActivityItems({
   )
   // Hide Git-only tabs for folder workspaces.
   const activeWorktree = useAppStore((s) =>
-    activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
+    activeWorktreeId
+      ? (s.getKnownWorktreeById(activeWorktreeId, s.activeWorkspaceExecutionHostId ?? undefined) ??
+        null)
+      : null
   )
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null

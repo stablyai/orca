@@ -10374,6 +10374,7 @@
         "expired": "Der Code ist abgelaufen.",
         "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
         "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
         "newCode": "Neuen Code anfordern",
         "useTitle": "Angemeldet als @{{login}}",
         "useNote": "Dieses Konto für {{bot}} verwenden?",

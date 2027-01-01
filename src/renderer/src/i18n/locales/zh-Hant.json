@@ -32561,6 +32561,7 @@
         "expired": "代碼已過期。",
         "denied": "登入已在 GitHub 上取消。",
         "failed": "無法連線至 GitHub。",
+        "notSaved": "Orca 無法儲存帳戶。",
         "open": "開啟 GitHub",
         "newCode": "取得新代碼",
         "copyCode": "複製代碼",

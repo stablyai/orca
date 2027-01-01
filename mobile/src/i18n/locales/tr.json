@@ -8160,6 +8160,7 @@
         "expired": "Kodun süresi doldu.",
         "denied": "Oturum açma GitHub’da iptal edildi.",
         "failed": "GitHub’a ulaşılamadı.",
+        "notSaved": "Orca hesabı kaydedemedi.",
         "newCode": "Yeni kod alın",
         "useTitle": "@{{login}} olarak oturum açıldı",
         "useNote": "Bu hesap {{bot}} için kullanılsın mı?",

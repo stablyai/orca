@@ -32518,6 +32518,7 @@
         "expired": "Der Code ist abgelaufen.",
         "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
         "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
         "open": "GitHub öffnen",
         "newCode": "Neuen Code anfordern",
         "copyCode": "Code kopieren",
