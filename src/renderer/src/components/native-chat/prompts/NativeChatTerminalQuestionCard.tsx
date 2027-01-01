@@ -1,23 +1,11 @@
 import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { occurrenceEntries } from '#shared/native-chat/input/questions/occurrence-entries'
 import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-
-function occurrenceEntries<T>(
-  items: readonly T[],
-  labelOf: (item: T) => string
-): { key: string; item: T }[] {
-  const seen = new Map<string, number>()
-  return items.map((item) => {
-    const label = labelOf(item)
-    const count = seen.get(label) ?? 0
-    seen.set(label, count + 1)
-    return { key: `${count}:${label}`, item }
-  })
-}
 
 /** OMP answers its asks in the terminal, so the card shows them as text with nothing to pick. */
 export function NativeChatTerminalQuestionCard({
