@@ -1,3 +1,4 @@
+import { nextModifiedModelKey } from '../diff/monaco-view/diff-modified-model-key'
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -264,7 +265,11 @@ export function useEditorPanelDiffContentLoader({
             }
             setDiffContents((prev) => ({
               ...prev,
-              [file.id]: { ...result, encodingKey }
+              [file.id]: {
+                ...result,
+                encodingKey,
+                modifiedModelKey: nextModifiedModelKey(prev[file.id], result.modifiedContent)
+              }
             }))
             noteExtOk('diff', options, useAppStore.getState(), file.id, result, file.filePath)
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.

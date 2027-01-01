@@ -69,7 +69,12 @@ export function useDiffViewerFirstChangeAutoScroll({
       run()
     }
     const sub = diffEditor.onDidUpdateDiff(() => run())
+    const userSub = modifiedEditor.onDidChangeCursorPosition(({ source }) => {
+      didAutoScrollFirstDiffRef.current =
+        didAutoScrollFirstDiffRef.current || source === 'keyboard' || source === 'mouse'
+    })
     return () => {
+      userSub.dispose()
       sub.dispose()
       if (rafId !== null) {
         cancelAnimationFrame(rafId)

@@ -1,3 +1,4 @@
+import { nextModifiedModelKey } from '../diff/monaco-view/diff-modified-model-key'
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
@@ -209,7 +210,11 @@ export function useEditorPanelExternalContentEvents({
         if (!existing || existing.kind !== 'text') {
           return prev
         }
-        return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
+        const modifiedModelKey = nextModifiedModelKey(existing, detail.content, true)
+        return {
+          ...prev,
+          [file.id]: { ...existing, modifiedContent: detail.content, modifiedModelKey }
+        }
       })
     }
     const onCacheStale = (event: Event): void => {

@@ -61,6 +61,8 @@ export type FileContent = {
 }
 
 export type DiffContent = GitDiffResult & {
+  /** Names the Monaco model of the modified side; see `nextModifiedModelKey`. */
+  modifiedModelKey?: string
   encodingKey?: string
   /** Set when the diff read failed; the cache must not keep it. */
   loadError?: string

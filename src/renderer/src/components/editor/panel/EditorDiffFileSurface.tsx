@@ -169,7 +169,7 @@ export function EditorDiffFileSurface({
 
   const diffReloadNonce = activeFile.diffContentReloadNonce ?? 0
   const originalModelKey = `${diffViewStateKey}:original:${getDiffContentSignature(diffContent.originalContent)}`
-  const modifiedModelKey = `${diffViewStateKey}:modified:${getDiffContentSignature(diffContent.modifiedContent)}:${diffReloadNonce}`
+  const modifiedModelKey = `${diffViewStateKey}:modified:${diffContent.modifiedModelKey ?? getDiffContentSignature(diffContent.modifiedContent)}:${diffReloadNonce}`
   const diffViewer = (
     <DiffViewer
       // Refresh through modifiedModelKey; keying the widget by content would remount and flash on save.
