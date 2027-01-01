@@ -10,7 +10,8 @@ import {
 import {
   listBoundAgentTabActions,
   resolveDefaultAgentForNewTab,
-  resolveDefaultAgentForWorktreeNewTab
+  resolveDefaultAgentForWorktreeNewTab,
+  shortcutAgentLaunchStoreFor
 } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { chosenAgentChatUnlearned } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -48,13 +49,14 @@ export function readNewAgentTabDefault(state: AppState, worktreeId: string): Tui
     return null
   }
   const detectedAgentIds = readDetectedAgentsForWorktree(state, worktreeId)
+  const store = shortcutAgentLaunchStoreFor(state, preferences, worktreeId)
   const agent = resolveDefaultAgentForNewTab({
     ...preferences,
     detectedAgentIds,
     chatIn: { store: state, worktreeId }
   })
   return agent &&
-    !chosenAgentChatUnlearned(state, preferences.defaultTuiAgent, detectedAgentIds, workspace)
+    !chosenAgentChatUnlearned(store, preferences.defaultTuiAgent, detectedAgentIds, workspace)
     ? agent
     : null
 }
