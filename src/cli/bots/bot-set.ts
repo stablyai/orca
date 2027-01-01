@@ -140,7 +140,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     if (flags.has('all-bots')) {
-      invalid('--all-bots takes no --bot, and self|workers or chat|needs-you, not default.')
+      invalid('--all-bots only goes with --code-work or --questions.')
     }
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
