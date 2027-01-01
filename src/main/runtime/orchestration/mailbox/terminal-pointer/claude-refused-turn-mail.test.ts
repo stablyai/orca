@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   createBoundRun,
   createDatabase,
+  createPaneHookRow,
   createRuntime,
   insertDirectRunMessage,
   pointerCount,
@@ -28,7 +29,9 @@ afterEach(() => {
 })
 
 const RULE = '─'.repeat(80)
-const COMPOSER = `\x1b[H\x1b[2J\x1b]0;Claude Code\x07\x1b[21;1H${RULE}\r\n❯ \r\n${RULE}\r\n  ? for shortcuts\x1b[22;3H`
+const composer = (draft = ''): string =>
+  `\x1b[H\x1b[2J\x1b[21;1H${RULE}\r\n❯ ${draft}\r\n${RULE}\r\n  ? for shortcuts\x1b[22;${3 + draft.length}H`
+const COMPOSER = `\x1b]0;Claude Code\x07${composer()}`
 
 // The terminal shows Claude's empty composer after each report.
 it.each([
@@ -61,4 +64,107 @@ it.each([
 
   expect(pointerCount(write)).toBe(notices)
   db.close()
+})
+
+/** Claude with CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1: no title and no OSC 7501, only its hooks and screen. */
+async function untitledClaude(launchAgent: 'claude' | null = 'claude') {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-claude-untitled-mail-')
+  const { store, runtimeOptions, hook } = createPaneHookRow('claude')
+  const foreground = { name: 'claude' }
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent,
+    foregroundProcess: async () => foreground.name,
+    confirmForegroundProcess: async () => foreground.name,
+    ...runtimeOptions,
+    size: { cols: 160, rows: 40 }
+  })
+  const release = runtime.attachAgentStatusStore(store)
+  const print = async (data: string): Promise<void> => {
+    runtime.parts.ingestion.onPtyData(PTY_ID, data, Date.now())
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
+  }
+  await runtime.parts.queries.listTerminals()
+  hook('UserPromptSubmit')
+  await print(composer())
+  const run = createBoundRun(db, 'Untitled Claude')
+  return {
+    foreground,
+    hook,
+    print,
+    write,
+    type: () =>
+      runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'x', Date.now()),
+    send: () => {
+      insertDirectRunMessage(db, run.id, 'Report')
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    },
+    close: () => {
+      release()
+      db.close()
+    }
+  }
+}
+
+const enters = (write: { mock: { calls: unknown[][] } }): number =>
+  write.mock.calls.filter(([, payload]) => payload === '\r').length
+
+it('types one notice into an untitled Claude once its turn ends, however silent the turn is', async () => {
+  const claude = await untitledClaude()
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(claude.write).not.toHaveBeenCalled()
+
+  claude.hook('Stop')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(1)
+  expect(enters(claude.write)).toBe(1)
+  claude.close()
+})
+
+it('types nothing into the shell an untitled Claude exited to', async () => {
+  const claude = await untitledClaude()
+  claude.hook('Stop')
+  claude.foreground.name = 'zsh'
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  expect(claude.write).not.toHaveBeenCalled()
+  claude.close()
+})
+
+it('holds mail over what a person typed or opened after an untitled Claude ended its turn', async () => {
+  const claude = await untitledClaude()
+  claude.hook('Stop')
+  await vi.advanceTimersByTimeAsync(1_000)
+  claude.type()
+  await claude.print(composer('please do not del'))
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(claude.write).not.toHaveBeenCalled()
+
+  await claude.print('\x1b[H\x1b[2JWhich one?\r\n  1. This')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(claude.write).not.toHaveBeenCalled()
+
+  await claude.print(composer())
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(1)
+  expect(enters(claude.write)).toBe(1)
+  claude.close()
+})
+
+it('offers mail that waited at a shell to an untitled Claude a person starts there', async () => {
+  const claude = await untitledClaude(null)
+  claude.foreground.name = 'zsh'
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(claude.write).not.toHaveBeenCalled()
+
+  claude.foreground.name = 'claude'
+  claude.hook('Stop')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(1)
+  expect(enters(claude.write)).toBe(1)
+  claude.close()
 })

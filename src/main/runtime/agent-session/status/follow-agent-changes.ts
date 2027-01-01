@@ -6,6 +6,7 @@ import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
 import type { RuntimeParts } from '../../parts/runtime-part-list'
+import { isStatuslessClaude } from '../../terminal/wait/claude-mail-composer'
 import { watchMovedWorkerResumeSessions } from '../../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
 
 /** Who hears that an agent started, stopped or changed its session. Subscription order is call order. */
@@ -30,7 +31,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
   agentTransitions.subscribe((change) => workers.terminalWorkerApprovals.observePaneChange(change))
   agentTransitions.subscribe((change) => workers.terminalWorkerTurnStops.observe(change))
   agentTransitions.subscribe((change) => workers.workerAutoReleaseActivity.observePane(change))
-  offerMailAtKimiTurnEnd(parts)
+  offerMailAtStatuslessTurnEnd(parts)
 
   const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
     workers,
@@ -62,15 +63,24 @@ export function followAgentChanges(parts: RuntimeParts): void {
   publishTerminalAgentAttention(agentTransitions, (event) => events.emitClientEvent(event))
 }
 
-/** A statusless Kimi's turn end reaches no title or OSC 7501 edge, so its hook offers the mail. */
-function offerMailAtKimiTurnEnd({ agents, records, mail }: RuntimeParts): void {
-  agents.agentTransitions.subscribe((change) => {
+/** A statusless Claude's or Kimi's turn end reaches no title or OSC 7501 edge, so its hook offers the mail. */
+function offerMailAtStatuslessTurnEnd({ agents, records, mail }: RuntimeParts): void {
+  agents.agentTransitions.subscribe((change, row) => {
     if (change.kind !== 'observed' || change.phase === 'working') {
       return
     }
-    const ptyId = records.getPtyRecordForPaneKey(change.paneKey)?.ptyId
-    if (ptyId && agents.tuiIdleEvidenceSource.getHookTurn?.(ptyId, 'kimi')?.state === 'done') {
-      mail.deliverPendingMessagesForPty(ptyId)
+    const pty = records.getPtyRecordForPaneKey(change.paneKey)
+    if (!pty) {
+      return
+    }
+    if (row?.agentType === 'claude') {
+      const handle = isStatuslessClaude(pty) && records.handleByPtyId.get(pty.ptyId)
+      if (handle) {
+        // As new mail does: the shell before this Claude may have used up the tries to find an agent in front.
+        mail.deliverPendingMessagesForHandle(handle)
+      }
+    } else if (agents.tuiIdleEvidenceSource.getHookTurn?.(pty.ptyId, 'kimi')?.state === 'done') {
+      mail.deliverPendingMessagesForPty(pty.ptyId)
     }
   })
 }
