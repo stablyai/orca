@@ -44,6 +44,7 @@ async function isEmptyReservedChat(
   if (
     !record ||
     record.provider !== bot.agent ||
+    record.agentCopy !== (bot.agentCopy ?? undefined) ||
     record.stagedTargetSelection !== undefined ||
     !botChatRecordEmpty(record) ||
     record.neverStarted === false ||

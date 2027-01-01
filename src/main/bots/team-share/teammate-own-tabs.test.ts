@@ -70,6 +70,31 @@ describe('teammate own tabs', () => {
   // one list, shared. Through the real dispatcher, runtime, chat host and record store.
   afterEach(settleTeammateRig)
 
+  it('replaces a reserved empty chat when the bot switches copies before retry', async () => {
+    const r = await rig()
+    const bot = r.profile.getBots()[0]!
+    const start = async (agentCopy: string) => {
+      r.profile.saveBot({ ...bot, agentCopy })
+      const result = await r.call('owner-desk', 'bots.session.start', {
+        botId: bot.id,
+        newChatId: 'retry'
+      })
+      return z.object({ sessionId: z.string() }).parse(result).sessionId
+    }
+    r.profile.updateSettings({
+      agentCopies: [
+        { id: 'codex.work', name: 'Work', agent: 'codex', chat: true },
+        { id: 'codex.home', name: 'Home', agent: 'codex', chat: true }
+      ]
+    })
+    const original = await start('codex.work')
+    expect(r.host.deps.store.getConversation(original)?.agentCopy).toBe('codex.work')
+    expect(await start('codex.work')).toBe(original)
+    const replacement = await start('codex.home')
+    expect(replacement).not.toBe(original)
+    expect(r.host.deps.store.getConversation(replacement)?.agentCopy).toBe('codex.home')
+  })
+
   it('keeps concurrent first messages in separate bot chats while a retry retains its own chat', async () => {
     const r = await rig()
     const start = async (device: string, newChatId?: string) => {
