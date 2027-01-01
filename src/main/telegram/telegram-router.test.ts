@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import type { TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
@@ -88,7 +88,7 @@ describe('TelegramRouter', () => {
     return { router, stateStore, recentContext, nowRef }
   }
 
-  it('routes Stop but ignores prompt answers while the paired bot is paused', async () => {
+  it('routes a press while the paired bot is paused, with the bot as it is now', async () => {
     const bots = [makeBot('bot-scout', 'Scout')]
     const { router } = createRouter(bots)
     const from = { id: 500001, is_bot: false, first_name: 'Maya' }
@@ -97,7 +97,7 @@ describe('TelegramRouter', () => {
       callback_query: { id: 'answer', from, data: 'p:turn:0' }
     })
     bots[0] = { ...bots[0], paused: true }
-    expect(await answer).toEqual({ kind: 'ignore' })
+    expect(await answer).toMatchObject({ kind: 'callback', bot: { paused: true } })
     expect(
       await router.routeUpdate(SCOUT_CRED, {
         update_id: 2,
@@ -337,6 +337,64 @@ describe('TelegramRouter', () => {
     // A group on Who can ask lets its people ask, not the bots in it.
     expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
+  })
+
+  it('uses the selected Telegram quote’s UTF-16 range and the parent version from before the reply', async () => {
+    const { router, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const chat: TelegramMessage['chat'] = { id: -500, type: 'group', title: 'Ops' }
+    const from = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const date = Math.floor(nowRef.value / 1000)
+    const parent: TelegramMessage = {
+      message_id: 200,
+      chat,
+      from,
+      date: date - 3600,
+      text: '📘 Read the deployment guide before release.',
+      entities: [
+        { type: 'text_link', offset: 12, length: 16, url: 'https://example.com/deployment' },
+        { type: 'text_link', offset: 36, length: 7, url: 'https://example.com/release' }
+      ]
+    }
+    const quote = { text: 'the deployment guide', position: 8 }
+    let replyId = parent.message_id
+    const promptFor = async (replyTo: TelegramMessage) => {
+      const messageId = ++replyId
+      const routed = await router.routeUpdate(SCOUT_CRED, {
+        update_id: messageId,
+        message: {
+          message_id: messageId,
+          chat,
+          from,
+          date,
+          text: `@${SCOUT_CRED.botUsername} summarize this guide`,
+          reply_to_message: replyTo,
+          quote
+        }
+      })
+      if (routed.kind !== 'message') {
+        expect.fail(`Expected a routed message, got ${routed.kind}`)
+      }
+      const { asker } = buildTelegramStartInput(routed, routed.text, [])
+      return connectorAskerPrompt('telegram', asker ?? expect.fail('no asker')).text
+    }
+
+    const linkedExcerpt = '<<<\nthe deployment guide (https://example.com/deployment)\n>>>'
+    const prompt = await promptFor(parent)
+    expect(prompt).toContain(linkedExcerpt)
+    expect(prompt).not.toContain('https://example.com/release')
+    expect(await promptFor({ ...parent, edit_date: date - 1 })).toContain(linkedExcerpt)
+
+    for (const editDate of [date, date + 1]) {
+      const edited = await promptFor({
+        ...parent,
+        edit_date: editDate,
+        entities: [
+          { type: 'text_link', offset: 12, length: 16, url: 'https://example.com/revised' }
+        ]
+      })
+      expect(edited).toContain('<<<\nthe deployment guide\n>>>')
+      expect(edited).not.toContain('https://example.com/revised')
+    }
   })
 
   it('hears another bot only when it is listed and names this one, at most 20 times until a person speaks', async () => {

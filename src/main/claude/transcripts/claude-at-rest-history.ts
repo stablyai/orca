@@ -64,6 +64,7 @@ export function isCompleteClaudeAtRestTail(tail: ClaudeTranscriptTail): boolean 
         (typeof content === 'string' && isLocalCommandOutputText(content))
     } else if (
       row.type === 'attachment' &&
+      claudeRecord(row.attachment)?.type === 'queued_command' &&
       decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
     ) {
       complete = false

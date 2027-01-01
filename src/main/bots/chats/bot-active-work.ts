@@ -1,7 +1,7 @@
 // The live work a bot's owner turn hears of: items waiting on the owner, workers still running,
 // items in progress or waiting on something else, and finished work whose PR is still open. Built
 // from Items and the work record each time and never stored, so a closed item or a merged PR drops
-// out on its own. An In progress item nothing runs for gets a note to start it or say why it waits.
+// out on its own.
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   type BotItem,
@@ -25,12 +25,9 @@ export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or 
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: In progress items nothing runs for, each with its owning chat and when that began; their note is said apart
- *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
 export type BotActiveWorkSection = {
   text: string
   key: string
-  idle?: readonly BotIdleItemInChat[]
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
@@ -59,9 +56,6 @@ type ItemRead = Pick<
 
 type BotItemInChat = { number: number; key: string; chatId: string }
 
-/** `since`: the event that put it In progress, 0 when it was added so. */
-export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
-
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
 
@@ -69,7 +63,8 @@ export type BotNeedsYouItem = BotItemInChat & { line: string }
 const nothingRuns = (item: ItemRead): boolean =>
   item.status === 'working' && !botItemHasLiveWake(item)
 
-const title = (text: string | null, agent: BotAgent | undefined): string =>
+/** An item's title as a turn quotes it. */
+export const botItemTitleInTurn = (text: string | null, agent: BotAgent | undefined): string =>
   quotedFor(agent, sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
 
 function itemPrs(item: Pick<BotItem, 'links'>): string {
@@ -101,7 +96,6 @@ export function botActiveWorkSection(
     snoozed = 0,
     awakeLive = 0,
     now = Date.now(),
-    statusEvents,
     staleDays = BOT_ITEM_DEFAULT_STALE_DAYS,
     agent,
     cliCommand = BOT_ORCA_CLI
@@ -113,8 +107,6 @@ export function botActiveWorkSection(
     /** Items counted as in progress, waiting or needing the owner, not snoozed. */
     awakeLive?: number
     now?: number
-    /** Each In progress item's newest status event, by uid. */
-    statusEvents?: Readonly<Record<string, number>>
     staleDays?: number | null
     /** The agent of the turn the section is for. */
     agent?: BotAgent
@@ -128,7 +120,7 @@ export function botActiveWorkSection(
   const itemRow = (item: (typeof items)[number], label: string): Row => {
     const days = staleAge(item)
     const prs = itemPrs(item)
-    const base = `#${item.number} ${label}: ${title(item.title, agent)}${prs}`
+    const base = `#${item.number} ${label}: ${botItemTitleInTurn(item.title, agent)}${prs}`
     return {
       id: `#${item.number}`,
       state: `${item.status}${days !== null ? ':stale' : ''}${prs}`,
@@ -137,7 +129,7 @@ export function botActiveWorkSection(
     }
   }
   const workerRow = (worker: BotWorkerSummary, label: string): Row => {
-    const line = `dispatch:${worker.dispatchId} ${label}: ${title(worker.title, agent)}${workerPr(worker)}`
+    const line = `dispatch:${worker.dispatchId} ${label}: ${botItemTitleInTurn(worker.title, agent)}${workerPr(worker)}`
     return {
       id: `dispatch:${worker.dispatchId}`,
       state: `${worker.state}${workerPr(worker)}`,
@@ -191,7 +183,10 @@ export function botActiveWorkSection(
       .filter((item) => item.status === 'waiting')
       .toSorted((a, b) => a.lastActivityAt - b.lastActivityAt)
       .map((item) =>
-        itemRow(item, item.wait ? `waiting on ${title(item.wait.text, agent)}` : 'waiting')
+        itemRow(
+          item,
+          item.wait ? `waiting on ${botItemTitleInTurn(item.wait.text, agent)}` : 'waiting'
+        )
       ),
     ...own
       .filter(
@@ -220,19 +215,6 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
-  const idle: BotIdleItemInChat[] = items.flatMap((item) =>
-    item.chat && nothingRuns(item)
-      ? [
-          {
-            uid: item.uid,
-            number: item.number,
-            key: item.lastEventId,
-            chatId: item.chat.id,
-            since: statusEvents?.[item.uid] ?? 0
-          }
-        ]
-      : []
-  )
   const idleLookItems: BotIdleItem[] = [
     ...items.filter((item) => item.chat && nothingRuns(item)),
     ...items
@@ -289,11 +271,11 @@ export function botActiveWorkSection(
       .toSorted(([a], [b]) => a.localeCompare(b)),
     more
   ])
-  return { text, key, idle, idleLookItems, needsYou }
+  return { text, key, idleLookItems, needsYou }
 }
 
 /** `#12 "title" asks: "…"`: its question line (`--ask`), else its comment's first line. */
 function needsYouLine(item: ItemRead, agent: BotAgent | undefined): string {
   const ask = item.question?.decisions?.[0]?.question || item.question?.gist || ''
-  return `#${item.number} ${title(item.title, agent)}${ask ? ` asks: ${title(ask, agent)}` : ''}`
+  return `#${item.number} ${botItemTitleInTurn(item.title, agent)}${ask ? ` asks: ${botItemTitleInTurn(ask, agent)}` : ''}`
 }

@@ -100,3 +100,6 @@ function clampLimit(value: number | undefined, maximum: number): number {
   }
   return Math.min(value, maximum)
 }
+
+/** The folder is no workspace of this computer, or no longer: a page still open on it is about to close. */
+export const UNKNOWN_WORKSPACE_PATH_MESSAGE = 'Access denied: unknown repository or worktree path'

@@ -4,7 +4,7 @@
  */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { OrcadHostGlibcUnsupportedError } from '../../managed-server/lifecycle/orcad-runtime-target'
-import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
+import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/node-runtime/orcad-remote-node-runtime-report'
 import { wslHostAddRefusalText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslDistroNotFoundText } from '#shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
 

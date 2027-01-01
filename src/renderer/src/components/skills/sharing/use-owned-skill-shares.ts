@@ -35,6 +35,7 @@ export type OwnedSkillShares = {
   error: string | null
   busyShareIds: ReadonlySet<string>
   refresh: () => void
+  packageDeleted: (packageId: string) => void
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
 }
 
@@ -140,6 +141,11 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     error: error?.message ?? null,
     busyShareIds,
     refresh: () => void load(),
+    // Deleting a package kills all its links, so drop every row now instead of after the reload.
+    packageDeleted: (packageId) => {
+      setShares((current) => current.filter((share) => share.packageId !== packageId))
+      void load()
+    },
     revoke
   }
 }
