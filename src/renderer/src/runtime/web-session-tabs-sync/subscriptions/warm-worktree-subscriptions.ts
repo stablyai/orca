@@ -10,7 +10,10 @@ import {
   subscribeAppStoreWithStatuses,
   type RuntimeStatuses
 } from '../../../store/slices/runtime-status/views/runtime-status-owner'
-import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  listedRuntimeEnvironmentRevision
+} from '../../rpc/environment-revisions/runtime-environment-revision'
 import type {
   ActiveSessionTabsSubscription,
   ActiveSubscriptionArgs,
@@ -67,7 +70,7 @@ function currentStreamIdentity(
   return streamIdentity(
     status?.connectionGeneration ?? 0,
     lastVerifiedRuntimeStatus(status)?.runtimeId ?? null,
-    environment ? (environment.pairingRevision ?? environment.createdAt) : undefined
+    listedRuntimeEnvironmentRevision(environment, environmentId)
   )
 }
 

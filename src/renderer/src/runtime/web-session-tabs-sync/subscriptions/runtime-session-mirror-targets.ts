@@ -44,13 +44,8 @@ export function getReachableRuntimeSessionMirrorTargets(
   const environmentById = new Map(
     (state.runtimeEnvironments ?? []).map((environment) => [environment.id, environment])
   )
-  // A shared agent's home is a folder workspace, which no owner row names until a restart restores it.
-  const environmentIds = new Set([
-    ...getRuntimeSessionMirrorEnvironmentIds(state),
-    ...(state.sharedHostEnvironmentIds ?? [])
-  ])
   const targets: RuntimeSessionMirrorTarget[] = []
-  for (const environmentId of [...environmentIds].sort()) {
+  for (const environmentId of getRuntimeSessionMirrorEnvironmentIds(state)) {
     const entry = state.runtimeStatusByEnvironmentId?.get(environmentId)
     // Use the shared exit verdict: ready transports can have unverifiable probes with null status while flows still deliver. Only confirmed exit permits destructive mirror teardown; checking/reconnecting do not (docs/agents-md-refs/ssh-execution-boundary.md).
     if (isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {
