@@ -1,4 +1,4 @@
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import { ShortcutKeyCombo } from '../ui/ShortcutKeyCombo'
 import { WorktreeJumpPaletteTaskSearchStatus } from './tasks/worktree-jump-palette-task-search-status'
 import { useRef } from 'react'

@@ -32,6 +32,7 @@ import {
 } from '../install/remote-install-model'
 import { installOrcadSlot } from './orcad-bun-deploy'
 import { readOrcadBunOffer, slotVersion } from './orcad-bun-offer'
+import { noteStoppedRepair } from './orcad-host-write-block'
 import { resolveOrcadRuntimeTarget } from './orcad-runtime-target'
 
 /** `ruledOut` says why no further try can help; null while only the host or the link stood in the way. */
@@ -114,6 +115,7 @@ export async function repairAlteredOrcadSlot(
       attempt.ruledOut = reason
       ruleOutRepair(missing, reason)
     }
+    noteStoppedRepair(conn, error)
     console.warn(`[orcad] Could not repair the server files on ${label}: ${reason}`)
     return false
   }
@@ -122,6 +124,7 @@ export async function repairAlteredOrcadSlot(
 function ruleOutRepair(missing: OrcadProgramMissingError | null, reason: string | null): void {
   if (missing) {
     missing.repairRuledOut = reason
+    missing.repairSpent = true
   }
 }
 
