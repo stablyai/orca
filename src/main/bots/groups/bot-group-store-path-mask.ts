@@ -14,8 +14,8 @@ const SLASH = /[\\/]/
 // the middle of a path, and starting there would show the user name before it.
 const GLUED_ROOT =
   /(?:(?<=\\[nrt])|(?<![a-z\d\\/]))(?!\\[nrt])(?:~[\\/]|[a-z]:[\\/]|(?:[\\/]{1,4}[\w.$-]+){0,4}[\\/]{1,4}(?:users|home|volumes)[\\/]|(?<=\\[nrt]|[:;,=<>|`\p{Ps}\p{Pi}\uFF0C\uFF1A\uFF1B\u3001\u3002])[\\/]{1,4}[\w.$-]+[\\/])/giu
-const GLUED_FOLDER = /(?<![a-z\d.\\/])(?!\\[nrt])[\\/]{1,4}[\w.$-]+[\\/]/gi
-const WEB_ADDRESS = /https?:\/\/[\w.~%-]+(?::\d+)?[\w.~%/-]*/gi
+const GLUED_FOLDER = /(?<![a-z\d.@\\/])(?!\\[nrt])[\\/]{1,4}[\w.$-]+[\\/]/gi
+const WEB_ADDRESS = /https?:\/\/[\w.~%/?#&=@:+!$*-]+/gi
 
 /** Each attachment-store path in `words` replaced by `mask`: the whole path from its root, even
  *  when a folder name has spaces ("/Users/Alice Smith/…"), or, written without a root, from its

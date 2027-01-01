@@ -31,11 +31,18 @@ describe('masking attachment-store paths', () => {
 
   it('keeps an earlier web address or unrelated path, but never starts inside a path', () => {
     const keep = 'Keep the colors unchanged.'
-    for (const url of ['https://example.com/home/help', 'https://example.com/a/-/blob/main/x']) {
+    for (const url of [
+      'https://example.com/home/help',
+      'https://example.com/a/-/blob/main/x',
+      'https://e.com/login?next=/home/a/b'
+    ]) {
       expect(mask(`ref:${url} ${keep} relative/${STORE}/a.png ok`)).toBe(
         `ref:${url} ${keep} [image] ok`
       )
     }
+    expect(mask(`见@/components/x Keep. relative/${STORE}/a.png ok`)).toBe(
+      '见@/components/x Keep. [image] ok'
+    )
     expect(mask(`ref:/home/bob/notes.txt ${keep} file:/opt/My Files/${STORE}/a.png ok`)).toBe(
       `ref:/home/bob/notes.txt ${keep} file:[image] ok`
     )
