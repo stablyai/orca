@@ -102,11 +102,11 @@ export async function readHooksFileAsync(
       options
     )
     const version = [stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(':')
-    const hooks =
-      invalidVersion === version ? undefined : parseOrcaYamlFile(buffer.toString('utf-8'))
+    const text = buffer.toString('utf-8')
+    const hooks = invalidVersion === version ? undefined : parseOrcaYamlFile(text)
     return hooks === undefined
       ? { exists: true, hooks: null, unreadable: true as const, invalidVersion: version }
-      : { exists: true, hooks }
+      : { exists: true, hooks, text }
   } catch (error) {
     return isENOENT(error)
       ? { exists: false, hooks: null }

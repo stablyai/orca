@@ -291,6 +291,75 @@ async function adoptedChat(sessionId: string, saved: readonly (readonly [string,
 }
 
 describe('Hermes at-rest history refresh', () => {
+  it('keeps a newer subagent transcript out of an adopted chat after compression', async () => {
+    const chat = await adoptedChat('compressed', [['1', 'Before compression']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE sessions ADD COLUMN created_source TEXT')
+    db.prepare("UPDATE sessions SET end_reason = 'compression', ended_at = ? WHERE id = ?").run(
+      BASE_TS + 2,
+      providerSessionId
+    )
+    const child = db.prepare(
+      `INSERT INTO sessions (id, source, created_source, parent_session_id, started_at)
+       VALUES (?, 'tui', ?, ?, ?)`
+    )
+    child.run('continuation', 'tui', providerSessionId, BASE_TS + 3)
+    child.run('worker', 'subagent', providerSessionId, BASE_TS + 5)
+    const reply = db.prepare(
+      "INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, 'assistant', ?, ?)"
+    )
+    reply.run(providerSessionId, 'Before compression', BASE_TS + 1)
+    reply.run('continuation', 'Actual continuation', BASE_TS + 4)
+    reply.run('worker', 'Worker reply', BASE_TS + 6)
+
+    await chat.refresh()
+
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Before compression',
+      'Actual continuation'
+    ])
+  })
+
+  it('imports the request in a Hermes compaction without recording the handoff as user speech', async () => {
+    const chat = await adoptedChat('handoff', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN _compressed_summary INTEGER DEFAULT 0')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, _compressed_summary)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    const end =
+      '--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY]\n\n${'a'.repeat(70000)}\n\n${end}`
+    const frame =
+      '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, 0)
+    insert.run(providerSessionId, 'user', `${summary}\n\n${frame}\nCheck the inbox`, BASE_TS + 2, 1)
+    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 3, 0)
+    insert.run(providerSessionId, 'user', summary, BASE_TS + 4, 1)
+    const parts = [
+      { type: 'text', text: '[PRIOR CONTEXT — for reference only; not a new message]\n' },
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } },
+      { type: 'text', text: 'Read this too' },
+      { type: 'text', text: `\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n${summary}` },
+      { type: 'text', text: `\n\n${frame}\nRead this too` }
+    ]
+    const replayed = [parts[1], { type: 'text', text: `${frame}\nAnd this` }]
+    insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(parts)}`, BASE_TS + 5, 1)
+    insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(replayed)}`, BASE_TS + 6, 0)
+    insert.run(providerSessionId, 'user', `Quoting a marker\n\n${end}`, BASE_TS + 7, 0)
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      'Check the inbox',
+      'Done',
+      '[image]\nRead this too',
+      '[image]\nAnd this',
+      `Quoting a marker\n\n${end}`
+    ])
+  })
+
   it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
     const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
     insertRow(chat.db, chat.providerSessionId, 1)

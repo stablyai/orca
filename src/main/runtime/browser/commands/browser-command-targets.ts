@@ -69,7 +69,7 @@ export class RuntimeBrowserCommandTargets {
       params: BrowserCommandTargetParams,
       admitAnswer?: BrowserAnswerAdmission
     ) => Promise<T>,
-    mode: 'ordinary' | 'recover' | 'answer' = 'ordinary',
+    mode: 'ordinary' | 'recover' | 'replace' | 'answer' = 'ordinary',
     signal?: AbortSignal
   ): Promise<T> {
     let release = params.page ? claimBrowserMemoryPage(params.page, 'operation') : null
@@ -129,7 +129,7 @@ export class RuntimeBrowserCommandTargets {
       )
       const target = this.resolveBrowserPageWebContents(worktreeId, browserPageId)
       retainBrowserMemoryPageForAgent(browserPageId)
-      await until(waitForBrowserPageReady(browserPageId, target.webContents, mode === 'recover'))
+      await until(waitForBrowserPageReady(browserPageId, target.webContents, mode))
       throwIfAdmissionAborted(signal)
       return await execute(effectiveParams)
     } finally {

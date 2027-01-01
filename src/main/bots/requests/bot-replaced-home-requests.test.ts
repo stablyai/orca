@@ -14,7 +14,15 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import type { Bot } from '../../../shared/bot-types'
 import type { StructuredSendAnswer } from '../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { readWorkerHandoffs } from '../../runtime/orchestration/db/bot-requests/worker-handoff-reports'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { openRemoteRunLink } from '../../runtime/orchestration/db/remote-owned/remote-run-links'
+import {
+  reserveRemotePlacement,
+  recordRemoteStart
+} from '../../runtime/orchestration/db/remote-owned/remote-placements'
+import { recordRemoteDispatchState } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import {
@@ -47,6 +55,14 @@ let runtime: OrcaRuntimeService
 
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
+  // The reader thread cannot reopen an in-memory database. Run its real query here.
+  vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (connection, read, args) => {
+    if (read !== 'workerHandoffs' || !('reports' in args) || !('botId' in args)) {
+      throw new Error(`Unexpected read: ${read}`)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query returns the workerHandoffs response.
+    return readWorkerHandoffs(connection, args) as never
+  })
   // A Run's mailbox needs no session record, so a sender told of a drop would show here.
   asker = `run:${
     db.runs.createRun({
@@ -128,13 +144,19 @@ beforeEach(() => {
 afterEach(async () => {
   setStructuredAgentSessionHost(null)
   await Promise.all([OLD_HOME, NEW_HOME].map((id) => settled(id)))
+  vi.restoreAllMocks()
   db.close()
 })
 
 const settled = (sessionId: OrcaSessionId) =>
   delivery.deliverRestoredForHandle(formatOrcaSessionAddress(sessionId))
 
-function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question'): string {
+function request(
+  id: string,
+  to: OrcaSessionId,
+  purpose: 'handoff' | 'question',
+  runId?: string
+): string {
   db.botRequests.admitBotRequest({
     rootKey: id,
     fromBotId: 'asker',
@@ -155,7 +177,8 @@ function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question')
     message: {
       id,
       from: asker,
-      to: formatOrcaSessionAddress(to),
+      to: runId ? `run:${runId}` : formatOrcaSessionAddress(to),
+      runId,
       subject: `Subject of ${id}`,
       type: purpose
     }
@@ -265,20 +288,19 @@ it('tells the sender of a request whose card in the old Home Chat cannot be sett
 })
 
 type Notice = 'held' | 'moved' | 'superseded' | number | undefined
+function handoffRun(coordinatorOrcaSessionId: OrcaSessionId) {
+  return db.runs.createRun({
+    objective: 'owned',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId
+  }).id
+}
+
 function limitedHandoff(ids: string[], target?: string) {
-  const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff') }))
+  const runId = target === 'run' ? handoffRun(OLD_HOME) : undefined
+  const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff', runId) }))
   db.inbox.markAsReadAndDelivered(ids, { kind: 'session', sessionId: OLD_HOME })
-  if (target === 'run') {
-    const run = db.runs.createRun({
-      objective: 'owned',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: OLD_HOME
-    })
-    db.db
-      .prepare('UPDATE messages SET to_handle=? WHERE id IN (SELECT value FROM json_each(?))')
-      .run(`run:${run.id}`, JSON.stringify(ids))
-  }
   if (target?.startsWith('room')) {
     db.db
       .prepare(
@@ -342,7 +364,15 @@ function limitedHandoff(ids: string[], target?: string) {
       ]
     })
   }
+  let latestTurn = { turnId: 'person', state: 'completed' }
   const reads = {
+    input: async () => ({
+      results: [
+        { kind: 'newest-turn', turn: latestTurn },
+        { kind: 'pending-submissions', submissions: [] },
+        { kind: 'waiting-person', answer: undefined }
+      ]
+    }),
     turnAttribution: async (id: string) =>
       id === 'a'
         ? { opener, messages: [opener] }
@@ -402,6 +432,9 @@ function limitedHandoff(ids: string[], target?: string) {
         return ended || notice === undefined ? 'ended' : 'pending'
       }
     },
+    conversation: async () => ({
+      journal: { readInOrder: (read: (input: typeof reads) => Promise<void>) => read(reads) }
+    }),
     journalReads: async (chat: string) => {
       if (chat === NEW_HOME) {
         throw new Error('unreadable chat')
@@ -415,6 +448,10 @@ function limitedHandoff(ids: string[], target?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies only the host reads used by the mailbox.
   setStructuredAgentSessionHost(host as never)
   return {
+    finish: async (turnId: string, newest = turnId) => {
+      latestTurn = { turnId: newest, state: newest === turnId ? 'completed' : 'running' }
+      await settleBotRequestTurn(runtime, OLD_HOME, turnId, { outcome: 'success' })
+    },
     overtaken: async (unreadable: boolean) => {
       const turn = { superseded: AbortSignal.abort(), runIfCurrent: async () => {} }
       await settleBotRequestFailure(runtime, {
@@ -446,6 +483,137 @@ function limitedHandoff(ids: string[], target?: string) {
     }
   }
 }
+
+it('settles a superseded handoff only at the latest idle end, including answered work', async () => {
+  const { finish } = limitedHandoff(['msg_first', 'msg_answered'])
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  await finish('person', 'newer')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
+  expect(askerTold()).toEqual([])
+
+  await finish('newer')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+    expect.any(String)
+  )
+  // Card-backed handoffs settle passively, without waking the sender.
+  expect(askerTold()).toEqual([])
+})
+
+it('recovers superseded handoffs only for Runs the chat still coordinates', async () => {
+  const { finish } = limitedHandoff(['msg_open', 'msg_answered'], 'run')
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  const staleRun = handoffRun(OLD_HOME)
+  const stale = request('msg_stale', OLD_HOME, 'handoff', staleRun)
+  const other = request('msg_other', NEW_HOME, 'handoff', handoffRun(NEW_HOME))
+  db.inbox.markAsReadAndDelivered([stale], { kind: 'session', sessionId: OLD_HOME })
+  db.inbox.markAsReadAndDelivered([other], { kind: 'session', sessionId: NEW_HOME })
+  db.db
+    .prepare('UPDATE runs SET consumer_generation = consumer_generation + 1 WHERE id = ?')
+    .run(staleRun)
+
+  await finish('person')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+    expect.any(String)
+  )
+  expect(db.botRequestOutcomes.getBotRequestOutcome(stale)).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcome(other)).toBeNull()
+  expect(askerTold()).toEqual([])
+})
+
+it.each(['creator', 'coordinator'])(
+  'defers superseded handoffs through a remote start and dispatch for the %s',
+  async (role) => {
+    const { finish } = limitedHandoff(['msg_open', 'msg_answered'])
+    db.botRequestOutcomes.recordBotAnswer('msg_answered')
+    const run = handoffRun(role === 'coordinator' ? OLD_HOME : NEW_HOME)
+    const link = openRemoteRunLink(db, run, {
+      environmentId: 'env_server',
+      name: 'Server',
+      peerFingerprint: 'fp_server',
+      homePeerFingerprint: 'fp_home',
+      pairingRevision: 1
+    })
+    const taskId = 'task_0123456789ab'
+    const requestKey = 'start'
+    const dispatchId = 'ctx_0123456789ab'
+    reserveRemotePlacement(db, {
+      link,
+      taskId,
+      requestKey,
+      create: { spec: 'work' },
+      creator: { kind: 'session', orcaSessionId: role === 'creator' ? OLD_HOME : NEW_HOME }
+    })
+    const stillOpen = async (turn: string) => {
+      await finish(turn)
+      expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBeNull()
+      expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
+    }
+    await stillOpen('reserved')
+    recordRemoteStart(db, { conversationId: link.conversation_id, taskId, requestKey, dispatchId })
+    await stillOpen('dispatched')
+    recordRemoteDispatchState(db, dispatchId, {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: null
+    })
+    await finish('idle')
+    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
+    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+      expect.any(String)
+    )
+  }
+)
+
+it('ends an answered superseded handoff even when no sender needs a notice', async () => {
+  const { finish } = limitedHandoff(['msg_answered'])
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  await finish('person')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')).toEqual({
+    outcome: 'answered',
+    endedAt: expect.any(String)
+  })
+  expect(askerTold()).toEqual([])
+})
+
+it('closes a long-forgotten handoff without asking its sender to redo it', async () => {
+  const { finish } = limitedHandoff(['msg_old', 'msg_peer', 'msg_recent'])
+  db.peerMail.linkPeerMailMessage({
+    conversationId: 'paired',
+    peerFingerprint: 'peer',
+    messageId: 'msg_peer',
+    senderLabel: 'Asker on a paired computer'
+  })
+  // A worker's handoff has no card, so its sender hears an end by mail.
+  db.db.prepare("UPDATE bot_requests SET record=json_set(record,'$.fromWorker',json('true'))").run()
+  db.db
+    .prepare("UPDATE messages SET created_at=datetime('now','-2 days') WHERE id <> 'msg_recent'")
+    .run()
+  await finish('person')
+  // Ended here only, the paired sender's own copy would stay open for good.
+  expect(
+    ['msg_old', 'msg_peer', 'msg_recent'].map((id) =>
+      db.botRequestOutcomes.getBotRequestOutcome(id)
+    )
+  ).toEqual(['unanswered', null, 'unanswered'])
+  expect(db.inbox.getAllMessagesForHandle(asker).map(({ reply_to }) => reply_to)).toEqual([
+    'msg_recent'
+  ])
+})
+
+it('keeps a superseded handoff on hold while its account switch is pending', async () => {
+  const { fail, finish } = limitedHandoff(['msg_switch'])
+  await fail('held')
+  const ordinary = request('msg_ordinary', OLD_HOME, 'handoff')
+  db.inbox.markAsReadAndDelivered([ordinary], { kind: 'session', sessionId: OLD_HOME })
+  await finish('person')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_switch')).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcome(ordinary)).toBe('unanswered')
+  expect(askerTold()).toEqual([])
+})
 
 it('keeps two handoffs open through a hold and a move without telling either sender to take over', async () => {
   const ids = ['msg_a', 'msg_b']

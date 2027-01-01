@@ -70,6 +70,17 @@ export class ShellCommandFinishes {
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void workers.recheckHookAgentPresenceForPty(ptyId)
     orchestration.retirePtyAgentLaunchAuthority(ptyId, true)
+    const pty = records.ptysById.get(ptyId)
+    const tracker = output.titleTrackers.get(ptyId)
+    if (tracker) {
+      tracker.lastCommandFinishSequence = records.nextTitleObservationSequence()
+    }
+    if (pty?.customCliLaunch) {
+      void agents.ptyForegroundAgent.finishCustomCli(
+        ptyId,
+        tracker?.lastCommandFinishSequence ?? records.nextTitleObservationSequence()
+      )
+    }
     input.releaseScreenIdle(ptyId, null)
     output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })
     agents.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)

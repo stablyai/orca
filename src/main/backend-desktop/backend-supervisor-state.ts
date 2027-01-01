@@ -45,6 +45,19 @@ export function isBackendUnavailable(error: unknown): error is Error {
   ].includes(error.message)
 }
 
+/** A click may start a stopped WSL distro; its repeat may come after the person has left. */
+export function withoutWslWake(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || !('args' in params) || !Array.isArray(params.args)) {
+    return params
+  }
+  const args = params.args.map((arg: unknown) =>
+    arg && typeof arg === 'object' && 'wakeWslDistro' in arg
+      ? { ...arg, wakeWslDistro: false }
+      : arg
+  )
+  return { ...params, args }
+}
+
 export function createResettableTimer(delayMs: number, onTimeout: () => void, unref = false) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const clear = (): void => (clearTimeout(timer), (timer = undefined))

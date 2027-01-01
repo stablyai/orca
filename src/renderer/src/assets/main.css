@@ -2117,7 +2117,9 @@ body[data-modal-overlay-open]
     --pane-rim-card-radius-right: 0px;
   }
 
-  .tab-group-canvas[data-has-top-banner] ~ * {
+  /* Name the hosts: a bare `~ *` makes long documents slow to open and leave. */
+  .tab-group-canvas[data-has-top-banner]
+    ~ :is([data-retained-pane-host], * [data-retained-pane-host]) {
     --pane-rim-card-radius-top: 0px;
   }
 

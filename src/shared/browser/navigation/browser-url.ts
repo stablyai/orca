@@ -47,7 +47,7 @@ const NUMERIC_FRACTION_PATTERN =
   /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 
 // Code names like std::vector or File::open parse as a scheme. A hex-only start may be IPv6, and URL separators may carry private data.
-const SCOPED_CODE_NAME =
+export const SCOPED_CODE_NAME =
   /^(?![\da-f:]+(?:[^\w:]|$))[a-z_]\w*(?:::[a-z_~<*{$[][^\s:/\\?#@%=]*)+\??$|^file::[a-z_].*\s/i
 
 export { isAbsoluteFilesystemPathInput }

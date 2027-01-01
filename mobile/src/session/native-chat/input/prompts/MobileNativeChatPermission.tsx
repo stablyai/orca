@@ -13,6 +13,7 @@ import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-ac
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileEdgeFadeScrollView } from '../../../../components/list/MobileEdgeFadeScrollView'
+import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { feedback, pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
@@ -80,6 +81,7 @@ function MobileNativeChatPermissionImpl({
   // An accepted answer keeps the card locked until the host retires it (the card remounts).
   const { pending, run } = useMobilePendingControl<string>({ holdAccepted: true })
   const submitting = pending !== null
+  const wasRead = useReadBeforePress()
   const answersFloor = useAnswersHalfCardFloor()
   const [menuOpen, setMenuOpen] = useState(false)
   const moreAnchorRef = useRef<HostInstance | null>(null)
@@ -106,14 +108,16 @@ function MobileNativeChatPermissionImpl({
         : structuredApprovalOptionId(option.send) === URL_APPROVAL_DECLINE_OPTION_ID
           ? t('chat.urlRequest.decline', 'Decline')
           : option.label
+  // The next request's card comes up where this one's Allow was.
+  const answer: typeof run = async (control, send) => wasRead() && run(control, send)
   const respond = (option: PermissionOption, opensUrl: boolean) =>
-    void run(option.send, () => {
+    void answer(option.send, () => {
       if (opensUrl) {
         openUrlRequestPage(url!)
       }
       return onRespond(option.send)
     })
-  const cancel = onCancel && (() => void run(CANCEL, () => onCancel(permission.prompt)))
+  const cancel = onCancel && (() => void answer(CANCEL, () => onCancel(permission.prompt)))
   const decline = useMobileNativeChatPermissionDeclineWords(permission, pending, run, onRespond)
   const footerFold = hideCollapseFooter ? undefined : onCollapse
   const twoButton = splitTwoButtonApproval(permission)

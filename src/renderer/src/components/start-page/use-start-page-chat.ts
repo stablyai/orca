@@ -15,7 +15,6 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
@@ -31,7 +30,7 @@ type LaunchSeed = ReturnType<typeof parseStructuredLaunchSeedOptions>
 function useHostLaunchSeed(
   target: RuntimeClientTarget | null,
   selector: string | undefined,
-  agent: TuiAgent | null
+  agent: string | null
 ): { seed: LaunchSeed; unknown: boolean } {
   const shown = useAppStateViewActive()
   // The answer is the server's for every place on it, so another place does not clear it.
@@ -80,7 +79,7 @@ export function useStartPageChat({
   repoPath
 }: {
   scope: string | undefined
-  agent: TuiAgent | null
+  agent: string | null
   choice: AgentLaunchChoice | undefined
   readPickerInputs: StartPagePlacementArgs['readPickerInputs']
   worktreeId: string | undefined

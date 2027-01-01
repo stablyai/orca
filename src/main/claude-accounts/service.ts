@@ -25,12 +25,14 @@ import {
   markManagedAccountSignedOut
 } from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
 
-// Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
-  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
+  getSettings: () => ClaudeAccountSettings &
+    NetworkProxySettings &
+    Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 }
 
 export class ClaudeAccountService {
@@ -91,10 +93,11 @@ export class ClaudeAccountService {
     timeoutMs,
     options
   ) => {
-    const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
+    const { httpProxyUrl, httpProxyBypassRules, agentCmdOverrides } = this.store.getSettings()
     return this.runLoginCommand(args, config, timeoutMs, {
       ...options,
       resolveBaseEnvironment: this.resolveBaseEnvironment,
+      configuredCommand: agentCmdOverrides?.claude,
       networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
     })
   }

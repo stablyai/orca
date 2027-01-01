@@ -37,6 +37,9 @@ export function workerAskNoticeText(runId: string, why: string): string {
   if (why === 'withdrawn') {
     return 'Your question was removed before your coordinator read it. Decide it yourself and say what you chose when you report.'
   }
+  if (why === 'turn-ended') {
+    return "Your coordinator's turn ended without an answer to your question; it may be asking the user. If only the user can decide, end your turn: an answer wakes you. Otherwise decide yourself and say what you chose when you report."
+  }
   return why === 'no-reader'
     ? `No one coordinates Run ${runId} now, so no one will read your question. Decide it yourself and say what you chose when you report.`
     : 'Your coordinator stopped without answering your question and has no worker running for it. Decide it yourself and say what you chose when you report. If an answer comes later, it still reaches you.'
@@ -66,7 +69,7 @@ export function workerAskNotices(
 ): QuestionNoticeWriter {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const dropped = taker.startsWith('dropped:') ? taker.slice('dropped:'.length) : null
-  return ({ messageId }) => {
+  return ({ messageId, takerStillReads }) => {
     const question = db.questions.getQuestionRaw(messageId)
     if (question?.status !== 'pending' || question.told !== null) {
       return 'told'
@@ -77,7 +80,8 @@ export function workerAskNotices(
     db.db
       .prepare('UPDATE question_threads SET told = ? WHERE message_id = ?')
       .run(dropped === null ? 'unanswered' : 'dropped', messageId)
-    const body = workerAskNoticeText(question.run_id, dropped ?? 'unanswered')
+    const why = dropped ?? (takerStillReads ? 'turn-ended' : 'unanswered')
+    const body = workerAskNoticeText(question.run_id, why)
     const notice = {
       from: `run:${question.run_id}`,
       subject: 'Re: Question',

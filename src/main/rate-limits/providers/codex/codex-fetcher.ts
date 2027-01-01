@@ -152,6 +152,15 @@ export async function fetchCodexRateLimits(
   return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
 }
 
+function missingCodexCredentials(options?: CodexRateLimitFetchOptions): ProviderRateLimits {
+  const result = codexUnavailable(codexAuthPresenceFailureMessage('absent'), 'unavailable')
+  const slot = options?.readingAccount
+  if (slot?.runtime === 'host' && slot.accountId === null) {
+    result.usageMetadata = { failureKind: 'missing-credentials', signedOutAt: result.updatedAt }
+  }
+  return result
+}
+
 async function readCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
@@ -164,13 +173,13 @@ async function readCodexRateLimits(
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
+  if (authPresence === 'absent') {
+    return missingCodexCredentials(options)
+  }
   const loginOutsideFile = authPresence === 'outside-file'
   // Only Codex can read a keyring login, and running it could rotate one Orca has not selected.
   if (authPresence !== 'present' && (!loginOutsideFile || options?.backendUsageOnly)) {
-    return codexUnavailable(
-      codexAuthPresenceFailureMessage(authPresence),
-      authPresence === 'absent' ? 'unavailable' : 'error'
-    )
+    return codexUnavailable(codexAuthPresenceFailureMessage(authPresence), 'error')
   }
 
   if (options?.backendUsageOnly) {
@@ -221,7 +230,7 @@ async function readCodexRateLimits(
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
     }
     if (loginOutsideFile && isCodexSignInMissingError(rpcResult.error)) {
-      return codexUnavailable(codexAuthPresenceFailureMessage('absent'), 'unavailable')
+      return missingCodexCredentials(options)
     }
     if (isCodexAuthError(rpcResult.error)) {
       const rejection = await classifyCodexApiKeyUsageRejection(

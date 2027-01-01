@@ -2,6 +2,7 @@
 // without its archive script because the question about that script got no answer.
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '#shared/hashing/orca-hook-content-hash'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   createFakeRpcClient,
@@ -163,9 +164,10 @@ it.each([
 it('does not delete when the connection was replaced during Delete Anyway', async () => {
   await pressDelete()
   await reply(0, { archiveTrust: null })
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
   await settle(() =>
-    fake.requests[1].resolve({
-      id: '1',
+    fake.requests[2].resolve({
+      id: '2',
       ok: false,
       error: { code: 'worktree_archive_hook_failed', message: 'exited 1' }
     })
@@ -173,8 +175,9 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
   expect(deletes.archiveHookFailure?.message).toBe('exited 1')
   await settle(() => deletes.deleteDespiteArchiveHookFailure())
   connectedAt = 2
-  await reply(2, { archiveTrust: null })
-  expect(sent()).toEqual(['repo.hooks', 'worktree.rm', 'repo.hooks'])
+  await reply(3, { archiveTrust: null })
+  await reply(4, { ui: { trustedOrcaHooks: {} } })
+  expect(sent()).toEqual(['repo.hooks', 'ui.get', 'worktree.rm', 'repo.hooks', 'ui.get'])
   expect(listed()).toEqual([row])
   expect(deletes.deleteFailure?.message).toBe(UNREACHABLE)
 })
@@ -182,10 +185,11 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
 it('gives the row back when the computer refuses the delete', async () => {
   await pressDelete()
   await reply(0, { archiveTrust: null })
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
   expect(listed(acceptedRowWrites())).toEqual([])
   await settle(() =>
-    fake.requests[1].resolve({
-      id: '1',
+    fake.requests[2].resolve({
+      id: '2',
       ok: false,
       error: { code: 'worktree_busy', message: 'Git is busy' }
     })
@@ -197,8 +201,9 @@ it('gives the row back when the computer refuses the delete', async () => {
 it('hides an accepted delete until a list read after it, which may show that it failed', async () => {
   await pressDelete()
   await reply(0, { archiveTrust: null })
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
   const before = acceptedRowWrites()
-  await reply(1, { removed: false, removing: true })
+  await reply(2, { removed: false, removing: true })
   expect(listed(before)).toEqual([])
   expect(listed(acceptedRowWrites())).toEqual([row])
 })
@@ -234,15 +239,69 @@ it('runs a script from a list elsewhere only once that script is approved', asyn
   ])
   await reply(3, { ui: { trustedOrcaHooks: {} } })
   expect(sent()).toHaveLength(5)
-  expect(fake.requests[4].args[1]).toMatchObject({ runHooks: true })
+  expect(fake.requests[4].args[1]).toMatchObject({ runHooks: true, approvedArchiveHash: 'hash-1' })
 })
 
-it("keeps a project-wide approval on the computer's own page", async () => {
+it.each([
+  ['a project-wide approval', { all: { approvedAt: 1 } }, undefined],
+  ['an approved version', { archive: { contentHash: 'hash-1', approvedAt: 1 } }, 'hash-1']
+])("keeps %s on the computer's own page", async (_case, saved, approvedArchiveHash) => {
   await pressDelete()
   await reply(0, SCRIPT)
-  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': saved } } })
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'worktree.rm'])
-  expect(fake.requests[2].args[1]).toMatchObject({ runHooks: true })
+  expect(fake.requests[2].args[1]).toEqual({
+    worktree: 'id:repo-1::/w/feature',
+    force: true,
+    runHooks: true,
+    approvedArchiveHash
+  })
+})
+
+// Security: a script that appears after "no script" was read has not been approved.
+it.each([
+  ['names "no script" when there was none', {}, EMPTY_ORCA_HOOK_CONTENT_HASH],
+  ['names nothing once every version is trusted', { all: { approvedAt: 1 } }, undefined]
+])('%s', async (_case, saved, approvedArchiveHash) => {
+  await pressDelete()
+  await reply(0, { archiveTrust: null })
+  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': saved } } })
+  expect(fake.requests[2].args.slice(0, 2)).toEqual([
+    'worktree.rm',
+    { worktree: 'id:repo-1::/w/feature', force: true, runHooks: true, approvedArchiveHash }
+  ])
+})
+
+it('still deletes a workspace without a script when saved trust cannot be read', async () => {
+  await pressDelete()
+  await reply(0, { archiveTrust: null })
+  await settle(() => fake.requests[1].reject(new Error('timed out')))
+  expect(fake.requests[2].args[1]).toMatchObject({
+    runHooks: true,
+    approvedArchiveHash: EMPTY_ORCA_HOOK_CONTENT_HASH
+  })
+})
+
+// Security: the computer compares this hash with the script it is about to run.
+it.each([
+  ['the approved version', false, 'hash-1'],
+  ['no version once every later one is trusted', true, undefined]
+])('names %s in the delete', async (_case, alwaysTrust, approvedArchiveHash) => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  await settle(() => void deletes.approveArchiveTrust(alwaysTrust))
+  await reply(2, SCRIPT)
+  if (alwaysTrust) {
+    await reply(3, { ui: { trustedOrcaHooks: {} } })
+  }
+  expect(sent().at(-1)).toBe('worktree.rm')
+  expect(fake.requests.at(-1)?.args[1]).toEqual({
+    worktree: 'id:repo-1::/w/feature',
+    force: true,
+    runHooks: true,
+    approvedArchiveHash
+  })
 })
 
 // Security: only the script the user read may run, or be trusted from then on.
@@ -262,7 +321,13 @@ it('asks again instead of approving a script that changed while its prompt was o
 })
 
 it.each([
-  ['is gone', () => reply(2, { archiveTrust: null })],
+  [
+    'is gone',
+    async () => {
+      await reply(2, { archiveTrust: null })
+      await reply(3, { ui: { trustedOrcaHooks: {} } })
+    }
+  ],
   [
     'can no longer be read',
     () =>
@@ -282,7 +347,7 @@ it.each([
     await reply(1, { ui: { trustedOrcaHooks: {} } })
     await settle(() => void deletes.approveArchiveTrust(false))
     await answer()
-    expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks'])
+    expect(sent()).not.toContain('worktree.rm')
     expect(listed()).toEqual([row])
     // The computer answered, so it was not out of reach.
     expect(deletes.deleteFailure?.message).toBe('Failed to trust archive script.')

@@ -93,7 +93,7 @@ export class HeadlessTerminalModels {
     }
     const constructed: RuntimeHeadlessTerminal = {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: new KittyPlaceholderImages(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       providerOwnsScrollback,

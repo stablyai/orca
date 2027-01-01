@@ -4,6 +4,7 @@ import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
+import { withLocalClock } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -322,6 +323,7 @@ export function BotRowLineText({
   quietPlace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   if (down) {
     return <>{botHostDownText(t, down)}</>
   }
@@ -334,7 +336,7 @@ export function BotRowLineText({
             {' · '}
           </>
         ) : null}
-        {usageLimitStopText(t, limit.stop)}
+        {usageLimitStopText(t, limit.stop, withLocalClock(intlLocale))}
       </>
     )
   }

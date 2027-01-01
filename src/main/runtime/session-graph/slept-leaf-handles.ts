@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
@@ -276,7 +277,7 @@ export class SleptLeafHandles {
     const record = this.host.sleepRecordOf(paneKey)
     const sameConversation =
       !!record &&
-      (row.agentType === undefined || row.agentType === record.agent) &&
+      (row.agentType === undefined || conversationAgentOf(row.agentType) === record.agent) &&
       (!row.providerSession ||
         agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession))
     return sameConversation ? record.terminalHandle : undefined
