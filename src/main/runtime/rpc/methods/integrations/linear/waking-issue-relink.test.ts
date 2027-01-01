@@ -63,11 +63,13 @@ async function commentOnCurrentIssue(linked: string, relinkTo = linked) {
     setWorktreeMeta: () => {},
     emitClientEvent: () => {}
   })
+  const parts = { bots: { getConnectorCloud: () => null } }
+  const runtime = Object.assign(comments, { parts })
   const method = LINEAR_AGENT_ACCESS_METHODS.find(({ name }) => name === 'linear.issueAddComment')
   const params = { current: true, body: 'Done.', context: { cwd: process.cwd() } }
   const outcome = Promise.resolve(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler calls only the comment commands, and find() widens its params.
-    method?.handler(params as never, { runtime: comments } as never)
+    method?.handler(params as never, { runtime } as never)
   ).then(
     () => 'commented',
     (error) => error.code
