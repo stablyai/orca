@@ -31,7 +31,6 @@ import { salvagingArray } from '../../validation/zod-salvage'
 
 export {
   BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
   BotAgentSchema,
   isValidBotAgent,
   type BotAgent,
