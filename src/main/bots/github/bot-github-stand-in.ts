@@ -27,7 +27,7 @@ const quoted = (value: string): string =>
 type Env = Readonly<Record<string, string | undefined>>
 
 /** Whole or not at all: another chat may be running the file. */
-export async function putInPlace(path: string, contents: string, mode: number): Promise<void> {
+async function putInPlace(path: string, contents: string, mode: number): Promise<void> {
   if ((await readFile(path, 'utf8').catch(() => null)) === contents) {
     return
   }
