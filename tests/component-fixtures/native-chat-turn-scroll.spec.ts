@@ -94,7 +94,13 @@ const TURNS: Record<string, Step[]> = {
   'a queued message below': [think, p('queue'), tool, think, tool, ok],
   'a finished reply held until the fold': [tool, ok, end],
   'a call under code, held until the fold': [say(CODE), tool, ok, end],
-  'a call under code, read from further up': [say(), say(CODE), tool, ok, p('scroll-away'), end]
+  'a call under code, read from further up': [say(), say(CODE), tool, ok, p('scroll-away'), end],
+  // Drawn whole at once; Thinking came straight back with it, over the reply.
+  'a one-word first reply, ends in 30 ms': [r('Yes.', 30), end],
+  'a one-word first reply, ends in 150 ms': [r('Yes.', 150), end],
+  'a one-word reply after a call, ends in 150 ms': [tool, r('OK.', 150), end],
+  'a one-word reply after a thought, ends in 150 ms': [think, r('OK.', 150), end],
+  'a one-word reply, then more work': [tool, ok]
 }
 
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
@@ -164,6 +170,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   let unsharedTransitions = 0
   let upwardPx = 0
   let step = ''
+  let [repliedAt, hastyThinking] = [0, 0]
   const m = { workingSpace: 0, restingSpace: 0, lostThoughtFrames: 0, liveLineFrames: 0 }
   let [readsThought, hasLiveLine] = [false, false]
   let waiting = ''
@@ -202,6 +209,9 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       }
     }
     hasLiveLine = column.querySelector('[data-native-chat-activity-line]') !== null
+    if (hasLiveLine && performance.now() < repliedAt + 250) {
+      hastyThinking += column.querySelector(`[data-native-chat-row-key="${lastReply}"]`) ? 1 : 0
+    }
   }
   // Reads in the render step, after the page's own size observers and right before the paint. Read
   // later, a commit not painted yet looks like a jump. Sizes those observers change deliver again.
@@ -309,7 +319,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
         ? { step, movedAt: null, waitForReveal: played.play === 'say' }
         : null
     if (played.play === 'say') {
-      lastReply = id
+      ;[lastReply, repliedAt] = [id, performance.now()]
       for (let end = played.chunk ?? 60; end < played.words.length; end += played.chunk ?? 60) {
         put(id, 'assistant', text(played.words.slice(0, end)), 'running')
         await wait(played.holdAt !== undefined && end >= played.holdAt ? 600 : 50)
@@ -415,6 +425,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     scrollDelta: scroller.scrollTop - startScrollTop,
     drops,
     ...m,
+    hastyThinking,
     overlaps: [...overlaps].map(([at, px]) => `${px.toFixed(1)} px at ${at}`),
     commandGaps,
     settledGaps,
@@ -463,7 +474,7 @@ for (const [name, steps] of Object.entries(TURNS)) {
       const endings = ENDING_TURNS.find((turn) => turn.steps === steps)
       const played = await page.evaluate(playTurn, { steps, opensFold: endings !== undefined })
       expect(played).toMatchObject({ emptySamples: 0, unsharedTransitions: 0, drops: [] })
-      expect(played).toMatchObject({ lostThoughtFrames: 0, overlaps: [] })
+      expect(played).toMatchObject({ lostThoughtFrames: 0, overlaps: [], hastyThinking: 0 })
       expect(played.comparedFrames).toBeGreaterThan(40)
       if (steps === TURN) {
         expect(played.upwardPx).toBeGreaterThan(100)
