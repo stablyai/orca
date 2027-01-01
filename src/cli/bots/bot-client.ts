@@ -5,6 +5,7 @@ import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-e
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -49,12 +50,24 @@ export async function findBot(
 ): Promise<HostBot> {
   const { result } = await callBots(client, 'bots.list')
   const key = selector.toLowerCase()
-  const bot =
+  const typed =
     result.bots.find((entry) => entry.id === selector) ??
     result.bots.find((entry) => entry.name.toLowerCase() === key)
-  if (!bot) {
+  const foldedKey = foldSearchText(selector)
+  const matches = typed
+    ? [typed]
+    : result.bots.filter((entry) => foldSearchText(entry.name) === foldedKey)
+  if (matches.length === 0) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
   }
+  if (matches.length > 1) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Ambiguous bot "${selector}": matched ${matches.length} bots. Pass the bot id.`,
+      { matches: matches.map((entry) => ({ id: entry.id, name: entry.name })) }
+    )
+  }
+  const bot = matches[0]
   return {
     ...bot,
     webhooks: result.webhooks,
