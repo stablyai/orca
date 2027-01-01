@@ -33,7 +33,7 @@ import {
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { readHostAgentLaunchDefaults } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
+import { readHostAgentLaunchSettingsOnly } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -323,14 +323,16 @@ function usePickerScope(
   )
   const showsSaved = open || closedReads !== false
   const shown = open || !showsSaved ? fallback : closed
+  const defaultSurfacePending = model.state === 'settled' && model.pendingDefaultSurface === true
   // A new generation starts from the shared acquisition, or from what the host last answered.
   const source = useMemo(
     () =>
       createAgentPickerInventorySource(
         (open ? currentAgentPickerAcquisition(key) : undefined) ??
-          (showsSaved ? withSavedAgentPickerAnswers(shown, executionHostId, selector) : shown)
+          (showsSaved ? withSavedAgentPickerAnswers(shown, executionHostId, selector) : shown),
+        defaultSurfacePending
       ),
-    [key, open, showsSaved, shown, executionHostId, selector]
+    [key, open, showsSaved, shown, executionHostId, selector, defaultSurfacePending]
   )
   useClosedAgentPickerInventory({
     reads: viewActive && !open && closedReads,
@@ -355,7 +357,7 @@ function usePickerScope(
           target?.kind !== 'environment'
             ? undefined
             : async () => {
-                const defaults = await readHostAgentLaunchDefaults(
+                const settings = await readHostAgentLaunchSettingsOnly(
                   {
                     environmentId: target.environmentId,
                     pairingRevision: context?.pairingRevision,
@@ -363,15 +365,12 @@ function usePickerScope(
                   },
                   controller.signal
                 ).catch(() => null)
-                return defaults
-                  ? build(defaults.settings).map((entry) => ({
+                return settings
+                  ? build(settings).map((entry) => ({
                       ...entry,
                       defaultsPending: false,
                       // Without a workspace there are no workspace chat seeds to wait for.
-                      structuredDefaultsPending:
-                        needsChatSupport(entry) &&
-                        !defaults.structuredKnown &&
-                        selector !== undefined,
+                      structuredDefaultsPending: needsChatSupport(entry) && selector !== undefined,
                       ownerKey: key,
                       draftTarget,
                       worktreeId

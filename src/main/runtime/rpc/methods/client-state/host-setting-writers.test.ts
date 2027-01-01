@@ -14,6 +14,7 @@ import {
 } from '../../../../persistence/persistence-test-harness'
 import { SkillCloudService } from '../../../../skills/cloud/skill-cloud-package-service'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { RuntimeClientSettingsController } from '../../../client/settings/runtime-client-settings'
 import { RpcDispatcher } from '../../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { CLIENT_UI_METHODS } from './client-ui'
@@ -273,4 +274,62 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     result: { settings: { giteaApiBaseUrl: null } }
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
+})
+
+it('publishes the server default surface to paired desktops in settings replies', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const dispatch = (method: string, params?: unknown, options: RpcDispatchStreamingOptions = {}) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: method, authToken: 'test', method, params },
+      options
+    )
+  const desktopPerson = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+
+  await expect(
+    dispatch('settings.update', { newTabMenuLayout: { order: [], hidden: [] } }, desktopPerson)
+  ).resolves.toMatchObject({ ok: true })
+  await expect(dispatch('settings.getAgentLaunch')).resolves.toMatchObject({
+    ok: true,
+    result: {
+      settings: { nativeChatDefaults: { agentDefaultSurface: 'terminal', nativeChatProviders: {} } }
+    }
+  })
+
+  await expect(
+    dispatch('settings.update', { agentDefaultSurface: 'chat' }, desktopPerson)
+  ).resolves.toMatchObject({
+    ok: true,
+    result: {
+      settings: { nativeChatDefaults: { agentDefaultSurface: 'chat', nativeChatProviders: {} } }
+    }
+  })
+  await expect(dispatch('settings.getAgentLaunch')).resolves.toMatchObject({
+    ok: true,
+    result: {
+      settings: { nativeChatDefaults: { agentDefaultSurface: 'chat', nativeChatProviders: {} } }
+    }
+  })
+})
+
+it('keeps an explicit null surface alongside other launch settings', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state-null.json') })
+  store.updateSettings({ disabledTuiAgents: ['codex'] })
+  const controller = new RuntimeClientSettingsController(store, undefined, undefined, () => true)
+
+  expect(controller.getAgentLaunch()).toMatchObject({
+    disabledTuiAgents: ['codex'],
+    nativeChatDefaults: null
+  })
+
+  await expect(
+    controller.mutateAgentLaunch({ type: 'default', agent: 'claude' })
+  ).resolves.toMatchObject({
+    defaultTuiAgent: 'claude',
+    nativeChatDefaults: null
+  })
 })

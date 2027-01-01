@@ -35,6 +35,8 @@ export function resolveAgentMenuSelection(input: {
   wantsChat?: boolean
   /** Only the chosen terminal's host is still connecting; the choices themselves are known. */
   terminalWaiting?: boolean
+  /** The host's default surface is still being read; explicit surfaces remain available. */
+  pendingDefaultSurface?: true
 } {
   const { agent, surface, answer } = input
   if (agent === null) {

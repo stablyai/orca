@@ -11,4 +11,6 @@ export type AgentMenuObservationOptions = {
   observationGroup?: AgentObservationGroup
   /** Set false for non-picker observers (e.g. ChecksPanel) that stay mounted across worktree switches. */
   revalidateStaleInventory?: boolean
+  /** Use the target host's Chat/CLI defaults for a menu that opens an agent tab there. */
+  useHostSurfaceDefaults?: boolean
 }

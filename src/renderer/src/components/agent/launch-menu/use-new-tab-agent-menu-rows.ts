@@ -49,9 +49,9 @@ import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/
 import type { AgentMenuObservationOptions } from './agent-menu-observation-options'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { readChatProgram } from '@/lib/agent-session/launch/inventory/host-chat-program'
-import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { menuObservationSettings, menuObservationSelection } from './menu-observation-settings'
 
 /** `detectionTarget` is the workspace's agent-inventory host, resolved by the caller. */
 export function useNewTabAgentMenuRows(
@@ -61,7 +61,12 @@ export function useNewTabAgentMenuRows(
   options?: AgentMenuObservationOptions
 ): NewTabAgentMenuModel {
   // Only the new-tab menu opens setup chats; pickers that save an agent need one that runs.
-  const observationOptions = { ...options, offerAgentSetup: true, terminalOffered: true }
+  const observationOptions = {
+    ...options,
+    offerAgentSetup: true,
+    terminalOffered: true,
+    useHostSurfaceDefaults: true
+  }
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
 
@@ -119,13 +124,20 @@ export function useAgentMenuObservation(
     viewActive && (open || shown),
     viewActive && open
   )
-  const { settings, pending: preferencesPending } = hostPreferences
+  const {
+    settings: hostSettings,
+    surface: hostSurface,
+    pending: preferencesPending
+  } = hostPreferences
+  const local = facts.executionHostId === ExecutionHost.LOCAL_EXECUTION_HOST_ID
+  const useHostSurface = options?.useHostSurfaceDefaults === true && !local
+  const pendingDefaultSurface = useHostSurface && hostSurface.state === 'pending'
+  const settings = menuObservationSettings(hostSettings, hostSurface, useHostSurface)
   useAgentMenuSettingsSubscription(
-    settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
+    hostSettings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
   )
   useAppStoreKey('settings', (settings) => settings?.customCliAgents)
   const plain = hostChatAnswer(input) === 'no-chats'
-  const local = facts.executionHostId === ExecutionHost.LOCAL_EXECUTION_HOST_ID
   // Use published host-wide availability when supported; older hosts defer final admission to the launch request.
   const published =
     input.hostCapabilities?.includes(AVAILABILITY) === true &&
@@ -232,6 +244,7 @@ export function useAgentMenuObservation(
         detection,
         defaultTuiAgent: settings?.defaultTuiAgent,
         terminalPending,
+        pendingDefaultSurface,
         pickerContext: {
           workspace,
           launchCwd,
@@ -265,32 +278,37 @@ export function useAgentMenuObservation(
         target !== null &&
         !!agent &&
         (isTuiAgent(agent) ? !inventoryFailed && !detection.detectedIds?.includes(agent) : true)
-      const selection = resolveAgentMenuSelection({
-        agent,
-        surface,
-        preferredSurface,
+      const selection = menuObservationSelection(
+        {
+          agent,
+          surface,
+          preferredSurface,
+          executionHostId,
+          inventoryReady:
+            target === null ||
+            (detectionTarget !== undefined &&
+              !preferencesPending &&
+              (inventoryFailed || (detection.detectedIds !== null && (!cliMissing || chatRow)))),
+          cliMissing,
+          answer:
+            target === null
+              ? 'no-chats'
+              : inventoryFailed && !chatRow
+                ? 'not-on-host'
+                : agent === null
+                  ? 'yes'
+                  : answerFor(agent),
+          chatPending:
+            !unresolvedTarget &&
+            !inventoryFailed &&
+            (capabilityPending || availability?.state === 'pending' || hostCatalogPending),
+          plain
+        },
         settings,
-        executionHostId,
-        inventoryReady:
-          target === null ||
-          (detectionTarget !== undefined &&
-            !preferencesPending &&
-            (inventoryFailed || (detection.detectedIds !== null && (!cliMissing || chatRow)))),
-        cliMissing,
-        answer:
-          target === null
-            ? 'no-chats'
-            : inventoryFailed && !chatRow
-              ? 'not-on-host'
-              : agent === null
-                ? 'yes'
-                : answerFor(agent),
-        chatPending:
-          !unresolvedTarget &&
-          !inventoryFailed &&
-          (capabilityPending || availability?.state === 'pending' || hostCatalogPending),
-        plain
-      })
+        desktopSettings,
+        hostSurface,
+        useHostSurface
+      )
       const terminalWaiting =
         selection.ready && terminalPending && selection.choice?.route === 'terminal-tui'
       return { ...selection, ready: selection.ready && !terminalWaiting, terminalWaiting }

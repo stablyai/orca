@@ -9,6 +9,7 @@ import { agentEnvironmentMutationUpdates, choiceUpdate } from './agent-launch-en
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { normalizeCustomCliAgents, type CustomCliAgentConfig } from '../custom-cli-agents'
 import type { TuiAgent } from '../catalog/tui-agent'
+import type { NativeChatDefaultSettings } from './structured-native-chat-launch-route'
 import { buildDefaultAgentSettingsUpdate } from './default-agent-settings'
 import {
   buildAgentAvailabilitySettingsUpdate,
@@ -58,7 +59,9 @@ export type AgentLaunchSettingsSource = Partial<
     | 'terminalWindowsShell'
     | 'customCliAgents'
   >
->
+> & {
+  nativeChatDefaults?: NativeChatDefaultSettings | null
+}
 
 export type AgentLaunchSettings = {
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
@@ -79,6 +82,27 @@ export type AgentLaunchSettings = {
     overrides: Partial<Record<TuiAgent, AgentPermissionChoice>>
     userArgs: Partial<Record<TuiAgent, string>>
   }
+  /** Absent on older hosts; null means supported but no explicit choice. */
+  nativeChatDefaults?: NativeChatDefaultSettings | null
+}
+
+export type HostAgentSurfacePreference =
+  | { state: 'pending' }
+  | { state: 'value'; value: NativeChatDefaultSettings }
+  | { state: 'no-choice' }
+  | { state: 'unavailable' }
+
+export function projectHostAgentSurfacePreference(
+  value: NativeChatDefaultSettings | null | undefined,
+  present: boolean
+): HostAgentSurfacePreference {
+  if (!present) {
+    return { state: 'pending' }
+  }
+  if (value === null) {
+    return { state: 'no-choice' }
+  }
+  return value ? { state: 'value', value } : { state: 'pending' }
 }
 
 export type AgentLaunchSettingsMutation =

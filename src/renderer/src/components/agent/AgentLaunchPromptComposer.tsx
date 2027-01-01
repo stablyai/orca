@@ -31,6 +31,12 @@ import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/na
 import type { SessionOptionsSurface } from '#shared/native-chat/input/native-chat-session-options'
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import {
+  runLaunchPromptWhenReady,
+  createEmptyLaunchPromptSubmit,
+  type LaunchPromptReadiness
+} from './launch-prompt-send-gate'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
   getSnapshot: () => [],
@@ -46,6 +52,13 @@ const NO_COMMAND_CAUSES = {
   retry: false
 } as const
 
+function launchPromptRefusalNotice(t: ReturnType<typeof useTranslate>): string {
+  return t(
+    'components.native-chat.composer.sendTemporarilyBlocked',
+    "Can't send right now — wait for the current action to finish"
+  )
+}
+
 /** One prompt per agent and workspace owner, kept while the panel closes and reopens. */
 export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
   return nativeChatLaunchPromptDraftScopeKey(
@@ -58,15 +71,16 @@ export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
 type LaunchPromptProps = {
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
+  pendingDefaultSurface?: boolean
   onUploadingChange?: (uploading: boolean) => void
   /** The files did not get through, so nothing was launched; the box says why. */
   onUploadFailed?: () => void
   /** Fixes what the launch runs and where it opens, so an upload cannot change either.
    *  Images come only to a page's box; `[Image #N]` in the prompt is the Nth of them. */
-  captureLaunch: () => (
+  captureLaunch: () => ((
     prompt: string,
     images: readonly NativeChatComposerDraftImage[]
-  ) => boolean | void | Promise<boolean>
+  ) => boolean | void | Promise<boolean>) & { readLaunchReadiness?: () => LaunchPromptReadiness }
 }
 
 /** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
@@ -82,6 +96,7 @@ export function LaunchPromptComposer({
   toolbar,
   composerRef,
   disabled,
+  pendingDefaultSurface,
   onUploadingChange,
   onUploadFailed,
   captureLaunch
@@ -99,6 +114,7 @@ export function LaunchPromptComposer({
   placeholder: string
   toolbar?: NativeChatLaunchToolbar
 }): React.JSX.Element {
+  const t = useTranslate()
   const ownerEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (state) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
@@ -150,56 +166,64 @@ export function LaunchPromptComposer({
           : text
         const input = { text: prompt, attachments }
         const launchCaptured = captureLaunch()
-        const launch = (prepared: typeof input) => {
-          const result = onPage
-            ? launchCaptured(
-                prepared.text,
-                prepared.attachments.map(({ id, path, connectionId }) => ({
-                  id,
-                  path,
-                  ...(connectionId ? { connectionId } : {})
-                }))
-              )
-            : launchCaptured(launchPromptText(prepared), [])
-          keptByPage.current = onPage && result === false
-          return result instanceof Promise ? result : result !== false
-        }
-        if (!remote && !attachmentUnsupported) {
-          return launch(input)
-        }
-        const staged = new Set(getNativeChatStagedFilePaths(currentDraftScope(scopeKey)))
-        for (const attachment of input.attachments) {
-          if (!attachment.connectionId && attachment.path) {
-            staged.add(attachment.path)
+        return runLaunchPromptWhenReady(
+          launchCaptured,
+          () => {
+            const launch = (prepared: typeof input) => {
+              const result = onPage
+                ? launchCaptured(
+                    prepared.text,
+                    prepared.attachments.map(({ id, path, connectionId }) => ({
+                      id,
+                      path,
+                      ...(connectionId ? { connectionId } : {})
+                    }))
+                  )
+                : launchCaptured(launchPromptText(prepared), [])
+              keptByPage.current = onPage && result === false
+              return result instanceof Promise ? result : result !== false
+            }
+            if (!remote && !attachmentUnsupported) {
+              return launch(input)
+            }
+            const staged = new Set(getNativeChatStagedFilePaths(currentDraftScope(scopeKey)))
+            for (const attachment of input.attachments) {
+              if (!attachment.connectionId && attachment.path) {
+                staged.add(attachment.path)
+              }
+            }
+            if (!staged.size) {
+              return launch(input)
+            }
+            const paths = stagedInputPaths(staged, input)
+            if (!paths.length) {
+              return launch(input)
+            }
+            if (attachmentUnsupported) {
+              return Promise.reject(new Error(nativeChatLocalAttachmentUnsupportedNotice()))
+            }
+            const showUploading = (next: boolean): void => {
+              setUploading(next)
+              onUploadingChange?.(next)
+            }
+            showUploading(true)
+            return uploadLaunchPromptFiles(
+              input,
+              paths,
+              worktreeId,
+              runtimeEnvironmentId,
+              () => active.current === destination
+            )
+              .then(launch, (error: unknown) => {
+                onUploadFailed?.()
+                throw error
+              })
+              .finally(() => showUploading(false))
+          },
+          (reason) => {
+            keptByPage.current = reason === 'default-surface-pending'
           }
-        }
-        if (!staged.size) {
-          return launch(input)
-        }
-        const paths = stagedInputPaths(staged, input)
-        if (!paths.length) {
-          return launch(input)
-        }
-        if (attachmentUnsupported) {
-          return Promise.reject(new Error(nativeChatLocalAttachmentUnsupportedNotice()))
-        }
-        const showUploading = (next: boolean): void => {
-          setUploading(next)
-          onUploadingChange?.(next)
-        }
-        showUploading(true)
-        return uploadLaunchPromptFiles(
-          input,
-          paths,
-          worktreeId,
-          runtimeEnvironmentId,
-          () => active.current === destination
         )
-          .then(launch, (error: unknown) => {
-            onUploadFailed?.()
-            throw error
-          })
-          .finally(() => showUploading(false))
       },
       optionsSurface: NO_OPTIONS_SURFACE,
       optionSnapshot: [],
@@ -209,7 +233,7 @@ export function LaunchPromptComposer({
       ...(worktreeId ? { worktreeId } : {}),
       ...(skillHostId ? { skillHostId } : {}),
       ...(skillRepoId ? { skillRepoId } : {}),
-      keepDraftUntilAccepted: remote || attachmentUnsupported,
+      keepDraftUntilAccepted: remote || attachmentUnsupported || pendingDefaultSurface === true,
       ...(pageHoldsFiles
         ? { attachmentStagingScope: currentDraftScope(scopeKey) }
         : attachmentUnsupported
@@ -234,6 +258,7 @@ export function LaunchPromptComposer({
       uploading,
       destination,
       remote,
+      pendingDefaultSurface,
       pageHoldsFiles,
       attachmentUnsupported,
       captureLaunch,
@@ -249,25 +274,37 @@ export function LaunchPromptComposer({
     ]
   )
   const notices = useMemo(
-    (): NativeChatComposerNotice[] =>
-      composerError ? [{ key: 'composer-error', kind: 'error', ...composerError }] : [],
-    [composerError]
+    (): NativeChatComposerNotice[] => [
+      ...(pendingDefaultSurface
+        ? [
+            {
+              key: 'host-default-pending',
+              kind: 'host' as const,
+              tone: 'muted' as const,
+              text: terminalPendingLabel()
+            }
+          ]
+        : []),
+      ...(composerError
+        ? [{ key: 'composer-error', kind: 'error' as const, ...composerError }]
+        : [])
+    ],
+    [composerError, pendingDefaultSurface]
   )
   const launchPrompt = useMemo(
     () => ({
-      onEmptySubmit: () => {
-        if (disabled || uploading) {
-          return
-        }
-        const submitted = readNativeChatComposerDraft(scopeKey)
-        if (captureLaunch()('', []) !== false) {
-          clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
-        }
-      },
+      onEmptySubmit: () =>
+        createEmptyLaunchPromptSubmit(
+          Boolean(disabled || uploading),
+          captureLaunch,
+          () => readNativeChatComposerDraft(scopeKey),
+          (submitted) => clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted),
+          () => transport.onError(launchPromptRefusalNotice(t))
+        )(),
       placeholder,
       ...(toolbar ? { toolbar } : {})
     }),
-    [disabled, uploading, captureLaunch, placeholder, scopeKey, toolbar]
+    [disabled, uploading, captureLaunch, placeholder, scopeKey, toolbar, transport, t]
   )
   return (
     <NativeChatComposer

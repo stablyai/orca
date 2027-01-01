@@ -53,6 +53,8 @@ export type AgentPickerEntry = {
   rows: NewTabAgentMenuRow[]
   surfaces: AgentPickerSurface[]
   defaultSurface: AgentPickerSurface
+  /** The host has not answered its default; explicit surface choices may still launch. */
+  defaultSurfacePending?: boolean
   terminal: AgentDedicatedChoices
   structured: AgentDedicatedChoices
   arguments?: string | null
@@ -78,6 +80,8 @@ export type AgentPickerEntry = {
 export type AgentPickerDraft = {
   agent: TuiAgent
   surface: AgentPickerSurface
+  /** Composer Send follows the host default; named surface buttons explicitly choose their route. */
+  surfaceImplicit?: boolean
   choices: AgentDedicatedChoices
   argumentsOwner?: string
   arguments?: string | null
@@ -94,6 +98,19 @@ export type AgentPickerDraft = {
   }
   /** The first prompt typed in the panel, set only on the launch: never part of a kept setup. */
   prompt?: string
+}
+
+export function agentPickerComposerLaunchDraft(
+  entry: Pick<AgentPickerEntry, 'defaultSurface'>,
+  draft: AgentPickerDraft,
+  surface: AgentPickerSurface | undefined,
+  namedSurface: boolean
+): AgentPickerDraft {
+  return {
+    ...draft,
+    surface: namedSurface ? (surface ?? entry.defaultSurface) : entry.defaultSurface,
+    surfaceImplicit: !namedSurface
+  }
 }
 
 export function agentPickerDraft(

@@ -6,6 +6,10 @@ import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
 import { readRegisteredAgentPermissionModes } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { resolveShortcutSurfaceLaunch } from './agent-tab-shortcut-surface'
 import { isBotAgent } from '#shared/bot-types'
 import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
 import {
@@ -68,11 +72,32 @@ export function botChatDefaults(worktreeId: string, agent: string) {
   return permission ? { ...options, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : options
 }
 
-function launchAgentTab(
+async function launchAgentTab(
   worktreeId: string,
   agent: TuiAgent,
-  { groupId, focusIntent }: AgentTabLaunchContext
-): void {
+  { groupId, focusIntent }: AgentTabLaunchContext,
+  isTargetCurrent: () => boolean
+): Promise<void> {
+  const state = useAppStore.getState()
+  const remoteOwner =
+    parseExecutionHostId(getKnownExecutionHostIdForWorktree(state, worktreeId))?.kind === 'runtime'
+  let surface: ReturnType<typeof resolveShortcutSurfaceLaunch> = {}
+  if (remoteOwner) {
+    try {
+      const preferences = await ensureAgentLaunchPreferences(
+        state,
+        worktreeLaunchWorkspace(worktreeId)
+      )
+      if (!isTargetCurrent()) {
+        focusIntent.cancel()
+        return
+      }
+      surface = resolveShortcutSurfaceLaunch(preferences, agent, remoteOwner)
+    } catch {
+      focusIntent.cancel()
+      return
+    }
+  }
   launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
     focusIntent,
@@ -80,7 +105,8 @@ function launchAgentTab(
     worktreeId,
     groupId,
     chatSessionOptions: botChatDefaults(worktreeId, agent),
-    launchSource: 'shortcut'
+    launchSource: 'shortcut',
+    ...surface
   })
 }
 
@@ -101,14 +127,14 @@ export function launchAgentTabShortcut(
   }
   const context = captureAgentTabLaunchContext(worktreeId, groupId)
   if (agent) {
-    launchAgentTab(worktreeId, agent, context)
+    void launchAgentTab(worktreeId, agent, context, isTargetCurrent)
     return
   }
   void pendingAgent?.then((settledAgent) => {
     // Why: a slow host probe must not open a tab in a pane (or on a host) the user has since left.
     const targetCurrent = isTargetCurrent()
     if (settledAgent && targetCurrent) {
-      launchAgentTab(worktreeId, settledAgent, context)
+      void launchAgentTab(worktreeId, settledAgent, context, isTargetCurrent)
       return
     }
     context.focusIntent.cancel()

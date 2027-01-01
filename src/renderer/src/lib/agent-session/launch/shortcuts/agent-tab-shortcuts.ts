@@ -8,6 +8,9 @@ import {
 } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { loadDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
   type AgentLaunchRouteStore,
@@ -47,18 +50,41 @@ export function listBoundAgentTabActions(
   return bound
 }
 
+export function shortcutAgentLaunchStoreFor(
+  store: AgentLaunchRouteStore,
+  preferences: Pick<AgentLaunchPreferences, 'nativeChatDefaults'>,
+  worktreeId: string
+): AgentLaunchRouteStore {
+  const remoteOwner =
+    parseExecutionHostId(getKnownExecutionHostIdForWorktree(store, worktreeId))?.kind === 'runtime'
+  return remoteOwner
+    ? {
+        ...store,
+        settings: {
+          ...store.settings!,
+          agentDefaultSurface: preferences.nativeChatDefaults?.agentDefaultSurface,
+          nativeChatProviders: preferences.nativeChatDefaults?.nativeChatProviders
+        }
+      }
+    : store
+}
+
 /** Use the enabled/detected or chat-capable default, then auto-pick; blank applies only to workspace creation, so explicit agent chords still launch. */
 export function resolveDefaultAgentForNewTab(args: {
   defaultTuiAgent: TuiAgent | 'blank' | null | undefined
   detectedAgentIds: readonly TuiAgent[] | null | undefined
   disabledTuiAgents: readonly TuiAgent[] | null | undefined
+  nativeChatDefaults?: AgentLaunchPreferences['nativeChatDefaults']
   chatIn?: { store: AgentLaunchRouteStore; worktreeId: string }
 }): TuiAgent | null {
   const { chatIn } = args
   return resolveDefaultAgentForWorkspace({
     ...args,
     defaultTuiAgent: args.defaultTuiAgent === 'blank' ? null : args.defaultTuiAgent,
-    chatIn: chatIn && { store: chatIn.store, workspace: worktreeLaunchWorkspace(chatIn.worktreeId) }
+    chatIn: chatIn && {
+      store: shortcutAgentLaunchStoreFor(chatIn.store, args, chatIn.worktreeId),
+      workspace: worktreeLaunchWorkspace(chatIn.worktreeId)
+    }
   })
 }
 

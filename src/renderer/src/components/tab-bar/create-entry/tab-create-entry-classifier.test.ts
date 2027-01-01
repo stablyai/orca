@@ -1,13 +1,206 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  runLaunchPromptWhenReady,
+  createEmptyLaunchPromptSubmit
+} from '../../agent/launch-prompt-send-gate'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { classifyTabEntryQuery, getTabEntryOptions } from './tab-create-entry-classifier'
 import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
+import {
+  buildAgentPickerLaunchOptions,
+  buildTabAgentLaunchOptionsFromRows,
+  configuredAgentPickerLaunchOption,
+  tabAgentLaunchOptionDisabled
+} from './tab-agent-launch-options'
+import {
+  agentPickerEntriesFromRows,
+  agentPickerComposerLaunchDraft,
+  agentPickerDraft
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import {
+  agentPickerDefaultSurfaceReady,
+  agentPickerLaunchDraftReady
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 
 const EMPTY_FILES: RuntimeFileListState = {
   files: [],
   loading: false,
   loadError: null
 }
+
+it('holds implicit picker and omnibox launches until the host surface settles', () => {
+  const [entry] = agentPickerEntriesFromRows(
+    [{ kind: 'cli', agent: 'claude', chat: true }],
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    () => 'Claude',
+    null
+  )
+  const pending = { ...entry, defaultSurfacePending: true }
+  const [option] = buildAgentPickerLaunchOptions([pending])
+  expect(agentPickerDefaultSurfaceReady(pending)).toBe(false)
+  expect(tabAgentLaunchOptionDisabled(option)).toBe(true)
+  expect(agentPickerDefaultSurfaceReady(pending, 'chat')).toBe(true)
+  expect(agentPickerDefaultSurfaceReady(pending, 'terminal')).toBe(true)
+  expect(
+    tabAgentLaunchOptionDisabled(
+      configuredAgentPickerLaunchOption(option, {
+        agent: 'claude',
+        surface: 'chat',
+        choices: {}
+      })
+    )
+  ).toBe(false)
+  expect(
+    tabAgentLaunchOptionDisabled(
+      configuredAgentPickerLaunchOption(option, {
+        agent: 'claude',
+        surface: 'terminal',
+        choices: {}
+      })
+    )
+  ).toBe(false)
+  const settled = { ...entry, defaultSurfacePending: false }
+  expect(agentPickerDefaultSurfaceReady(settled)).toBe(true)
+  expect(tabAgentLaunchOptionDisabled(buildAgentPickerLaunchOptions([settled])[0])).toBe(false)
+})
+
+it('keeps composer default intent pending and named surface buttons explicit', () => {
+  const [entry] = agentPickerEntriesFromRows(
+    [{ kind: 'cli', agent: 'claude', chat: true }],
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    () => 'Claude',
+    null
+  )
+  const pending = { ...entry, defaultSurfacePending: true }
+  const [option] = buildAgentPickerLaunchOptions([pending])
+  const composer = agentPickerComposerLaunchDraft(
+    pending,
+    agentPickerDraft(pending),
+    'terminal',
+    false
+  )
+  expect(composer.surfaceImplicit).toBe(true)
+  expect(agentPickerLaunchDraftReady(pending, composer)).toBe(false)
+  expect(tabAgentLaunchOptionDisabled(configuredAgentPickerLaunchOption(option, composer))).toBe(
+    true
+  )
+  const terminal = agentPickerComposerLaunchDraft(
+    pending,
+    agentPickerDraft(pending),
+    'terminal',
+    true
+  )
+  const chat = agentPickerComposerLaunchDraft(pending, agentPickerDraft(pending), 'chat', true)
+  expect(terminal.surfaceImplicit).toBe(false)
+  expect(chat.surfaceImplicit).toBe(false)
+  expect(agentPickerLaunchDraftReady(pending, terminal)).toBe(true)
+  expect(agentPickerLaunchDraftReady(pending, chat)).toBe(true)
+  expect(tabAgentLaunchOptionDisabled(configuredAgentPickerLaunchOption(option, terminal))).toBe(
+    false
+  )
+  expect(tabAgentLaunchOptionDisabled(configuredAgentPickerLaunchOption(option, chat))).toBe(false)
+  const settled = { ...entry, defaultSurfacePending: false }
+  expect(agentPickerLaunchDraftReady(settled, composer)).toBe(true)
+  expect(
+    tabAgentLaunchOptionDisabled(
+      configuredAgentPickerLaunchOption(buildAgentPickerLaunchOptions([settled])[0], composer)
+    )
+  ).toBe(false)
+})
+
+it('resolves deferred implicit composer Send from the current host default', () => {
+  const captured = { agent: 'claude' as const, surface: 'terminal' as const, choices: {} }
+  const current = { defaultSurface: 'chat' as const }
+  expect(agentPickerComposerLaunchDraft(current, captured, undefined, false)).toMatchObject({
+    surface: 'chat',
+    surfaceImplicit: true
+  })
+  expect(agentPickerComposerLaunchDraft(current, captured, 'terminal', true)).toMatchObject({
+    surface: 'terminal',
+    surfaceImplicit: false
+  })
+})
+
+it('refuses pending composer Send before uploading attachments', () => {
+  const upload = vi.fn(() => 'uploaded')
+  const suppressed = vi.fn()
+  const reportRefusal = vi.fn()
+  const onRefused = (reason: 'default-surface-pending' | 'refused') => {
+    if (reason === 'default-surface-pending') {
+      suppressed()
+    } else {
+      reportRefusal()
+    }
+  }
+  expect(
+    runLaunchPromptWhenReady(
+      {
+        readLaunchReadiness: () => ({ ready: false, reason: 'default-surface-pending' })
+      },
+      upload,
+      onRefused
+    )
+  ).toBe(false)
+  expect(upload).not.toHaveBeenCalled()
+  expect(suppressed).toHaveBeenCalledOnce()
+  expect(reportRefusal).not.toHaveBeenCalled()
+  expect(
+    runLaunchPromptWhenReady(
+      {
+        readLaunchReadiness: () => ({ ready: false, reason: 'refused' })
+      },
+      upload,
+      onRefused
+    )
+  ).toBe(false)
+  expect(upload).not.toHaveBeenCalled()
+  expect(suppressed).toHaveBeenCalledOnce()
+  expect(reportRefusal).toHaveBeenCalledOnce()
+  expect(
+    runLaunchPromptWhenReady({ readLaunchReadiness: () => ({ ready: true }) }, upload, onRefused)
+  ).toBe('uploaded')
+})
+
+it('reports empty-submit refusals and retains the draft after the host surface settles', () => {
+  const launch = vi.fn(() => true)
+  const clearDraft = vi.fn()
+  const reportRefusal = vi.fn()
+  createEmptyLaunchPromptSubmit(
+    false,
+    () =>
+      Object.assign(launch, {
+        readLaunchReadiness: () => ({ ready: false as const, reason: 'refused' as const })
+      }),
+    () => 'draft',
+    clearDraft,
+    reportRefusal
+  )()
+  expect(launch).not.toHaveBeenCalled()
+  expect(clearDraft).not.toHaveBeenCalled()
+  expect(reportRefusal).toHaveBeenCalledOnce()
+})
+
+it('keeps custom explicit surface options launchable while the host default is pending', () => {
+  const [entry] = agentPickerEntriesFromRows(
+    [{ kind: 'cli', agent: 'claude', chat: true }],
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    () => 'Claude',
+    null
+  )
+  const implicit = buildAgentPickerLaunchOptions([{ ...entry, defaultSurfacePending: true }])[0]
+  const explicit = buildTabAgentLaunchOptionsFromRows([
+    { kind: 'chat', agent: 'custom-chat', custom: true, displayName: 'Custom Chat' },
+    { kind: 'terminal', agent: 'custom-cli', custom: true, displayName: 'Custom Terminal' }
+  ])
+  expect(tabAgentLaunchOptionDisabled(implicit)).toBe(true)
+  expect(explicit[0].setup).toBeUndefined()
+  expect(explicit[1].setup).toBeUndefined()
+  expect(tabAgentLaunchOptionDisabled(explicit[0])).toBe(false)
+  expect(tabAgentLaunchOptionDisabled(explicit[1])).toBe(false)
+})
 
 describe('tab create entry file:// classification', () => {
   it('classifies local file:// links across extensions, folders, Windows drive paths, and #fragments', () => {

@@ -110,7 +110,11 @@ export function ProjectedAgentMenuItems({
   const hold = (): void => {
     if (!held && hostUnavailableReason) {
       const entries = latestInventory?.getSnapshot()
-      setHeld({ model, pickerInventory: entries && createAgentPickerInventorySource(entries) })
+      setHeld({
+        model,
+        pickerInventory:
+          entries && createAgentPickerInventorySource(entries, model.pendingDefaultSurface)
+      })
     }
   }
   return (
@@ -176,7 +180,9 @@ export function ProjectedAgentMenuItems({
             )
           }
           const shortcutLabel =
-            agentMenuRowReady(row) && isTuiAgent(agent) ? shortcutLabels?.get(agent) : undefined
+            agentMenuRowReady(row) && !model.pendingDefaultSurface && isTuiAgent(agent)
+              ? shortcutLabels?.get(agent)
+              : undefined
           const pendingReason = terminalPendingReason(model.terminalPending, row, t)
           const rowContent = (
             <>
@@ -203,6 +209,7 @@ export function ProjectedAgentMenuItems({
                   label={label}
                   terminalPending={model.terminalPending}
                   disabled={disabled}
+                  defaultDisabled={model.pendingDefaultSurface}
                   runLaunch={runLaunch}
                 >
                   {rowContent}
@@ -213,7 +220,7 @@ export function ProjectedAgentMenuItems({
                   disabled={disabled || !!pendingReason}
                   aria-description={pendingReason}
                   onSelect={(event) => {
-                    if (runLaunch(row) === false) {
+                    if (model.pendingDefaultSurface || runLaunch(row) === false) {
                       event.preventDefault()
                     }
                   }}

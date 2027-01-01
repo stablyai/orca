@@ -6,7 +6,10 @@ import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-men
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useNewTabAgentMenuRows } from '../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import type { TabAgentLaunchOption } from '../create-entry/tab-agent-launch-options'
+import {
+  tabAgentLaunchOptionDisabled,
+  type TabAgentLaunchOption
+} from '../create-entry/tab-agent-launch-options'
 import { buildTabCreateMenuOptions, type TabCreateMenuOption } from './tab-create-menu-options'
 import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
 import {
@@ -215,6 +218,9 @@ export function useTabBarCreateMenuController({
       queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true)
   })
   const launchAgentFromNewTabEntry = (option: TabAgentLaunchOption) => {
+    if (tabAgentLaunchOptionDisabled(option)) {
+      return false
+    }
     if (option.row) {
       return option.setup
         ? launchAgentRow(option.row, option.setup, option.pickerEntry)
