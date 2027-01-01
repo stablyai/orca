@@ -7,7 +7,7 @@ import { useAppStore } from '@/store'
 import { clearFileExplorerUndoHistory } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import type { ImportItemResult } from '#shared/file-import/filesystem-import-result'
-import { useFileExplorerPaste } from './useFileExplorerPaste'
+import { useFileExplorerPaste } from './use-file-explorer-paste'
 
 type PasteSetup = {
   readClipboardPasteContent?: ReturnType<typeof vi.fn>

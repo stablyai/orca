@@ -45,16 +45,23 @@ it('publishes a public.file-url on macOS', async () => {
 })
 
 it('publishes CF_HDROP and FileNameW on Windows so Orca can read its own copy back', async () => {
-  const deps = clipboardDeps({ platform: 'win32' })
+  const windowsPath = 'C:\\work\\a.txt'
+  const deps = clipboardDeps({
+    platform: 'win32',
+    resolveFilePath: async () => ({ ok: true, path: windowsPath })
+  })
 
-  await expect(writeFileToClipboard('C:\\work\\a.txt', deps)).resolves.toEqual({ ok: true })
+  // Input only needs to be absolute on the host; the resolved Windows path is what reaches the helper.
+  await expect(writeFileToClipboard('/work/a.txt', deps)).resolves.toEqual({ ok: true })
   const spec = deps.runProcess.mock.calls[0][0] as ProcessSpec
-  const script = spec.args.join(' ')
-  expect(spec.args).toContain('-Sta')
-  expect(script).toContain("SetData('FileDrop'")
-  expect(script).toContain("SetData('FileNameW'")
+  const args = spec.args ?? []
+  const script = args.join(' ')
+  expect(args).toContain('-Sta')
+  expect(script).toContain("SetData('FileDrop', $true, [string[]]@($path)")
+  expect(script).toContain("SetData('FileNameW', $false, [string[]]@($path)")
+  expect(script).not.toContain('GetBytes')
   expect(script).toContain('SetDataObject')
-  expect(spec.env?.ORCA_CLIPBOARD_FILE).toBe('C:\\work\\a.txt')
+  expect(spec.env?.ORCA_CLIPBOARD_FILE).toBe(windowsPath)
 })
 
 it('writes a text/uri-list payload on KDE', async () => {
@@ -78,10 +85,11 @@ it('writes a copied-files payload on GNOME-family desktops', async () => {
 it('reports a failed clipboard helper', async () => {
   const deps = clipboardDeps({
     platform: 'win32',
+    resolveFilePath: async () => ({ ok: true, path: 'C:\\work\\a.txt' }),
     runProcess: vi.fn(async () => ({ ...okProcess(), code: 1 }))
   })
 
-  await expect(writeFileToClipboard('C:\\work\\a.txt', deps)).resolves.toEqual({
+  await expect(writeFileToClipboard('/work/a.txt', deps)).resolves.toEqual({
     ok: false,
     reason: 'clipboard-command-failed'
   })

@@ -62,7 +62,7 @@ export async function writeFileToClipboard(
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `Add-Type -AssemblyName System.Windows.Forms; $data = New-Object System.Windows.Forms.DataObject; $path = $env:${WINDOWS_CLIPBOARD_FILE_ENV}; $data.SetData('FileDrop', $true, [string[]]@($path)); $data.SetData('FileNameW', $false, [System.Text.Encoding]::Unicode.GetBytes($path + [char]0 + [char]0)); [System.Windows.Forms.Clipboard]::SetDataObject($data, $true)`
+        `Add-Type -AssemblyName System.Windows.Forms; $data = New-Object System.Windows.Forms.DataObject; $path = $env:${WINDOWS_CLIPBOARD_FILE_ENV}; $data.SetData('FileDrop', $true, [string[]]@($path)); $data.SetData('FileNameW', $false, [string[]]@($path)); [System.Windows.Forms.Clipboard]::SetDataObject($data, $true)`
       ],
       env: { ...process.env, [WINDOWS_CLIPBOARD_FILE_ENV]: clipboardPath }
     })
