@@ -148,8 +148,10 @@ export function useFolderSubmitOrchestration(
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
             stopForSetupChoice()
+            groupSetup.assertSetupUnchanged(inspected.hookSettings, true)
             return
           }
+          groupSetup.assertSetupUnchanged(inspected.hookSettings)
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
           const confirmed = await confirmWorkspaceSetupDecision(
             useAppStore.getState,

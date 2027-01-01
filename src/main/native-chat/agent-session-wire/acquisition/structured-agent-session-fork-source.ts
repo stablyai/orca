@@ -86,7 +86,6 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         | 'rewindUnconfirmed'
         | 'turnActive'
         | 'savedConversationMissing'
-        | 'providerRejected'
         | 'launchFolderMissing' = 'savedConversationMissing'
     ): never => {
       const refusal =
