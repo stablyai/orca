@@ -23,6 +23,7 @@ export function GrokUsageSetting({
   const lines = getWindowSections(usage, t).flatMap(({ label, window }) =>
     window ? [{ label, window }] : []
   )
+  const named = lines.length > 1
   const monthlyTitle = t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
   return (
     <SearchableSetting
@@ -45,31 +46,50 @@ export function GrokUsageSetting({
       keywords={usage.monthly ? [...(keywords ?? []), monthlyTitle] : keywords}
       className="py-3"
     >
-      <div className="space-y-1">
-        {lines.map(({ label, window }, index) => (
-          <div key={label} className="flex items-center gap-2 text-xs">
-            <Badge variant="secondary">
-              <AccountUsagePercentage usedPercent={window.usedPercent} />
-            </Badge>
-            {lines.length > 1 ? <span className="text-muted-foreground">{label}</span> : null}
-            {window.resetDescription ? (
-              <span className="text-muted-foreground">
-                {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
-                  when: window.resetDescription
-                })}
-              </span>
-            ) : null}
-            {usage.status === 'error' ? (
-              <span className="shrink-0 text-muted-foreground">
-                <UsageUpdatedAge updatedAt={usage.updatedAt} />
-              </span>
-            ) : null}
-            {index === 0 && accountLabel ? (
-              <span className="truncate text-muted-foreground">{accountLabel}</span>
-            ) : null}
-          </div>
-        ))}
-        {children}
+      <div
+        className={
+          named
+            ? 'grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-xs'
+            : 'space-y-1 text-xs'
+        }
+      >
+        {lines.map(({ label, window }, index) => {
+          const details = (
+            <>
+              {window.resetDescription ? (
+                <span className="text-muted-foreground">
+                  {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
+                    when: window.resetDescription
+                  })}
+                </span>
+              ) : null}
+              {usage.status === 'error' ? (
+                <span className="shrink-0 text-muted-foreground">
+                  <UsageUpdatedAge updatedAt={usage.updatedAt} />
+                </span>
+              ) : null}
+              {index === 0 && accountLabel ? (
+                <span className="truncate text-muted-foreground">{accountLabel}</span>
+              ) : null}
+            </>
+          )
+          return (
+            <div key={label} className={named ? 'contents' : 'flex items-center gap-2'}>
+              <Badge variant="secondary">
+                <AccountUsagePercentage usedPercent={window.usedPercent} />
+              </Badge>
+              {named ? (
+                <>
+                  <span className="text-muted-foreground">{label}</span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2">{details}</div>
+                </>
+              ) : (
+                details
+              )}
+            </div>
+          )
+        })}
+        {children ? <div className="col-span-full">{children}</div> : null}
       </div>
     </SearchableSetting>
   )
