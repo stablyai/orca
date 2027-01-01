@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { Volume2, VolumeX } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
@@ -31,7 +32,7 @@ import {
 import { useBrowserPagesHaveHeldPrompt } from '../../browser-pane/page-prompts/browser-page-prompt-held-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 
-const LazyBrowserTabContextMenu = lazyWithRetry(
+const LazyBrowserTabContextMenu = lazyWithLocalRetry(
   () => import('./BrowserTabContextMenu').then((m) => ({ default: m.BrowserTabContextMenu })),
   { reloadKey: 'browser-tab-context-menu' }
 )
@@ -258,8 +259,13 @@ export default function BrowserTab({
         </div>
       </ContextMenuTrigger>
       {hasOpenedMenu ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab.browser-context-menu"
+          openKey={menuOpen}
+          onFail={() => setMenuOpen(false)}
+        >
           <LazyBrowserTabContextMenu
+            fallback={null}
             tab={tab}
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}
@@ -275,7 +281,7 @@ export default function BrowserTab({
             onCloseOthers={onCloseOthers}
             onOpenExternally={(url) => void window.api.shell.openUrl(url)}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
     </ContextMenu>
   )
