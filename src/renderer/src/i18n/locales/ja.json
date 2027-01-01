@@ -2404,6 +2404,7 @@
         "importedOne": "1 個の変数を追加しました",
         "importedMany": "{{count}} 個の変数を追加しました",
         "invalidNameShort": "A–Z、0–9、_ を使用してください",
+        "invalidNameMixedCase": "A–Z、a–z、0–9、_ を使用してください",
         "duplicateName": "{{key}} はすでに存在します",
         "removedToast": "{{key}} を削除しました",
         "title": "環境変数",
@@ -25059,6 +25060,7 @@
         },
         "lostTexts": {
           "chatDrafts_other": "{{count}} 件の未送信のチャットメッセージが削除されます。",
+          "commitMessages_other": "{{count}} 件の未送信のコミットメッセージが削除されます。",
           "savedTerminals_other": "{{count}} 個のターミナルに保存されたテキストが削除されます。",
           "keptFiles_other": "見つからないワークスペースから保持されていた {{count}} 個のファイルの未保存の編集は削除されます: {{files}}"
         }
