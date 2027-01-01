@@ -35750,6 +35750,7 @@
       "deleteUnfinished": "Não foi possível excluir um dos chats deste bot. Exclua o bot de novo para concluir."
     },
     "google": {
+      "cleanupUnconfirmed": "O bot foi excluído. Alguns dados de configuração do Google ainda podem estar salvos no host.",
       "bot": {
         "account": "Conta",
         "settingUp": "Configurando",

@@ -34372,6 +34372,7 @@
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "google": {
+      "cleanupUnconfirmed": "Bot silindi. Bazı Google kurulum bilgileri hâlâ ana bilgisayarda kayıtlı olabilir.",
       "signInRun": {
         "cancelled": "Google oturum açma işlemi iptal edildi.",
         "failed": "Google oturum açma başarısız oldu. Yeniden deneyin.",
