@@ -14,7 +14,10 @@ import {
   readGitCommandFailureText
 } from '#shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
-import { unstagedConflictResolutionsText } from '../../source-control/mutations/unstaged-conflict-resolutions'
+import {
+  hasUnstagedConflictResolutions,
+  UNSTAGED_CONFLICT_RESOLUTIONS
+} from '../../source-control/mutations/unstaged-conflict-resolutions'
 import { runSequencerCommand } from './sequencer-command'
 import { isShallowCloneBoundary } from './shallow-clone-boundary'
 import {
@@ -316,11 +319,8 @@ export async function recoverSequencer(
         `Git stopped this ${operation} before applying its next step (for example, local changes were in the way), so continuing would skip it. Abort, or finish it in a terminal.`
       )
     }
-    if (action === 'continue') {
-      const unstaged = await unstagedConflictResolutionsText(worktreePath, options)
-      if (unstaged) {
-        throw new Error(unstaged)
-      }
+    if (action === 'continue' && (await hasUnstagedConflictResolutions(worktreePath, options))) {
+      throw new Error(UNSTAGED_CONFLICT_RESOLUTIONS)
     }
     if (action === 'abort') {
       await assertOperationRunIdentity(

@@ -8,7 +8,7 @@ import { detectConflictOperation, readOperationInProgress } from './git-conflict
 import { keepCommentLines } from './prepared-commit-message'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { resolveGitDir } from '../resolve-git-dir'
-import { unstagedConflictResolutionsText } from './unstaged-conflict-resolutions'
+import { hasUnstagedConflictResolutions } from './unstaged-conflict-resolutions'
 import { HOST_COPY, type GitCommitOutcome } from '#shared/host-copy/host-copy'
 
 export async function commitChanges(
@@ -32,9 +32,8 @@ export async function completeMerge(
   if ((await detectConflictOperation(worktreePath, options)) !== 'merge') {
     return { success: false, error: HOST_COPY.noMergeInProgress, errorCode: 'noMergeInProgress' }
   }
-  const unstaged = await unstagedConflictResolutionsText(worktreePath, options)
-  if (unstaged) {
-    return { success: false, error: unstaged }
+  if (await hasUnstagedConflictResolutions(worktreePath, options)) {
+    return { success: false }
   }
   const messageFile = join(await resolveGitDir(worktreePath, options), 'MERGE_MSG')
   const restore = await keepCommentLines(messageFile, { isMerge: true })

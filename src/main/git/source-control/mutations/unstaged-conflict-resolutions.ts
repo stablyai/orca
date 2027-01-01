@@ -4,36 +4,67 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 
-/**
- * Why a merge, cherry-pick or revert can't be continued yet: a conflict's file changed after it was staged
- * as resolved, or was unstaged again. Git would commit the older text without a word.
- */
-export async function unstagedConflictResolutionsText(
+const RESOLVED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} ([1-3])\t([^\0]+)\0/g
+const OUR_STAGE = '2'
+
+/** Git's own words when `rebase --continue` refuses unstaged changes. */
+export const UNSTAGED_CONFLICT_RESOLUTIONS =
+  'You must edit all merge conflicts and then mark them as resolved using git add'
+
+/** Whether a conflict's file changed after it was staged as resolved, or was unstaged again: Git would commit the older text. */
+export async function hasUnstagedConflictResolutions(
   worktreePath: string,
   options: GitRuntimeOptions
-): Promise<string | null> {
-  const execution = gitOptionsForWorktree(worktreePath, options)
+): Promise<boolean> {
+  const execution = {
+    ...gitOptionsForWorktree(worktreePath, options),
+    // An output cap would block Continue in a worktree with very many changed files.
+    maxBuffer: Number.MAX_SAFE_INTEGER
+  }
+  const listsResolvedPath = async (args: string[], resolvedPaths: ReadonlySet<string>) => {
+    const { stdout } = await gitExecFileAsync(args, execution)
+    return stdout.split('\0').some((path) => resolvedPaths.has(path))
+  }
   // Git remembers a resolved path until the next operation, also once it is unstaged.
   const { stdout: resolved } = await gitExecFileAsync(
-    ['ls-files', '--resolve-undo', '--full-name', '-z'],
+    ['ls-files', '--resolve-undo', '--full-name', '-z', '--', ':/'],
     execution
   )
-  const resolvedPaths = new Set(
-    resolved.split('\0').map((record) => record.slice(record.indexOf('\t') + 1))
-  )
-  resolvedPaths.delete('')
+  const resolvedPaths = new Set<string>()
+  const ourPaths = new Set<string>()
+  for (const [, stage, path] of resolved.matchAll(RESOLVED_STAGE_RECORD)) {
+    resolvedPaths.add(path)
+    if (stage === OUR_STAGE) {
+      ourPaths.add(path)
+    }
+  }
   if (resolvedPaths.size === 0) {
-    return null
+    return false
   }
-  const { stdout: changed } = await gitExecFileAsync(
-    ['diff', '--no-ext-diff', '--ignore-submodules=dirty', '--name-only', '-z'],
-    // An output cap would block the merge in a worktree with very many changed files.
-    { ...execution, maxBuffer: Number.MAX_SAFE_INTEGER }
+  if (
+    await listsResolvedPath(
+      [
+        '-c',
+        'diff.relative=false',
+        'diff',
+        '--no-ext-diff',
+        '--no-renames',
+        '--ignore-submodules=dirty',
+        '--name-only',
+        '-z'
+      ],
+      resolvedPaths
+    )
+  ) {
+    return true
+  }
+  // Unstaging a kept file that our side had deleted leaves it untracked, which diff omits.
+  const pathsWeDeleted = resolvedPaths.difference(ourPaths)
+  return (
+    pathsWeDeleted.size > 0 &&
+    listsResolvedPath(
+      ['ls-files', '--others', '--exclude-standard', '--full-name', '-z', '--', ':/'],
+      pathsWeDeleted
+    )
   )
-  const unstaged = changed.split('\0').filter((path) => resolvedPaths.has(path))
-  if (unstaged.length === 0) {
-    return null
-  }
-  const listed = unstaged.slice(0, 3).join(', ') + (unstaged.length > 3 ? ', …' : '')
-  return `${listed} changed after the conflict was resolved. Stage ${unstaged.length > 1 ? 'them' : 'it'}, then continue.`
 }
