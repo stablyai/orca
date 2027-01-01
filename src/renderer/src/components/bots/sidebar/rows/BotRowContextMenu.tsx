@@ -173,7 +173,7 @@ export function BotRowMenuFooter({
 export function SharedBotRowMenuFooter({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const host = useSharedBotHostOf(bot.hostId)
-  return host?.ownerLeft ? (
+  return host?.ended ? (
     <>
       <ContextMenuSeparator />
       <ContextMenuItem
