@@ -137,7 +137,9 @@ function ConnectSteps({
                     ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
                     : view.reason === 'offline'
                       ? offline
-                      : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
+                      : view.reason === 'unclear'
+                        ? t('bots.errors.generic', 'Something went wrong. Try again.')
+                        : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
             </span>
           </DialogDescription>
         ) : (

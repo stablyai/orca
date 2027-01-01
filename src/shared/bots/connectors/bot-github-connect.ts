@@ -20,9 +20,11 @@ export const BotGitHubConnectState = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('waiting') }),
     z.object({ kind: z.literal('signed-in'), login: z.string() }),
+    /** Only after the yes, for whoever lost its answer. */
+    z.object({ kind: z.literal('connected') }),
     z.object({
       kind: z.literal('ended'),
-      reason: z.enum(['expired', 'denied', 'failed']).catch('failed')
+      reason: z.enum(['expired', 'denied', 'failed', 'notSaved']).catch('failed')
     })
   ])
 )

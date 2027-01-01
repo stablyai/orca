@@ -41,7 +41,7 @@ function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
       ),
     state: async (connectId) =>
       gitHubConnectState.interpret(
-        await gitHubConnectState.request(client, { connectId }, NOW_OR_NEVER)
+        await gitHubConnectState.request(client, { connectId }, NOW_OR_NEVER).catch(outOfReach)
       ),
     use: async (connectId) =>
       gitHubUseAccount.interpret(
@@ -166,7 +166,9 @@ export function MobileGitHubConnectAccount({
                   ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
                   : view.reason === 'offline'
                     ? offline
-                    : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
+                    : view.reason === 'unclear'
+                      ? t('bots.errors.generic', 'Something went wrong. Try again.')
+                      : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
           }
           action={{
             label: t('bots.github.connectAccount.newCode', 'Get a new code'),

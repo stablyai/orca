@@ -195,7 +195,8 @@ export function botGitHubConnectCalls(hostId: ExecutionHostId, botId: string) {
   return {
     start: () =>
       callRuntimeRpc(target, 'bots.github.connectAccount', { botId }).catch(unlessOutOfReach),
-    state: (connectId: string) => callRuntimeRpc(target, 'bots.github.connectState', { connectId }),
+    state: (connectId: string) =>
+      callRuntimeRpc(target, 'bots.github.connectState', { connectId }).catch(unlessOutOfReach),
     use: (connectId: string) =>
       callRuntimeRpc(target, 'bots.github.useAccount', { connectId }).catch(unlessOutOfReach),
     cancel: (connectId: string) =>

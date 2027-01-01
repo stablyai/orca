@@ -25,7 +25,8 @@ export type BotGitHubConnectCalls = {
   cancel: (connectId: string) => Promise<unknown>
 }
 
-type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'offline'
+/** `unclear`: the computer didn't say why. */
+type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'offline' | 'unclear'
 
 export type BotGitHubConnectView =
   | { kind: 'starting' }
@@ -77,30 +78,43 @@ export class BotGitHubConnectRun {
     }
     this.connectId = null
     this.show({ kind: 'signed-in', login, using: true })
+    const view = await this.calls.use(connectId).then(
+      ({ connected, reason = 'unclear' as const }): BotGitHubConnectView =>
+        connected ? { kind: 'connected' } : { kind: 'ended', reason },
+      (error: unknown) =>
+        error instanceof BotHostOutOfReach && !error.wasSent
+          ? { kind: 'signed-in' as const, login, using: false, unsent: true as const }
+          : this.outcome(connectId, round)
+    )
+    if (view.kind !== 'signed-in') {
+      this.mayHaveChanged()
+    }
+    if (round === this.round) {
+      this.connectId = view.kind === 'signed-in' ? connectId : null
+      this.show(view)
+    }
+  }
+
+  /** Of a yes whose answer is missing: looked up, as only the person may say it again. */
+  private async outcome(connectId: string, round: number): Promise<BotGitHubConnectView> {
     const until = Date.now() + CODE_LASTS_MS
-    let wasSent = false
-    let answer: BotGitHubConnectUsed | null = null
-    // A yes whose answer was lost is asked again: the host answers it as the first time.
     while (round === this.round && Date.now() < until) {
-      answer = await this.calls.use(connectId).catch((error: unknown) => {
-        wasSent ||= error instanceof BotHostOutOfReach && error.wasSent
-        return error instanceof BotHostOutOfReach ? null : { connected: false }
-      })
-      if (answer) {
-        break
+      const state = await this.calls
+        .state(connectId)
+        .catch((error: unknown) => (error instanceof BotHostOutOfReach ? null : undefined))
+      if (state?.kind === 'signed-in') {
+        return { ...state, using: false }
       }
-      if (!wasSent && round === this.round) {
-        this.connectId = connectId
-        this.show({ kind: 'signed-in', login, using: false, unsent: true })
-        return
+      if (state?.kind === 'connected' || (state?.kind === 'ended' && state.reason === 'notSaved')) {
+        return state
+      }
+      if (state !== null) {
+        break
       }
       await new Promise((resolve) => setTimeout(resolve, ASK_HOST_EVERY_MS))
     }
-    this.mayHaveChanged()
-    const reason = answer ? (answer.reason ?? 'notSaved') : 'offline'
-    if (round === this.round) {
-      this.show(answer?.connected ? { kind: 'connected' } : { kind: 'ended', reason })
-    }
+    // A computer that started again, or an older one, no longer knows it.
+    return { kind: 'ended', reason: 'unclear' }
   }
 
   /** Closed or started again: a code nobody confirmed connects nothing. */
@@ -130,10 +144,10 @@ export class BotGitHubConnectRun {
     }
     if (state.kind === 'waiting') {
       this.askSoon(connectId, round)
-    } else if (state.kind === 'signed-in') {
-      this.show({ ...state, using: false })
-    } else {
+    } else if (state.kind === 'ended') {
       this.end(round, state.reason)
+    } else {
+      this.show(state.kind === 'signed-in' ? { ...state, using: false } : state)
     }
   }
 
