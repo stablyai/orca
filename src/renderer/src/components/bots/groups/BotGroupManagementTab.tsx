@@ -20,6 +20,24 @@ import { BotAvatar } from '../avatars/BotAvatar'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { botErrorText } from '../core/bot-presentation'
 
+async function removeGroupMember(
+  group: BotGroup,
+  bot: Bot,
+  onGroupChanged: ((group: BotGroup) => void) | undefined
+): Promise<void> {
+  const roster = botGroupRosterWithoutMember(group, bot)
+  if (roster.botIds.length === 0) {
+    return
+  }
+  const saved = await callBotGroupRpc(group, 'bots.groups.update', {
+    groupId: group.id,
+    revision: group.revision,
+    ...roster
+  })
+  onGroupChanged?.(saved.group)
+  await refreshBotHostGroups(group.hostId)
+}
+
 /** A group's Home companion tab, with each current member's status and controls. */
 export function BotGroupManagementTab({
   group,
@@ -36,39 +54,27 @@ export function BotGroupManagementTab({
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const remove = async (bot: Bot): Promise<void> => {
+  const remove = (bot: Bot): void => {
     const key = botRefKey(bot)
     if (removing !== null) {
       return
     }
-    const roster = botGroupRosterWithoutMember(group, bot)
-    if (roster.botIds.length === 0) {
-      return
-    }
     setError(null)
     setRemoving(key)
-    try {
-      const saved = await callBotGroupRpc(group, 'bots.groups.update', {
-        groupId: group.id,
-        revision: group.revision,
-        ...roster
-      })
-      onGroupChanged?.(saved.group)
-      await refreshBotHostGroups(group.hostId)
-    } catch (caught: unknown) {
-      setError(botErrorText(caught))
-    } finally {
-      setRemoving(null)
-    }
+    void removeGroupMember(group, bot, onGroupChanged)
+      .catch((caught: unknown) => setError(botErrorText(caught)))
+      .finally(() => setRemoving(null))
   }
 
   return (
     <section
-      aria-label="Management"
+      aria-label={t('bots.groups.managementTab', 'Management')}
       className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
     >
       <div>
-        <h2 className="text-sm font-semibold text-foreground">Management</h2>
+        <h2 className="text-sm font-semibold text-foreground">
+          {t('bots.groups.managementTab', 'Management')}
+        </h2>
       </div>
       {members.length > 0 ? (
         <div role="list" className="flex flex-col gap-2">

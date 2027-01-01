@@ -7,7 +7,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -54,7 +53,7 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import { nativeChatFindQuery } from '../../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
-import { BotGroupManagementTab } from './BotGroupManagementTab'
+import { GroupManagementOverlay, GroupViewTabs, type GroupView } from './BotGroupViewTabs'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -66,6 +65,7 @@ import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-compo
 const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
+// oxlint-disable-next-line complexity -- Home transcript and management overlay share one room lifecycle.
 export function BotGroupChat({
   roomId,
   tabId,
@@ -106,10 +106,7 @@ export function BotGroupChat({
   )
   const group = data?.group ?? found
   const managementGroup = placeGroup ?? group
-  const [groupView, setGroupView] = useState<'home' | 'management'>('home')
-  useEffect(() => {
-    setGroupView('home')
-  }, [roomId])
+  const [groupView, setGroupView] = useState<GroupView>('home')
   const members = useBotGroupMembers(group ?? null)
   const headerMembers = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
@@ -334,26 +331,13 @@ export function BotGroupChat({
             ))
           : null}
         {group && !threadId && roomName ? (
-          <Tabs
-            value={groupView}
-            onValueChange={(value) => setGroupView(value as 'home' | 'management')}
-            className="flex-none gap-0"
-            aria-label="Group views"
-          >
-            <TabsList variant="line" size="header" className="h-9 border-b border-border px-2">
-              <TabsTrigger value="home">Home</TabsTrigger>
-              <TabsTrigger value="management">Management</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <GroupViewTabs value={groupView} onChange={setGroupView} />
         ) : null}
-        {managementVisible ? (
-          <div className="absolute inset-x-0 bottom-0 top-9 z-10 flex min-h-0 flex-col bg-background">
-            <BotGroupManagementTab
-              group={managementGroup}
-              onGroupChanged={onManagementGroupChanged}
-            />
-          </div>
-        ) : null}
+        <GroupManagementOverlay
+          visible={managementVisible}
+          group={managementGroup}
+          onGroupChanged={onManagementGroupChanged}
+        />
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
           <BotGroupChatHeader members={headerMembers} title={roomName} />
         ) : null}
