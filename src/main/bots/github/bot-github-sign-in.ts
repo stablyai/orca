@@ -15,10 +15,12 @@ import type { z } from 'zod'
 import { knownGhLogin, readGhSignIn } from '../connectors/bot-local-sign-ins'
 
 type CloudSignIn = z.infer<typeof ConnectorGitHubBotSignIn>
-type KeptSignIn = Extract<CloudSignIn, { ok: true }>
+type AppSignIn = Extract<BotGitHubSignIn, { as: 'app' }>
 
 // One is asked for again while it still has this long, so a push never starts on an ending one.
 const RENEW_BEFORE_MS = 10 * 60_000
+// Somebody may be allowing code on GitHub right now.
+const KEEP_WITHOUT_CODE_MS = 60_000
 
 const NAME_ONE =
   'The bot signs in to GitHub for one repository at a time. Run this in its folder, or put GH_REPO=owner/name before the command.'
@@ -90,7 +92,9 @@ export function takesAppSignIn(agent: string): boolean {
 }
 
 export class BotGitHubSignIns {
-  private readonly kept = new BoundedMap<string, KeptSignIn>({ maxEntries: 200 })
+  private readonly kept = new BoundedMap<string, { signIn: AppSignIn; until: number }>({
+    maxEntries: 200
+  })
 
   constructor(private readonly deps: BotGitHubSignInDeps) {}
 
@@ -110,9 +114,10 @@ export class BotGitHubSignIns {
       return { as: 'nobody', message: NAME_ONE }
     }
     const key = JSON.stringify([this.deps.account(), bot.id, repository.toLowerCase()])
+    const now = (this.deps.now ?? Date.now)()
     const kept = this.kept.get(key)
-    if (kept && Date.parse(kept.expiresAt) - RENEW_BEFORE_MS > (this.deps.now ?? Date.now)()) {
-      return { as: 'app', login: kept.login, token: kept.token }
+    if (kept && kept.until > now) {
+      return kept.signIn
     }
     this.kept.delete(key)
     const answer = await this.deps.ask(bot.id, repository)
@@ -124,8 +129,12 @@ export class BotGitHubSignIns {
     if (!answer.value.ok) {
       return { as: 'nobody', message: refusalText(answer.value.error, repository) }
     }
-    this.kept.set(key, answer.value)
-    return { as: 'app', login: answer.value.login, token: answer.value.token }
+    const { login, token, code, expiresAt } = answer.value
+    const signIn: AppSignIn = { as: 'app', login, token, ...(code === 'write' ? {} : { code }) }
+    const until =
+      code === 'write' ? Date.parse(expiresAt) - RENEW_BEFORE_MS : now + KEEP_WITHOUT_CODE_MS
+    this.kept.set(key, { signIn, until })
+    return signIn
   }
 }
 
