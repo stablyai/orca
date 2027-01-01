@@ -2,8 +2,7 @@ import { newestModelList } from './agent-model-catalog-models'
 import {
   agentModelCatalogEntryIsVerified,
   agentModelListingExpired,
-  carryHermesRetry,
-  recordAgentModelCatalogListingFailure
+  carryHermesRetry
 } from './agent-model-catalog-verification'
 import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import {
@@ -116,7 +115,6 @@ type AgentModelCatalogSuccessState = {
   entries: Map<string, AgentModelCatalogEntry>
   retiredObservations: Set<string>
   dueEntries: Set<string>
-  partialAttempts: Map<string, { agent: string; at: number }>
   failures: AgentModelCatalogFailures
   efforts: ReturnType<typeof createAgentModelEffortDiscovery>
   now: () => number
@@ -204,22 +202,30 @@ function retainHermesModels(
   }
 }
 
-/** Signed out with its gateway unreachable, `kilo models` exits cleanly without any `kilo/` row. */
-function kiloRecheckLostGateway(
+/** `kilo models` exits cleanly without the models of a provider it could not reach, so a timed
+ *  recheck only adds models; a changed setup or an outdated list still replaces them. */
+function keepKiloModels(
   state: AgentModelCatalogSuccessState,
-  standing: AgentModelCatalogEntry,
+  standing: AgentModelCatalogEntry | undefined,
   success: AgentModelCatalogSuccess
-): boolean {
+): AgentModelCatalogSuccess {
   const now = state.now()
-  const isGatewayModel = ({ id }: { id: string }): boolean => id.startsWith('kilo/')
-  return (
-    standing.agent === 'kilo' &&
-    !success.unavailable &&
-    agentModelListingExpired(standing, now) &&
-    agentModelCatalogEntryIsVerified(state, standing, now) &&
-    standing.models.some(isGatewayModel) &&
-    !success.models.some(isGatewayModel)
-  )
+  if (
+    standing?.agent !== 'kilo' ||
+    success.unavailable ||
+    !agentModelListingExpired(standing, now) ||
+    !agentModelCatalogEntryIsVerified(state, standing, now)
+  ) {
+    return success
+  }
+  const listed = new Set(success.models.map(({ id }) => id))
+  const missing = standing.models.filter(({ id }) => !listed.has(id))
+  return missing.length === 0
+    ? success
+    : {
+        ...success,
+        models: [...success.models, ...missing.map((model) => ({ ...model, isDefault: false }))]
+      }
 }
 
 function recordOfflineFallback(
@@ -331,12 +337,8 @@ function writeAgentModelCatalogSuccess(
     source === 'discovery' &&
     success.complete !== true &&
     standing?.discovered?.complete === true
-  if (source === 'discovery' && standing && kiloRecheckLostGateway(state, standing, success)) {
-    if (settled) {
-      const error = new Error('kilo listed no Kilo Gateway models')
-      recordAgentModelCatalogListingFailure(state, fingerprint, agent, error)
-    }
-    return null
+  if (source === 'discovery') {
+    success = keepKiloModels(state, standing, success)
   }
   const fallback = source === 'discovery' && success.offlineFallback === true
   const reading = {
