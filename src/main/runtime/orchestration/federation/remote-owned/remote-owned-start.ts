@@ -135,11 +135,17 @@ export async function startRemoteOwnedWorker(
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
+  // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
+  const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
+  const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
+  const requestedKind = remoteWorkerRole(
+    params.kind ?? existingTask?.kind ?? db.tasks.getTask(taskId)?.kind
+  )
   const kindSupported =
-    params.kind !== undefined || Boolean(existingTask?.kind)
+    params.kind !== undefined || requestedKind !== undefined
       ? await serverSupports(runtime, server, ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY)
       : false
-  if (params.kind !== undefined && !kindSupported) {
+  if ((params.kind !== undefined || requestedKind === 'reviewer') && !kindSupported) {
     throw new OrchestrationError(
       'capability_unsupported',
       `Connected server ${server.name} does not support worker roles. No effects were applied.`,
@@ -158,9 +164,6 @@ export async function startRemoteOwnedWorker(
   const withCodeWorkTip = await prepareCodeWorkTip(ctx)
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
-  // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
-  const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
-  const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
@@ -187,7 +190,6 @@ export async function startRemoteOwnedWorker(
           createdByRunGeneration: run.consumer_generation
         }
   })
-  const requestedKind = remoteWorkerRole(params.kind ?? existingTask?.kind ?? task.kind)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)

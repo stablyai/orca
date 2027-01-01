@@ -569,6 +569,42 @@ it('refuses an explicit worker role on a server that does not advertise it befor
   })
 })
 
+it('refuses a pre-marked reviewer Task on a server that does not advertise worker roles before any start', async () => {
+  await withPairedServer(async ({ home, server, startOnServer }) => {
+    const task = home.db.tasks.createTask({
+      spec: 'Review the redirect fix',
+      runId: home.activeRunId,
+      kind: 'reviewer'
+    })
+    await expect(startOnServer({ task: task.id }, 'req_premarked_reviewer')).rejects.toMatchObject({
+      code: 'capability_unsupported'
+    })
+    expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
+    expect(getRemotePlacement(home.db, task.id)).toBeUndefined()
+    expect(home.db.tasks.getTask(task.id)?.kind).toBe('reviewer')
+    expect(server.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+  })
+})
+
+it('refuses retrying a pre-marked reviewer Task on a server that does not advertise worker roles', async () => {
+  await withPairedServer(async (paired) => {
+    const { taskId, dispatchId } = await failOnServer(paired, 'req_failed_unmarked')
+    paired.home.db.tasks.setTaskKind(taskId, 'reviewer')
+    const serverDispatches = paired.server.db.db
+      .prepare('SELECT COUNT(*) AS n FROM dispatch_contexts')
+      .get()
+    await expect(
+      paired.startOnServer({ task: taskId, retryOf: dispatchId }, 'req_premarked_retry')
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
+    expect(
+      paired.server.db.db.prepare('SELECT COUNT(*) AS n FROM dispatch_contexts').get()
+    ).toEqual(serverDispatches)
+    expect(getRemotePlacement(paired.home.db, taskId)?.state).toBe('accepted')
+    expect(paired.server.db.tasks.getTask(taskId)?.kind).toBeNull()
+    expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+  })
+})
+
 it('keeps the accepted reviewer role when a same-request start with a different kind is refused', async () => {
   await withPairedServer(
     async (paired) => {
