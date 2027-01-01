@@ -7,7 +7,8 @@ const GENERIC_TERM_FAMILIES = [
     renderings: {
       ko: ['에이전트'],
       ja: ['エージェント'],
-      zh: ['代理', '智能体'],
+      zh: ['智能体', '代理'],
+      'zh-Hant': ['代理程式'],
       es: ['Agente', 'agente', 'Agentes', 'agentes']
     }
   },
@@ -17,6 +18,7 @@ const GENERIC_TERM_FAMILIES = [
       ko: ['커밋'],
       ja: ['コミット'],
       zh: ['提交'],
+      'zh-Hant': ['提交'],
       es: [
         'Confirmación',
         'confirmación',
@@ -52,7 +54,8 @@ const GENERIC_TERM_FAMILIES = [
     renderings: {
       ko: ['저장소', '레포'],
       ja: ['リポジトリ', 'リポ'],
-      zh: ['存储库', '仓库'],
+      zh: ['仓库', '存储库'],
+      'zh-Hant': ['存放庫'],
       es: ['Repositorio', 'repositorio', 'Repositorios', 'repositorios']
     },
     variants: {
@@ -62,7 +65,9 @@ const GENERIC_TERM_FAMILIES = [
   {
     terms: ['Source Control', 'source control'],
     renderings: {
-      ko: ['소스 제어']
+      ko: ['소스 제어'],
+      zh: ['源代码控制'],
+      'zh-Hant': ['原始碼控制']
     }
   },
   {
@@ -71,13 +76,14 @@ const GENERIC_TERM_FAMILIES = [
       ko: ['터미널'],
       ja: ['ターミナル'],
       zh: ['终端'],
+      'zh-Hant': ['終端機'],
       es: ['Terminales', 'terminales']
     }
   }
 ]
 
 // Locales whose catalogs fail verification when copy keeps a glossary term in English; add one once its catalog is clean.
-const GLOSSARY_LOCALES = new Set(['ko'])
+const GLOSSARY_LOCALES = new Set(['ko', 'zh', 'zh-Hant'])
 
 // The first rendering is the settled one; `variants` are native spellings the glossary replaces with it.
 export function glossaryRules(locale) {

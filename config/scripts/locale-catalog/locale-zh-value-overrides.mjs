@@ -1,6 +1,12 @@
 // Chinese value overrides from high-visibility UI audit rounds 4–5.
 // Why: keep locale-value-overrides.mjs under max-lines while preserving exact-match repairs.
 export const ZH_VALUE_OVERRIDES = {
+  'Close agent': '关闭智能体',
+  'Create workspaces inside a repo-named subfolder.': '在以仓库命名的子文件夹内创建工作区',
+  'review changes [commit|branch|pr], defaults to uncommitted':
+    '审查指定提交、分支或 PR 的更改，默认审查未提交的更改',
+  'If you see <b>Use this client for an AI-powered agent</b>, tick it.':
+    '如果看到 <b>将此客户端用于 AI 智能体</b>，请勾选',
   phone: '手机',
   bitbucket: 'Bitbucket',
   ios: 'iOS',
