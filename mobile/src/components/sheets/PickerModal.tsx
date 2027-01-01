@@ -17,6 +17,7 @@ import { SheetHeader } from '../nav-bar/SheetHeader'
 import { SheetBarGround } from '../nav-bar/SheetBarGround'
 import { filterPickerOptions } from './picker-option-search'
 import { SettingsNote } from '../../settings/settings-screen-frame'
+import { MobileNoMatchState } from '../feedback/MobileStateView'
 import { WaitSpinner } from '../feedback/WaitSpinner'
 
 export type PickerOption<T extends string = string> = {
@@ -168,7 +169,8 @@ export function PickerModalContent<T extends string = string>({
       : options
   // Put option rows in shown child; closed BottomDrawer returns null, avoiding hidden-content rebuilds on parent renders.
   const hasIcons = visibleOptions.some((opt) => opt.renderIcon !== undefined)
-  const sections: PickerSection<T>[] = live ? live.sections : []
+  // Without the copy, the page's React Compiler reuses the same array across searches.
+  const sections: PickerSection<T>[] = live ? [...live.sections] : []
   for (const opt of live ? [] : visibleOptions) {
     const last = sections.at(-1)
     if (last && last.title === opt.section) {
@@ -214,6 +216,9 @@ export function PickerModalContent<T extends string = string>({
       </View>
       {loading ? <WaitSpinner style={styles.status} /> : null}
       {live ? null : failure}
+      {!live && !loading && !failure && options.length > 0 && visibleOptions.length === 0 ? (
+        <MobileNoMatchState onClear={() => setTyped('')} />
+      ) : null}
       {sections.map((section, index) => (
         <View key={section.key ?? section.options[0]?.value}>
           {section.title !== undefined && section.options.length > 0 ? (

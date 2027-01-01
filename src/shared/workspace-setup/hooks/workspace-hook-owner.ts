@@ -2,7 +2,8 @@ import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
 import {
   getRepoExecutionHostId,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  type ExecutionHostId
 } from '../../execution-host/execution-host'
 
 export type WorkspaceHookOwner = Pick<
@@ -34,6 +35,25 @@ export function projectGroupHookTrustKey(
 
 export function isProjectGroupHookTrustKey(key: string): boolean {
   return key.startsWith(GROUP_HOOK_PREFIX)
+}
+
+/** A group's key under another name of the same host; null for a group of any other host. */
+export function renameProjectGroupHookTrustHost(
+  key: string,
+  from: ExecutionHostId,
+  to: ExecutionHostId
+): string | null {
+  if (!isProjectGroupHookTrustKey(key)) {
+    return key
+  }
+  if (projectGroupHookTrustHost(key) !== from) {
+    return null
+  }
+  const [, id]: [string, string] = JSON.parse(key.slice(GROUP_HOOK_PREFIX.length))
+  // Any other spelling is no approval on the host either.
+  return projectGroupHookTrustKey({ id, executionHostId: from }) === key
+    ? projectGroupHookTrustKey({ id, executionHostId: to })
+    : null
 }
 
 export function projectGroupHookTrustHost(

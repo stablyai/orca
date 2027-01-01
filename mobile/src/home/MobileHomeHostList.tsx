@@ -15,6 +15,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { homeListStylesSheet } from './home-list-styles'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { phoneAccount } from '../account/phone-account'
 import {
@@ -267,9 +268,10 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const { isUserDisconnected } = useRpcClientContext()
   const { state, verdict } = item.unopened
     ? unopenedConnection(item.unopened.online, t)
-    : classifyHomeHostConnection(item, props, t)
+    : classifyHomeHostConnection(item, props, t, isUserDisconnected)
   const connection = props.hostConnections[item.id]
   const open = useCallback(() => onOpen(item), [item, onOpen])
   const openActions = useCallback(() => onOpenActions(item), [item, onOpenActions])

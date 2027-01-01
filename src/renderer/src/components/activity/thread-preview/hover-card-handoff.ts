@@ -1,5 +1,5 @@
-import { followPointerToHoverCard } from '@/lib/follow-pointer-to-hover-card'
-import { glideHoverCard } from '@/lib/glide-hover-card'
+import { followPointerToHoverCard } from '@/components/activity/thread-preview/follow-pointer-to-hover-card'
+import { glideHoverCard } from '@/components/activity/thread-preview/glide-hover-card'
 
 // This soon after a card closed, the next row's opens at once.
 const REOPEN_WINDOW_MS = 400

@@ -22,7 +22,17 @@ export type HostDisplaySource = {
 // Live descriptors override persisted identity even when empty; the phone’s rename still wins the title.
 // Pass null while loading; older shell labels retain their legacy classification.
 export function useHostDisplay(host: HostDisplaySource | null): HostDisplayResolution {
-  const live = useHostDescriptor(host?.id)
+  return hostDisplay(host, useHostDescriptor(host?.id))
+}
+
+export function readHostDisplay(host: HostDisplaySource): HostDisplayResolution {
+  return hostDisplay(host, readHostDescriptor(host.id))
+}
+
+function hostDisplay(
+  host: HostDisplaySource | null,
+  live: HostMachineDescriptor | null
+): HostDisplayResolution {
   return resolveHostDisplay({
     name: host ? hostDisplayName(host, live) : '',
     machineName: live ? live.machineName : (host?.lastKnownMachineName ?? null),

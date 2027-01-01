@@ -82,7 +82,7 @@ export function resolveWindowsShellOverride(
  * connection, non-WSL cwd/shell). Necessary but not sufficient: it cannot tell a
  * local pane from a serve pane, so callers gate it with `isLocalNativeWindowsConpty`.
  */
-export function isLocalNativeWindowsPty(context: WindowsPtyCompatibilityContext): boolean {
+function isLocalNativeWindowsPty(context: WindowsPtyCompatibilityContext): boolean {
   return (
     isWindowsUserAgent(context.userAgent) &&
     context.connectionId === null &&
