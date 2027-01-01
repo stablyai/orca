@@ -13,9 +13,24 @@ import { chatMoveInstallHeld } from '../../../updater/lifecycle/chat-move-instal
 import type { RpcContext } from '../core'
 import { transferStep, withChatTransfer } from './chat-move-transfer'
 import { CHAT_MOVE_METHODS } from './chat-move'
+import { startMove } from './chat-move-driver'
+import { checkBothHosts } from './chat-move-check'
 
 const here = randomUUID()
-const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), host: vi.fn() }))
+const mocks = vi.hoisted(() => ({ readCheck: vi.fn(), snapshot: vi.fn(), host: vi.fn() }))
+vi.mock('../../agent-session/launch/structured-agent-availability', () => ({
+  structuredAgentChatProgramInstalled: async () => true
+}))
+vi.mock('./chat-move-remote', () => ({
+  readCheck: mocks.readCheck,
+  withRemoteHost: (
+    id: string,
+    _local: string,
+    signal: AbortSignal,
+    run: (id: string, signal: AbortSignal) => Promise<unknown>
+  ) => run(id, signal)
+}))
+
 vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
   loadOrCreateHostInstallationId: async () => here
 }))
@@ -117,6 +132,135 @@ describe('files of a move on this computer', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  function moveContext(listing?: unknown) {
+    const db = {
+      inbox: { hasUnreadMessages: () => false },
+      dispatchLookup: {
+        getActiveDispatchForIdentity: () => null,
+        getActiveDispatchForTerminal: () => null,
+        hasRecordedStructuredWorkerSession: () => false
+      },
+      runs: { runsBoundToCoordinator: () => [] },
+      dispatches: { listDispatchesCreatedByAny: () => [] },
+      workerTerminals: {
+        getWorkerTerminalResourceByProcessIncarnation: () => null,
+        listWorkerTerminals: () => []
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test harness for local chat move steps
+    return {
+      caller: { kind: 'desktop' },
+      connectionId: 'conn-1',
+      runtime: {
+        parts: {
+          host: { getRuntimeId: () => '', requireStore: () => null },
+          chatHost: { structuredAgentModelCatalog: () => ({ read: async () => listing }) },
+          bots: { records: { list: () => [] } },
+          events: {
+            subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
+          },
+          orchestration: { getOrchestrationDb: () => db }
+        }
+      }
+    } as unknown as RpcContext
+  }
+
+  const pin = { model: 'claude-opus-5-6[1m]', effort: 'medium', fastMode: 'false' }
+  const base = { origin: 'live', models: [{ id: 'claude-opus-5-6' }], defaultModel: 'sonnet' }
+
+  const moveAgents = { definition: () => ({ restingOptions: { acceptsKey: () => true } }) }
+
+  async function checkArrival(agent: string, options: Record<string, string>, listing: unknown) {
+    const remote = randomUUID()
+    mocks.readCheck.mockResolvedValueOnce({
+      side: 'source',
+      installationId: remote,
+      agent,
+      options,
+      projects: [],
+      commits: [],
+      permissionMode: 'ask'
+    })
+    mocks.host.mockResolvedValueOnce({
+      deps: {
+        ...host().deps,
+        agents: moveAgents
+      }
+    })
+    return checkBothHosts(
+      moveContext(listing),
+      { from: randomUUID(), to: null, sessionId: randomUUID() },
+      { local: here, remote },
+      new AbortController().signal
+    )
+  }
+
+  it('keeps the long-context model and effort sent by an older source when only the base is listed', async () => {
+    expect(await checkArrival('claude', pin, base)).toMatchObject({
+      target: { modelChanged: false, options: { ...pin, permissionMode: 'ask' } }
+    })
+  })
+
+  it('preserves aliases, unknown listings and custom models without pinning defaults', async () => {
+    const alias = { ...base, models: [{ id: 'opus', resolvedModel: pin.model }] }
+    const custom = { model: 'team/custom', effort: 'high' }
+    for (const listing of [alias, { origin: 'unknown', models: [] }]) {
+      expect(await checkArrival('claude', pin, listing)).toMatchObject({
+        target: { options: pin, modelChanged: false }
+      })
+    }
+    expect(await checkArrival('codex', custom, { origin: 'live', models: [] })).toMatchObject({
+      target: { options: custom, modelChanged: false }
+    })
+    const unpinned = await checkArrival('claude', {}, base)
+    expect('target' in unpinned && unpinned.target.options).toEqual({ permissionMode: 'ask' })
+  })
+
+  it('refuses a legacy target that drops or changes the model before stopping a running reply', async () => {
+    const record = {
+      location: { executionHostId: 'local', workspaceId: 'global-floating-terminal' },
+      provider: 'claude',
+      options: pin
+    }
+    mocks.host.mockResolvedValue({
+      currentWork: async () => ({ working: () => true, activeTurnId: () => 'turn' }),
+      hasChildWorkOpen: () => false,
+      deps: {
+        ...host().deps,
+        agents: moveAgents,
+        store: {
+          requireWritableRecord: () => record,
+          getConversation: () => record,
+          latestClearedFrom: () => null
+        }
+      }
+    })
+    const params = {
+      action: 'start' as const,
+      sessionId: randomUUID(),
+      from: null,
+      to: randomUUID(),
+      sourceLabel: 'A',
+      targetLabel: 'B'
+    }
+    for (const reply of [
+      { modelChanged: true, options: pin },
+      { modelChanged: false },
+      { modelChanged: false, options: { model: 'sonnet' } }
+    ]) {
+      mocks.readCheck.mockResolvedValueOnce({ side: 'target', ...reply })
+      const result = await startMove(
+        moveContext(),
+        params,
+        new AbortController().signal,
+        async () => {
+          throw new Error('reply must keep running')
+        }
+      )
+      expect(result).toEqual({ state: 'failed', reason: 'needs-update' })
+    }
+  })
+
   it('lets an install that already runs go on when it refuses a move', async () => {
     const id = randomUUID()
     mocks.snapshot.mockResolvedValue({ status: { state: 'downloaded', installing: true } })
@@ -212,34 +356,7 @@ describe('files of a move on this computer', () => {
         }
       }
     })
-    const db = {
-      inbox: { hasUnreadMessages: () => false },
-      dispatchLookup: {
-        getActiveDispatchForIdentity: () => null,
-        getActiveDispatchForTerminal: () => null,
-        hasRecordedStructuredWorkerSession: () => false
-      },
-      runs: { runsBoundToCoordinator: () => [] },
-      dispatches: { listDispatchesCreatedByAny: () => [] },
-      workerTerminals: {
-        getWorkerTerminalResourceByProcessIncarnation: () => null,
-        listWorkerTerminals: () => []
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test harness for chatMove.step finish retry
-    const rpcCtx = {
-      caller: { kind: 'desktop' },
-      connectionId: 'conn-1',
-      runtime: {
-        parts: {
-          bots: { records: { list: () => [] } },
-          events: {
-            subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
-          },
-          orchestration: { getOrchestrationDb: () => db }
-        }
-      }
-    } as unknown as RpcContext
+    const rpcCtx = moveContext()
     const emitted: unknown[] = []
     await stepMethod.handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stepMethod is chatMove.step whose params are ChatMoveStep
