@@ -270,12 +270,12 @@ export async function sendQueuedStructuredAgentMessage(
 export function deleteQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: QueuedAction
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>> {
-  const { messageId } = params
+  const { messageId, expectedBodyFingerprint } = fields
   const plan: MutationPlan<AgentSessionQueuedMessageDeleteResult> = {
     method: 'agentSession.queuedMessageDelete',
-    fields: { messageId },
+    fields,
     conversationWrite: true,
     commandReceipt: {
       result: () => ({ kind: 'queued-draft', messageId }),
@@ -299,11 +299,14 @@ export function deleteQueuedStructuredAgentMessage(
       if (row.state === 'withdrawn') {
         return { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
       }
+      if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
+        return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+      }
       // Withdrawal commits wake delivery; removing a returned head can unblock later cards.
       const withdrawn = await ctx.journal.queuedMessages.withdraw(
         [messageId],
         ctx.operationReceipt,
-        isSystemMailWithdrawalCaller(caller.callerKey, params.envelope.sessionId)
+        isSystemMailWithdrawalCaller(caller.callerKey, envelope.sessionId)
       )
       return withdrawn.length > 0
         ? { ok: true, value: { deleted: true, messageId } }
@@ -317,5 +320,5 @@ export function deleteQueuedStructuredAgentMessage(
       return receipt?.kind === 'queued-draft' ? { deleted: true, messageId } : null
     }
   }
-  return mutateQueued(context, caller, params.envelope, plan)
+  return mutateQueued(context, caller, envelope, plan)
 }

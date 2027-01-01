@@ -1,3 +1,4 @@
+import { stopQueuedSendCountdowns } from '../../../queue/structured-agent-session-queued-send-countdown'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSessionHostStopsConversation } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { agentStopDisplayStatus } from '#shared/agent-status/lifecycle/agent-stop-display-status'
@@ -50,15 +51,16 @@ export function useStructuredAgentSessionStop(input: {
     stopsConversation,
     stop: (turnId, stopSends) => {
       // Withdraw local unsent work; retain host-held cards for the host to pause visibly across devices.
-      if (stopsConversation) {
-        stopSends()
-        return press.track(() => mutate('agentSession.cancel', 'agentSession.cancel', {}))
-      }
-      if (!turnId) {
+      if (!stopsConversation && !turnId) {
         return Promise.resolve(null)
       }
       stopSends()
-      return press.track(() => mutate('agentSession.cancel', 'agentSession.cancel', { turnId }))
+      const fields = !stopsConversation && turnId ? { turnId } : {}
+      return press.track(() =>
+        stopQueuedSendCountdowns(target, sessionId, () =>
+          mutate('agentSession.cancel', 'agentSession.cancel', fields)
+        )
+      )
     }
   }
 }

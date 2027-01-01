@@ -176,7 +176,8 @@ export function useStructuredAgentSessionMutate(args: {
         const message = result.refusal.message
         const batchNotice =
           (fingerprintMethod === QUEUE_BATCH_METHOD ||
-            fingerprintMethod === 'agentSession.queuedMessageSend') &&
+            fingerprintMethod === 'agentSession.queuedMessageSend' ||
+            fingerprintMethod === 'agentSession.queuedMessageDelete') &&
           result.refusal.code === 'agent_session_operation_invalid'
             ? queueBatchBlockText(message, translate)
             : undefined

@@ -29,7 +29,6 @@ export {
   CreateIntentParams,
   CreateParams,
   CancelParams,
-  QueuedMessageActionParams,
   QueuedMessagesResumeParams,
   RespondParams,
   SetOptionParams,

@@ -11,12 +11,9 @@ import {
   structuredCallerFor as callerFor,
   structuredSendCallerFor as sendCallerFor
 } from '../creation/structured-agent-session-gate'
+import { QueuedMessagesResumeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   QueuedMessageActionParams,
-  QueuedMessagesResumeParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import {
-  QueuedMessageSendParams,
   QueuedMessagesSendAllParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
@@ -75,7 +72,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
-    params: QueuedMessageSendParams,
+    params: QueuedMessageActionParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.queuedMessageSend']> =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageSend(
         sendCallerFor(ctx),
