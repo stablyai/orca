@@ -10,7 +10,6 @@ import type { AgyQuotaGroup } from './agy-quota-group'
 
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10_080
-const SESSION_HORIZON_MS = 6 * 60 * 60 * 1000
 
 export type AntigravityOutgoingQuotaHit = {
   group: Exclude<AgyQuotaGroup, 'all'>
@@ -91,23 +90,40 @@ export function sameAntigravityRateLimits(
   )
 }
 
-function targetWindowForHit(hit: AntigravityOutgoingQuotaHit): number {
+function targetWindowForHit(
+  base: ProviderRateLimits | null,
+  hit: AntigravityOutgoingQuotaHit
+): number | null {
   if (hit.window === 'weekly' || hit.window === 'weeklyModel') {
     return WEEKLY_WINDOW_MINUTES
   }
   if (hit.window === 'session') {
     return SESSION_WINDOW_MINUTES
   }
-  const targetResetsAt = hit.explicitResetsAt ?? hit.fallbackResetsAt
-  return targetResetsAt - hit.at <= SESSION_HORIZON_MS
-    ? SESSION_WINDOW_MINUTES
-    : WEEKLY_WINDOW_MINUTES
+  const reset = hit.explicitResetsAt
+  if (base?.status !== 'ok' || reset === null || reset <= hit.at) {
+    return null
+  }
+  // agy reports a whole-second countdown, while the cached reset is an absolute timestamp.
+  const matches = base.buckets?.filter(
+    (bucket) =>
+      bucketBelongsToGroup(bucket, hit.group) &&
+      bucket.resetsAt !== null &&
+      bucket.resetsAt > hit.at &&
+      Math.abs(bucket.resetsAt - reset) < 1_000
+  )
+  if (matches?.length !== 1) {
+    return null
+  }
+  const minutes = matches[0].windowMinutes
+  return minutes === SESSION_WINDOW_MINUTES || minutes === WEEKLY_WINDOW_MINUTES ? minutes : null
 }
 
 // Keep the observation time so a refusal cannot clear a sibling pool's cooldown.
-export function applyAntigravityQuotaLimitHit(
+function applyAntigravityQuotaLimitHit(
   base: ProviderRateLimits | null,
-  hit: AntigravityOutgoingQuotaHit
+  hit: AntigravityOutgoingQuotaHit,
+  targetWindowMinutes: number
 ): ProviderRateLimits {
   const { prefix, groupName } = GROUP_META[hit.group]
   const existingBuckets = base?.status === 'ok' && base.buckets ? base.buckets : []
@@ -119,7 +135,6 @@ export function applyAntigravityQuotaLimitHit(
   }
 
   const targetResetsAt = hit.explicitResetsAt ?? hit.fallbackResetsAt
-  const targetWindowMinutes = targetWindowForHit(hit)
   const targetId =
     targetWindowMinutes === SESSION_WINDOW_MINUTES ? `${prefix}-5h` : `${prefix}-weekly`
 
@@ -188,24 +203,29 @@ export function applyAntigravityQuotaLimitHits(
   hits: readonly AntigravityOutgoingQuotaHit[]
 ): ProviderRateLimits | null {
   const baseUpdatedAt = base?.status === 'ok' ? base.updatedAt : null
-  const byWindow = new Map<string, AntigravityOutgoingQuotaHit>()
+  const byWindow = new Map<string, { hit: AntigravityOutgoingQuotaHit; minutes: number }>()
   for (const hit of hits) {
     if (baseUpdatedAt !== null && baseUpdatedAt >= hit.at) {
       continue
     }
-    const key = `${hit.group}:${targetWindowForHit(hit)}`
-    const previous = byWindow.get(key)
+    // Resolve against the original snapshot before combining concurrent refusals.
+    const minutes = targetWindowForHit(base, hit)
+    if (minutes === null) {
+      continue
+    }
+    const key = `${hit.group}:${minutes}`
+    const previous = byWindow.get(key)?.hit
     if (
       !previous ||
       (hit.explicitResetsAt ?? 0) > (previous.explicitResetsAt ?? 0) ||
       (hit.explicitResetsAt === previous.explicitResetsAt && hit.at > previous.at)
     ) {
-      byWindow.set(key, hit)
+      byWindow.set(key, { hit, minutes })
     }
   }
   let projected: ProviderRateLimits | null = null
-  for (const hit of byWindow.values()) {
-    projected = applyAntigravityQuotaLimitHit(projected ?? base, hit)
+  for (const { hit, minutes } of byWindow.values()) {
+    projected = applyAntigravityQuotaLimitHit(projected ?? base, hit, minutes)
   }
   return projected
 }

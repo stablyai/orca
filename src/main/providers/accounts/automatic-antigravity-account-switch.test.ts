@@ -13,6 +13,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
+import { antigravityQuotaFailure } from '../../acp/acp-dialects/antigravity-quota-notice'
 import { restoreReplacementModel } from '../../acp/options/acp-new-session-model'
 import { applyAcpSessionOption } from '../../acp/options/acp-session-option-write'
 import { AcpStructuredOptions } from '../../acp/options/acp-structured-options'
@@ -445,6 +446,33 @@ it('keeps the weekly refusal queued behind a 5h switch and its explicit reset', 
     weekly: { usedPercent: 100, resetsAt: NOW + 2 * HOUR },
     updatedAt: NOW - HOUR
   })
+})
+
+it('keeps both windows when an unnamed weekly refusal races an explicit 5h switch', async () => {
+  const h = await createAgyHarness({ withRateLimits: true })
+  await saveAgyReading(h, 'a', agyReading(NOW - HOUR, 22, 99, NOW + 4 * HOUR, NOW + HOUR))
+  const short = await h.makeCut('session-refusal', 'a', MODEL, NOW + 4 * HOUR)
+  const unnamed = await h.makeCut('unnamed-refusal', 'a', MODEL, null)
+  const limit = antigravityQuotaFailure('Individual quota reached. Resets in 1h0m0s.', NOW)
+  await Promise.all([
+    h.runSwitch([{ ...short, cut: { ...short.cut, window: 'session' } }]),
+    h.runSwitch([{ ...unnamed, cut: { ...unnamed.cut, ...limit?.usageLimit } }])
+  ])
+  await h.service.settled()
+  expect(h.vault().selectedAccountId).toBe('b')
+  const expected = {
+    session: { usedPercent: 100, resetsAt: NOW + 4 * HOUR },
+    weekly: { usedPercent: 100, resetsAt: NOW + HOUR },
+    updatedAt: NOW - HOUR
+  }
+  expect(h.vault().accounts.find((a) => a.id === 'a')?.usage?.[0]?.rateLimits).toMatchObject(
+    expected
+  )
+  await eventually(() =>
+    expect(
+      h.rateLimits?.cachedAntigravityAccounts().find((a) => a.accountId === 'a')?.rateLimits
+    ).toMatchObject(expected)
+  )
 })
 
 it('continues once on A when a day-old reading after A refusal shows 0/64 with the same end', () =>

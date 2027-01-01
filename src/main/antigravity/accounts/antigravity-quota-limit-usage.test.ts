@@ -19,10 +19,7 @@ import {
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { UsageReadingHistory } from '../../rate-limits/service/usage-reading-history'
 import { detectAntigravityTerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit-detect'
-import {
-  applyAntigravityQuotaLimitHit,
-  applyAntigravityQuotaLimitHits
-} from './antigravity-quota-limit-usage'
+import { applyAntigravityQuotaLimitHits } from './antigravity-quota-limit-usage'
 import { AntigravityLoginReader } from './native-account-login-view'
 import {
   seedAntigravityCachedUsage,
@@ -105,25 +102,25 @@ function preLimitReading(
   }
 }
 
-describe('applyAntigravityQuotaLimitHit', () => {
+describe('applyAntigravityQuotaLimitHits', () => {
   it('promotes a stale 98% Gemini 5h bucket to 100% while preserving updatedAt and sibling 3p cooldowns', () => {
     const baseUpdatedAt = NOW - HOUR
     const resetAt = NOW + 2 * HOUR + 5 * MINUTE
-    const next = applyAntigravityQuotaLimitHit(
-      preLimitReading(baseUpdatedAt, { sessionUsed: 98 }),
+    const next = applyAntigravityQuotaLimitHits(preLimitReading(baseUpdatedAt), [
       {
         group: 'gemini',
+        window: 'session',
         explicitResetsAt: resetAt,
         fallbackResetsAt: resetAt,
         at: NOW
       }
-    )
+    ])
 
-    expect(next.updatedAt).toBe(baseUpdatedAt)
-    expect(next.usageMetadata?.projectedQuotaHit).toBe(true)
-    expect(next.session).toMatchObject({ usedPercent: 100, windowMinutes: 300, resetsAt: resetAt })
-    expect(next.weekly).toMatchObject({ usedPercent: 50, windowMinutes: 10_080 })
-    expect(next.buckets).toEqual([
+    expect(next?.updatedAt).toBe(baseUpdatedAt)
+    expect(next?.usageMetadata?.projectedQuotaHit).toBe(true)
+    expect(next?.session).toMatchObject({ usedPercent: 100, windowMinutes: 300, resetsAt: resetAt })
+    expect(next?.weekly).toMatchObject({ usedPercent: 50, windowMinutes: 10_080 })
+    expect(next?.buckets).toEqual([
       expect.objectContaining({ id: 'gemini-weekly', usedPercent: 50 }),
       expect.objectContaining({ id: 'gemini-5h', usedPercent: 100, resetsAt: resetAt }),
       expect.objectContaining({ id: '3p-weekly', usedPercent: 40 })
@@ -158,53 +155,61 @@ describe('applyAntigravityQuotaLimitHit', () => {
       weeklyUsed: 98,
       weeklyReset: NOW + 3 * HOUR
     })
-    const next = applyAntigravityQuotaLimitHit(base, {
-      group: 'gemini',
-      window: 'weekly',
-      explicitResetsAt: null,
-      fallbackResetsAt: NOW + 5 * HOUR,
-      at: NOW
-    })
+    const next = applyAntigravityQuotaLimitHits(base, [
+      {
+        group: 'gemini',
+        window: 'weekly',
+        explicitResetsAt: null,
+        fallbackResetsAt: NOW + 5 * HOUR,
+        at: NOW
+      }
+    ])
 
-    expect(next.weekly).toMatchObject({ usedPercent: 100, resetsAt: NOW + 3 * HOUR })
-    expect(next.session).toMatchObject({ usedPercent: 12 })
-    expect(next.buckets?.find((b) => b.id === 'gemini-weekly')).toMatchObject({ usedPercent: 100 })
-    expect(next.buckets?.find((b) => b.id === 'gemini-5h')).toMatchObject({ usedPercent: 12 })
+    expect(next?.weekly).toMatchObject({ usedPercent: 100, resetsAt: NOW + 3 * HOUR })
+    expect(next?.session).toMatchObject({ usedPercent: 12 })
+    expect(next?.buckets?.find((b) => b.id === 'gemini-weekly')).toMatchObject({ usedPercent: 100 })
+    expect(next?.buckets?.find((b) => b.id === 'gemini-5h')).toMatchObject({ usedPercent: 12 })
   })
 
-  it('keeps a 5h-horizon refusal on the 5h bucket even when the weekly reset is 1 minute closer', () => {
-    const sessionReset = NOW + 2 * HOUR
-    const closerWeeklyReset = sessionReset + 2 * MINUTE
-    const refusalReset = sessionReset + 2 * MINUTE
-    const base = preLimitReading(NOW - 5 * MINUTE, {
-      sessionUsed: 47,
-      weeklyUsed: 98,
-      sessionReset,
-      weeklyReset: closerWeeklyReset
+  it('uses the unique weekly reset for an unnamed refusal without changing the 5h bucket', () => {
+    const base = preLimitReading(NOW - MINUTE, {
+      sessionUsed: 22,
+      weeklyUsed: 99,
+      sessionReset: NOW + 4 * HOUR,
+      weeklyReset: NOW + HOUR
     })
     const hit = {
       group: 'gemini' as const,
-      explicitResetsAt: refusalReset,
-      fallbackResetsAt: refusalReset,
+      explicitResetsAt: NOW + HOUR,
+      fallbackResetsAt: NOW + HOUR,
       at: NOW
     }
+    const next = applyAntigravityQuotaLimitHits(base, [hit])
+    expect(next?.session).toMatchObject({ usedPercent: 22, resetsAt: NOW + 4 * HOUR })
+    expect(next?.weekly).toMatchObject({ usedPercent: 100, resetsAt: NOW + HOUR })
 
-    const forward = applyAntigravityQuotaLimitHit(base, hit)
-    const reversed = applyAntigravityQuotaLimitHit(
-      { ...base, buckets: base.buckets!.toReversed() },
-      hit
-    )
+    const named = applyAntigravityQuotaLimitHits(base, [{ ...hit, window: 'session' }])
+    expect(named?.session).toMatchObject({ usedPercent: 100, resetsAt: NOW + HOUR })
+    expect(named?.weekly?.usedPercent).toBe(99)
+  })
 
-    for (const result of [forward, reversed]) {
-      expect(result.buckets?.find((b) => b.id === 'gemini-5h')).toMatchObject({
-        usedPercent: 100,
-        resetsAt: refusalReset
-      })
-      expect(result.buckets?.find((b) => b.id === 'gemini-weekly')).toMatchObject({
-        usedPercent: 98,
-        resetsAt: closerWeeklyReset
-      })
+  it('skips an unnamed refusal if the original group has no unique matching reset', () => {
+    const base = preLimitReading(NOW - MINUTE, {
+      sessionReset: NOW + HOUR,
+      weeklyReset: NOW + HOUR
+    })
+    const hit = {
+      group: 'gemini' as const,
+      explicitResetsAt: NOW + HOUR,
+      fallbackResetsAt: NOW + HOUR,
+      at: NOW
     }
+    expect(applyAntigravityQuotaLimitHits(base, [hit])).toBeNull()
+    expect(applyAntigravityQuotaLimitHits(null, [hit])).toBeNull()
+    // Only the other group's weekly bucket resets in five days.
+    expect(
+      applyAntigravityQuotaLimitHits(base, [{ ...hit, explicitResetsAt: NOW + 5 * DAY }])
+    ).toBeNull()
   })
 
   it('projects both joined 5h and weekly refusals regardless of order', () => {
@@ -239,18 +244,20 @@ describe('applyAntigravityQuotaLimitHit', () => {
     })
     weeklyOnly.session = null
     weeklyOnly.buckets = weeklyOnly.buckets!.filter((b) => b.id !== 'gemini-5h')
-    const projected5h = applyAntigravityQuotaLimitHit(weeklyOnly, {
-      group: 'gemini',
-      window: 'session',
-      explicitResetsAt: NOW + 120 * MINUTE,
-      fallbackResetsAt: NOW + 120 * MINUTE,
-      at: NOW
-    })
-    expect(projected5h.buckets?.find((b) => b.id === 'gemini-weekly')).toMatchObject({
+    const projected5h = applyAntigravityQuotaLimitHits(weeklyOnly, [
+      {
+        group: 'gemini',
+        window: 'session',
+        explicitResetsAt: NOW + 120 * MINUTE,
+        fallbackResetsAt: NOW + 120 * MINUTE,
+        at: NOW
+      }
+    ])
+    expect(projected5h?.buckets?.find((b) => b.id === 'gemini-weekly')).toMatchObject({
       usedPercent: 27,
       resetsAt: NOW + 121 * MINUTE
     })
-    expect(projected5h.buckets?.find((b) => b.id === 'gemini-5h')).toMatchObject({
+    expect(projected5h?.buckets?.find((b) => b.id === 'gemini-5h')).toMatchObject({
       usedPercent: 100,
       resetsAt: NOW + 120 * MINUTE
     })
@@ -487,7 +494,7 @@ describe('seedAntigravityCachedUsage with quotaHits', () => {
         }
       ]
     }
-    const { deps } = makeDeps(vault)
+    const { deps, getVault } = makeDeps(vault)
     const fresherIncoming = preLimitReading(NOW + MINUTE, { sessionUsed: 12 })
     const accounts = await seedAntigravityCachedUsage(deps, HOST, 'acct-a', fresherIncoming, [
       {
@@ -501,5 +508,13 @@ describe('seedAntigravityCachedUsage with quotaHits', () => {
     expect(accounts[0]?.rateLimits?.updatedAt).toBe(NOW + MINUTE)
     expect(accounts[0]?.rateLimits?.session).toMatchObject({ usedPercent: 12 })
     expect(accounts[0]?.rateLimits?.usageMetadata?.projectedQuotaHit).toBeUndefined()
+
+    const saved = getVault().accounts[0]?.usage?.[0]
+    expect(saved?.rateLimits).toMatchObject({
+      updatedAt: NOW + MINUTE,
+      session: { usedPercent: 12 }
+    })
+    expect(saved?.projected).toBeUndefined()
+    expect(saved?.rateLimits.usageMetadata?.projectedQuotaHit).toBeUndefined()
   })
 })
