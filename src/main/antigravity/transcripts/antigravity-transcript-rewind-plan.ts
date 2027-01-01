@@ -14,7 +14,7 @@ import {
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { JournalPreviewKind } from '../../native-chat/agent-session-journal/items/journal-preview-item-projection'
-import { MAX_RECONCILE_JOURNAL_ROWS } from './antigravity-transcript-journal-view'
+import { MAX_RECONCILE_JOURNAL_ROWS } from './antigravity-transcript-journal-rows'
 import type { AntigravityReconcilePlanInput } from './antigravity-transcript-reconcile-plan'
 import {
   captureOptimisticJournalSnapshot,
