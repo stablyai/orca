@@ -65,6 +65,7 @@ describe('preflightWorkerLaunchMode custom ACP availability', () => {
     syncCustomAcpAgents([])
     shellState.pathEnv = ''
     shellState.onRefresh = null
+    vi.restoreAllMocks()
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -101,8 +102,9 @@ describe('preflightWorkerLaunchMode custom ACP availability', () => {
     const command = createExecutable(installedBin, 'sta43146-late-acp')
     syncCustomAcpAgents([{ id: 'late-path-acp', name: 'Late PATH ACP', command, args: [] }])
 
+    const fixedNow = 1_700_000_000_000
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNow)
     let refreshedAt: number | undefined
-    const before = Date.now()
     shellState.pathEnv = emptyBin
     shellState.onRefresh = (askedAt) => {
       refreshedAt = askedAt
@@ -112,7 +114,7 @@ describe('preflightWorkerLaunchMode custom ACP availability', () => {
     const result = await runPreflight('late-path-acp', workspace)
     expect(result.mode.mode).toBe('structured')
     expect(result.launch.customAcpAgent).toBe('late-path-acp')
-    expect(refreshedAt).toBeGreaterThanOrEqual(before)
+    expect(refreshedAt).toBe(fixedNow)
   })
 
   it('skips refreshing the shell PATH when the custom ACP program is already on cached PATH', async () => {
