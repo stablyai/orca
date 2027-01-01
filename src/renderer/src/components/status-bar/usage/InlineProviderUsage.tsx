@@ -146,7 +146,7 @@ export function InlineUsageBars({
           </div>
         )
         return (
-          <UsageReadingTooltip key={window.key} account read={read} title={blockedReason}>
+          <UsageReadingTooltip key={window.key} read={read} title={blockedReason}>
             {line}
           </UsageReadingTooltip>
         )

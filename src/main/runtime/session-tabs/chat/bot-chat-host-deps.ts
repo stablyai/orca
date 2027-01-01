@@ -3,6 +3,7 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { takesAppSignIn } from '../../../bots/github/bot-github-sign-in'
+import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf } from '../../../bots/github/bot-github-runtime'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
@@ -52,8 +53,8 @@ export function botChatHostDeps(
       if (
         !takesAppSignIn(record.provider) ||
         host.servesWithoutWindow() ||
-        !botGitHubOf(bots).isOn() ||
-        wired.readOnlySession(record.sessionId)
+        wired.readOnlySession(record.sessionId) ||
+        !(await botGitHubOf(bots).mayChangeChats())
       ) {
         return {}
       }
@@ -62,7 +63,7 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
-      return bot ? botGitHubOf(bots).launchEnv(bot, env) : {}
+      return botGitHubOf(bots).launchEnv(record.sessionId, bot, env)
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
@@ -113,6 +114,8 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
+    ownNames: (bot, chat) =>
+      knownBotOwnNames(bots, bot, { ...chat, onServer: host.servesWithoutWindow() }),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }
