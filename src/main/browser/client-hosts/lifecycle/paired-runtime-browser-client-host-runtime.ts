@@ -1,5 +1,4 @@
-import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
-import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
+import type { createHostedBrowserAdapters } from '../../../backend-desktop/backend-hosted-browser'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -23,10 +22,7 @@ import {
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import {
-  BrowserClientNetworkRouteRegistry,
-  type BrowserClientNetworkRoute
-} from '../../network/client-routes/browser-client-network-route-registry'
+import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
   legacyBrowserNativeExecutionHostStorageIdentity
@@ -86,15 +82,7 @@ export {
 
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
-    sockets?: {
-      hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
-      hostedRoute(
-        server: PairedRuntimeBrowserClientHostStart,
-        authority: BrowserClientHostLeaseAuthority,
-        executionHost: BrowserNetworkExecutionHost,
-        unavailable: (error: Error) => void
-      ): BrowserClientNetworkRoute
-    }
+    sockets?: ReturnType<typeof createHostedBrowserAdapters>
     connection: PairedRuntimeConnection
     orcaProfileId: string
     storageScope: string
