@@ -2,15 +2,15 @@
 import type { IpcMain } from 'electron'
 import { setWslHostConnectOnLaunch } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
-import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
+import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/connecting/wsl-host-connection-record'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
-import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/connecting/wsl-host-e2e-fake-connector'
 import { checkEveryWslMoveDistro } from './wsl-move-orchestrator-start'
 import { pruneUnwantedReasks } from '../preflight/wsl-renderer-reask-deferrals'
 import {
   createWslFocusRecheck,
   recheckStoppedWslDistros
-} from '../../wsl/host-lifecycle/wsl-stopped-distro-recheck'
+} from '../../wsl/host-lifecycle/connecting/wsl-stopped-distro-recheck'
 
 /** Adopts the holders, then connects at launch off the startup path, once the first window painted. */
 export function startWslHostServiceThenLaunchConnect(

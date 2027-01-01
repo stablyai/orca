@@ -1,14 +1,15 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { useBotGitHubRead } from '@/lib/bot-github-state'
+import { useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { gitHubMembersOf, type Bot } from '#shared/bot-types'
 import {
   gitHubAccountWorkedAs,
   gitHubLinkedAccounts,
   gitHubUserFor,
-  gitHubWorksAsOf
+  gitHubWorksAsOf,
+  hasConnectedGitHubAccount
 } from '#shared/connector-bot-github-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
@@ -30,7 +31,8 @@ export function useGitHubWhoCanAsk(
   const shown = github ? gitHubUserFor(github, installationId) : null
   const ownerId = shown?.userId ?? null
   const ownerName = shown?.login ?? null
-  const asApp = gitHubWorksAsOf(github, bot.id)?.kind === 'bot'
+  const worksAs = gitHubWorksAsOf(github, bot.id)
+  const asSomeoneElse = worksAs?.kind === 'bot' || hasConnectedGitHubAccount(worksAs)
   const gitHubAs = gitHubAccountWorkedAs(github, bot.id)
   const otherOwnerIds = useMemo(
     () =>
@@ -65,7 +67,7 @@ export function useGitHubWhoCanAsk(
       otherOwnerIds,
       ownerName,
       kind: 'github',
-      ownNameIn: asApp ? 'GitHub' : undefined,
+      ownNameIn: asSomeoneElse ? 'GitHub' : undefined,
       gitHubAs,
       connector: 'GitHub',
       workspace: null,
@@ -90,7 +92,7 @@ export function useGitHubWhoCanAsk(
       ownerId,
       otherOwnerIds,
       ownerName,
-      asApp,
+      asSomeoneElse,
       gitHubAs,
       t
     ]

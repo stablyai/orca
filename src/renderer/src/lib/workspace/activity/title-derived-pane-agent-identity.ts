@@ -6,6 +6,7 @@ import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-
 
 export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   'Claude Code': 'claude',
+  'Claude Agent Teams': 'claude-agent-teams',
   OpenClaude: 'openclaude',
   Codex: 'codex',
   'Qoder CLI': 'qoder',
@@ -28,7 +29,11 @@ export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   'DeepSeek Build': 'dsb',
   'DeepSeek Harness': 'dsh',
   Pi: 'pi',
-  OMP: 'omp'
+  OMP: 'omp',
+  'Prime Agent': 'prime-agent',
+  'Command Code': 'command-code',
+  'Qwen Code': 'qwen-code',
+  OpenClaw: 'openclaw'
 }
 
 export function resolveTitleDerivedAgentType(

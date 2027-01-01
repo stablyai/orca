@@ -6,15 +6,15 @@ import { classifyWslMoveOutcome } from '../../persistence/moving-wsl-projects/or
 import { wslHostNotAtFault } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
 import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { WSL_MOVE_WINDOW_UNAVAILABLE } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
-import { wslHostFailureReason } from '../../wsl/host-lifecycle/wsl-host-failure-reason'
-import { confirmedRunning } from '../../wsl/host-lifecycle/wsl-host-setup-distro-checks'
+import { wslHostFailureReason } from '../../wsl/host-lifecycle/setup-failures/wsl-host-failure-reason'
+import { confirmedRunning } from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-distro-checks'
 import {
   noteWslMoveOpenWork,
   noteWslUserMoveFailed,
   wslBridgeHeldThisRunOnly,
   wslHostFailureHolds,
   wslMoveChecksPassed
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 import {
   wslMoveIsLeftToUser,
   wslMoveOpenWorkDetails,
