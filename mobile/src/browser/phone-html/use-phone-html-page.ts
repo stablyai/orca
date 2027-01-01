@@ -7,7 +7,7 @@ import { workspaceHtmlFileFromBrowserUrl, type BrowserTabWorkspace } from './wor
 import { readWorkspaceHtml, readWorkspaceHtmlStamp } from './workspace-html-file-read'
 
 // A phone may not watch files, and a local reload ends before the tab's loading state is published.
-const CHANGE_CHECK_MS = 2000
+const CHANGE_CHECK_MS = 1500
 
 // Kept past the pane, which unmounts on every tab switch.
 const livePageIds = new Set<string>()
@@ -22,6 +22,9 @@ export type PhoneHtmlPage = {
 }
 
 type ReadPage = { absolutePath: string; html: string | null }
+
+// Only the last one, so a return from another tab draws at once without holding every file.
+let lastRead: { pageId: string | null; page: ReadPage } | null = null
 
 /** `phonePage`: a tab on a workspace HTML file, read and drawn on the phone; null for every other page. */
 export function usePhoneHtmlPage({
@@ -47,7 +50,9 @@ export function usePhoneHtmlPage({
   )
   const taskFolders = useOptionalRouteCapability('mobile.task-folders.v1')
   const [live, setLiveState] = useState(() => pageId !== null && livePageIds.has(pageId))
-  const [page, setPage] = useState<ReadPage | null>(null)
+  const [page, setPage] = useState<ReadPage | null>(() =>
+    pageId !== null && lastRead?.pageId === pageId ? lastRead.page : null
+  )
   const readRef = useRef<(() => Promise<void>) | null>(null)
 
   useEffect(() => {
@@ -59,6 +64,12 @@ export function usePhoneHtmlPage({
     let busy = false
     let again = false
     let stamp: string | null = null
+    let unsettled: string | null = null
+    const show = (html: string | null) => {
+      const next = { absolutePath: file.absolutePath, html }
+      lastRead = { pageId, page: next }
+      setPage(next)
+    }
     const read = async () => {
       again = true
       if (busy) {
@@ -69,15 +80,21 @@ export function usePhoneHtmlPage({
         again = false
         // Asked before the file, so a write in between is read again rather than missed.
         const asked = readWorkspaceHtmlStamp(source).catch(() => null)
-        const html = await readWorkspaceHtml(source, () => current).catch(() => null)
-        stamp = await asked
-        // A dropped link proves nothing about the file; the reconnect reads it again.
-        if (current && (html !== null || client.getState() === 'connected')) {
-          setPage((shown) =>
-            html === null && shown?.absolutePath === file.absolutePath && shown.html !== null
-              ? shown
-              : { absolutePath: file.absolutePath, html }
-          )
+        try {
+          const html = await readWorkspaceHtml(source, () => current)
+          stamp = await asked
+          if (current) {
+            show(html)
+          }
+        } catch {
+          // An unanswered read says nothing about the file: keep what is shown, and the next check asks again.
+          if (current && client.getState() === 'connected') {
+            setPage((shown) =>
+              shown?.absolutePath === file.absolutePath
+                ? shown
+                : { absolutePath: file.absolutePath, html: null }
+            )
+          }
         }
       }
       busy = false
@@ -89,7 +106,10 @@ export function usePhoneHtmlPage({
       busy = true
       const next = await readWorkspaceHtmlStamp(source).catch(() => null)
       busy = false
-      if (current && (again || (next !== null && next !== stamp))) {
+      // Two checks must agree, so a file still being written is read once, when it is whole.
+      const settled = next !== null && next !== stamp && next === unsettled
+      unsettled = next
+      if (current && (again || settled)) {
         void read()
       }
     }
@@ -101,7 +121,7 @@ export function usePhoneHtmlPage({
       readRef.current = null
       clearInterval(timer)
     }
-  }, [client, connected, file, live, taskFolders, worktreeId])
+  }, [client, connected, file, live, pageId, taskFolders, worktreeId])
 
   const readAgain = useCallback(() => void readRef.current?.(), [])
 
