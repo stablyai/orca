@@ -685,6 +685,7 @@
 1 src/main/native-chat/agent-session-wire/acquisition/imported-agent-session-fork-tip.ts
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
+1 src/main/native-chat/chat-deletion/agent-chat-copies.ts # the owned Codex homes, read once per bot the owner deletes
 5 src/main/native-chat/chat-deletion/orca-chat-delete.ts # +2 deleted chats settle for a bot too, once per chat of a bot the owner deletes
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
@@ -897,7 +898,7 @@
 1 src/main/plugins/panels/frame-serving/plugin-frame-module-transform.ts
 1 src/main/plugins/panels/plugin-frame-protocol.ts
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
-2 src/main/plugins/storage/plugin-storage-store.ts
+1 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/workers/parent-process/plugin-worker-env.ts # one-shot per worker spawn: the same CLI launcher path terminals and agent children already resolve
 1 src/main/ports/darwin-listener-verify.ts # Targeted Darwin lsof runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 2 src/main/ports/darwin-process-metadata.ts

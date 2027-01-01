@@ -11,6 +11,7 @@ import {
 } from '../git-directory/worktree-git-common-snapshot-diff'
 import type { WorktreeStatQuery, WorktreeStatResult } from './worktree-stat-protocol'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 
 type MissingBackoffEntry = { misses: number; lastMissAt: number; retryAt: number }
 
@@ -31,6 +32,10 @@ export class MissingPathBackoff {
 
   has(targetPath: string): boolean {
     return this.entries.has(targetPath)
+  }
+
+  pathsAround(path: string): string[] {
+    return [...this.entries.keys()].filter((missing) => isPathInsideOrEqual(missing, path))
   }
 
   isBackedOff(targetPath: string): boolean {

@@ -35,11 +35,13 @@ import { registerScalaLanguage } from '@/lib/monaco-languages/register-scala'
 import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
 import { registerSqlLanguage } from '@/lib/monaco-languages/register-sql'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
+import { registerStylesheetLanguages } from '@/lib/monaco-languages/register-stylesheets'
 import { registerSvelteLanguage } from '../../monaco-languages/register-svelte'
 import { registerSwiftLanguage } from '../../monaco-languages/register-swift'
 import { registerSyntaxOverlays } from '../../monaco-languages/register-syntax-overlays'
 import { registerTypstLanguage } from '../../monaco-languages/register-typst'
 import { registerVueLanguage } from '../../monaco-languages/register-vue'
+import { registerYamlLanguage } from '../../monaco-languages/register-yaml'
 import { registerZigLanguage } from '../../monaco-languages/register-zig'
 import { installMonacoDelayerCancellationGuard } from './monaco-delayer-cancellation-guard'
 import { installMonacoDiffEditorDisposalGuard } from './monaco-diff-editor-disposal'
@@ -143,7 +145,9 @@ runMonacoSetupSteps([
   ['Scala language registration', () => registerScalaLanguage(monaco)],
   ['Shell language registration', () => registerShellLanguage(monaco)],
   ['SQL language registration', () => registerSqlLanguage(monaco)],
+  ['stylesheet language registration', () => registerStylesheetLanguages(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
+  ['YAML language registration', () => registerYamlLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],
   ['missing comment markers', () => registerMissingCommentMarkers(monaco)],
