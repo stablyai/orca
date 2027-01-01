@@ -23,6 +23,7 @@ export type WorkspaceBoardTaskStatusSyncMessage =
   | { kind: 'update-failed'; issueIdentifier: string; detail?: string }
   | { kind: 'provider-error'; issueIdentifier: string; detail?: string }
   | { kind: 'owner-ambiguous'; issueIdentifier: string }
+  | { kind: 'retry-stale'; issueIdentifier: string }
   | { kind: 'unexpected-error'; detail?: string }
 
 type WorkspaceBoardTaskStatusSyncDependencies = {
@@ -43,6 +44,9 @@ export type SyncWorkspaceBoardTaskStatusesArgs = {
   /** `null` refuses the worktree: its owner is ambiguous, so no host's Linear settings apply. */
   getSettingsForWorktree?: (worktreeKey: string) => RuntimeLinearSettings | null
   getLatestWorkspaceStatus: (worktreeKey: string) => WorkspaceStatus | null | undefined
+  /** Only failed writes have an observed remote state that is safe to retry against. */
+  retryWrites?: ReadonlyMap<string, string>
+  onWriteFailure?: (worktreeKey: string, snapshot: string) => void
   deps?: Partial<WorkspaceBoardTaskStatusSyncDependencies>
 }
 
@@ -188,6 +192,7 @@ async function syncLinearWorktreeStatus(
   }
   const scope = getLinearSourceScope(settings)
   const linkedWorkspaceId = worktree.linkedLinearIssueWorkspaceId ?? undefined
+  let attemptedWrite: string | undefined
 
   try {
     const issue = await deps.getIssue(settings, worktree.linkedLinearIssue, linkedWorkspaceId)
@@ -220,10 +225,23 @@ async function syncLinearWorktreeStatus(
     }
 
     // Board moves are local-first; a slow provider read must not let an older move overwrite a newer one.
-    if (args.getLatestWorkspaceStatus(worktreeKey) !== args.targetStatus.id) {
+    const snapshot = JSON.stringify([
+      scope.contextKey,
+      workspaceId,
+      issue.id,
+      issue.state.name,
+      issue.state.type,
+      workflowState.id
+    ])
+    const stillCurrent = args.getLatestWorkspaceStatus(worktreeKey) === args.targetStatus.id
+    if (args.retryWrites && (!stillCurrent || args.retryWrites.get(worktreeKey) !== snapshot)) {
+      return skipped(result, { kind: 'retry-stale', issueIdentifier: issue.identifier })
+    }
+    if (!stillCurrent) {
       return skipped(result)
     }
 
+    attemptedWrite = snapshot
     const updateResult: LinearMutationResult = await deps.updateIssue(
       settings,
       issue.id,
@@ -231,16 +249,21 @@ async function syncLinearWorktreeStatus(
       workspaceId
     )
     if (updateResult.ok === false) {
+      args.onWriteFailure?.(worktreeKey, snapshot)
       return failed(result, {
         kind: 'update-failed',
         issueIdentifier: issue.identifier,
         detail: updateResult.error
       })
     }
+    attemptedWrite = undefined
     confirmLinearIssueWrite({ scope, id: issue.id })
     result.updated += 1
     return result
   } catch (error) {
+    if (attemptedWrite !== undefined) {
+      args.onWriteFailure?.(worktreeKey, attemptedWrite)
+    }
     return failed(result, {
       kind: 'provider-error',
       issueIdentifier: worktree.linkedLinearIssue,

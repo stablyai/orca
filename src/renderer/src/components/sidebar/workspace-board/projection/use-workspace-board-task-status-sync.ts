@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import {
   selectWorkspaceByHostTarget,
   type WorkspaceRecordState
@@ -23,6 +24,12 @@ import {
 
 function formatTaskStatusSyncMessage(message: WorkspaceBoardTaskStatusSyncMessage): string {
   switch (message.kind) {
+    case 'retry-stale':
+      return translate(
+        'auto.components.sidebar.WorkspaceKanbanDrawer.retryStale',
+        'Skipped {{value0}} because the workspace or Linear issue changed.',
+        { value0: message.issueIdentifier }
+      )
     case 'issue-read-failed':
       return translate(
         'auto.components.sidebar.WorkspaceKanbanDrawer.c1d2e3f4a5',
@@ -93,15 +100,14 @@ function formatTaskStatusSyncDescription(result: WorkspaceBoardTaskStatusSyncRes
         })
       : null
   ].filter((part): part is string => part !== null)
-  return [
-    counts.join(', '),
-    result.messages[0] ? formatTaskStatusSyncMessage(result.messages[0]) : null
-  ]
-    .filter(Boolean)
-    .join('. ')
+  const details = result.messages.slice(0, 3).map(formatTaskStatusSyncMessage).join(' ')
+  return [counts.join(', '), details].filter(Boolean).join('. ')
 }
 
-function reportTaskStatusSyncResult(result: WorkspaceBoardTaskStatusSyncResult): void {
+function reportTaskStatusSyncResult(
+  result: WorkspaceBoardTaskStatusSyncResult,
+  retry?: () => void
+): void {
   if (result.failed === 0 && result.messages.length === 0) {
     return
   }
@@ -112,7 +118,18 @@ function reportTaskStatusSyncResult(result: WorkspaceBoardTaskStatusSyncResult):
         'auto.components.sidebar.WorkspaceKanbanDrawer.1975a4e480',
         'Task status sync failed'
       ),
-      { description }
+      {
+        description,
+        action: retry
+          ? {
+              label: translate(
+                'auto.components.sidebar.WorkspaceKanbanDrawer.retryFailed',
+                'Retry failed updates'
+              ),
+              onClick: retry
+            }
+          : undefined
+      }
     )
     return
   }
@@ -165,50 +182,80 @@ export function useWorkspaceBoardTaskStatusSync(args: {
       if (!request) {
         return
       }
-      void syncWorkspaceBoardTaskStatuses({
-        worktreeKeys: request.worktreeKeys,
-        targetStatus: request.targetStatus,
-        worktreesByKey: args.worktreesByKey,
-        getSettingsForWorktree: (key) => {
-          const worktree = args.worktreesByKey.get(key)
-          return worktree
-            ? linearSettingsForBoardWorktree(useAppStore.getState(), worktree.id, worktree.hostId)
-            : null
-        },
-        getLatestWorkspaceStatus: (key) => {
-          const worktree = args.worktreesByKey.get(key)
-          if (!worktree) {
-            return undefined
+      const sync = (worktreeKeys: string[], retryWrites?: ReadonlyMap<string, string>): void => {
+        const failedWrites = new Map<string, string>()
+        void syncWorkspaceBoardTaskStatuses({
+          worktreeKeys,
+          retryWrites,
+          onWriteFailure: (key, snapshot) => failedWrites.set(key, snapshot),
+          targetStatus: request.targetStatus,
+          worktreesByKey: args.worktreesByKey,
+          getSettingsForWorktree: (key) => {
+            const worktree = args.worktreesByKey.get(key)
+            return worktree
+              ? linearSettingsForBoardWorktree(useAppStore.getState(), worktree.id, worktree.hostId)
+              : null
+          },
+          getLatestWorkspaceStatus: (key) => {
+            const worktree = args.worktreesByKey.get(key)
+            if (!worktree) {
+              return undefined
+            }
+            const state = useAppStore.getState()
+            const current = worktree.hostId
+              ? selectWorkspaceByHostTarget(
+                  state,
+                  hostWorktreeTarget({ id: worktree.id, hostId: worktree.hostId })
+                )
+              : state.getKnownWorktreeById(worktree.id)
+            if (
+              retryWrites &&
+              (!state.syncTaskStatusFromWorkspaceBoard ||
+                !current ||
+                current.instanceId !== worktree.instanceId ||
+                current.linkedLinearIssue !== worktree.linkedLinearIssue ||
+                current.linkedLinearIssueWorkspaceId !== worktree.linkedLinearIssueWorkspaceId ||
+                !selectWorkspaceStatusesForHost(state, current).some(
+                  (column) =>
+                    column.id === request.targetStatus.id &&
+                    column.label === request.targetStatus.label
+                ))
+            ) {
+              return undefined
+            }
+            return current?.workspaceStatus
           }
-          const state = useAppStore.getState()
-          return worktree.hostId
-            ? selectWorkspaceByHostTarget(
-                state,
-                hostWorktreeTarget({ id: worktree.id, hostId: worktree.hostId })
-              )?.workspaceStatus
-            : state.getKnownWorktreeById(worktree.id)?.workspaceStatus
-        }
-      })
-        .then((result) => {
-          if (result.updated > 0 || result.failed > 0 || result.messages.length > 0) {
-            console.info('Workspace board task status sync result', result)
-          }
-          reportTaskStatusSyncResult(result)
         })
-        .catch((error: unknown) => {
-          console.warn('Workspace board task status sync failed', error)
-          reportTaskStatusSyncResult({
-            updated: 0,
-            skipped: 0,
-            failed: request.worktreeKeys.length,
-            messages: [
-              {
-                kind: 'unexpected-error',
-                detail: error instanceof Error ? error.message : undefined
+          .then((result) => {
+            if (result.updated > 0 || result.failed > 0 || result.messages.length > 0) {
+              console.info('Workspace board task status sync result', result)
+            }
+            const retry = () => {
+              // Consume this toast once. A subsequent failure gets its own retry action.
+              if (failedWrites.size > 0) {
+                const pending = new Map(failedWrites)
+                failedWrites.clear()
+                sync([...pending.keys()], pending)
               }
-            ]
+            }
+            reportTaskStatusSyncResult(result, failedWrites.size > 0 ? retry : undefined)
           })
-        })
+          .catch((error: unknown) => {
+            console.warn('Workspace board task status sync failed', error)
+            reportTaskStatusSyncResult({
+              updated: 0,
+              skipped: 0,
+              failed: worktreeKeys.length,
+              messages: [
+                {
+                  kind: 'unexpected-error',
+                  detail: error instanceof Error ? error.message : undefined
+                }
+              ]
+            })
+          })
+      }
+      sync(request.worktreeKeys)
     },
     [args.enabled, args.workspaceStatuses, args.worktreesByKey]
   )
