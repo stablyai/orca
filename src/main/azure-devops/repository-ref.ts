@@ -1,4 +1,5 @@
 import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
+import { azureDevOpsRepositoryAt } from '#shared/git/remotes/azure-devops-repository-segment'
 import { isLocalFilesystemRemote, parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
@@ -53,15 +54,6 @@ function joinUrl(origin: string, segments: readonly string[]): string {
   return path ? `${origin.replace(/\/+$/, '')}/${path}` : origin.replace(/\/+$/, '')
 }
 
-// Azure DevOps limited-refs clone URLs insert /_full/<repo> or /_optimized/<repo>.
-function repositoryAt(parts: readonly string[], index: number): string | undefined {
-  const segment = parts[index]
-  if (segment && /^_(?:full|optimized)$/i.test(segment) && parts.length > index + 1) {
-    return parts.length === index + 2 ? parts[index + 1] : undefined
-  }
-  return segment
-}
-
 function parseGitHttpPath(
   parts: readonly string[]
 ): { prefix: string[]; project: string; repository: string } | null {
@@ -70,7 +62,7 @@ function parseGitHttpPath(
     return null
   }
   const project = parts[gitIndex - 1]
-  const repository = repositoryAt(parts, gitIndex + 1)
+  const repository = azureDevOpsRepositoryAt(parts, gitIndex + 1)
   if (!project || !repository) {
     return null
   }
@@ -86,7 +78,7 @@ function restoreOmittedProject(parts: string[], projectIndex: number): string[] 
   if (parts[projectIndex]?.toLowerCase() !== '_git') {
     return parts
   }
-  const repository = repositoryAt(parts, projectIndex + 1)
+  const repository = azureDevOpsRepositoryAt(parts, projectIndex + 1)
   return repository ? parts.toSpliced(projectIndex, 0, repository) : parts
 }
 
@@ -167,7 +159,7 @@ function parseCloudSshPathParts(rawPath: string): AzureDevOpsCloudSshPath | null
     return null
   }
   const [, organization, project] = parts
-  const repository = repositoryAt(parts, 3)
+  const repository = azureDevOpsRepositoryAt(parts, 3)
   if (!organization || !project || !repository) {
     return null
   }
