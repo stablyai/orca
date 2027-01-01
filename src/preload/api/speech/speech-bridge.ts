@@ -334,6 +334,7 @@ export const speechApi = {
     }
     return coreIpc.invoke('speech:cancelDictation', sessionId)
   },
+  setScreenAwake: (recording: boolean): void => ipcRenderer.send('speech:screenAwake', recording),
   cleanUpDictation: (
     text: string,
     context: DictationContext | undefined,

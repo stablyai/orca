@@ -260,12 +260,13 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
 function automationsOfTeammate(
   automations: readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[],
   botId: string,
-  accountId: string
+  accountId: string,
+  onTeam: boolean
 ): string[] {
   return automations.flatMap((automation) =>
     automation.enabled &&
     automation.bot?.botId === botId &&
-    (automation.bot.home === accountId || isOfAccount(automation.bot, accountId))
+    (automation.bot.home === accountId || isOfAccount(automation.bot, accountId, onTeam))
       ? [automation.id]
       : []
   )
@@ -284,6 +285,8 @@ export async function removeBotShare(
       list: () => readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[]
       pause: (ids: readonly string[]) => Promise<void>
     }
+    /** As in `teammateOf`: the team has or had the bot. */
+    onTeam: boolean
   },
   botId: string,
   shareId: string
@@ -294,7 +297,12 @@ export async function removeBotShare(
     return { shares: (saved.shares ?? []).filter((share) => share !== removed) }
   })
   if (removed?.kind === 'account') {
-    const theirs = automationsOfTeammate(deps.automations.list(), botId, removed.accountId)
+    const theirs = automationsOfTeammate(
+      deps.automations.list(),
+      botId,
+      removed.accountId,
+      deps.onTeam
+    )
     if (theirs.length > 0) {
       await deps.automations.pause(theirs)
     }

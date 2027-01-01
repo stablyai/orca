@@ -478,7 +478,8 @@
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
         "laterTitle": "Threads-Ansicht jederzeit testen"
       }
-    }
+    },
+    "agentElsewhere": "in {{workspace}}"
   },
   "app": {
     "saving": {
@@ -36491,6 +36492,43 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+    },
+    "wish": {
+      "you": "dir",
+      "about": "{{what}}, angefragt von {{name}}",
+      "working": "{{name}} arbeitet daran",
+      "saving": "Orca kann noch nicht erkennen, ob dies gespeichert wurde",
+      "approvedBy": "Genehmigt von {{name}}",
+      "declinedBy": "Abgelehnt von {{name}}",
+      "both": "Beide, {{bot}} führt sie zusammen",
+      "unchangedLines": "{{count}} unveränderte Zeilen anzeigen",
+      "soul": "Seele",
+      "memory": "Gedächtnis",
+      "listConflict": "{{file}}-Konflikt: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Diese Änderung vornehmen?",
+      "askChange": "Diese Zeile ändern?",
+      "askRemember": "Das merken?",
+      "askForget": "Das vergessen?",
+      "askAdd": "Diese Zeile hinzufügen?",
+      "askRemove": "Diese Zeile entfernen?",
+      "somebody": "jemand",
+      "approve": "Genehmigen",
+      "decline": "Ablehnen",
+      "wantedBy": "Gewünscht von {{name}}",
+      "there": "Das ist bereits gespeichert.",
+      "close": "Schließen",
+      "unread": "{{file}} kann jetzt nicht gelesen werden.",
+      "lineGone": "Diese Zeile wurde seitdem geändert oder entfernt.",
+      "askGone": "Was soll geschehen?",
+      "todayFor": "{{file}} heute, genehmigt für {{name}}",
+      "conflict": "Der Vorschlag von {{name}} steht in Konflikt mit der neueren Änderung von {{other}}.",
+      "original": "Ursprüngliche Zeile",
+      "askConflict": "Welche soll bleiben?",
+      "theirs": "Version von {{name}}",
+      "wordsGo": "„{{words}}“ von {{name}} entfällt.",
+      "today": "Heutige Zeile",
+      "declines": "Der Wunsch von {{name}} wird abgelehnt."
     }
   },
   "plugins": {

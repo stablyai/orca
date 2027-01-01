@@ -5,7 +5,10 @@ import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site
 import type { BrowserSitePermissionMemory } from '../../site-settings/permissions/browser-site-permission-memory'
 import { trackBrowserGuestInputGesture } from '../input/browser-guest-input-gesture'
 import { isStartedByTopDocument } from '../manager/navigation/browser-main-frame-navigation'
-import { requestBrowserExternalAppLaunch } from './browser-external-app-launch'
+import {
+  requestBrowserExternalAppLaunch,
+  toBrowserExternalAppUrl
+} from './browser-external-app-launch'
 import { openBrowserPagePrompt, type BrowserPagePromptTarget } from './browser-page-prompts'
 import type * as PagePrompts from './browser-page-prompts'
 
@@ -151,6 +154,32 @@ describe('remembered "always allow" for external app links', () => {
     ask(guest)
     expect(mocks.openExternal).toHaveBeenCalledExactlyOnceWith(LINK)
     expect(prompt).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('toBrowserExternalAppUrl', () => {
+  it.each([
+    'smb://evil.example/share',
+    'cifs://evil.example/share',
+    'nfs://evil.example/share',
+    'search-ms:query=test&crumb=location:\\\\evil.example\\share',
+    'ms-msdt:/id%20PCWDiagnostic',
+    'ms-appinstaller:?source=https://evil.example/app.appinstaller',
+    'ms-officecmd:%7B%7D',
+    'jnlp://evil.example/app.jnlp'
+  ])('refuses %s, which runs code or leaks NTLM credentials on Windows', (url) => {
+    expect(toBrowserExternalAppUrl(url)).toBeNull()
+  })
+
+  it.each([
+    'orca://open?workspace=1',
+    'ms-word:ofe|u|https://corp.example/a.docx',
+    'ssh://host.example',
+    'vnc://host.example',
+    'sftp://host.example/a',
+    'slack://open?team=T1'
+  ])('still offers %s', (url) => {
+    expect(toBrowserExternalAppUrl(url)).not.toBeNull()
   })
 })
 
