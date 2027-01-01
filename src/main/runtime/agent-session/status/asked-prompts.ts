@@ -2,12 +2,11 @@ import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-stat
 import { parseNativeChatApprovalEnvelope } from '#shared/native-chat/input/approvals/native-chat-approval-envelope'
 import { parseAskFromStatus } from '#shared/native-chat/input/native-chat-ask'
 import { readTerminalQuestion } from '#shared/terminal/input/terminal-question'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import type { PaneAgentsDeps } from './pane-agents-contract'
 
 const LOOK_AFTER_MS = 50
 const MAX_ASKED = 32
-// What stands before a command or a web page.
-const LABEL_RE = /^(?:\$|url:) /
 // Why String.raw: the orcad bundle must stay ASCII. Blanks go too, as a row ends wherever the terminal does.
 const NOT_WORDS_RE = new RegExp(String.raw`[\s\u2500-\u259F]+`, 'g')
 const squash = (text: string): string => text.replace(NOT_WORDS_RE, '')
@@ -76,9 +75,8 @@ export class AskedPrompts {
     const several = paneKeys
       .flatMap((key) => this.panes.get(key) ?? [])
       .find((pane) => pane.asked.size > 1)
-    const rows = question.split('\n')
     const shown = [...(several?.asked.values() ?? [])].filter((prompt) =>
-      isShown(rows, prompt.interactivePrompt)
+      isShown(question, prompt.interactivePrompt)
     )
     return several && (shown.length === 1 ? shown[0] : null)
   }
@@ -131,27 +129,23 @@ export class AskedPrompts {
 }
 
 /** Whether rows of the question spell out what was asked, from the start of one to the end of another. */
-function isShown(rows: readonly string[], interactivePrompt: string): boolean {
+function isShown(question: string, interactivePrompt: string): boolean {
   const approval = parseNativeChatApprovalEnvelope(interactivePrompt)
   const asked = approval
     ? [approval.summary ?? '']
-    : (parseAskFromStatus(interactivePrompt)?.questions ?? []).map(({ question }) => question)
+    : (parseAskFromStatus(interactivePrompt)?.questions ?? []).map((each) => each.question)
+  const rows = question.split('\n').map(squash).join('\n')
   return asked.map(squash).some((words) => {
-    const begun = words.endsWith('\u2026') ? words.slice(0, -1) : null
-    const spells = (read: string): boolean =>
-      read === words ||
-      (begun !== null && read.startsWith(begun)) ||
-      // A file is shown by its path from the project.
-      (approval !== null &&
-        approval.tool !== 'Bash' &&
-        /[\\/]$/.test(words.slice(0, -read.length)) &&
-        words.endsWith(read))
-    return rows.some((_row, first) => {
-      let read = ''
-      return rows.slice(first).some((row, at) => {
-        read += squash(at === 0 ? row.replace(LABEL_RE, '') : row)
-        return read !== '' && spells(read)
-      })
+    const isCut = words.endsWith('\u2026')
+    const spelled = Array.from(isCut ? words.slice(0, -1) : words, escapeRegex)
+    // A file is shown by its path from the project.
+    const folders = approval && approval.tool !== 'Bash' ? words.split(/[\\/]/).slice(0, -1) : []
+    const starts = [0, ...folders.map((_, at) => folders.slice(0, at + 1).join('/').length + 1)]
+    return starts.some((start) => {
+      const text = spelled.slice(start).join('\\n?')
+      // `$ ls`, `url: https://...` and `Read(/etc/hosts)` stand for what follows the label.
+      const row = new RegExp(`^(?:\\$|url:|\\w+\\()?${text}${isCut ? '' : '\\)?$'}`, 'm')
+      return text !== '' && row.test(rows)
     })
   })
 }
