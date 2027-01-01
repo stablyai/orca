@@ -66,7 +66,7 @@ export async function searchGitLabItems(
     query: query.trim() || undefined
   })
   const envelope = gitlabWorkItemSearchRead.interpret(reply)
-  if (envelope.error?.type && envelope.error.type !== 'not_found') {
+  if (envelope.items.length === 0 && envelope.error?.type && envelope.error.type !== 'not_found') {
     throw new Error(envelope.error.message ?? '')
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same row rule as the GitHub search above, against `GitLabWorkItem`.
