@@ -1,4 +1,3 @@
-import { useAppStore } from '@/store/index'
 import {
   clearPaneSpawnDeferral,
   setPaneSpawnDeferral
@@ -57,7 +56,7 @@ export function offerSleptReplacement(
   })
 }
 
-/** Spawns the armed replacement, unless the pane closed or another flow already rebound it. */
+/** Shows what replaced the armed terminal: main attaches the one it started, or starts one now. */
 export function consumeRestartReplacement(session: RestartReplacementOnShowSession): void {
   const ptyId: string | null = session.restartReplacementPtyId ?? null
   if (!ptyId) {
@@ -66,15 +65,10 @@ export function consumeRestartReplacement(session: RestartReplacementOnShowSessi
   session.restartReplacementPtyId = null
   clearPaneSpawnDeferral(session.cacheKey)
   const currentPtyId = session.transport.getPtyId()
-  const storedPtyId =
-    useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
-      session.pane.leafId
-    ]
   if (
     session.disposed ||
     session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport ||
-    (currentPtyId !== null && currentPtyId !== ptyId) ||
-    (storedPtyId !== undefined && storedPtyId !== ptyId)
+    (currentPtyId !== null && currentPtyId !== ptyId)
   ) {
     return
   }

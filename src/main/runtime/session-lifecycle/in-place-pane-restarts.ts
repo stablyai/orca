@@ -9,6 +9,7 @@ import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-w
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { PaneRestartAttempt } from './pane-restart-attempt'
 import type { PaneRestartsDeps } from './pane-restarts-contract'
+import { manualAccountMovesEnabled } from '../agent-session/launch/structured-agent-account-route'
 import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from './projection/automatic-pane-move'
 import { paneStartRejected, retainManualResume } from './projection/manual-pane-recovery'
 import type { PaneRestartAdmission } from './projection/pane-restart-admission'
@@ -58,6 +59,7 @@ export class InPlacePaneRestarts {
       session,
       beforeStop
     )
+    let restorable = false
     try {
       const starter = restoredPanes.paneStarter()
       const opening = starter.pending(paneRef)
@@ -87,7 +89,10 @@ export class InPlacePaneRestarts {
       const resumeRecord = await resume.sleepResumeRecords
         .capture(pty.worktreeId, new Set([ptyId]))
         .catch(() => null)
-      if (manual && !retainManualResume(resumeRecord, pty, attempt.paneKey, session)) {
+      restorable =
+        !!(manual || (session.sameAccount && manualAccountMovesEnabled(session.agent))) &&
+        retainManualResume(resumeRecord, pty, attempt.paneKey, session)
+      if (manual && !restorable) {
         return attempt.refuse('resume_conflict')
       }
       const history = await this.restartHistory(ptyId, session)
@@ -136,6 +141,7 @@ export class InPlacePaneRestarts {
         )
         releaseRestart = stop.release
         attempt.stopped = stop.stopped
+        restorable &&= stop.ok && !stop.keptOldAccount
         if (stop.stopped) {
           restoredPanes.forgetRestoredPaneStart(ptyId)
         }
@@ -179,8 +185,8 @@ export class InPlacePaneRestarts {
         attempt.settleFailure(attempt.dispatched)
         return await leaveSlept()
       } catch (error) {
-        const startedNothing = paneStartRejected(error, !!manual && !attempt.committed)
-        attempt.settleFailure(attempt.dispatched && !startedNothing, error)
+        attempt.dispatched &&= !paneStartRejected(error, !!manual && !attempt.committed)
+        attempt.settleFailure(attempt.dispatched, error)
         warnRestartFailed(ptyId, error)
         if (manual && !manual.stopBegan) {
           return attempt.refuse('preflight_failed')
@@ -209,6 +215,14 @@ export class InPlacePaneRestarts {
       }
     } finally {
       attempt.releasePane()
+      if (attempt.shouldReopen(restorable)) {
+        const reopened = restoredPanes.ensureRestoredPaneStarted(paneRef).catch(() => {
+          // A failed background start must leave the next ordinary open free to retry.
+          this.deps.records.paneStarts.showRestored(attempt.paneKey, 'clear')
+          return null
+        })
+        await withTimeout(reopened, SPLIT_PANE_START_TIMEOUT_MS, null)
+      }
     }
   }
 

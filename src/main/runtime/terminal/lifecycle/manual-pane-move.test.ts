@@ -67,10 +67,11 @@ it.each([
   ['reassigned before spawn', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['reassigned after commit', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['failed create', 'working', 'working', 'stopped', 'none', 'create_failed'],
-  ['superseded', 'working', 'working', 'stopped', 'none', 'superseded'],
+  ['stuck create', 'working', 'working', 'stopped', 'unconfirmed', 'timeout'],
+  ['superseded', 'working', 'working', 'moved', 'started', 'superseded'],
   ['early timeout', 'working', 'working', 'untouched', 'none', 'timeout'],
   ['history', 'rest', 'rest', 'untouched', 'none', 'history_unavailable'],
-  ['late stop', 'working', 'working', 'stopped', 'none', 'timeout'],
+  ['late stop', 'working', 'working', 'moved', 'refused', 'timeout'],
   ['late bind', 'working', 'working', 'moved', 'refused', 'timeout'],
   ['new input', 'working', 'working', 'moved', 'refused', 'followup_refused'],
   ['dialog', 'working', 'working', 'moved', 'refused', 'followup_refused'],
@@ -107,6 +108,13 @@ it.each([
         runtime.parts.restarts.paneRestartAdmission.refusalBeforeStop(p),
       restartAgentPaneInPlace: (...args) => runtime.parts.restarts.restartAgentPaneInPlace(...args)
     })
+    Object.assign(runtime.parts.host.inputs, {
+      retireAgentHookCompatibilityAuthority: (key: string, options?: { userEnded?: number }) => {
+        if (options?.userEnded !== undefined) {
+          runtime.parts.resume.retireExitedPaneResume(key, Date.now())
+        }
+      }
+    })
     const prompts: string[] = []
     const saved = () =>
       store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]?.providerSession
@@ -140,6 +148,12 @@ it.each([
       if (scenario === 'late stop') {
         vi.setSystemTime(1_800_000_005_000)
       }
+      if (scenario === 'failed create') {
+        // The stopped agent quits cleanly, and its shell says so before it ends too.
+        const quit = { kind: 'command-finished', exitCode: 0 } as const
+        runtime.parts.ingestion.emitDaemonPtyTransientFact(ptyId, quit)
+        await vi.advanceTimersByTimeAsync(0)
+      }
       await runtime.parts.exits.onPtyExit(ptyId, 0, 'mailbox-incarnation', {
         hostExitConfirmed: true
       })
@@ -166,6 +180,11 @@ it.each([
         launchAgent: agent
       })
     })
+    if (scenario === 'stuck create') {
+      const { mobileTerminals } = runtime.parts
+      const stuck = vi.spyOn(mobileTerminals, 'createRuntimeOwnedMobileSessionTerminal')
+      stuck.mockReturnValue(new Promise(() => {}))
+    }
     Object.assign(screens, {
       captureAgentRestartHistorySeed: async () => {
         if (scenario === 'history throws') {
@@ -188,6 +207,7 @@ it.each([
       })
     })
     Object.assign(agents, {
+      readCommandMarkForeground: async () => 'shell',
       readLaunchedAgentForeground: async () => {
         if (scenario === 'new input') {
           runtime.parts.records.terminalRunFacts.recordInput('new', 'driving', 'my draft')
@@ -267,7 +287,7 @@ it.each([
       expect(saved()).toBe(stage === 'stopped' ? SESSION_ID : undefined)
     }
     expect(prompts).toEqual(
-      prompt === 'started' || prompt === 'unconfirmed'
+      stage === 'moved' && prompt !== 'none' && prompt !== 'refused'
         ? [
             ...(agent === 'codex' ? ['\x1b'] : []),
             `\x1b[200~${ACCOUNT_MOVE_CONTINUATION}\x1b[201~`,
@@ -278,7 +298,11 @@ it.each([
     if (scenario.startsWith('reassigned')) {
       const claims = runtime.parts.resume.agentSessionResumeClaims
       const retry = claims.claim({ agent, providerSession: pane.session }, SECOND_PANE_KEY)
-      expect(!!retry).toBe(scenario === 'reassigned before spawn')
+      expect(retry).toBeNull()
+      expect(commands).toHaveLength(scenario === 'reassigned before spawn' ? 2 : 1)
+    }
+    if (scenario === 'superseded') {
+      expect(commands).toEqual([`${agent} --resume ${SESSION_ID}`])
     }
     if (scenario === 'failed create') {
       const claims = runtime.parts.resume.agentSessionResumeClaims
@@ -290,7 +314,8 @@ it.each([
       })
       expect(commands[1]).toBe(`${agent} --resume ${SESSION_ID}`)
     }
-    if (id) {
+    // A stuck restart still owns its worker's hold, which expires by itself.
+    if (id && scenario !== 'stuck create') {
       expect(runtime.restartResume.isHeld(id)).toBe(false)
       if (scenario === 'new input') {
         runtime.parts.orchestration.orchestrationDatabase.current?.close()

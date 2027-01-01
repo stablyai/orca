@@ -48,6 +48,19 @@ export async function setupMove(
   })
   const store = runtime.parts.host.store!
   withDurableRuntimeStore(store)
+  const { sessionSnapshots } = store.parts
+  sessionSnapshots.editSleepingAgentSession = (key, edit, hostId) => {
+    const layout = store.getWorkspaceSession(hostId ?? undefined)
+    const { [key]: saved, ...others } = layout.sleepingAgentSessionsByPaneKey ?? {}
+    const next = saved && edit(saved)
+    if (next !== undefined) {
+      sessionSnapshots.setWorkspaceSession(
+        { ...layout, sleepingAgentSessionsByPaneKey: next ? { ...others, [key]: next } : others },
+        hostId ?? undefined
+      )
+    }
+    return null
+  }
   const busy = initial === 'working' || initial === 'needs-you'
   const id = ['ordinary', 'failed create'].includes(scenario)
     ? null

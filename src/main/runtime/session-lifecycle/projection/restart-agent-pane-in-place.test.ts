@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
 import * as windowsProcessTable from '../../../windows/windows-process-table'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import * as routes from '../../agent-session/launch/structured-agent-account-route'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -264,6 +265,22 @@ it('does not stop a new process registered on the same terminal during checks', 
   expect(stopped).toEqual([])
   expect(result).toEqual({ ok: false, reason: 'not_local' })
 })
+
+it.each([false, true])(
+  'starts a pane again after a failed automatic replacement only with Keep on (%s)',
+  async (keep) => {
+    vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(keep)
+    const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    const { mobileTerminals, restarts, restoredPanes } = runtime.parts
+    vi.spyOn(mobileTerminals, 'createRuntimeOwnedMobileSessionTerminal').mockRejectedValue(
+      new Error('no terminal')
+    )
+    const reopened = vi.spyOn(restoredPanes, 'ensureRestoredPaneStarted').mockResolvedValue(null)
+    const session = { agent: 'claude', providerSession, sameAccount: () => true } as const
+    expect(await restarts.restartAgentPaneInPlace(RUNNING, session)).toMatchObject({ ok: false })
+    expect(reopened).toHaveBeenCalledTimes(keep ? 1 : 0)
+  }
+)
 
 it('refuses to stop a Claude terminal while its prompt editor is open with unsent_input and restarts after close', async () => {
   const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])

@@ -24,7 +24,8 @@ export type AutomaticPaneMoveDeps = {
   phaseOf: (paneKey: string) => AgentPhase
   /** `UNSENT_INPUT` when the restart would discard text in the prompt. */
   restartRefusalBeforeStop: (
-    pty: RuntimePtyWorktreeRecord
+    pty: RuntimePtyWorktreeRecord,
+    discardUnsentText?: boolean
   ) => AgentPaneRestartRefusal | typeof UNSENT_INPUT | null
   /** Whether the prompt holds unsent text once its screen has caught up; null, which still moves, when unreadable. */
   readUnsentText?: (ptyId: string) => Promise<boolean | null>
@@ -49,6 +50,7 @@ type MoveOptions = {
   onHold?: (reason: TerminalHoldReason) => void
   onRecovered?: () => void
   selected?: boolean
+  discardUnsentText?: boolean
   worker?: PaneRestartWorker
   target?: string | null
   deadline?: number
@@ -163,7 +165,8 @@ export class AutomaticPaneMover {
         }
         return { moved: false, reason }
       }
-      let refusal: Refusal | null = this.deps.restartRefusalBeforeStop(pane.pty)
+      const discard = options?.discardUnsentText
+      let refusal: Refusal | null = this.deps.restartRefusalBeforeStop(pane.pty, discard)
       if (refusal !== null) {
         return refuse(refusal)
       }
@@ -251,14 +254,14 @@ export class AutomaticPaneMover {
               return false
             }
           }
-          if (await this.deps.readUnsentText?.(pane.pty.ptyId)) {
+          if (!discard && (await this.deps.readUnsentText?.(pane.pty.ptyId))) {
             refusal = UNSENT_INPUT
             return false
           }
           return true
         },
         (current) => {
-          refusal = this.deps.restartRefusalBeforeStop(current)
+          refusal = this.deps.restartRefusalBeforeStop(current, discard)
           if (refusal === null && sameLaunch(current)) {
             if (this.deps.readTypedInputRevision?.(current.ptyId) !== inputRevision) {
               options?.onHold?.('new_input')
