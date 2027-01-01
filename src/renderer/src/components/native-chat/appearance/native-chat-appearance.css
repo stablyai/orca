@@ -151,7 +151,11 @@
 
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
 .native-chat-transcript-inset {
-  --native-chat-end-room: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
+  /* Fits the loading line (top-1 and one line of text), as a subagent's sheet does. */
+  --native-chat-end-room: calc(
+    max(var(--spacing) * 6, var(--spacing) * 1 + var(--chat-line-height)) +
+      var(--native-chat-worker-chip-room, 0px)
+  );
   padding-bottom: var(--native-chat-end-room);
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
   --chat-lane-start: max(

@@ -373,12 +373,24 @@ test.describe('a long translation in a narrow chat', () => {
   }
 })
 
-/** Shows and hides the loading text in a subagent's sheet while its reader stands at the very end. */
-async function playSheetWait(): Promise<{
+/** Shows and hides the loading text while the reader stands at the very end. */
+async function playEndWait({
+  sheetAgentId,
+  chipRoom = 0
+}: {
+  sheetAgentId?: string
+  chipRoom?: number
+}): Promise<{
   reserve: number
+  /** From the last row to the bottom of the scroller. */
+  endGap: number
+  /** From the last row to the loading text. */
+  above: number
   growth: number
   moved: number
+  /** How far the loading text reaches past the end room, or into the worker chip. */
   pastEnd: number
+  dimmed: boolean
   clipped: number
 }> {
   const frame = () => new Promise(requestAnimationFrame)
@@ -388,18 +400,20 @@ async function playSheetWait(): Promise<{
     }
   }
   const messages = Array.from({ length: 24 }, (_, index): NativeChatMessage => ({
-    id: `sheet-${index}`,
+    id: `end-${index}`,
     role: 'assistant',
-    agentId: 'helper',
+    agentId: sheetAgentId,
     blocks: [{ type: 'text', text: 'The importer reads each row once and checks its columns.' }],
     source: 'transcript',
     state: 'completed',
-    timestamp: Date.parse('2026-12-04T09:00:00Z') + index * 30_000
+    timestamp: Date.parse('2026-12-04T09:00:00Z') + index * 30_000,
+    journalPosition: { sequence: index + 1, index: 0 },
+    journalRevision: 1
   }))
   const show = (readCurrent: boolean) => {
     const showTurn: unknown = Reflect.get(window, 'showTurn')
     if (typeof showTurn === 'function') {
-      showTurn({ messages, isWorking: false, readCurrent, sheetAgentId: 'helper' })
+      showTurn({ messages, isWorking: false, readCurrent, sheetAgentId })
     }
   }
   const text = () => document.querySelector('[data-native-chat-latest-loading] > div')
@@ -408,6 +422,11 @@ async function playSheetWait(): Promise<{
       .bottom
   show(true)
   await settle()
+  if (chipRoom) {
+    document
+      .querySelector('[data-transcript-controls]')!
+      .parentElement!.style.setProperty('--native-chat-worker-chip-room', `${chipRoom}px`)
+  }
   const scroller = document.querySelector('[data-native-chat-scroll]')!
   scroller.scrollTop = scroller.scrollHeight
   await settle()
@@ -415,6 +434,7 @@ async function playSheetWait(): Promise<{
   const height = scroller.scrollHeight
   const outer = document.querySelector('[data-native-chat-transcript-column]')!.parentElement!
   const reserve = Number.parseFloat(getComputedStyle(outer).paddingBottom)
+  const endGap = scroller.getBoundingClientRect().bottom - lastRowBottom()
   show(false)
   while (!text()) {
     await frame()
@@ -426,7 +446,13 @@ async function playSheetWait(): Promise<{
   await settle()
   moved = Math.max(moved, Math.abs(lastRowBottom() - restingAt))
   const line = text()!
-  const pastEnd = line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom
+  const box = line.getBoundingClientRect()
+  const above = box.top - lastRowBottom()
+  const pastEnd = box.bottom - (outer.getBoundingClientRect().bottom - chipRoom)
+  const fade = Number.parseFloat(
+    getComputedStyle(scroller).getPropertyValue('--native-chat-dock-fade')
+  )
+  const dimmed = box.bottom > scroller.getBoundingClientRect().bottom - fade + 0.5
   const clipped = line.scrollHeight - line.clientHeight
   show(true)
   while (text()) {
@@ -434,7 +460,7 @@ async function playSheetWait(): Promise<{
   }
   await settle()
   moved = Math.max(moved, Math.abs(lastRowBottom() - restingAt))
-  return { reserve, growth, moved, pastEnd, clipped }
+  return { reserve, endGap, above, growth, moved, pastEnd, dimmed, clipped }
 }
 
 // The sheet's end padding grew slower than message text, so above 13px the loading text reached past it.
@@ -454,11 +480,38 @@ for (const locale of ['en', 'es']) {
           content: `#component-fixture-frame { width: 320px !important }
             .native-chat-appearance { --chat-font-size: ${font}px !important; --chat-ui-font-size: ${ui}px !important; --chat-line-height: ${line}px !important }`
         })
-        const played = await page.evaluate(playSheetWait)
+        const played = await page.evaluate(playEndWait, { sheetAgentId: 'helper' })
         expect(played).toMatchObject({ growth: 0, moved: 0, clipped: 0 })
         expect(played.pastEnd).toBeLessThan(1)
         expect(played.reserve).toBeCloseTo(reserve, 1)
       })
     }
   })
+}
+
+// The ordinary chat's end room grew slower than message text, so at 28px the loading text reached past it.
+for (const { font, ui, line, room, dockGap } of [
+  { font: 13, ui: 14, line: 20, room: 24, dockGap: 8 },
+  { font: 18, ui: 18, line: 28, room: 33.14, dockGap: 10.29 },
+  { font: 28, ui: 20, line: 43, room: 48.71, dockGap: 11.43 }
+]) {
+  for (const chipRoom of [0, 26]) {
+    test(`the loading line fits a chat's end room, ${font}px, chip ${chipRoom}px`, async ({
+      page
+    }) => {
+      const id = encodeURIComponent('native-chat/viewport/scroll/NativeChatTurnScroll:turn')
+      await page.goto(`/fixtures.html?theme=dark&id=${id}`)
+      await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
+      await page.addStyleTag({
+        content: `.native-chat-appearance { --chat-font-size: ${font}px !important; --chat-ui-font-size: ${ui}px !important; --chat-line-height: ${line}px !important }`
+      })
+      const played = await page.evaluate(playEndWait, { chipRoom })
+      expect(played).toMatchObject({ growth: 0, moved: 0, clipped: 0, dimmed: false })
+      expect(played.above).toBeGreaterThanOrEqual(4)
+      expect(played.pastEnd).toBeLessThan(1)
+      expect(played.reserve).toBeCloseTo(room + chipRoom, 1)
+      // The scroller rests on a whole pixel.
+      expect(Math.abs(played.endGap - room - chipRoom - dockGap)).toBeLessThan(1)
+    })
+  }
 }
