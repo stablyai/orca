@@ -106,7 +106,9 @@ export class AgentBrowserHelperCommands {
       throw pageUnavailableError(sessionName)
     }
 
-    assertNotInterrupted(execOptions?.interceptStep === 'rollback' ? undefined : entry)
+    if (execOptions?.interceptStep !== 'rollback' && !execOptions?.afterInterruption) {
+      assertNotInterrupted(entry)
+    }
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()

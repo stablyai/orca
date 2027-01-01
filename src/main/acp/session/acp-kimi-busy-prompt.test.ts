@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import { buildCustomAcpLaunchSpec } from '../launch/custom-acp-launch-spec'
+import { writeAcpSessionOption } from '../options/acp-session-option-write'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpAgentError } from '../transport/acp-errors'
 import { isAcpReadySession } from './children/acp-structured-child'
 import { acpStopHasWork, interruptAcpTurn } from '../turns/acp-structured-stop'
 import {
@@ -407,6 +411,16 @@ it.each([
     name: 'OMP',
     spec: acpLaunchSpecFor('omp')!,
     refusal: { code: -32003, message: 'Session busy', data: { reason: 'session_busy' } }
+  },
+  {
+    name: 'Custom ACP',
+    spec: buildCustomAcpLaunchSpec({
+      id: 'custom-busy',
+      name: 'Custom Busy',
+      command: 'custom-busy',
+      args: ['acp']
+    }),
+    refusal: { code: -32901, message: 'The session is busy.', data: { reason: 'session_busy' } }
   }
 ])(
   'clears the waiting status once an accepted $name retry streams output, before its reply ends',
@@ -453,3 +467,51 @@ it.each([
     expect(activities.slice(shown).every((activity) => activity === null)).toBe(true)
   }
 )
+
+it('retries session/set_config_option when an ACP agent transiently replies with session_busy', async () => {
+  const options = new AcpStructuredOptions()
+  const configOptions = [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model' as const,
+      type: 'select' as const,
+      currentValue: 'fast',
+      options: [
+        { value: 'fast', name: 'Fast' },
+        { value: 'smart', name: 'Smart' }
+      ]
+    }
+  ]
+  options.adoptSession({ configOptions }, 'new')
+  let attempts = 0
+  const connection = {
+    setConfigOption: async (
+      configId: string,
+      value: string,
+      _meta?: unknown,
+      received?: (reply: { configOptions: typeof configOptions }) => void
+    ) => {
+      attempts += 1
+      if (attempts === 1) {
+        throw new AcpAgentError(-32901, 'The session is busy.', { reason: 'session_busy' })
+      }
+      const reply = {
+        configOptions: configOptions.map((option) =>
+          option.id === configId ? { ...option, currentValue: value } : option
+        )
+      }
+      received?.(reply)
+      return reply
+    },
+    setModel: async () => ({})
+  }
+  await writeAcpSessionOption(
+    connection,
+    options,
+    { method: 'config', configId: 'model', value: 'smart' },
+    { agent: 'custom-busy', key: 'model', value: 'smart', timeoutMs: 5_000 }
+  )
+  expect(attempts).toBe(2)
+  expect(options.currentModel()).toBe('smart')
+})

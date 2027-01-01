@@ -43,7 +43,14 @@ function searchFields(row: BotItemLinkRow): (string | null | undefined)[] {
         row.link.report?.subject
       ]
     case 'github':
-      return [row.title, `#${row.number}`, `${row.repo}#${row.number}`, row.state, row.type]
+      return [
+        row.title,
+        `#${row.number}`,
+        `${row.repo}#${row.number}`,
+        row.url,
+        row.state,
+        row.type
+      ]
     case 'server-pr':
       return ['pr']
     case 'web':

@@ -12,7 +12,7 @@ import {
   resolveSignInOverrideHead
 } from './agent-session-sign-in-override'
 
-/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer, `windowsInstallCommand` a line every Windows shell runs, and `windowsPowerShellInstallCommand` a PowerShell line for installers that publish no .ps1. */
+/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer, `windowsInstallCommand` a line every Windows shell runs, and `windowsPowerShellInstallCommand` a PowerShell line for installers that publish no .ps1; without any of them, `installPage` says how. */
 export const AGENT_SESSION_SETUP_COMMANDS = [
   {
     agent: 'claude',
@@ -68,13 +68,15 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   {
     agent: 'hermes',
     loginCommand: ['hermes', 'model'],
-    installCommand: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'
+    installCommand: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash',
+    installPage: 'https://hermes-agent.nousresearch.com/docs/'
   },
   {
     agent: 'kiro',
     loginCommand: ['kiro-cli', 'login'],
     remoteLoginCommand: ['kiro-cli', 'login', '--use-device-flow'],
-    installCommand: 'curl -fsSL https://cli.kiro.dev/install | bash'
+    installCommand: 'curl -fsSL https://cli.kiro.dev/install | bash',
+    installPage: 'https://kiro.dev/docs/cli/'
   },
   // `goose configure` picks a provider and model and stores their keys; Goose has no separate login.
   {
@@ -89,12 +91,14 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     agent: 'aug',
     loginCommand: ['auggie', 'auth', 'login', '--headless'],
     remoteLoginCommand: ['auggie', 'auth', 'login', '--headless', '--json'],
-    installCommand: 'npm install -g @augmentcode/auggie'
+    installCommand: 'npm install -g @augmentcode/auggie',
+    installPage: 'https://docs.augmentcode.com/cli/overview'
   },
   {
     agent: 'kilo',
     loginCommand: ['kilo', 'auth', 'login'],
-    installCommand: 'curl -fsSL https://kilo.ai/cli/install | bash'
+    installCommand: 'curl -fsSL https://kilo.ai/cli/install | bash',
+    installPage: 'https://kilo.ai/docs/cli'
   },
   {
     agent: 'mimo-code',
@@ -106,7 +110,8 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     agent: 'minimax-code',
     loginCommand: ['mcode', 'login'],
     installCommand:
-      'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
+      'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3',
+    installPage: 'https://agent.minimax.io/download'
   },
   {
     agent: 'muse',
@@ -125,7 +130,8 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     agent: 'droid',
     loginCommand: ['droid'],
     slashCommand: '/login',
-    installCommand: 'curl -fsSL https://app.factory.ai/cli | sh'
+    installCommand: 'curl -fsSL https://app.factory.ai/cli | sh',
+    installPage: 'https://docs.factory.ai/cli/getting-started/quickstart'
   },
   // Qwen has no login command; `/auth` in its CLI connects a provider.
   {
@@ -138,7 +144,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
       'https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1'
   },
   // `cline auth` signs in to Cline or connects another provider.
-  { agent: 'cline', loginCommand: ['cline', 'auth'], installCommand: 'npm install -g cline' },
+  {
+    agent: 'cline',
+    loginCommand: ['cline', 'auth'],
+    installCommand: 'npm install -g cline',
+    installPage: 'https://docs.cline.bot/cline-cli/overview'
+  },
   {
     agent: 'devin',
     loginCommand: ['devin', 'auth', 'login'],
@@ -150,13 +161,15 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     agent: 'codebuddy',
     loginCommand: ['codebuddy'],
     slashCommand: '/login',
-    installCommand: 'npm install -g @tencent-ai/codebuddy-code'
+    installCommand: 'npm install -g @tencent-ai/codebuddy-code',
+    installPage: 'https://www.codebuddy.ai/cli'
   },
   // `dsh web` opens the local Models & credentials UI; users can also set DEEPSEEK_API_KEY.
   {
     agent: 'dsh',
     loginCommand: ['dsh', 'web'],
-    installCommand: 'npm install -g @deepseek-ai/dsh'
+    installCommand: 'npm install -g @deepseek-ai/dsh',
+    installPage: 'https://deepseek-harness.github.io/deepseek-harness/'
   },
   {
     agent: 'qoder-cn',
@@ -191,7 +204,8 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   {
     agent: 'zcode',
     loginCommand: ['zcode', 'login'],
-    installCommand: 'npm install -g zcode-app-cli'
+    installCommand: 'npm install -g zcode-app-cli',
+    installPage: 'https://zcode.z.ai/en/docs'
   }
 ] as const
 
@@ -375,4 +389,10 @@ export function agentSessionInstallCommand(
     return null
   }
   return 'installCommand' in entry ? entry.installCommand : null
+}
+
+/** The maker's page on installing `agent`, for a host `agentSessionInstallCommand` has no line for. */
+export function agentSessionInstallPage(agent: string | undefined): string | null {
+  const entry = agentSessionSetupFor(agent)
+  return entry && 'installPage' in entry ? entry.installPage : null
 }
