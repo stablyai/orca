@@ -59,26 +59,35 @@ export function formatKimiGenerationFailure(
   return hinted === failure.error ? failure : { error: hinted }
 }
 
+/** An option or command the CLI's argument parser refused. */
+function commandLineFailure(line: string): TextGenerationFailureFields | null {
+  if (
+    line === "error: option '--agent <name>' cannot be used with option '--agent-file <path>'" ||
+    /^error: option '--agent <name>' argument '.+' is invalid\. --agent may only be specified once\.$/.test(
+      line
+    ) ||
+    /^error: option '--agent-file <path>' argument '.+' is invalid\. --agent-file may only be specified once\.$/.test(
+      line
+    )
+  ) {
+    return textGenerationFailure('kimiAgentOptionsConflict')
+  }
+  if (
+    isKimiOptionError(line) ||
+    /^error: unknown option '.+'$/.test(line) ||
+    /^unknown command '.+'\. See 'kimi --help'\.$/.test(line)
+  ) {
+    return textGenerationFailure('kimiOptionRejected')
+  }
+  return null
+}
+
 function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
   // Only the CLI's terminal error lines select copy; hook narration is not a diagnosis.
   for (const line of stderr.split(/\r?\n/)) {
-    if (
-      line === "error: option '--agent <name>' cannot be used with option '--agent-file <path>'" ||
-      /^error: option '--agent <name>' argument '.+' is invalid\. --agent may only be specified once\.$/.test(
-        line
-      ) ||
-      /^error: option '--agent-file <path>' argument '.+' is invalid\. --agent-file may only be specified once\.$/.test(
-        line
-      )
-    ) {
-      return textGenerationFailure('kimiAgentOptionsConflict')
-    }
-    if (
-      isKimiOptionError(line) ||
-      /^error: unknown option '.+'$/.test(line) ||
-      /^unknown command '.+'\. See 'kimi --help'\.$/.test(line)
-    ) {
-      return textGenerationFailure('kimiOptionRejected')
+    const commandLine = commandLineFailure(line)
+    if (commandLine) {
+      return commandLine
     }
     const terminal = /^error: (?:failed to run prompt: )?(.+)$/.exec(line)?.[1]
     if (!terminal) {
