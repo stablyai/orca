@@ -3,7 +3,6 @@ import { Agent as HttpsAgent } from 'node:https'
 import type { Duplex } from 'node:stream'
 import {
   connect as tlsConnect,
-  createSecureContext,
   type ConnectionOptions,
   type SecureContext,
   type TLSSocket
@@ -20,83 +19,92 @@ const RETRY_CODES = new Set([
   'CERT_HAS_EXPIRED'
 ])
 const OWN_TRUST_KEYS = ['ca', 'cert', 'key', 'pfx', 'checkServerIdentity'] as const
-const TLS_TIMEOUT_MS = 15_000
+const DIAL_TIMEOUT_MS = 15_000
 
-type TrustOptions = Pick<ConnectionOptions, 'rejectUnauthorized' | (typeof OWN_TRUST_KEYS)[number]>
+type DialOptions = Pick<
+  ConnectionOptions,
+  'rejectUnauthorized' | 'timeout' | (typeof OWN_TRUST_KEYS)[number]
+> & {
+  /** Ends the dial: a request cannot destroy a socket it does not have yet. */
+  connectSignal?: AbortSignal
+}
 type Dialed<S> = (error: Error | null, socket: S) => void
+type Dial<S> = (trust: SecureContext | undefined, done: Dialed<S>, fail: Dialed<S>) => void
 
-let readSystemCa: (() => readonly string[] | undefined) | null = null
-let parsed: { ca: readonly string[]; context: SecureContext } | null = null
-const hostsNeedingSystemCa = new Set<string>()
+let systemTrust: (() => SecureContext | undefined) | null = null
 
 /** `read` returns Node's list plus the system's, or undefined when a CA setting forbids it. */
-export function setSystemTrustFallback(read: () => readonly string[] | undefined): void {
-  readSystemCa = read
+export function setSystemTrustFallback(read: () => SecureContext | undefined): void {
+  systemTrust = read
 }
 
-function systemContext(): SecureContext | undefined {
-  const ca = readSystemCa?.()
-  if (ca && parsed?.ca !== ca) {
-    parsed = { ca, context: createSecureContext({ ca: [...ca] }) }
-  }
-  return ca && parsed?.context
+/** False when none is set up, or the dial brings its own certificates or checks. */
+export function mayUseSystemTrust(options: DialOptions): boolean {
+  const own = OWN_TRUST_KEYS.some((key) => options[key] !== undefined)
+  return systemTrust !== null && !own && options.rejectUnauthorized !== false
 }
 
 /** Connects with Node's own list, and once more with the system's too if only that list refused. */
-export function dialWithSystemTrust<S>(
-  host: string,
-  dial: (secureContext: SecureContext | undefined, done: Dialed<S>) => void,
-  done: Dialed<S>
-): void {
-  const attempt = (context: SecureContext | undefined, mayRetry: boolean): void =>
-    dial(context, (error, socket) => {
-      const curable = error && 'code' in error && RETRY_CODES.has(String(error.code))
-      if (mayRetry && curable && (context || systemContext())) {
-        attempt(context ? undefined : systemContext(), false)
-        return
-      }
-      hostsNeedingSystemCa[context && !error ? 'add' : 'delete'](host)
+export function dialWithSystemTrust<S>(dial: Dial<S>, done: Dialed<S>): void {
+  const retry: Dialed<S> = (error, socket) => {
+    const curable = error && 'code' in error && RETRY_CODES.has(String(error.code))
+    const trust = curable ? systemTrust?.() : undefined
+    if (trust) {
+      dial(trust, done, done)
+    } else {
       done(error, socket)
-    })
-  attempt(hostsNeedingSystemCa.has(host) ? systemContext() : undefined, true)
+    }
+  }
+  dial(undefined, retry, done)
 }
 
-/** The peer's key for a retry; null when the dial brings its own certificates or checks, or none is set up. */
-export function systemTrustHost(options: TrustOptions, host: string): string | null {
-  const own = OWN_TRUST_KEYS.some((key) => options[key] !== undefined)
-  return readSystemCa && !own && options.rejectUnauthorized !== false ? host : null
+/** One limit for both tries: the caller's signal, its agent closing, or its timeout. */
+export function dialSignal(options: DialOptions, closed: AbortSignal): AbortSignal {
+  const limits = [closed, AbortSignal.timeout(options.timeout || DIAL_TIMEOUT_MS)]
+  return AbortSignal.any(options.connectSignal ? [options.connectSignal, ...limits] : limits)
 }
 
-/** Hands the socket over after its handshake: until then the dial may still be repeated. */
-export function whenSecure(
-  socket: TLSSocket,
-  done: Dialed<TLSSocket>,
-  cancelled = new AbortController().signal
-): void {
-  const signal = AbortSignal.any([cancelled, AbortSignal.timeout(TLS_TIMEOUT_MS)])
+/** Hands the socket over after its handshake: until then the dial may be repeated or cancelled. */
+export function whenSecure(socket: TLSSocket, done: Dialed<TLSSocket>, signal: AbortSignal): void {
   once(socket, 'secureConnect', { signal }).then(
     () => done(null, socket),
     (error: unknown) => {
       socket.destroy()
+      // The reason of a cancelled dial has no TLS code, so it is never tried again.
       done(toError(signal.reason ?? error), socket)
     }
   )
 }
 
+/** One direct TLS connection for an agent; `closed` aborts when that agent is destroyed. */
+export function connectWithSystemTrust(
+  options: DialOptions,
+  closed: AbortSignal,
+  connect: (secureContext: SecureContext | undefined) => TLSSocket,
+  done: Dialed<TLSSocket>
+): void {
+  const signal = dialSignal(options, closed)
+  dialWithSystemTrust((trust, settle) => whenSecure(connect(trust), settle, signal), done)
+}
+
 export class SystemTrustHttpsAgent extends HttpsAgent {
+  private readonly closed = new AbortController()
+
+  override destroy(): void {
+    this.closed.abort()
+    super.destroy()
+  }
+
   override createConnection(
-    options: ConnectionOptions,
+    options: ConnectionOptions & DialOptions,
     done: (error: Error | null, socket: Duplex) => void
   ): Duplex | null | undefined {
-    const host = systemTrustHost(options, `${options.host}:${options.port}`)
-    if (host === null) {
+    if (!mayUseSystemTrust(options)) {
       return super.createConnection(options, done)
     }
-    dialWithSystemTrust(
-      host,
-      (secureContext, settle) => whenSecure(tlsConnect({ ...options, secureContext }), settle),
-      done
-    )
+    const connect = (secureContext?: SecureContext): TLSSocket =>
+      tlsConnect({ ...options, secureContext })
+    connectWithSystemTrust(options, this.closed.signal, connect, done)
     return undefined
   }
 }

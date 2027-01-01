@@ -141,6 +141,7 @@ export class HttpConnectProxyAgent extends Agent {
         targetHost,
         targetPort,
         options,
+        signal: options.connectSignal,
         timeoutMs: options.timeout,
         proxyLookup: this.proxyLookup
       },
@@ -163,7 +164,12 @@ export function createEnvProxiedWebSocket(
   env: Record<string, string | undefined> = process.env
 ): WebSocket {
   if (options?.agent !== undefined) {
-    return new WebSocket(url, options)
+    // A socket closed while it dials has no connection to destroy yet, so it tells the agent.
+    const closed = new AbortController()
+    const dialOptions: ConnectRequestOptions = { connectSignal: closed.signal }
+    const socket = new WebSocket(url, { ...options, ...dialOptions })
+    socket.once('close', () => closed.abort())
+    return socket
   }
   const resolved = resolveEnvProxyForUrl(url, env)
   if (!resolved) {

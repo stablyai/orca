@@ -1,17 +1,26 @@
 import { generateKeyPairSync, sign, type KeyPairKeyObjectResult } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
-import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
-import { connect, type Socket } from 'node:net'
+import {
+  createServer as createHttpsServer,
+  request as httpsRequest,
+  type Server as HttpsServer
+} from 'node:https'
+import { connect, createServer, type Socket } from 'node:net'
 import * as tls from 'node:tls'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { WebSocketServer } from 'ws'
+import { WebSocketServer, type WebSocket } from 'ws'
 import {
   listen,
   oid,
   tlv,
   type Cleanups
 } from '../../main/network/node-env-proxy-fetch.test-fixture'
-import { dialWithSystemTrust, setSystemTrustFallback, whenSecure } from './system-trust-fallback'
+import {
+  dialWithSystemTrust,
+  setSystemTrustFallback,
+  SystemTrustHttpsAgent,
+  whenSecure
+} from './system-trust-fallback'
 import { createEnvProxiedWebSocket } from './websocket/env-proxy-websocket-agent'
 import { openHttpConnectTunnel } from './websocket/http-connect-tunnel'
 import { RoutedWebSocketAgent } from './websocket/routed-websocket-agent'
@@ -100,7 +109,7 @@ let port: number
 beforeAll(async () => {
   const nodeList = [root(builtIn), root(copied)]
   tls.setDefaultCACertificates(nodeList)
-  const combined = [...nodeList, ...systemOnly]
+  const combined = tls.createSecureContext({ ca: [...nodeList, ...systemOnly] })
   setSystemTrustFallback(() => combined)
   server = createHttpsServer({ key, cert: companyChain.join('') })
   new WebSocketServer({ server })
@@ -150,15 +159,15 @@ describe('certificate chains', () => {
     ],
     ['unknown', [leaf(unknown)], 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 2],
     ['unknown with its root', [leaf(unknown), root(unknown)], 'SELF_SIGNED_CERT_IN_CHAIN', 2]
-  ])('%s', async (name, chain, expected, connections) => {
+  ])('%s', async (_name, chain, expected, connections) => {
     server.setSecureContext({ key, cert: chain.join('') })
     let dialed = 0
+    const open = new AbortController().signal
     const result = await new Promise((resolve) => {
       dialWithSystemTrust<tls.TLSSocket>(
-        name,
         (secureContext, done) => {
           dialed += 1
-          whenSecure(tls.connect({ host: '127.0.0.1', port, secureContext }), done)
+          whenSecure(tls.connect({ host: '127.0.0.1', port, secureContext }), done, open)
         },
         (error, socket) => {
           socket.destroy()
@@ -170,43 +179,98 @@ describe('certificate chains', () => {
   })
 })
 
-it('goes back to the Node list when a remembered host fails with the system list', async () => {
-  const dial = (chain: string[]): Promise<string> => {
-    server.setSecureContext({ key, cert: chain.join('') })
-    return new Promise((resolve) => {
-      dialWithSystemTrust<tls.TLSSocket>(
-        'remembered',
-        (secureContext, done) =>
-          whenSecure(tls.connect({ host: '127.0.0.1', port, secureContext }), done),
-        (error, socket) => {
-          socket.destroy()
-          resolve(error ? 'refused' : 'trusted')
-        }
-      )
-    })
-  }
-  const limitedChain = [leaf(limited), issue(limited, builtIn)]
-  await expect(dial(companyChain)).resolves.toBe('trusted')
-  // The system's limited copy may refuse this one once, but must not keep doing so.
-  await dial(limitedChain)
-  await expect(dial(limitedChain)).resolves.toBe('trusted')
+const tunnelTo = (proxyUrl: string, done: (error: Error | null) => void, timeoutMs?: number) =>
+  openHttpConnectTunnel(
+    {
+      proxyUrl: new URL(proxyUrl),
+      isSecure: true,
+      targetHost: '127.0.0.1',
+      targetPort: port,
+      options: { host: '127.0.0.1', port },
+      timeoutMs
+    },
+    done
+  )
+
+it('asks a proxy with an unknown certificate twice, and not again for the target', async () => {
+  const proxy = createHttpsServer({ key, cert: leaf(unknown) })
+  let connections = 0
+  proxy.on('connection', () => (connections += 1))
+  const proxyUrl = `https://127.0.0.1:${await listen(proxy, cleanups)}`
+  const error = await new Promise((resolve) => tunnelTo(proxyUrl, resolve))
+  expect(error).toMatchObject({ code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' })
+  expect(connections).toBe(2)
 })
 
-it('cancels a tunnel that is still in its TLS handshake', async () => {
-  const silent = createHttpServer().on('connect', (_request, client: Socket) => {
-    client.write('HTTP/1.1 200 OK\r\n\r\n')
-    client.once('data', () => cancel())
+describe('cancelling an open handshake closes it and dials no more', () => {
+  const ignore = (): void => undefined
+  const webSocket = (silent: number): { agent: RoutedWebSocketAgent; socket: WebSocket } => {
+    const agent = new RoutedWebSocketAgent({ secure: true, resolveProxy: async () => null })
+    const socket = createEnvProxiedWebSocket(`wss://127.0.0.1:${silent}/`, { agent })
+    socket.on('error', ignore)
+    return { agent, socket }
+  }
+
+  // Each starts a dial to a peer that never answers, and returns what cancels it.
+  it.each<[string, (silent: number) => () => void]>([
+    [
+      'WebSocket',
+      (silent) => {
+        const { socket } = webSocket(silent)
+        return () => socket.terminate()
+      }
+    ],
+    [
+      'WebSocket agent',
+      (silent) => {
+        const { agent } = webSocket(silent)
+        return () => agent.destroy()
+      }
+    ],
+    [
+      'HTTPS agent',
+      (silent) => {
+        const agent = new SystemTrustHttpsAgent()
+        httpsRequest({ host: '127.0.0.1', port: silent, agent }).on('error', ignore).end()
+        return () => agent.destroy()
+      }
+    ],
+    ['HTTPS proxy', (silent) => tunnelTo(`https://127.0.0.1:${silent}`, ignore)],
+    [
+      'HTTPS proxy, by the CONNECT timeout',
+      (silent) => {
+        tunnelTo(`https://127.0.0.1:${silent}`, ignore, 100)
+        return ignore
+      }
+    ],
+    ['target behind a proxy', (silent) => tunnelTo(`http://127.0.0.1:${silent}`, ignore)]
+  ])('%s', async (_name, start) => {
+    let connections = 0
+    let closed = ignore
+    let heard = ignore
+    const sawHandshake = new Promise<void>((resolve) => (heard = resolve))
+    const sawClose = new Promise<void>((resolve) => (closed = resolve))
+    const silent = createServer((socket) => {
+      connections += 1
+      socket.on('error', ignore).on('close', closed)
+      socket.on('data', (data) => {
+        if (data.toString('latin1').startsWith('CONNECT')) {
+          socket.write('HTTP/1.1 200 OK\r\n\r\n')
+        } else {
+          heard()
+        }
+      })
+    })
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
+    const address = silent.address()
+    const cancel = start(typeof address === 'object' && address ? address.port : 0)
+    await sawHandshake
+    cancel()
+    await sawClose
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(connections).toBe(1)
+    silent.close()
   })
-  const proxyUrl = new URL(`http://127.0.0.1:${await listen(silent, cleanups)}`)
-  const options = { host: '127.0.0.1', port }
-  let cancel = (): void => undefined
-  const error = await new Promise<Error | null>((resolve) => {
-    cancel = openHttpConnectTunnel(
-      { proxyUrl, isSecure: true, targetHost: '127.0.0.1', targetPort: port, options },
-      resolve
-    )
-  })
-  expect(error?.name).toBe('AbortError')
 })
 
 it('opens secure WebSockets that need the system list, direct and through both kinds of proxy', async () => {
@@ -239,8 +303,7 @@ it('opens secure WebSockets that need the system list, direct and through both k
     })
   }
 
-  // The second round dials each remembered host.
-  for (const route of [...routes, ...routes]) {
+  for (const route of routes) {
     await expect(open(route), String(route)).resolves.toBe('open')
   }
   // The race with a direct dial takes a tunnel whose handshake is already done.

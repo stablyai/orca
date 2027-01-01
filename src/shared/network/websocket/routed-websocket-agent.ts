@@ -11,7 +11,7 @@ import {
   WEBSOCKET_DIAL_OPTIONS,
   type ConnectRequestOptions
 } from './env-proxy-websocket-agent'
-import { dialWithSystemTrust, systemTrustHost, whenSecure } from '../system-trust-fallback'
+import { connectWithSystemTrust, mayUseSystemTrust } from '../system-trust-fallback'
 import { toError } from '../../errors/to-error'
 
 const MAX_CACHED_TLS_SESSIONS = 16
@@ -67,6 +67,7 @@ export class RoutedWebSocketAgent extends Agent {
   /** Fallback-route proxies that just failed, by proxy authority: dialled around for a while. */
   private readonly failedProxies = new Map<string, number>()
   private readonly now: () => number
+  private readonly closed = new AbortController()
   /** Resolves target and proxy hostnames; Node's dns.lookup when unset. */
   private readonly lookup: LookupFunction | undefined
 
@@ -82,6 +83,11 @@ export class RoutedWebSocketAgent extends Agent {
     this.resolveProxy = options.resolveProxy
     this.now = options.now ?? Date.now
     this.lookup = options.lookup
+  }
+
+  override destroy(): void {
+    this.closed.abort()
+    super.destroy()
   }
 
   override createConnection(
@@ -108,13 +114,10 @@ export class RoutedWebSocketAgent extends Agent {
     const direct = (): void => {
       let socket: Duplex
       try {
-        const trustHost = secure ? systemTrustHost(options, `${host}:${port}`) : null
-        if (trustHost !== null) {
-          dialWithSystemTrust(
-            trustHost,
-            (trust, done) => whenSecure(this.connectTls(options, host, port, trust), done),
-            callback
-          )
+        if (secure && mayUseSystemTrust(options)) {
+          const connect = (trust?: SecureContext): TLSSocket =>
+            this.connectTls(options, host, port, trust)
+          connectWithSystemTrust(options, this.closed.signal, connect, callback)
           return
         }
         socket = openDirect()

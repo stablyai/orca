@@ -263,6 +263,7 @@ export function openProxiedRequest(
     method,
     path: absoluteTarget.href,
     headers: outgoingHeaders,
+    connectSignal,
     agent: getPooledHttpProxyAgent(proxyUrl)
   }
   return proxyUrl.protocol === 'https:'

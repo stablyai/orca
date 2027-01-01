@@ -23,6 +23,7 @@ let sysCerts: readonly string[] | null = null
 let sysFailed = false
 let mergedCa: readonly string[] | undefined
 let dispatcherP: Promise<UndiciAgent> | null = null
+let mergedContext: tls.SecureContext | undefined
 
 function hasExplicitCaPolicy(env: NodeJS.ProcessEnv): boolean {
   if (
@@ -96,6 +97,11 @@ function resolveOsTrustCa(): readonly string[] | undefined {
   }
 }
 
+function readSystemTrust(): tls.SecureContext | undefined {
+  const ca = enabled ? resolveOsTrustCa() : undefined
+  return ca && (mergedContext ??= tls.createSecureContext({ ca: [...ca] }))
+}
+
 /** Opt Orca's headless HTTP client into per-request OS CA trust; never mutates Node TLS defaults. */
 export function enableOsTrustForOrcaRequests(): void {
   if (initialized) {
@@ -119,7 +125,7 @@ export function enableOsTrustForOrcaRequests(): void {
       }
     }
     startupGlobalDispatchers = readGlobalDispatchers()
-    setSystemTrustFallback(() => (enabled ? resolveOsTrustCa() : undefined))
+    setSystemTrustFallback(readSystemTrust)
   }
   enabled = true
 }
@@ -144,7 +150,6 @@ async function createNodeOsTrustDispatcher(): Promise<UndiciAgent> {
   return new Agent({
     connect: (options, callback) =>
       dialWithSystemTrust<Socket | null>(
-        `${options.hostname}:${options.port || '443'}`,
         (secureContext, done) =>
           (secureContext ? buildConnector({ secureContext }) : connect)(options, done),
         (error, socket) =>
