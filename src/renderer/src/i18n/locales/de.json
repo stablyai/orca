@@ -38138,9 +38138,7 @@
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
     "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
-    "menuItem": "In Arbeitsbereich verschieben…",
-    "title": "Tab in Arbeitsbereich verschieben",
-    "description": "Wähle einen Arbeitsbereich auf demselben Host."
+    "menuItem": "In Arbeitsbereich verschieben"
   },
   "pullRequestSidebar": {
     "changes": "Änderungen",
