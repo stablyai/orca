@@ -30,6 +30,7 @@ import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import { enforceQueuedAutomationPermissionInLock } from '../operations/structured-agent-session-automation-permission'
 import {
   handOverQueuedCard,
   handOverSteersAheadOfSend
@@ -186,6 +187,14 @@ export async function sendQueuedStructuredAgentMessage(
           ok: true,
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
+      }
+      const permission = await enforceQueuedAutomationPermissionInLock(
+        context,
+        ctx.sessionId,
+        row.body
+      )
+      if (!permission.ok) {
+        return permission
       }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)

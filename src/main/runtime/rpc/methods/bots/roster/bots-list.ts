@@ -52,12 +52,16 @@ export const BOT_LIST_METHOD = defineMethod({
     return {
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
-      bots: listing.bots.map((bot) => ({
-        ...bot,
-        workChoiceDefaults,
-        itemsSeen: itemsSeenForViewer(viewer, bot),
-        itemActivityMarks: bot.itemActivityMarks ?? {}
-      })),
+      bots: listing.bots.map((bot) => {
+        const hostExternalReach = runtime.parts.bots.records.hostExternalReachFor?.(bot.id)
+        return {
+          ...bot,
+          workChoiceDefaults,
+          ...(hostExternalReach ? { hostExternalReach } : {}),
+          itemsSeen: itemsSeenForViewer(viewer, bot),
+          itemActivityMarks: bot.itemActivityMarks ?? {}
+        }
+      }),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),

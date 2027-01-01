@@ -28,6 +28,7 @@ import {
   requireAutomationBot,
   withCheckedBotChat
 } from './runtime-automation-target'
+import { assertBotAutomationUpdatePermission } from './runtime-automation-bot-permission'
 
 /** Whose automation it is was stamped from the chat that made it; an edit never changes it. Whom its
  *  runs are for changes only as `editedFor` says. */
@@ -53,6 +54,7 @@ type BotAutomationLookups = Pick<
   | 'placeRefs'
   | 'resultPlaces'
   | 'botChat'
+  | 'botHasOtherExternalReach'
 >
 
 /** The rules and bot target a new automation is saved with, looked up for its bot. */
@@ -128,6 +130,14 @@ export async function patchBotAutomationUpdate(
       patch.on = people && (await lookups.localTriggerRefs(bot, people, current.on))
     }
   }
+  assertBotAutomationUpdatePermission(
+    store,
+    current,
+    bot,
+    updates,
+    patch,
+    bot ? (lookups.botHasOtherExternalReach?.(bot.id) ?? false) : false
+  )
   Object.assign(
     patch,
     await withPatchPlaceRefs(

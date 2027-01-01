@@ -6,6 +6,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
+import { enforceQueuedAutomationPermissionInLock } from '../operations/structured-agent-session-automation-permission'
 import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -58,6 +59,18 @@ export function wireStructuredAgentSessionQueuedMessages(
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
+    needsQueuedMessagePrepare: (sessionId, card) =>
+      Boolean(context().deps.requiredQueuedAutomationPermission?.(sessionId, card.body)),
+    prepareQueuedMessage: async (sessionId, card) => {
+      const permission = await enforceQueuedAutomationPermissionInLock(
+        context(),
+        sessionId,
+        card.body
+      )
+      if (!permission.ok) {
+        throw new Error(permission.refusal.message)
+      }
+    },
     chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) === true,
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),

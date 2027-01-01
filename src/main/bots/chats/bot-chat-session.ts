@@ -5,10 +5,14 @@ import { actsForTabPerson } from '../team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { resolveBotPermissionMode } from '../bot-permission-mode'
+import {
+  assertBotSessionPermissionSupported,
+  resolveBotPermissionMode
+} from '../bot-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
+import { retryPendingBotHomePermission } from '../workspaces/bot-home-permission-sync'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
@@ -195,11 +199,14 @@ export function botChatSessions(deps: BotChatDependencies) {
     of: BotHomeOf,
     text: string,
     from?: BotChatSender,
-    run?: BotRunFields
+    run?: BotRunFields,
+    beforeDeliver?: (sessionId: string) => Promise<void>
   ): Promise<Delivered> =>
-    deliverUnderLock(homeLockKey(botId, of), botId, async (host, bot, admitting) =>
-      deliver(host, admitting, botId, await open(host, bot, of), text, from, run)
-    )
+    deliverUnderLock(homeLockKey(botId, of), botId, async (host, bot, admitting) => {
+      const sessionId = await open(host, bot, of)
+      await beforeDeliver?.(sessionId)
+      return deliver(host, admitting, botId, sessionId, text, from, run)
+    })
 
   /** As `sendToChat`, into another of the bot's chats the caller already checked takes mail. */
   const sendToSession = async (
@@ -261,7 +268,12 @@ export async function startBotSession(
     botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const settings = () => runtime.parts.host.requireStore().getSettings()
-  const permissionMode = resolveBotPermissionMode(settings(), bot)
+  const permissionOptions = {
+    explicitPermissionMode: input.explicitPermissionMode,
+    ceilingAgent: input.ceilingAgent
+  }
+  assertBotSessionPermissionSupported(settings(), bot, permissionOptions)
+  const permissionMode = resolveBotPermissionMode(settings(), bot, permissionOptions)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)
   const launch = supportedStructuredSeedOptions(bot.agent, saved)
@@ -338,7 +350,10 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
         actsFor: { actsFor: botHomeActsFor(bot, of) }
       })
     },
-    showTab: (bot, sessionId) => showBotSessionTab(runtime.parts.chats, bot, sessionId),
+    showTab: async (bot, sessionId) => {
+      await retryPendingBotHomePermission(runtime, bot.id)
+      await showBotSessionTab(runtime.parts.chats, bot, sessionId)
+    },
     isTabActive: (bot, sessionId) =>
       runtime.parts.chats.isActiveStructuredAgentSessionTab(
         folderWorkspaceKey(bot.folderWorkspaceId),

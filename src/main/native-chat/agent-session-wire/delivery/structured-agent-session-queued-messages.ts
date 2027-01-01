@@ -14,7 +14,8 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type {
   JournalAutomaticAdmit,
-  JournalAutomaticSelection
+  JournalAutomaticSelection,
+  JournalAutomaticSubmissionResult
 } from '../../agent-session-journal/journal-automatic-submission'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -31,8 +32,94 @@ import {
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
+type AutomaticNeedsAdmissionCard = Extract<
+  JournalAutomaticSubmissionResult,
+  { kind: 'needs-admission' }
+>
+
+const MAX_PREPARE_ATTEMPTS = 4
+
+function preparedCardKey(
+  card: Pick<AutomaticNeedsAdmissionCard, 'messageId' | 'fingerprint' | 'targetSelection'>,
+  chatPermissionMode: string | undefined
+): string {
+  return JSON.stringify([
+    card.messageId,
+    card.fingerprint,
+    card.targetSelection ?? null,
+    chatPermissionMode ?? null
+  ])
+}
+
+/** Runs two-phase automatic claim so `prepareQueuedMessage` always targets the exact eligible card
+ *  (skipping held cards) and re-prepares if card identity, fingerprint, target selection, or chat
+ *  permission mode changes before the atomic SQLite claim commits. */
+export async function claimPreparedQueuedMessage(input: {
+  claim: (admit?: JournalAutomaticAdmit) => Promise<JournalAutomaticSubmissionResult>
+  baseAdmit?: JournalAutomaticAdmit
+  /** Synchronous live policy check run inside `admit`: true forces re-preparation before commit. */
+  needsPrepare?: (card: AutomaticNeedsAdmissionCard) => boolean
+  prepareQueuedMessage?: (card: AutomaticNeedsAdmissionCard) => Promise<void>
+  settleRefused: (messageId: string, error: unknown) => Promise<unknown>
+  getChatPermissionMode?: () => string | undefined
+  isActive: () => boolean
+}): Promise<JournalAutomaticSubmissionResult | { kind: 'cancelled' }> {
+  if (!input.baseAdmit && !input.prepareQueuedMessage) {
+    return input.claim(undefined)
+  }
+  let preparedKey: string | null = null
+  let attempts = 0
+  for (;;) {
+    let pendingPrepare: AutomaticNeedsAdmissionCard | undefined
+    const admit: JournalAutomaticAdmit = (card) => {
+      if (input.baseAdmit && !input.baseAdmit(card)) {
+        return false
+      }
+      if (input.prepareQueuedMessage) {
+        const key = preparedCardKey(card, input.getChatPermissionMode?.())
+        if (preparedKey !== key || input.needsPrepare?.(card) === true) {
+          pendingPrepare = card
+          return false
+        }
+      }
+      return true
+    }
+    const result = await input.claim(admit)
+    if (result.kind === 'needs-admission' && pendingPrepare) {
+      if (!input.isActive()) {
+        return { kind: 'cancelled' }
+      }
+      if (attempts >= MAX_PREPARE_ATTEMPTS) {
+        const error = new Error('Queued message changed while preparing permissions; try again.')
+        await input.settleRefused(pendingPrepare.messageId, error)
+        throw error
+      }
+      attempts += 1
+      try {
+        await input.prepareQueuedMessage!(pendingPrepare)
+      } catch (error) {
+        await input.settleRefused(pendingPrepare.messageId, error)
+        throw error
+      }
+      preparedKey = preparedCardKey(pendingPrepare, input.getChatPermissionMode?.())
+      continue
+    }
+    return result
+  }
+}
+
 type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Synchronous live check inside `admit`: true forces re-preparation (closes bot-downgrade TOCTOU). */
+  needsQueuedMessagePrepare?: (
+    sessionId: string,
+    card: { messageId: string; body: AgentJournalMessageItem }
+  ) => boolean
+  /** Runs in-lock before claiming a waiting queued card; throws to refuse dispatch of that card. */
+  prepareQueuedMessage?: (
+    sessionId: string,
+    card: { messageId: string; body: AgentJournalMessageItem }
+  ) => Promise<void>
   chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -162,7 +249,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       (await this.deps.agentMailWaits?.(sessionId, () => this.schedule(sessionId)))
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
     let refused: { error: unknown; command: boolean } | undefined
-    const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
+    const baseAdmit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
       ? (card) => {
           try {
             const switchesAgent =
@@ -189,30 +276,52 @@ export class StructuredAgentSessionQueuedMessageDrain {
           }
         }
       : undefined
-    const result = await journal.claimAutomaticSubmission(
-      { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
-      async () => {
-        const selection = await this.deps.captureSelection(sessionId, journal)
-        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
-          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
-        }
-        return selection
-      },
-      (source) => {
-        const owed = this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
-        return owed === 'owed' && mailWaits && isOrchestrationMessage(source) ? 'unavailable' : owed
-      },
-      this.deps.submissionReceipt?.(sessionId),
-      admit,
-      async () => {
-        const owes = (await this.deps.owedWork?.(sessionId)) ?? false
-        // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
-        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
-          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
-        }
-        return owes
-      }
-    )
+    const result = await claimPreparedQueuedMessage({
+      claim: (admit) =>
+        journal.claimAutomaticSubmission(
+          {
+            clientMessageId: createStructuredAgentSessionOperationId(randomUUID),
+            fence: this.deps.conversationFence(sessionId)
+          },
+          async () => {
+            const selection = await this.deps.captureSelection(sessionId, journal)
+            if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+              throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+            }
+            return selection
+          },
+          (source) => {
+            const owed = this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+            return owed === 'owed' && mailWaits && isOrchestrationMessage(source)
+              ? 'unavailable'
+              : owed
+          },
+          this.deps.submissionReceipt?.(sessionId),
+          admit,
+          async () => {
+            const owes = (await this.deps.owedWork?.(sessionId)) ?? false
+            // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
+            if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+              throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+            }
+            return owes
+          }
+        ),
+      baseAdmit,
+      needsPrepare: this.deps.needsQueuedMessagePrepare
+        ? (card) => this.deps.needsQueuedMessagePrepare!(sessionId, card)
+        : undefined,
+      prepareQueuedMessage: this.deps.prepareQueuedMessage
+        ? (card) => this.deps.prepareQueuedMessage!(sessionId, card)
+        : undefined,
+      settleRefused: (messageId, error) =>
+        settleRefusedQueuedCard(journal.queuedMessages, messageId, error),
+      getChatPermissionMode: () => this.deps.getRecord(sessionId)?.permissionMode,
+      isActive: () => !this.disposed && this.deps.sessions.get(sessionId) === session
+    })
+    if (result.kind === 'cancelled') {
+      return
+    }
     const retry = this.retries.get(session)
     if (retry) {
       clearTimeout(retry.timer)

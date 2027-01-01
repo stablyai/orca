@@ -32111,6 +32111,22 @@
     }
   },
   "bots": {
+    "permissions": {
+      "autoDowngradedAutomation": "由於 {{name}} 現在接收外部輸入觸發，已自動切換為「請求核准」。你隨時可以在「權限」中修改。",
+      "autoDowngradedConnector": "由於 {{name}} 現在連接了外部連接器，已自動切換為「請求核准」。你隨時可以在「權限」中修改。",
+      "autoDowngradedWhoCanAsk": "由於其他人現在可以向 {{name}} 提問，已自動切換為「請求核准」。你隨時可以在「權限」中修改。",
+      "dismissNotice": "關閉",
+      "externalFullAccessBody": "{{name}} 在「完整存取權」模式下處理外部輸入。不受信任的內容可能會在不詢問的情況下執行命令或編輯檔案。",
+      "externalFullAccessNoApprovalsBody": "{{name}} 處理外部輸入，且其代理不支援核准模式，因此始終以「完整存取權」模式執行。",
+      "externalFullAccessPill": "外部 · 完整存取權",
+      "externalFullAccessTitle": "完整存取權下的外部輸入",
+      "openSettings": "權限",
+      "switchToAsk": "切換為請求核准",
+      "pendingSyncPill": "權限同步待完成",
+      "pendingSyncTitle": "部分對話可能仍保留完整存取權",
+      "pendingSyncBody": "Orca 已將 {{name}} 切換為要求核准，但尚未完成所有主對話與群組席位的更新。請重試以完成權限收緊。",
+      "retrySync": "重試權限同步"
+    },
     "workIntro": {
       "eyebrow": "Bots 新功能",
       "title": "Bots 現在可以不使用工作者代理程式",

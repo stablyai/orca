@@ -29,7 +29,8 @@ export type RuntimeAutomationBatchUpdate = {
  */
 export async function updateRuntimeAutomations(
   store: RuntimeStore | null,
-  entries: readonly RuntimeAutomationBatchUpdate[]
+  entries: readonly RuntimeAutomationBatchUpdate[],
+  afterWrite?: () => void
 ): Promise<AutomationBatchUpdateResult[]> {
   if (!store) {
     throw new Error('runtime_unavailable')
@@ -132,6 +133,7 @@ export async function updateRuntimeAutomations(
     slots.push({ kind: 'ok' })
   }
   const written = valid.length > 0 ? store.updateAutomations(valid) : []
+  afterWrite?.()
   if (written.some((result) => 'automation' in result)) {
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   }

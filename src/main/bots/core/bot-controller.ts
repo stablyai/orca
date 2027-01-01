@@ -1,4 +1,17 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import {
+  applyExternalReachPolicy,
+  evaluateExternalReachAutoDowngrade,
+  type BotExternalReachContext,
+  type BotExternalReachReason
+} from '#shared/bots/permissions/bot-external-reach-policy'
+import { botDeclaredPermissionModes } from '../bot-permission-mode'
+import {
+  BotExternalReachTracker,
+  buildHostExternalReach,
+  persistBotPendingAutoDowngradeSync,
+  reconcileStoredBotExternalReach
+} from './bot-external-reach-queue'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -74,6 +87,10 @@ export type BotControllerDependencies = {
   deleteBotAutomations: (botId: string) => Promise<void>
   /** Saved on another agent: its automations that follow it record that agent. */
   botAgentChanged?: (bot: Bot) => void
+  /** Auto-downgraded to Ask for approval on external reach: existing Home chats follow. */
+  botPermissionChanged?: (bot: Bot) => void
+  /** Out-of-record external reach for a bot (enabled external-input automations, local iMessage). */
+  externalReachContext?: (botId: string) => BotExternalReachContext
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
@@ -95,7 +112,9 @@ export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
   private sharesWrite: Promise<void> | null = null
+  private deletingBotId: string | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
+  private readonly externalReach = new BotExternalReachTracker()
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
@@ -174,6 +193,55 @@ export class BotController {
     })
   }
 
+  /** Out-of-record external reach for host answers (never saved to disk). */
+  hostExternalReachFor(botId: string): Bot['hostExternalReach'] {
+    return buildHostExternalReach(this.deps.externalReachContext?.(botId))
+  }
+
+  /** Marks or clears an in-flight out-of-record reach gain before its sync executes. */
+  setPendingExternalReach(botId: string, source: BotExternalReachReason, pending: boolean): void {
+    this.externalReach.setPending(botId, source, pending)
+  }
+
+  /** Re-evaluates external-reach permission policy when an out-of-record reach source changes. */
+  syncExternalReach(
+    botId: string,
+    change: { gained?: BotExternalReachReason; lost?: BotExternalReachReason }
+  ): Promise<Bot | null> {
+    if (this.deletingBotId === botId) {
+      return Promise.resolve(null)
+    }
+    this.externalReach.enqueueGain(botId, change.gained)
+    return this.serialize(async () => {
+      const store = this.deps.getStore()
+      if (!store) {
+        this.externalReach.consumeGain(botId, change.gained)
+        return null
+      }
+      return this.reconcileExternalReachNow(store, botId, change)
+    })
+  }
+
+  private reconcileExternalReachNow(
+    store: BotStore & Partial<Pick<RuntimeStore, 'getSettings'>>,
+    botId: string,
+    change: {
+      gained?: BotExternalReachReason
+      lost?: BotExternalReachReason
+      allowDeleting?: boolean
+    }
+  ): Bot | null {
+    return reconcileStoredBotExternalReach({
+      tracker: this.externalReach,
+      store,
+      botId,
+      change,
+      liveContext: this.deps.externalReachContext?.(botId),
+      notifyBotsWritten: this.deps.notifyBotsWritten,
+      botPermissionChanged: this.deps.botPermissionChanged
+    })
+  }
+
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
@@ -219,7 +287,20 @@ export class BotController {
   ): Promise<Bot> {
     const name = freeBotName(store.getBotsIncludingPending(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
-    const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
+    const allocated = {
+      ...draft,
+      ...(await allocateBotHome(this.deps, store, draft, input, checkpoint))
+    }
+    const settings = this.deps.getStore()?.getSettings?.() ?? null
+    const policy = evaluateExternalReachAutoDowngrade({
+      previous: null,
+      next: allocated,
+      explicitPermissionMode: input.permissionMode,
+      settings,
+      declaredModes: botDeclaredPermissionModes(settings, allocated.agent)
+    })
+    const bot = applyExternalReachPolicy(allocated, policy)
+    this.externalReach.seed(bot.id)
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
       // The old bot's own words: read as data by the import, never sent as a turn.
@@ -269,7 +350,26 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const applied = applyBotUpdates(bot, updates)
+      const { previousContext, nextContext } = this.externalReach.resolveUpdate(
+        bot.id,
+        this.deps.externalReachContext?.(bot.id)
+      )
+      const settings = this.deps.getStore()?.getSettings?.() ?? null
+      const policy = evaluateExternalReachAutoDowngrade({
+        previous: bot,
+        next: applied,
+        explicitPermissionMode: updates.permissionMode,
+        dismissNotice: updates.dismissExternalReachAutoDowngradeNotice === true,
+        settings,
+        declaredModes: botDeclaredPermissionModes(settings, applied.agent),
+        previousContext,
+        nextContext
+      })
+      const updated: Bot = {
+        ...applyExternalReachPolicy(applied, policy),
+        updatedAt: Date.now()
+      }
       // A change and restore still supersede the previous Home choice if chat sync was offline.
       if (
         (updates.agent !== undefined || updates.launch !== undefined) &&
@@ -299,6 +399,9 @@ export class BotController {
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
+      }
+      if (policy.downgraded) {
+        this.deps.botPermissionChanged?.(next)
       }
       return next
     })
@@ -388,12 +491,27 @@ export class BotController {
     return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
+  /** Not a user edit: records or clears whether an auto-downgrade still has unverified Home/group chats. */
+  setPendingAutoDowngradePermissionSync(botId: string, pending: boolean): Promise<void> {
+    return this.serialize(async () =>
+      persistBotPendingAutoDowngradeSync(
+        this.deps.getStore(),
+        botId,
+        pending,
+        this.deps.notifyBotsWritten
+      )
+    )
+  }
+
   /** For a delete: in the record only and on the disk, as its folder may be another bot's or gone. */
   setDeleting(botId: string, state: Pick<Bot, 'paused' | 'deleting'>): Promise<void> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       store.saveBot({ ...requireStoredBot(store, botId), ...state, updatedAt: Date.now() })
       this.deps.notifyBotsWritten(false)
+      if (state.deleting === undefined) {
+        this.reconcileExternalReachNow(store, botId, {})
+      }
       await persistBotStore(store)
     })
   }
@@ -423,24 +541,40 @@ export class BotController {
       // After the checks that refuse a delete; a failure leaves the bot, and its logins, to retry.
       await this.deps.forgetLogins?.(botId)
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
-      await this.deps.deleteBotAutomations(botId)
-      // Before its workspace goes, so its group turns freeze and a room it anchored moves.
-      await this.deps.leaveBotGroups?.(botId)
-      // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
-      if (workspace) {
-        // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(workspace.id)
-      }
-      await suspendBotOwnSkillsSync(botId, folderPath, async () => {
-        if (deleteFolder) {
-          // Before the record goes, so a failed removal can be retried.
-          await this.deps.filesystem.removeTree(folderPath)
+      let automationsTouched = false
+      try {
+        this.deletingBotId = botId
+        try {
+          automationsTouched = true
+          await this.deps.deleteBotAutomations(botId)
+        } finally {
+          this.deletingBotId = null
         }
-        store.removeBot(bot)
-      })
+        // Before its workspace goes, so its group turns freeze and a room it anchored moves.
+        await this.deps.leaveBotGroups?.(botId)
+        // Missing after a by-hand removal or an earlier failed delete; either way, go on.
+        const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
+        if (workspace) {
+          // Stops the workspace's processes, which could otherwise hold the folder open.
+          await this.deps.deleteFolderWorkspace(workspace.id)
+        }
+        await suspendBotOwnSkillsSync(botId, folderPath, async () => {
+          if (deleteFolder) {
+            // Before the record goes, so a failed removal can be retried.
+            await this.deps.filesystem.removeTree(folderPath)
+          }
+          store.removeBot(bot)
+        })
+      } catch (error) {
+        // Reconcile surviving bot's reach if automations were removed before a later delete step failed.
+        if (automationsTouched) {
+          this.reconcileExternalReachNow(store, botId, { allowDeleting: true })
+        }
+        throw error
+      }
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)
+      this.externalReach.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.shareRoles

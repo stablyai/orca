@@ -32920,6 +32920,22 @@
       "waitsOnBackground": "En attente de sa tâche d’arrière-plan",
       "chat": "Chat"
     },
+    "permissions": {
+      "autoDowngradedAutomation": "Basculé sur Demander l’approbation car {{name}} s’exécute désormais sur des entrées externes. Vous pouvez modifier ce choix à tout moment dans Autorisations.",
+      "autoDowngradedConnector": "Basculé sur Demander l’approbation car {{name}} dispose désormais d’un connecteur externe. Vous pouvez modifier ce choix à tout moment dans Autorisations.",
+      "autoDowngradedWhoCanAsk": "Basculé sur Demander l’approbation car d’autres personnes peuvent désormais solliciter {{name}}. Vous pouvez modifier ce choix à tout moment dans Autorisations.",
+      "dismissNotice": "Ignorer",
+      "externalFullAccessBody": "{{name}} traite des entrées externes tout en fonctionnant en Accès complet. Du contenu non fiable pourrait exécuter des commandes ou modifier des fichiers sans demander.",
+      "externalFullAccessNoApprovalsBody": "{{name}} traite des entrées externes et son agent ne dispose d’aucun mode d’approbation ; il fonctionne donc toujours en Accès complet.",
+      "externalFullAccessPill": "Externe · Accès complet",
+      "externalFullAccessTitle": "Entrées externes en Accès complet",
+      "openSettings": "Autorisations",
+      "switchToAsk": "Passer à Demander l’approbation",
+      "pendingSyncPill": "Synchronisation des autorisations en attente",
+      "pendingSyncTitle": "Certaines discussions peuvent encore avoir un Accès complet",
+      "pendingSyncBody": "Orca a basculé {{name}} sur Demander l'approbation, mais n'a pas encore mis à jour toutes ses discussions principales et places de groupe. Réessayez pour terminer la restriction.",
+      "retrySync": "Réessayer la synchronisation des autorisations"
+    },
     "workspaces": {
       "showMore": "Afficher {{count}} de plus",
       "showFewer": "Afficher moins",

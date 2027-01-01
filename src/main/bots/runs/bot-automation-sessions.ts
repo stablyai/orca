@@ -1,6 +1,10 @@
 // Where an agent's automation run's prompt goes: a new conversation in the agent's home, a Home Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import {
+  enforceExistingChatAutomationPermission,
+  type BotAutomationPermissionContext
+} from './bot-automation-chat-permission'
 import type { Bot } from '#shared/bot-types'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
@@ -61,7 +65,8 @@ type BotAutomationSessionDependencies = {
     message: { text: string; clientMessageId: string; run?: BotRunFields },
     actsFor: BotConversationActsFor,
     sessionId: string,
-    gates: Pick<InProcessCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'>
+    gates: Pick<InProcessCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'>,
+    permission?: BotAutomationPermissionContext
   ) => Promise<unknown>
   homeOf: BotAutomationSessions['homeOf']
   /** A run in a group room the bot is a member of, by its member session there. */
@@ -71,6 +76,12 @@ type BotAutomationSessionDependencies = {
     text: string,
     run?: BotRunFields
   ) => Promise<BotRunSend>
+  /** Ensures an existing chat meets the external-input safety default before delivery. */
+  ensureSafeChatPermission?: (
+    bot: Bot,
+    sessionId: string,
+    permission?: BotAutomationPermissionContext
+  ) => Promise<void>
 }
 
 /** The Chat and message a send went to; throws when the Chat refused or rejected it. */
@@ -148,7 +159,17 @@ export function botAutomationSessions(
   return {
     startConversation: async (
       bot,
-      { text, title, sessionId = randomUUID(), run, actsFor, beforeFirstMessage, beforeDelivery }
+      {
+        text,
+        title,
+        sessionId = randomUUID(),
+        run,
+        actsFor,
+        beforeFirstMessage,
+        beforeDelivery,
+        explicitPermissionMode,
+        ceilingAgent
+      }
     ) => {
       const clientMessageId = run?.messageId ?? randomUUID()
       const send: BotRunSend = {
@@ -170,29 +191,57 @@ export function botAutomationSessions(
         { text, clientMessageId, ...(run ? { run } : {}) },
         actsFor,
         sessionId,
-        { beforeFirstMessage, beforeDelivery: delivering }
+        { beforeFirstMessage, beforeDelivery: delivering },
+        {
+          ...(explicitPermissionMode !== undefined ? { explicitPermissionMode } : {}),
+          ...(ceilingAgent ? { ceilingAgent } : {})
+        }
       )
       return send
     },
-    sendToBotChat: async (bot, chatId, text, run, homeIfGone) => {
+    sendToBotChat: async (bot, chatId, text, run, homeIfGone, permission) => {
       if (isBotGroupMemberSession(chatId)) {
+        await deps.ensureSafeChatPermission?.(bot, chatId, permission)
         return deps.sendToGroupRoom(bot, chatId, text, run)
       }
       const chat = await deps.chatTakingMail(bot, chatId)
       if (!chat && homeIfGone) {
         return chatThatTookIt(
-          await deps.chats.sendToChat(bot.id, homeIfGone, text, undefined, withoutConversation(run))
+          await deps.chats.sendToChat(
+            bot.id,
+            homeIfGone,
+            text,
+            undefined,
+            withoutConversation(run),
+            deps.ensureSafeChatPermission
+              ? (sessionId) => deps.ensureSafeChatPermission!(bot, sessionId, permission)
+              : undefined
+          )
         )
       }
       if (!chat) {
         throw new Error(botChatGone(bot.name, chatId))
       }
+      await deps.ensureSafeChatPermission?.(bot, chat.sessionId, permission)
       return chatThatTookIt(await deps.chats.sendToSession(bot.id, chat.sessionId, text, run))
     },
-    sendToSession: async (bot, sessionId, text, run) =>
-      chatThatTookIt(await deps.chats.sendToSession(bot.id, sessionId, text, run)),
-    sendToChat: async (bot, home, text, run) =>
-      chatThatTookIt(await deps.chats.sendToChat(bot.id, home, text, undefined, run)),
+    sendToSession: async (bot, sessionId, text, run, permission) => {
+      await deps.ensureSafeChatPermission?.(bot, sessionId, permission)
+      return chatThatTookIt(await deps.chats.sendToSession(bot.id, sessionId, text, run))
+    },
+    sendToChat: async (bot, home, text, run, permission) =>
+      chatThatTookIt(
+        await deps.chats.sendToChat(
+          bot.id,
+          home,
+          text,
+          undefined,
+          run,
+          deps.ensureSafeChatPermission
+            ? (sessionId) => deps.ensureSafeChatPermission!(bot, sessionId, permission)
+            : undefined
+        )
+      ),
     homeOf: deps.homeOf
   }
 }
@@ -206,18 +255,24 @@ export function runtimeBotAutomationSessions(
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
-    startSession: (bot, title, message, actsFor, sessionId, gates) =>
+    startSession: (bot, title, message, actsFor, sessionId, gates, permission) =>
       startBotSession(runtime, bot, {
         message,
         background: true,
         userConversationName: title,
         actsFor,
         ...gates,
+        ...(permission?.explicitPermissionMode !== undefined
+          ? { explicitPermissionMode: permission.explicitPermissionMode }
+          : {}),
+        ...(permission?.ceilingAgent ? { ceilingAgent: permission.ceilingAgent } : {}),
         sessionId,
         ...options
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
+    ensureSafeChatPermission: (bot, sessionId, permission) =>
+      enforceExistingChatAutomationPermission(runtime, bot, sessionId, permission),
     homeOf: (bot, target) => {
       const refusal = automationPersonRefusal(runtime, bot, target)
       if (refusal) {

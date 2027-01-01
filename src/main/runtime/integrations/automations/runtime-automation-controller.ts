@@ -31,6 +31,11 @@ import type {
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
 import type { ResultPlaceLookup } from '../../../bots/runs/bot-result-place'
 import type { Bot } from '#shared/bot-types'
+import {
+  automationConsumesExternalInput,
+  botHasExternalAutomations
+} from '#shared/bots/permissions/bot-external-reach-policy'
+import { RuntimeAutomationExternalReachTracker } from './runtime-automation-external-reach'
 import type { LocalTriggerRefLookup } from '../../../local-connectors/message-trigger-refs'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
@@ -59,6 +64,20 @@ export class RuntimeAutomationController {
   botChat: BotChatLookup = async () => null
   /** Told which prompts a delete withdrew from a chat; set with the runtime, which owns the rooms. */
   promptsWithdrawn: AutomationDelete.PromptsWithdrawn = async () => {}
+  /** True when the bot already has an out-of-record external reach source (such as iMessage). */
+  botHasOtherExternalReach: (botId: string) => boolean = () => false
+  /** Marks a bot's external-automation gain as pending/unreconciled while persistence flushes. */
+  onBotExternalAutomationPending: (botId: string, pending: boolean) => void = () => {}
+  /** Notifies bot permission policy when a bot gains or loses all enabled external-input automations.
+   *  Returns `false` if bot reconciliation failed so the tracker keeps the transition pending. */
+  onBotExternalAutomationChanged: (
+    botId: string,
+    transition: 'gained' | 'lost'
+  ) => Promise<boolean | void> | boolean | void = () => {}
+  private readonly externalReach = new RuntimeAutomationExternalReachTracker(() => ({
+    onPending: this.onBotExternalAutomationPending,
+    onChanged: this.onBotExternalAutomationChanged
+  }))
 
   constructor(
     private readonly store: RuntimeStore | null,
@@ -137,11 +156,13 @@ export class RuntimeAutomationController {
     const [
       { assertAutomationBotAtWrite, botAutomationAgent, resolveAutomationCreateTarget },
       { botAutomationCreateRules },
-      { defaultAutomationLaunchSetup }
+      { defaultAutomationLaunchSetup },
+      { assertBotAutomationCreatePermission }
     ] = await Promise.all([
       import('./runtime-automation-target'),
       import('./runtime-automation-bot-update'),
-      import('./runtime-automation-default-surface')
+      import('./runtime-automation-default-surface'),
+      import('./runtime-automation-bot-permission')
     ])
     const { bot, target } = await resolveAutomationCreateTarget(
       this,
@@ -153,41 +174,77 @@ export class RuntimeAutomationController {
     const launch = await defaultAutomationLaunchSetup(store, target, input, this.resolvers)
     beforeWrite?.()
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
+    if (bot && botTarget) {
+      assertBotAutomationCreatePermission(
+        store,
+        bot,
+        botTarget,
+        rules,
+        {
+          launchSetupPatch: launch.launchSetupPatch,
+          extraAgentArgs: launch.extraAgentArgs,
+          enabled: input.enabled
+        },
+        this.botHasOtherExternalReach(bot.id)
+      )
+    }
     const chosen = destination ?? input.destination
+    const hadExternalBefore = bot
+      ? this.externalReach.hadReconciled(bot.id, store.listAutomations())
+      : false
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
-      const automation = store.createAutomation(
-        {
-          creationKey: input.creationKey,
-          name: input.name,
-          prompt: input.prompt,
-          precheck: input.precheck,
-          agentId: bot ? botAutomationAgent(botTarget, bot) : input.agentId,
-          extraAgentArgs: launch.extraAgentArgs,
-          launchSetupPatch: launch.launchSetupPatch,
-          runContext: input.runContext,
-          sourceContext: input.sourceContext,
-          ...(botTarget ? { bot: botTarget } : {}),
-          ...(on ? { on } : {}),
-          ...(input.once ? { once: input.once } : {}),
-          projectId: target.projectId,
-          workspaceMode: target.workspaceMode,
-          workspaceId: target.workspaceId,
-          baseBranch: input.baseBranch,
-          setupDecision: input.setupDecision,
-          setupTrustHash: input.setupTrustHash,
-          reuseSession: input.reuseSession,
-          timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-          timezoneExplicit: input.timezoneExplicit,
-          rrule: input.rrule,
-          dtstart: input.dtstart,
-          enabled: input.enabled,
-          missedRunGraceMinutes: input.missedRunGraceMinutes,
-          createdBy: input.createdBy
-        },
-        { destination: chosen, id, resolvedRepo: target.repo ?? undefined }
-      )
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      const introducesExternal =
+        bot !== null &&
+        !hadExternalBefore &&
+        (input.enabled ?? true) &&
+        automationConsumesExternalInput({ on })
+      if (introducesExternal) {
+        this.externalReach.beginGain(bot.id)
+      }
+      let automation: Automation
+      try {
+        automation = store.createAutomation(
+          {
+            creationKey: input.creationKey,
+            name: input.name,
+            prompt: input.prompt,
+            precheck: input.precheck,
+            agentId: bot ? botAutomationAgent(botTarget, bot) : input.agentId,
+            extraAgentArgs: launch.extraAgentArgs,
+            launchSetupPatch: launch.launchSetupPatch,
+            runContext: input.runContext,
+            sourceContext: input.sourceContext,
+            ...(botTarget ? { bot: botTarget } : {}),
+            ...(on ? { on } : {}),
+            ...(input.once ? { once: input.once } : {}),
+            projectId: target.projectId,
+            workspaceMode: target.workspaceMode,
+            workspaceId: target.workspaceId,
+            baseBranch: input.baseBranch,
+            setupDecision: input.setupDecision,
+            setupTrustHash: input.setupTrustHash,
+            reuseSession: input.reuseSession,
+            timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+            timezoneExplicit: input.timezoneExplicit,
+            rrule: input.rrule,
+            dtstart: input.dtstart,
+            enabled: input.enabled,
+            missedRunGraceMinutes: input.missedRunGraceMinutes,
+            createdBy: input.createdBy
+          },
+          { destination: chosen, id, resolvedRepo: target.repo ?? undefined }
+        )
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      } catch (error) {
+        if (bot && !botHasExternalAutomations(bot.id, store.listAutomations())) {
+          this.externalReach.clearGain(bot.id)
+        }
+        throw error
+      }
+      if (bot) {
+        await this.externalReach.notifyCreated(store, bot.id, hadExternalBefore)
+      }
       return automation
     })
   }
@@ -267,22 +324,76 @@ export class RuntimeAutomationController {
       throw new Error('Session reuse requires an existing workspace target.')
     }
     const owner = current.bot ? { botId: current.bot.botId, current } : null
+    const affectedBotIds = new Set<string>([
+      ...(current.bot ? [current.bot.botId] : []),
+      ...(patch.bot ? [patch.bot.botId] : [])
+    ])
+    const hadExternalByBot = new Map(
+      [...affectedBotIds].map((botId) => [
+        botId,
+        this.externalReach.hadReconciled(botId, store.listAutomations())
+      ])
+    )
     return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
       assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
       assertAutomationBotAtWrite(store, updates.bot)
-      const automation = store.updateAutomation(id, on ? { ...patch, on } : patch, {
-        ...options,
-        resolvedRepo
-      })
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      const nextBotId = patch.bot?.botId ?? current.bot?.botId
+      const nextEnabled = patch.enabled ?? current.enabled
+      const nextOn = on ?? patch.on ?? current.on
+      if (
+        nextBotId &&
+        hadExternalByBot.get(nextBotId) === false &&
+        nextEnabled &&
+        automationConsumesExternalInput({ on: nextOn })
+      ) {
+        this.externalReach.beginGain(nextBotId)
+      }
+      let automation: Automation
+      try {
+        automation = store.updateAutomation(id, on ? { ...patch, on } : patch, {
+          ...options,
+          resolvedRepo
+        })
+        this.externalReach.noteInMemoryLosses(store, hadExternalByBot)
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      } catch (error) {
+        this.externalReach.recordFailedMutations(store, hadExternalByBot)
+        throw error
+      }
+      await this.externalReach.notifyChanges(store, hadExternalByBot)
       return automation
     })
   }
 
   /** `update` for many automations with one store write and one flush; moves need `update`. */
-  updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
-    return BatchUpdate.updateRuntimeAutomations(this.store, entries)
+  async updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
+    const store = this.store
+    const hadExternalByBot = this.externalReach.snapshotForBatch(store, entries)
+    for (const [botId, hadBefore] of hadExternalByBot) {
+      if (!hadBefore) {
+        this.externalReach.beginGain(botId)
+      }
+    }
+    let results: Awaited<ReturnType<typeof BatchUpdate.updateRuntimeAutomations>>
+    try {
+      results = await BatchUpdate.updateRuntimeAutomations(store, entries, () =>
+        this.externalReach.noteInMemoryLosses(store, hadExternalByBot)
+      )
+    } catch (error) {
+      this.externalReach.recordFailedMutations(store, hadExternalByBot)
+      throw error
+    }
+    if (
+      store &&
+      (results.some((result) => 'automation' in result) ||
+        this.externalReach.hasAnyUnreconciled(hadExternalByBot))
+    ) {
+      await this.externalReach.notifyChanges(store, hadExternalByBot)
+    } else {
+      this.externalReach.clearUnreconciledGainsIfAbsent(store, hadExternalByBot)
+    }
+    return results
   }
 
   private requireService(): AutomationService {
@@ -290,16 +401,60 @@ export class RuntimeAutomationController {
   }
 
   async delete(id: string, expectedOwner?: AutomationOwnerPrecondition) {
-    return await AutomationDelete.deleteRuntimeAutomation(
-      this.store,
-      this.show(id),
-      this.promptsWithdrawn,
-      expectedOwner
-    )
+    const existing = this.show(id)
+    const botId = existing.bot?.botId
+    const hadExternal =
+      botId && this.store
+        ? this.externalReach.hadReconciled(botId, this.store.listAutomations())
+        : false
+    const noteLoss = () => {
+      if (botId) {
+        this.externalReach.noteInMemoryLosses(this.store, new Map([[botId, hadExternal]]))
+      }
+    }
+    let result: Awaited<ReturnType<typeof AutomationDelete.deleteRuntimeAutomation>>
+    try {
+      result = await AutomationDelete.deleteRuntimeAutomation(
+        this.store,
+        existing,
+        this.promptsWithdrawn,
+        expectedOwner,
+        noteLoss
+      )
+    } catch (error) {
+      await this.externalReach.reconcileRemoved(this.store, botId, hadExternal, true)
+      throw error
+    }
+    await this.externalReach.reconcileRemoved(this.store, botId, hadExternal, false)
+    return result
   }
 
   async removeEndedWait(id: string) {
-    return await AutomationDelete.removeRuntimeAutomation(this.store, this.show(id))
+    const existing = this.show(id)
+    const botId = existing.bot?.botId
+    const hadExternal =
+      botId && this.store
+        ? this.externalReach.hadReconciled(botId, this.store.listAutomations())
+        : false
+    const noteLoss = () => {
+      if (botId) {
+        this.externalReach.noteInMemoryLosses(this.store, new Map([[botId, hadExternal]]))
+      }
+    }
+    let result: Awaited<ReturnType<typeof AutomationDelete.removeRuntimeAutomation>>
+    try {
+      result = await AutomationDelete.removeRuntimeAutomation(
+        this.store,
+        existing,
+        undefined,
+        noteLoss
+      )
+    } catch (error) {
+      await this.externalReach.reconcileRemoved(this.store, botId, hadExternal, true)
+      throw error
+    }
+    await this.externalReach.reconcileRemoved(this.store, botId, hadExternal, false)
+    return result
   }
 
   async runNow(

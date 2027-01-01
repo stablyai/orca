@@ -1,5 +1,8 @@
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
@@ -7,7 +10,9 @@ import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtim
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
 import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
+import { requiredAutomationChatPermissionMode } from '../../../bots/runs/bot-automation-chat-permission'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -46,6 +51,32 @@ export function botChatHostDeps(
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+    requiredQueuedAutomationPermission: (sessionId: string, body: AgentJournalMessageItem) => {
+      const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+      const botList = bots.records.list()
+      const fallbackBotId =
+        loadedBotGroupMemberBotId(host.key, sessionId) ??
+        botList.find(
+          (entry) =>
+            botHomes(entry).some((home) => home.sessionId === sessionId) ||
+            (record !== null &&
+              folderWorkspaceKey(entry.folderWorkspaceId) === record.location.workspaceId)
+        )?.id
+      return requiredAutomationChatPermissionMode(
+        {
+          getSettings: () => store().getSettings(),
+          listBots: () => botList,
+          listAutomations: () => store().listAutomations(),
+          getRecord: (id) =>
+            id === sessionId
+              ? record
+              : (getStructuredAgentSessionHost()?.deps.store.getRecord(id) ?? null)
+        },
+        sessionId,
+        body,
+        fallbackBotId
+      )
+    },
     chatPaused: (sessionId: string, founding?: AgentSessionConversationView) =>
       chatPaused(host.service, sessionId, founding),
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,

@@ -32331,6 +32331,22 @@
       "waitsOnBackground": "バックグラウンドタスクを待っています",
       "chat": "チャット"
     },
+    "permissions": {
+      "autoDowngradedAutomation": "{{name}}が外部入力で実行されるようになったため、承認を求めるに切り替えました。権限でいつでも変更できます。",
+      "autoDowngradedConnector": "{{name}}に外部コネクタが追加されたため、承認を求めるに切り替えました。権限でいつでも変更できます。",
+      "autoDowngradedWhoCanAsk": "他のユーザーが{{name}}に質問できるようになったため、承認を求めるに切り替えました。権限でいつでも変更できます。",
+      "dismissNotice": "閉じる",
+      "externalFullAccessBody": "{{name}}はフルアクセスで外部入力を処理しています。信頼できないコンテンツによって確認なしでコマンド実行やファイル編集が行われる可能性があります。",
+      "externalFullAccessNoApprovalsBody": "{{name}}は外部入力を処理しており、この Agent には承認モードがないため、常にフルアクセスで実行されます。",
+      "externalFullAccessPill": "外部 · フルアクセス",
+      "externalFullAccessTitle": "外部入力とフルアクセス",
+      "openSettings": "権限",
+      "switchToAsk": "承認を求めるに切り替え",
+      "pendingSyncPill": "権限の同期が保留中",
+      "pendingSyncTitle": "一部のチャットがフルアクセスのままの可能性があります",
+      "pendingSyncBody": "Orca は {{name}} を「承認を求める」に切り替えましたが、すべてのホームチャットとグループ席の更新がまだ完了していません。再試行して制限を完了してください。",
+      "retrySync": "権限の同期を再試行"
+    },
     "workspaces": {
       "showMore": "さらに {{count}} 件を表示",
       "showFewer": "表示数を減らす",

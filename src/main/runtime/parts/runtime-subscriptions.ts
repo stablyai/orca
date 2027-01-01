@@ -47,6 +47,29 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
       () => parts.bots.getConnectorCloud()?.cloudFeatures() ?? null
     )(...args)
   }
+  parts.commands.automationController.botHasOtherExternalReach = (botId) =>
+    parts.bots.imessageHost?.connectedBotId() === botId
+  parts.commands.automationController.onBotExternalAutomationPending = (botId, pending) => {
+    parts.bots.records.setPendingExternalReach(botId, 'automation', pending)
+  }
+  parts.commands.automationController.onBotExternalAutomationChanged = async (
+    botId,
+    transition
+  ) => {
+    if (!parts.host.store) {
+      return false
+    }
+    try {
+      await parts.bots.records.syncExternalReach(
+        botId,
+        transition === 'gained' ? { gained: 'automation' } : { lost: 'automation' }
+      )
+      return true
+    } catch (error: unknown) {
+      console.warn('[bots] could not sync external-reach permission after automation change', error)
+      return false
+    }
+  }
   followAgentChanges(parts)
   parts.threads.start()
   publishHostChanges(parts)

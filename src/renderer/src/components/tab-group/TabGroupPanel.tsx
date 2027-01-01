@@ -26,6 +26,9 @@ import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-wo
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
+import { BotAutoDowngradeBanner } from '../bots/permissions/BotExternalPermissionWarning'
+import { botHasTopBanner } from '../bots/permissions/bot-external-reach-ui-state'
+import type { Bot } from '#shared/bot-types'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import {
@@ -38,6 +41,19 @@ import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-com
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+
+function BotTabGroupBanner({
+  bot,
+  ...rest
+}: { bot: Bot } & React.HTMLAttributes<HTMLDivElement>): React.JSX.Element | null {
+  if (bot.paused) {
+    return <BotPausedBanner key={bot.hostId} bot={bot} {...rest} />
+  }
+  if (bot.externalReachAutoDowngradeNotice && !bot.shareViewer) {
+    return <BotAutoDowngradeBanner key={bot.hostId} bot={bot} {...rest} />
+  }
+  return null
+}
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -171,7 +187,7 @@ export default function TabGroupPanel({
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bots = useWorkspaceAgents(reserveClosedExplorerToggleSpace ? worktreeId : null)
   const hostId = useAppStoreFieldsWhen(
-    bots.some((entry) => entry.paused),
+    bots.some(botHasTopBanner),
     [
       'activeWorktreeId',
       'activeWorkspaceExecutionHostId',
@@ -280,9 +296,8 @@ export default function TabGroupPanel({
         />
       )}
 
-      {bot?.paused ? (
-        <BotPausedBanner
-          key={bot.hostId}
+      {bot ? (
+        <BotTabGroupBanner
           bot={bot}
           {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
         />
@@ -298,7 +313,7 @@ export default function TabGroupPanel({
         data-tab-group-body-id={groupId}
         {...tabGroupOuterEdgeAttributes(
           outerEdges,
-          (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
+          (isTopEdge && !isShellTopStrip) || botHasTopBanner(bot)
         )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)

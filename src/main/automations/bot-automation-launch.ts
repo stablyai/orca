@@ -1,3 +1,5 @@
+import { automationExplicitPermissionMode } from '#shared/bots/permissions/bot-external-reach-policy'
+import type { BotAutomationPermissionContext } from '../bots/runs/bot-automation-chat-permission'
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type {
@@ -50,7 +52,7 @@ export type BotAutomationSessions = {
       beforeDelivery?: () => boolean
       /** Recorded before the conversation starts. */
       actsFor: BotConversationActsFor
-    }
+    } & BotAutomationPermissionContext
   ): Promise<BotRunSend>
   /** One of the agent's chats by its id from `orca bot chats`; when it is gone, the `homeIfGone` Home
    *  Chat, else refused. */
@@ -59,15 +61,28 @@ export type BotAutomationSessions = {
     chatId: string,
     text: string,
     run?: BotRunFields,
-    homeIfGone?: BotHomeOf
+    homeIfGone?: BotHomeOf,
+    permission?: BotAutomationPermissionContext
   ): Promise<BotRunSend>
   /** A chat of the bot's by its session, behind its running turn. */
-  sendToSession(bot: Bot, sessionId: string, text: string, run?: BotRunFields): Promise<BotRunSend>
+  sendToSession(
+    bot: Bot,
+    sessionId: string,
+    text: string,
+    run?: BotRunFields,
+    permission?: BotAutomationPermissionContext
+  ): Promise<BotRunSend>
   /** Stops the agent of a finished run's own conversation now, unless someone watches it or it owes
    *  work; replying later resumes it. Never rejects. */
   release(sessionId: string, reconcile?: BotRunReconcile): Promise<void>
   /** That person's Home Chat, created on first use. */
-  sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
+  sendToChat(
+    bot: Bot,
+    home: BotHomeOf,
+    text: string,
+    run?: BotRunFields,
+    permission?: BotAutomationPermissionContext
+  ): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
   homeOf(bot: Bot, target: Automation['bot']): BotHomeOf
 }
@@ -201,7 +216,14 @@ export function createBotAutomationDispatcher(
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     const text = withAutomationRerunContext(prompt, run)
-    const automationRun = captureAutomationRunMessage(automation, run, text, asker)
+    const targetExplicitPermission = automationExplicitPermissionMode(automation, target.bot.agent)
+    const automationRun = captureAutomationRunMessage(automation, run, text, asker, {
+      botId: target.bot.id,
+      ...(targetExplicitPermission !== undefined
+        ? { explicitPermissionMode: targetExplicitPermission }
+        : {}),
+      ...(target.sourceBotAgent ? { ceilingAgent: target.sourceBotAgent } : {})
+    })
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
     // A teammate's automation acts for them in every mode; the event stays content.
@@ -283,24 +305,38 @@ export function createBotAutomationDispatcher(
       if (runsIn === 'new' && route.kind === 'take' && !automation.bot?.agentSetup) {
         runBot = botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store)
       }
+      const ceilingAgent =
+        target.sourceBotAgent ?? (runBot.agent !== target.bot.agent ? target.bot.agent : undefined)
+      const permission: BotAutomationPermissionContext = {
+        explicitPermissionMode: automationExplicitPermissionMode(automation, runBot.agent),
+        ...(ceilingAgent ? { ceilingAgent } : {})
+      }
       send =
         destination.kind === 'session'
-          ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)
+          ? await sessions.sendToSession(
+              target.bot,
+              destination.sessionId,
+              text,
+              fields,
+              permission
+            )
           : destination.kind === 'bot-chat'
             ? await sessions.sendToBotChat(
                 target.bot,
                 destination.chatId,
                 text,
                 fields,
-                automation.bot?.chat?.homeIfGone ? home : undefined
+                automation.bot?.chat?.homeIfGone ? home : undefined,
+                permission
               )
             : runsIn === 'chat'
-              ? await sessions.sendToChat(target.bot, home, text, fields)
+              ? await sessions.sendToChat(target.bot, home, text, fields, permission)
               : await sessions.startConversation(runBot, {
                   text,
                   title: run.title,
                   run: fields,
                   beforeDelivery: gate.open,
+                  ...permission,
                   actsFor: {
                     actsFor,
                     ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),

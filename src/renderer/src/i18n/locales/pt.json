@@ -33029,6 +33029,22 @@
         "copy": "Copiar {{text}}"
       }
     },
+    "permissions": {
+      "autoDowngradedAutomation": "Alterado para Pedir aprovação porque {{name}} agora é acionado por entradas externas. Você pode alterar isso quando quiser em Permissões.",
+      "autoDowngradedConnector": "Alterado para Pedir aprovação porque {{name}} agora tem um conector externo. Você pode alterar isso quando quiser em Permissões.",
+      "autoDowngradedWhoCanAsk": "Alterado para Pedir aprovação porque outras pessoas agora podem consultar {{name}}. Você pode alterar isso quando quiser em Permissões.",
+      "dismissNotice": "Dispensar",
+      "externalFullAccessBody": "{{name}} processa entradas externas enquanto executa em Acesso total. Conteúdo não confiável pode executar comandos ou editar arquivos sem perguntar.",
+      "externalFullAccessNoApprovalsBody": "{{name}} processa entradas externas e seu agente não tem modos de aprovação, portanto sempre executa em Acesso total.",
+      "externalFullAccessPill": "Externo · Acesso total",
+      "externalFullAccessTitle": "Entradas externas com Acesso total",
+      "openSettings": "Permissões",
+      "switchToAsk": "Mudar para Pedir aprovação",
+      "pendingSyncPill": "Sincronização de permissões pendente",
+      "pendingSyncTitle": "Alguns chats ainda podem ter Acesso total",
+      "pendingSyncBody": "O Orca mudou {{name}} para Pedir aprovação, mas ainda não concluiu a atualização de todos os chats principais e assentos em grupo. Tente novamente para concluir a restrição.",
+      "retrySync": "Tentar sincronizar permissões novamente"
+    },
     "upcoming": {
       "dueNow": "Previsto para agora",
       "lastNeededSignIn": "A última execução parou para você entrar",

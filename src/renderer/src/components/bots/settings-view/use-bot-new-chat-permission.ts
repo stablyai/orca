@@ -14,6 +14,7 @@ import { chatAsksNoApprovals } from '#shared/agent-launch/permissions/agent-chat
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { Bot } from '#shared/bot-types'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botAgentPermissionSupport } from '../bot-agent-permission-support'
 
 export type BotHostPermissionState =
   | { status: 'ready'; settings: NewChatPermissionSettings | null }
@@ -55,7 +56,8 @@ export function useBotHostPermissionSettings(
         ? {
             agentPermissionDefault: state.settings?.agentPermissionDefault,
             agentPermissionOverrides: state.settings?.agentPermissionOverrides,
-            nativeChatPermissionMode: state.settings?.nativeChatPermissionMode
+            nativeChatPermissionMode: state.settings?.nativeChatPermissionMode,
+            customAcpAgents: state.settings?.customAcpAgents
           }
         : null
     )
@@ -79,7 +81,10 @@ export function useBotHostPermissionSettings(
  *  the agent lacks the configured mode. Never falls back to this computer's settings for a paired host. */
 export function useBotDefaultPermission(
   bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>,
-  options?: { readWhenPinned?: boolean }
+  options?: {
+    readWhenPinned?: boolean
+    declaredModes?: readonly AgentChatPermissionMode[] | null
+  }
 ): BotDefaultPermission {
   // Resolving reads the team's rule; subscribe so an open view follows it.
   useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
@@ -89,7 +94,13 @@ export function useBotDefaultPermission(
   if (hostPermission.status !== 'ready') {
     return { status: 'unknown' }
   }
-  const resolved = resolveNewChatPermissionForSettings(bot.agent, hostPermission.settings)
+  const declaredModes =
+    options?.declaredModes ?? botAgentPermissionSupport(bot.agent, bot.hostId)?.modes
+  const resolved = resolveNewChatPermissionForSettings(
+    bot.agent,
+    hostPermission.settings,
+    declaredModes
+  )
   return resolved ? { status: 'ready', ...resolved } : { status: 'unknown' }
 }
 

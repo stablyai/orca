@@ -1,10 +1,15 @@
 // What Orca records about a bot automation run on the message it sends, so a chat draws the run as
 // the automation's own row, never as the owner's message. Host-written; a client never sends it.
 import * as z from 'zod'
+import {
+  AGENT_CHAT_PERMISSION_MODES,
+  type AgentChatPermissionChoice
+} from '../agent-launch/permissions/agent-chat-permission-mode'
 import type { AutomationRunEvent } from '../automation-event-triggers'
 import type { WaitEnding } from '../automation-once'
 import type { BotRequestAsker } from '../bots/access/bot-acts-for'
 import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
+import { BotAgentSchema, type BotAgent } from '../bots/core/bot-agents'
 import type { AutomationRunTrigger } from './history/automation-run'
 import { isPlainRecord } from '../validation/plain-record'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -52,6 +57,12 @@ export type AutomationRunMessage = {
   home?: string
   /** Whom its reads and the work it starts are for (`AutomationBotTarget.isFor`). */
   isFor?: BotRequestAsker
+  /** Owning bot id when the run was enqueued; preserved if a one-shot wait or automation is deleted. */
+  botId?: string
+  /** Explicit per-automation permission mode captured when the run was enqueued. */
+  explicitPermissionMode?: AgentChatPermissionChoice
+  /** Original bot agent when a cross-agent setup overrode the bot's agent for the run. */
+  ceilingAgent?: BotAgent
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -140,7 +151,13 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
     home: z.string().min(1).max(128).optional(),
-    isFor: RunIsForSchema.optional()
+    isFor: RunIsForSchema.optional(),
+    botId: z.string().min(1).optional().catch(undefined),
+    explicitPermissionMode: z
+      .enum(['own', ...AGENT_CHAT_PERMISSION_MODES])
+      .optional()
+      .catch(undefined),
+    ceilingAgent: BotAgentSchema.optional().catch(undefined)
   })
 )
 

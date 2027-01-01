@@ -1,6 +1,8 @@
 // The run Orca records on a bot automation run's message, from the same inputs its text is composed from.
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { BotAgent } from '#shared/bots/core/bot-agents'
 import {
   MAX_AUTOMATION_EVENT_TEXT_LENGTH,
   type AutomationRunEvent
@@ -68,18 +70,29 @@ export function captureAutomationRunMessage(
   automation: BotAutomationFactsSource & Pick<Automation, 'prompt'>,
   run: Pick<AutomationRun, 'id' | 'trigger' | 'scheduledFor' | 'event' | 'rerun'>,
   text: string,
-  asker: AutomationEventAsker | null
+  asker: AutomationEventAsker | null,
+  permission?: {
+    botId?: string
+    explicitPermissionMode?: AgentChatPermissionChoice
+    ceilingAgent?: BotAgent
+  }
 ): AutomationRunMessage | undefined {
   if (!text.startsWith(automation.prompt)) {
     return undefined
   }
   const wait = onceRunEnding(automation, run)
+  const botId = permission?.botId ?? automation.bot?.botId
   return {
     runId: run.id,
     automation: botAutomationFacts(automation),
     trigger: run.trigger,
     ...(automation.bot?.home ? { home: automation.bot.home } : {}),
     ...(automation.bot?.isFor ? { isFor: automation.bot.isFor } : {}),
+    ...(botId ? { botId } : {}),
+    ...(permission?.explicitPermissionMode !== undefined
+      ? { explicitPermissionMode: permission.explicitPermissionMode }
+      : {}),
+    ...(permission?.ceilingAgent ? { ceilingAgent: permission.ceilingAgent } : {}),
     ...(run.trigger === 'scheduled' || run.rerun ? { scheduledFor: run.scheduledFor } : {}),
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),

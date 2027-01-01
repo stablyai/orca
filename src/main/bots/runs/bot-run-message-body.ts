@@ -20,6 +20,8 @@ export type BotRunFields = {
   messageId?: string
   /** Asked synchronously right before the prompt is sent; false withdraws it. */
   beforeDelivery?: () => boolean
+  /** Async check run in `beforeRun` right before the prompt is sent. */
+  beforeDispatch?: () => void | Promise<void>
   /** The chat's journal took the prompt, so it runs even if the run's launch limit ends now. */
   admitted?: (send: BotRunSend) => void
 }

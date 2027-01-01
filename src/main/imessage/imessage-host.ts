@@ -55,6 +55,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     return retiring
   }
   async function disconnect() {
+    const previousBotId = connectedId ?? opening?.botId
     const current = bridge
     if (!current) {
       opening?.cancel()
@@ -70,6 +71,9 @@ export function installIMessageHost(options: ConnectorHostOptions) {
       await current.disconnect()
     } finally {
       release()
+      if (previousBotId) {
+        void runtime.parts.bots.records.syncExternalReach(previousBotId, {}).catch(() => undefined)
+      }
     }
   }
   async function poll() {
@@ -175,6 +179,11 @@ export function installIMessageHost(options: ConnectorHostOptions) {
         journal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
       })
       runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
+      if (setup) {
+        void runtime.parts.bots.records
+          .syncExternalReach(binding.botId, { gained: 'connector' })
+          .catch(() => undefined)
+      }
       void poll()
       rollback = undefined
       return binding
@@ -238,8 +247,14 @@ export function installIMessageHost(options: ConnectorHostOptions) {
       }
       const result = await current.manage(action)
       if (action.operation === 'remove' && bridge === current) {
+        const previousBotId = connectedId
         release()
         runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
+        if (previousBotId) {
+          void runtime.parts.bots.records
+            .syncExternalReach(previousBotId, {})
+            .catch(() => undefined)
+        }
       }
       return result
     },

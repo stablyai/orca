@@ -571,7 +571,8 @@ describe('orca telegram actions via connector.act', () => {
     const lookups = {
       placeRefs: () => null,
       resultPlaces: resultPlaceLookup(runtime, noCloud, noCloud),
-      webhooks: { hearing: () => ({}) }
+      webhooks: { hearing: () => ({}) },
+      botHasOtherExternalReach: () => false
     }
     const edit = (userId: number, more = {}) => {
       const askers = [
@@ -626,7 +627,8 @@ describe('orca telegram actions via connector.act', () => {
           placeRefs: () => null,
           resultPlaces: resultPlaceLookup(runtime, noCloud, noCloud),
           webhooks: { hearing: () => ({}) },
-          botChat: async () => null
+          botChat: async () => null,
+          botHasOtherExternalReach: () => false
         },
         { getBots: () => [bot, relay], getSettings: () => ({}) },
         { id: 'auto-1', agentId: 'claude', bot: from },
