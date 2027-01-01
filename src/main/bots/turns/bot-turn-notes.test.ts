@@ -258,55 +258,58 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
   expect(await noteAfter(part3?.idleKey)).toBeNull()
 })
 
-it('names a newer stopped item behind more live ones than one read takes', async () => {
-  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
-  const source = { kind: 'home' as const, title: null }
-  const item = { ownerBotId: BOT, chatId: OWNER_CHAT, source, status: 'working' as const }
-  const start = () =>
-    db.dispatches.createDispatchContext({
-      taskId: db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' }).id,
-      assigneeHandle: 'worker',
-      creator: { kind: 'system' },
-      maxDepth: 1
-    }).id
-  // Its item links the first step; the follow-up is the one still running.
-  const worker = start()
-  db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(worker)
-  db.db
-    .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
-    .run(worker, start())
-  const [first] = items.list({
-    botId: BOT,
-    statuses: ['working'],
-    chatIds: [OWNER_CHAT],
-    limit: 1
-  }).items
-  items.set(first.uid, { status: 'done' }, actor)
-  const behind = [
-    { kind: 'dispatch' as const, ref: worker },
-    { kind: 'automation' as const, ref: 'daily' }
-  ]
-  for (let n = 0; n < 48; n++) {
-    items.add({ ...item, title: `Live ${n}`, links: [behind[n % 2]] }, actor)
+it.each(['worker', 'automation'])(
+  'names a newer stopped item behind 48 with a live %s',
+  async (behind) => {
+    const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+    const source = { kind: 'home' as const, title: null }
+    const item = { ownerBotId: BOT, chatId: OWNER_CHAT, source, status: 'working' as const }
+    const start = () =>
+      db.dispatches.createDispatchContext({
+        taskId: db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' }).id,
+        assigneeHandle: 'worker',
+        creator: { kind: 'system' },
+        maxDepth: 1
+      }).id
+    // Its item links the first step; the follow-up is the one still running.
+    const worker = start()
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(worker)
+    db.db
+      .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
+      .run(worker, start())
+    const [first] = items.list({
+      botId: BOT,
+      statuses: ['working'],
+      chatIds: [OWNER_CHAT],
+      limit: 1
+    }).items
+    items.set(first.uid, { status: 'done' }, actor)
+    const link =
+      behind === 'worker'
+        ? { kind: 'dispatch' as const, ref: worker }
+        : { kind: 'automation' as const, ref: 'daily' }
+    for (let n = 0; n < 48; n++) {
+      items.add({ ...item, title: `Live ${n}`, links: [link] }, actor)
+    }
+    items.add(
+      { ...item, title: 'Stopped', links: [{ kind: 'automation', ref: 'switched-off' }] },
+      actor
+    )
+    const turn = {
+      botId: BOT,
+      sessionId: OWNER_CHAT,
+      access: { kind: 'people' as const, accounts: null },
+      agent: undefined,
+      from: undefined
+    }
+    const automations = [
+      { id: 'daily', enabled: true },
+      { id: 'switched-off', enabled: false }
+    ]
+    const read = readStoppedItem(runtime(worker, automations), turn, () => (chatId) => chatId)
+    expect((await read([])).next?.title).toBe('"Stopped"')
   }
-  items.add(
-    { ...item, title: 'Stopped', links: [{ kind: 'automation', ref: 'switched-off' }] },
-    actor
-  )
-  const turn = {
-    botId: BOT,
-    sessionId: OWNER_CHAT,
-    access: { kind: 'people' as const, accounts: null },
-    agent: undefined,
-    from: undefined
-  }
-  const automations = [
-    { id: 'daily', enabled: true },
-    { id: 'switched-off', enabled: false }
-  ]
-  const read = readStoppedItem(runtime(worker, automations), turn, () => (chatId) => chatId)
-  expect((await read([])).next?.title).toBe('"Stopped"')
-})
+)
 
 it('never says nothing is live when an item changes status between the reads', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
