@@ -6,7 +6,7 @@ import type {
 import { sameId } from './browser-extension-context-menu-model'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { matchesExtensionMatchPattern } from '#shared/browser/extensions/browser-extension-match-pattern'
-import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { StoredContextMenuItem } from '../profile-storage/browser-extension-profile-state-store'
 
 /** Which extension menu items a right-click (or the toolbar menu) shows, and what a click reports. */
@@ -134,7 +134,11 @@ const MAX_SELECTION_IN_TITLE = 50
 
 /** %s → the selection (as Chrome truncates it); in the title, single & are mnemonics and && a literal &. */
 function formatContextMenuTitle(title: string, selectionText: string | undefined): string {
-  const selection = ellipsizeCodeUnits(selectionText ?? '', MAX_SELECTION_IN_TITLE)
+  const text = selectionText ?? ''
+  const selection =
+    text.length > MAX_SELECTION_IN_TITLE
+      ? `${sliceAtGraphemeCodeUnitLimit(text, MAX_SELECTION_IN_TITLE)}…`
+      : text
   // Why split first: Chrome substitutes %s in the raw title, and only the title's own & are mnemonics.
   return title
     .split('%s')
