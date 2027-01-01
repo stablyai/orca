@@ -448,8 +448,7 @@ it('keeps the review of a collapsed file whose status changed before it was comm
     path: 'copy.ts',
     oldPath: 'removed.ts',
     status: 'renamed',
-    area: 'staged',
-    indexOid: 'copy-oid'
+    area: 'staged'
   }
   publishStatus(stagedFiles)
   const { result } = await openReview(
