@@ -58,11 +58,9 @@ export async function reserveLauncherStartId(
   return { id, again: false }
 }
 
-/** A newer start may have saved its own id by now; that one stays. */
+/** A start that outlived its launcher must not drop the id of the next one. */
 export const releaseLauncherStartId = (key: string, id: string) =>
-  updateDurableDraftField(key, 'start', (current) =>
-    readSavedStart(current)?.id === id ? '' : current
-  )
+  updateDurableDraftField(key, 'start', (saved) => (readSavedStart(saved)?.id === id ? '' : saved))
 
 /** The start ended, with an answer or without one. */
 export const stopAwaitingLauncherStart = (id: string) => void waiting.delete(id)
