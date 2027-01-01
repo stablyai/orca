@@ -122,6 +122,12 @@ function BrowserPasswordsProfile({
     toast.error(t('settings.browser.passwords.authFailed', 'Could not confirm it was you'))
   }
 
+  const readFailed = async (): Promise<void> => {
+    toast.error(t('settings.browser.passwords.readFailed', 'Could not read this password.'))
+    // The row may be stale: another window can have changed the saved logins.
+    await refresh()
+  }
+
   const openAdd = (): void => {
     editRequest.current += 1
     setForm({ mode: 'add' })
@@ -137,6 +143,8 @@ function BrowserPasswordsProfile({
     if (!details.ok) {
       if (details.reason === 'auth-failed') {
         authFailed()
+      } else {
+        await readFailed()
       }
       return
     }
@@ -161,6 +169,8 @@ function BrowserPasswordsProfile({
       )
     } else if (result.reason === 'auth-failed') {
       authFailed()
+    } else {
+      await readFailed()
     }
   }
 
@@ -178,15 +188,20 @@ function BrowserPasswordsProfile({
       confirmLabel: t('settings.browser.passwords.deleteConfirm', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
-      await refresh()
+    if (!confirmed) {
+      return
     }
+    if (!(await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
+      toast.error(t('settings.browser.passwords.deleteFailed', 'Could not delete this password.'))
+    }
+    await refresh()
   }
 
   const removeNever = async (origin: string): Promise<void> => {
-    if (await api.removeNever({ browserProfileId, origin })) {
-      await refresh()
+    if (!(await api.removeNever({ browserProfileId, origin }))) {
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
     }
+    await refresh()
   }
 
   const deleteAll = async (): Promise<void> => {
