@@ -34,7 +34,7 @@ async function interruptMarkingOpenCards<T>(
   interrupt: () => Promise<T>
 ): Promise<T> {
   const unmark = session.translator?.journalPrompts.markTurnStopped()
-  const resumeMoves = session.childWork.moves.stop()
+  const resumeMoves = session.childWork.step.stop()
   try {
     return await interrupt()
   } catch (error) {

@@ -14,6 +14,7 @@ import { isAgentSessionOptionRejectedError } from '../options/structured-agent-s
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import {
+  isPickedSteer,
   refuseLiveInput,
   type AgentSessionPrependedContext,
   type StructuredAgentSessionDispatchInput
@@ -50,6 +51,9 @@ export async function dispatchSafely(
       sessionId: ctx.sessionId,
       clientMessageId,
       ...(liveTurnId !== undefined ? { liveTurnId } : {}),
+      ...(liveTurnId !== undefined || isPickedSteer(ctx.journal, clientMessageId)
+        ? { sentNow: true }
+        : {}),
       ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),

@@ -209,7 +209,7 @@ export async function dispatchClaudeTurn(
     dispatchInput.assertLiveInputTurn(input.liveTurnId, active)
   }
   const pending = { replay: beforeDispatch ? undefined : arm() }
-  let moveOnceWritten = () => {}
+  let onceWritten = () => {}
   const authorize = beforeDispatch
     ? async () => {
         checkTarget()
@@ -227,16 +227,17 @@ export async function dispatchClaudeTurn(
             input.onModelCommandAdmitted?.()
           }
           if (moveWork) {
-            // `now` ends the running step at once; its open turn carries on with this message. It
-            // would also abort and restart Claude's compaction, so `next` joins the request after
-            // the summary. Read at commit, after admission's wait, so the write sees current state.
-            // `now` also makes Claude drop a command it has called but not begun; `next` waits
-            // for that step, which ends once Claude reports the command and it is moved.
-            const { moves } = session.childWork
-            const commands = moves.pending()
-            moveOnceWritten = () => moves.waitFor(commands, moveWork)
+            // `now` ends the running step at once; its open turn carries on with this message. `next`
+            // lets a step that would lose something end first. `now` would also abort and restart
+            // Claude's compaction, so `next` joins the request after the summary. Read at commit,
+            // after admission's wait, so the write sees current state.
+            const { step } = session.childWork
+            const waits = step.wouldLose(input.sentNow === true)
+            if (waits) {
+              onceWritten = () => step.endSooner(moveWork)
+            }
             message.priority =
-              commands.length > 0 ||
+              waits ||
               (session.compacting &&
                 claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
                 ? 'next'
@@ -250,7 +251,7 @@ export async function dispatchClaudeTurn(
     await (authorize
       ? session.connection.send(message, authorize)
       : session.connection.send(message))
-    moveOnceWritten()
+    onceWritten()
   } catch (error) {
     const replay = pending.replay
     if (!replay) {

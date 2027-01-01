@@ -18,9 +18,7 @@ export async function backgroundClaudeWorkForSteer(
   const { childWork, connection } = session
   const move = async (toolUseId: string): Promise<void> => {
     try {
-      await childWork.moves.ask(toolUseId, () =>
-        connection.backgroundTask(toolUseId, { timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS })
-      )
+      await connection.backgroundTask(toolUseId, { timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS })
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'moving Claude foreground work to the background for a steer failed',
@@ -33,6 +31,7 @@ export async function backgroundClaudeWorkForSteer(
       )
     }
   }
-  await Promise.all(claudeLeadForegroundCalls(childWork).map(move))
+  const { step } = childWork
+  await Promise.all(claudeLeadForegroundCalls(childWork).map((id) => step.ask(id, move)))
   return move
 }

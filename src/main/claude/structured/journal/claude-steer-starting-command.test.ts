@@ -59,17 +59,23 @@ async function working(interrupt?: () => Promise<undefined>) {
         JSON.stringify(message).match(/first|second/)?.[0],
         priority
       ])
-  const begin = (id: string) =>
+  const begin = (id: string, name = 'Bash') =>
     emit({
       type: 'assistant',
       message: {
         id: `msg-${id}`,
         role: 'assistant',
-        content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'cat log' } }]
+        content: [{ type: 'tool_use', id, name, input: { command: 'cat log' } }]
       }
     })
+  const stream = (event: Record<string, unknown>) => emit({ type: 'stream_event', event })
   return {
     claude,
+    /** Claude starts its next request and writes a block of this type. */
+    write: (type: 'text' | 'thinking') => {
+      stream({ type: 'message_start', message: { id: 'msg-w', role: 'assistant', content: [] } })
+      stream({ type: 'content_block_start', index: 0, content_block: { type, [type]: '' } })
+    },
     emit,
     echo,
     got,
@@ -162,14 +168,16 @@ it('keeps a command an approval has only just started', async () => {
 /** Sends past the queue, with `admission` as the host's last check before the write. */
 function dispatchWith(
   chat: Awaited<ReturnType<typeof working>>,
-  admission: StructuredAgentSessionAdmitFreshInput
+  admission: StructuredAgentSessionAdmitFreshInput,
+  sentNow?: true
 ) {
   return chat.claude.adapter.dispatch({
     sessionId: SESSION,
     clientMessageId: 'steer',
     body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'first' }] },
     fence: 1,
-    admitFreshInput: admission
+    admitFreshInput: admission,
+    sentNow
   })
 }
 
@@ -185,6 +193,39 @@ it('moves a command called, or called and reported, while the message is let in'
   expect(chat.claude.moved).toEqual(['one'])
   chat.report('two')
   expect(chat.claude.moved).toEqual(['one', 'two'])
+})
+
+const letIn: StructuredAgentSessionAdmitFreshInput = async (enqueue) => enqueue('own', true)
+
+it('lets text end whole and moves a command that follows it', async () => {
+  const chat = await working()
+  chat.write('text')
+  await dispatchWith(chat, letIn)
+  expect(chat.got()).toEqual([['first', 'next']])
+  chat.begin('one')
+  chat.report('one')
+  expect(chat.claude.moved).toEqual(['one'])
+})
+
+it('keeps the result of a tool Claude cannot move', async () => {
+  const chat = await working()
+  chat.write('thinking')
+  chat.begin('edit', 'Edit')
+  await dispatchWith(chat, letIn, true)
+  expect(chat.got()).toEqual([['first', 'next']])
+})
+
+it('cuts in on thinking, and on text only for a person who pressed Send now', async () => {
+  const thinking = await working()
+  thinking.write('thinking')
+  await dispatchWith(thinking, letIn)
+  expect(thinking.got()).toEqual([['first', 'now']])
+  await rig?.dispose()
+
+  const text = await working()
+  text.write('text')
+  await dispatchWith(text, letIn, true)
+  expect(text.got()).toEqual([['first', 'now']])
 })
 
 it('moves no command of the turn the message opens', async () => {

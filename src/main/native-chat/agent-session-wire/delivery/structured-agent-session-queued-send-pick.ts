@@ -250,9 +250,9 @@ export async function prepareQueuedSendDispatch(args: {
     picksOtherAgent,
     picksApply
   )
-  if (kind === 'join') {
+  if (kind === 'join' || kind === 'send') {
     markPickedSteer(journal, submissionId)
-  } else if (kind !== 'send') {
+  } else {
     assertChatTakesSend(context, sessionId, picksOtherAgent)
     // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
     if (returned) {

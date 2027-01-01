@@ -13,6 +13,8 @@ export type AgentSessionPrependedContext = { blocks: number } | { textChars: num
 export type StructuredAgentSessionDispatchInput = {
   /** A live batch may only be delivered to this turn. */
   liveTurnId?: string
+  /** The person pressed Send now on a queued message, so it may cut in on the agent's text. */
+  sentNow?: true
   sessionId: string
   clientMessageId: string
   body: AgentJournalMessageItem
