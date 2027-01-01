@@ -186,7 +186,6 @@ export function refreshAgentModelCatalogListing(input: {
   void Promise.resolve().then(async () => {
     let release: (() => void) | undefined
     let pending: Promise<unknown> | undefined
-    let targets: string[] | undefined
     let entry: AgentModelCatalogEntry | null = null
     let lastSuccess: AgentModelCatalogSuccess | undefined
     let lastAccountKnown = false
@@ -255,7 +254,7 @@ export function refreshAgentModelCatalogListing(input: {
         current: () => current() && !stopped.signal.aborted,
         signal: stopped.signal
       }
-      targets = flight.targets.size > 0 ? [...flight.targets] : undefined
+      let targets = flight.targets.size > 0 ? [...flight.targets] : undefined
       const tried = new Set<string>()
       const runRounds = async (): Promise<void> => {
         do {
@@ -307,10 +306,10 @@ export function refreshAgentModelCatalogListing(input: {
         span.end()
         return
       }
-      const timedOut = rawError instanceof AwakeDeadlineError
-      const error = timedOut
-        ? new AgentModelCatalogProbeError(rawError.message, 'timeout')
-        : rawError
+      const error =
+        rawError instanceof AwakeDeadlineError
+          ? new AgentModelCatalogProbeError(rawError.message, 'timeout')
+          : rawError
       const unavailable = agentModelCatalogProbeUnavailability(error)
       if (unavailable) {
         span.setAttribute('unavailable', unavailable.reason)
@@ -325,11 +324,6 @@ export function refreshAgentModelCatalogListing(input: {
           lastAccountKnown,
           true
         )
-        if (timedOut) {
-          for (const target of targets ?? []) {
-            input.targetAttempted(target)
-          }
-        }
         flight.finish(entry)
         return
       }
