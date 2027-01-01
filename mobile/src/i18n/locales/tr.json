@@ -3613,7 +3613,7 @@
       "markRead": "Okundu Olarak İşaretle",
       "markUnread": "Okunmadı Olarak İşaretle",
       "deleteFailed": "“{{name}}” silinemedi",
-      "archiveScriptFailed": "Arşivleme betiği başarısız oldu.",
+      "archiveScriptFailed": "Arşivleme betiği tamamlanamadı.",
       "archiveScriptUnconfirmed": "Arşivleme betiğinin tamamlandığı doğrulanamadı.",
       "muteNotifications": "Bildirimleri sessize al",
       "muteUnconfirmed": "Orca, bildirim değişikliğinizin kaydedildiğini doğrulayamadı.",
