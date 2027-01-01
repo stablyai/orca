@@ -373,6 +373,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             send.clientMessageId = move.clientMessageId
             undecidedIn = undefined
             fallbackWait.restart()
+            bgWait.restart()
             // It remembers turns before the move, whose continuation would take the run back.
             followedLimit ||= limit?.followed === true
             limit = followLimit()
