@@ -160,7 +160,9 @@ export function reconcileOpenFilesForStatus(
   openFiles: OpenFile[],
   worktreeId: string,
   nextEntries: GitStatusEntry[],
-  statusIsComplete: boolean
+  statusIsComplete: boolean,
+  /** Told of a tab to leave as it is for now; the conflict view would unmount its editor. */
+  deferConflict: (file: OpenFile) => boolean
 ): OpenFile[] {
   let entriesByPath: Map<string, GitStatusEntry> | undefined
   let stagedEntriesByPath: Map<string, GitStatusEntry> | undefined
@@ -212,8 +214,11 @@ export function reconcileOpenFilesForStatus(
 
     if (!file.conflict) {
       const conflict = conflictOfOpenedFile(file, entry)
-      changed ||= conflict !== undefined
-      return [conflict ? { ...file, conflict } : file]
+      if (!conflict || deferConflict(file)) {
+        return [file]
+      }
+      changed = true
+      return [{ ...file, conflict }]
     }
 
     // Why: a capped snapshot cannot prove that an omitted conflict was resolved.

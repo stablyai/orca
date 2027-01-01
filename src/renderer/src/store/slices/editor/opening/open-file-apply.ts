@@ -31,6 +31,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
+import { hasEditorFrameFlush } from '../buffers/editor-pending-flush'
 import { conflictOfOpenedFile } from '../git/git-status-reconciliation'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
 import { isLocalEditorFile } from './local-editor-file-alias'
@@ -198,10 +199,12 @@ export function applyOpenFileToState(
   if (existing) {
     const refreshed = refreshExistingOpenFile({
       existing,
-      file:
-        scratch.editorItemRelativePath === undefined
-          ? file
-          : { ...file, relativePath: scratch.editorItemRelativePath },
+      file: {
+        ...file,
+        relativePath: scratch.editorItemRelativePath ?? file.relativePath,
+        // Why: a mounted plugin frame still has to hand over its edits; the next status adds the conflict.
+        conflict: hasEditorFrameFlush(s, existing.id) ? existing.conflict : file.conflict
+      },
       options,
       isPreview,
       runtimeEnvironmentId,

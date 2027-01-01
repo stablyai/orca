@@ -15,6 +15,7 @@ import {
 } from './branch-compare-state'
 import { branchLineTotalAfterStatus } from './branch-line-total'
 import { conflictsAfterStatus } from './git-status-conflicts'
+import { flushEditorFrames, hasEditorFrameFlush } from '../buffers/editor-pending-flush'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { notifyUnchangedGitStatus } from './unchanged-git-status-listeners'
@@ -88,6 +89,7 @@ export function createGitStatusActions(
       }
       const filesBefore = get().openFiles
       const entriesBefore = get().gitStatusByWorktree[worktreeId]
+      const framedFileIds = new Set<string>()
       set((s) => {
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
         const prevEntries = s.gitStatusByWorktree[worktreeId] ?? []
@@ -107,7 +109,14 @@ export function createGitStatusActions(
           s.openFiles,
           worktreeId,
           nextEntries,
-          statusIsComplete
+          statusIsComplete,
+          (file) => {
+            const framed = hasEditorFrameFlush(s, file.id)
+            if (framed) {
+              framedFileIds.add(file.id)
+            }
+            return framed
+          }
         )
         const ownerUnchanged = s.gitStatusHostByWorktree[worktreeId] === ownerHostId
         const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
@@ -236,6 +245,22 @@ export function createGitStatusActions(
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
       if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
+      }
+      // Why: the conflict view unmounts a plugin's frame, so the frame hands over its edits first; one that cannot is asked again at the next status.
+      for (const fileId of framedFileIds) {
+        void flushEditorFrames(get(), fileId).then((flushed) => {
+          if (flushed) {
+            set((s) => ({
+              openFiles: reconcileOpenFilesForStatus(
+                s.openFiles,
+                worktreeId,
+                s.gitStatusByWorktree[worktreeId] ?? [],
+                false,
+                (file) => file.id !== fileId
+              )
+            }))
+          }
+        })
       }
       if (get().gitStatusByWorktree[worktreeId] === entriesBefore) {
         notifyUnchangedGitStatus(worktreeId)
