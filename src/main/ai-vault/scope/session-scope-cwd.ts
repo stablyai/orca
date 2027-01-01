@@ -155,7 +155,13 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<BuiltInAiVaultAgent, SessionScop
     (record) => (record.type === 'session_meta' ? asRecord(record.payload)?.cwd : undefined),
     64 * 1024
   ),
-  qoder: head((record) => record.cwd),
+  qoder: head(
+    (record) =>
+      extractString(record.cwd) ??
+      (record.type === 'workspace-directories' && Array.isArray(record.directories)
+        ? record.directories[0]
+        : undefined)
+  ),
   omp: SESSION_HEADER,
   'prime-agent': SESSION_HEADER,
   openclaw: SESSION_HEADER,
