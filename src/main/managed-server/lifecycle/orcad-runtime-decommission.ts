@@ -116,7 +116,7 @@ async function forgetLinkedEnvironment(
     return refuse(
       'live',
       'orcad_forget_active_environment',
-      'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before forgetting it.'
+      'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
     )
   }
   await unlinkEnvironmentLocally(userDataPath, environment, deployment, policy)
