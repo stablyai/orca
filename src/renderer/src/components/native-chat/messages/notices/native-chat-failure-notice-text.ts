@@ -10,6 +10,7 @@ import {
   ANTIGRAVITY_RESTART as restart,
   agentSessionFailureSentence
 } from '#shared/agent-session/failures/agent-session-failure-words'
+import { readHostFailureWords } from '#shared/agent-session/failures/agent-session-host-failure-words'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
@@ -20,6 +21,7 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'antigravityAuthUnreachable',
   'autoPermissionUnavailable',
   'savedConversationMissing',
+  'conversationOpenElsewhere',
   'claudeBackgroundSessionOwned',
   'pluginInputRequired',
   'modelUnavailable',
@@ -85,17 +87,12 @@ export function nativeChatFailureNoticeText({
         failure.kind === 'sessionRestoredWithHistory' || failure.kind === 'hostDiskFull'
           ? (hostAgentName ?? agentName)
           : agentName
-      // Some hosts record these words without the agent's name.
-      const factSurface = FAILURE_SURFACES.find((surface) =>
-        [factWordsName, undefined].some(
-          (name) => text === agentSessionFailureSentence(failure, surface, { agentName: name })
-        )
-      )
-      if (factSurface) {
+      const hostWords = readHostFailureWords(text, failure, factWordsName)
+      if (hostWords) {
         return agentSessionFailureSentence(
           failure,
-          factSurface,
-          { agentName, view },
+          hostWords.surface,
+          { agentName: hostWords.writtenName ?? agentName, view },
           sayAgentSessionFailureTranslated
         )
       }

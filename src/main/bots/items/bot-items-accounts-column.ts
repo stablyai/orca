@@ -70,6 +70,26 @@ export const BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP: SqliteMigration = {
   }
 }
 
+/** Step 9: links to another item. Older builds skip a link kind they don't know, so they keep writing.
+ *  SQLite changes a CHECK only by copying the table; opening the file puts its triggers back. */
+export const BOT_ITEMS_ITEM_LINK_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: `
+  CREATE TABLE item_links_copy AS SELECT item_uid, kind, ref, added_event FROM item_links;
+  DROP TABLE item_links;
+  CREATE TABLE item_links (
+    item_uid TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('dispatch','pr','url','file','automation','item')),
+    ref TEXT NOT NULL,
+    added_event INTEGER NOT NULL,
+    PRIMARY KEY (item_uid, kind, ref)
+  );
+  INSERT INTO item_links SELECT item_uid, kind, ref, added_event FROM item_links_copy;
+  DROP TABLE item_links_copy;
+  CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
+  `
+}
+
 function hasItemsAccountsColumn(db: SyncDatabase): boolean {
   return !!db
     .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")

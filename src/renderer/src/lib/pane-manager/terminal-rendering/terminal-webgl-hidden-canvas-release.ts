@@ -17,6 +17,7 @@ import {
   type CanvasReleaseRecord
 } from './terminal-webgl-canvas-observers'
 import { cancelPendingSyncPresent } from './terminal-render-pause-release'
+import { startHiddenWebglFrontBufferFlush } from './terminal-webgl-front-buffer-flush'
 export {
   createHiddenWebglReleaseHooks,
   releaseHiddenWebglResources,
@@ -33,6 +34,21 @@ const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasReleaseRecord>()
 const canvasByTerminal = new WeakMap<object, HTMLCanvasElement>()
 const occludedTerminals = new WeakSet<object>()
 const suspendedTerminals = new WeakSet<object>()
+
+function settleReleasedHiddenCanvas(
+  canvas: HTMLCanvasElement,
+  view: Window & typeof globalThis,
+  getWebglContext: (() => WebGL2RenderingContext | undefined) | undefined,
+  release: CanvasReleaseRecord
+): void {
+  if (!release.released || release.flushingFrontBuffer) {
+    return
+  }
+  if (canvas.width !== 0 || canvas.height !== 0) {
+    canvas.width = canvas.height = 0
+  }
+  startHiddenWebglFrontBufferFlush(canvas, view, getWebglContext?.(), release)
+}
 
 /**
  * Chromium keeps a display:none WebGL canvas's drawing buffers (on macOS a back buffer plus up to
@@ -51,6 +67,7 @@ export function releaseWebglCanvasBackingWhileHidden(
   const hookObj = typeof hooks === 'function' ? undefined : hooks
   const onRelease = typeof hooks === 'function' ? hooks : hookObj?.onRelease
   const onBeforeRestore = hookObj?.onBeforeRestore
+  const getWebglContext = hookObj?.getWebglContext
   const isSynchronizedFrameActive = hookObj?.isSynchronizedFrameActive
   const isSurfaceVisible = hookObj?.isVisible ?? (() => true)
   const view = canvas.ownerDocument.defaultView
@@ -80,7 +97,12 @@ export function releaseWebglCanvasBackingWhileHidden(
     }
     release.timer = release.timerDeadline = null
   }
+  const settleReleased = (): void =>
+    settleReleasedHiddenCanvas(canvas, view, getWebglContext, release)
   const restoreNow = (): void => {
+    release.cancelFrontBufferFlush?.()
+    release.frontBufferFlushed = false
+    release.frontBufferFlushRegrowthRetries = 0
     clearSyncSettleSubscription()
     cancelStaggeredRestore(release)
     if (release.released || release.atlasShrunk) {
@@ -110,6 +132,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     const nowMs = Date.now()
     // Worktree hover/neighbor prewarm cannot override an expired whole-window hide/minimize deadline.
     if (!isWindowHiddenDeadlineExpired(nowMs) && !canRelease()) {
+      release.cancelFrontBufferFlush?.()
       if (release.released && getWindowHiddenDeadline() === null) {
         enqueueStaggeredRestore(release)
         return
@@ -118,6 +141,9 @@ export function releaseWebglCanvasBackingWhileHidden(
       return
     }
     cancelStaggeredRestore(release)
+    if (release.flushingFrontBuffer) {
+      return
+    }
     if (!release.released && isSyncActive()) {
       // An observer-paused DEC frame can outlive xterm's watchdog. Keep the pixels but free glyph uploads.
       if (!release.atlasShrunk && hookObj?.onSyncHold) {
@@ -149,6 +175,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     if (!wasAlreadyReleased) {
       invokeBestEffort(onRelease)
     }
+    settleReleased()
   }
   const armTimer = (deadline: number): void => {
     if (release.timer !== null && release.timerDeadline === deadline) {
@@ -176,15 +203,21 @@ export function releaseWebglCanvasBackingWhileHidden(
       if ((release.released || release.atlasShrunk) && isSurfaceVisible()) {
         restoreNow()
       } else if (release.released && !canRelease()) {
+        release.cancelFrontBufferFlush?.()
         enqueueStaggeredRestore(release)
       } else {
         cancelStaggeredRestore(release)
+        settleReleased()
       }
       return
     }
-    if (canvas.width === 0 && canvas.height === 0) {
+    if (release.flushingFrontBuffer && getWindowHiddenDeadline() !== null) {
+      release.cancelFrontBufferFlush?.()
+    }
+    if (release.flushingFrontBuffer || (canvas.width === 0 && canvas.height === 0)) {
       cancelTimer()
       if (release.released && !isWindowHiddenDeadlineExpired(Date.now()) && !canRelease()) {
+        release.cancelFrontBufferFlush?.()
         if (getWindowHiddenDeadline() === null) {
           enqueueStaggeredRestore(release)
         } else {
@@ -192,6 +225,7 @@ export function releaseWebglCanvasBackingWhileHidden(
         }
       } else {
         cancelStaggeredRestore(release)
+        settleReleased()
       }
       return
     }
@@ -207,11 +241,14 @@ export function releaseWebglCanvasBackingWhileHidden(
     terminalKey,
     view,
     cancelTimer,
+    cancelFrontBufferFlush: null,
     timer: null,
     timerDeadline: null,
     unsubscribeReleasable: null,
     syncSettle: null,
     hasBox: false,
+    flushingFrontBuffer: false,
+    flushParent: null,
     occluded: initiallyOccluded,
     suspended: initiallySuspended,
     boxHiddenDeadline: now + HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS,
@@ -219,6 +256,8 @@ export function releaseWebglCanvasBackingWhileHidden(
     suspendedDeadline: initiallySuspended ? now + HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS : null,
     atlasShrunk: false,
     released: false,
+    frontBufferFlushed: false,
+    frontBufferFlushRegrowthRetries: 0,
     tracked: true,
     lastDevicePixelSize: null,
     canRelease,
@@ -288,6 +327,7 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
     return
   }
   release.tracked = false
+  release.cancelFrontBufferFlush?.()
   cancelStaggeredRestore(release)
   cancelPendingSyncPresent(release.terminalKey)
   release.syncSettle?.dispose()

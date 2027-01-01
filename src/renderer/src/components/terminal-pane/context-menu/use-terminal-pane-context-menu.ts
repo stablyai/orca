@@ -199,7 +199,7 @@ export function useTerminalPaneContextMenu({
     paneCount,
     menuPaneId,
     menuPane,
-    // Escape or an item that skips refocus (e.g. an empty paste) unmounts the focused menu onto <body>.
+    // Escape or an item that skips refocus unmounts the focused menu onto <body>.
     onRestoreTerminalFocus: () => focusPaneIfFocusUnclaimed(resolveMenuPane()),
     onContextMenuCapture,
     onMouseDownCapture,

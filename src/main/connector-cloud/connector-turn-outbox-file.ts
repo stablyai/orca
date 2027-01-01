@@ -12,7 +12,7 @@ import {
   ConnectorFailure,
   type ConnectorEvent
 } from '#shared/connectors/connector-cloud-contract'
-import { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import { CoalescingFileWriter } from '../filesystem/coalescing-file-writer'
 import { removeStaleDurableWriteTempFiles } from '../filesystem/durable-file-write'
 import {

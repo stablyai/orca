@@ -64,6 +64,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly limitReached: limitTelemetry.AutomaticSwitchLimitReachedDeduper
   private readonly startedAt: number
   private readonly reset: NativeChatResetContinueTracker
+  private readonly owed = new Map<string, string | undefined>()
   private readonly told = new Set<(sessionId?: string) => void>()
 
   recoverUnopenedRoots = (ids?: readonly string[]) =>
@@ -132,6 +133,8 @@ export class StructuredAgentSessionUsageLimitContinue {
           candidates,
           scopedIds,
           onSwept,
+          owed: this.owed,
+          onOwedChange: this.switchSettled,
           activeCut: this.activeCut,
           noteLimitReached: this.noteLimitReached,
           noteLimitedCut: this.noteLimitedCut,
@@ -204,6 +207,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.limitedProviders.clear()
     this.limitReached.clear()
     this.reset.clear()
+    this.owed.clear()
     this.cold.clear()
     this.attempts.clear()
     this.restarts.clear()
@@ -256,6 +260,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       told: this.told,
       attempts: this.attempts,
       hasRecord: (id) => !!this.deps.host.store.getRecord(id),
+      owed: this.owed,
       retainables: [this.selected, this.limitedProviders, this.cold, this.holds, sw, this.reset]
     })
   }
@@ -289,7 +294,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
-    cut && this.deps.host.adapter?.usageLimitWork?.(id)?.schedule
+    // A paused chat rests instead of showing as working until Resume.
+    cut &&
+    (this.deps.host.chatPaused?.(id) || this.deps.host.adapter?.usageLimitWork?.(id)?.schedule)
       ? false
       : (this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false)
 
@@ -316,6 +323,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
     if (cut && cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)) {
       return undefined
+    }
+    if (cut && this.deps.host.chatPaused?.(id) && this.onwardPending(id, cut)) {
+      return 'moved'
     }
     if (verdict === 'held' && (!cut || !this.holds.isSwitchedMove(id, cut))) {
       return 'held'
@@ -364,11 +374,15 @@ export class StructuredAgentSessionUsageLimitContinue {
   ): cut is send.UsageLimitContinueSendCut =>
     this.eligible(id, cut) && !isUsageLimitAttemptExhausted(cut, this.attempts.get(id))
 
-  private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
+  private eligible = (
+    id: string,
+    cut: HostUsageLimitCut,
+    schedulable?: boolean
+  ): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&
     (!waitingForManualContinue(this.deps, this.holds, id, cut) ||
       this.selected.followsPick(id, cut)) &&
-    this.holds.schedulable(id, cut, this.deps.now())
+    (schedulable ?? this.holds.schedulable(id, cut, this.deps.now()))
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed &&

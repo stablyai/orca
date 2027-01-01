@@ -132,14 +132,13 @@ export function phoneConnectorEntries(input: PhoneConnectorSources): PhoneConnec
       const face = slackRowFace(input.slack, teamId, input.hostName, t)
       return {
         workspace: face.workspace,
-        needsOwner: face.next !== null && face.next !== 'retry',
-        updateNeeded: face.next === 'update'
+        need: face.next !== null && face.next !== 'retry' ? face.status?.label : undefined
       }
     },
-    linearNeedsOwner: (workspace) => linearStatus(linear, workspace.workspaceId, t) !== undefined,
+    linearNeed: (workspace) => linearStatus(linear, workspace.workspaceId, t),
     github: {
       installations: input.githubState?.account ? input.githubState.installations : [],
-      needsOwner: githubStatus(input.githubState, [], t) !== undefined
+      need: githubStatus(input.githubState, [], t)
     },
     // Listed before Google is read, as the phone always has: its page says what's wrong.
     google: { emails: input.googleEmails },
@@ -183,7 +182,9 @@ function githubStatus(
   return !state || orgs.length > 0
     ? undefined
     : state.account
-      ? t('settings.bots.githubStatus.notInstalled', 'Orca not installed')
+      ? state.ipAllowListBlocked
+        ? t('settings.bots.githubStatus.ipAllowList', 'Blocked by IP allow list')
+        : t('settings.bots.githubStatus.notInstalled', 'Orca not installed')
       : t('settings.bots.githubStatus.unlinked', 'Not linked')
 }
 
@@ -409,7 +410,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
   return rows
 }
 
-function composioProblemLine(problem: 'key' | 'unread', t: Translate): string {
+export function composioProblemLine(problem: 'key' | 'unread', t: Translate): string {
   return problem === 'key'
     ? t('bots.composio.keyRejected', 'Key not accepted')
     : t('bots.composio.signInsUnreadShort', 'Couldn’t read sign-ins')

@@ -1,6 +1,6 @@
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ComposerState, SendSheetState } from '../diff-state/mobile-diff-review-screen-model'
-import type { PickedLines } from '../diff-state/mobile-diff-line-moves'
+import type { PickedLines } from '../diff-state/mobile-diff-line-changes'
 
 export type ReviewSheet =
   /** `only` limits the sheet to these notes, e.g. the one just written. */
@@ -9,8 +9,8 @@ export type ReviewSheet =
   | { kind: 'composer'; composer: ComposerState }
   | { kind: 'completion' }
   | { kind: 'files' }
-  /** Lines picked in the diff, waiting for a note to send or post. */
-  | { kind: 'range'; picked: PickedLines }
+  /** Lines picked in the diff, waiting for a note to send or post. `noteId` is the id that note gets. */
+  | { kind: 'range'; picked: PickedLines; noteId: string }
 
 type ReviewSheetKind = ReviewSheet['kind']
 

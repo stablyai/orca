@@ -1,10 +1,13 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Check, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { matchHistoryShortcut } from '@/lib/keyboard/history-shortcut'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { placeNativeChatNoteBox } from './native-chat-media-note-bubble-place'
 import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-chat-media-notes'
+import { createNativeChatNoteTextHistory } from './native-chat-note-text-history'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { useNativeChatVideoNotes } from './video/use-native-chat-video-notes'
 
@@ -51,6 +54,7 @@ function NoteBubble({
   const adding = editor.pending?.id === note.id
   const bubble = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  const [textHistory] = useState(createNativeChatNoteTextHistory)
   const { number } = note
   useLayoutEffect(() => {
     if (bubble.current) {
@@ -79,6 +83,33 @@ function NoteBubble({
     }
     onClosed()
   }
+  // Always taken from Chromium, whose undo history reaches the message box. The note's typing goes
+  // first, then the annotation's steps.
+  const handleHistoryKey = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    const direction = matchHistoryShortcut(event)
+    if (!direction) {
+      return
+    }
+    event.preventDefault()
+    if (editor.locked || isImeCompositionKeyDown(event)) {
+      return
+    }
+    const step = textHistory.step(direction, editor.draftText)
+    if (step) {
+      flushSync(() => editor.setDraftText(step.text))
+      field.current?.setSelectionRange(step.caret, step.caret)
+      return
+    }
+    if (direction === 'undo' && adding) {
+      discard()
+      return
+    }
+    flushSync(() => editor[direction]())
+    // The step can take the open note away.
+    if (!field.current) {
+      onClosed()
+    }
+  }
   const discardLabel = adding
     ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', { number })
     : t('components.native-chat.notes.removeNote', 'Remove note {{number}}', { number })
@@ -103,8 +134,16 @@ function NoteBubble({
         aria-label={heading}
         placeholder={t('components.native-chat.notes.placeholder', 'Add a note')}
         maxLength={NATIVE_CHAT_NOTE_TEXT_MAX}
-        onChange={(event) => editor.setDraftText(event.target.value)}
+        onChange={(event) => {
+          const { value, selectionStart } = event.target
+          const input = event.nativeEvent instanceof InputEvent ? event.nativeEvent : null
+          const kind = input?.isComposing ? 'composition' : (input?.inputType ?? '')
+          textHistory.record(editor.draftText, { text: value, caret: selectionStart, kind })
+          editor.setDraftText(value)
+        }}
+        onCompositionEnd={textHistory.endRun}
         onKeyDown={(event) => {
+          handleHistoryKey(event)
           if (
             event.key === 'Enter' &&
             !isImeCompositionKeyDown(event) &&

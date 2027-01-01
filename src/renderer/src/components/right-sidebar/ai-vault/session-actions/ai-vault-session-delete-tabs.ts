@@ -15,7 +15,7 @@ import {
 
 type OpenTabLookupState = OriginalPaneState & Pick<AppState, 'unifiedTabsByWorktree'>
 
-export type AiVaultSessionOpenTabs = {
+type AiVaultSessionOpenTabs = {
   agentSessionTabIds: string[]
   terminalTabIds: string[]
   terminalPanes: AiVaultOriginalPaneTarget[]
