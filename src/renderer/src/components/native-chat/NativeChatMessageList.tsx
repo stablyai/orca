@@ -382,7 +382,6 @@ export function NativeChatMessageList({
   useNativeChatMessageListHandle(ref, {
     readerAtEnd,
     navigation,
-    scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,
     slots: transcript.slots
@@ -420,6 +419,7 @@ export function NativeChatMessageList({
             // An older window's end isn't the latest, so the jump stays offered there.
             showJump={showJump || session.returnToLive !== undefined}
             onJump={navigation.jumpToLatest}
+            onJumpBack={navigation.jumpBack}
             besideJump={
               isVisible && (
                 <NativeChatNeedsYouIsland

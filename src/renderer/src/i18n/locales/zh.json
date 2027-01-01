@@ -22769,6 +22769,7 @@
         "retryReasonConnectionClosed": "连接已关闭",
         "retryReasonNetworkError": "网络错误"
       },
+      "jumpBack": "跳回原阅读位置",
       "jumpToLatest": "跳到最新消息",
       "find": {
         "label": "在聊天中查找",

@@ -24379,6 +24379,7 @@
         "groupTasks": "Tasks",
         "openAgent": "Open {{value0}}"
       },
+      "jumpBack": "Jump back",
       "jumpToLatest": "Jump to latest",
       "newRowsAnnouncement": "New messages arrived while you were away",
       "newRowsMarker": "New",
