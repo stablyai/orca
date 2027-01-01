@@ -3,6 +3,7 @@ import type {
   SshConnectionState,
   SshHostWriteBlock,
   SshManagedServerLinkedProject,
+  SshManagedServerServingNote,
   SshTarget
 } from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
@@ -49,30 +50,8 @@ function serverStatusLine(
   if (target.orcadFence?.sourceChangedAt) {
     return sourceChangedLine(t)
   }
-  if (status?.kind === 'managed' && status.serving?.hostWrites) {
-    return hostWritesLine(status.serving.hostWrites, target.label, t)
-  }
-  if (status?.kind === 'managed' && status.serving?.programMissing) {
-    return {
-      tone: 'destructive',
-      text: t(
-        'auto.components.settings.sshHostServer.programMissing',
-        'Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.',
-        { host: target.label }
-      ),
-      detail: status.serving.detail
-    }
-  }
   if (status?.kind === 'managed' && status.serving) {
-    return {
-      tone: 'warning',
-      text: t(
-        'auto.components.settings.sshHostServer.notServing',
-        'Orca couldn’t confirm that its server on {{host}} is answering.',
-        { host: target.label }
-      ),
-      detail: status.serving.detail
-    }
+    return notServingLine(status.serving, target.label, t)
   }
   if (status?.kind === 'managed' && status.launchSessionEnded) {
     return launchSessionEndedLine(t)
@@ -110,6 +89,36 @@ function serverStatusLine(
     return unavailableLine(target.managedServerUnavailable.reason, t)
   }
   return null
+}
+
+function notServingLine(
+  serving: SshManagedServerServingNote,
+  host: string,
+  t: Translate
+): SshHostServerStatusLine {
+  if (serving.hostWrites) {
+    return hostWritesLine(serving.hostWrites, host, t)
+  }
+  if (serving.programMissing) {
+    return {
+      tone: 'destructive',
+      text: t(
+        'auto.components.settings.sshHostServer.programMissing',
+        'Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.',
+        { host }
+      ),
+      detail: serving.detail
+    }
+  }
+  return {
+    tone: 'warning',
+    text: t(
+      'auto.components.settings.sshHostServer.notServing',
+      'Orca couldn’t confirm that its server on {{host}} is answering.',
+      { host }
+    ),
+    detail: serving.detail
+  }
 }
 
 function hostWritesLine(

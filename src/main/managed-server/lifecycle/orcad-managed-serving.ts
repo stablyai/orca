@@ -1,14 +1,13 @@
 // Restart only proven-stopped slots; unverifiable serving state never proves terminal exit.
 import { endOrcadLaunchBlockStreaksOn } from '../activation/orcad-launch-blocked'
 import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import type { SshHostWriteBlock, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { errorMessage } from '#shared/errors/error-message'
 import { orcadBoundPort } from './orcad-managed-bound-port'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import type { SshHostWriteBlock } from '#shared/remote-runtime/ssh/ssh-types'
 import { hostWriteBlockOf, stoppedRepairBlock } from './orcad-host-write-block'
 import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
 import {
