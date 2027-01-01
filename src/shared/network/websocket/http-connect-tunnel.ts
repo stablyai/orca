@@ -36,6 +36,8 @@ type HttpConnectTunnelParams = {
   targetPort: number
   options: ConnectRequestOptions
   proxyCa?: TlsConnectionOptions['ca']
+  /** Used for the connection to the proxy, so it must hold trusted issuers only, never a client key. */
+  proxySecureContext?: TlsConnectionOptions['secureContext']
   /** Resolves the proxy's hostname; Node's dns.lookup when unset. */
   proxyLookup?: LookupFunction
   timeoutMs?: number
@@ -126,7 +128,8 @@ export function openHttpConnectTunnel(
       ? httpsRequest({
           ...requestOptions,
           servername: isIP(proxyHost) ? '' : proxyHost,
-          ...(params.proxyCa !== undefined ? { ca: params.proxyCa } : {})
+          ...(params.proxyCa !== undefined ? { ca: params.proxyCa } : {}),
+          ...(params.proxySecureContext ? { secureContext: params.proxySecureContext } : {})
         })
       : httpRequest(requestOptions)
 

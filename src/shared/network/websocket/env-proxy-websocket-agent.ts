@@ -141,6 +141,8 @@ export class HttpConnectProxyAgent extends Agent {
         targetHost,
         targetPort,
         options,
+        // Callers pass a context for its trusted issuers; client keys go in cert, key or pfx.
+        proxySecureContext: options.secureContext,
         timeoutMs: options.timeout,
         proxyLookup: this.proxyLookup
       },
