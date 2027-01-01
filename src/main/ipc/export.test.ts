@@ -59,17 +59,7 @@ beforeEach(async () => {
   mocks.savePath = join(dir, 'report.pdf')
   await realWriteFile(mocks.savePath, '%PDF-original')
   registerExportHandlers()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registerAppWindow reads only webContents, isDestroyed, and once/on listeners.
-  registerAppWindow(
-    {
-      webContents: sender,
-      isDestroyed: () => false,
-      on: () => {},
-      once: () => {},
-      removeListener: () => {}
-    } as unknown as Electron.BrowserWindow,
-    { kind: 'main', restore: 'none' }
-  )
+  registerAppWindow(mainWindow, { kind: 'main', restore: 'none' })
 })
 
 afterEach(async () => {
@@ -89,6 +79,14 @@ const sender = {
   removeListener: () => {},
   once: () => {}
 } as unknown as Electron.WebContents
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registerAppWindow reads only webContents, isDestroyed and the listener methods.
+const mainWindow = {
+  webContents: sender,
+  isDestroyed: () => false,
+  on: () => {},
+  once: () => {},
+  removeListener: () => {}
+} as unknown as Electron.BrowserWindow
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sender and senderFrame represent a registered full-trust main-frame IPC call.
 const event = { sender, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent
 
