@@ -16,6 +16,7 @@ import {
   type HostInstance
 } from 'react-native'
 import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import {
   concentricRadius,
   radii,
@@ -84,7 +85,7 @@ function ComposerImageThumb({
     setContainedUri(shouldContainCoverThumbnail(width, height) ? uri : null)
 
   return (
-    <View style={styles.thumb}>
+    <ReadFirst alike style={styles.thumb}>
       {uri ? (
         <Pressable
           ref={thumb}
@@ -143,7 +144,7 @@ function ComposerImageThumb({
           onPress={() => onRemove(image.id)}
         />
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }
 
@@ -219,7 +220,7 @@ export function MobileNativeChatComposerAttachments({
           />
         ))}
         {files.map((file) => (
-          <View key={file.id} style={styles.fileCard}>
+          <ReadFirst alike key={file.id} style={styles.fileCard}>
             <View style={styles.fileIcon}>
               <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
             </View>
@@ -256,7 +257,7 @@ export function MobileNativeChatComposerAttachments({
                 onPress={() => onRemoveFile(file.id)}
               />
             ) : null}
-          </View>
+          </ReadFirst>
         ))}
       </ScrollView>
       {activeLocalPreview ? (

@@ -18,6 +18,10 @@ import {
   type BotItemWriteOutcome,
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
+import {
+  failureHeldChat,
+  heldChatWaitsUntil
+} from '../../../../../bots/chats/bot-held-chat-request'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { SendBotRequestArgs } from '../../orchestration/messaging/bot-request-send-args'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -248,6 +252,8 @@ async function addToBot(
       })
     }))
   try {
+    const home = sent.landed === target.chatSessionId
+    const held = home ? await failureHeldChat(runtime, sent.landed, home) : null
     const chatId = runtime.parts.bots.botItems.chatRootOf(sent.landed)
     const title = runtime.parts.bots.botItems.chatTitleOf(chatId)
     const actsForAccounts = botItemPeopleOfChat(runtime, chatId)
@@ -268,7 +274,9 @@ async function addToBot(
       },
       writer.actor
     )
-    return await finish(outcome)
+    const result = await finish(outcome)
+    const waits = heldChatWaitsUntil(target.name, held)
+    return waits ? { ...result, waits } : result
   } finally {
     if ('nudge' in sent) {
       sent.nudge()

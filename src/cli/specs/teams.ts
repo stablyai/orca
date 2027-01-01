@@ -27,13 +27,13 @@ export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
     read: {
       summary: 'Read recent messages in a Microsoft Teams channel or thread, oldest first',
       usage:
-        'orca teams read <place> [--limit <n>] [--before <ref>] [--download <picture id> [--out <path>]] [--json]',
+        'orca teams read <place> [--limit <n>] [--before <ref>] [--download <file id> [--out <path>]] [--json]',
       extraFlags: ['download', 'out'],
       notes: [
         AS_BOT,
         `${CHANNEL}. The ref of a post reads its thread. Direct messages and group chats can't be read back.`,
         '--limit is 1 to 100 (default 20). When older messages remain, the output ends with the --before ref that reads them.',
-        'Only pictures of the message that woke you can be saved: it comes with the whole command. --out names the file; else it goes under its own name here (numbered when taken). Open the path it prints.'
+        'Pictures and files are saved with the command shown beside them, as it stands. Teams gives bots files only in direct messages, and Orca can open one for an hour. --out names the file; else it goes under its own name here (numbered when taken). Open the path it prints.'
       ]
     },
     post: {
@@ -46,7 +46,7 @@ export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         `${CHANNEL}, never its name. A private channel must have the bot in it.`,
         'Replies under the post reach the bot.',
         '--card-file <path|-> posts a JSON card (- reads stdin); in the thread that woke you use `orca bot reply --card-file`. It is the same card as in Slack: `orca skills get orca-cli --reference slack-cards` has its format. Teams draws an area chart as lines, and shows only PNG, JPEG or GIF pictures up to 1 MB and 1024 x 1024, at an address that does not redirect.',
-        `It takes no files; link to them instead. ${CHAT_WOKEN_NOTE}`,
+        `It takes no files; link to them instead. ${CHAT_WOKEN_NOTE} That one sends pictures with --file: PNG, JPEG or GIF, up to 1 MB and 1024 x 1024.`,
         CHAT_TEXT_FILE_NOTE
       ]
     },
