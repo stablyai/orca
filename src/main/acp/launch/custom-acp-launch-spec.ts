@@ -6,7 +6,7 @@ import {
   expandLeadingHome
 } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
-import { ACP_EXTENSION_SESSION_STEERING } from '../acp-dialects/acp-steering-dialect'
+import { ACP_STEERING_WAIT_ON_REFUSAL } from '../acp-dialects/acp-steering-dialect'
 import { directoryAccountBinding } from './acp-account-binding'
 import { writeFolderContextFile } from './acp-folder-context-file'
 import type { AcpInstructionsDelivery } from './acp-instructions'
@@ -51,7 +51,7 @@ export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunc
     env,
     dialect: {
       ...GENERIC_ACP_DIALECT,
-      sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true }
+      sessionSteering: ACP_STEERING_WAIT_ON_REFUSAL
     },
     loginCommand: expandHomeArgs(config.loginCommand ?? []),
     account: directoryAccountBinding(

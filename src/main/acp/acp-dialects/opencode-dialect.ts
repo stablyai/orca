@@ -5,7 +5,7 @@ import {
   readProviderRetry,
   type AgentSessionProviderRetry
 } from '#shared/agent-session/failures/agent-session-failure'
-import { AcpAgentError } from '../transport/acp-errors'
+import type { AcpAgentError } from '../transport/acp-errors'
 import type {
   CompactionUpdate,
   SessionUpdate,
@@ -13,7 +13,7 @@ import type {
 } from '../generated/acp-protocol.generated'
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect } from './acp-dialect'
-import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
+import { ACP_STEERING_WAIT_ON_REFUSAL } from './acp-steering-dialect'
 import {
   opencodeToolBackgroundTasks,
   opencodeToolReceiptRunning
@@ -239,21 +239,8 @@ const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, lis
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   // Older OpenCode versions, Kilo and MiMo do not advertise steering, so they stay queue-only.
   sessionSteering: {
-    ...ACP_EXTENSION_SESSION_STEERING,
-    live: true,
-    injectsCommandsAsText: true,
-    steer: async (...steer) => {
-      try {
-        const outcome = await ACP_EXTENSION_SESSION_STEERING.steer(...steer)
-        // Refused while its prompt runs on, maybe for subagents a cancel would stop.
-        return outcome === 'promptRequired' || outcome === 'failed' ? 'turnEndRequired' : outcome
-      } catch (error) {
-        if (error instanceof AcpAgentError) {
-          return 'turnEndRequired'
-        }
-        throw error
-      }
-    }
+    ...ACP_STEERING_WAIT_ON_REFUSAL,
+    injectsCommandsAsText: true
   },
   clientCapabilities: {
     elicitation: { form: {} },

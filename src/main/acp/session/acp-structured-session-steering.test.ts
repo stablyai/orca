@@ -260,6 +260,19 @@ it('steers a user follow-up only when the custom ACP agent announces support', a
   expect(chat.methods()).toEqual([PROMPT, EXTENSION])
 })
 
+it('keeps the custom agent working when it declines a user steer', async () => {
+  const chat = await openChat(STEERING, 'custom-example')
+  expect(await chat.rig.send('Correction').result).toMatchObject({ ok: true })
+  chat.agent.reply(await chat.request(EXTENSION), { outcome: 'failed' })
+  await chat.rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+  expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+  await chat.finish()
+  const next = await chat.request(PROMPT, 1)
+  expect(next.params).toMatchObject({ prompt: [{ type: 'text', text: 'Correction' }] })
+  chat.agent.reply(next, { stopReason: 'end_turn' })
+  expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
+})
+
 describe('ACP orchestration mail steering', () => {
   it('settles an injected card once and places its original message in the running turn', async () => {
     const chat = await openChat(STEERING)
