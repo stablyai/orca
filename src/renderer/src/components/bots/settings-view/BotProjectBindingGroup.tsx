@@ -8,6 +8,8 @@ import { getProjectHostIds } from '#shared/project/catalog/project-compatibility
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotWorkSaves } from '@/lib/bot-catalog'
+import { botWorkSaveKey, readBotWorkSaves } from '@/lib/bot-catalog-snapshot'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   Select,
@@ -33,8 +35,12 @@ export function BotProjectBindingGroup({
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
-  const [saving, setSaving] = useState(false)
-  const disabled = controlsOff || saving
+  const [open, setOpen] = useState(false)
+  const saveKey = botWorkSaveKey(bot, 'project')
+  const saving = useBotWorkSaves().has(saveKey)
+  if (saving && open) {
+    setOpen(false)
+  }
   const projects = useAppStoreKey('projects')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
@@ -58,32 +64,22 @@ export function BotProjectBindingGroup({
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
-  const save = async (updates: BotUpdateParams['updates']): Promise<void> => {
-    if (disabled) {
-      return
-    }
-    if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
-      await update(updates)
-      return
-    }
-    setSaving(true)
-    try {
-      await update(updates)
-    } finally {
-      setSaving(false)
+  const save = (updates: BotUpdateParams['updates']): void => {
+    if (!controlsOff && !readBotWorkSaves().has(saveKey)) {
+      void update(updates)
     }
   }
 
   const handleProjectChange = (value: string): void => {
     // Reset secret grants when switching projects so secrets never carry over implicitly.
-    void save({ projectId: value === STANDALONE_VALUE ? null : value, projectSecretGrants: [] })
+    save({ projectId: value === STANDALONE_VALUE ? null : value, projectSecretGrants: [] })
   }
 
   const handleToggleSecretGrant = (name: string): void => {
     const next = grantedSet.has(name)
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
-    void save({ projectSecretGrants: next })
+    save({ projectSecretGrants: next })
   }
 
   return (
@@ -94,12 +90,20 @@ export function BotProjectBindingGroup({
         wrapEnd="select"
         end={
           <Select
-            disabled={disabled}
+            disabled={controlsOff}
+            open={open && !saving}
+            onOpenChange={(next) => setOpen(next && !saving)}
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
             <SelectTrigger
+              aria-disabled={saving}
               aria-label={t('bots.settingsView.project', 'Project')}
+              onKeyDown={(event) => {
+                if (saving && event.key.length === 1) {
+                  event.preventDefault()
+                }
+              }}
               size="xs"
               className="max-w-40"
             >
@@ -136,7 +140,9 @@ export function BotProjectBindingGroup({
               }
               end={
                 <Switch
-                  disabled={disabled}
+                  disabled={controlsOff}
+                  aria-disabled={saving}
+                  pending={saving ? 'saving' : undefined}
                   size="compact"
                   checked={grantedSet.has(decl.name)}
                   aria-label={decl.name}
