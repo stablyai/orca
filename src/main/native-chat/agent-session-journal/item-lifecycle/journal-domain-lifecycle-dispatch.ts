@@ -25,7 +25,7 @@ import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-h
 /** A live rejection can race a Stop or write. Only the journal can prove the send is still queued. */
 function keepRejectedSend(
   attempt: JournalDomainSubmissionAttempt,
-  dispatch: Extract<ResolveDispatchInput, { state: 'rejected' }>,
+  dispatch: RejectedDispatch,
   failedStart = false
 ): boolean {
   const queued = isQueuedAgentJournalSubmission(attempt.submission)
@@ -39,48 +39,64 @@ function keepRejectedSend(
   return failedStart
 }
 
-/** A retry spends one press. Settle its own row before the ordinary queue can claim it again. */
-function returnRejectedCard(
-  db: Database.Database,
-  target: { sessionId: string; epoch: string },
-  dispatch: Extract<ResolveDispatchInput, { state: 'rejected' }>,
-  position: number,
-  failedStart = false
-): QueuedMessageRow | null {
-  const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
-  if (
-    !attempt ||
-    attempt.admission.batchMessageIds ||
-    !keepRejectedSend(attempt, dispatch, failedStart)
-  ) {
-    return null
-  }
-  const returned = {
+type RejectedDispatch = Extract<ResolveDispatchInput, { state: 'rejected' }>
+
+function returnedState(dispatch: Pick<RejectedDispatch, 'reason' | 'rejection'>) {
+  return {
     state: 'returned' as const,
     holdReason: null,
     returnedReason: dispatch.reason,
     returnedRejection: dispatch.rejection
   }
-  const family = attempt.admission.familyId
-  const prior = journalDomainQueueRow(db, target, family ?? dispatch.clientMessageId)
-  if (family !== null) {
-    if (
-      prior?.card.state !== 'dispatched' ||
-      prior.card.consumedAs !== dispatch.clientMessageId ||
-      !isQueuedAgentJournalSubmission(attempt.submission) ||
-      !queuedByPersonInOrca(prior.card) ||
-      prior.card.body.command ||
-      (attempt.admission.origin === 'host' && prior.card.deliveryMode === 'steer')
-    ) {
-      return null
-    }
-    const card = { ...prior.card, ...returned }
-    replaceJournalDomainQueueRow(db, target, prior, card)
-    return card
+}
+
+/** A retry spends one press. Settle its own row before the ordinary queue can claim it again. */
+export function returnRejectedRetry(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  attempt: JournalDomainSubmissionAttempt,
+  refusal: Pick<RejectedDispatch, 'reason' | 'rejection'>
+): QueuedMessageRow | null {
+  const { admission, submission } = attempt
+  if (
+    admission.familyId === null ||
+    admission.batchMessageIds ||
+    !isQueuedAgentJournalSubmission(submission)
+  ) {
+    return null
+  }
+  const prior = journalDomainQueueRow(db, target, admission.familyId)
+  if (
+    prior?.card.state !== 'dispatched' ||
+    prior.card.consumedAs !== submission.clientMessageId ||
+    !queuedByPersonInOrca(prior.card) ||
+    prior.card.body.command ||
+    (admission.origin === 'host' && prior.card.deliveryMode === 'steer')
+  ) {
+    return null
+  }
+  const card = { ...prior.card, ...returnedState(refusal) }
+  replaceJournalDomainQueueRow(db, target, prior, card)
+  return card
+}
+
+function returnRejectedCard(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  dispatch: RejectedDispatch,
+  position: number,
+  failedStart = false
+): QueuedMessageRow | null {
+  const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
+  if (!attempt || !keepRejectedSend(attempt, dispatch, failedStart)) {
+    return null
+  }
+  if (attempt.admission.familyId !== null) {
+    return returnRejectedRetry(db, target, attempt, dispatch)
   }
   const body = readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
   if (
-    prior ||
+    journalDomainQueueRow(db, target, dispatch.clientMessageId) ||
     body?.kind !== 'message' ||
     body.command ||
     !unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body)
@@ -94,7 +110,7 @@ function returnRejectedCard(
     body,
     position,
     fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-    ...returned,
+    ...returnedState(dispatch),
     consumedAs: null,
     queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
     deliveryMode: 'queue' as const,
