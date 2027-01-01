@@ -16,7 +16,7 @@ import {
 import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
-import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
+import { missesFirstAnswer } from '../../connector-cloud/connector-first-answer'
 import { withBotsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import { getMainHttpClient } from '../../network/http-client'
 import type { BotController } from '../core/bot-controller'
@@ -49,7 +49,7 @@ type HostBots = {
   connectorGitHubInstallations?: Pick<ConnectorGitHubInstallations, 'appUser'> | null
   getConnectorCloud: () => Pick<
     ConnectorCloud,
-    'cloudFeatures' | 'signedInAccount' | 'call' | 'isIdle' | 'status'
+    'cloudFeatures' | 'signedInAccount' | 'call' | 'awaitsFirstAnswer'
   > | null
 }
 
@@ -64,10 +64,6 @@ const NO_TOKENS = { GH_TOKEN: '', GITHUB_TOKEN: '' }
 // Until the cloud has named the app's user; no person's name on GitHub can have the brackets.
 const APP_UNREAD = 'orca-bots[bot]'
 
-// Only right after Orca starts is there no answer yet.
-const FIRST_ANSWER_WAIT_MS = 5_000
-const LOOK_AGAIN_MS = 100
-
 const byHost = new WeakMap<HostBots, BotGitHub>()
 
 export function botGitHubOf(bots: HostBots): BotGitHub {
@@ -79,7 +75,7 @@ export function botGitHubOf(bots: HostBots): BotGitHub {
 class BotGitHub {
   private readonly deps: BotGitHubSignInDeps
   private readonly signIns: BotGitHubSignIns
-  private firstAnswer: Promise<void> | null = null
+  private firstAnswer: Promise<unknown> | null = null
   private readonly standIns = new BoundedMap<string, boolean>({ maxEntries: 500 })
   readonly accounts: GitHubAccounts
   readonly connects: GitHubAccountConnects
@@ -120,7 +116,10 @@ class BotGitHub {
     if (this.isOn() || !this.mayUseConnected()) {
       return this.isOn()
     }
-    if (this.isUnheard() && this.bots.records.list().some(({ id }) => this.deps.onTeam(id))) {
+    if (
+      this.bots.getConnectorCloud()?.awaitsFirstAnswer() &&
+      this.bots.records.list().some(({ id }) => this.deps.onTeam(id))
+    ) {
       return true
     }
     return await this.accounts.byBot().then(
@@ -129,31 +128,17 @@ class BotGitHub {
     )
   }
 
-  /** A connection that the cloud hasn't answered yet; not one that isn't there. */
-  private isUnheard(): boolean {
-    const cloud = this.bots.getConnectorCloud()
-    return (
-      cloud?.cloudFeatures() === null && !cloud.isIdle() && !orcaCloudNeedsSignIn(cloud.status())
-    )
-  }
-
   /** A team's bot where this is on. Waits for the cloud's first answer, once; without one it counts as on. */
   private async isTeams(bot: Pick<Bot, 'id'>): Promise<boolean> {
-    if (!this.deps.onTeam(bot.id)) {
+    if (this.isOn() || !this.deps.onTeam(bot.id)) {
+      return this.isOn() && this.deps.onTeam(bot.id)
+    }
+    const cloud = this.bots.getConnectorCloud()
+    if (!cloud?.awaitsFirstAnswer()) {
       return false
     }
-    if (this.isUnheard()) {
-      await (this.firstAnswer ??= this.hearFirst())
-      return this.isOn() || this.isUnheard()
-    }
-    return this.isOn()
-  }
-
-  private async hearFirst(): Promise<void> {
-    const until = performance.now() + FIRST_ANSWER_WAIT_MS
-    while (this.isUnheard() && performance.now() < until) {
-      await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS))
-    }
+    await (this.firstAnswer ??= missesFirstAnswer(cloud))
+    return this.isOn() || cloud.awaitsFirstAnswer()
   }
 
   /** Whether the bot's rules may say a name: what its chats start with decides that too. */

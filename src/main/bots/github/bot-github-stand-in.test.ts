@@ -214,8 +214,7 @@ it("never starts a team's bot with its person's sign-in before the cloud has ans
       },
       getConnectorCloud: () => ({
         cloudFeatures: () => answer.features,
-        isIdle: () => false,
-        status: () => 'ok'
+        awaitsFirstAnswer: () => answer.features === null
       })
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.

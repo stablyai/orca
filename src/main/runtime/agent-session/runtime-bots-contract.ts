@@ -90,7 +90,7 @@ export type RuntimeBots = {
   /** Null in `orca serve` and in builds without cloud auth. */
   getConnectorCloud(): Pick<
     ConnectorCloud,
-    'cloudFeatures' | 'signedInAccount' | 'call' | 'isIdle' | 'status'
+    'cloudFeatures' | 'signedInAccount' | 'call' | 'awaitsFirstAnswer'
   > | null
   announceBotWorkerProgress(dispatchId: string): void
   /** The bot whose home a worktree is, or whose home it sits under (its agents work for that bot). */
