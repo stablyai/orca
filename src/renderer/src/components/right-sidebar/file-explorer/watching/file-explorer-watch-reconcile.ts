@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload, FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import type {
   DirCache,
   TreeNode,
@@ -256,6 +256,44 @@ function scheduleDirectoryReads(
   }
 }
 
+function isKnownRegularFileUpdateChild(
+  evt: FsChangeEvent,
+  updatedChild: TreeNode | undefined
+): boolean {
+  return (
+    evt.kind === 'update' &&
+    evt.isDirectory !== true &&
+    updatedChild !== undefined &&
+    !updatedChild.isDirectory &&
+    updatedChild.isSymlink === false
+  )
+}
+
+export function isKnownCachedRegularFileUpdate(
+  cache: Record<string, DirCache>,
+  currentWorktreePath: string,
+  cachePathIndex: () => ReadonlyMap<string, string>,
+  evt: FsChangeEvent
+): boolean {
+  if (evt.kind !== 'update' || evt.isDirectory === true) {
+    return false
+  }
+  const normalizedPath = canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.absolutePath)
+  if (!normalizedPath) {
+    return false
+  }
+  const cachedParent = resolveCachedDirPath(
+    cache,
+    parentDirForWatchPath(normalizedPath),
+    currentWorktreePath,
+    cachePathIndex
+  )
+  return (
+    cachedParent !== null &&
+    isKnownRegularFileUpdateChild(evt, cachedDirectoryChild(cache, cachedParent, normalizedPath))
+  )
+}
+
 /** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
 export function processFileExplorerFsPayload(
   args: ProcessFileExplorerFsPayloadArgs
@@ -307,13 +345,7 @@ export function processFileExplorerFsPayload(
       evt.kind === 'update' && cachedParent
         ? cachedDirectoryChild(cache, cachedParent, normalizedPath)
         : undefined
-    const knownFileUpdate =
-      evt.kind === 'update' &&
-      evt.isDirectory !== true &&
-      updatedChild !== undefined &&
-      !updatedChild.isDirectory &&
-      updatedChild.isSymlink === false
-    if (!knownFileUpdate && !fromLinkedFolder) {
+    if (!isKnownRegularFileUpdateChild(evt, updatedChild) && !fromLinkedFolder) {
       changed.add(normalizedPath)
     }
 
