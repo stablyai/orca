@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
@@ -22,14 +24,18 @@ function TurnScroll(): React.JSX.Element {
     isWorking: false
   })
   const [startedAt] = useState(() => Date.now())
+  const nativeChatFontSize = useAppStoreKey('nativeChatFontSize')
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   return (
     <div
       ref={() => {
-        Object.assign(window, { showTurn: setShown })
+        Object.assign(window, {
+          showTurn: setShown,
+          setChatFontSize: (size: number) => useAppStore.setState({ nativeChatFontSize: size })
+        })
       }}
       className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex h-[480px] flex-col`}
-      style={nativeChatAppearanceStyle({ theme })}
+      style={nativeChatAppearanceStyle({ theme, windowNativeChatFontSize: nativeChatFontSize })}
     >
       <NativeChatMessageList
         session={{

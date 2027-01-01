@@ -71,7 +71,7 @@ function nativeChatQuietTurns(
   const { leavingTurns = NO_LEAVING_TURNS } = input
   const watched = input.turnWatch?.read()
   const lines =
-    watched && all.turns.has(watched.key)
+    watched?.fades && all.turns.has(watched.key)
       ? new Map(leavingTurns).set(watched.key, watched.line)
       : leavingTurns
   if (lines.size === 0) {

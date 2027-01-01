@@ -56,6 +56,7 @@ export function nativeChatUndrawnAnswerSlots(
   const unfolded = input.unfoldBotUpdates === true
   const undrawn = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
     ...turns,
+    untilDrawn: true,
     working: (index) => turns.workingRows[index]!
   })
   const leavingRows = turns.leaving.rows

@@ -5,15 +5,24 @@ import type {
 } from '../../src/shared/native-chat/native-chat-types'
 
 // PR #71605: the page fell up to 33 px each time text or a call took the live line's place.
-// Allowed to move down, so left out: the fold and Stop at a turn's end, a silent reply (33 px), a
+// Allowed to move down, so left out: the fold and Stop at a turn's end, a retry as it clears, a
 // question that opens or is answered, and a waiting message as the agent takes it (7 px).
 type Step =
-  | { play: 'say'; words: string; chunk?: number }
-  | { play: 'think' | 'tool' | 'image' | 'quick' }
+  /** `holdAt`: the reply stops arriving there for a while. */
+  | { play: 'say'; words: string; chunk?: number; holdAt?: number }
+  /** `open`: the reader opens the live Thinking line, whose words must then stay on screen. */
+  | { play: 'think'; open?: true }
+  | { play: 'quick'; calls?: number }
+  | { play: 'tool' | 'agent' | 'image' | 'open-run' | 'queue' | 'end' }
 
 const PARAGRAPH =
   'The importer reads each row once, checks its columns and writes the result to the new table. '
-const say = (words = PARAGRAPH.repeat(3), chunk?: number): Step => ({ play: 'say', words, chunk })
+const say = (words = PARAGRAPH.repeat(3), chunk?: number, holdAt?: number): Step => ({
+  play: 'say',
+  words,
+  chunk,
+  holdAt
+})
 
 const TURN: Step[] = [
   say(),
@@ -32,6 +41,33 @@ const TURN: Step[] = [
   say('```ts\nconst a = 1\n```\n', 5)
 ]
 
+const think: Step = { play: 'think' }
+const tool: Step = { play: 'tool' }
+const TURNS: Record<string, Step[]> = {
+  'mixed turn': TURN,
+  'a thought, then one-line replies': [
+    think,
+    say('OK.', 2),
+    think,
+    say('Done.'),
+    tool,
+    say(),
+    think,
+    tool
+  ],
+  'a reply that opens on a fence and stops': [think, say('```ts\nconst a = 1\n```\n', 3, 6), tool],
+  'text, a thought, then calls': [say(), think, tool, tool, think, tool],
+  'an opened group through pauses': [tool, { play: 'open-run' }, think, tool, think, say('OK.')],
+  'ten quick calls': [say(), { play: 'quick', calls: 10 }, say('OK.')],
+  'an opened thought, then the first call': [{ play: 'think', open: true }, tool, tool],
+  'subagent calls': [{ play: 'agent' }, { play: 'agent' }, tool],
+  'a silent first reply': [say('NO_REPLY', 3)],
+  'a silent reply after a call': [tool, say('NO_REPLY', 3)],
+  'a silent reply after a thought': [think, say('NO_REPLY', 3)],
+  'a queued message below': [think, { play: 'queue' }, tool, think, tool, say('OK.')],
+  'a finished reply held until the fold': [tool, say('OK.'), { play: 'end' }]
+}
+
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
 async function playTurn(steps: Step[]): Promise<{
   comparedFrames: number
@@ -40,9 +76,20 @@ async function playTurn(steps: Step[]): Promise<{
   upwardPx: number
   scrollDelta: number
   drops: string[]
+  /** The most empty space seen under the last thing drawn, while the agent works and after. */
+  workingSpace: number
+  restingSpace: number
+  lostThoughtFrames: number
 }> {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
+  let isWorking = true
+  const show = (working = isWorking) => {
+    const showTurn: unknown = Reflect.get(window, 'showTurn')
+    if (typeof showTurn === 'function') {
+      showTurn({ messages: [...rows], isWorking: working })
+    }
+  }
   const put = (
     id: string,
     role: NativeChatMessage['role'],
@@ -63,15 +110,12 @@ async function playTurn(steps: Step[]): Promise<{
       journalRevision: state === 'running' ? 1 : 2,
       ...(state === 'completed' ? { completedAt: now } : {})
     }
-    const show: unknown = Reflect.get(window, 'showTurn')
-    if (typeof show === 'function') {
-      show({ messages: [...rows], isWorking: id !== 'earlier' })
-    }
+    show(id !== 'earlier')
   }
-  const call = async (id: string, ms: number) => {
+  const call = async (id: string, ms: number, name = 'Bash') => {
     const block = {
       type: 'tool-call' as const,
-      name: 'Bash',
+      name,
       input: { command: `run ${id}` },
       callId: id
     }
@@ -100,6 +144,21 @@ async function playTurn(steps: Step[]): Promise<{
   let unsharedTransitions = 0
   let upwardPx = 0
   let step = ''
+  let workingSpace = 0
+  let restingSpace = 0
+  let readsThought = false
+  let waiting = ''
+  let lostThoughtFrames = 0
+  const THOUGHT = 'Look at the reader first.'
+  const column = document.querySelector('[data-native-chat-transcript-column]')!
+  const spaceBelow = () => {
+    const drawn = [
+      ...column.querySelectorAll(
+        '[data-native-chat-row-key], [data-native-chat-activity-line], [data-native-chat-message-id]'
+      )
+    ].map((each) => each.getBoundingClientRect().bottom)
+    return column.getBoundingClientRect().bottom - Math.max(...drawn)
+  }
   // Reads in the render step, after the page's own size observers and right before the paint. Read
   // later, a commit not painted yet looks like a jump. Sizes those observers change deliver again.
   const read = () => {
@@ -107,7 +166,8 @@ async function playTurn(steps: Step[]): Promise<{
     const next = new Map<string, number>()
     for (const row of scroller.querySelectorAll<HTMLElement>('[data-native-chat-row-key]')) {
       const key = row.dataset.nativeChatRowKey
-      if (!key) {
+      // A waiting message stays under the live end, so whatever arrives above pushes it down.
+      if (!key || key === waiting) {
         continue
       }
       const { top, bottom } = row.getBoundingClientRect()
@@ -116,6 +176,9 @@ async function playTurn(steps: Step[]): Promise<{
       }
     }
     tops = next
+    if (readsThought && !column.textContent.includes(THOUGHT)) {
+      lostThoughtFrames += 1
+    }
   }
   const observer = new ResizeObserver(read)
   const probe = document.body.appendChild(document.createElement('div'))
@@ -151,7 +214,9 @@ async function playTurn(steps: Step[]): Promise<{
           unsharedTransitions += 1
         } else {
           comparedFrames += 1
-          if (fell > 0.6) {
+          // The fold takes rows out; only that may bring the page down once the turn ends.
+          const folded = !isWorking && [...before.keys()].some((key) => !tops!.has(key))
+          if (fell > 0.6 && !folded) {
             drops.push(`${fell.toFixed(1)} px at ${step}`)
           }
           if (rose > 0.6) {
@@ -175,17 +240,42 @@ async function playTurn(steps: Step[]): Promise<{
     if (played.play === 'say') {
       for (let end = played.chunk ?? 60; end < played.words.length; end += played.chunk ?? 60) {
         put(id, 'assistant', text(played.words.slice(0, end)), 'running')
-        await wait(50)
+        await wait(played.holdAt !== undefined && end >= played.holdAt ? 600 : 50)
       }
       put(id, 'assistant', text(played.words))
     } else if (played.play === 'think') {
-      put(id, 'reasoning', text('Look at the reader first.'), 'running')
+      put(id, 'reasoning', text(THOUGHT), 'running')
       await wait(300)
-      put(id, 'reasoning', text('Look at the reader first.'))
+      if (played.open) {
+        document.querySelector<HTMLElement>('[data-native-chat-activity-line] button')!.click()
+        await wait(500)
+        readsThought = true
+      }
+      put(id, 'reasoning', text(THOUGHT))
+    } else if (played.play === 'open-run') {
+      document.querySelector<HTMLElement>('[data-native-chat-tool-run-state="live"]')!.click()
+    } else if (played.play === 'queue') {
+      waiting = id
+      rows.push({
+        id,
+        role: 'user',
+        blocks: text('And the writer?'),
+        source: 'transcript',
+        timestamp: Date.now(),
+        unsent: true
+      })
+      show()
+    } else if (played.play === 'end') {
+      isWorking = false
+      show()
+    } else if (played.play === 'agent') {
+      await call(id, 300, 'spawn_agent')
+      // Past the second in which a pause is too short to show.
+      await wait(400)
     } else if (played.play === 'tool') {
       await call(id, 300)
     } else if (played.play === 'quick') {
-      for (const part of ['a', 'b', 'c']) {
+      for (let part = 0; part < (played.calls ?? 3); part += 1) {
         await call(`${id}-${part}`, 90)
         await wait(40)
       }
@@ -196,8 +286,19 @@ async function playTurn(steps: Step[]): Promise<{
     }
     // Long enough for the text to finish appearing and Thinking to stand below it.
     await wait(800)
+    // Rows glide into place, so their room is read at rest.
+    let space = spaceBelow()
+    for (let last = Number.NaN; last !== space; space = spaceBelow()) {
+      last = space
+      await wait(60)
+    }
+    workingSpace = Math.max(workingSpace, isWorking ? space : 0)
   }
+  isWorking = false
+  show()
   recording = false
+  await wait(600)
+  restingSpace = spaceBelow()
   observer.disconnect()
   probe.remove()
   return {
@@ -206,29 +307,61 @@ async function playTurn(steps: Step[]): Promise<{
     unsharedTransitions,
     upwardPx,
     scrollDelta: scroller.scrollTop - startScrollTop,
-    drops
+    drops,
+    workingSpace,
+    restingSpace,
+    lostThoughtFrames
   }
 }
 
 // A turn plays in real time, and a cold start compiles the chat first.
 test.setTimeout(90_000)
 
-for (const width of [320, 560]) {
-  test(`the page never moves the wrong way while the agent works, ${width}px`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    const id = encodeURIComponent('native-chat/viewport/scroll/NativeChatTurnScroll:turn')
-    await page.goto(`/fixtures.html?theme=dark&id=${id}`)
-    await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
-    await page.addStyleTag({ content: `#component-fixture-frame { width: ${width}px !important }` })
-    const { comparedFrames, emptySamples, unsharedTransitions, upwardPx, scrollDelta, drops } =
-      await page.evaluate(playTurn, TURN)
-    expect(emptySamples).toBe(0)
-    expect(unsharedTransitions).toBe(0)
-    expect(comparedFrames).toBeGreaterThan(100)
-    expect(upwardPx).toBeGreaterThan(100)
-    expect(scrollDelta).toBeGreaterThan(100)
-    expect(drops).toEqual([])
-  })
+type Setting = { width: number; reducedMotion?: 'reduce'; fontSize?: number }
+const SETTINGS: Setting[] = [{ width: 320 }, { width: 560 }]
+
+for (const [name, steps] of Object.entries(TURNS)) {
+  const settings = [...SETTINGS]
+  if (steps.at(-1)?.play === 'end') {
+    // Reduced motion folds a turn without the snapshot that otherwise holds it open.
+    settings.push(...SETTINGS.map((each) => ({ ...each, reducedMotion: 'reduce' as const })))
+  }
+  if (name === 'a thought, then one-line replies') {
+    // Above 20px, message text outgrows the spacing around it.
+    settings.push({ width: 320, fontSize: 18 }, { width: 320, fontSize: 28 })
+  }
+  for (const setting of settings) {
+    test(`the page never moves the wrong way, ${name}, ${JSON.stringify(setting)}`, async ({
+      page
+    }) => {
+      await page.emulateMedia({ reducedMotion: setting.reducedMotion ?? 'no-preference' })
+      const id = encodeURIComponent('native-chat/viewport/scroll/NativeChatTurnScroll:turn')
+      await page.goto(`/fixtures.html?theme=dark&id=${id}`)
+      await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
+      await page.addStyleTag({
+        content: `#component-fixture-frame { width: ${setting.width}px !important }`
+      })
+      if (setting.fontSize !== undefined) {
+        await page.evaluate((size) => {
+          const setSize: unknown = Reflect.get(window, 'setChatFontSize')
+          if (typeof setSize === 'function') {
+            setSize(size)
+          }
+        }, setting.fontSize)
+      }
+      const played = await page.evaluate(playTurn, steps)
+      expect(played.emptySamples).toBe(0)
+      expect(played.unsharedTransitions).toBe(0)
+      expect(played.comparedFrames).toBeGreaterThan(40)
+      if (steps === TURN) {
+        expect(played.upwardPx).toBeGreaterThan(100)
+        expect(played.scrollDelta).toBeGreaterThan(100)
+      }
+      expect(played.drops).toEqual([])
+      expect(played.lostThoughtFrames).toBe(0)
+      expect(played.workingSpace).toBeLessThanOrEqual(played.restingSpace + 0.6)
+    })
+  }
 }
 
 type Wait = { scrollUp: number } | { chipRoom: string } | { endsAfterMs: number }

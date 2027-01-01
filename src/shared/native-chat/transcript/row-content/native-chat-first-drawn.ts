@@ -1,0 +1,24 @@
+import { endsNativeChatWord } from './native-chat-text-reveal'
+
+const OPENING_FENCE = /^[\s>]*(?:`{3,}[^`\n]*|~{3,}[^\n]*)(?:\n\s*|$)/
+const LEADING_MARKS = /^[\s>#*_~`|!+=[\]\\-]*/
+
+/** Where a growing reply's first drawn character is, or -1 while its text is only Markdown syntax or
+ *  a code block with no code. Reads no further than that character. */
+function firstDrawnAt(text: string): number {
+  const at = (OPENING_FENCE.exec(text) ?? LEADING_MARKS.exec(text))?.[0].length ?? 0
+  return at < text.length ? at : -1
+}
+
+export function nativeChatTextDrawsNothing(text: string): boolean {
+  return firstDrawnAt(text) === -1
+}
+
+/** Where the first word a growing reply draws ends, or 0 while its text draws nothing yet. */
+export function nativeChatFirstDrawnEnd(text: string): number {
+  let end = firstDrawnAt(text) + 1
+  while (end > 0 && end < text.length && !endsNativeChatWord(text[end]!)) {
+    end += 1
+  }
+  return end
+}

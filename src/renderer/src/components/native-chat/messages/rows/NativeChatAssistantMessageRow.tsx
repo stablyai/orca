@@ -130,7 +130,13 @@ export function NativeChatAssistantMessageRow({
           savedRevision={message.journalRevision}
           content={shownWords}
           variant="document"
-          className="text-sm"
+          className={cn(
+            'text-sm',
+            // As tall as the Thinking line it took the place of, whose text is `leading-relaxed`.
+            message.role === 'assistant' &&
+              activeTurnIsWorking === true &&
+              'min-h-[max(--spacing(6),calc(1.625em+--spacing(1)))]'
+          )}
           renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
           linkifyFilePaths
           {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}

@@ -7,11 +7,15 @@ const LEAVE_MS = 250
 /** Quiet turns fading out, each with the live line it last showed. */
 export type NativeChatLeavingTurns = ReadonlyMap<string, NativeChatLiveLine | null>
 export const NO_LEAVING_TURNS: NativeChatLeavingTurns = new Map()
-type WatchedTurn = { key: string; line: NativeChatLiveLine | null }
+type WatchedTurn = { key: string; line: NativeChatLiveLine | null; fades: boolean }
 /** The turn a chat last showed working, until it settles quiet. */
 export type NativeChatTurnWatch = {
   read: () => WatchedTurn | null
   note: (turn: WatchedTurn | null) => void
+}
+
+function endedLine(line: NativeChatLiveLine): NativeChatLiveLine {
+  return line.endedAt === undefined ? { ...line, endedAt: Date.now() } : line
 }
 
 export function createNativeChatTurnWatch(): NativeChatTurnWatch {
@@ -31,6 +35,7 @@ export function useNativeChatQuietTurnLeave({
   quietTurnKeys,
   liveTurnKey,
   liveLine,
+  turnEnded,
   watch,
   working,
   leaving,
@@ -39,6 +44,8 @@ export function useNativeChatQuietTurnLeave({
   quietTurnKeys: ReadonlySet<string>
   liveTurnKey: string | undefined
   liveLine: NativeChatLiveLine | null
+  /** The turn is over and only held open until it folds: its line's clock stands. */
+  turnEnded: boolean
   watch: NativeChatTurnWatch
   working: boolean
   leaving: NativeChatLeavingTurns
@@ -51,28 +58,33 @@ export function useNativeChatQuietTurnLeave({
     const last = watch.read()
     if (last !== null && quietTurnKeys.has(last.key)) {
       watch.note(null)
-      // Always a new Map, even if the key is still fading from an earlier settlement: the new
-      // identity restarts the leave timer below. This can't loop, since a turn is only watched
-      // while it isn't quiet, so each write needs a real not-quiet to quiet transition.
-      setLeaving((turns) => {
-        const next = new Map(turns)
-        // Reduced motion may have just turned on: a new Map alone redraws without the turn.
-        const line = last.line && { ...last.line, endedAt: Date.now() }
-        return reduceMotion ? next : next.set(last.key, line)
-      })
+      if (last.fades) {
+        // Always a new Map, even if the key is still fading from an earlier settlement: the new
+        // identity restarts the leave timer below. This can't loop, since a turn is only watched
+        // while it isn't quiet, so each write needs a real not-quiet to quiet transition.
+        setLeaving((turns) => {
+          const next = new Map(turns)
+          // Reduced motion may have just turned on: a new Map alone redraws without the turn.
+          return reduceMotion ? next : next.set(last.key, last.line && endedLine(last.line))
+        })
+      }
     }
     // Why: never watch a turn that is already quiet. The chat can still read working over a turn
     // that just settled quiet; re-arming on it would mark it leaving again on every rebuild, and
     // in a layout effect that loops (React #185).
-    if (reduceMotion) {
-      watch.note(null)
-    } else if (working && liveTurnKey !== undefined && !quietTurnKeys.has(liveTurnKey)) {
-      watch.note({ key: liveTurnKey, line: liveLine })
+    if (working && liveTurnKey !== undefined && !quietTurnKeys.has(liveTurnKey)) {
+      // The turn's bar holds the waiting line, so none stands at the end.
+      const line = liveLine?.waitingFor === null ? liveLine : null
+      watch.note({
+        key: liveTurnKey,
+        line: line && turnEnded ? endedLine(line) : line,
+        fades: !reduceMotion
+      })
     } else if (!working && last?.line && watch.read() !== null) {
       // It can still turn quiet once its unloaded start loads, long after its line went.
-      watch.note({ key: last.key, line: null })
+      watch.note({ ...last, line: null })
     }
-  }, [liveLine, liveTurnKey, quietTurnKeys, reduceMotion, setLeaving, watch, working])
+  }, [liveLine, liveTurnKey, quietTurnKeys, reduceMotion, setLeaving, turnEnded, watch, working])
   // Once the last one has faded, they all go.
   useEffect(() => {
     if (leaving.size === 0) {

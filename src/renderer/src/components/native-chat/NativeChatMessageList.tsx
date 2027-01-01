@@ -17,10 +17,7 @@ import { NativeChatLoadedMessagesContext } from './tools/tasks/native-chat-launc
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
-import {
-  NativeChatLiveLineSpace,
-  NativeChatTurnActivityLine
-} from './messages/reasoning/NativeChatTurnActivityLine'
+import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
 import {
   NativeChatSwitchingAccountsLine,
   useNativeChatHeldSettledTurns
@@ -190,6 +187,7 @@ export function NativeChatMessageList({
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
   const tail = useNativeChatTranscriptTail(displayWorking, awaitingInput, {
     shown,
+    unresolvedRowIds: turnRows.unresolvedRowIds,
     liveTurnKey,
     deliveryNotices,
     journalSubmissions,
@@ -476,11 +474,7 @@ export function NativeChatMessageList({
                 ) : (
                   <NativeChatSwitchingAccountsLine
                     agent={subagentId === null ? session.agent : null}
-                  >
-                    {transcript.keepsLineSpace ? (
-                      <NativeChatLiveLineSpace above={slots.at(-1)} />
-                    ) : null}
-                  </NativeChatSwitchingAccountsLine>
+                  />
                 )}
                 <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
               </NativeChatTranscriptColumn>

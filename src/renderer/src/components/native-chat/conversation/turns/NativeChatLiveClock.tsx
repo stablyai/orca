@@ -60,11 +60,9 @@ type NativeChatPause = {
 /** The live turn's newest step: the call running now, or none while it is quiet. */
 export type NativeChatLiveStep = {
   call: NativeChatToolCallBlock | undefined
-  delayingCommand?: boolean
   /** Set while the pause is too short to draw: `call` just ended, after this long. */
   endedCallSeconds?: number
-  previousPauseStart?: number
-  /** The pause since the turn's last call ended. */
+  /** The pause since the turn's last call ended, while that call's run draws it. */
   pause?: NativeChatPause
   /** This client's time for the step's start. */
   startedAt: number | null
@@ -82,23 +80,6 @@ export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
 export const NativeChatShownPausesContext = createContext<NativeChatShownPauses>(new Map())
 
 export const NativeChatTextsAppearingContext = createContext(0)
-type PauseInRun = 'collapsed' | 'opened' | null
-
-/** A live run draws the pause in its own header, so the live line keeps only its room, or the pause's
- *  thoughts while the run is opened. */
-export const NativeChatPauseInRunContext = createContext<PauseInRun>(null)
-const SetPauseInRunContext = createContext<((inRun: PauseInRun) => void) | null>(null)
-
-export function useNativeChatPauseInRun(inRun: PauseInRun): void {
-  const set = useContext(SetPauseInRunContext)
-  useLayoutEffect(() => {
-    if (!inRun) {
-      return
-    }
-    set?.(inRun)
-    return () => set?.(null)
-  }, [inRun, set])
-}
 
 const CountTextContext = createContext<React.Dispatch<React.SetStateAction<number>> | null>(null)
 
@@ -116,17 +97,12 @@ export function useNativeChatTextAppearing(appearing: boolean): void {
 
 export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; children: ReactNode }) {
   const [textsAppearing, setTextsAppearing] = useState(0)
-  const [pauseInRun, setPauseInRun] = useState<PauseInRun>(null)
   return (
     <NativeChatLiveStepContext value={props.step}>
       <CountTextContext value={setTextsAppearing}>
         <NativeChatTextsAppearingContext value={textsAppearing}>
           <NativeChatShownPausesContext value={props.step.shownPauses}>
-            <SetPauseInRunContext value={setPauseInRun}>
-              <NativeChatPauseInRunContext value={pauseInRun}>
-                {props.children}
-              </NativeChatPauseInRunContext>
-            </SetPauseInRunContext>
+            {props.children}
           </NativeChatShownPausesContext>
         </NativeChatTextsAppearingContext>
       </CountTextContext>

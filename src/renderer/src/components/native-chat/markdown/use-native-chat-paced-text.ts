@@ -26,6 +26,7 @@ import {
   startNativeChatTextReveal,
   type NativeChatTextReveal
 } from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
+import { nativeChatFirstDrawnEnd } from '#shared/native-chat/transcript/row-content/native-chat-first-drawn'
 import {
   createNativeChatRevealScheduler,
   documentInputPending
@@ -85,7 +86,7 @@ export function useNativeChatPacedText(
       text,
       streaming,
       reveals?.drawn.get(rowKey),
-      reveals?.begun.has(rowKey) === true,
+      reveals?.begun.has(rowKey) ? nativeChatFirstDrawnEnd(text) : undefined,
       performance.now(),
       reducedMotion ? PLAIN_REVEAL_MS : undefined
     )

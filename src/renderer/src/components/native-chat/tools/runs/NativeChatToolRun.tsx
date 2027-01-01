@@ -1,6 +1,7 @@
 import { use, useContext, useMemo, useState } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { nativeChatToolRunDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
+import { nativeChatReasoningDisclosureKey } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Check } from 'lucide-react'
@@ -20,7 +21,8 @@ import { nativeChatRunCallWords, nativeChatToolRunSentence } from './native-chat
 import {
   NativeChatLiveClock,
   NativeChatLiveStepContext,
-  NativeChatLiveSweep
+  NativeChatLiveSweep,
+  NativeChatRunClock
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
@@ -99,15 +101,22 @@ export function NativeChatToolRun({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // A run that opens on a thought has only that folded thought above its first call.
-  const spacing = followsProse && !asides?.before.has(blocks[0]!) ? 'mt-2' : undefined
+  // Padding, which a code block's own margin can't swallow: its gap is then the live line's.
+  const spacing = followsProse && !asides?.before.has(blocks[0]!) ? 'pt-2' : undefined
   // Key reader overrides by controlling disclosure state so returning restores them without mid-render store writes.
   const runKey =
     disclosureId === undefined
       ? undefined
       : nativeChatToolRunDisclosureKey(disclosureId, expandSignal, revealedDiff?.requestId)
+  // A thought being read under the live line stays in view as the first call folds it into this run.
+  const thought = useNativeChatDisclosure(
+    disclosureId && nativeChatReasoningDisclosureKey(disclosureId),
+    false
+  )
+  const [readsThought] = useState(thought.open)
   const { open, setOpen, deferToolRunMount } = useNativeChatDisclosure(
     runKey,
-    revealedDiff ? true : expandSignal
+    revealedDiff ? true : expandSignal || readsThought
   )
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
 
@@ -151,7 +160,7 @@ export function NativeChatToolRun({
   const runningCall = liveCall && headerBlocks.includes(liveCall) ? liveCall : undefined
   const running = runningCall !== undefined
   const [clickedCall, setClickedCall] = useState<NativeChatToolCallBlock>()
-  const liveLine = useNativeChatLiveRunLine(headerBlocks, { live, open, step })
+  const liveLine = useNativeChatLiveRunLine(headerBlocks, { live, step })
   const named = liveLine?.named
   const { ownWords, callLabel, callCommand, clock } = recomputeOn([t], () =>
     nativeChatRunCallWords(header, loneCommand, runningCall, t)
@@ -283,7 +292,11 @@ export function NativeChatToolRun({
                     {found ?? callLabel}
                   </span>
                 ) : null}
-                {clock ? <NativeChatLiveClock /> : null}
+                {clock ? (
+                  <NativeChatLiveClock />
+                ) : step?.pause && headerBlocks.includes(step.pause.call) ? (
+                  <NativeChatRunClock callStartedAt={null} pause={step.pause} />
+                ) : null}
               </>
             )}
           </button>
