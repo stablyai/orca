@@ -4335,8 +4335,7 @@
       "removeReviewer": "{{login}} を削除",
       "requested": "依頼済み",
       "reviewed": "レビュー済み",
-      "title": "レビュアー",
-      "loadFailedRetry": "レビュアーを読み込めませんでした。"
+      "title": "レビュアー"
     },
     "gitlabMergeState": {
       "mergedHint": "この MR はすでにマージされています",

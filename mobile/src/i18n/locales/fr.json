@@ -4459,8 +4459,7 @@
       "removeReviewer": "Retirer {{login}}",
       "requested": "Revue demandée",
       "reviewed": "Revue effectuée",
-      "title": "Reviewers",
-      "loadFailedRetry": "Impossible de charger les reviewers."
+      "title": "Reviewers"
     },
     "gitlabMergeState": {
       "mergedHint": "Cette merge request est déjà fusionnée",

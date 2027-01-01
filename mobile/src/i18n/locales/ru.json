@@ -4299,8 +4299,7 @@
       "removeReviewer": "Удалить {{login}}",
       "requested": "Проверка запрошена",
       "reviewed": "Проверено",
-      "title": "Рецензенты",
-      "loadFailedRetry": "Не удалось загрузить рецензентов."
+      "title": "Рецензенты"
     },
     "tab": {
       "updated": "обновлено {{time}}",

@@ -196,7 +196,7 @@ export function PrReviewersSheet({
         ) : !details ? (
           detailsFailed ? (
             <MobileLoadErrorState
-              error={t('pullRequest.reviewersSection.loadFailedRetry', 'Could not load reviewers.')}
+              error={t('session.prSidebarState.loadFailed', 'Unable to load pull request')}
               onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
             />
           ) : (

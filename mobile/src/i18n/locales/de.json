@@ -4342,8 +4342,7 @@
       "removeReviewer": "{{login}} entfernen",
       "requested": "Angefordert",
       "reviewed": "Geprüft",
-      "title": "Prüfer",
-      "loadFailedRetry": "Prüfer konnten nicht geladen werden."
+      "title": "Prüfer"
     },
     "gitlabMergeState": {
       "mergedHint": "Dieser Merge Request wurde bereits gemergt",
