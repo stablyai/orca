@@ -106,12 +106,13 @@ export function MobileSharedAgentOfflineLine({
 
 /** Said there while its host refuses calls because its owner left the team. */
 export function MobileSharedAgentOwnerLeavingLine({ ownerLeft }: { ownerLeft: BotOwnerLeft }) {
+  const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   return (
     <View style={styles.offline}>
       <Lock size={15} color={colors.textMuted} />
-      <Text style={styles.offlineText}>{sharedAgentOwnerLeavingText(ownerLeft)}</Text>
+      <Text style={styles.offlineText}>{sharedAgentOwnerLeavingText(t, ownerLeft)}</Text>
     </View>
   )
 }

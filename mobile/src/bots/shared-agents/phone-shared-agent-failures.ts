@@ -38,8 +38,8 @@ export function sharedAgentUnsharedText(ownerLeft?: BotOwnerLeft): string {
     : translate('bots.sharedAgents.unshared', 'This agent is no longer shared.')
 }
 
-export function sharedAgentOwnerLeavingText(ownerLeft: BotOwnerLeft): string {
-  return translate(
+export function sharedAgentOwnerLeavingText(t: typeof translate, ownerLeft: BotOwnerLeft): string {
+  return t(
     'bots.sharedAgents.ownerLeftPaused',
     "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
     ownerLeft
@@ -56,7 +56,7 @@ export function sharedAgentAnswer(response: RpcResponse): RpcResponse {
         ...response,
         error: {
           ...response.error,
-          message: sharedAgentOwnerLeavingText(ownerLeft)
+          message: sharedAgentOwnerLeavingText(translate, ownerLeft)
         }
       }
     : response

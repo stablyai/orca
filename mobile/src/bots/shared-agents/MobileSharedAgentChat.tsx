@@ -184,7 +184,7 @@ export function MobileSharedAgentChat() {
                   hostOutage={
                     page.live
                       ? view.ownerLeaving
-                        ? { text: sharedAgentOwnerLeavingText(view.ownerLeaving) }
+                        ? { text: sharedAgentOwnerLeavingText(t, view.ownerLeaving) }
                         : null
                       : {
                           ...(view.holds ? { holdsSends: true as const } : {}),
