@@ -139,6 +139,15 @@ export function noteClaudeModelPick(
   emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
 ): void {
   const session = sessions.get(sessionId)
+  if (session?.fence === fence) {
+    session.modelPicks = (session.modelPicks ?? 0) + 1
+  }
+  if (session?.fence === fence && (session.modelCommand || session.commandedModel)) {
+    // The pick is written even if unchanged: the command moved Claude off the last written model.
+    delete session.modelCommand
+    delete session.commandedModel
+    session.appliedInputOptions.delete('model')
+  }
   if (session?.fence !== fence || !session.modelFallback || session.modelFallback.picked) {
     return
   }
@@ -231,10 +240,20 @@ export async function setClaudeStructuredOption(
     if (input.key === 'model') {
       session.translator?.modelWritten(input.value)
       delete session.modelFallback
+      delete session.modelCommand
+      if (session.commandedModel?.model !== input.value) {
+        delete session.commandedModel
+      }
     }
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {
-      throw new AgentSessionOptionRejectedError(error)
+      throw new AgentSessionOptionRejectedError(
+        error,
+        'optionRejected',
+        input.key === 'model'
+          ? session.translator?.refusedModel(error.message, input.value)
+          : undefined
+      )
     }
     throw error
   } finally {

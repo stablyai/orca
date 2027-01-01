@@ -89,7 +89,7 @@ describe('edge-wrapped terminal HTTP links', () => {
   it('opens a URL when a wide glyph starts the continuation row', () => {
     const prefix = 'https://example.com/wide/'
     const firstRow = `${prefix}${'c'.repeat(COLS - 1 - prefix.length)}`
-    const continuationRow = `${WIDE_GLYPH}tail`
+    const continuationRow = `${WIDE_GLYPH}/tail`
     const expectedUrl = new URL(`${firstRow}${continuationRow}`).toString()
     const rows = [makeBufferLine(firstRow), makeBufferLine(continuationRow)]
     const buffer = { getLine: (y: number) => rows[y] }

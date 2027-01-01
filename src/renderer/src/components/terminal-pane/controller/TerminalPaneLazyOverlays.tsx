@@ -6,6 +6,7 @@ import {
   isPaneOwnerRecoveryError,
   isWslLoginCheckTimeout
 } from '../errors/terminal-error-display'
+import { useRetrySilentServicePanes } from '../errors/use-retry-silent-service-panes'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
@@ -18,7 +19,7 @@ import {
   wslHostConnectKeys
 } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
-import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-bridge-offline-strip-shown'
+import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/distro-offline/wsl-bridge-offline-strip-shown'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
@@ -109,6 +110,10 @@ export function TerminalPaneLazyOverlays({
   } = dialogs
   const { sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage } = errors
   const { dismissTerminalError, onPtyErrorClearedRef } = ptyCallbacks
+  useRetrySilentServicePanes({
+    paneTransportsRef,
+    terminalErrorsByPaneId: errors.terminalErrorsByPaneId
+  })
   const { saveQuickCommand } = quickCommands
   const { openDiskSpaceAnalyzer } = startupActions
   const { handleRequestClosePane } = closeActions
@@ -198,6 +203,7 @@ export function TerminalPaneLazyOverlays({
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&
+      !visibleTerminalError.accountRefusal &&
       activePane
         ? createPortal(
             <Suspense fallback={null}>

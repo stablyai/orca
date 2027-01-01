@@ -9,6 +9,7 @@ import {
   triggerSelection,
   triggerSuccess
 } from '../../../../platform/haptics/haptics'
+import { ConfirmContent } from '../../../../components/sheets/ConfirmModal'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
@@ -36,6 +37,9 @@ import {
 import { useMobileCommitFailureRecovery } from '../../../commits/use-mobile-commit-failure-recovery'
 import { MobileCommitFailurePanel } from '../../../commits/MobileCommitFailurePanel'
 import { textGenerationErrorText } from '../../../commits/text-generation-failure-copy'
+import { formatBranchLabel } from '../../../changes/mobile-source-control-screen-state'
+import { forcePushConfirmCopy } from '../../../workflows/use-force-push-confirm'
+import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../../git/git-status-reply-schema'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
 import { PrBasePicker } from './PrBasePicker'
@@ -48,6 +52,7 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { offlineRefusal } from '../../../../query/offline-refusal'
 import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // The provider rides along so a kept draft reopens without asking the host again.
@@ -99,6 +104,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const [pickingBase, setPickingBase] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [forcePushStatus, setForcePushStatus] = useState<MobileGitStatusResult | null>(null)
   const [commitFailure, setCommitFailure] = useState<MobileCommitFailureRecovery | null>(null)
   const commitFailureAction = useMobileCommitFailureRecovery({
     client,
@@ -205,8 +211,14 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
 
   // A second tap can land before `creating` re-renders, so a ref guards the push-and-create.
   const createInFlightRef = useRef(false)
-  const create = async () => {
+  const create = async (confirmedStatus?: MobileGitStatusResult) => {
     if (!client || !gitBranch || !fields || !hasBase || creating || createInFlightRef.current) {
+      return
+    }
+    // Its reads wait for the connection, and a confirmed force push must not run later on its own.
+    if (confirmedStatus && tab.connState !== 'connected') {
+      triggerError()
+      setMessage({ text: offlineRefusal(), error: true })
       return
     }
     createInFlightRef.current = true
@@ -222,7 +234,9 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         branch: gitBranch,
         title: fields.title,
         fields,
-        status: statusRef.current,
+        // The confirmed push replaces only the remote commit its question was about.
+        status: confirmedStatus ?? statusRef.current,
+        forcePushConfirmed: confirmedStatus !== undefined,
         commitMessage: tab.readCommitMessage?.(),
         readCommitMessage: tab.readCommitMessage,
         onProgress: (next) => {
@@ -232,6 +246,11 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       })
       if (!outcome.ok) {
         tab.onCreateSettled?.({ created: null, committed: outcome.committed === true })
+        if (outcome.needsForcePush && outcome.status) {
+          setMessage(null)
+          setForcePushStatus(outcome.status)
+          return
+        }
         triggerError()
         if (isMobileHostedReviewCommitFailure(outcome, progress)) {
           setCommitFailure({
@@ -256,6 +275,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       const created = {
         url: outcome.url,
         warning: outcome.warning ?? null,
+        existing: outcome.number === undefined,
         provider: outcome.prefill.provider,
         committed: outcome.committed
       }
@@ -292,6 +312,16 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
     )
   }
 
+  if (forcePushStatus) {
+    return (
+      <ForcePushQuestion
+        status={forcePushStatus}
+        onConfirm={() => void create(forcePushStatus)}
+        onCancel={() => setForcePushStatus(null)}
+      />
+    )
+  }
+
   return (
     <View>
       <SheetHeader
@@ -299,6 +329,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         subtitle={gitBranch ? normalizeHostedReviewHeadRef(gitBranch) : undefined}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: tab.closeSheet,
           disabled: creating
         }}
@@ -401,6 +432,27 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         </View>
       )}
     </View>
+  )
+}
+
+function ForcePushQuestion({
+  status,
+  onConfirm,
+  onCancel
+}: {
+  status: MobileGitStatusResult
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  const t = useMobileTranslation()
+  const branch = formatBranchLabel(status.branch, status.head, t)
+  return (
+    <ConfirmContent
+      {...forcePushConfirmCopy(branch, status.entries.length > 0, t)}
+      destructive
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
   )
 }
 

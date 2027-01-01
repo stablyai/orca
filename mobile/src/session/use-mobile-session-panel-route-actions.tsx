@@ -1,10 +1,11 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useCallback } from 'react'
+import { useCallback, useContext } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { noteUserOpen } from '../query/user-open-intent'
+import { formatDiffCommentsForTyping } from '../source-control/review/review-notes/mobile-diff-comments'
 import { gitStatusOpenKey } from '../source-control/changes/mobile-git-status-query'
 import {
   type ActivePanel,
@@ -20,6 +21,7 @@ import {
   workspaceRouteHref,
   workspaceRouteParams
 } from '../navigation/workspace-execution-host'
+import { MakeRoomContext } from '../layout/list-fold'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 
 export function useMobileSessionPanelRouteActions(
@@ -91,6 +93,7 @@ export function useMobileSessionPanelRouteActions(
                 await handleCreateTerminal(option.agent, {
                   chatOnly: option.chatOnly,
                   initialPrompt: delivery.prompt,
+                  typedPrompt: formatDiffCommentsForTyping(delivery.comments),
                   onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                 })
               })
@@ -106,6 +109,7 @@ export function useMobileSessionPanelRouteActions(
   }, [])
 
   // `params` say where a pushed panel opens; a docked one is told by its own state.
+  const makeRoom = useContext(MakeRoomContext)
   const handlePanelTap = (tapped: Exclude<ActivePanel, null>, params?: Record<string, string>) => {
     const action = resolvePanelAction({
       canDock:
@@ -113,13 +117,22 @@ export function useMobileSessionPanelRouteActions(
       tapped,
       current: activePanel
     })
+    const hub = (panel: ActivePanel) => panel === 'sourceControl' || panel === 'pr'
     if (action.kind === 'dock') {
-      const hub = (panel: ActivePanel) => panel === 'sourceControl' || panel === 'pr'
       // Switching between Source Control and PR keeps the same hub, and its read, mounted.
       if (hub(action.next) && !hub(activePanel)) {
         noteUserOpen(gitStatusOpenKey(worktreeId))
       }
       setActivePanel(action.next)
+      return
+    }
+    // On an opened iPhone Duo the list beside this folds away, and the panel docks in its room.
+    if (makeRoom && !isFloatingWorkspaceRoute && tapped !== 'items' && !params) {
+      if (hub(tapped)) {
+        noteUserOpen(gitStatusOpenKey(worktreeId))
+      }
+      makeRoom()
+      setActivePanel(tapped)
       return
     }
     const descriptor = panelRouteDescriptor(action.panel)

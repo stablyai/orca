@@ -15,12 +15,12 @@ import { durableWriteTempPath, writeFileDurableSync } from '../filesystem/durabl
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const DESKTOP_CORE_OWNER_FILE = 'desktop-core-owner.json'
-export const DESKTOP_CORE_OWNER_VERSION = 1
+const DESKTOP_CORE_OWNER_VERSION = 1
 const CRASH_LOOP_ATTEMPT_LIMIT = 2
 
 type PendingBootRecord = { appVersion: string; attempts: number }
 
-export type DesktopCoreOwnerRecord = {
+type DesktopCoreOwnerRecord = {
   version: typeof DESKTOP_CORE_OWNER_VERSION
   enabled: boolean
   pendingBoot?: PendingBootRecord
@@ -39,7 +39,7 @@ type DesktopCoreOwnerStoreState = {
   pendingFallbackFailure: DesktopCoreOwnerDisabledAfterFailure | null
 }
 
-export type InitializeDesktopCoreOwnerOptions = {
+type InitializeDesktopCoreOwnerOptions = {
   userDataPath: string
   appVersion: string
   isServeMode: boolean

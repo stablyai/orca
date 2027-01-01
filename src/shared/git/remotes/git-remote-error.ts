@@ -143,6 +143,24 @@ function boundDiagnosticLine(diagnostic: string): string {
     : line
 }
 
+// Git's rebase stop lines (merge and apply backends); rebase=merges can print one without `error:`.
+export const REBASE_STOP_LINE_PATTERN =
+  /^(?:error: )?(?:could not apply|Failed to merge in the changes).*/im
+
+// Why: Git prints merge conflicts on stdout, which error.message (stderr) never carries.
+function extractPullConflict(error: Error, stderr: string): string | null {
+  const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
+  const conflict = /^CONFLICT \(.*/m.exec(stdout)?.[0]
+  if (!conflict) {
+    return null
+  }
+  const line = boundDiagnosticLine(stripCredentialsFromMessage(stripAnsiEscapeSequences(conflict)))
+  // Why: a merge driver's own error can precede the stop line that marks a rebase.
+  const tail = stderrTail(stderr)
+  const stopLine = REBASE_STOP_LINE_PATTERN.exec(tail)?.[0] ?? findDiagnosticLine(tail)
+  return stopLine ? `${line}\n${boundDiagnosticLine(stopLine)}` : line
+}
+
 // Why: over HTTPS Git's closing fatal: line gives only a status; the server's refusal is on remote: lines.
 const SERVER_MESSAGE_LINE_PATTERN = /^remote:[ \t=]*[^\s=].*/m
 
@@ -271,6 +289,12 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   const submodulePushFailureDetail = formatSubmodulePushFailureDetail(raw)
   if ((operation === 'push' || operation === undefined) && submodulePushFailureDetail) {
     return submodulePushFailureDetail
+  }
+
+  // Why: checked before the rest; a rebase's stderr quotes the commit subject that later checks scan.
+  const pullConflict = operation === 'pull' ? extractPullConflict(error, raw) : null
+  if (pullConflict) {
+    return pullConflict
   }
 
   // Why: `non-fast-forward`/`fetch first` also occur on fetch/pull, so gate this push-specific guidance to push.

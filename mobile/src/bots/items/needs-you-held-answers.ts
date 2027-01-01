@@ -67,7 +67,6 @@ type HeldSnapshot = {
 export const NEEDS_YOU_HOLD_MS = 5_000
 // A taken answer changes the host's reads (the item moves on, the chat works) well within this.
 const SENT_HIDE_MS = 30_000
-const OPEN_WAIT_MS = 4_000
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const NO_CLOSES: HeldItemCloses = new Map()
@@ -83,7 +82,6 @@ const listeners = createListenerSet()
 const inFlight = new Set<Promise<void>>()
 const closesInFlight = new Set<Promise<void>>()
 let appState: unknown
-let pendingOpen: (() => void) | null = null
 // The lists showing, latest last; a failure while none shows waits.
 const owners: ((message: string) => void)[] = []
 let missed: string | null = null
@@ -370,26 +368,8 @@ export function useHeldWorkerApprovalCoordinators(): readonly string[] {
   return useSyncExternalStore(listeners.subscribe, readHeldCoordinators, readHeldCoordinators)
 }
 
-/** Opens what a row asked once the answers held or going have gone, so it never shows one answered
- *  here; only the latest open waits, and at most a few seconds. */
-export function afterNeedsYouAnswers(open: () => void): void {
-  if (inFlight.size === 0 && [...entries.values()].every(({ sent }) => sent)) {
-    pendingOpen = null
-    open()
-    return
-  }
-  pendingOpen = open
-  const wait = new Promise<void>((resolve) => setTimeout(resolve, OPEN_WAIT_MS))
-  void Promise.race([flushNeedsYouAnswers(), wait]).then(() => {
-    if (pendingOpen === open) {
-      pendingOpen = null
-      open()
-    }
-  })
-}
-
 /** For a list that shows the rows, while it shows: failures go to its toast, and leaving it sends what
- *  is held and drops a waiting open. */
+ *  is held. */
 export function useNeedsYouAnswersOwner(
   showing: boolean,
   showToast: (message: string) => void
@@ -408,7 +388,6 @@ export function useNeedsYouAnswersOwner(
       if (index !== -1) {
         owners.splice(index, 1)
       }
-      pendingOpen = null
       void flushNeedsYouAnswers()
     }
   }, [showing, showToast])

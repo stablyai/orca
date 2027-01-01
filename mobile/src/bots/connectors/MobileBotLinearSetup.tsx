@@ -350,8 +350,12 @@ export function MobileBotLinearSetup(props: {
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}
         leading={
           waiting
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: cancel }
-            : { label: t('bots.linear.setup.close', 'Close'), onPress: props.onClose }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: cancel }
+            : {
+                label: t('bots.linear.setup.close', 'Close'),
+                symbol: 'close',
+                onPress: props.onClose
+              }
         }
         trailing={
           step.kind === 'turn-on'

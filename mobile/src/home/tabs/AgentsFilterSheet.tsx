@@ -20,7 +20,6 @@ import {
   useOptionPager
 } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
-import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -31,7 +30,7 @@ import {
   SwitchRow
 } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
+import { SettingsEmptyRow } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { homeComputerTitle } from '../workspaces/use-home-workspace-sections'
 
@@ -98,15 +97,6 @@ function AgentsFilterContent({
     return [...view.projects.filter((project) => !keys.has(project.key)), ...listed]
   }, [agentList, hostFilter, view.projects])
   const projectsOpen = pager.page === 'projects'
-  useBottomDrawerModalHostBackClaim(projectsOpen ? pager.close : null)
-  useBackClaim(
-    projectsOpen
-      ? () => {
-          pager.close()
-          return true
-        }
-      : null
-  )
   const groupByLabels: Record<AgentListGroupBy, string> = {
     none: t('agents.groupBy.none', 'None'),
     project: t('agents.groupBy.project', 'Project'),
@@ -116,7 +106,11 @@ function AgentsFilterContent({
     agent: t('agents.groupBy.agent', 'Agent'),
     desktop: t('agents.groupBy.computer', 'Computer')
   }
-  const done = { label: t('agents.filterSheet.done', 'Done'), onPress: onDone }
+  const done = {
+    label: t('agents.filterSheet.done', 'Done'),
+    symbol: 'check',
+    onPress: onDone
+  } as const
   const projectsLabel = t('agents.filterSheet.projects', 'Projects')
   const picked = view.projects
   const main = (
@@ -126,6 +120,7 @@ function AgentsFilterContent({
           title={t('agents.filterSheet.title', 'Filter')}
           leading={{
             label: t('agents.filterSheet.reset', 'Reset'),
+            symbol: 'reset',
             onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
             disabled: agentsFilterCount(view) === 0
           }}
@@ -209,6 +204,9 @@ function ProjectChoices(props: {
   const { picked, onPick } = props
   const [query, setQuery] = useState('')
   const needle = toComposedSearchQuery(foldSearchText(query.trim()))
+  const shown = props.projects.filter(
+    ({ name }) => !needle.lower || includesComposedSearchText(foldSearchText(name), needle)
+  )
   const computerOf = new Map(props.hosts.map((host) => [host.id, homeComputerTitle(host)]))
   return (
     <>
@@ -233,28 +231,27 @@ function ProjectChoices(props: {
           checked={picked.length === 0}
           onPress={() => onPick([])}
         />
-        {props.projects
-          .filter(
-            ({ name }) => !needle.lower || includesComposedSearchText(foldSearchText(name), needle)
+        {shown.map((project) => {
+          const { key, name, hostId, server } = project
+          const detail = [hostId ? computerOf.get(hostId) : null, server].filter(Boolean)
+          const checked = picked.some((other) => other.key === key)
+          return (
+            <CheckRow
+              key={key}
+              label={name}
+              detail={detail.join(' · ') || undefined}
+              checked={checked}
+              onPress={() =>
+                onPick(checked ? picked.filter((other) => other.key !== key) : [...picked, project])
+              }
+            />
           )
-          .map((project) => {
-            const { key, name, hostId, server } = project
-            const detail = [hostId ? computerOf.get(hostId) : null, server].filter(Boolean)
-            const checked = picked.some((other) => other.key === key)
-            return (
-              <CheckRow
-                key={key}
-                label={name}
-                detail={detail.join(' · ') || undefined}
-                checked={checked}
-                onPress={() =>
-                  onPick(
-                    checked ? picked.filter((other) => other.key !== key) : [...picked, project]
-                  )
-                }
-              />
-            )
-          })}
+        })}
+        {needle.lower && shown.length === 0 ? (
+          <SettingsEmptyRow>
+            {t('bots.skills.noMatch', 'No projects match your search.')}
+          </SettingsEmptyRow>
+        ) : null}
       </ListGroup>
     </>
   )

@@ -53,7 +53,7 @@ export function recordLarkTurnActivity(
 }
 
 export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed' | 'stopped' {
-  if (outcome === 'stop_covered') {
+  if (outcome === 'stop_covered' || outcome === 'cancelled') {
     return 'stopped'
   }
   if (

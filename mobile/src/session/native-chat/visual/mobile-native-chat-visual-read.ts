@@ -165,6 +165,9 @@ function imageCall(source: MobileNativeChatVisualSource): NativeChatVisualImageC
     ) {
       return 'unsupported'
     }
+    if (params.literalAmpersands && !response.ok && response.error.code === 'invalid_argument') {
+      return { ok: false, error: response.error.code }
+    }
     return nativeChatVisualImageRead.interpret(response) ?? 'unreachable'
   }
 }

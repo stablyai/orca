@@ -9,6 +9,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
@@ -96,11 +97,13 @@ function CustomAcpPreview(): React.JSX.Element | null {
   const settings = useAppStoreKey('settings')
   return settings ? (
     <div className="settings-view-shell p-6">
-      <CustomAcpAgentsSetting
-        settings={settings}
-        updateSettings={appStoreActions.updateSettings}
-        hostScope={LOCAL_SETTINGS_HOST_SCOPE}
-      />
+      <ConfirmationDialogProvider>
+        <CustomAcpAgentsSetting
+          settings={settings}
+          updateSettings={appStoreActions.updateSettings}
+          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+        />
+      </ConfirmationDialogProvider>
     </div>
   ) : null
 }

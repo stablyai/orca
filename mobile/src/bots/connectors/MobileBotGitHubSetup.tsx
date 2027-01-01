@@ -8,8 +8,10 @@ import { ArrowUpRight } from 'lucide-react-native'
 import {
   BOT_GITHUB_OFF,
   GITHUB_BOT_MENTION,
+  gitHubWorksAsOf,
   type ConnectorGitHubInstallation
 } from '#shared/connector-bot-github-contract'
+import { gitHubWorksAsText } from './MobileGitHubSignInLine'
 import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
 import { joinSentences } from '#shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -81,6 +83,7 @@ export function MobileBotGitHubSetup(props: {
     return true
   })
   const state = github.view.status === 'ready' ? github.view.value : null
+  const worksAs = gitHubWorksAsOf(state, bot.id)
   const step =
     trip.status === 'waiting'
       ? 'waiting'
@@ -129,11 +132,15 @@ export function MobileBotGitHubSetup(props: {
           text: `${command} ${t('bots.github.setup.preview.ask', 'review this PR')}`,
           copy: command
         }}
-        footer={t(
-          'bots.github.setup.pushesOnHost',
-          '{{name}} pushes code from {{host}} with its git login.',
-          { name: bot.name, host: hostName }
-        )}
+        footer={
+          worksAs
+            ? gitHubWorksAsText(worksAs, hostName, bot.name, t)
+            : t(
+                'bots.github.setup.pushesOnHost',
+                '{{name}} pushes code from {{host}} with its git login.',
+                { name: bot.name, host: hostName }
+              )
+        }
         banner={props.banner}
         showToast={props.showToast}
         onDone={props.onDone}
@@ -300,8 +307,12 @@ export function MobileBotGitHubSetup(props: {
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}
         leading={
           step === 'waiting'
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: cancel }
-            : { label: t('bots.github.setup.close', 'Close'), onPress: props.onClose }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: cancel }
+            : {
+                label: t('bots.github.setup.close', 'Close'),
+                symbol: 'close',
+                onPress: props.onClose
+              }
         }
         trailing={
           step === 'turn-on'
@@ -309,6 +320,7 @@ export function MobileBotGitHubSetup(props: {
                 label: bot.github
                   ? t('bots.github.setup.finish', 'Done')
                   : t('bots.connect.turnOnShort', 'Turn on'),
+                symbol: bot.github ? 'check' : undefined,
                 busy: saving,
                 disabled: !props.online,
                 onPress: () => void turnOn()

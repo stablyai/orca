@@ -146,7 +146,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   keepTarget: { maxWidth: '100%', minHeight: 44, justifyContent: 'center' },
   keep: {
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.translucentFill,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xsm

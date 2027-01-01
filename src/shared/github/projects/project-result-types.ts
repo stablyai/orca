@@ -49,6 +49,7 @@ type GitHubProjectViewErrorReason =
   | 'request_invalid'
   | 'request_failed'
   | 'unexpected_rest_response'
+  | 'assignees_not_changed'
 
 export type GitHubProjectViewError = {
   type: GitHubProjectViewErrorType
