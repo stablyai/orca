@@ -167,7 +167,7 @@ function createDelayReport(
 }
 
 /**
- * Main always traces a once-a-minute stall summary so a support capture shows main stalls;
+ * Main and orcad trace a once-a-minute stall summary so a support capture shows their stalls;
  * the per-second histogram file stays opt-in for perf runs and keeps a fixed tick.
  */
 export function startEventLoopDelayProbe(
@@ -182,8 +182,9 @@ export function startEventLoopDelayProbe(
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
   const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
+  // orcad installs its trace sink before this, so without one nothing would read the summary.
   const stallSummary =
-    processKind === 'main'
+    processKind === 'main' || hasActiveTraceSink()
       ? createEventLoopStallSummary(
           startedAt,
           {
@@ -204,7 +205,8 @@ export function startEventLoopDelayProbe(
     return
   }
   if (stallSummary) {
-    recordSyncCallsOnThisThread(true)
+    // Most of the recording cost is the per-call CPU read; orcad skips it and keeps maxGapCpuMs.
+    recordSyncCallsOnThisThread(true, processKind === 'main')
     subscribeSystemPowerLifecycle({
       onSuspend: stallSummary.pause,
       onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
