@@ -1,4 +1,9 @@
 import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import {
+  awaitsServerFrames,
+  serverShowsNoTabs
+} from '../../workspace-layout/server/awaited-server-frames'
 import {
   readRuntimeStatuses,
   runtimeHostStatusEntry
@@ -85,7 +90,8 @@ export type WebRuntimeBrowserCreationContext = {
   provisionalPageId: string
   hostSupportsKnownPageId: boolean
   expectsClientHosting: boolean
-  /** The server's frames draw this workspace: its main writes the tab before the page starts. */
+  /** The server's frames draw this workspace, or will from this tab on: its main writes the tab
+   *  before the page starts. */
   frameDrawn: boolean
   unsubscribeFocusGuard: () => void
   guardedPageId: string
@@ -95,6 +101,16 @@ export type WebRuntimeBrowserCreationContext = {
   /** Ends the placeholder's drawn hold; runs once the create settled, whatever its outcome. */
   releaseDrawn?: () => void
   expectedCurrentLocalTabId?: string | null
+}
+
+/** The server's open stream draws this workspace once it has a tab; that frame can come before the create answers. */
+function framesDrawFirstTab(environmentId: string, worktreeId: string): boolean {
+  const state = useAppStore.getState()
+  return (
+    mirroredRuntimeEnvironmentIdForWorkspace(state, worktreeId) === environmentId &&
+    (serverShowsNoTabs(environmentId, worktreeId) ||
+      awaitsServerFrames(state, environmentId, worktreeId))
+  )
 }
 
 export function createWebRuntimeBrowserCreationContext(
@@ -128,7 +144,9 @@ export function createWebRuntimeBrowserCreationContext(
     provisionalPageId,
     hostSupportsKnownPageId,
     expectsClientHosting,
-    frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
+    frameDrawn:
+      isFrameDrawnServerWorkspace(environmentId, args.worktreeId) ||
+      (hostSupportsKnownPageId && framesDrawFirstTab(environmentId, args.worktreeId)),
     unsubscribeFocusGuard: (): void => {},
     guardedPageId: provisionalPageId,
     createdPageId: null,

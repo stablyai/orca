@@ -147,21 +147,27 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
+    let drawnByFrames = false
+    const navigatesBeforeFrame = context.frameDrawn && placement.kind !== 'client'
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
-      if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
+      if (navigatesBeforeFrame && navigateAfterCreate && args.initialNavigationSignal) {
         await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
         if (stagedClosedByUser()) {
           throw new StagedWebRuntimeBrowserTabCancelledError()
         }
       }
       // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
-      await settleFrameDrawnBrowserCreate(context, created, placement.kind === 'client')
+      drawnByFrames = await settleFrameDrawnBrowserCreate(
+        context,
+        created,
+        placement.kind === 'client'
+      )
       if (stagedClosedByUser()) {
         throw new StagedWebRuntimeBrowserTabCancelledError()
       }
     }
-    if (context.frameDrawn && placement.kind !== 'client') {
+    if (drawnByFrames && placement.kind !== 'client') {
       completeWebRuntimeBrowserCreation(context)
       pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
         navigateAfterCreate ? undefined : stagedPageId
@@ -231,7 +237,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (!materialized) {
       throw new Error('The created browser tab did not materialize in the client.')
     }
-    if (navigateAfterCreate && args.initialNavigationSignal) {
+    if (navigateAfterCreate && args.initialNavigationSignal && !navigatesBeforeFrame) {
       await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
     }
     // Materialization can see a host-owned row after staged X; recheck staged liveness after the wait or success skips required host cleanup.

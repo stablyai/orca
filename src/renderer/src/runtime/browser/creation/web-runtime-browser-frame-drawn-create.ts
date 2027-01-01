@@ -5,6 +5,8 @@ import { useAppStore } from '../../../store/index'
 import { subscribeAppStoreKeys } from '../../../store/use-app-store-keys'
 import { pendingEmptyGroupCreation } from '../../workspace-layout/commands/empty-group-layout-owner'
 import { afterLayoutFrame } from '../../workspace-layout/frames/layout-frame-position'
+import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { awaitsServerFrames } from '../../workspace-layout/server/awaited-server-frames'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import {
   discardStagedWebRuntimeBrowserTab,
@@ -131,19 +133,27 @@ export function frameDrawnCreatePlace(
   }
 }
 
-/** Waits for the frame that shows the created tab, then lets frames draw the placeholder as that tab. */
+/** Waits for the frame that shows the created tab, then lets frames draw the placeholder as that tab.
+ *  False when the workspace stays on the mirror, which then adopts the placeholder. */
 export async function settleFrameDrawnBrowserCreate(
   context: WebRuntimeBrowserCreationContext,
   created: BrowserTabCreateResult,
   /** A client-hosted page's handle comes with its placement from session.tabs, as before. */
   clientHosted: boolean
-): Promise<void> {
-  await waitForLayoutFrame(created.frameSeq, context.environmentId)
-  const staged = context.staged
-  if (!staged) {
-    return
-  }
+): Promise<boolean> {
+  const { environmentId, staged } = context
+  const { worktreeId } = context.args
+  await waitForLayoutFrame(created.frameSeq, environmentId)
   const state = useAppStore.getState()
+  if (
+    !isFrameDrawnServerWorkspace(environmentId, worktreeId) &&
+    !awaitsServerFrames(state, environmentId, worktreeId)
+  ) {
+    return false
+  }
+  if (!staged) {
+    return true
+  }
   if (created.browserPageId !== staged.pageId) {
     // A host that minted its own id: its frame draws that tab, so the placeholder goes.
     discardStagedWebRuntimeBrowserTab(staged)
@@ -157,6 +167,7 @@ export async function settleFrameDrawnBrowserCreate(
     })
   }
   staged.releaseDrawn?.()
+  return true
 }
 
 export function waitForLayoutFrame(frameSeq: number | undefined, environmentId: string) {
