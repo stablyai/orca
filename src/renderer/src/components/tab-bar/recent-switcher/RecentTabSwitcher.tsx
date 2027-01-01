@@ -132,6 +132,12 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     }
   }, [])
 
+  const cancel = useCallback((): void => {
+    openGenerationRef.current += 1
+    pendingRef.current = null
+    setSwitcherState(null)
+  }, [setSwitcherState])
+
   const openOrAdvance = useCallback(
     (direction: 1 | -1): void => {
       const current = switcherRef.current
@@ -143,7 +149,8 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         }
       }
       // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
-      if (!current && isModalBackdropShown()) {
+      if (isModalBackdropShown()) {
+        cancel()
         return
       }
       const store = useAppStore.getState()
@@ -289,10 +296,14 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           })
       }
     },
-    [setSwitcherState, settleReleasedLookup]
+    [cancel, setSwitcherState, settleReleasedLookup]
   )
 
   const commit = useCallback((): void => {
+    if (isModalBackdropShown()) {
+      cancel()
+      return
+    }
     const current = switcherRef.current
     const pending = pendingRef.current
     if (pending && (pending.wrapped || !current)) {
@@ -314,13 +325,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         commitSwitcherItem(selected, current.targetWorktreeId, current.targetRef)
       }
     }
-  }, [setSwitcherState])
-
-  const cancel = useCallback((): void => {
-    openGenerationRef.current += 1
-    pendingRef.current = null
-    setSwitcherState(null)
-  }, [setSwitcherState])
+  }, [cancel, setSwitcherState])
 
   useEffect(() => {
     const unsubscribeKeyDown = window.api.ui.onCtrlTabKeyDown(({ shiftKey }) => {
