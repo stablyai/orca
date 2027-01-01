@@ -33,13 +33,15 @@ export type PreQuitCleanupFailureMode = 'continue' | 'abort'
 export type UpdateInstallTrigger =
   | 'manual'
   | 'after-download'
+  /** A window's restart that first had to wait for Squirrel. */
+  | 'after-staging'
   | 'remote'
   | 'automatic'
   | 'team-policy'
 
 /** The local window's preload checkpoints the renderer before invoking; every other trigger needs main to. */
 export function isLocalWindowInstall(trigger: UpdateInstallTrigger): boolean {
-  return trigger === 'manual' || trigger === 'after-download'
+  return trigger === 'manual' || trigger === 'after-download' || trigger === 'after-staging'
 }
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {

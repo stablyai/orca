@@ -145,7 +145,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       '--request sends a new version of a request somebody answered.'
     ],
     examples: [
-      "orca bot change soul --old 'Never deploy on Fridays.' --new 'Never deploy on weekends.' --title 'No weekend deploys' --why 'Lea wants quiet weekends.'"
+      "orca bot change soul --old 'Never deploy on Fridays.' --new 'Never deploy on weekends.' --title 'no weekend deploys' --why 'Lea wants quiet weekends.'"
     ]
   },
   {

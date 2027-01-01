@@ -46,7 +46,7 @@ export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         `${CHANNEL}, never its name. A private channel must have the bot in it.`,
         'Replies under the post reach the bot.',
         '--card-file <path|-> posts a JSON card (- reads stdin); in the thread that woke you use `orca bot reply --card-file`. It is the same card as in Slack: `orca skills get orca-cli --reference slack-cards` has its format. Teams draws an area chart as lines, and shows only PNG, JPEG or GIF pictures up to 1 MB and 1024 x 1024, at an address that does not redirect.',
-        `It takes no files; link to them instead. ${CHAT_WOKEN_NOTE} That one sends pictures with --file: PNG, JPEG or GIF, up to 1 MB and 1024 x 1024.`,
+        `It takes no files; link to them instead. ${CHAT_WOKEN_NOTE} That one sends pictures with --file: PNG, JPEG or GIF, up to 1 MB and 1024 x 1024. In a direct message it offers any other file up to 20 MB, which goes once the person accepts.`,
         CHAT_TEXT_FILE_NOTE
       ]
     },
