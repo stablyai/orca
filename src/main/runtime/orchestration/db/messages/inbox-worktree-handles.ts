@@ -1,5 +1,6 @@
 import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import { readCreatedWorktreeEffect } from '../../terminal-authority/release/terminal-less-worker-release'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
@@ -27,6 +28,28 @@ function matchesHost(scope: string | null, hostId: ExecutionHostId): boolean {
     case 'unreadable':
       return false
   }
+}
+
+// A restart rebinds both live handles, but the start effects still name the agent that sent the mail.
+function originalAgentHandle(effectsJson: string): string | null {
+  let effects: unknown
+  try {
+    effects = JSON.parse(effectsJson)
+  } catch {
+    return null
+  }
+  for (const effect of Array.isArray(effects) ? effects : []) {
+    if (
+      effect?.kind === 'terminal' &&
+      effect.role === 'agent' &&
+      (effect.action === 'created' || effect.action === 'reused') &&
+      typeof effect.id === 'string' &&
+      isTerminalHandle(effect.id)
+    ) {
+      return effect.id
+    }
+  }
+  return null
 }
 
 /** Worker mail outlives the terminal. A Run can span many worktrees, so never add its mailbox. */
@@ -70,6 +93,10 @@ export function inboxWorktreeHandles(
     // A handoff can replace the resource's handle. Keep the original worker's mail too.
     if (handles.has(address) && worker.terminal_handle) {
       handles.add(worker.terminal_handle)
+      const original = originalAgentHandle(worker.effects)
+      if (original) {
+        handles.add(original)
+      }
     }
   }
   // A dispatch assigned directly to an existing terminal has no worker_dispatches row.
