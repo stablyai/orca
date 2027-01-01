@@ -297,7 +297,7 @@ export class RoutedWebSocketAgent extends Agent {
           return
         }
         tunnelSocket = stream
-        if (!secure) {
+        if (!secure || ('authorized' in stream && stream.authorized)) {
           finish('tunnel', stream)
           return
         }

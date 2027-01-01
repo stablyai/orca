@@ -226,8 +226,8 @@ it('opens secure WebSockets that need the system list, direct and through both k
     `http://127.0.0.1:${await listen(plainProxy, cleanups)}`,
     `https://127.0.0.1:${await listen(secureProxy, cleanups)}`
   ]
-  const open = (proxy: string | null, options = {}): Promise<unknown> => {
-    const route = proxy === null ? null : { proxy: new URL(proxy), directFallback: false }
+  const open = (proxy: string | null, options = {}, directFallback = false): Promise<unknown> => {
+    const route = proxy === null ? null : { proxy: new URL(proxy), directFallback }
     const agent = new RoutedWebSocketAgent({ secure: true, resolveProxy: async () => route })
     const socket = createEnvProxiedWebSocket(`wss://127.0.0.1:${port}/`, { agent, ...options })
     return new Promise((resolve) => {
@@ -243,6 +243,8 @@ it('opens secure WebSockets that need the system list, direct and through both k
   for (const route of [...routes, ...routes]) {
     await expect(open(route), String(route)).resolves.toBe('open')
   }
+  // The race with a direct dial takes a tunnel whose handshake is already done.
+  await expect(open(routes[1]!, {}, true)).resolves.toBe('open')
   // A list the caller brings is never widened.
   await expect(open(null, { ca: root(builtIn) })).resolves.toBe('UNABLE_TO_GET_ISSUER_CERT_LOCALLY')
 })
