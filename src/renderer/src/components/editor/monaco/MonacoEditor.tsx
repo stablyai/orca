@@ -254,7 +254,10 @@ export default function MonacoEditor({
     content,
     language,
     markdownDocuments,
-    conflictDecorationsEnabled
+    conflictDecorationsEnabled,
+    fileId,
+    filePath,
+    packageScriptsEnabled: Boolean(worktreeId) && !readOnly && !passiveMirror
   })
 
   const handleMount = useMonacoEditorMount({

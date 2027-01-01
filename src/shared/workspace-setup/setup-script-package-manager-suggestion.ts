@@ -7,9 +7,9 @@ import { parseJsonObject } from './setup-script-import-parsers'
 import { isSetupScriptImportFieldWithinLimit } from './setup-script-import-limits'
 
 const PACKAGE_JSON_PATH = 'package.json'
-type PackageManagerName = 'pnpm' | 'bun' | 'yarn' | 'npm'
+export type PackageManagerName = 'pnpm' | 'bun' | 'yarn' | 'npm'
 
-const PACKAGE_MANAGER_LOCKFILES = [
+export const PACKAGE_MANAGER_LOCKFILES = [
   { path: 'pnpm-lock.yaml', manager: 'pnpm', setup: 'pnpm install' },
   { path: 'bun.lock', manager: 'bun', setup: 'bun install' },
   { path: 'bun.lockb', manager: 'bun', setup: 'bun install' },
@@ -68,7 +68,7 @@ function fallbackFileExists(readFile: SetupScriptImportFileRead): SetupScriptImp
   return async (relativePath) => (await readFile(relativePath)) !== null
 }
 
-function getPackageManagerName(value: unknown): PackageManagerName | null {
+export function getPackageManagerName(value: unknown): PackageManagerName | null {
   if (typeof value !== 'string' || !isSetupScriptImportFieldWithinLimit(value)) {
     return null
   }
