@@ -11,7 +11,8 @@ import {
   threadKey,
   threadTurn,
   type ThreadChoice,
-  type ThreadIdentity
+  type ThreadIdentity,
+  type ThreadRecord
 } from '#shared/threads/thread-record'
 import type { ThreadChangeRefusal, ThreadsChangeResult } from '#shared/threads/thread-wire'
 import {
@@ -117,6 +118,22 @@ export class ThreadChanges {
     const { store } = this.deps
     const gone = Object.values(store.records()).filter(
       ({ chat, choice }) => chat && choice?.state !== 'deleted' && deleted?.hasSession(chat)
+    )
+    if (gone.length > 0) {
+      store.batch(() => {
+        for (const { choice: _choice, last: _last, ...thread } of gone) {
+          this.markDeleted(thread)
+        }
+      })
+    }
+  }
+
+  /** A chat now holds a terminal's conversation: only the chat lists it, so the terminal's row is retired. */
+  dropAdoptedTerminals(owned: (record: ThreadRecord) => boolean): void {
+    const { store } = this.deps
+    const gone = Object.values(store.records()).filter(
+      (record) =>
+        !record.chat && !!record.provider && record.choice?.state !== 'deleted' && owned(record)
     )
     if (gone.length > 0) {
       store.batch(() => {

@@ -27,6 +27,7 @@ import {
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { rowConversationOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import {
   endThreadSnoozeOnNews,
   markThreadsSeen,
@@ -238,7 +239,11 @@ export class ThreadsPart implements Threads {
       return
     }
     this.captureOpen(row)
-    if (!findThreadRecord(this.store.records(), thread) && row.executionHost !== 'shared') {
+    if (
+      !findThreadRecord(this.store.records(), thread) &&
+      row.executionHost !== 'shared' &&
+      (thread.chat || !this.chatOwnsTerminal(thread))
+    ) {
       // A chat's looks are its own, but desktops learn of its snooze from its record.
       this.store.put(thread)
     }
@@ -362,10 +367,30 @@ export class ThreadsPart implements Threads {
     this.changes.dropDeletedChats(getStructuredAgentSessionHost()?.deps.store.deletedChats)
   }
 
+  dropAdoptedTerminals(): void {
+    this.changes.dropAdoptedTerminals((record) => this.chatOwnsTerminal(record))
+  }
+
+  /** Whether a chat already continues this terminal conversation, so only the chat lists it. */
+  private chatOwnsTerminal({ workspace, agent, provider }: Pick<ThreadRecord, 'workspace' | 'agent' | 'provider'>): boolean {
+    const store = getStructuredAgentSessionHost()?.deps.store
+    if (!provider || !store || typeof store.conversationsKeyedBy !== 'function') {
+      return false
+    }
+    return rowConversationOwners(store)(agent, provider).some(
+      (owner) => owner.workspaceId === workspace
+    )
+  }
+
   sync(request: ThreadsSyncRequest): ThreadsSyncResult {
     // Also clears the threads of chats that an older Orca deleted.
     this.dropDeletedChats()
-    return syncWithDesktop(request, this.store, this.deps, (pane) => this.keepLook(pane))
+    // And of terminal conversations a chat took over, whose terminal rows older Orcas kept.
+    this.dropAdoptedTerminals()
+    const result = syncWithDesktop(request, this.store, this.deps, (pane) => this.keepLook(pane))
+    // A desktop can report its old terminal row in the same sync that brings the chat that took it over.
+    this.dropAdoptedTerminals()
+    return result
   }
 
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
@@ -508,7 +533,9 @@ export class ThreadsPart implements Threads {
       !(identity.chat || identity.provider) ||
       seen?.worker ||
       !isOwnerFiled(identity.workspace) ||
-      this.deps.bots.botOfWorkspace(identity.workspace)
+      this.deps.bots.botOfWorkspace(identity.workspace) ||
+      // A terminal conversation a chat took over lists as that chat alone.
+      (!identity.chat && this.chatOwnsTerminal(identity))
     ) {
       return
     }
