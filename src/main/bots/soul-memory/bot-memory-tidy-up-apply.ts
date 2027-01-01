@@ -15,7 +15,7 @@ import type { BotMemoryRecord } from './bot-memory-record'
 import { checkTidyUpOps, TIDY_UP_KEEP_SKIP } from './bot-memory-ops'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
 import { parseTidyUpOps } from './bot-memory-ops-reply'
-import { TIDY_UP_FAILURES, type TidyUpApplied } from './bot-memory-tidy-up'
+import { TIDY_UP_ARCHIVE, TIDY_UP_FAILURES, type TidyUpApplied } from './bot-memory-tidy-up'
 import {
   checkTidyUpDraft,
   tidyUpChangeFor,
@@ -80,15 +80,17 @@ export async function applyTidyUpDraft(
 /** `memory/<name>.md` as a word of its own: never part of a longer path or a web address. */
 const TOPIC_REFERENCE = /(?<=^|[\s([`"'*])memory\/([\w-]+)\.md(?=[,;]|[)\]`"'*,;:!?.]*(?:\s|$))/g
 
-/** Whether a new line names a topic file that isn't there and that the plan doesn't write. */
+/** Whether a new line names a topic file that isn't there and that the plan doesn't write. The archive
+ *  counts as there: Orca makes it itself. */
 async function namesMissingFile(
   fs: Pick<BotHomeFilesystem, 'fileMissing'>,
   folder: string,
   { change, topics }: TidyUpPlan
 ): Promise<boolean> {
   const named = change.added.flatMap(({ line }) => [...line.matchAll(TOPIC_REFERENCE)])
+  const made = new Set([...topics.keys(), TIDY_UP_ARCHIVE])
   for (const [, name] of named) {
-    if (!topics.has(name) && (await fs.fileMissing(join(folder, 'memory', `${name}.md`)))) {
+    if (!made.has(name) && (await fs.fileMissing(join(folder, 'memory', `${name}.md`)))) {
       return true
     }
   }
