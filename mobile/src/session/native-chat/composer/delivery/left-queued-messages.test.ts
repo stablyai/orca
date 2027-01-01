@@ -1,3 +1,4 @@
+import { markRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { expect, it } from 'vitest'
 import {
   decodeDeviceStoreValue,
@@ -128,4 +129,165 @@ it('sends a message left in a chat once, in order, and leaves the rest of the ro
   host.onAsked = () => save({})
   await send(new Set(), true)
   expect(host.taken).toEqual(both)
+})
+
+it('reports whether a transient failure requires a retry', async () => {
+  const queued = (text: string) => ({
+    text,
+    skills: [],
+    skillOrigin: null,
+    images: [],
+    files: [],
+    clientMessageId: structuredSessionOperationId()
+  })
+  const draft = { text: '', skills: [], images: [], files: [], inFlight: [] }
+  const msg = queued('retry me')
+  const { store, save } = phone({ open: { ...draft, sessionId: 'open', queued: [msg] } })
+  const { client, host } = computer()
+
+  // 1. Draft store read fails -> retry
+  const failingStore: PageDeviceStore = {
+    available: () => true,
+    read: async () => ({ status: 'unavailable' }),
+    write: async () => ({ written: false })
+  }
+  await expect(
+    sendLeftQueuedMessages({
+      client,
+      store: failingStore,
+      workspaces: [{ worktreeId: 'wt', botChat: false }],
+      sent: new Set(),
+      mayTidy: () => true
+    })
+  ).resolves.toBe(true)
+
+  // 2. session.tabs.list throws -> retry
+  const tabsFailClient = {
+    getState: () => 'connected',
+    sendRequest: async (method: string) => {
+      if (method === 'session.tabs.list') {
+        throw new Error('transient tabs error')
+      }
+      return { id: '1', ok: true, result: {}, _meta: { runtimeId: 'r' } }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture matching RpcClient methods used here.
+  } as unknown as RpcClient
+  await expect(
+    sendLeftQueuedMessages({
+      client: tabsFailClient,
+      store,
+      workspaces: [{ worktreeId: 'wt', botChat: false }],
+      sent: new Set(),
+      mayTidy: () => true
+    })
+  ).resolves.toBe(true)
+
+  // 3. agentSession.history returns no fence -> retry
+  const noFenceClient = {
+    getState: () => 'connected',
+    sendRequest: async (method: string) => {
+      if (method === 'session.tabs.list') {
+        return {
+          id: '1',
+          ok: true,
+          result: { tabs: [{ type: 'agent-session', id: 'open', sessionId: 'open' }] },
+          _meta: { runtimeId: 'r' }
+        }
+      }
+      if (method === 'agentSession.history') {
+        return { id: '1', ok: true, result: { ok: true, page: {} }, _meta: { runtimeId: 'r' } }
+      }
+      return { id: '1', ok: true, result: {}, _meta: { runtimeId: 'r' } }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture matching RpcClient methods used here.
+  } as unknown as RpcClient
+  await expect(
+    sendLeftQueuedMessages({
+      client: noFenceClient,
+      store,
+      workspaces: [{ worktreeId: 'wt', botChat: false }],
+      sent: new Set(),
+      mayTidy: () => true
+    })
+  ).resolves.toBe(true)
+
+  // 4. agentSession.send returns ambiguous/unknown delivery -> retry
+  const unknownClient = {
+    getState: () => 'connected',
+    sendRequest: async (method: string, params: unknown) => {
+      if (method === 'agentSession.send') {
+        throw markRpcDeliveryUnknown(new Error('lost'))
+      }
+      return client.sendRequest(method, params)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture matching RpcClient methods used here.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture matching RpcClient methods used here.
+  } as unknown as RpcClient
+  await expect(
+    sendLeftQueuedMessages({
+      client: unknownClient,
+      store,
+      workspaces: [{ worktreeId: 'wt', botChat: false }],
+      sent: new Set(),
+      mayTidy: () => true
+    })
+  ).resolves.toBe(true)
+
+  // 5. Succeeds on next attempt -> no retry
+  host.answers = true
+  await expect(
+    sendLeftQueuedMessages({
+      client,
+      store,
+      workspaces: [{ worktreeId: 'wt', botChat: false }],
+      sent: new Set(),
+      mayTidy: () => true
+    })
+  ).resolves.toBe(false)
+
+  // 6. Permanent refusal (rejected) -> no retry
+  save({ open: { ...draft, sessionId: 'open', queued: [queued('too large')] } })
+  const rejectedClient = {
+    getState: () => 'connected',
+    sendRequest: async (method: string) => {
+      if (method === 'session.tabs.list') {
+        return {
+          id: '1',
+          ok: true,
+          result: { tabs: [{ type: 'agent-session', id: 'open', sessionId: 'open' }] },
+          _meta: { runtimeId: 'r' }
+        }
+      }
+      if (method === 'agentSession.history') {
+        return {
+          id: '1',
+          ok: true,
+          result: { ok: true, page: { fence: 3 } },
+          _meta: { runtimeId: 'r' }
+        }
+      }
+      if (method === 'agentSession.send') {
+        return {
+          id: '1',
+          ok: true,
+          result: {
+            ok: false,
+            refusal: { code: 'agent_session_operation_invalid', message: 'rejected permanently' }
+          },
+          _meta: { runtimeId: 'r' }
+        }
+      }
+      return { id: '1', ok: true, result: {}, _meta: { runtimeId: 'r' } }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture matching RpcClient methods used here.
+  } as unknown as RpcClient
+  await expect(
+    sendLeftQueuedMessages({
+      client: rejectedClient,
+      store,
+      workspaces: [{ worktreeId: 'wt', botChat: false }],
+      sent: new Set(),
+      mayTidy: () => true
+    })
+  ).resolves.toBe(false)
 })

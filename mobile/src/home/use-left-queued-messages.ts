@@ -11,6 +11,8 @@ import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 
 // The screen over Home may be the very chat, which sends its own queue first.
 const COVERED_WAIT_MS = 10_000
+// Bounded backoff retries when a connected host hits a transient failure draining left queued messages.
+const RETRY_DELAYS_MS = [2_000, 5_000, 15_000] as const
 
 type HostClient = { hostId: string; client: RpcClient; state: ConnectionState }
 
@@ -60,20 +62,67 @@ export function useLeftQueuedMessages(args: {
     [connected, hostLastConnected]
   )
   useEffect(() => {
+    let cancelled = false
+    const retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+    const clearRetryTimer = (hostId: string): void => {
+      const existing = retryTimers.get(hostId)
+      if (existing !== undefined) {
+        clearTimeout(existing)
+        retryTimers.delete(hostId)
+      }
+    }
+    const drainHost = async (hostId: string, attempt: number): Promise<void> => {
+      if (cancelled) {
+        return
+      }
+      const entry = latest.current.connected.find((host) => host.hostId === hostId)
+      if (!entry || entry.workspaces.length === 0) {
+        return
+      }
+      const store = homeComputerStore(hostId)
+      if (!store) {
+        return
+      }
+      let needsRetry = false
+      try {
+        needsRetry = await sendLeftQueuedMessages({
+          client: entry.client,
+          store,
+          workspaces: entry.workspaces,
+          sent: sent.current,
+          mayTidy: (worktreeId) =>
+            latest.current.focused &&
+            !holdsSharedDraftRow(durableDraftRowKey(hostId, 'chat', worktreeId, ''))
+        })
+      } catch (error: unknown) {
+        console.warn('[home] could not read queued messages', error)
+        needsRetry = true
+      }
+      if (cancelled || !needsRetry) {
+        return
+      }
+      const delay = RETRY_DELAYS_MS[attempt]
+      if (delay === undefined) {
+        return
+      }
+      if (!latest.current.connected.some((host) => host.hostId === hostId)) {
+        return
+      }
+      clearRetryTimer(hostId)
+      retryTimers.set(
+        hostId,
+        setTimeout(() => {
+          retryTimers.delete(hostId)
+          if (cancelled) {
+            return
+          }
+          running.current = running.current.then(() => drainHost(hostId, attempt + 1))
+        }, delay)
+      )
+    }
     const send = async (): Promise<void> => {
-      for (const { client, hostId, workspaces } of latest.current.connected) {
-        const store = workspaces.length > 0 ? homeComputerStore(hostId) : null
-        if (store) {
-          await sendLeftQueuedMessages({
-            client,
-            store,
-            workspaces,
-            sent: sent.current,
-            mayTidy: (worktreeId) =>
-              latest.current.focused &&
-              !holdsSharedDraftRow(durableDraftRowKey(hostId, 'chat', worktreeId, ''))
-          })
-        }
+      for (const { hostId } of latest.current.connected) {
+        await drainHost(hostId, 0)
       }
     }
     const timer = setTimeout(
@@ -84,6 +133,13 @@ export function useLeftQueuedMessages(args: {
       },
       focused ? 0 : COVERED_WAIT_MS
     )
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      for (const retryTimer of retryTimers.values()) {
+        clearTimeout(retryTimer)
+      }
+      retryTimers.clear()
+    }
   }, [due, focused])
 }

@@ -97,15 +97,15 @@ async function sendInOrder(
   messages: readonly SelfSending[],
   sent: Set<string>,
   stillWaits: (id: string) => Promise<boolean>
-): Promise<void> {
+): Promise<boolean> {
   const terms = await readSendTerms(client, sessionId, botChat)
   if (!terms) {
-    return
+    return true
   }
   for (const { alternate, clientMessageId, files, images, skills, text } of messages) {
     // Its chat may have been opened during the reads, and the message deleted, paused or edited there.
     if (!(await stillWaits(clientMessageId))) {
-      return
+      return false
     }
     const body = prepareMobileStructuredSendBody(
       text,
@@ -116,7 +116,7 @@ async function sendInOrder(
       terms.takesSkills ? skills : []
     )
     if (!body.ok) {
-      return
+      return false
     }
     const outcome = await sendMobileStructuredAgentSessionMessage({
       client,
@@ -132,11 +132,15 @@ async function sendInOrder(
       // It stays in its chat's queue, which says why when it is opened.
       onError: () => {}
     })
+    if (outcome === 'unknown') {
+      return true
+    }
     if (outcome !== 'accepted' && outcome !== 'queued') {
-      return
+      return false
     }
     sent.add(clientMessageId)
   }
+  return false
 }
 
 /** The saved row without what was sent, and with anything a newer page keeps there. */
@@ -177,13 +181,14 @@ export async function sendLeftQueuedMessages(args: {
   sent: Set<string>
   /** Nothing holds that workspace's chats open, so its row may be written here. */
   mayTidy: (worktreeId: string) => boolean
-}): Promise<void> {
+}): Promise<boolean> {
   const { sent, store, workspaces } = args
   const keys = workspaces.map(({ worktreeId }) => draftStoreKey('chat', worktreeId, ''))
   const read = await store.read('draft', keys)
   if (read.status !== 'ok') {
-    return
+    return true
   }
+  let retry = false
   for (const [at, value] of read.values.entries()) {
     const drafts = value ? [...parseSavedDrafts(decodeDeviceStoreValue(value)).values()] : []
     if (drafts.some(({ queued }) => queued?.length)) {
@@ -197,9 +202,19 @@ export async function sendLeftQueuedMessages(args: {
           )
         )
       }
-      await sendWorkspace(args.client, workspaces[at]!, drafts, sent, stillWaits).catch(
-        (error: unknown) => console.warn('[home] a queued message is still waiting', error)
-      )
+      const workspaceRetry = await sendWorkspace(
+        args.client,
+        workspaces[at]!,
+        drafts,
+        sent,
+        stillWaits
+      ).catch((error: unknown) => {
+        console.warn('[home] a queued message is still waiting', error)
+        return true
+      })
+      if (workspaceRetry) {
+        retry = true
+      }
       const gone = drafts.some((draft) => draft.queued?.some((message) => isSent(message, sent)))
       const { worktreeId } = workspaces[at]!
       const latest = gone && args.mayTidy(worktreeId) ? await row.read() : null
@@ -209,6 +224,7 @@ export async function sendLeftQueuedMessages(args: {
       }
     }
   }
+  return retry
 }
 
 async function sendWorkspace(
@@ -217,13 +233,13 @@ async function sendWorkspace(
   drafts: readonly MobileNativeChatSavedDraft[],
   sent: Set<string>,
   stillWaits: (id: string) => Promise<boolean>
-): Promise<void> {
+): Promise<boolean> {
   const chats = drafts.flatMap((draft) => {
     const messages = selfSending(draft, sent)
     return messages.length > 0 ? [{ sessionId: draft.sessionId, messages }] : []
   })
   if (chats.length === 0) {
-    return
+    return false
   }
   const client = executionHost ? scopeRpcClientToExecutionHost(paired, executionHost) : paired
   const { tabs } = await callAgentSession(client, 'session.tabs.list', {
@@ -231,9 +247,15 @@ async function sendWorkspace(
   })
   // One closed since waits for a tap, and a terminal's agent may be asking something the text would answer.
   const open = tabs.flatMap((tab) => (tab.type === 'agent-session' ? [tab.sessionId] : []))
+  let retry = false
   for (const { messages, sessionId } of chats) {
-    if (sessionId && open.includes(sessionId)) {
-      await sendInOrder(client, sessionId, botChat, messages, sent, stillWaits)
+    if (
+      sessionId &&
+      open.includes(sessionId) &&
+      (await sendInOrder(client, sessionId, botChat, messages, sent, stillWaits))
+    ) {
+      retry = true
     }
   }
+  return retry
 }
