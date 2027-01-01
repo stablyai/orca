@@ -185,13 +185,15 @@ export class BrowserRouteWebContentsRegistry {
   async navigateGuest(
     claim: BrowserRouteGuestLifecycleClaim,
     rawUrl: string,
-    history?: History
+    history?: History,
+    waitFor: 'start' | 'load' = 'load'
   ): Promise<boolean> {
     return navigateBrowserRouteGuest(
       claim.registration,
       rawUrl,
       this.currentGuestState(claim),
-      history
+      history,
+      waitFor
     )
   }
 

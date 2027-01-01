@@ -146,7 +146,8 @@ export async function navigateBrowserRouteGuest(
   registration: BrowserRoutePageGuestIdentity,
   rawUrl: string,
   state: BrowserRouteGuestState | undefined,
-  history?: History
+  history?: History,
+  waitFor: 'start' | 'load' = 'load'
 ): Promise<boolean> {
   const normalized = normalizeBrowserNavigationUrl(rawUrl)
   if (
@@ -160,10 +161,21 @@ export async function navigateBrowserRouteGuest(
     return false
   }
   try {
-    await (startBrowserPageAttach(state.guest, normalized)
-      ? waitForBrowserPageReady(registration.browserPageId, state.guest)
-      : ((history && startBrowserGuestHistoryRestore(state.guest, history)) ??
-        state.guest.loadURL(normalized)))
+    if (startBrowserPageAttach(state.guest, normalized)) {
+      if (waitFor === 'load') {
+        await waitForBrowserPageReady(registration.browserPageId, state.guest)
+      }
+    } else {
+      const load =
+        (history && startBrowserGuestHistoryRestore(state.guest, history)) ??
+        state.guest.loadURL(normalized)
+      if (waitFor === 'start') {
+        // The process opening the page may itself serve the URL once this call returns.
+        void load.catch(() => {})
+      } else {
+        await load
+      }
+    }
     return true
   } catch {
     return false
