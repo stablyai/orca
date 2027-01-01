@@ -47,7 +47,10 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
-  const partial = findWorktreeCreatePartialError(error)
+  const partial =
+    request.method === 'worktree.create' || request.method === 'agent.launch'
+      ? findWorktreeCreatePartialError(error)
+      : null
   const mapped = partial
     ? errorResponse(request.id, meta, WORKTREE_CREATE_PARTIAL_CODE, partial.message, partial.data)
     : mapErrorByKind(request, meta, error)

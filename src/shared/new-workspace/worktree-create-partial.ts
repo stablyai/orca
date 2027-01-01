@@ -1,6 +1,6 @@
 export const WORKTREE_CREATE_PARTIAL_CODE = 'worktree_create_partial'
 
-export type WorktreeCreatePartialData = {
+type WorktreeCreatePartialData = {
   reason: 'git_timeout'
   worktreeId: string
   timeoutMs: number

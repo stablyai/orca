@@ -10,6 +10,7 @@ import {
   parseWorktreeCreatePartialData,
   WORKTREE_CREATE_PARTIAL_CODE
 } from '#shared/new-workspace/worktree-create-partial'
+import { PLUGIN_HOST_ID_MAX_LENGTH } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 
 /** The runtime RPC the `orca` CLI calls, run in process; rejects with the runtime's error.
  *  `beforeEffect` runs right before the runtime acts, after its own waits; a throw refuses it.
@@ -71,7 +72,7 @@ export function pluginRuntimeFailure(error: unknown): unknown {
       : undefined
   if (code === WORKTREE_CREATE_PARTIAL_CODE && error instanceof Error && 'data' in error) {
     const data = parseWorktreeCreatePartialData(error.data)
-    if (data) {
+    if (data && data.worktreeId.length <= PLUGIN_HOST_ID_MAX_LENGTH) {
       return new PluginRuntimeWorktreeCreatePartialError(data, detail, { cause: error })
     }
   }
