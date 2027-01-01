@@ -35787,10 +35787,10 @@
       "shareStaged": "공유",
       "discardOne": "{{name}}에게는 액세스 권한이 부여되지 않습니다.",
       "discardMany": "이 사람들에게는 액세스 권한이 부여되지 않습니다.",
-      "discard": "취소",
+      "discard": "버리기",
       "keepEditing": "계속 편집",
-      "discardTitleOne": "초대를 취소할까요?",
-      "discardTitleMany": "초대 {{count}}건을 취소할까요?",
+      "discardTitleOne": "초대를 버릴까요?",
+      "discardTitleMany": "초대 {{count}}건을 버릴까요?",
       "removeAccess": {
         "stillTeam": "{{firstName}}은(는) 팀을 통해 {{agent}}을(를) 다시 받을 수 있습니다.",
         "title": "{{name}}의 액세스 권한을 제거할까요?",
