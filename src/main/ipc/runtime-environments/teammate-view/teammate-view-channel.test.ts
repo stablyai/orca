@@ -5,6 +5,7 @@ import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
+import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -24,6 +25,8 @@ import {
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
 } from '../connectivity/runtime-environment-connectivity-handlers'
+import { invokeServerCall } from '../../../backend/backend-server-calls'
+import { installBackendServerCalls } from '../../runtime-client/backend-server-calls'
 import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
 import {
   registerRuntimeEnvironmentHandlers,
@@ -48,6 +51,7 @@ import {
   bindPairedTeammateView,
   clearPairedTeammateViews
 } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -395,6 +399,19 @@ it('keeps a view this computer answers, and its browser host, when removed serve
   await vi.waitFor(() => expect(clientHostRouteIdentities.has(view.selector)).toBe(false))
 })
 
+const backendPort = (port: MessagePort): BackendPort => ({
+  postMessage: (message) => port.postMessage(message),
+  onMessage(listener) {
+    port.on('message', listener)
+    return () => port.off('message', listener)
+  },
+  onClose(listener) {
+    port.on('close', listener)
+    return () => port.off('close', listener)
+  },
+  close: () => port.close()
+})
+
 it('stores a file attached in a viewed chat through its window only', async () => {
   const r = await rig()
   const view = openView(r)
@@ -421,6 +438,28 @@ it('stores a file attached in a viewed chat through its window only', async () =
 
   expect(readFileSync(await upload(true)).equals(bytes)).toBe(true)
   await expect(upload(false)).rejects.toThrow('unknown_tab_list_person')
+
+  // Backend mode: the desktop only carries the calls and its window check to the core.
+  const channel = new MessageChannel()
+  const desktop = new BackendPortRpc(backendPort(channel.port1), 'desktop', async () => null)
+  const core: BackendPortRpc = new BackendPortRpc(
+    backendPort(channel.port2),
+    'core',
+    (_method, params, signal) => invokeServerCall(root, core, params, signal, 'core')
+  )
+  onTestFinished(() => {
+    desktop.close()
+    core.close()
+  })
+  const call = desktop.call.bind(desktop)
+  installBackendServerCalls(
+    { callRuntimeControl: call, readRuntimeControl: call },
+    async () => null
+  )
+  expect(readFileSync(await upload(true)).equals(bytes)).toBe(true)
+  await expect(upload(false)).rejects.toThrow('unknown_tab_list_person')
+  core.close()
+  await expect(upload(true)).rejects.toThrow()
 })
 
 it('still knows, on a bot with a team, who typed a message once they lost the bot', () => {

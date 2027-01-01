@@ -70,6 +70,15 @@ export function offeredTeamShares(
   return { offered, leftOut: waiting.length - offered.length }
 }
 
+/** The team Orca Cloud is told everyone of has the bot: none while nobody new gets it through one, such
+ *  as while another account is signed in here. */
+export function toldTeamOf(
+  roles: { offeringTeam: (botId: string) => BotTeam | undefined },
+  botId: string
+): string | undefined {
+  return roles.offeringTeam(botId)?.orgId
+}
+
 /** The bots with the people of their team who have not answered yet, as Orca Cloud is told of them;
  *  without a team to offer them to, not even who has a share but has not accepted it. */
 export function withTeamOffers(

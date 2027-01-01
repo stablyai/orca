@@ -14,6 +14,8 @@ import {
 } from './provider-secret-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
+export { bearerAfterEscape, bearerValue, bearerValueAfterEscape } from './provider-secret-redaction'
+
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
 // Envelope bounds limit size; truncating attributes would lose diagnostic stack tails.

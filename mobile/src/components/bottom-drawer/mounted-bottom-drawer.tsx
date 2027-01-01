@@ -264,13 +264,10 @@ export function MountedBottomDrawer({
       onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
     })
 
+  const answersDismiss = dismissible || onDismissBlocked !== undefined
   useSheetContentPullDown(
     scrollRef,
-    contentScrollable &&
-      dragContentToDismiss &&
-      contentDrags &&
-      interactive &&
-      (dismissible || onDismissBlocked !== undefined)
+    contentScrollable && dragContentToDismiss && contentDrags && interactive && answersDismiss
   )
 
   const drawerStyle = useAnimatedStyle(() => {
@@ -429,6 +426,7 @@ export function MountedBottomDrawer({
           {interactive ? (
             <Pressable
               style={styles.backdropPressable}
+              disabled={!answersDismiss}
               onPress={({ nativeEvent }) => {
                 const foot = fillAvailable ? 0 : keyboardOffset.value + SHEET_FLOAT_GAP
                 const { pageX, pageY } = nativeEvent

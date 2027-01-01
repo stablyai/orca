@@ -37,6 +37,8 @@ export function BotWishPage({
   const offline = useBotItemOffline()
   const { page, error, refresh } = useBotWishPage(bot, id)
   const [sending, setSending] = useState(false)
+  // Here, so that it stays when the request changes and its rows are drawn anew.
+  const [typed, setTyped] = useState('')
   const card = useMemo(() => page && botWishCard(page, bot.name, t), [page, bot.name, t])
   useEffect(() => {
     if (page) {
@@ -72,6 +74,8 @@ export function BotWishPage({
         const words = answer === 'both' ? null : answer.words
         await callBotRpc(bot, 'bots.wishes.say', { ...params, words })
       }
+      // What was typed on while it was sent stays.
+      setTyped((now) => (now === typed ? '' : now))
     } catch (failure) {
       toast.error(botErrorMessage(failure))
     }
@@ -143,7 +147,7 @@ export function BotWishPage({
                 </p>
               ) : null}
               <BotItemQuickReplyRows
-                // Words typed for an earlier version are not for this one.
+                // A press begun on an earlier version is not for this one.
                 key={mark}
                 question={card.question ?? card.sentence}
                 quickReplies={card.answers}
@@ -153,6 +157,8 @@ export function BotWishPage({
                   void (picked && send(picked.answer))
                 }}
                 onOther={say}
+                other={typed}
+                onOtherChange={setTyped}
               />
             </div>
           ) : null}
