@@ -104,7 +104,10 @@ export function registerWorktreeRemovalHandlers(
       const expectedCheckout = args.approvedNestedWorktrees?.find((item) =>
         areWorktreePathsEqual(item.path, worktreePath)
       )
-      const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
+      // The reviewed plan, not the list behind it, says which checkout the person saw.
+      const executionArgs = expectedCheckout
+        ? { ...args, expectedCheckout, shownCheckoutId: expectedCheckout.checkoutId }
+        : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
         // Another client may acquire removal while this request waits for acceptance.
         if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
