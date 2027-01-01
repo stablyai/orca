@@ -3,3 +3,10 @@ FAULT, in main: Ubuntu 26.04's mkdir can report success to two processes at once
 IDEA: mkdir stays; putting the owner into the folder becomes the exclusive step. Candidates: ln (hard link), or the shell's noclobber (set -C).
 HOLDS: 0 rounds with two winners in at least 5,000 rounds with 20 processes on Ubuntu 26.04, and 0 in as many on GNU and on busybox. Every round has exactly one winner; a round without one is counted and explained, not dropped. Main's command runs beside it on Ubuntu 26.04 and must show the fault, else the round says nothing.
 ALSO: the loser never removes the winner's folder or owner file; full disk and no write permission leave no folder that names nobody; each shell we support (dash, bash, busybox, ksh, zsh) and a file system without hard links; the same pattern elsewhere in the remote scripts is listed.
+
+ADDED before any round of the fix, as decided with the coordinator: two cases, each with the limit above, on each of the three systems (Ubuntu 26.04 with its own tools, Debian with GNU tools, Alpine with busybox), 20 processes, at least 5,000 rounds, ext4.
+ FRESH: no lock; 20 processes create it. TAKEOVER: a lock of a gone owner, 30 minutes old; 20 processes take it over with the real limit of 20 minutes.
+ A round HOLDS with exactly one winner, that winner's token in the lock, and nothing else left beside it. Two winners in any round: FAILED. No winner, a wrong token or a left-over: counted, listed and explained one by one.
+ Main's commands take turns with the fix on Ubuntu 26.04, round by round. FRESH must show the fault in main, else the round says nothing. If main's TAKEOVER shows none, the takeover result is reported as "none seen, and main showed none either".
+ EXTRA, same limit, reported apart: 10 takeovers and 10 creates at once on Ubuntu 26.04 (5,000 rounds); bash, ksh, zsh and busybox sh as the shell on Ubuntu 26.04, and a FAT disk without hard links (1,000 rounds each).
+ DISKS: the full-disk, no-permission and takeover cases of the lock fix again, Linux and macOS, since this touches the same commands. Windows commands are not changed.
