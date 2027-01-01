@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useBots } from '@/lib/bot-catalog'
+import { readBots, useBots } from '@/lib/bot-catalog'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import {
@@ -25,15 +25,22 @@ function showBotsList(): void {
 
 function BotSettingsSectionBody({ botKey }: { botKey: string }): React.JSX.Element | null {
   const bot = useBots().find((entry) => botSettingsKey(entry) === botKey)
-  // Leaving the bot's page (another nav entry, closing Settings) brings it back at its root.
-  useEffect(
-    () => () => {
-      if (readBotSettingsPlace('page')?.botKey === botKey) {
+  useEffect(() => {
+    // Opened from the nav, the page has no place yet; a finished delete asks for it.
+    if (readBotSettingsPlace('page')?.botKey !== botKey) {
+      setBotSettingsPlace('page', { botKey, page: null })
+    }
+    return () => {
+      // Leaving the bot's page (another nav entry, closing Settings) brings it back at its root. A page
+      // that closes because its bot is gone wasn't left.
+      if (
+        readBotSettingsPlace('page')?.botKey === botKey &&
+        readBots().some((entry) => botSettingsKey(entry) === botKey)
+      ) {
         setBotSettingsPlace('page', null)
       }
-    },
-    [botKey]
-  )
+    }
+  }, [botKey])
   // Re-key by bot so one bot's drafts never show on another's page.
   return bot ? (
     <BotSettingsView

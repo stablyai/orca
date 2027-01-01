@@ -30,6 +30,7 @@ import {
   type BotSettingsPage,
   botSettingsPageTitle,
   botSettingsKey,
+  readBotSettingsPlace,
   registerBotSettingsPanelLeave,
   setBotSettingsPlace,
   useBotSettingsPlace
@@ -342,7 +343,8 @@ export function BotSettingsView({
                   home={home}
                   update={update}
                   open={open}
-                  onDeleted={onDeleted}
+                  // A delete can take minutes: whoever went elsewhere meanwhile stays there.
+                  onDeleted={() => readBotSettingsPlace(host)?.botKey === botKey && onDeleted()}
                 />
               </div>
             )}

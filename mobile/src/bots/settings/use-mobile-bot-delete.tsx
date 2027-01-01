@@ -18,11 +18,30 @@ import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
 import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
 
+/** The bot each Settings in front is for. */
+const settingsInFront = new Map<object, string>()
+
+/** Whether this bot's Settings are in front, asked once a delete that can take minutes is done. */
+function useSettingsInFront(key: string, shown: boolean): () => boolean {
+  useEffect(() => {
+    if (!shown) {
+      return
+    }
+    const settings = {}
+    settingsInFront.set(settings, key)
+    return () => void settingsInFront.delete(settings)
+  }, [key, shown])
+  return () => [...settingsInFront.values()].includes(key)
+}
+
 /** Delete bot… in Settings: reads what a delete does now, asks, and asks again when that changed. */
 export function useMobileBotDelete(props: {
   bot: SheetBot
   client: RpcClient | null
   hostName: string
+  hostKey: string
+  /** In front, no other screen over it. */
+  shown: boolean
   home: { folderPath: string | null; onDeleted: () => void }
   setSaving: (saving: boolean) => void
   showToast: (message: string, durationMs?: number) => void
@@ -35,6 +54,7 @@ export function useMobileBotDelete(props: {
     plan: BotDeletePlan | null
     again?: boolean
   } | null>(null)
+  const inFront = useSettingsInFront(`${props.hostKey}\n${bot.id}`, props.shown)
   const shownPage = useRef(page)
   useEffect(() => {
     shownPage.current = page
@@ -88,7 +108,9 @@ export function useMobileBotDelete(props: {
         setDeleting({ plan: changed, again: true })
         return
       }
-      props.home.onDeleted()
+      if (inFront()) {
+        props.home.onDeleted()
+      }
     } catch (error) {
       triggerError()
       props.showToast(deleteErrorMessage(error), 1800)
