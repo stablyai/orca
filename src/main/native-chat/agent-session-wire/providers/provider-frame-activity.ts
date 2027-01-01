@@ -188,7 +188,14 @@ function claudeProviderFrameActivity(
       rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message')
     })
   }
+  if (kind === 'message:system:compact_boundary') {
+    return null
+  }
   if (kind === 'message:system:status') {
+    // Claude reports success seconds before the boundary whose row takes the line's place.
+    if (stringField(source, 'compact_result') === 'success') {
+      return undefined
+    }
     return textActivity(
       stringField(source, 'status') === 'compacting' ? NATIVE_CHAT_COMPACTING_ACTIVITY : null
     )
