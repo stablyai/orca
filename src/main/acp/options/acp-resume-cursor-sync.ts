@@ -19,6 +19,7 @@ import type { AcpStructuredChild } from '../session/children/acp-structured-chil
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
 import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
+import { acpAdoptsLaunchModel } from '../launch/acp-launch-model'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
 type AcpResumeCursorSession = Pick<
@@ -85,7 +86,7 @@ export async function completeAcpHandshakeLink(
   const { spec } = launch
   const backend = spec.conversationBackend
   const kept = Boolean(connection.kept)
-  if (started.kind === 'new' && launch.launchModel) {
+  if (launch.launchModel && acpAdoptsLaunchModel(spec, started.kind)) {
     options.adoptLaunchModel(launch.launchModel)
   }
   assertAcpOpenModelList(spec, kept, options, child)

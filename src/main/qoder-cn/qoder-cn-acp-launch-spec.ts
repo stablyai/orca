@@ -212,6 +212,7 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   // on the launch line applies it for this run without that write.
   args: ({ model }) => ['--acp', ...(model ? ['--model', model] : [])],
   launchesWithModel: true,
+  launchesWithModelOnResume: true,
   env: {},
   dialect: QODER_CN_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('qoder-cn')?.loginCommand ?? [],
