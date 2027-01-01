@@ -2904,6 +2904,7 @@
       },
       "noLinearBots": "Noch keine Bots in Linear",
       "githubStatus": {
+        "ipAllowList": "Durch IP-Allowlist blockiert",
         "checking": "Wird geprüft",
         "unknown": "Prüfung nicht möglich",
         "unlinked": "Nicht verknüpft",
@@ -4328,7 +4329,7 @@
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
           "runtimeScopeForbiddenTitle": "Diese Verbindung bietet eingeschränkten (mobilen) Zugriff",
-          "runtimeScopeForbiddenDescription": "Arbeitsbereiche sind bei einer Kopplung mit mobilem Zugriff nicht verfügbar. Über den Browser-Zugriffslink unter Einstellungen → Laufzeitumgebungen → Diesen Orca-Server freigeben erneut verbinden.",
+          "runtimeScopeForbiddenDescription": "Bei mobilem Zugriff sind Arbeitsbereiche nicht verfügbar. Gehe auf dem Computer, auf dem Orca läuft, zu „Einstellungen → Remote-Hosts → Dieser Computer“ und erstelle einen Link. Verbinde dich hier über diesen Link erneut.",
           "a17f4d2e93": "Dieser Arbeitsbereich konnte nicht aktualisiert werden.",
           "preservedBranchCleanupHostAmbiguous": "Für „{{value0}}“ stehen mehrere Bereinigungen beibehaltener Branches aus; den Host angeben.",
           "metadata": {
@@ -26435,7 +26436,6 @@
       "noContext": "Es ist kein Sitzungskontext verfügbar, um in einer neuen Sitzung fortzufahren.",
       "agentDisabled": "{{agent}} ist in den Agenten-Einstellungen deaktiviert.",
       "agentUnavailable": "{{agent}} wurde auf dem Host dieses Arbeitsbereichs nicht erkannt.",
-      "sent": "Der Sitzungskontext wurde in einer neuen Sitzung an {{agent}} gesendet.",
       "deliveryFailed": "Die neue Sitzung mit {{agent}} wurde gestartet, aber ihr Kontext konnte nicht gesendet werden.",
       "deliveryUnconfirmed": "Orca konnte nicht bestätigen, dass {{agent}} den Sitzungskontext erhalten hat. Die neue Sitzung prüfen und den Kontext manuell einfügen, falls das Eingabefeld leer ist.",
       "copyPrompt": "Prompt kopieren",
@@ -29827,6 +29827,12 @@
     "attachments": {
       "updateRuntime": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs zu ändern",
       "updateRuntimeSafely": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs sicher zu ändern"
+    },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} konnte nicht auf #{{number}} geprüft werden.",
+      "more": "{{count}} weitere",
+      "pickOne": "#{{number}} gibt es in {{repos}}. Wähle einen Eintrag aus.",
+      "pickFound": "Wähle den gefundenen Eintrag aus, um ihn zu verwenden."
     },
     "activity": {
       "active": "Aktiv",
@@ -33683,7 +33689,6 @@
     "hover": {
       "asksQuestion": "Wartet auf Antwort",
       "wantsApproval": "Wartet auf Genehmigung",
-      "signIn": "Anmeldung nötig",
       "access": "Hat Zugriff angefordert",
       "review": "Prüfen",
       "openHome": "Home von {{name}} öffnen",
@@ -33764,15 +33769,12 @@
     "needs": {
       "access": "{{person}} hat um Zugriff gebeten",
       "chat": "Dein Chat mit {{name}}",
-      "connector": "Bei {{name}} ist eine erneute Anmeldung oder eine Korrektur nötig.",
       "fixConnector": "{{name}} öffnen",
       "open": "Öffnen",
       "openRun": "Ausführung öffnen",
       "permission": "Berechtigung erforderlich",
       "runSignIn": "Ausführung übersprungen. Melde dich zuerst an.",
       "waiting": "Wartet auf dich",
-      "signIn": "{{name}} braucht deine Anmeldung.",
-      "signInAgain": "{{name}} braucht deine erneute Anmeldung.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Berechtigung · {{tool}}",
@@ -35331,7 +35333,7 @@
       "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
       "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
       "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
-      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Vielleicht hat ein Programm noch eine seiner Dateien geöffnet. Es wurde nichts gelöscht. Schließe es und versuche es dann noch einmal.",
       "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "templateSkills": {

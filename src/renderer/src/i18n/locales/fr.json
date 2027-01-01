@@ -2341,6 +2341,7 @@
       },
       "noLinearBots": "Aucun bot sur Linear pour l'instant",
       "githubStatus": {
+        "ipAllowList": "Bloqué par la liste d’adresses IP autorisées",
         "checking": "Vérification",
         "unknown": "État inconnu",
         "unlinked": "Non lié",
@@ -3829,7 +3830,7 @@
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
           "runtimeScopeForbiddenTitle": "Cette connexion a un accès limité (mobile)",
-          "runtimeScopeForbiddenDescription": "Les espaces de travail sont indisponibles sur un appairage à périmètre mobile. Reconnectez-vous via le lien d'accès navigateur depuis Paramètres → Environnements d'exécution → Partager ce serveur Orca.",
+          "runtimeScopeForbiddenDescription": "Les espaces de travail ne sont pas disponibles avec un accès mobile. Sur l’ordinateur où Orca s’exécute, accédez à Paramètres → Hôtes distants → Cet ordinateur et créez un lien. Utilisez ce lien pour vous reconnecter ici.",
           "a17f4d2e93": "Impossible de mettre à jour cet espace de travail.",
           "preservedBranchCleanupHostAmbiguous": "Plusieurs nettoyages de branches conservées sont en attente pour « {{value0}} » ; précisez l'hôte.",
           "metadata": {
@@ -26186,7 +26187,6 @@
       "noContext": "Aucun contexte de session disponible pour continuer dans une nouvelle session.",
       "agentDisabled": "{{agent}} est désactivé dans les paramètres des Agents.",
       "agentUnavailable": "{{agent}} n'a pas été détecté sur cet hôte d'espace de travail.",
-      "sent": "Contexte de session envoyé à {{agent}} dans une nouvelle session.",
       "deliveryFailed": "La nouvelle session {{agent}} a démarré, mais son contexte n'a pas pu être envoyé.",
       "launchFailed": "Impossible de démarrer une nouvelle session {{agent}}.",
       "deliveryUnconfirmed": "Orca n'a pas pu confirmer que {{agent}} a reçu le contexte de la session. Vérifiez la nouvelle session et collez-le vous-même si sa saisie est vide.",
@@ -30509,6 +30509,12 @@
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",
       "updateRuntimeSafely": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail en toute sécurité"
     },
+    "githubNumberChoice": {
+      "unchecked": "Impossible de vérifier #{{number}} dans {{repos}}.",
+      "more": "{{count}} autres",
+      "pickOne": "#{{number}} existe dans {{repos}}. Choisissez-en un.",
+      "pickFound": "Choisissez le résultat trouvé pour l’utiliser."
+    },
     "activity": {
       "active": "Actif",
       "working": "En cours",
@@ -34349,7 +34355,6 @@
     "hover": {
       "asksQuestion": "Attend votre réponse",
       "wantsApproval": "Demande votre approbation",
-      "signIn": "Connexion requise",
       "access": "A demandé un accès",
       "review": "Examiner",
       "openHome": "Ouvrir Home de {{name}}",
@@ -34436,15 +34441,12 @@
     "needs": {
       "access": "{{person}} a demandé l’accès",
       "chat": "Votre chat avec {{name}}",
-      "connector": "Reconnectez-vous à {{name}} ou corrigez sa configuration.",
       "fixConnector": "Ouvrir {{name}}",
       "open": "Ouvrir",
       "openRun": "Ouvrir l’exécution",
       "permission": "Autorisation requise",
       "runSignIn": "Exécution bloquée : connectez-vous.",
       "waiting": "En attente de votre réponse",
-      "signIn": "{{name}} nécessite que vous vous connectiez.",
-      "signInAgain": "{{name}} nécessite que vous vous reconnectiez.",
       "actionFor": "{{action}} : {{title}}",
       "worker": "Worker : {{name}}",
       "permissionTool": "Autorisation · {{tool}}",
@@ -35515,7 +35517,7 @@
       "deleteWorkerRunning": "Un worker qu'il n'a pas lancé tourne encore dans son dossier. Arrêtez-le, puis supprimez le bot.",
       "deleteSharedWorkspace": "Un autre bot utilise l'espace de travail de ce bot, il ne peut donc pas être supprimé.",
       "deleteTrashFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
-      "deleteRecycleBinFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteRecycleBinFailed": "Un programme a peut-être encore l'un de ses fichiers ouvert. Rien n'a été supprimé. Fermez-le, puis réessayez.",
       "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "google": {

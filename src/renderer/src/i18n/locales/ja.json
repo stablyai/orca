@@ -1596,6 +1596,7 @@
       },
       "noLinearBots": "Linear 上のボットはまだありません",
       "githubStatus": {
+        "ipAllowList": "IP 許可リストによりブロック",
         "checking": "確認中",
         "unknown": "確認できません",
         "unlinked": "未リンク",
@@ -2989,7 +2990,7 @@
           "5366d13eec": "ワークスペースを削除しました、ブランチは保持されました",
           "2e17f825d4": "ワークツリーを削除しました、ブランチは保持されました",
           "runtimeScopeForbiddenTitle": "この接続は制限付き（モバイル）アクセスです",
-          "runtimeScopeForbiddenDescription": "モバイル向けペアリングではワークスペースを使用できません。[設定] → [リモート Orca サーバー] → [この Orca サーバーを共有する] から、ブラウザ用リンクで再接続してください。",
+          "runtimeScopeForbiddenDescription": "モバイルアクセスではワークスペースを使用できません。Orca が動作しているコンピュータで [設定] → [リモートホスト] → [このコンピュータ] に移動し、リンクを作成してください。そのリンクを使ってここで再接続してください。",
           "createdWithoutParentNesting": "「{{value0}}」の配下にネストせずに作成しました",
           "createdWithoutParentNestingUnnamed": "選択した親ワークスペースの配下にネストせずに作成しました",
           "createdWithoutParentNestingDetail": "親ワークスペースは利用できなくなりました。ワークスペースメニューから設定できます。",
@@ -25091,7 +25092,6 @@
       "noContext": "新規セッションで続けるためのコンテキストがありません。",
       "agentDisabled": "Agent 設定で {{agent}} が無効になっています。",
       "agentUnavailable": "このワークスペースホストで {{agent}} が検出されませんでした。",
-      "sent": "セッションコンテキストを新規 {{agent}} セッションに送信しました。",
       "deliveryFailed": "新規 {{agent}} セッションは開始しましたが、コンテキストを送信できませんでした。",
       "launchFailed": "新規 {{agent}} セッションを開始できませんでした。",
       "deliveryUnconfirmed": "Orca は {{agent}} がセッションコンテキストを受け取ったことを確認できませんでした。新規セッションを確認し、入力が空の場合は自分で貼り付けてください。",
@@ -29804,6 +29804,12 @@
       "updateRuntime": "ワークスペースのリンクを変更するには、リモートランタイムを更新してください",
       "updateRuntimeSafely": "ワークスペースのリンクを安全に変更するには、リモートランタイムを更新してください"
     },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} で #{{number}} を確認できませんでした。",
+      "more": "ほか {{count}} 件",
+      "pickOne": "#{{number}} は {{repos}} にあります。1 つ選んでください。",
+      "pickFound": "見つかった項目を使うには、それを選んでください。"
+    },
     "activity": {
       "active": "アクティブ",
       "working": "作業中",
@@ -33981,7 +33987,6 @@
     "hover": {
       "asksQuestion": "回答を待っています",
       "wantsApproval": "承認を求めています",
-      "signIn": "サインインが必要です",
       "access": "アクセスをリクエストしました",
       "review": "確認",
       "openHome": "{{name}} のホームを開く",
@@ -34062,15 +34067,12 @@
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",
       "chat": "{{name}} とのチャット",
-      "connector": "{{name}} への再サインインまたは修正が必要です。",
       "fixConnector": "{{name}} を開く",
       "open": "開く",
       "openRun": "実行を開く",
       "permission": "承認が必要",
       "runSignIn": "サインインが必要なため、実行できませんでした。",
       "waiting": "あなたの操作待ち",
-      "signIn": "{{name}} にサインインしてください。",
-      "signInAgain": "{{name}} に再度サインインしてください。",
       "actionFor": "{{action}}：{{title}}",
       "worker": "ワーカー：{{name}}",
       "permissionTool": "承認 · {{tool}}",
@@ -35513,7 +35515,7 @@
       "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
       "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
       "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
-      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルのいずれかを別のプログラムがまだ開いている可能性があるため、何も削除されていません。そのプログラムを閉じてから、もう一度お試しください。",
       "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
