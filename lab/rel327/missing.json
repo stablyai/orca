@@ -1,16 +1,96 @@
 {
- "atOnce": 1,
- "rule": "rule-nonode.txt: again with the fix",
+ "atOnce": 9,
+ "rule": "rule-card-recovered.txt and rule-node-repair.txt",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "4 10 13 14",
+   "cases": "30 10 11",
+   "build": 53093920841,
+   "version": "1.4.329-hourly.202701010600",
+   "n": "-card"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "30",
    "build": 53086935120,
    "version": "1.4.329-hourly.202701010400",
-   "n": "-fix"
+   "n": "-control"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "5",
+   "cases": "",
+   "build": 53093920841,
+   "version": "1.4.329-hourly.202701010600",
+   "n": "-cardcases"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "15 16 17 18 19 20",
+   "build": 53093978035,
+   "version": "1.4.329-hourly.202701010700",
+   "n": "-gone"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "21 22 23 24 25",
+   "build": 53093978035,
+   "version": "1.4.329-hourly.202701010700",
+   "n": "-kept"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "26 27 28 29",
+   "build": 53093978035,
+   "version": "1.4.329-hourly.202701010700",
+   "n": "-more"
+  },
+  {
+   "arch": "arm64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "15 16 17 18 19 20",
+   "build": 53093978035,
+   "version": "1.4.329-hourly.202701010700",
+   "n": "-gone"
+  },
+  {
+   "arch": "arm64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "21 22 23 24",
+   "build": 53093978035,
+   "version": "1.4.329-hourly.202701010700",
+   "n": "-kept"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "29",
+   "build": 53093920841,
+   "version": "1.4.329-hourly.202701010600",
+   "n": "-base"
   }
  ]
 }
