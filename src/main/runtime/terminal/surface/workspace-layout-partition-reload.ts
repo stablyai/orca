@@ -95,6 +95,12 @@ export function loadWholePartition(
   return { loaded, refs }
 }
 
+type ReloadedPartition = {
+  load: PartitionLoad
+  workspaces: ReadonlyMap<string, WorkspaceLayout>
+  keys: readonly string[]
+}
+
 /** The reloaded partition and the workspaces it reloaded; null when only a whole load is exact. */
 export function reloadWorkspaces(
   hostId: WorkspaceSessionPartitionId,
@@ -103,52 +109,91 @@ export function reloadWorkspaces(
   written: ReadonlySet<string>,
   context: WorkspaceLayoutLoadContext,
   viewOnlyKeys?: readonly string[]
-): {
-  load: PartitionLoad
-  workspaces: ReadonlyMap<string, WorkspaceLayout>
-  keys: readonly string[]
-} | null {
+): ReloadedPartition | null {
   const { refs } = previous
   if (!refs || hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return null
   }
   const direct = projectCommittedSliceRecords(hostId, refs, session, written, context)
   if (direct) {
-    const pending = buildPendingMerge(
-      previous,
-      session,
-      direct.slices,
-      refs.byKey,
-      false,
-      viewOnlyKeys
-    )
-    for (const [key, all] of direct.nextRefs) {
-      refs.byKey.set(key, all)
-      refs.membership.set(key, workspaceMembership(session, key))
-      refs.subsumedByKey.delete(key)
-      const workspace = direct.workspaces.get(key)
-      if (workspace && hasTransientContentTab(workspace)) {
-        refs.transientTabKeys.add(key)
-      } else {
-        refs.transientTabKeys.delete(key)
-      }
-    }
-    const load = makeDeferredPartitionLoad(refs, pending)
-    const deltaKeys =
-      viewOnlyKeys && viewOnlyKeys.length > 0
-        ? [...new Set([...direct.keys, ...viewOnlyKeys])]
-        : direct.keys
-    recordLoadDelta(load, previous, deltaKeys, false)
-    return {
-      load,
-      workspaces: direct.workspaces,
-      keys: deltaKeys
-    }
+    return installProjectedRecords(previous, refs, session, direct, viewOnlyKeys)
   }
   const tied = tiedWorkspaces(refs, session, written)
   if (!tied) {
     return null
   }
+  const { presentKeys, removedKeys, absentKeys } = sortTiedByPresence(tied, refs, session)
+  if (
+    (removedKeys.length > 0 || absentKeys.length > 0) &&
+    isStillShownWithoutRecord(previous, context, removedKeys, absentKeys)
+  ) {
+    return null
+  }
+  const { rank, moved } = nextPartitionOrder(previous, refs, session, presentKeys, removedKeys)
+  const sortedPresentKeys =
+    presentKeys.length > 1
+      ? presentKeys.sort((left, right) => rank.get(left)! - rank.get(right)!)
+      : presentKeys
+  const reloaded = loadTiedWorkspaces(hostId, refs, session, tied, sortedPresentKeys, context)
+  if (!reloaded) {
+    return null
+  }
+  const { slicesByKey, workspacesByKey } = reloaded
+  for (const key of removedKeys) {
+    slicesByKey.set(key, null)
+  }
+  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved, viewOnlyKeys)
+  refs.rank = rank
+  forgetWorkspaces(refs, removedKeys)
+  commitReloadedRefs(refs, session, reloaded)
+  const keys = removedKeys.length > 0 ? [...sortedPresentKeys, ...removedKeys] : sortedPresentKeys
+  const deltaKeys = withViewOnlyKeys(keys, viewOnlyKeys)
+  const load = makeDeferredPartitionLoad(refs, pending)
+  recordLoadDelta(load, previous, deltaKeys, moved)
+  return { load, workspaces: workspacesByKey, keys: deltaKeys }
+}
+
+/** A clean sliced commit: the records just written already are the workspaces, so nothing loads. */
+function installProjectedRecords(
+  previous: PartitionLoad,
+  refs: PartitionRefs,
+  session: WorkspaceSessionState,
+  direct: NonNullable<ReturnType<typeof projectCommittedSliceRecords>>,
+  viewOnlyKeys: readonly string[] | undefined
+): ReloadedPartition {
+  const pending = buildPendingMerge(
+    previous,
+    session,
+    direct.slices,
+    refs.byKey,
+    false,
+    viewOnlyKeys
+  )
+  for (const [key, all] of direct.nextRefs) {
+    refs.byKey.set(key, all)
+    refs.membership.set(key, workspaceMembership(session, key))
+    refs.subsumedByKey.delete(key)
+    noteTransientTabs(refs, key, direct.workspaces.get(key))
+  }
+  const load = makeDeferredPartitionLoad(refs, pending)
+  const deltaKeys = withViewOnlyKeys(direct.keys, viewOnlyKeys)
+  recordLoadDelta(load, previous, deltaKeys, false)
+  return { load, workspaces: direct.workspaces, keys: deltaKeys }
+}
+
+function withViewOnlyKeys(
+  keys: readonly string[],
+  viewOnlyKeys: readonly string[] | undefined
+): readonly string[] {
+  return viewOnlyKeys && viewOnlyKeys.length > 0 ? [...new Set([...keys, ...viewOnlyKeys])] : keys
+}
+
+/** `removed` workspaces had a place in the partition; `absent` ones never did. */
+function sortTiedByPresence(
+  tied: ReadonlyMap<string, StoredShareRefs>,
+  refs: PartitionRefs,
+  session: WorkspaceSessionState
+): { presentKeys: string[]; removedKeys: string[]; absentKeys: string[] } {
   const presentKeys: string[] = []
   const removedKeys: string[] = []
   const absentKeys: string[] = []
@@ -163,18 +208,34 @@ export function reloadWorkspaces(
       presentKeys.push(key)
     }
   }
-  if (removedKeys.length > 0 || absentKeys.length > 0) {
-    const emptyHeld = context.emptyGroupKeys?.()
-    if (emptyHeld && emptyHeld.length > 0) {
-      const heldSet = new Set(emptyHeld)
-      if (removedKeys.some((k) => heldSet.has(k)) || absentKeys.some((k) => heldSet.has(k))) {
-        return null
-      }
-    }
-    if (absentKeys.some((k) => workspaceFromPartitionLoad(previous, k) !== undefined)) {
-      return null
+  return { presentKeys, removedKeys, absentKeys }
+}
+
+/** A workspace without a record that an empty group or the previous load still holds, which only a whole load places. */
+function isStillShownWithoutRecord(
+  previous: PartitionLoad,
+  context: WorkspaceLayoutLoadContext,
+  removedKeys: readonly string[],
+  absentKeys: readonly string[]
+): boolean {
+  const emptyHeld = context.emptyGroupKeys?.()
+  if (emptyHeld && emptyHeld.length > 0) {
+    const heldSet = new Set(emptyHeld)
+    if (removedKeys.some((k) => heldSet.has(k)) || absentKeys.some((k) => heldSet.has(k))) {
+      return true
     }
   }
+  return absentKeys.some((k) => workspaceFromPartitionLoad(previous, k) !== undefined)
+}
+
+/** The partition order after the write, and whether a workspace the previous load placed has moved. */
+function nextPartitionOrder(
+  previous: PartitionLoad,
+  refs: PartitionRefs,
+  session: WorkspaceSessionState,
+  presentKeys: readonly string[],
+  removedKeys: readonly string[]
+): { rank: Map<string, number>; moved: boolean } {
   // A new workspace, or one whose map membership changed, can take another place in partition order.
   // Deleting a workspace, or appending new workspaces strictly at the tail, preserves all existing order.
   const membershipChanged = presentKeys.some(
@@ -204,55 +265,68 @@ export function reloadWorkspaces(
     (removedKeys.length > 0 ||
       rank.size !== refs.rank.size ||
       presentKeys.some((key) => !refs.rank.has(key) || rank.get(key) !== refs.rank.get(key)))
-  const sortedPresentKeys =
-    presentKeys.length > 1
-      ? presentKeys.sort((left, right) => rank.get(left)! - rank.get(right)!)
-      : presentKeys
+  return { rank, moved }
+}
+
+type ReloadedWorkspaces = {
+  nextRefs: Map<string, ReadonlySet<string>>
+  workspacesByKey: Map<string, WorkspaceLayout>
+  slicesByKey: Map<string, WorkspacePartialSlice | null>
+  subsumedByKey: Map<string, ReadonlyMap<string, string>> | null
+}
+
+/** Loads the tied workspaces as a slice, changing no refs; null when one ties to a workspace outside it. */
+function loadTiedWorkspaces(
+  hostId: WorkspaceSessionPartitionId,
+  refs: PartitionRefs,
+  session: WorkspaceSessionState,
+  tied: ReadonlyMap<string, StoredShareRefs>,
+  sortedPresentKeys: readonly string[],
+  context: WorkspaceLayoutLoadContext
+): ReloadedWorkspaces | null {
   const nextRefs = new Map<string, ReadonlySet<string>>()
   const workspacesByKey = new Map<string, WorkspaceLayout>()
   const slicesByKey = new Map<string, WorkspacePartialSlice | null>()
-  let loadedSubsumedByKey: Map<string, ReadonlyMap<string, string>> | null = null
-  if (sortedPresentKeys.length > 0) {
-    const subsumedElsewhere = new Map<string, string>()
-    for (const [key, subsumed] of refs.subsumedByKey) {
-      if (!tied.has(key)) {
-        subsumed.forEach((canonical, tabId) => subsumedElsewhere.set(tabId, canonical))
-      }
+  if (sortedPresentKeys.length === 0) {
+    return { nextRefs, workspacesByKey, slicesByKey, subsumedByKey: null }
+  }
+  const subsumedElsewhere = new Map<string, string>()
+  for (const [key, subsumed] of refs.subsumedByKey) {
+    if (!tied.has(key)) {
+      subsumed.forEach((canonical, tabId) => subsumedElsewhere.set(tabId, canonical))
     }
-    const worktreeIds = new Set(sortedPresentKeys.map((key) => tied.get(key)!.worktreeId))
-    const part = loadWorkspaceLayoutParts(
-      hostId,
-      sliceWorkspaceSession(session, sortedPresentKeys, worktreeIds, { forRead: true }),
-      // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
-      // finds no stored refs and loads whole): the slice places none.
-      { ...context, emptyGroupKeys: () => [] },
-      subsumedElsewhere
-    )
-    loadedSubsumedByKey = part.subsumedByKey
-    for (const key of sortedPresentKeys) {
-      const workspace = part.loaded.layout.workspaces[key]
-      if (!workspace) {
-        return null
-      }
-      const all = addLoadedShareRefs(workspace, tied.get(key)!.refs)
-      // A minted pane id or a newly resolved worktree id can tie a workspace the slice left out.
-      for (const ref of all) {
-        for (const sharer of refs.byKey.keysFor(ref)) {
-          if (!tied.has(sharer)) {
-            return null
-          }
+  }
+  const worktreeIds = new Set(sortedPresentKeys.map((key) => tied.get(key)!.worktreeId))
+  const part = loadWorkspaceLayoutParts(
+    hostId,
+    sliceWorkspaceSession(session, sortedPresentKeys, worktreeIds, { forRead: true }),
+    // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
+    // finds no stored refs and loads whole): the slice places none.
+    { ...context, emptyGroupKeys: () => [] },
+    subsumedElsewhere
+  )
+  for (const key of sortedPresentKeys) {
+    const workspace = part.loaded.layout.workspaces[key]
+    if (!workspace) {
+      return null
+    }
+    const all = addLoadedShareRefs(workspace, tied.get(key)!.refs)
+    // A minted pane id or a newly resolved worktree id can tie a workspace the slice left out.
+    for (const ref of all) {
+      for (const sharer of refs.byKey.keysFor(ref)) {
+        if (!tied.has(sharer)) {
+          return null
         }
       }
-      nextRefs.set(key, all)
-      workspacesByKey.set(key, workspace)
-      slicesByKey.set(key, extractWorkspaceSlice(key, workspace, part.loaded))
     }
+    nextRefs.set(key, all)
+    workspacesByKey.set(key, workspace)
+    slicesByKey.set(key, extractWorkspaceSlice(key, workspace, part.loaded))
   }
-  for (const key of removedKeys) {
-    slicesByKey.set(key, null)
-  }
-  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved, viewOnlyKeys)
-  refs.rank = rank
+  return { nextRefs, workspacesByKey, slicesByKey, subsumedByKey: part.subsumedByKey }
+}
+
+function forgetWorkspaces(refs: PartitionRefs, removedKeys: readonly string[]): void {
   for (const key of removedKeys) {
     refs.byKey.delete(key)
     refs.rank.delete(key)
@@ -260,28 +334,36 @@ export function reloadWorkspaces(
     refs.subsumedByKey.delete(key)
     refs.transientTabKeys.delete(key)
   }
+}
+
+function commitReloadedRefs(
+  refs: PartitionRefs,
+  session: WorkspaceSessionState,
+  { nextRefs, workspacesByKey, subsumedByKey }: ReloadedWorkspaces
+): void {
   for (const [key, all] of nextRefs) {
     refs.byKey.set(key, all)
     refs.membership.set(key, workspaceMembership(session, key))
-    const workspace = workspacesByKey.get(key)
-    if (workspace && hasTransientContentTab(workspace)) {
-      refs.transientTabKeys.add(key)
-    } else {
-      refs.transientTabKeys.delete(key)
-    }
-    const subsumed = loadedSubsumedByKey?.get(key)
+    noteTransientTabs(refs, key, workspacesByKey.get(key))
+    const subsumed = subsumedByKey?.get(key)
     if (subsumed) {
       refs.subsumedByKey.set(key, subsumed)
     } else {
       refs.subsumedByKey.delete(key)
     }
   }
-  const keys = removedKeys.length > 0 ? [...sortedPresentKeys, ...removedKeys] : sortedPresentKeys
-  const deltaKeys =
-    viewOnlyKeys && viewOnlyKeys.length > 0 ? [...new Set([...keys, ...viewOnlyKeys])] : keys
-  const load = makeDeferredPartitionLoad(refs, pending)
-  recordLoadDelta(load, previous, deltaKeys, moved)
-  return { load, workspaces: workspacesByKey, keys: deltaKeys }
+}
+
+function noteTransientTabs(
+  refs: PartitionRefs,
+  key: string,
+  workspace: WorkspaceLayout | undefined
+): void {
+  if (workspace && hasTransientContentTab(workspace)) {
+    refs.transientTabKeys.add(key)
+  } else {
+    refs.transientTabKeys.delete(key)
+  }
 }
 
 /** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */

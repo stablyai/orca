@@ -1,15 +1,17 @@
 // Incremental main-surface window graph installer (O(touched + dirty-PTY leaves)).
 
-import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
-import * as windowGraphLeaves from './window-graph-stale-leaves'
-import { addSurvivingRemovedPtyIds, patchLeafPtyIndex } from './incremental-leaf-pty-index'
-import { verifyIncrementalInstallAgainstFullWalk } from './incremental-window-graph-oracle'
 import {
-  buildLeafPtyIndexForKeys,
+  incomingPtyIdsReader,
+  recordCandidateLeaves,
+  releaseRemovedLeaves,
+  touchedLeavesToSettle,
+  updateLeafPtyIndex
+} from './incremental-window-graph-leaf-install'
+import { verifyIncrementalInstallAgainstFullWalk } from './incremental-window-graph-oracle'
+import { collectTouchedTabChanges, snapshotTouchedTabs } from './incremental-window-graph-tabs'
+import {
   collectIncrementalCandidateLeaves,
-  orderUpsertedPtyKeys,
   summarizeTouchedLeafChanges
 } from './incremental-window-graph-leaves'
 import type {
@@ -43,16 +45,7 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
   const leafPtyChangedWorktrees = new Set<string>()
   let anyTabMovedOrRemoved = false
 
-  const previousTouchedTabs = new Map<string, Readonly<RuntimeSyncedTab> | undefined>()
-  const tabsBefore = host.getTabs()
-  for (const tabId of graphDelta.removedTabIds) {
-    previousTouchedTabs.set(tabId, tabsBefore.get(tabId))
-  }
-  for (const tab of graphDelta.upsertTabs) {
-    if (!previousTouchedTabs.has(tab.tabId)) {
-      previousTouchedTabs.set(tab.tabId, tabsBefore.get(tab.tabId))
-    }
-  }
+  const previousTouchedTabs = snapshotTouchedTabs(graphDelta, host.getTabs)
   if (
     host.patchTabs(
       graphDelta.upsertTabs,
@@ -61,29 +54,12 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
       graphDelta.singleWorkspaceTabScope
     )
   ) {
-    const tabsAfter = host.getTabs()
-    for (const tabId of graphDelta.removedTabIds) {
-      const prev = previousTouchedTabs.get(tabId)
-      if (prev) {
-        visibleChangedWorktrees.add(prev.worktreeId)
-        anyTabMovedOrRemoved = true
-      }
-    }
-    for (const tab of graphDelta.upsertTabs) {
-      const prev = previousTouchedTabs.get(tab.tabId)
-      const current = tabsAfter.get(tab.tabId)
-      if (!prev && current) {
-        visibleChangedWorktrees.add(current.worktreeId)
-        anyTabMovedOrRemoved = true
-      } else if (prev && current && prev !== current) {
-        if (prev.title !== current.title) {
-          visibleChangedWorktrees.add(current.worktreeId)
-        }
-        if (prev.worktreeId !== current.worktreeId) {
-          anyTabMovedOrRemoved = true
-        }
-      }
-    }
+    anyTabMovedOrRemoved = collectTouchedTabChanges(
+      graphDelta,
+      previousTouchedTabs,
+      host.getTabs(),
+      visibleChangedWorktrees
+    )
   }
 
   const mobileSessionResyncWorktrees = new Set<string>()
@@ -102,102 +78,10 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
   const graphSyncedAt = host.nextTitleObservationSequence()
   host.advanceGraphSequence()
 
-  let incomingPtyIdsCache: Set<string> | null = null
-  const getIncomingPtyIds = (): Set<string> => {
-    if (!incomingPtyIdsCache) {
-      incomingPtyIdsCache = new Set<string>()
-      for (const leaf of graphDelta.boundComposedLeaves.values()) {
-        if (leaf.ptyId) {
-          incomingPtyIdsCache.add(leaf.ptyId)
-        }
-      }
-    }
-    return incomingPtyIdsCache
-  }
-
-  const previousLeafSnapshots = new Map<string, RuntimeLeafRecord>()
-  const upsertedRecords = new Map<string, RuntimeLeafRecord>()
-  const nextPtyIds = new Set<string>()
-  let owns = host.captureMainOwnership()
-  const leavesBefore = host.getLeaves()
-  for (const [leafKey, leaf] of candidateLeaves) {
-    if (leaf.ptyId) {
-      if (leaf.parked) {
-        host.markPtyColdParked(leaf.ptyId)
-      } else {
-        host.clearPtyColdParked(leaf.ptyId)
-      }
-    }
-    const existing = leavesBefore.get(leafKey)
-    if (existing) {
-      previousLeafSnapshots.set(leafKey, existing)
-    }
-    const unchangedUnbound = host.leafRecordReuse.isUnchangedUnbound(existing, leaf)
-    const { ptyId, ptyGeneration } = unchangedUnbound
-      ? { ptyId: null, ptyGeneration: existing!.ptyGeneration }
-      : windowGraphLeaves.resolveIncomingLeafPty(leaf, existing, false, (id) =>
-          host.isLeafRemountingLivePty(id, getIncomingPtyIds())
-        )
-    const existingPty = ptyId ? host.ptysById.get(ptyId) : undefined
-    const connected = unchangedUnbound
-      ? false
-      : host.graphLeafConnected(ptyId, leaf.worktreeId, owns(leaf.worktreeId))
-    const nextLeaf = host.leafRecordReuse.record(leafKey, {
-      leaf,
-      existing,
-      existingPty,
-      ptyId,
-      ptyGeneration,
-      connected,
-      writable: connected,
-      graphSyncedAt
-    })
-    upsertedRecords.set(leafKey, nextLeaf)
-    if (nextLeaf.ptyId) {
-      nextPtyIds.add(nextLeaf.ptyId)
-      if (leaf.ptyId === null) {
-        host.provisionalRetainedLeafKeys.add(leafKey)
-      } else if (host.provisionalRetainedLeafKeys.size > 0) {
-        host.provisionalRetainedLeafKeys.delete(leafKey)
-      }
-    } else if (host.provisionalRetainedLeafKeys.size > 0) {
-      host.provisionalRetainedLeafKeys.delete(leafKey)
-    }
-    if (leaf.ptyId && connected && !owns(leaf.worktreeId)) {
-      host.recordNonMainLeafPtyWorktree(leaf, existing, existingPty)
-      owns = host.captureMainOwnership()
-    }
-    if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
-      host.retainOrInvalidateLeafHandle(leafKey, nextLeaf, existing.ptyId, ptyId, ptyGeneration)
-    }
-  }
-
-  const actuallyRemovedKeys: string[] = []
-  if (graphDelta.removedLeafKeys.length > 0) {
-    if (host.dirtyPtyIds !== null) {
-      addSurvivingRemovedPtyIds({
-        removedLeafKeys: graphDelta.removedLeafKeys,
-        leavesBefore,
-        leavesByPtyId: host.leavesByPtyId,
-        upsertedRecords,
-        removedLeafKeySet,
-        nextPtyIds,
-        getLeafKey: host.getLeafKey
-      })
-    }
-    for (const oldLeafKey of graphDelta.removedLeafKeys) {
-      const oldLeaf = leavesBefore.get(oldLeafKey)
-      if (!oldLeaf) {
-        continue
-      }
-      previousLeafSnapshots.set(oldLeafKey, oldLeaf)
-      actuallyRemovedKeys.push(oldLeafKey)
-      if (host.provisionalRetainedLeafKeys.size > 0) {
-        host.provisionalRetainedLeafKeys.delete(oldLeafKey)
-      }
-      host.reconcileRemovedLeaf(oldLeafKey, oldLeaf, nextPtyIds, upsertedRecords, removedLeafKeySet)
-    }
-  }
+  const getIncomingPtyIds = incomingPtyIdsReader(graphDelta)
+  const recorded = recordCandidateLeaves(host, candidateLeaves, graphSyncedAt, getIncomingPtyIds)
+  const { previousLeafSnapshots, upsertedRecords } = recorded
+  const actuallyRemovedKeys = releaseRemovedLeaves(host, removedLeafKeySet, recorded)
 
   const leavesChanged = host.patchLeaves(
     upsertedRecords,
@@ -208,27 +92,9 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
   )
   const leavesAfter = host.getLeaves()
   host.leafRecordReuse.settle(upsertedRecords, leavesAfter)
-  let leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]> = host.leavesByPtyId
-  if (leavesChanged) {
-    if (host.dirtyPtyIds === null) {
-      const ptyKeys = graphDelta.leavesOrderChanged
-        ? orderUpsertedPtyKeys(upsertedRecords, leavesAfter, graphDelta, host.getLeafKey)
-        : upsertedRecords.keys()
-      const rebuiltLeavesByPtyId = buildLeafPtyIndexForKeys(ptyKeys, leavesAfter)
-      leavesByPtyId = rebuiltLeavesByPtyId
-      host.setLeavesByPtyId(rebuiltLeavesByPtyId)
-    } else {
-      patchLeafPtyIndex({
-        leavesByPtyId: host.leavesByPtyId,
-        actuallyRemovedKeys,
-        upsertedRecords,
-        previousLeafSnapshots,
-        leavesAfter,
-        graphDelta,
-        getLeafKey: host.getLeafKey
-      })
-    }
-  }
+  const leavesByPtyId = leavesChanged
+    ? updateLeafPtyIndex(host, actuallyRemovedKeys, recorded, leavesAfter)
+    : host.leavesByPtyId
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     leavesAfter.size <= 256 &&
@@ -241,7 +107,7 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
       leavesAfter,
       actualLeavesByPtyId: leavesByPtyId,
       ptysById: host.ptysById,
-      owns,
+      owns: recorded.owns,
       graphLeafConnected: host.graphLeafConnected,
       isLeafRemountingLivePty: host.isLeafRemountingLivePty,
       getIncomingPtyIds,
@@ -266,16 +132,6 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
   if (visibleChangedWorktrees.size > 0) {
     host.bumpGraphOnlyMobileChangedWorktrees(visibleChangedWorktrees, changedMobileWorktrees)
   }
-  let settledLeaves: RuntimeLeafRecord[] | undefined
-  if (host.dirtyPtyIds !== null && !host.settleAllBoundLeaves) {
-    settledLeaves = []
-    for (const key of upsertedRecords.keys()) {
-      const installed = leavesAfter.get(key)
-      if (installed?.ptyId) {
-        settledLeaves.push(installed)
-      }
-    }
-  }
   host.finishInstalledGraph({
     mobileSessionResyncWorktrees,
     absorbedMobileAliases,
@@ -283,7 +139,7 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
     boundStatusWorktrees,
     rendererBindings,
     previousLeafSnapshots,
-    settledLeaves,
+    settledLeaves: touchedLeavesToSettle(host, upsertedRecords, leavesAfter),
     invalidateOrchestrationReply: leavesChanged && orchestrationRelevantChanged
   })
   return {
