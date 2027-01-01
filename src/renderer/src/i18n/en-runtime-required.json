@@ -3836,6 +3836,8 @@
       "connectorRequests": "{{count}} requests",
       "connectorRequests_one": "{{count}} request",
       "connectorRequests_other": "{{count}} requests",
+      "keepOwnSetting_one": "{{names}} keeps its own setting.",
+      "keepOwnSetting_other": "{{names}} keep their own setting.",
       "lookAround": {
         "suggestions_one": "{{count}} suggestion",
         "suggestions_other": "{{count}} suggestions"

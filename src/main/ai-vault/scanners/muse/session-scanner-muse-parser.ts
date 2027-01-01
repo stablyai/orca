@@ -21,7 +21,9 @@ import { museSessionIdFromFilePath } from './session-scanner-muse-paths'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '#shared/text/trimmed-string'
 import { readJsonObjectMembers } from '../../parsing/session-json-object'
-import { isDateTimestamp, timestampMs } from '../../parsing/session-record-time'
+import { isDateTimestamp } from '../../parsing/session-record-time'
+import { museOrderingMs } from './muse-ordering-ms'
+export { museOrderingMs } from './muse-ordering-ms'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
 
@@ -31,15 +33,6 @@ const MUSE_ENVELOPE_FIELDS = new Set(['payload_type', 'recorded_at', 'payload', 
 const MUSE_INTENT_FIELDS = new Set(['refill_blocks', 'model_messages'])
 const MUSE_SESSION_PAYLOAD_FIELDS = new Set(['event'])
 const MUSE_EVENT_FIELDS = new Set(['kind', 'prompt', 'text', 'usage', 'model'])
-
-// Keep numeric ordering for intent matching. Only calendar dates belong on the timeline.
-export function museOrderingMs(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 1e14) {
-    return Math.floor(value / 1000)
-  }
-  const parsed = timestampMs(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
 
 function parseOptionalMember(members: ReadonlyMap<string, string>, key: string): unknown {
   const raw = members.get(key)

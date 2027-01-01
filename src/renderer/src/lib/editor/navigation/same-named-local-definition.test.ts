@@ -70,16 +70,25 @@ it('opens the visible one of several same-named local definitions', async () => 
     'class ^limit {} class A { bool M(object o, bool b) { const int limit = 2; return o is |limit && b; } }',
     'class ^limit {} class A { int M(int limit, object o, bool b) => o is |limit && b ? 1 : 2; }'
   ]
+  const php = [
+    '<?php function greet(^$name) { return function () use (|$name) { return $name; }; }',
+    '<?php function greet(^$name) { return function () use (&$name) { return |$name; }; }',
+    '<?php function greet(^$name) { return function () use ($name) { return function () use ($name) { return |$name; }; }; }',
+    '<?php function greet($name) { return function () use ($other) { return |$name; }; }',
+    '<?php function greet($name) { return function () { return function () use (|$name) {}; }; }'
+  ]
   const actual: string[] = []
   const expected: string[] = []
-  for (const marked of [...typescript, ...javascript, ...python, ...csharp]) {
+  for (const marked of [...typescript, ...javascript, ...python, ...csharp, ...php]) {
     const [languageId, extension] = python.includes(marked)
       ? ['python', 'py']
       : javascript.includes(marked)
         ? ['javascript', 'js']
         : csharp.includes(marked)
           ? ['csharp', 'cs']
-          : ['typescript', 'ts']
+          : php.includes(marked)
+            ? ['php', 'php']
+            : ['typescript', 'ts']
     const before = marked.slice(0, marked.indexOf('|')).replaceAll('^', '').split('\n')
     const sourceText = marked.replace(/[|^]/g, '')
     const filePath = `/repo/a.${extension}`
@@ -94,7 +103,7 @@ it('opens the visible one of several same-named local definitions', async () => 
         lineText: sourceText.split('\n')[before.length - 1],
         lineNumber: before.length,
         column: before.at(-1)!.length + 1,
-        symbolName: languageId === 'csharp' ? 'limit' : 'out'
+        symbolName: languageId === 'csharp' ? 'limit' : languageId === 'php' ? '$name' : 'out'
       },
       {
         searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
