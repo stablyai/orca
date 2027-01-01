@@ -35,7 +35,8 @@ import {
 } from '../../../../../shared/bots/groups/bot-group'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { nativeChatTurnDiffs } from '#shared/native-chat/tools/native-chat-turn-diffs'
-import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { botGroupTurnRefusal } from '#shared/bots/groups/bot-group-refused-turn'
+import { agentSessionFailureStatedByRow } from '#shared/agent-session/failures/agent-session-visible-failures'
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
@@ -97,17 +98,19 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
   const { operationId } = display.turn
   const queued = session?.queuedMessages.holds(operationId)
+  const refused = session
+    ? botGroupTurnRefusal(operationId, session.submissions, session.queuedMessages)
+    : null
   return (
     <BotGroupTurnContent
       {...props}
       {...display}
       submissions={session?.submissions ?? noItems}
       queued={queued}
-      sendsAgain={
-        queued &&
-        !session?.queuedMessages.cards.some(
-          (card) => card.messageId === operationId && queuedMessageCardNeedsAttention(card)
-        )
+      refused={refused}
+      refusalInComposer={
+        refused !== null &&
+        agentSessionFailureStatedByRow(refused.rejection, session?.startFailureFacts ?? noItems)
       }
       roster={session?.subagentRoster}
       actionablePromptIds={session?.hostWork?.actionablePromptIds}
@@ -126,7 +129,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   workingElsewhere,
   submissions,
   queued,
-  sendsAgain,
+  refused,
+  refusalInComposer,
   roster,
   actionablePromptIds,
   onStop,
@@ -141,8 +145,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   ReturnType<typeof readBotGroupDisplayTurn> & {
     submissions: BotGroupSession['submissions']
     queued?: boolean
-    /** Orca sends the queued message by itself, so an attempt it refused is not the outcome. */
-    sendsAgain?: boolean
+    refused: BotGroupSession['submissions'][number] | null
+    /** The composer says why the bot could not start, so its turns only say they did not. */
+    refusalInComposer: boolean
     roster?: BotGroupSession['subagentRoster']
     actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
   }): React.JSX.Element | null {
@@ -182,13 +187,12 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   )
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
-  const rejected = submission?.dispatchState === 'rejected' && !sendsAgain ? submission : null
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
-    (rejected?.reason &&
-    readWholeAgentSessionFailureFact(rejected.rejection)?.kind === 'commandUnavailable'
-      ? commandUnavailableText(rejected.reason, sayAgentSessionFailureTranslated)
-      : rejected?.reason)
+    (refused?.reason &&
+    readWholeAgentSessionFailureFact(refused.rejection)?.kind === 'commandUnavailable'
+      ? commandUnavailableText(refused.reason, sayAgentSessionFailureTranslated)
+      : refused?.reason)
   const savedStatus = !settledLifecycle && !rejection ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const status = useMemo<NativeChatTurnStatus>(
@@ -444,7 +448,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               </>
             }
           />
-          {rejection ? (
+          {rejection && !(refusalInComposer && turn.error === undefined) ? (
             <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
               {rejection}
             </p>

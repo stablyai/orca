@@ -23,6 +23,7 @@ import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply
 import { NativeChatComposer } from '../../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
+import { useBotGroupStartFailureNotices } from './use-bot-group-start-failure-notices'
 import { botGroupPendingPostMessage } from './bot-group-pending-post'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
@@ -93,7 +94,7 @@ export function BotGroupChat({
   }, [tabId, roomName])
   const bots = useBots()
 
-  const { notices, setError } = useBotGroupRoomNotices(placeGroup)
+  const { notices: roomNotices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
   const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
     place?.group,
@@ -125,6 +126,7 @@ export function BotGroupChat({
     bots,
     (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
   )
+  const notices = useBotGroupStartFailureNotices(roomNotices, group, localBots, sessions)
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
   const composerRef = useRef<NativeChatComposerHandle>(null)

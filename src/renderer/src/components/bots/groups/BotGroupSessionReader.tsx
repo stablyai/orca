@@ -21,6 +21,12 @@ import {
 } from '../../../../../shared/bots/groups/bot-group'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { structuredAgentTurnAnchors } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { agentSessionComposerStartFailureFacts } from '#shared/agent-session/failures/agent-session-composer-start-failure'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { useNativeChatStartFailureNotice } from '../../native-chat/messages/notices/use-native-chat-start-failure-notice'
+import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
+import { useStructuredAgentSessionHostLabel } from '../../native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 /** The question a member asked without stopping, as its own chat would show it. */
@@ -37,6 +43,9 @@ export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   asyncQuestion: BotGroupMemberAsyncQuestion | null
   /** What still queues a posted answer: the member's queue cards and the steers its host holds. */
   answerCards: readonly Pick<QueuedMessageCard, 'messageId' | 'hold'>[]
+  /** The failed start the room's composer says, as the member's own chat would. */
+  startFailure: NativeChatComposerNotice | null
+  startFailureFacts: readonly AgentSessionFailureFact[]
 }
 
 export function useBotGroupSessions(): {
@@ -176,15 +185,30 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     activeAgent,
     controller
   )
+  const startFailure = useNativeChatStartFailureNotice({
+    live: { items: controller.liveJournalItems, submissions: controller.liveSubmissions },
+    phase: hostExecution.phase,
+    agentName: structuredAgentLabel(activeAgent),
+    host: {
+      hostLabel: useStructuredAgentSessionHostLabel(target),
+      remoteHost: target.kind === 'environment'
+    }
+  })
+  const startFailureFacts = useMemo(
+    () => agentSessionComposerStartFailureFacts(structure),
+    [structure]
+  )
   const session = useMemo(
     () => ({
       ...controller,
       agent: activeAgent,
       groupTurnItems: journal,
       asyncQuestion,
-      answerCards
+      answerCards,
+      startFailure,
+      startFailureFacts
     }),
-    [controller, activeAgent, journal, asyncQuestion, answerCards]
+    [controller, activeAgent, journal, asyncQuestion, answerCards, startFailure, startFailureFacts]
   )
   useEffect(() => {
     report(turn.sessionId, session)
