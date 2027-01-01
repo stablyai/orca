@@ -36531,6 +36531,9 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+    },
+    "wish": {
+      "about": "{{what}}，由 {{name}} 提出"
     }
   },
   "speechModelUpdate": {

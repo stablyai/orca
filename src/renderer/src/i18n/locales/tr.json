@@ -36382,6 +36382,9 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+    },
+    "wish": {
+      "about": "{{what}}, isteyen: {{name}}"
     }
   },
   "plugins": {

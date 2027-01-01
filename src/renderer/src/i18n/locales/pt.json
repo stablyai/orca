@@ -37213,6 +37213,9 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+    },
+    "wish": {
+      "about": "{{what}}, a pedido de {{name}}"
     }
   },
   "speechModelUpdate": {

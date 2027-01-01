@@ -36491,6 +36491,9 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+    },
+    "wish": {
+      "about": "{{what}}, angefragt von {{name}}"
     }
   },
   "plugins": {

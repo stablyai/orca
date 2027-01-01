@@ -37799,6 +37799,9 @@
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
       "agentCopies_few": "{{agents}} хранят свои копии чатов.",
       "copiesLeft": "Некоторые чаты, возможно, остались в {{agents}}."
+    },
+    "wish": {
+      "about": "{{what}}, автор запроса: {{name}}"
     }
   },
   "plugins": {

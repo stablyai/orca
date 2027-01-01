@@ -36672,6 +36672,9 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "wish": {
+      "about": "{{what}}（{{name}}の依頼）"
     }
   },
   "speechModelUpdate": {

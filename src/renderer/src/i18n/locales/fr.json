@@ -37306,6 +37306,9 @@
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
       "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+    },
+    "wish": {
+      "about": "{{what}}, demandé par {{name}}"
     }
   },
   "plugins": {

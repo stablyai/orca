@@ -36632,6 +36632,9 @@
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+    },
+    "wish": {
+      "about": "{{what}}, {{name}} 님이 요청"
     }
   },
   "plugins": {
