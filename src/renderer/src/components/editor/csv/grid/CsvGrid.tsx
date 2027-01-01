@@ -31,19 +31,19 @@ function observeRectRestoringScroll(saved: {
   top: number
   left: number
 }): typeof observeElementRect {
-  return (instance, report) => {
-    let restored = false
-    return observeElementRect(instance, (rect) => {
+  // React can observe again after a suspend, when the user may have scrolled on.
+  const restored = new WeakSet<object>()
+  return (instance, report) =>
+    observeElementRect(instance, (rect) => {
       const element = instance.scrollElement
-      if (!restored && element && rect.height > 0) {
-        restored = true
+      if (!restored.has(instance) && element && rect.height > 0) {
+        restored.add(instance)
         element.scrollTo({ top: saved.top, left: saved.left })
         // A scroll clamped to where the element already is fires no event.
         instance.scrollOffset = instance.options.horizontal ? element.scrollLeft : element.scrollTop
       }
       report(rect)
     })
-  }
 }
 
 function isCsvCellInViewport(
