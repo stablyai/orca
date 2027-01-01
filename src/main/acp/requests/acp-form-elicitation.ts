@@ -267,7 +267,7 @@ export function acpFormElicitationPresentation(
       ...(!choices
         ? {
             freeTextInput: {
-              ...(isNumberField(property) || (property.minLength ?? 0) >= 1
+              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
                 ? {}
                 : { allowEmpty: true }),
               ...defaultText(property),
@@ -314,7 +314,11 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
+          const text = answer.other ?? ''
+          // A blank optional field is left out when its minimum rules out an empty answer.
+          if (text || !question.skippable || !properties[key]!.minLength) {
+            content[key] = textFieldValue(properties[key]!, text)
+          }
           continue
         }
         const values = answer.optionIds.map(
