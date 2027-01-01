@@ -23,7 +23,7 @@ import { checkBothHosts } from './chat-move-check'
 import { readMove, withRemoteHost } from './chat-move-remote'
 import { transferStep, withChatTransfer, type Arrival, type Packed } from './chat-move-transfer'
 
-type Local = (
+export type Local = (
   ctx: RpcContext,
   step: ChatMoveStep,
   signal: AbortSignal
@@ -375,7 +375,7 @@ type Chat = {
 
 /** A bot's chats as one group: they are copied and tried there while the bot works, then all locked. The
  *  other computer installs them once the whole bot is decided, so nothing here ends a lock before that.
- *  Exported for the piece that moves a whole bot. Calling the move off ends this through `signal`; the locks
+ *  Calling the move off ends this through `signal`; the locks
  *  end with the bot's own move (bot-departure.ts). */
 export async function moveBotChats(
   ctx: RpcContext,

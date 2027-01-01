@@ -193,7 +193,7 @@ export function streamMove(
   })
 }
 
-async function runStep(
+export async function runStep(
   ctx: RpcContext,
   step: ChatMoveStep,
   signal: AbortSignal

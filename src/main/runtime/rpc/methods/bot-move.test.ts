@@ -18,6 +18,7 @@ vi.mock('../../../native-chat/chat-deletion/orca-chat-delete', () => ({
   readBotChats: async () => ({ host: {}, chats: mocks.chats() })
 }))
 vi.mock('./bot-move-copy', () => ({ changedInMovingBot: mocks.changed }))
+vi.mock('./bot-move-driver', () => ({}))
 vi.mock('./structured-sessions/subscriptions/structured-agent-session-status-stream', () => ({
   bindStructuredAgentSessionStream: (_ctx: unknown, _id: string, closed: () => void) =>
     mocks.held(closed)
@@ -62,7 +63,7 @@ function start() {
     let answer: unknown
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step reads only the bots' records
     const ctx = { runtime: { parts: { bots: { records } } } } as never
-    await BOT_MOVE_METHODS[0]!.handler(step, ctx, (said: unknown) => (answer = said))
+    await BOT_MOVE_METHODS[0].handler(step, ctx, (said: unknown) => (answer = said))
     return answer
   }
   return { ask, done, departures, bots }

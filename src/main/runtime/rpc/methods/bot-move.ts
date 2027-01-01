@@ -1,6 +1,7 @@
 // What each of the two computers does when a bot moves between them. The order of the steps is the desktop's
 // that drives them; every step is safe to repeat, and none relies on the one before having been heard.
 import { randomUUID } from 'node:crypto'
+import { BotMoveCancel, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import type { Bot } from '#shared/bot-types'
 import { ArrivingBot, BotMoveStep, type BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
@@ -8,8 +9,9 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import { readBotChats } from '../../../native-chat/chat-deletion/orca-chat-delete'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
-import { defineStreamingMethod, type RpcContext } from '../core'
-import { streamMove } from './chat-move'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
+import { runStep, streamMove } from './chat-move'
+import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { changedInMovingBot } from './bot-move-copy'
 
@@ -44,7 +46,7 @@ async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
   }
 }
 
-async function runStep(
+async function runBotStep(
   ctx: RpcContext,
   step: BotMoveStep,
   signal: AbortSignal
@@ -109,6 +111,9 @@ async function runStep(
   }
 }
 
+const answer = (ctx: RpcContext, step: BotMoveStep, signal: AbortSignal) =>
+  runBotStep(ctx, step, signal).catch(refusedWith)
+
 export const BOT_MOVE_METHODS = [
   defineStreamingMethod({
     name: 'botMove.step',
@@ -118,7 +123,7 @@ export const BOT_MOVE_METHODS = [
     params: BotMoveStep,
     handler: (params, ctx, emit) =>
       streamMove(ctx, emit, async (signal) => {
-        const reply = await runStep(ctx, params, signal).catch(refusedWith)
+        const reply = await answer(ctx, params, signal)
         if (params.action === 'lock' && 'state' in reply) {
           // The desktop that drives the move keeps this open: without it, nobody would end the lock.
           bindStructuredAgentSessionStream(ctx, `botMove.lock:${randomUUID()}`, () => {
@@ -127,5 +132,30 @@ export const BOT_MOVE_METHODS = [
         }
         return reply
       })
+  }),
+  defineStreamingMethod({
+    name: 'botMove.start',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotMoveStart,
+    handler: (params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) =>
+        startBotMove(ctx, params, (progress) => !signal.aborted && emit(progress), {
+          step: answer,
+          chat: runStep
+        })
+      )
+  }),
+  defineMethod({
+    name: 'botMove.cancel',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotMoveCancel,
+    handler: async ({ botId }) => {
+      cancelBotMove(botId)
+      return {}
+    }
   })
-]
+] as const
