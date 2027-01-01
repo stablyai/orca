@@ -3746,6 +3746,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
+      "archiveTimeoutKept": "封存指令碼執行逾時，Orca 無法確認指令碼是否已停止，因此保留了工作區。請檢查執行中的程序，然後再試一次。",
       "archiveUnreadable": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
       "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",

@@ -235,3 +235,18 @@ it('drops the failures of a replaced connection, and keeps those of a live one',
   show({ client })
   expect(failures.deleteFailure).toBeNull()
 })
+
+it('explains why a timed-out archive kept the workspace without offering another delete', () => {
+  act(() =>
+    failures.reportDeleteFailure(client, row('one'), {
+      message:
+        'The archive script timed out and Orca could not confirm that its processes stopped. Check them before retrying removal. Branch kept.'
+    })
+  )
+  expect(texts()).toContain(
+    'The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again. Branch kept.'
+  )
+  expect(offersDelete()).toBe(false)
+  act(() => pressOf('OK')?.())
+  expect(deleted).toEqual([])
+})
