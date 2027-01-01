@@ -87,7 +87,7 @@ export function readClientAskOutcome(
   db: OrchestrationDb,
   messageId: string
 ): BotRequestCardReading {
-  const { question, delivered, replies } = clientAskReplies(db, messageId)
+  const { question, replies } = clientAskReplies(db, messageId)
   const mailIds = replies.map((reply) => reply.id)
   const named = replies.findLast((reply) => isBotAnswer(reply, messageId))
   const botName = named ? answerSenderName(named.payload) : null
@@ -96,7 +96,6 @@ export function readClientAskOutcome(
     answer: answer ?? null,
     mailIds,
     chatId: null,
-    ...(delivered ? { delivered } : {}),
     ...(botName ? { botName } : {})
   })
   const declined = replies.find((reply) => reply.id === `${messageId}_declined`)

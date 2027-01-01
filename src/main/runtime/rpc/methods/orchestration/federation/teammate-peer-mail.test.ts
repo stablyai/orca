@@ -30,7 +30,6 @@ import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type * as SharedHostKeys from '#shared/remote-runtime/pairing/shared-host-keys'
 import {
-  cards,
   DOCS_CHAT,
   journals,
   message,
@@ -41,7 +40,7 @@ import {
 import { runningTurnItems } from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import { openerOf, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
-import { readClientAskOutcome } from '../messaging/client-ask-card'
+import { workerMailIsFor } from '../messaging/bot-request-record'
 import { readPairedBotRosters } from '../../../../../bots/hosts/paired-bot-rosters'
 import { formatBotRosterEntry } from '#shared/bot-roster'
 import { queuePeerMailReply } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
@@ -122,7 +121,7 @@ function share(botId: string, deviceId: string, name: string) {
   // The share as Dana's Orca keeps it: the host's Relay reach and key, and her device there.
   const host: SharedHost = {
     name,
-    ownerName: 'Jinwoo',
+    ownerName: 'Maya',
     purpose: 'Cuts release\nbuilds',
     offer: {
       relay: {
@@ -287,7 +286,7 @@ describe("a teammate's bots and the agent shared with them", () => {
       work(botId === 'ranger' ? (of === 'owner' ? 'owner-home' : RANGER_CHAT) : DOCS_CHAT)
     )
     journals[DOCS_CHAT] = runningTurnItems(DANA_TYPED)
-    owner = openSide("Jinwoo's MacBook", "Jinwoo's MacBook", [
+    owner = openSide("Maya's MacBook", "Maya's MacBook", [
       makeTestBot({
         id: 'ranger',
         name: 'Ranger',
@@ -400,48 +399,49 @@ describe("a teammate's bots and the agent shared with them", () => {
     // Ranger's owner asked, so it is theirs on Dana's computer and never counts as Dana's own word.
     const [mail] = dana.db.inbox.getUnreadMessages(DOCS_HOME)
     const record = JSON.parse(dana.db.botRequests.getBotRequest(mail!.id)!.record)
-    const jinwoo = { kind: 'person', source: 'orca', name: 'Jinwoo', role: 'member' }
+    const maya = { kind: 'person', source: 'orca', name: 'Maya', role: 'member' }
     for (const people of [record.askers, record.askedBy, record.isFor]) {
-      expect(people).toEqual([expect.objectContaining(jinwoo)])
+      expect(people).toEqual([expect.objectContaining(maya)])
     }
   })
 
-  it.each(['question', 'handoff'] as const)(
-    'leaves a card for a %s to a shared agent, which shows its answer',
-    async (type) => {
-      cards.length = 0
-      const { message: sent } = await docsAsksRanger({ type })
-      expect(cards).toEqual([
-        {
-          sessionId: DOCS_CHAT,
-          body: expect.objectContaining({
-            text: `${type === 'question' ? 'Asked' : 'Handed to'} Ranger on Jinwoo’s computer: Cut a build`
-          })
-        }
-      ])
-      expect(readClientAskOutcome(dana.db, sent.id)).toMatchObject({
-        outcome: null,
-        delivered: true
+  /** An agent's `reply`, on its own computer. */
+  const reply = async (side: Side, from: string, id: string, body: string) => {
+    const handler = ORCHESTRATION_METHODS.find((entry) => entry.name === 'orchestration.reply')!
+    await handler.handler(
+      { id, body, from },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      { runtime: side.runtime, orchestrationCaller: sessionCaller(from) } as RpcContext
+    )
+  }
+
+  it("reads a shared host's mail that answers nothing as its owner's", async () => {
+    const ranger = `orca_session_id:${RANGER_CHAT}`
+    const maya = [expect.objectContaining({ userId: SHARED_ENVIRONMENT, name: 'Maya' })]
+    const newest = async (side: Side, to: string, body: string) =>
+      vi.waitFor(() => {
+        const mail = side.db.inbox.getUnreadMessages(to).find((entry) => entry.body === body)
+        expect(mail).toBeDefined()
+        return mail!.id
       })
-      const received = owner.db.botRequests.getBotRequest(sent.id)!
-      expect(JSON.parse(received.record).cardless).toBeUndefined()
-      const reply = ORCHESTRATION_METHODS.find((entry) => entry.name === 'orchestration.reply')!
-      await reply.handler(
-        { id: sent.id, body: 'Build 7', from: `orca_session_id:${RANGER_CHAT}` },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-        {
-          runtime: owner.runtime,
-          orchestrationCaller: sessionCaller(`orca_session_id:${RANGER_CHAT}`)
-        } as RpcContext
-      )
-      await vi.waitFor(() =>
-        expect(readClientAskOutcome(dana.db, sent.id)).toMatchObject({
-          outcome: 'answered',
-          answer: 'Build 7'
-        })
-      )
-    }
-  )
+    const { message: sent } = await docsAsksRanger()
+    await reply(owner, ranger, sent.id, 'Build 7')
+    const answer = await newest(dana, DOCS_HOME, 'Build 7')
+    // The answer finishes the work Docs asked for, which stays whoever's it was.
+    expect(workerMailIsFor(dana.db, answer)).toBeNull()
+    await reply(dana, DOCS_HOME, answer, 'Thanks')
+    await reply(owner, ranger, await newest(owner, ranger, 'Thanks'), 'Ship it too')
+    expect(workerMailIsFor(dana.db, await newest(dana, DOCS_HOME, 'Ship it too'))).toEqual(maya)
+
+    await setSwitch(SHARED_ENVIRONMENT, true)
+    await danaListens()
+    journals[RANGER_THREAD] = runningTurnItems(OWNERS_TURN)
+    const asked = (await ask('Review this PR?')).message.id
+    await vi.waitFor(() => expect(dana.db.botRequests.getBotRequest(asked)).toBeDefined())
+    await reply(dana, DOCS_HOME, asked, 'Looks good')
+    await reply(owner, RANGER_ASKS, await newest(owner, RANGER_ASKS, 'Looks good'), 'Merge it')
+    expect(workerMailIsFor(dana.db, await newest(dana, DOCS_HOME, 'Merge it'))).toEqual(maya)
+  })
 
   it('lists a shared agent with its purpose and whose it is', async () => {
     const roster = [
@@ -455,7 +455,7 @@ describe("a teammate's bots and the agent shared with them", () => {
         read && 'bots' in read ? read.bots.map(formatBotRosterEntry).join() : ''
       )
     expect(await listed(SHARED_ENVIRONMENT)).toContain(
-      '  For: "Cuts release builds" (shared with you by "Jinwoo")\n'
+      '  For: "Cuts release builds" (shared with you by "Maya")\n'
     )
     // One's own paired computer stays as it was.
     expect(await listed('env-own')).toContain('  For: not set up yet\n')

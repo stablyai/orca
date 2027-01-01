@@ -10,6 +10,7 @@ import {
 } from '../../../../orchestration/federation/client-asks/client-ask-environment'
 import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
+import { teammateMailAsker } from './peer-mail-bot-delivery'
 import { requireRuntimePairing } from './peer-mail-methods'
 import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
@@ -42,13 +43,13 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
       }
       const payload = PeerMailRelayPayload.safeParse(parseJsonOrNull(item.payload))
       if (payload.success) {
-        const stripBotIdentity = workspaceTeammateOf(ctx) !== null
+        const teammate = workspaceTeammateOf(ctx)
         const stored = storePeerReply(runtime, db, conversation, item.messageId, payload.data, {
           verifiedHostId:
-            !stripBotIdentity && conversation.environment_id
+            !teammate && conversation.environment_id
               ? clientEnvironmentParts(conversation.environment_id)?.installationId
               : undefined,
-          stripBotIdentity
+          ...(teammate ? { teammate: teammateMailAsker(runtime, teammate) } : {})
         })
         if (stored) {
           returned = true

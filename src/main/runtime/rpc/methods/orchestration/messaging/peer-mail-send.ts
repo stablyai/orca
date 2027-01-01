@@ -19,8 +19,6 @@ import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
 import { receivePeerQuestionNotice } from './receive-peer-question-notice'
 import { sendClientAsk } from './client-ask-send'
-import { clientAskCard } from './client-ask-card'
-import { pairedServerLabel } from '../../../../orchestration/federation/paired-server-asks/paired-server-display-name'
 import type { SendParams } from './send-params'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
@@ -86,7 +84,7 @@ export async function sendPeerMail(args: {
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
-  const { sendingFor, recordAsk, onCard } = await peerMailSendingAskers(
+  const { sendingFor, recordAsk } = await peerMailSendingAskers(
     runtime,
     args.orchestrationCaller,
     caller,
@@ -121,7 +119,8 @@ export async function sendPeerMail(args: {
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
   const forgetAsk = recordAsk(id, type, conversation.conversation_id)
-  if (type === 'question') {
+  const keptForAnswer = type === 'question' || type === 'handoff'
+  if (keptForAnswer) {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
     // recorded first, so an answer pulled before delivery returns still settles it.
     recordPeerQuestionOut(db, {
@@ -130,7 +129,8 @@ export async function sendPeerMail(args: {
       environmentId: server.environmentId,
       peerFingerprint: conversation.peer_fingerprint,
       asker: caller.address,
-      threadId: params.threadId
+      threadId: params.threadId,
+      handoff: type === 'handoff'
     })
   }
   try {
@@ -147,12 +147,11 @@ export async function sendPeerMail(args: {
       item: params.item,
       attachments,
       sender: peerMailSender(runtime, caller.address),
-      ...sendingFor,
-      ...(onCard ? { card: true as const } : {})
+      ...sendingFor
     })
     warnings.push(...held)
   } catch (error) {
-    if (type === 'question') {
+    if (keptForAnswer) {
       forgetPeerQuestionOut(db, id)
     }
     // A send that may have arrived keeps its record: its answer can still come.
@@ -160,21 +159,6 @@ export async function sendPeerMail(args: {
       forgetAsk()
     }
     throw error
-  }
-  if (onCard) {
-    clientAskCard({
-      asker: caller.address,
-      to,
-      type,
-      subject: params.subject,
-      client: {
-        installationId: server.environmentId,
-        computer: pairedServerLabel(server).name
-      },
-      bots: runtime.parts.bots.pairedBotRosters
-        .lastRead()
-        .find((roster) => roster.environmentId === server.environmentId)?.bots
-    }).write({ messageId: id })
   }
   return recordReceiptBeforeNudge(
     args.recordMutationReceipt,

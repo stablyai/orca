@@ -10,8 +10,7 @@ import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { parseBotAddress } from '#shared/bot-roster'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { readActingSender, type ActingSender } from './bot-recipient'
-import { answersRequest, askedInConversation } from './bot-request-record'
-import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { askedInConversation } from './bot-request-record'
 import { mayNameSession } from './session-recipient'
 
 type PeerMailSending = {
@@ -21,8 +20,6 @@ type PeerMailSending = {
    *  its answer goes back there. Called before delivery: the answer can come first. Returns how to
    *  forget it when nothing was delivered. */
   recordAsk: (messageId: string, type: string, peerConversation: string) => () => void
-  /** The sending chat shows the request and its answer on a card, as one to a bot here would. */
-  onCard: boolean
 }
 
 const NOTHING_RECORDED: PeerMailSending['recordAsk'] = () => () => {}
@@ -42,27 +39,20 @@ export async function peerMailSendingAskers(
     mail.chat !== undefined ||
     mail.item !== undefined
   if (!mayReachBot) {
-    return { sendingFor: {}, recordAsk: NOTHING_RECORDED, onCard: false }
+    return { sendingFor: {}, recordAsk: NOTHING_RECORDED }
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const acting = await callerActsIn(runtime, orchestrationCaller, caller)
   if (!acting) {
-    return { sendingFor: {}, recordAsk: NOTHING_RECORDED, onCard: false }
+    return { sendingFor: {}, recordAsk: NOTHING_RECORDED }
   }
   const sendingFor = {
     askers: requestAskersOf(acting.turn),
     isFor: turnsWorkIsFor(acting.turn)
   }
   const asked = askedInConversation(runtime, acting)
-  const onCard =
-    !acting.worker &&
-    acting.sessionId !== null &&
-    !isBotGroupMemberSession(acting.sessionId) &&
-    asked.askedInConversation === undefined &&
-    answersRequest(db, acting).answersRequest === undefined
   return {
     sendingFor,
-    onCard,
     recordAsk: (messageId, type, peerConversation) => {
       // A retried send has the same id; the earlier try may have been delivered.
       if (

@@ -15,30 +15,13 @@ import {
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
-import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
-import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
-import { pairedServerLabel } from './paired-server-display-name'
+import { pairedServerLabel, sharedHostOwner } from './paired-server-display-name'
 
 // Admissions running now, by message id, so two answers or two passes never admit one ask twice.
 const admitting = new Set<string>()
 
 class AskNoLongerAdmitted extends Error {}
-
-/** Whoever shared the agent of a shared host. Their account is not known here, so the share names them. */
-function sharerOf(environmentId: string): BotRequestPerson {
-  const name = toSafeDisplayLine(sharedHostKey(environmentId)?.ownerName ?? '')
-  return {
-    kind: 'person',
-    source: 'orca',
-    userId: environmentId,
-    ...(name ? { name } : {}),
-    workspaceId: null,
-    role: 'member',
-    relayed: true,
-    asked: true
-  }
-}
 
 async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Promise<void> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -61,8 +44,12 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   const server = await runtime.parts.orchestration
     .resolveOrchestrationWorkerServer(row.environment_id)
     .catch(() => null)
-  const serverName = server ? toSafeDisplayLine(pairedServerLabel(server).name) : ''
-  const stripBotIdentity = !server || server.sharedHost === true
+  // Whose ask it is can't be told while the server can't be read: it waits for the next pass.
+  if (!server) {
+    return
+  }
+  const serverName = toSafeDisplayLine(pairedServerLabel(server).name)
+  const stripBotIdentity = server.sharedHost === true
   const verifiedHostId = stripBotIdentity
     ? undefined
     : knownServerAsksSupport(runtime, server)?.serverInstallationId
@@ -92,8 +79,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       {
         environmentId: row.environment_id,
         serverName,
-        // A server no longer known may have been a shared host, so it isn't read as the owner's.
-        ...(stripBotIdentity ? { sharedBy: sharerOf(row.environment_id) } : {}),
+        ...(stripBotIdentity ? { sharedBy: sharedHostOwner(row.environment_id) } : {}),
         alsoOnAdmitted: () => {
           if (dropped) {
             return

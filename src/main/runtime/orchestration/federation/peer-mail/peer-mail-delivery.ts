@@ -198,7 +198,6 @@ export async function deliverPeerMail(
     sender: PeerMailSender
     askers?: readonly BotRequestAsker[]
     isFor?: readonly BotRequestAsker[]
-    card?: true
   }
 ): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
   const result = await runtime.parts.orchestration.callOrchestrationWorkerServer(
@@ -221,8 +220,7 @@ export async function deliverPeerMail(
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
       sender: message.sender,
       ...(message.askers ? { askers: message.askers } : {}),
-      ...(message.isFor ? { isFor: message.isFor } : {}),
-      ...(message.card ? { card: true } : {})
+      ...(message.isFor ? { isFor: message.isFor } : {})
     },
     DELIVER_TIMEOUT_MS,
     undefined,

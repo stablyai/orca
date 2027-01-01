@@ -267,7 +267,7 @@ function ClientAskRequestRow({
       preview={
         view.answer
           ? mobileNativeChatFirstLine(view.answer)
-          : waiting && !reading.delivered
+          : waiting
             ? t('chat.botCards.request.waitingOn', 'Waiting for approval on {{computer}}', {
                 computer
               })
