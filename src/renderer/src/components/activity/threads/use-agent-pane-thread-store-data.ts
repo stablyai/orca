@@ -15,15 +15,14 @@ import { useAppStore } from '@/store'
 import { appRuntimeStatusSubscriptions } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
 import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
 import {
   getSettingsFocusedExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import { activityCatalogConnections } from '../events/activity-orphaned-chat'
 import { advanceActivityTabs, type ActivityTabProjection } from '../events/activity-tab-projection'
 import {
   selectDetectedWorktreesByRepo,
@@ -136,32 +135,6 @@ export function sameActivityProjectionStoreInputs(a: AppState, b: AppState): boo
     }
   }
   return true
-}
-
-type ActivityCatalogs = Pick<AppState, 'worktreeCatalogAuthorityByRepoHost'>
-const runtimeIdsByCatalog = new WeakMap<
-  AppState['worktreeCatalogAuthorityByRepoHost'],
-  Set<string>
->()
-
-// A remote Git listing stops proving absence on reconnect, even while the catalog is unchanged.
-export function activityCatalogConnections(state: ActivityCatalogs): string {
-  const catalogs = state.worktreeCatalogAuthorityByRepoHost
-  let ids = runtimeIdsByCatalog.get(catalogs)
-  if (!ids) {
-    ids = new Set()
-    for (const catalog of Object.values(catalogs)) {
-      if (catalog?.runtimeAuthority) {
-        ids.add(catalog.runtimeAuthority.environmentId)
-      }
-    }
-    runtimeIdsByCatalog.set(catalogs, ids)
-  }
-  let key = ''
-  for (const id of ids) {
-    key += `${getRuntimeEnvironmentConnectionGeneration(id)}:${getEnvironmentSshStateGeneration(id)},`
-  }
-  return key
 }
 
 export function subscribeActivityProjectionStore(

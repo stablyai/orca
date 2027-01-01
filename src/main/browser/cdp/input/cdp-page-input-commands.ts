@@ -19,10 +19,11 @@ import {
 } from './guest-direct-key-input'
 import type { GuestSessionCdpSender } from './guest-frame-input-sessions'
 import { withAgentInputInjection } from './agent-input-injection'
+import { cdpPointerStateFor, moveCdpPointer } from './cdp-pointer-input'
 import type { AgentPointerInput } from '../../guest-lifecycle/page-activity/browser-agent-activity'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import { waitForGuestFirstPaint } from '../debugger/guest-first-paint'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Shows the agent's pointer at an input's point and resolves once it has landed. */
 export type ShowAgentPointer = (input: AgentPointerInput) => Promise<void>
@@ -99,9 +100,16 @@ export class CdpPageInputCommands {
     this.reply(
       client,
       clientId,
-      this.queueInput(client, async () =>
-        this.responder.isActiveClient(client) ? await this.dispatch(method, params, sessionId) : {}
-      )
+      this.queueInput(client, async () => {
+        if (!this.responder.isActiveClient(client)) {
+          return {}
+        }
+        const result = await this.dispatch(method, params, sessionId)
+        if (method === 'Input.dispatchMouseEvent' && !sessionId) {
+          moveCdpPointer(cdpPointerStateFor(this.webContents, 'agent'), params)
+        }
+        return result
+      })
     )
     return true
   }

@@ -54,7 +54,7 @@ const NPM_VALUE_FLAGS = new Set([
 ])
 
 type NpmAgeGate = { days: number | null; date: string | null }
-export type AgeGateRefusal = { pkg: string; requested: string[] }
+type AgeGateRefusal = { pkg: string; requested: string[] }
 
 function tokenizeNpmCommand(command: string): string[] {
   return command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []

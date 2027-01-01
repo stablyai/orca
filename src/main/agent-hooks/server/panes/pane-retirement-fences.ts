@@ -2,10 +2,10 @@ import type { HookListenerState } from '#shared/agent-hook-listener/listener-sta
 import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { PaneKeyAliasEntry, PaneKeyAliases } from './pane-key-aliases'
 
-export type RetiredPaneAlias = { physicalPaneKey: string; entry: PaneKeyAliasEntry }
+type RetiredPaneAlias = { physicalPaneKey: string; entry: PaneKeyAliasEntry }
 
 /** What one retirement fenced, so a re-attach can lift exactly that set and no more. */
-export type RetiredPaneFence = {
+type RetiredPaneFence = {
   paneKeys: readonly string[]
   aliases: readonly RetiredPaneAlias[]
   closed?: true
@@ -13,11 +13,11 @@ export type RetiredPaneFence = {
 }
 
 // Bound closed-tab memory across long sessions.
-export const CLOSED_AGENT_STATUS_TAB_IDS_MAX = 1024
+const CLOSED_AGENT_STATUS_TAB_IDS_MAX = 1024
 
-export const CLOSED_AGENT_STATUS_PANE_KEYS_MAX = 1024
+const CLOSED_AGENT_STATUS_PANE_KEYS_MAX = 1024
 
-export const RETIRED_PANE_FENCES_MAX = 1024
+const RETIRED_PANE_FENCES_MAX = 1024
 
 /** Which tabs and panes were closed or retired, so their old agents stay out until a return lifts it. */
 export class PaneRetirementFences {

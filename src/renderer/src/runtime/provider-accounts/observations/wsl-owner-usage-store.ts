@@ -1,12 +1,13 @@
 import type {
   ProviderRateLimits,
   TargetUsageReadProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
+import { isStoppedWslUsage } from './wsl-stopped-usage-reading'
 import { manualLoginsHeld, usageAfterRead, type ManualUsageLogin } from './wsl-manual-usage-reading'
 
 /** One provider's distro reading, or why this desktop has none for it. */
-export type WslProviderUsage =
+type WslProviderUsage =
   | { kind: 'read'; reading: ProviderRateLimits | null }
   | { kind: 'failed'; reason: 'unreachable' | 'unsupported-owner' }
   /** Requested, but main could not say whose reading it took. */
@@ -38,7 +39,7 @@ const UNATTRIBUTED_RETRY_MS = 5_000
 // Why: a bogus Retry-After must not block forced refreshes or overflow the expiry timer.
 const MAX_RETRY_AFTER_MS = 6 * 60 * 60 * 1000
 // Why: cap automatic retries so a permanently unattributable read cannot loop forever.
-export const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
+const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
 const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot', 'grok']
 
 const entries = new Map<string, WslProviderUsageEntry>()
@@ -92,6 +93,31 @@ const STABLE_UNAVAILABLE_KINDS = new Set([
   'no-subscription'
 ])
 
+/** Preserve last ok reading across transient outages (e.g. wake before network) for the same login. */
+function usageKeptAfterFailure(
+  existing: WslProviderUsageEntry | undefined,
+  reading: ProviderRateLimits | undefined
+): WslProviderUsage | null {
+  const previous = existing?.usage.kind === 'read' ? existing.usage.reading : null
+  if (!existing || !previous) {
+    return null
+  }
+  const stopped = isStoppedWslUsage(previous)
+  // The distro answered this time, so its old reason no longer holds.
+  const kept: WslProviderUsage = stopped
+    ? { kind: 'read', reading: { ...previous, error: reading?.error ?? null } }
+    : existing.usage
+  const metadata = reading?.usageMetadata
+  if (reading?.status === 'unavailable') {
+    const before = previous.usageMetadata?.authProvenance
+    const now = metadata?.authProvenance
+    const sameLogin = !now || !before || now === before
+    return (previous.status === 'ok' || stopped) && sameLogin ? kept : null
+  }
+  // A read that failed before reaching the sign-in says nothing against the account last seen.
+  return !metadata?.account?.id && previous.usageMetadata?.account?.id ? kept : null
+}
+
 function systemDefaultEntryForStore(
   key: string,
   usage: WslProviderUsage,
@@ -100,14 +126,15 @@ function systemDefaultEntryForStore(
 ): WslProviderUsageEntry {
   const existing = entries.get(key)
   const reading = usage.kind === 'read' ? usage.reading : undefined
-  if (reading === null || reading?.status === 'ok') {
+  const stopped = isStoppedWslUsage(reading)
+  if (reading === null || reading?.status === 'ok' || stopped) {
     // Plain TTL: stopped distros / policy skips recover at normal cadence; ok resets errorStreak.
     return {
       usage,
       expiresAt: Math.max(now + TTL_MS, retryAt),
       retryAt,
       attempts: 0,
-      errorStreak: reading === null ? (existing?.errorStreak ?? 0) : 0
+      errorStreak: reading === null || stopped ? (existing?.errorStreak ?? 0) : 0
     }
   }
   const failureKind = reading?.usageMetadata?.failureKind
@@ -125,15 +152,8 @@ function systemDefaultEntryForStore(
   }
   const errorStreak = (existing?.errorStreak ?? 0) + 1
   const backoffMs = Math.min(ERROR_BACKOFF_BASE_MS * 2 ** (errorStreak - 1), MAX_ERROR_BACKOFF_MS)
-  // Preserve last ok reading across transient outages (e.g. wake before network) for the same login.
-  const prevReading = existing?.usage.kind === 'read' ? existing.usage.reading : null
-  const prevOk = prevReading?.status === 'ok'
-  const prevProv = prevOk ? prevReading.usageMetadata?.authProvenance : undefined
-  const nextProv = reading?.usageMetadata?.authProvenance
-  const keepPrev =
-    reading?.status === 'unavailable' && prevOk && (!nextProv || !prevProv || nextProv === prevProv)
   return {
-    usage: keepPrev && existing ? existing.usage : usage,
+    usage: usageKeptAfterFailure(existing, reading) ?? usage,
     expiresAt: Math.max(now + backoffMs, retryAt),
     retryAt,
     attempts: 0,
@@ -185,6 +205,19 @@ function markUnattributed(key: string, touched: Set<string>, retryAt = 0): void 
     manualLogin: existing?.manualLogin
   })
   touched.add(key)
+}
+
+/** The distro runs again: what it refused while stopped is due now. */
+export function rereadStoppedWslOwnerUsage(distro: string, selection: WslProviderSelection): void {
+  for (const provider of PROVIDERS) {
+    const key = wslProviderUsageKey(distro, provider, selection[provider] ?? null)
+    const entry = entries.get(key)
+    const reading = entry?.usage.kind === 'read' ? entry.usage.reading : undefined
+    if (entry && (reading === null || isStoppedWslUsage(reading))) {
+      entries.set(key, { ...entry, expiresAt: 0 })
+    }
+  }
+  void requestWslOwnerUsage(distro, selection)
 }
 
 /** Reads the wanted providers that are due; a forced read still waits out an active Retry-After. */

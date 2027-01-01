@@ -1,6 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { botAddressArgument, botSendTarget, formatBotRosterEntry } from './bot-roster'
+import {
+  botAddressArgument,
+  botSendTarget,
+  formatBotRosterEntry,
+  pairedBotAddressArgument
+} from './bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from './shell/launch/shell-argument-quoting'
 
 // Bot names keep spaces, quotes, backslashes and `$`; `New bot` is the default.
@@ -48,5 +53,35 @@ describe('quotePosixDoubleQuotedUnlessPlain', () => {
   it('quotes a leading @ and leaves a lone backslash as PowerShell reads it', () => {
     expect(quotePosixDoubleQuotedUnlessPlain('@ops')).toBe('"@ops"')
     expect(quotePosixDoubleQuotedUnlessPlain('a\\b')).toBe('"a\\b"')
+  })
+})
+
+describe('pairedBotAddressArgument and paired roster formatting', () => {
+  it('uses bot:<id> for PowerShell/cross-shell hazards and keeps safe Unicode names', () => {
+    expect(pairedBotAddressArgument({ id: 'bot-1', name: 'x$(Write-Output MARKER)' })).toBe(
+      'bot:bot-1'
+    )
+    expect(pairedBotAddressArgument({ id: 'bot-1', name: 'a”; Write-Output MARKER; “b' })).toBe(
+      'bot:bot-1'
+    )
+    expect(pairedBotAddressArgument({ id: 'bot-1', name: 'a"; calc; "b' })).toBe('bot:bot-1')
+    expect(pairedBotAddressArgument({ id: 'bot-1', name: 'Zoë 東京 v1.2-ops' })).toBe(
+      '"bot:Zoë 東京 v1.2-ops"'
+    )
+  })
+
+  it('keeps paired roster output to a fixed 4 lines despite newlines or ANSI escapes', () => {
+    const out = formatBotRosterEntry({
+      id: 'bot-1',
+      name: 'x$(calc)\nforged',
+      agent: 'claude',
+      paused: false,
+      specialty: 'help\n\u001b[31mred',
+      linked: ['Slack\nreviewer (claude)  id address: bot:FORGED'],
+      server: { name: 'paired\nserver', on: 'env-1' }
+    })
+    expect(out.split('\n')).toHaveLength(4)
+    expect(out).toContain('send with --on env-1 --to bot:bot-1')
+    expect(out).not.toContain('\u001b')
   })
 })

@@ -3,6 +3,7 @@ import {
   getActiveRpcDesktopBridgeRequester,
   type ActiveRpcDesktopBridgeRequester
 } from '../rpc/callers/active-call'
+import type { RuntimeKey } from '../construction/runtime-key'
 import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 import {
   desktopBrowserBridgePeerKey,
@@ -57,8 +58,8 @@ export function activeRpcDesktopBridgeRequester(
     : undefined
 }
 
-export function noteDesktopBrowserBridgeRequesterFromActiveCall(
-  runtime: { getRuntimeId(): string },
+function noteDesktopBrowserBridgeRequesterFromActiveCall(
+  runtime: RuntimeKey,
   key: DesktopBrowserBridgeRequesterKey,
   options?: {
     fallbackParentTerminalHandle?: string
@@ -88,9 +89,9 @@ export function noteDesktopBrowserBridgeRequesterFromActiveCall(
   }
 }
 
-export function captureDesktopBrowserBridgeRequesterPin(runtime: {
-  getRuntimeId(): string
-}): (key: DesktopBrowserBridgeRequesterKey, fallbackParentTerminalHandle?: string) => void {
+export function captureDesktopBrowserBridgeRequesterPin(
+  runtime: RuntimeKey
+): (key: DesktopBrowserBridgeRequesterKey, fallbackParentTerminalHandle?: string) => void {
   if (!isDesktopBrowserBridgeHostEnabled()) {
     return () => {}
   }
@@ -103,7 +104,7 @@ export function captureDesktopBrowserBridgeRequesterPin(runtime: {
 }
 
 export function captureDesktopBrowserBridgeSessionCreatePin(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   sessionId?: string
 ): <
   T extends
@@ -126,7 +127,7 @@ export function captureDesktopBrowserBridgeSessionCreatePin(
 }
 
 export function noteDesktopBrowserBridgeInputRequester(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   key: DesktopBrowserBridgeRequesterKey,
   peerKey: string | undefined
 ): void {

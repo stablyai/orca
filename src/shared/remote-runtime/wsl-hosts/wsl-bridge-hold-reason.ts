@@ -2,7 +2,7 @@
 import { WSL_HOST_FAILURE_REASON_VALUES } from './wsl-host-failure-reason'
 
 /** Why Orca's own move of a distro doesn't get through, though its host may be up. */
-export const WSL_MOVE_STOPPED_REASON_VALUES = [
+const WSL_MOVE_STOPPED_REASON_VALUES = [
   'manifest_too_large',
   'host_update_required',
   'export_incomplete',
@@ -11,10 +11,20 @@ export const WSL_MOVE_STOPPED_REASON_VALUES = [
   'stuck',
   /** Never parks, but its waits reached their longest step. */
   'keeps_failing',
+  /** As that, but only checks failed and no start of a move: a check that passes ends it. */
+  'checks_keep_failing',
   /** Open work the user can't end with a click. */
   'blocked_agent_not_resumable',
   'blocked_unverifiable',
   'blocked_scrollback_too_large',
+  /** Work still running: may never end by itself, and Orca never ends it. */
+  'blocked_process_running',
+  'blocked_agent_working',
+  'blocked_agent_waiting',
+  'blocked_automation_running',
+  'blocked_dispatch_running',
+  /** Orca's window didn't answer about its terminals, for hours. */
+  'window_unavailable',
   /** The user's Move to a replaced distro's host failed. */
   'replaced_distro_failed',
   /** The saved moves can't be read, or a newer build wrote them: automatic steps wait. */
@@ -56,6 +66,31 @@ export const WSL_BRIDGE_HOLD_REASON_VALUES = [
   'failures_unreadable'
 ] as const
 
+/**
+ * Why this install's bridge stays on, holds and phones aside, in the order the launch decides it.
+ * Telemetry sends the first that applies.
+ */
+export const WSL_BRIDGE_STAYS_ON_REASON_VALUES = [
+  /** A launch variable closes the WSL hosts gate, stops automatic moves, or is a QA "off". */
+  'launch_variable',
+  'policy_block',
+  /** The policy says `bridgeOffline: false`. */
+  'policy_bridge_on',
+  /** No released, packaged build. */
+  'dev_build',
+  /** The desktop backend owns the store and runs no move orchestrator. */
+  'backend_owner',
+  'server_mode',
+  'hosts_setting_off',
+  /** The policy's own value for automatic moves, or one downloaded this run, leaves it out. */
+  'policy_auto_move',
+  /** The code's rollout of automatic moves doesn't reach this install. */
+  'auto_moves_unreached',
+  /** Nothing else keeps it on: the bridge offline rollout doesn't reach this install. */
+  'rollout_percent'
+] as const
+
+export type WslBridgeStaysOnReason = (typeof WSL_BRIDGE_STAYS_ON_REASON_VALUES)[number]
 export type WslMoveStoppedReason = (typeof WSL_MOVE_STOPPED_REASON_VALUES)[number]
 export type WslMoveLeftReason = (typeof WSL_MOVE_LEFT_REASON_VALUES)[number]
 export type WslBridgeHoldReason = (typeof WSL_BRIDGE_HOLD_REASON_VALUES)[number]

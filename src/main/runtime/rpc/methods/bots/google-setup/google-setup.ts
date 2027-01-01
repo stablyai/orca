@@ -15,7 +15,10 @@ import {
 import { googleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
 import { googleBotAsk } from '../../../../../../shared/google/google-bot-connect-state'
 import { botTurns } from '../../../../../bots/runs/bot-automation-sessions'
-import { hostGoogleBotState } from '../../../../../bots/connectors/bot-google-access'
+import {
+  hostGoogleBotState,
+  savedBotGoogleAccess
+} from '../../../../../bots/connectors/bot-google-access'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
@@ -34,6 +37,7 @@ import {
   tellSetupHome
 } from '../chats/setup-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import { googleSetupKeyRefusedLine } from '../../../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../../../google/google-card-reach'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
@@ -71,8 +75,8 @@ export function whose(
   context: RpcContext
 ): { botId: string; actor: GoogleSetupActor } {
   const { runtime } = context
-  runtime.bots.assertEnabled()
-  if (params.callerSessionId && runtime.lookAround.botOfLook(params.callerSessionId)) {
+  runtime.parts.bots.records.assertEnabled()
+  if (params.callerSessionId && runtime.parts.bots.lookAround.botOfLook(params.callerSessionId)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
   const caller = botOfToken(runtime, params.botToken, context.pairedDeviceId)
@@ -89,7 +93,7 @@ export function whose(
   if (!params.botId) {
     throw new InvalidArgumentError("Run this from a bot's chat, or name the bot.")
   }
-  if (!runtime.bots.list().some((entry) => entry.id === params.botId)) {
+  if (!runtime.parts.bots.records.list().some((entry) => entry.id === params.botId)) {
     throw new InvalidArgumentError('No such bot.')
   }
   return { botId: params.botId, actor: isAgentRpcCaller(context.caller) ? 'bot' : 'owner' }
@@ -139,6 +143,7 @@ export async function withBlocker(context: RpcContext, botId: string, read?: Goo
   const run = reconcileGoogleSetupFinishedOutside(
     !read || current?.id === read.id ? current : read,
     google,
+    savedBotGoogleAccess(context.runtime, botId),
     chat
   )
   const blocker = googleSetupBlocker({
@@ -180,7 +185,7 @@ async function routeBotStart(
   botId: string,
   callerSessionId: string | undefined
 ): Promise<GoogleSetupStartRouted | null> {
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot || googleSetupRuns().get(botId)?.state === 'running') {
     return null
   }
@@ -194,11 +199,15 @@ async function routeBotStart(
     botName: bot.name
   })
   if (ask.kind === 'card') {
-    // The chat it ran from only when that is this bot's; the session id names, it never authorizes.
-    const sessionId =
-      callerSessionId && botOfSession(context.runtime.bots, callerSessionId)?.id === botId
+    // A teammate's own Home; else the chat it ran from only when that is this bot's: the session id
+    // names, it never authorizes.
+    const home = callerSetupHome(context, botId)
+    const ranFrom =
+      callerSessionId &&
+      botOfSession(context.runtime.parts.bots.records, callerSessionId)?.id === botId
         ? callerSessionId
         : undefined
+    const sessionId = home ? botHome(bot, home) : ranFrom
     if (!sessionId) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }

@@ -1,5 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { JOURNAL_CHAT_NEEDS_CONVERSION_MESSAGE } from '../journal-sql-failure'
 import { settleJournalLazyOutputs } from '../output/journal-stored-output'
 
 /** Readiness and every value used for the answer belong to the same WAL snapshot. */
@@ -12,7 +13,7 @@ export function readJournalSqlProjection<T>(
   try {
     const epoch = journalChatEpoch(db, sessionId)
     if (epoch === null) {
-      throw new Error('chat needs conversion before reading')
+      throw new Error(JOURNAL_CHAT_NEEDS_CONVERSION_MESSAGE)
     }
     const result = read(new JournalSqlScope(db, sessionId, epoch))
     // What leaves the read is restored from this snapshot; reads that kept no item restore nothing.
@@ -20,7 +21,10 @@ export function readJournalSqlProjection<T>(
     db.exec('COMMIT')
     return result
   } catch (error) {
-    db.exec('ROLLBACK')
+    // SQLite may already have rolled back (IOERR, FULL); keep the read's own error.
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }

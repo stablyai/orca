@@ -2,10 +2,11 @@ import type {
   AgentConversationRow,
   AgentListResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
-import type {
-  AgentStatusOrchestrationContext,
-  AgentStatusState
-} from '../../../shared/agent-status/contracts/agent-status-types'
+import {
+  agentMainAgentVerdict,
+  type AgentMainAgentVerdictSource
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type {
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsResult
@@ -16,6 +17,8 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
+import type { TerminalRecordsPart } from '../terminal/records/terminal-records-part'
+import type { PaneAgentsPart } from '../agent-session/status/pane-agents-part'
 import type { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
@@ -42,7 +45,7 @@ export function projectAgentConversationList(
         kind,
         agent: row.agentType,
         state: row.state,
-        ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
+        ...leadTurn(row),
         ...(row.workingMode ? { workingMode: row.workingMode } : {}),
         worktreeId: worktree.worktreeId,
         workspace: worktree.displayName,
@@ -67,6 +70,14 @@ export function projectAgentConversationList(
   }
 }
 
+function leadTurn(row: AgentMainAgentVerdictSource) {
+  const mainAgentOutcome = agentMainAgentVerdict(row)
+  return {
+    ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
+    ...(mainAgentOutcome ? { mainAgentOutcome } : {})
+  }
+}
+
 /** A listed agent's title: its conversation's name, else its orchestration names. */
 function agentConversationTitle(
   names: Pick<RuntimeWorktreeAgentRow, 'taskTitle' | 'displayName'> & {
@@ -80,33 +91,37 @@ function agentConversationTitle(
  *  of every workspace. A closed chat or a terminal agent with no live or sleeping pane has none. */
 export async function agentConversationPlaces(
   runtime: {
-    orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'>
-    getAgentStatusOrchestrationContextForPaneKey(
-      paneKey: string
-    ): AgentStatusOrchestrationContext | undefined
-    getTerminalHandleForPaneKey(paneKey: string): string | null
-    getTerminalPtyIdForHandle(handle: string): string | null
-    hasLiveTerminalForPaneKey(paneKey: string): boolean
+    parts: {
+      records: Pick<
+        TerminalRecordsPart,
+        'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'hasLiveTerminalForPaneKey'
+      >
+      agents: Pick<PaneAgentsPart, 'getAgentStatusOrchestrationContextForPaneKey'>
+      mail: { orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'> }
+    }
   },
   sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
   resolved: ResolvedAgentConversation
 ): Promise<AgentConversationRow[]> {
   const { orcaSessionId } = resolved
   // One namer per show, as one `worktree.ps` pass names its rows.
-  const name = runtime.orchestrationSenderNames.agentRowNamer()
+  const name = runtime.parts.mail.orchestrationSenderNames.agentRowNamer()
   const tabOf = (status: { paneKey: string; tabId?: string }) =>
     status.tabId ?? parsePaneKey(status.paneKey)?.tabId
   return (await agentConversationStatuses(resolved)).map(({ worktreeId, ...status }) => {
     // The place's own host, from the row's connection evidence, so a same-id workspace on
     // another host never lends its name.
     const hostId = connectionEvidenceHostId(status.connectionId)
-    const orchestration = runtime.getAgentStatusOrchestrationContextForPaneKey(status.paneKey)
+    const orchestration = runtime.parts.agents.getAgentStatusOrchestrationContextForPaneKey(
+      status.paneKey
+    )
     const parent = orchestration?.parentPaneKey
       ? agentHookServer.getPublicStatusSnapshotForPane(orchestration.parentPaneKey)[0]
       : undefined
     const terminalHandle =
-      resolved.kind === 'terminal' && runtime.hasLiveTerminalForPaneKey(status.paneKey)
-        ? runtime.getTerminalHandleForPaneKey(status.paneKey)
+      resolved.kind === 'terminal' &&
+      runtime.parts.records.hasLiveTerminalForPaneKey(status.paneKey)
+        ? runtime.parts.records.getTerminalHandleForPaneKey(status.paneKey)
         : null
     const title = agentConversationTitle(
       runtimeWorktreeAgentRowNames(
@@ -115,7 +130,7 @@ export async function agentConversationPlaces(
           tabId: tabOf(status),
           worktreeId,
           ptyId: status.terminalHandle
-            ? (runtime.getTerminalPtyIdForHandle(status.terminalHandle) ?? undefined)
+            ? (runtime.parts.records.getTerminalPtyIdForHandle(status.terminalHandle) ?? undefined)
             : undefined,
           agentType: status.agentType ?? null,
           providerSessionId: status.providerSession?.id
@@ -130,7 +145,7 @@ export async function agentConversationPlaces(
       kind: resolved.kind,
       agent: status.agentType ?? null,
       state: status.state,
-      ...(status.mainAgent ? { mainAgentState: status.mainAgent.state } : {}),
+      ...leadTurn(status),
       ...(status.workingMode ? { workingMode: status.workingMode } : {}),
       worktreeId,
       ...(sessions.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),

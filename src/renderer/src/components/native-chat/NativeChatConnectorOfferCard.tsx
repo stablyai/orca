@@ -6,9 +6,9 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCardBot } from '@/lib/bot-catalog'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
-import { useBotGitHub } from '@/lib/bot-github-state'
-import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
+import { useBotGitHub } from '@/lib/bots/connectors/bot-github-state'
+import { slackTeamState, useBotSlack } from '@/lib/bots/connectors/bot-slack-state'
 import { connectorDescription } from '../bots/connectors/bot-connector-descriptions'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import {
@@ -18,15 +18,15 @@ import {
 } from '../bots/connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../bots/connectors/ConnectorPageBrowserPicker'
 import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
-import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
+import { botLinearWorkspaces, botSlackApps, type Bot } from '#shared/bot-types'
 import {
   connectorOfferWorkspace,
   isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource,
   type LinkedOfferSource
-} from '../../../../shared/bots/connectors/bot-connector-offer'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/bots/connectors/bot-connector-offer'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
@@ -171,7 +171,13 @@ function OfferCard({
       />
     </div>
   )
-  const footer = addButton ? (
+  // Linear and GitHub sign in as the owner.
+  const ownerOnly = bot.shareViewer && (offer.source === 'linear' || offer.source === 'github')
+  const footer = ownerOnly ? (
+    connected ? undefined : (
+      <NativeChatOfferActions offer={answering} />
+    )
+  ) : addButton ? (
     connected ? (
       <NativeChatCardActions>{addButton}</NativeChatCardActions>
     ) : (

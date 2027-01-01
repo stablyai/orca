@@ -1,3 +1,4 @@
+import { UNKNOWN_WORKSPACE_PATH_MESSAGE } from '#shared/file-listing/markdown-document-listing-limits'
 import { resolve } from 'node:path'
 import {
   findRegisteredWorktreeRoot,
@@ -6,7 +7,7 @@ import {
   isRecordedLocalRoot,
   resolveRegisteredRootPath
 } from './registered-worktree-root-match'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RegisteredWorktreeRootStore as Store } from './registered-worktree-root-store'
 import {
   listWorktreeRootsWithConcurrency,
@@ -105,7 +106,7 @@ export function invalidateAuthorizedRootsCache(): void {
 }
 
 /** `onlyDirty` is the ensure path; an explicit rebuild still re-lists every repo. */
-export async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = false): Promise<void> {
+async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = false): Promise<void> {
   synchronizeOwners(store)
   const generation = invalidationGeneration
   const pending = [...currentOwners]
@@ -212,7 +213,18 @@ export function getRegisteredWorktreeRootsRevision(repoId: string): number {
   return registeredWorktreeRootsRevisionByRepo.get(repoId) ?? baseRevision
 }
 
-export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
+export class PendingRootsRefresh extends Error {
+  constructor(readonly refresh: Promise<unknown>) {
+    super('Workspace roots pending')
+    // A cancelled reader may never reach the await outside its permit.
+    void refresh.catch(() => {})
+  }
+}
+
+export async function ensureAuthorizedRootsCache(
+  store: Store,
+  defer?: { listings: number }
+): Promise<void> {
   synchronizeOwners(store)
   // Follow one superseded refresh; continuous catalog churn must not pin authorization forever.
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -228,6 +240,10 @@ export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
       registeredWorktreeRootsRefresh = rebuildAuthorizedRootsCache(store, true).finally(() => {
         registeredWorktreeRootsRefresh = null
       })
+    }
+    if (defer) {
+      defer.listings++
+      throw new PendingRootsRefresh(registeredWorktreeRootsRefresh)
     }
     await registeredWorktreeRootsRefresh
   }
@@ -257,7 +273,7 @@ export async function resolveRegisteredWorktreePath(
   if (registeredWorktreeRoots.has(normalizedTarget)) {
     return normalizedTarget
   }
-  throw new Error('Access denied: unknown repository or worktree path')
+  throw new Error(UNKNOWN_WORKSPACE_PATH_MESSAGE)
 }
 
 function refreshRegisteredWorktreeRoots(): void {

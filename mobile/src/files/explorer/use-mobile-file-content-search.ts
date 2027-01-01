@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
+import { lowerFileNameFilterText } from '#shared/file-listing/file-name-filter-tokens'
 import { hostReadClient, readViewBase } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   fileContentSearchRead,
   type FileContentSearchAnswer
 } from './file-content-search-operations'
+import { continuesFileSearch } from './file-search-rows'
 
 const SEARCH_DEBOUNCE_MS = 300
 // One letter matches nearly every line; the name search still answers it.
@@ -14,7 +16,7 @@ const SEARCH_MAX_RESULTS = 200
 // The host gives a search 15 s; this leaves room for the reply.
 const SEARCH_TIMEOUT_MS = 20_000
 
-export type FileContentSearchResult = {
+type FileContentSearchResult = {
   query: string
   files: NonNullable<FileContentSearchAnswer['files']>
   incomplete: boolean
@@ -134,7 +136,7 @@ export function useMobileFileContentSearch(args: {
     result &&
     result.request.client === client &&
     result.request.scope === scope &&
-    query.startsWith(result.query)
+    continuesFileSearch(query, result.query)
       ? result
       : null
   const shown = useMemo(() => (held ? narrowedResult(held, query) : null), [held, query])
@@ -149,9 +151,11 @@ function narrowedResult(result: FileContentSearchResult, query: string): FileCon
   if (result.query === query) {
     return result
   }
-  const needle = query.toLowerCase()
+  const needle = lowerFileNameFilterText(query)
   const files = result.files.flatMap((file) => {
-    const matches = file.matches.filter((match) => match.lineContent.toLowerCase().includes(needle))
+    const matches = file.matches.filter((match) =>
+      lowerFileNameFilterText(match.lineContent).includes(needle)
+    )
     return matches.length > 0 ? [{ ...file, matches }] : []
   })
   return { ...result, files }

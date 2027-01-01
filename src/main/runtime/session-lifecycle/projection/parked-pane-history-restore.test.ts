@@ -195,7 +195,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () =>
       new Set(daemonSeededBySessionId.keys())
 
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async (args) => {
         spawnedCalls.push({
           sessionId: args.sessionId,

@@ -1,7 +1,7 @@
-import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { lstat, readFileBytes, realpath } from '../../../filesystem/asar-transparent-fs'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -54,6 +54,8 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   worktreePath: string
   /** Identical copies here are recoverable; null counts every ignored file and skips hidden tracked edits. */
   mainCheckoutPath: string | null
+  /** Cleanup keeps every tracked edit, even if the main checkout has an identical copy. */
+  protectTrackedEdits?: boolean
   gitOptions?: GitRuntimeOptions
   deadlineMs?: number
 }): Promise<WorktreeAtRiskLocalFiles> {
@@ -70,10 +72,15 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     () =>
       Promise.all([
         listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs),
-        // Submodule removal passes null and refuses on any result; hidden edits only warn.
+        // Submodule removal checks hidden edits separately.
         args.mainCheckoutPath === null
           ? { paths: [], complete: true }
-          : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs),
+          : listHiddenTrackedEdits(
+              args.worktreePath,
+              args.gitOptions,
+              deadlineMs,
+              args.protectTrackedEdits ? 'cleanup' : 'best-effort'
+            ),
         listAutostashedEdits(args.worktreePath, args.gitOptions, deadlineMs, MAX_LISTED_PATHS)
       ])
   )
@@ -120,9 +127,10 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     signal,
     worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
   }
-  const atRiskPaths: string[] = []
+  const atRiskPaths = args.protectTrackedEdits ? [...hiddenEdits.paths] : []
+  const compare = args.protectTrackedEdits ? listedPaths : [...hiddenEdits.paths, ...listedPaths]
   let unverified = false
-  for (const relativePath of [...hiddenEdits.paths, ...listedPaths]) {
+  for (const relativePath of compare) {
     if (!hasBudgetLeft(budget)) {
       unverified = true
       break
@@ -285,7 +293,7 @@ async function readFileVerdict(
     return 'unsaved'
   }
   try {
-    const mainInfo = await stat(resolvedMainFile)
+    const mainInfo = await lstat(resolvedMainFile)
     if (!mainInfo.isFile() || mainInfo.size !== size) {
       return 'unsaved'
     }
@@ -294,8 +302,8 @@ async function readFileVerdict(
     }
     budget.bytes -= size * 2
     const [worktreeContent, mainContent] = await Promise.all([
-      readFile(worktreeFile, { signal: budget.signal }),
-      readFile(resolvedMainFile, { signal: budget.signal })
+      readFileBytes(worktreeFile, { signal: budget.signal }),
+      readFileBytes(resolvedMainFile, { signal: budget.signal })
     ])
     return worktreeContent.equals(mainContent) ? 'saved' : 'unsaved'
   } catch {

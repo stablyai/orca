@@ -9,8 +9,10 @@ import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
-import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
+import {
+  formatCompactResetDuration,
+  formatWindowLabel
+} from '../usage/rate-limit-window-localized-label'
 import {
   formatHeadlineWindowLabel,
   getUsageHeadlineSection,
@@ -33,7 +35,7 @@ export type StatusBarUsageSection = {
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
-  // Why 'all': the status bar keeps Claude Fable in its headline, while Cursor/Copilot/Antigravity still pick their primary pool.
+  // Why 'all': falls back to scoped windows (Fable, ZCode MCP) when no primary window exists, while preferring primary pools otherwise.
   const headline = getUsageHeadlineSection(p, t, 'all')
   if (!headline) {
     return []
@@ -85,7 +87,9 @@ function getBlockingWindow(
     if (
       stillBlocks &&
       clampUsedPercent(window.usedPercent) >= 100 &&
-      (!blocking || !lapsesBy(window, blocking))
+      (!blocking ||
+        !lapsesBy(window, blocking) ||
+        (lapsesBy(blocking, window) && window.windowMinutes > blocking.windowMinutes))
     ) {
       blocking = window
     }

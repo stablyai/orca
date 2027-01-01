@@ -1,9 +1,13 @@
 import type { AppState } from '@/store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  selectActiveWorkspaceCovered,
+  selectPendingCreationShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 
 type ActiveView = AppState['activeView']
 
@@ -45,14 +49,34 @@ export function showsFloatingRightSidebarToggle(layout: {
   )
 }
 
+const WORKSPACE_TABS = new Set<ActiveRightSidebarTab>([
+  'explorer',
+  'source-control',
+  'checks',
+  'ports',
+  'workspaces',
+  'pr-checks'
+])
+
+/** The tab would show the prior workspace: creation hides every panel, the longer-lived start page only these. */
+export function selectRightSidebarAwaitsWorkspace(
+  state: Parameters<typeof selectActiveWorkspaceCovered>[0],
+  tab: ActiveRightSidebarTab
+): boolean {
+  return (
+    selectPendingCreationShown(state) ||
+    (WORKSPACE_TABS.has(tab) && selectActiveWorkspaceCovered(state))
+  )
+}
+
 /** Whether the open sidebar's shown tab can be read: creation publishes none, so only one published before it counts there. */
 export function selectRightSidebarPanelsShown(
   state: Pick<AppState, 'rightSidebarOpen' | 'rightSidebarEffectiveTab'> &
-    Parameters<typeof selectWorktreeCreationSurfaceShown>[0]
+    Parameters<typeof selectPendingCreationShown>[0]
 ): boolean {
   return (
     state.rightSidebarOpen &&
-    !(selectWorktreeCreationSurfaceShown(state) && state.rightSidebarEffectiveTab === null)
+    !(selectPendingCreationShown(state) && state.rightSidebarEffectiveTab === null)
   )
 }
 

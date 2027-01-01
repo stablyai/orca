@@ -16,7 +16,7 @@ export function projectRepoVisibilityForClient(repo: Repo, context: RepoProjecti
   ) {
     return repo
   }
-  const settings = context.runtime.requireStore?.().getSettings()
+  const settings = context.runtime.parts.host.requireStore().getSettings()
   return {
     ...repo,
     externalWorktreeVisibility: effectiveExternalWorktreeVisibility(

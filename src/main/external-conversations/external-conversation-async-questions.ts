@@ -2,6 +2,7 @@
 import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
 import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
 import type { ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import { formatAskAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
@@ -104,7 +105,7 @@ export function pendingAsyncQuestionPrompt(
 }
 
 /** Single-chat open async question: in-memory summary first, else one read-only point query at rest. */
-export async function readOpenAsyncQuestion(
+async function readOpenAsyncQuestion(
   chat: ConversationChat | null,
   sessionId: string,
   signal?: AbortSignal,
@@ -228,7 +229,8 @@ export async function openAsyncQuestionForConversation(
   ) {
     return null
   }
-  return { itemId: q.itemId, text: q.text, ...(q.header ? { header: q.header } : {}) }
+  const { itemId, text, header } = q
+  return redactPostStrings({ itemId, text, ...(header ? { header } : {}) })
 }
 
 export async function answerAsyncQuestion(

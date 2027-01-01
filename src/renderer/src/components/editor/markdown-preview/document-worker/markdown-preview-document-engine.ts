@@ -1,11 +1,12 @@
-import type { Root } from 'hast'
+import type { Root, RootContent } from 'hast'
+import { collectMarkdownPreviewTextRuns } from '../search/markdown-preview-text-runs'
 import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
-import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge
-} from '../../../../../../shared/text-search/text-match-ranges'
+} from '#shared/text-search/text-match-ranges'
 import {
   markdownPreviewBlockHasMath,
   parseMarkdownPreviewDocument,
@@ -13,7 +14,6 @@ import {
 } from './markdown-preview-document-tree'
 import {
   countMarkdownPreviewNodes,
-  getMarkdownPreviewTreeText,
   isMarkdownPreviewBlockTooLarge
 } from '../render-tree/markdown-preview-tree-content'
 import {
@@ -31,31 +31,33 @@ function hasMermaidLabel(classes: string): boolean {
   return classes.includes('language-mermaid') || /^language-mermaid(?:,|$)/i.test(classes)
 }
 
-function collectTextNodes(node: Root | Root['children'][number], values: string[]): void {
-  if (
-    node.type === 'element' &&
-    (node.tagName === 'math' ||
-      node.tagName === 'svg' ||
-      (node.tagName === 'code' && hasMermaidLabel(node.properties.className?.toString() ?? '')))
-  ) {
-    return
-  }
-  if (node.type === 'element' && node.tagName === 'code') {
-    const text = getMarkdownPreviewTreeText(node, false)
-    if (text.trim()) {
-      values.push(text)
+function collectTextNodes(root: Root | RootContent, values: string[]): void {
+  collectMarkdownPreviewTextRuns<Root | RootContent, string>(
+    root,
+    (node) => {
+      if (node.type === 'text') {
+        return { text: node.value }
+      }
+      if (node.type === 'root') {
+        return { tag: 'root', children: node.children }
+      }
+      if (
+        node.type !== 'element' ||
+        node.tagName === 'math' ||
+        node.tagName === 'svg' ||
+        (node.tagName === 'code' && hasMermaidLabel(node.properties.className?.toString() ?? ''))
+      ) {
+        return null
+      }
+      return { tag: node.tagName, children: node.children }
+    },
+    (parts) => {
+      const text = parts.join('')
+      if (text.trim()) {
+        values.push(text)
+      }
     }
-    return
-  }
-  if (node.type === 'text') {
-    if (node.value.trim()) {
-      values.push(node.value)
-    }
-  } else if ('children' in node) {
-    for (const child of node.children) {
-      collectTextNodes(child, values)
-    }
-  }
+  )
 }
 
 function hasPreCode(node: Root | Root['children'][number]): boolean {
@@ -76,8 +78,13 @@ export class MarkdownPreviewDocumentEngine {
   private searchTextNodes = 0
   private searchIndexFailed = false
   private searchRevision = 0
+  private cssHighlights = false
 
-  load(content: string) {
+  usesCssHighlights(): boolean {
+    return this.cssHighlights
+  }
+
+  load(content: string, options?: { useCssHighlights?: boolean }) {
     this.searchRevision += 1
     this.tree = null
     this.cache.clear()
@@ -85,6 +92,7 @@ export class MarkdownPreviewDocumentEngine {
     this.searchTextBytes = 0
     this.searchTextNodes = 0
     this.searchIndexFailed = false
+    this.cssHighlights = options?.useCssHighlights === true
     if (isClipboardTextByteLengthOverLimit(content, LARGE_MARKDOWN_PREVIEW_MAX_BYTES)) {
       throw new Error('Document exceeds the preview size limit.')
     }
@@ -102,7 +110,7 @@ export class MarkdownPreviewDocumentEngine {
     }
     const block = this.compile(index)
     const source = this.tree?.children[index]
-    if (isPierreHighlightsReady() || !source || !hasPreCode(source)) {
+    if (this.cssHighlights || isPierreHighlightsReady() || !source || !hasPreCode(source)) {
       this.cache.set(index, block)
     }
     while (this.cache.size > 64) {
@@ -119,7 +127,9 @@ export class MarkdownPreviewDocumentEngine {
     if (!node) {
       throw new Error('Invalid preview block.')
     }
-    const block = renderMarkdownPreviewBlock(node, index)
+    const block = renderMarkdownPreviewBlock(node, index, {
+      skipCodeHighlightSpans: this.cssHighlights
+    })
     if (block.oversized) {
       block.tree = { type: 'root', children: [] }
     }

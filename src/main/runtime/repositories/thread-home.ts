@@ -1,26 +1,53 @@
-import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import {
+  THREAD_HOME_GROUP_PREFIX,
+  isThreadWorkspaceId
+} from '#shared/folder-workspaces/thread-home'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
-import { mkdir, lstat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, rmdir } from 'node:fs/promises'
+import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
 import { join } from 'node:path'
-import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
 import { profileStateRoot } from '../../bots/core/profile-state-root'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { hasStartupJournalFiles } from '../agent-session/records/persisted-agent-session-database-file'
+import { peekActiveAgentSessionRecordStore } from '../session-tabs/chat/migrated-folder-workspace-rekey'
 import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 
-function threadHomePath() {
-  return join(profileStateRoot(), 'threads', 'home')
+function threadFoldersPath() {
+  return join(profileStateRoot(), 'threads')
 }
 
-export function isThreadHomeGroup(group: ProjectGroup, path?: string) {
+async function prepareThreadRoot() {
+  const threads = threadFoldersPath()
+  await mkdir(threads, { recursive: true, mode: 0o700 })
+  if (!(await lstat(threads)).isDirectory()) {
+    throw new Error('Thread root must be a directory')
+  }
+  const repo = await findEnclosingGitDir(threads)
+  if (repo) {
+    throw new Error(
+      `Cannot start a thread without a project inside Git repository ${repo.worktreeRoot}`
+    )
+  }
+  return threads
+}
+
+export function isThreadHomeGroup(group: ProjectGroup) {
   return (
     (group.createdFrom === 'thread-home' ||
       (group.createdFrom === 'manual' && group.id.startsWith(THREAD_HOME_GROUP_PREFIX))) &&
     isRepoOnCatalogHost(group) &&
-    typeof group.parentPath === 'string' &&
-    normalizeRuntimePathForComparison(group.parentPath) ===
-      normalizeRuntimePathForComparison(path ?? threadHomePath())
+    (group.parentPath === null || isLegacyThreadHomeFolder(group.parentPath))
   )
 }
 
@@ -33,7 +60,7 @@ const allocationFields = new Set([
   'terminalImageViewerSupported'
 ])
 
-// Home only allocates. Refuse create-and-launch requests before committing a workspace.
+// This only allocates. Refuse create-and-launch requests before committing a workspace.
 export function isThreadHomeAllocation(input: RuntimeGroupFolderCreateInput) {
   return (
     input.agentLaunchMode === 'structured' &&
@@ -41,44 +68,96 @@ export function isThreadHomeAllocation(input: RuntimeGroupFolderCreateInput) {
   )
 }
 
-const pending = new WeakMap<RuntimeStore, Promise<FolderWorkspaceCreateResult>>()
-
-export function ensureThreadHome(
-  store: RuntimeStore,
-  create: (projectGroupId: string) => Promise<FolderWorkspaceCreateResult>
-) {
-  const current = pending.get(store)
-  if (current) {
-    return current
-  }
-  const task = allocate(store, create).finally(() => pending.delete(store))
-  pending.set(store, task)
-  return task
+function threadHomeGroup(store: RuntimeStore): ProjectGroup {
+  // Keep legacy Home and its shared working directory intact for existing sessions.
+  return (
+    store
+      .getProjectGroups()
+      .find((group) => group.parentPath === null && isThreadHomeGroup(group)) ??
+    store.createProjectGroup({ name: 'No project', createdFrom: 'thread-home' })
+  )
 }
 
-async function allocate(
+/** Makes a workspace in its own folder, named by the workspace's ID. */
+export async function createThreadWorkspace(
   store: RuntimeStore,
-  create: (projectGroupId: string) => Promise<FolderWorkspaceCreateResult>
-) {
-  const path = threadHomePath()
-  await mkdir(path, { recursive: true })
-  if (!(await lstat(path)).isDirectory()) {
-    throw new Error('Thread home must be a directory')
+  create: (input: {
+    workspaceId: string
+    projectGroupId: string
+    folderPath: string
+  }) => Promise<FolderWorkspaceCreateResult>
+): Promise<FolderWorkspaceCreateResult> {
+  const id = randomUUID()
+  const folderPath = join(await prepareThreadRoot(), id)
+  await mkdir(folderPath, { mode: 0o700 })
+  try {
+    return await create({
+      workspaceId: id,
+      projectGroupId: threadHomeGroup(store).id,
+      folderPath
+    })
+  } catch (error) {
+    await removeUnreferencedDirectory(store, folderPath)
+    throw error
   }
-  const group =
-    store.getProjectGroups().find((group) => isThreadHomeGroup(group, path)) ??
-    store.createProjectGroup({ name: 'Home', parentPath: path, createdFrom: 'thread-home' })
-  const workspace = store
-    .getFolderWorkspaces()
-    .find(
-      (row) =>
-        row.projectGroupId === group.id &&
-        normalizeRuntimePathForComparison(row.folderPath) ===
-          normalizeRuntimePathForComparison(path) &&
-        !row.isArchived &&
-        isRepoOnCatalogHost(row) &&
-        !row.orchestrationProvenance &&
-        !row.botOwner
-    )
-  return workspace ? { folderWorkspace: workspace } : create(group.id)
+}
+
+export function isThreadFolder(workspaceId: string, folderPath: string) {
+  return isThreadWorkspaceId(workspaceId) && folderPath === join(threadFoldersPath(), workspaceId)
+}
+
+export function isLegacyThreadHomeFolder(folderPath: string) {
+  return (
+    normalizeRuntimePathForComparison(folderPath) ===
+    normalizeRuntimePathForComparison(join(threadFoldersPath(), 'home'))
+  )
+}
+
+async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: string) {
+  try {
+    if (
+      !(await lstat(threadFoldersPath())).isDirectory() ||
+      store.getFolderWorkspaces().some((row) => isPathInsideOrEqual(folderPath, row.folderPath)) ||
+      store.getRepos().some((repo) => isPathInsideOrEqual(folderPath, repo.path)) ||
+      store
+        .getProjectGroups()
+        .some((group) => group.parentPath && isPathInsideOrEqual(folderPath, group.parentPath))
+    ) {
+      return
+    }
+    await rmdir(folderPath)
+  } catch (error) {
+    const code = errnoCodeOrUnknown(error)
+    if (code !== 'ENOENT' && code !== 'ENOTEMPTY' && code !== 'EEXIST') {
+      console.warn('[threads] Could not remove empty directory', folderPath, error)
+    }
+  }
+}
+
+/** A tab moved to another workspace still starts in its old folder. */
+async function savedTabMayStartIn(store: RuntimeStore, folderPath: string): Promise<boolean> {
+  const inside = createNormalizedPathInsideOrEqualMatcher(folderPath)
+  const usesFolder = (path?: string) =>
+    path !== undefined && inside(normalizeRuntimePathForComparison(path))
+  const terminals = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree
+  if (Object.values(terminals).some((tabs) => tabs.some((tab) => usesFolder(tab.startupCwd)))) {
+    return true
+  }
+  const chats = peekActiveAgentSessionRecordStore()
+  return chats
+    ? chats.listHeldSessionIds().some((id) => usesFolder(chats.retainedLaunchDirectory(id)))
+    : hasStartupJournalFiles(getProfileUserDataPath())
+}
+
+export async function removeEmptyThreadFolder(store: RuntimeStore, workspace: FolderWorkspace) {
+  if (
+    isRepoOnCatalogHost(workspace) &&
+    isThreadFolder(workspace.id, workspace.folderPath) &&
+    store
+      .getProjectGroups()
+      .some((group) => group.id === workspace.projectGroupId && isThreadHomeGroup(group)) &&
+    !(await savedTabMayStartIn(store, workspace.folderPath))
+  ) {
+    await removeUnreferencedDirectory(store, workspace.folderPath)
+  }
 }

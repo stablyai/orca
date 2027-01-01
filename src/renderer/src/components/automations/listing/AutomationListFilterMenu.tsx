@@ -16,10 +16,13 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { customChatFoldedWordsMatch } from '@/components/agent/picker-catalog/custom-chat-picker'
 import { searchAgentPickerEntries } from '@/lib/agent-catalog/agent-picker-search'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isBotAgent } from '#shared/bot-types'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
@@ -63,9 +66,7 @@ export function AutomationListFilterPills({
           ? t('auto.components.automations.AutomationListFilterMenu.neverRan', 'Never ran')
           : null
   const agentValueLabel = filter.agentIds.length
-    ? filter.agentIds
-        .map((agentId) => getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId)
-        .join(', ')
+    ? filter.agentIds.map(getAgentLabel).join(', ')
     : null
   const hostPillLabel = onClearHost ? (hostLabel ?? null) : null
   if (
@@ -180,12 +181,19 @@ export function AutomationListFilterMenu({
   const statusLabel = t('auto.components.automations.AutomationsPage.tableStatus', 'Status')
   const lastRunLabel = t('auto.components.automations.AutomationListFilterMenu.lastRun', 'Last run')
   const agentLabel = t('auto.components.automations.AutomationListFilterMenu.agent', 'Agent')
-  const agents = getAgentCatalog()
+  const customAgents = useAppStoreKey('settings')?.customAcpAgents ?? []
   const selectedAgentIds = filter.agentIds
   const [agentQuery, setAgentQuery] = React.useState('')
-  const filteredAgents = searchAgentPickerEntries(agents, agentQuery)
+  const filteredAgents: { id: AutomationListFilter['agentIds'][number]; label: string }[] = [
+    ...searchAgentPickerEntries(getAgentCatalog(), agentQuery),
+    ...customAgents.flatMap(({ id, name }) =>
+      isBotAgent(id) && customChatFoldedWordsMatch(`${name} ${id}`, agentQuery)
+        ? [{ id, label: getAgentLabel(id) }]
+        : []
+    )
+  ]
 
-  const toggleAgent = (agentId: (typeof agents)[number]['id']): void => {
+  const toggleAgent = (agentId: (typeof filteredAgents)[number]['id']): void => {
     const nextAgentIds = selectedAgentIds.includes(agentId)
       ? selectedAgentIds.filter((selectedId) => selectedId !== agentId)
       : [...selectedAgentIds, agentId]
@@ -193,7 +201,7 @@ export function AutomationListFilterMenu({
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => !open && setAgentQuery('')}>
       <DropdownMenuTrigger asChild>
         <RailPageFilterButton activeCount={activeCount} />
       </DropdownMenuTrigger>
@@ -278,7 +286,7 @@ export function AutomationListFilterMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
-        <DropdownMenuSub>
+        <DropdownMenuSub onOpenChange={(open) => !open && setAgentQuery('')}>
           <DropdownMenuSubTrigger>{agentLabel}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-80 overflow-y-auto scrollbar-sleek">
             <div className="p-1">
@@ -319,7 +327,7 @@ export function AutomationListFilterMenu({
                 <span className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!">
                   <AgentIcon agent={agent.id} size={14} />
                 </span>
-                {agent.label}
+                <span className="max-w-56 truncate">{agent.label}</span>
               </DropdownMenuCheckboxItem>
             ))}
             {filteredAgents.length === 0 ? (

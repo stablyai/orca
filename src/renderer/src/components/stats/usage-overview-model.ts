@@ -82,10 +82,3 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     lastUpdatedAt
   }
 }
-
-export function formatUsageCost(value: number | null): string {
-  if (value === null) {
-    return 'n/a'
-  }
-  return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
-}

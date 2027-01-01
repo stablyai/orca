@@ -1,7 +1,9 @@
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isHostShuttingDown, isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import { DaemonStartError } from '../../launch/daemon-start-error'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../launch/local-pty-startup-timeout'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { DaemonProvider } from './daemon-provider-routing'
 import { expireDeferredDaemonPreview } from './daemon-deferred-preview'
 import { settledDaemonRestart } from './daemon-restart-state'
@@ -21,13 +23,15 @@ export { getFullDaemonShutdownSeq, registerActiveStartupSpawner, rememberAbandon
 export type DeferredDaemonInitContext = {
   signal: AbortSignal
   manualRestart: boolean
+  /** The daemon the user agreed to replace, when it still runs. */
+  restartOwner?: DaemonEndpointIdentity
   shouldInstall: () => boolean
   shouldKillOnAbort: () => boolean
   /** Ends the launch timeout as soon as the provider commits, before post-install reconciliation runs. */
   onCommitted: () => void
 }
 export type DeferredDaemonProviderInitializer = (ctx: DeferredDaemonInitContext) => Promise<void>
-export type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
+type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
 export type DeferredDaemonInitResult =
   | { outcome: 'ready'; provider: DaemonProvider }
   | { outcome: 'canceled'; provider: null }
@@ -148,7 +152,8 @@ export const ensureDeferredDaemonProviderInitializedWithOutcome = (
 function startOrJoinDeferredInit(
   getInstalledProvider: () => DaemonProvider | null,
   deadlineMs: number,
-  manualRestart = false
+  manualRestart = false,
+  restartOwner?: DaemonEndpointIdentity
 ): Promise<DeferredDaemonInitResult> {
   const existing = getInstalledProvider()
   if (existing) {
@@ -178,7 +183,7 @@ function startOrJoinDeferredInit(
       if (performance.now() >= deadlineMs && (restart || isDeferredAdmissionFenced())) {
         return { outcome: 'failed' as const, provider: null }
       }
-      return startOrJoinDeferredInit(getInstalledProvider, deadlineMs, manualRestart)
+      return startOrJoinDeferredInit(getInstalledProvider, deadlineMs, manualRestart, restartOwner)
     })
   }
   if (!deferredInitializer || initFailed) {
@@ -226,7 +231,10 @@ function startOrJoinDeferredInit(
       abort.abort('disconnect')
       return
     }
-    const error = new Error('daemon PTY provider lazy startup timed out')
+    const error = new DaemonStartError(
+      'startup_timeout',
+      'daemon PTY provider lazy startup timed out'
+    )
     finishPublic({ outcome: 'failed', provider: null, error })
     abort.abort(error)
     onTimeout?.(error)
@@ -240,6 +248,7 @@ function startOrJoinDeferredInit(
       await initializer({
         signal: abort.signal,
         manualRestart,
+        restartOwner,
         shouldInstall: () => {
           if (isHostStoppingOrShuttingDown()) {
             rejectedForQuit = true
@@ -286,7 +295,8 @@ export const ensureDeferredDaemonProviderInitialized = async (
 
 /** Explicit manual recovery path for Restart Daemon after a transient first-demand failure. */
 export async function startDeferredDaemonProviderForManualRestart(
-  getInstalledProvider: () => DaemonProvider | null
+  getInstalledProvider: () => DaemonProvider | null,
+  restartOwner?: DaemonEndpointIdentity
 ): Promise<DaemonProvider | null> {
   await inFlightInit?.publicPromise
   if (!(await waitForDrainingDaemonInits())) {
@@ -301,7 +311,7 @@ export async function startDeferredDaemonProviderForManualRestart(
   }
   initFailed = false
   const deadline = performance.now() + LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS
-  const result = await startOrJoinDeferredInit(getInstalledProvider, deadline, true)
+  const result = await startOrJoinDeferredInit(getInstalledProvider, deadline, true, restartOwner)
   if (result.outcome === 'failed' && result.error) {
     throw result.error
   }

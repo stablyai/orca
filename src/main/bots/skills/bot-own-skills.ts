@@ -8,8 +8,8 @@ import {
   BOT_AGENT_SKILLS_FOLDERS,
   BOT_OWN_SKILLS_FOLDER,
   type BotAgentSkillsFolder
-} from '../../../shared/bots/sharing/bot-package'
-import type { BotOwnSkillsView } from '../../../shared/bots/skills/bot-skill-projects'
+} from '#shared/bots/sharing/bot-package'
+import type { BotOwnSkillsView } from '#shared/bots/skills/bot-skill-projects'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import {
   normalizeManagedAgentSkills,
@@ -33,7 +33,7 @@ import {
 import { resolveBotHomeForSkills } from './bot-own-skills-suspend'
 import { readCapped, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
-export type LinkBotOwnSkillsOptions = {
+type LinkBotOwnSkillsOptions = {
   agent?: string
   platform?: NodeJS.Platform
   /** Only reconcile `.agents/skills` (skipping `.claude/skills`), for mid-chat copy syncs. */
@@ -46,7 +46,7 @@ export type LinkBotOwnSkillsOptions = {
   onIncomplete?: () => void
 }
 
-export type BotOwnSkills = {
+type BotOwnSkills = {
   skillsDir: string
   /** By folder name under skills/. */
   skills: (ScannedSkill & { entry: string })[]
@@ -176,12 +176,11 @@ export async function botOwnSkillsView(
     }
   }
   const first = [...agentOnly.values()][0]?.loadedBy[0]
-  const opens =
-    own.skills.length === 0 && first && !(await lstat(own.skillsDir).catch(() => null))
-      ? join(home, BOT_AGENT_SKILLS_FOLDERS[first])
-      : own.skillsDir
+  const missing = own.skills.length === 0 && !(await lstat(own.skillsDir).catch(() => null))
+  const opens = missing && first ? join(home, BOT_AGENT_SKILLS_FOLDERS[first]) : own.skillsDir
   return {
     skillsDir: opens,
+    ...(missing && !first ? { skillsDirMissing: true as const } : {}),
     skills: own.skills.map(({ name, description, folder }) => ({
       name,
       description,

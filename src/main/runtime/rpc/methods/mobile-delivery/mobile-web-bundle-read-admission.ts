@@ -1,7 +1,7 @@
 import type { RpcContext } from '../../core'
 
 /** Enough for a client to keep the pipe full without letting one phone own the disk. */
-export const MAX_CONCURRENT_MOBILE_WEB_BUNDLE_READS = 4
+const MAX_CONCURRENT_MOBILE_WEB_BUNDLE_READS = 4
 
 const activeReads = new Map<string, number>()
 

@@ -1,7 +1,9 @@
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
 import { readKeyedTerminalInputAt } from '@/store/keyed-subscriptions/terminal-input-activity-store'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { PairedHostNotice } from './account-switch-toasts'
+import type { AgentHeldForUnsentTextEvent } from '#shared/agent-accounts/usage-limited-switch'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 const promptsReadAtByPtyId = new Map<string, number>()
 
@@ -17,6 +19,18 @@ export function holdRestartsTypedInSince(
       promptsReadAtByPtyId.set(ptyId, promptsReadAt)
     }
   }
+}
+
+/** Says that a terminal, this window's or a paired host's, stayed on its account. */
+export function announceHeldTerminal(
+  held: AgentHeldForUnsentTextEvent,
+  from?: PairedHostNotice
+): void {
+  void loadChunkWithRetry(() => import('./account-switch-toasts'), {
+    reloadKey: 'account-switch-toasts'
+  })
+    .then((toasts) => toasts.announceAgentHeldForUnsentText(held, from))
+    .catch((error: unknown) => console.error('Failed to announce a held restart:', error))
 }
 
 /** Last check before a queued restart is claimed: calls it off, and says so, if someone typed in the pane. */
@@ -39,13 +53,7 @@ export function callOffRestartTypedIn(
   }
   const agent = state.consumePendingPaneAccountRestart(ptyId)
   if (agent) {
-    void loadChunkWithRetry(() => import('./account-switch-toasts'), {
-      reloadKey: 'account-switch-toasts'
-    })
-      .then((toasts) =>
-        toasts.announceAgentHeldForUnsentText({ agent, worktreeId: pane.worktreeId })
-      )
-      .catch((error: unknown) => console.error('Failed to announce a held restart:', error))
+    announceHeldTerminal({ agent, worktreeId: pane.worktreeId })
   }
   return true
 }

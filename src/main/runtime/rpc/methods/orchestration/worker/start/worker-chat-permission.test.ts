@@ -336,7 +336,7 @@ it.each<Case>([
       runtimeKind: 'native',
       location: { ...record.location, workspaceId: WORKSPACE },
       accountHome: record.accountHome,
-      options: runtime.structuredAgentSessionLaunchSeedOptions(provider)
+      options: runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(provider)
     })
   )
   const host = {

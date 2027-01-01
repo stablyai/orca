@@ -12,14 +12,15 @@ import {
   Send,
   SquareTerminal
 } from 'lucide-react-native'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
-import { queuedMessageCardOffersSend } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/items/bot-item-owner'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { queuedMessageCardSendNowAction } from '#shared/agent-session/view/queued-message-send-now-action'
+import { queuedMessageCardOffersSend } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { resolveBotItemOwnerName } from '#shared/bots/items/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
@@ -37,8 +38,8 @@ import {
 import {
   agentMessagePrimarySender,
   agentMessageSenderIsSelfNamed
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
@@ -47,7 +48,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import type { MobileQueuedCardActions, MobileQueuedCardControl } from './mobile-queued-card-actions'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Never a message id, so Edit and Delete stay available while the request is out. */
 const COMMAND_STOP_KEY = '\u0000command-stop'
@@ -137,6 +138,8 @@ type QueuedMessageCardRowProps = {
   /** Set on the card the composer's Steer queued preview would send. */
   headLight?: MobileQueuedHeadLight
   steerHeld: boolean
+  /** A usage limit would likely refuse it: Send now stays in the ⋯ menu alone. */
+  sendInMenuOnly?: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
   /** Sending into the running turn cancels it first: the send control warns before interrupting. */
@@ -185,6 +188,7 @@ function QueuedMessageCardContents({
   busyControl,
   headLight,
   steerHeld,
+  sendInMenuOnly = false,
   agentWorking,
   steerInterrupts = false,
   divided,
@@ -202,7 +206,8 @@ function QueuedMessageCardContents({
   const returned = card.state === 'returned'
   const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
-  const busy = busyControl !== undefined
+  // The host has no card to act on until it answers a send.
+  const busy = busyControl !== undefined || card.hold === 'sending'
   const sendNow = queuedMessageCardSendNowAction(
     card,
     agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
@@ -291,8 +296,8 @@ function QueuedMessageCardContents({
             )
           ) : null}
         </View>
-        <View style={styles.iconColumns}>
-          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
+        <ReadFirst style={styles.iconColumns}>
+          {sendInMenuOnly || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts
@@ -323,18 +328,18 @@ function QueuedMessageCardContents({
                 interrupts ? (
                   <CircleStop
                     size={QUEUE_ICON_SIZE}
-                    color={lit ? colors.bgBase : colors.textPrimary}
+                    color={lit ? colors.onAccent : colors.textPrimary}
                     strokeWidth={2}
                   />
                 ) : (
                   <Send
                     size={QUEUE_ICON_SIZE}
-                    color={lit ? colors.bgBase : colors.textPrimary}
+                    color={lit ? colors.onAccent : colors.textPrimary}
                     strokeWidth={2}
                   />
                 )
               }
-              spinnerColor={lit ? colors.bgBase : colors.textPrimary}
+              spinnerColor={lit ? colors.onAccent : colors.textPrimary}
               pending={busyControl === 'send'}
               disabled={busy || steerHeld}
               onPress={onSend}
@@ -352,7 +357,7 @@ function QueuedMessageCardContents({
             disabled={busy}
             onPress={onMore}
           />
-        </View>
+        </ReadFirst>
       </View>
       {stopCommands ? (
         <MobilePendingButton

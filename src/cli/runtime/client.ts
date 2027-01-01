@@ -1,9 +1,7 @@
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { reenterPackagedElectron } from './app-launch/packaged-cli-interpreter'
 import { randomUUID } from 'node:crypto'
-import type {
-  CliStatusResult,
-  RuntimeStatus
-} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { CliStatusResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runtimeHostConnectionState } from '../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   isDurableMutation,
@@ -18,8 +16,8 @@ import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
-import { attachMutationRecovery } from './connection/client-error-recovery'
-import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
+import { attachMutationRecovery, localRefusal } from './connection/client-error-recovery'
+import { RuntimeClientError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -212,7 +210,7 @@ export class RuntimeClient {
         throw recover(error, null)
       }
       if (response.ok === false) {
-        throw recover(new RuntimeRpcFailureError(response), null)
+        throw recover(remoteCompat.refusal(response, method), null)
       }
       return response
     }
@@ -229,7 +227,7 @@ export class RuntimeClient {
       recover
     })
     if (response.ok === false) {
-      throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
+      throw recover(localRefusal(response), metadata.runtimeId ?? null)
     }
     return response
   }
@@ -238,7 +236,7 @@ export class RuntimeClient {
    *  every other command's status read is a person's and wakes an idle host. */
   async getCliStatus(options?: { probe?: true }): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
-      const response = await this.call<RuntimeStatus>(
+      const response = await this.call<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
         'status.get',
         undefined,
         options?.probe ? { statusProbe: true } : undefined
@@ -303,7 +301,11 @@ export class RuntimeClient {
   }
 
   private async checkOrchestrationContract(timeoutMs: number): Promise<OrchestrationContractProbe> {
-    const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
+    const response = await this.call<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
+      'status.get',
+      undefined,
+      { timeoutMs }
+    )
     if (this.remoteSelected) {
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
     }
@@ -326,7 +328,12 @@ export class RuntimeClient {
     return (await loadOpenLocalOrca())(
       // openLocalOrca polls, so a hung app must not hold each read for the full status limit.
       () => getCliStatus(this.userDataPath, 1_000),
-      (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
+      (options) =>
+        this.call<RpcResultByMethod['desktop.openWindowInBackground']>(
+          'desktop.openWindowInBackground',
+          {},
+          options
+        ),
       timeoutMs
     )
   }

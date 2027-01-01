@@ -2,28 +2,25 @@ import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../../shared/ai-vault/search/ai-vault-search-types'
-import { redactForTransport } from '../../../shared/ai-vault/search/ai-vault-search-transport'
-import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
-import type {
-  ExecutionHostId,
-  ExecutionHostScope
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/search/ai-vault-search-types'
+import { redactForTransport } from '#shared/ai-vault/search/ai-vault-search-transport'
+import { unavailableSessionSearchStatus } from '#shared/ai-vault/search/ai-vault-search-unavailable-status'
+import type { ExecutionHostId, ExecutionHostScope } from '#shared/execution-host/execution-host'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   AI_VAULT_AGENTS,
   type AiVaultFirstUserPromptArgs,
   type AiVaultListArgs,
   type AiVaultSubagentListArgs
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSessionTitlesArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionTitlesArgs } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultPrepareSessionResumeRequest } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultSessionHandoffArgs } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 import type { PreloadApi } from '../../api-types'
 import {
   AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
@@ -31,14 +28,15 @@ import {
   type AiVaultScanPartialSessionsUpdate,
   type AiVaultScanProgress,
   type AiVaultScanProgressUpdate
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 function isUnknownSessionSearchMethod(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return false
   }
-  return error.code === -32601 || error.code === 'method_not_found'
+  return error.code === -32601 || isMethodMissing(error, HOSTS_BEFORE.v1_4_204)
 }
 
 function isNonNegativeInt(value: unknown): value is number {
@@ -59,10 +57,7 @@ const UNAVAILABLE_REASONS = new Set([
   'unsupported-agent'
 ])
 
-export function parseAiVaultSearchIpcResponse(
-  raw: unknown,
-  includeDebug: boolean
-): AiVaultSearchResponse {
+function parseAiVaultSearchIpcResponse(raw: unknown, includeDebug: boolean): AiVaultSearchResponse {
   if (!isPlainRecord(raw) || typeof raw.kind !== 'string') {
     throw new Error('Invalid session search response.')
   }

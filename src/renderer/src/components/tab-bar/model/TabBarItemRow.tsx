@@ -17,6 +17,7 @@ import { forkSourceTooltipText } from '../../native-chat/fork/fork-marked-name-t
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   useLiveTabLabel,
   useLiveTerminalTabTitle
@@ -36,6 +37,7 @@ import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { BotAvatar } from '../../bots/avatars/BotAvatar'
+import { useViewedTeammateName, useViewerHome } from '../../bots/people/use-viewed-teammate-name'
 import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/groups/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
@@ -44,6 +46,8 @@ import { botGroupRenameErrorMessage } from '../../bots/core/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
@@ -116,10 +120,17 @@ function TabBarItemRow({
   const ownHome = chatTabItem !== undefined && isOwnBotHome(bot, chatTabItem.entityId)
   const teammateOf =
     chatTabItem && bot && !ownHome ? botHomeOfSession(bot, chatTabItem.entityId) : null
-  const teammateName =
-    bot && teammateOf && teammateOf !== 'owner'
-      ? botSharePersonName(bot, teammateOf.accountId)
-      : null
+  // In another person's workspace the Home slot is theirs; only a Home tab reads whose.
+  const viewedPerson = useViewedTeammateName(isBotChat ? worktreeId : '')
+  const viewerHome = useViewerHome(bot, worktreeId)
+  const isViewerHome = chatTabItem?.entityId === viewerHome
+  const teammateName = isViewerHome
+    ? null
+    : isBotChat
+      ? viewedPerson
+      : bot && teammateOf && teammateOf !== 'owner'
+        ? botSharePersonName(bot, teammateOf.accountId)
+        : null
   const sharedBot = useIsSharedBotHost(bot?.hostId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const { chatNaming, conversationName, namingFailure, preWork } = useStructuredChatTabPresentation(
@@ -191,6 +202,18 @@ function TabBarItemRow({
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
   }
+  const needsExecutionHostId =
+    effectiveItem.type === 'agent-session' || effectiveItem.type === 'terminal'
+  const executionHostId = useAppStoreFieldsWhen(
+    needsExecutionHostId,
+    workspaceOwnerKeys,
+    (state) =>
+      effectiveItem.type === 'agent-session'
+        ? (structuredAgentSessionOwnerForTab(state, effectiveItem.data) ??
+          getExecutionHostIdForWorktree(state, worktreeId))
+        : getExecutionHostIdForWorktree(state, worktreeId),
+    undefined
+  )
   const shared = {
     isActive,
     isPinned: item.isPinned,
@@ -204,6 +227,7 @@ function TabBarItemRow({
   }
   const sortableTabProps = {
     ...shared,
+    executionHostId,
     unifiedTabId: item.unifiedTabId,
     groupId,
     onClose: actions.close,
@@ -265,15 +289,18 @@ function TabBarItemRow({
         }}
         titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
-        agent={agentTypeToIconAgent(nativeChat.agent)}
-        isExpanded={false}
+        agent={
+          agentTypeToIconAgent(nativeChat.agent) ??
+          (nativeChat.agent && nativeChat.agent !== 'unknown' ? nativeChat.agent : null)
+        }
+        isExpanded={isExpanded}
         onActivate={actions.activateAgentSession}
-        onToggleExpand={() => {}}
+        onToggleExpand={actions.togglePaneExpand}
         canSplitTerminal={false}
         nativeChat={nativeChat}
         canDeleteChat={!isBotChat && !ownHome && teammateOf === null}
-        // A tab the user named does not show the generated name, so neither does its failure.
-        namingFailure={customLabel || chatNaming.userNamed ? null : namingFailure}
+        // A legacy tab alias hides the host name, so hide its naming failure too; host renames clear failures on the host.
+        namingFailure={customLabel ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
         canPin={!ruledSideChat}
@@ -283,24 +310,20 @@ function TabBarItemRow({
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
         }
         identityDetail={
-          isBotChat
-            ? sharedBot || bot?.shareViewer
-              ? t(
-                  'bots.tabs.teammateHomeDetail',
-                  'Home: your main chat with this agent. Your requests and its replies to you land here.'
-                )
-              : t(
-                  'bots.tabs.homeDetail',
-                  "Home: the bot's main chat. Its memory, automations and requests from others land here."
-                )
-            : teammateName !== null
-              ? t(
-                  'bots.tabs.personHomeDetail',
-                  '{{name}}’s Home: their main chat with this agent.',
-                  {
-                    name: teammateName
-                  }
-                )
+          teammateName !== null
+            ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
+                name: teammateName
+              })
+            : isBotChat || isViewerHome
+              ? sharedBot || bot?.shareViewer
+                ? t(
+                    'bots.tabs.teammateHomeDetail',
+                    'Home: your main chat with this agent. Your requests and its replies to you land here.'
+                  )
+                : t(
+                    'bots.tabs.homeDetail',
+                    "Home: the bot's main chat. Its memory, automations and requests from others land here."
+                  )
               : bot
                 ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
                 : undefined

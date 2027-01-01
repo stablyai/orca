@@ -119,12 +119,18 @@ export async function acquireAcpStructuredSession(input: {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
       let steeringChanged = false
+      let live = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
         steeringChanged = routeAcpSessionEvent(
-          { lane: slot.lane, options, turns: session?.turns },
+          {
+            lane: slot.lane,
+            options,
+            permissionModes: session?.permissionModes,
+            turns: session?.turns
+          },
           event,
           now(),
           slot.reattaching
@@ -133,17 +139,26 @@ export async function acquireAcpStructuredSession(input: {
           const isReplay = slot.observeUpdate(event.notification)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            live = childState.isAcpReadySession(session) && !slot.reattaching && !isReplay
             titleTracker.observeUpdate({
               sessionId,
               providerSessionId,
               update: event.notification.update,
-              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              live,
               resumed: session?.resumed === true,
               requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
               providerTitle: deps.providerTitle,
               onTitleChanged: deps.onTitleChanged
             })
           }
+        } else {
+          const isReplay =
+            '_meta' in event.raw &&
+            typeof event.raw._meta === 'object' &&
+            event.raw._meta !== null &&
+            'isReplay' in event.raw._meta &&
+            event.raw._meta.isReplay === true
+          slot.observeChildUpdate(event.raw.update, isReplay)
         }
         if (
           event.kind === 'known' &&
@@ -157,7 +172,8 @@ export async function acquireAcpStructuredSession(input: {
           session,
           event.notification.update,
           deps.onEvent,
-          steeringChanged
+          steeringChanged,
+          live
         )
       }
     })
@@ -214,6 +230,8 @@ export async function acquireAcpStructuredSession(input: {
       lane,
       providerSessionId,
       attaching,
+      reopening,
+      carriedChildIds: connection.kept?.openWork('subagent'),
       now,
       onChildNotification: () => session?.turns?.syncQueueBoundary(),
       onReplayOverflow: () =>
@@ -251,6 +269,7 @@ export async function acquireAcpStructuredSession(input: {
     turns: null,
     options,
     prompts,
+    helperBackgroundCommand: () => slot.helperBackgroundCommand(),
     closeRequested: false,
     failureClose: null,
     journalClosed: null,

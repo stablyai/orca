@@ -5,21 +5,20 @@ import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwn
 import { MobileNativeChatChangedFilesCardContext } from './mobile-native-chat-changed-files-card-context'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
-import { nativeChatEditFilePatchText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import { nativeChatEditFilePatchText } from '#shared/native-chat/tools/native-chat-edit-cards'
 import {
   nativeChatEditFileBaseName,
   nativeChatEditGutterChars,
   unifiedLineNumber,
   type NativeChatEditFile,
   type NativeChatEditLine
-} from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
+} from '#shared/native-chat/tools/native-chat-edit-model'
 import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatDiffCardCopy } from '../../../../source-control/review/review-notes/native-chat-diff-card-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import {
   diffGutterWidth,
   TOOL_GLYPH_SIZE,
@@ -155,9 +154,6 @@ function DiffCardRows({
 }) {
   const styles = useThemedStyles(toolStylesSheet)
   const frame = useThemedStyles(frameStylesSheet)
-  // An inline diff grows the run around it; one in a sheet floats over it and reports nothing.
-  const reportLayout = useMobileNativeChatOpenedDetail()
-  const onLayout = variant === 'sheet' ? undefined : reportLayout
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
@@ -173,7 +169,6 @@ function DiffCardRows({
       ]}
       nestedScrollEnabled
       keyboardShouldPersistTaps="handled"
-      onLayout={onLayout}
     >
       {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`

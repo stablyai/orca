@@ -1,17 +1,10 @@
 import type {
-  Project,
-  ProjectHostSetup,
   ProjectHostSetupCloneArgs,
   ProjectHostSetupCreateArgs,
-  ProjectHostSetupCreateResult,
-  ProjectHostSetupDeleteResult,
   ProjectHostSetupExistingFolderArgs,
-  ProjectHostSetupResult,
-  ProjectHostSetupUpdateArgs,
-  ProjectHostSetupUpdateResult
+  ProjectHostSetupUpdateArgs
 } from '../../shared/project/project-types'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -40,11 +33,7 @@ import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument, resolveSetupPathArgument } from './repo-path-arguments'
 import { resolveWorktreeBasePathArgument } from './worktree-base-path-argument'
 import { RuntimeClientError } from '../runtime/connection/types'
-import {
-  assertCliCanSetUpFolder,
-  callProjectHostSetup,
-  getSetupUpdatePathHostId
-} from './project-host-setup-rpc'
+import { assertCliCanSetUpFolder, getSetupUpdatePathHostId } from './project-host-setup-rpc'
 
 async function getResolvedHostId(
   flags: Map<string, string | boolean>,
@@ -85,7 +74,7 @@ async function getOptionalSetupHostId(
   if (!flags.has('host')) {
     return undefined
   }
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -98,7 +87,7 @@ async function getOptionalSetupHostId(
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project list': async ({ client, json }) => {
-    const response = await client.call<{ projects: Project[] }>('project.list')
+    const response = await client.call('project.list')
     const result = json
       ? { ...response.result, projects: response.result.projects.map(withoutEmbeddedIconData) }
       : response.result
@@ -107,10 +96,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project setups': async ({ flags, client, json }) => {
     const projectFilter = getOptionalStringFlag(flags, 'project')
     const hostFilter = await resolveHostFlagTarget(flags, client)
-    const result = await callProjectHostSetup<{ setups: ProjectHostSetup[] }>(
-      client,
-      'projectHostSetup.list'
-    )
+    const result = await client.call('projectHostSetup.list')
     const projectSetups =
       projectFilter === undefined
         ? result.result.setups
@@ -133,11 +119,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
     await assertCliCanSetUpFolder(client, args)
-    const result = await callProjectHostSetup<{ result: ProjectHostSetupResult }>(
-      client,
-      'projectHostSetup.setupExistingFolder',
-      args
-    )
+    const result = await client.call('projectHostSetup.setupExistingFolder', args)
     printResult(result, json, formatProjectHostSetupResult)
   },
   'project setup-clone': async ({ flags, client, cwd, json }) => {
@@ -156,11 +138,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       displayName: getOptionalStringFlag(flags, 'display-name'),
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
-    const result = await callProjectHostSetup<{ result: ProjectHostSetupResult }>(
-      client,
-      'projectHostSetup.clone',
-      args
-    )
+    const result = await client.call('projectHostSetup.clone', args)
     printResult(result, json, formatProjectHostSetupResult)
   },
   'project setup-create': async ({ flags, client, cwd, json }) => {
@@ -187,11 +165,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       setupMethod: getOptionalIndependentSetupMethod(flags),
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
-    const result = await callProjectHostSetup<{ result: ProjectHostSetupCreateResult }>(
-      client,
-      'projectHostSetup.create',
-      args
-    )
+    const result = await client.call('projectHostSetup.create', args)
     printResult(result, json, formatProjectHostSetupCreateResult)
   },
   'project setup-update': async ({ flags, client, cwd, json }) => {
@@ -226,23 +200,15 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
         setupMethod: getOptionalSetupMethod(flags)
       }
     }
-    const result = await callProjectHostSetup<{ result: ProjectHostSetupUpdateResult }>(
-      client,
-      'projectHostSetup.update',
-      args
-    )
+    const result = await client.call('projectHostSetup.update', args)
     printResult(result, json, formatProjectHostSetupUpdateResult)
   },
   'project setup-delete': async ({ flags, client, json }) => {
-    const result = await callProjectHostSetup<{ result: ProjectHostSetupDeleteResult }>(
-      client,
-      'projectHostSetup.delete',
-      {
-        setupId: getRequiredStringFlag(flags, 'setup'),
-        hostId: await getOptionalSetupHostId(flags, client),
-        force: flags.get('force') === true
-      }
-    )
+    const result = await client.call('projectHostSetup.delete', {
+      setupId: getRequiredStringFlag(flags, 'setup'),
+      hostId: await getOptionalSetupHostId(flags, client),
+      force: flags.get('force') === true
+    })
     printResult(result, json, formatProjectHostSetupDeleteResult)
   }
 }

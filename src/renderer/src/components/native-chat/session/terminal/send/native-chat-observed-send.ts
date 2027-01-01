@@ -1,5 +1,6 @@
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import {
   clearConfirmDurationMs,
@@ -32,7 +33,7 @@ export function sendNativeChatObservedWrites(
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +
       clearConfirmDurationMs(options) +
       (options.settleDelayMs ?? 0),
-    ({ isCancelled, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
+    ({ isCancelled, cutOffByDialog, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
       let reportedUnconfirmed = false
       let acknowledged = true
       let lineWasEmpty = false
@@ -71,6 +72,12 @@ export function sendNativeChatObservedWrites(
           if (data === null || isCancelled()) {
             return
           }
+          const stopRefused = (): void => {
+            options.onWriteRejected?.()
+            options.onDeliverySettled?.(false)
+            markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
+          }
+          let enterSent = false
           markWriteStarted()
           void sendRuntimePtyInputVerified(ptyId, data, 'driving', {
             ...writeOptions,
@@ -78,6 +85,7 @@ export function sendNativeChatObservedWrites(
             onAdmitted:
               write.afterPasteOf !== undefined
                 ? () => {
+                    enterSent = true
                     markEnterSent()
                     options.onSubmit?.()
                   }
@@ -85,19 +93,28 @@ export function sendNativeChatObservedWrites(
           })
             .then((accepted) => {
               if (isCancelled()) {
+                // A card stopped this send with its Enter out; only a refusal proves it never arrived.
+                if (cutOffByDialog() && enterSent && !accepted) {
+                  options.onWriteRejected?.()
+                }
                 return
               }
               if (!accepted) {
-                options.onWriteRejected?.()
-                options.onDeliverySettled?.(false)
-                markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
+                stopRefused()
                 return
               }
               writeAt(index + 1)
             })
             // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
-            .catch(() => {
+            .catch((error: unknown) => {
               if (isCancelled()) {
+                if (cutOffByDialog() && enterSent && isRuntimeRequestUnsent(error)) {
+                  options.onWriteRejected?.()
+                }
+                return
+              }
+              if (isRuntimeRequestUnsent(error)) {
+                stopRefused()
                 return
               }
               acknowledged = false

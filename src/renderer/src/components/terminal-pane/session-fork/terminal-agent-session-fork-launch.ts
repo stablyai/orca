@@ -66,6 +66,7 @@ export function launchSessionForkInWindow(args: {
   const result = launchAgentInNewTabWithOutcome({
     agent: args.agent,
     worktreeId: args.worktreeId,
+    ...(args.executionHostId ? { workspaceExecutionHostId: args.executionHostId } : {}),
     prompt: args.prompt,
     promptDelivery: 'draft',
     launchSource: 'terminal_context_menu',
@@ -76,7 +77,8 @@ export function launchSessionForkInWindow(args: {
           beforeSurfaceOpen: () =>
             activateAndRevealWorktree(args.worktreeId, {
               sidebarRevealBehavior: 'auto',
-              providesInitialSurface: true
+              providesInitialSurface: true,
+              ...(args.executionHostId ? { executionHostId: args.executionHostId } : {})
             }) !== false
         }
       : {}),
@@ -99,7 +101,10 @@ export function launchSessionForkInWindow(args: {
       (delivery && !(await newAgentPromptOutcome({ delivery })).delivered)
     ) {
       if (args.activate) {
-        activateAndRevealWorktree(args.worktreeId, { sidebarRevealBehavior: 'auto' })
+        activateAndRevealWorktree(args.worktreeId, {
+          sidebarRevealBehavior: 'auto',
+          ...(args.executionHostId ? { executionHostId: args.executionHostId } : {})
+        })
       }
       return copyForkContext(args.prompt, args.focusSource ?? (() => {}))
     }

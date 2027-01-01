@@ -1,3 +1,4 @@
+import type { PluginCliCatalogEntry } from '#shared/plugins/installation/plugin-cli-replies'
 import {
   buildPluginCatalogApprovalRequest,
   PluginCatalogApprovalRequiredError
@@ -10,25 +11,13 @@ import { matchesCatalogSelector, type PluginCliCatalogs } from './plugin-cli-cat
 import { gitFailure, type PluginCliCandidateHost } from './plugin-cli-install-candidates'
 import { assertPluginSystemEnabled } from '../development/plugin-dev-folders'
 
-export type PluginCliCatalogEntry = {
-  id: string
-  url: string
-  ref: string
-  name: string | null
-  owner: string | null
-  official: boolean
-  fetchedAt: number | null
-  stale: boolean
-  error: string | null
-}
-
 type CatalogDeps = {
   catalogs: PluginCliCatalogs
   host: Pick<PluginCliCandidateHost, 'executionHost'>
   service: Parameters<typeof assertPluginSystemEnabled>[0]
 }
 
-export function pluginCliCatalogEntry(state: PluginMarketplaceSourceState): PluginCliCatalogEntry {
+function pluginCliCatalogEntry(state: PluginMarketplaceSourceState): PluginCliCatalogEntry {
   return {
     id: state.id,
     url: state.source.url,

@@ -7,6 +7,7 @@ import type {
   LinearIssueListFilter,
   LinearErrorCode
 } from '#shared/linear/agent-access'
+import type { LinearWorkspaceError } from '#shared/linear/workspace-types'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
 import { sanitizeLinearErrorMessage } from '../../../linear/issues/context/linear-access-errors'
 import { listProjects as listLinearProjects } from '../../../linear/projects/linear-project-queries'
@@ -194,6 +195,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
       const result = await listLinearIssues(filter, limit, workspaceId, {
         teamId: team?.id,
         summaryOnly: true,
+        reportUnreadableWorkspaces: true,
         signal
       })
       if (result.items.length === 0 && !result.hasMore && !result.errors?.length) {
@@ -249,17 +251,18 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
   }
 }
 
-function linearWorkspaceErrorCode(type: string): LinearErrorCode {
-  if (type === 'auth') {
-    return 'linear_auth_expired'
+// Why: a read must never report `linear_write_failed`; matches the view-list mapper for the same error type.
+function linearWorkspaceErrorCode(type: LinearWorkspaceError['type']): LinearErrorCode {
+  switch (type) {
+    case 'auth':
+      return 'linear_auth_expired'
+    case 'rate_limited':
+      return 'linear_rate_limited'
+    case 'network':
+      return 'linear_network_error'
+    case 'unknown':
+      return 'linear_partial'
   }
-  if (type === 'network') {
-    return 'linear_network_error'
-  }
-  if (type === 'rate_limited') {
-    return 'linear_rate_limited'
-  }
-  return 'linear_write_failed'
 }
 
 function linearTeamSummary(team: {

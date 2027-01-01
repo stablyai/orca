@@ -3,20 +3,20 @@
 // asker can't see the chat's Retry, so the next message of the conversation carries them into its
 // turn, oldest first, each with its own images, as many as one message's image cap takes. The
 // admission settles them (journal-domain-carried-cards).
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentJournalCarriedCard,
   AgentJournalConnectorDelivery
-} from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../shared/agent-session/agent-session-attachments'
-import { connectorSentLine } from '../../shared/connector-asker-prompt'
+} from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+import { connectorSentLine } from '#shared/connector-asker-prompt'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureKind
-} from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { JournalReturnedCard } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-reads'
 import type { ConversationChat } from './external-conversation-chat'
 
@@ -183,13 +183,17 @@ export async function readCarriedMessages(
   chat: ConversationChat,
   link: Pick<ExternalConversationLink, 'sessionId' | 'source' | 'externalId'>,
   account: string | undefined,
-  ownImages: number
+  ownImages: number,
+  askerId: string | undefined
 ): Promise<CarriedMessages> {
   try {
     const returned = await (
       await chat.conversation(link.sessionId)
     ).journal.queuedMessages.returned()
-    return carriedMessages(link, returned, account, Date.now(), ownImages)
+    const own = returned.filter(({ card: { body } }) =>
+      [body.asker, ...(body.carriedAskers ?? [])].every((by) => by?.userId === askerId)
+    )
+    return carriedMessages(link, own, account, Date.now(), ownImages)
   } catch (error) {
     console.warn('[connectors] could not read the chat’s unsent messages', error)
     return NOTHING_CARRIED

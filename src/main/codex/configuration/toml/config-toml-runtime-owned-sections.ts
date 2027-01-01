@@ -1,4 +1,5 @@
 import { stripCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
+import { stripCodexManagedAuthStore } from './config-toml-managed-auth-store'
 import { stripCodexSharedSqliteHome } from './config-toml-shared-sqlite-home'
 import {
   createTomlLineScanState,
@@ -13,7 +14,6 @@ import {
 } from './config-toml-key-path'
 import { findProjectTrustLevelEntries } from '../../trust/toml/config-toml-project-trust-level'
 import { CODEX_HOOK_TRUST_KEY, isTomlContentLine } from './config-toml-syntax'
-import '../../trust/toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   getResolvedHomeCodexHookSourcePath,
@@ -32,7 +32,7 @@ export type TomlSection = {
   table: ParsedTomlTableHeaderPath | null
 }
 
-export type SharedHookTrustCarry = {
+type SharedHookTrustCarry = {
   systemHome: ResolvedCodexHome
   /** Decoded hook-trust keys the runtime config already holds. */
   runtimeHookTrustKeys: ReadonlySet<string>
@@ -164,7 +164,7 @@ export function definesCodexTuiBookkeepingOnlyAsTable(config: string): boolean {
   return true
 }
 
-export function isRuntimeHookTrustTomlSection(section: TomlSection): boolean {
+function isRuntimeHookTrustTomlSection(section: TomlSection): boolean {
   const table = section.table
   // Preserve the hooks.state parent Codex materializes on Windows, including quoted spellings.
   return !!table && !table.isArray && table.segments[0] === 'hooks' && table.segments[1] === 'state'
@@ -315,8 +315,10 @@ export function extractOrdinaryCodexSettings(config: string): string {
       .filter((section) => isRuntimeProjectTomlSection(section))
       .map((section) => getTomlSectionHeaderKey(section))
   )
-  // The daemon override and shared sqlite_home belong to the managed home and must not be promoted.
+  // The daemon override, managed auth store and shared sqlite_home belong to the managed home and must not be promoted.
   return stripCodexSharedSqliteHome(
-    stripCodexDaemonOverride(stripRuntimeOwnedTomlSections(config, projectHeaders))
+    stripCodexManagedAuthStore(
+      stripCodexDaemonOverride(stripRuntimeOwnedTomlSections(config, projectHeaders))
+    )
   ).trimEnd()
 }

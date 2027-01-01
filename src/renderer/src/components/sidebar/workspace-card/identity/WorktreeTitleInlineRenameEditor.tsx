@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
@@ -41,6 +42,7 @@ export function WorktreeTitleInlineRenameEditor({
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
   const inputElementRef = useRef<HTMLInputElement | null>(null)
+  const openingValueRef = useRef(displayName)
   const [value, setValue] = useState(displayName)
   const [saving, setSaving] = useState(false)
   const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
@@ -93,6 +95,11 @@ export function WorktreeTitleInlineRenameEditor({
       if (savingRef.current) {
         return
       }
+      // The name can change while the field is open; an untouched draft must not save the old one over it.
+      if (value === openingValueRef.current) {
+        cancelRename(restoreFocus)
+        return
+      }
 
       let commit = getWorktreeTitleRenameCommit(displayName, value)
       if (commit.kind === 'save' && pendingShortcodes.isAwaited(value)) {
@@ -122,12 +129,24 @@ export function WorktreeTitleInlineRenameEditor({
             : translate(
                 'auto.components.sidebar.WorktreeTitleInlineRename.8df295a78d',
                 'Failed to rename workspace.'
-              )
+              ),
+          // A retry that fails replaces the notice instead of stacking a second one.
+          { id: 'workspace-rename-failed' }
         )
-      }
-      savingRef.current = false
-      if (mountedRef.current) {
-        setSaving(false)
+        savingRef.current = false
+        if (!mountedRef.current) {
+          return
+        }
+        flushSync(() => setSaving(false))
+        // Disabling the field while saving dropped its focus; give it back unless focus moved on.
+        if (restoreFocus && document.activeElement === document.body) {
+          inputElementRef.current?.focus({ preventScroll: true })
+        }
+        // An open field without focus would hold the hover card open.
+        if (!restoreFocus || document.activeElement !== inputElementRef.current) {
+          activeRef.current = false
+          onClose(false)
+        }
       }
     },
     [cancelRename, displayName, maxLength, onClose, onRename, pendingShortcodes, value]

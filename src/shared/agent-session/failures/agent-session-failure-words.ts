@@ -1,10 +1,12 @@
 import {
+  agentSessionFailureFact,
   isSubmissionRejectionFact,
   type AgentSessionFailureFact,
   type AgentSessionFailureKind,
   type SubmissionRejectionFact,
   type SubmissionRejectionKind
 } from './agent-session-failure'
+import { agentSessionSetupFor } from '../lifecycle/launch/agent-session-setup-commands'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import { cliMissingSentence, notSignedInSentence } from './agent-session-availability-sentences'
 import {
@@ -16,10 +18,7 @@ import {
 import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../view/agent-session-goal-control-copy'
 import { START_REFUSAL_RESUMABLE } from './agent-session-start-refusal-resumable'
 import { providerRetryWords, withRetryCause } from './agent-session-provider-retry-words'
-import {
-  usageLimitWords,
-  type AgentSessionUsageLimitResetWords
-} from './agent-session-usage-limit-words'
+import * as usage from './agent-session-usage-limit-words'
 import { commandRefusedByReason } from './agent-session-command-refusal-words'
 import { agent, attachmentProblemSentence } from './agent-session-attachment-failure-words'
 import { joinSentences } from '../../text/sentence-joining'
@@ -30,12 +29,8 @@ import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refu
 import { HOST_STOP_SENTENCES } from './agent-session-host-stop-words'
 import { wslOfflineSentence } from './agent-session-wsl-offline'
 import { mcpServerFailureLead } from './agent-session-mcp-server-failure'
-import {
-  DISPATCH_REJECTED_CANCELLED,
-  DISPATCH_REJECTED_CODEX_QUEUE_FULL,
-  DISPATCH_REJECTED_QUEUE_FULL,
-  DISPATCH_REJECTED_WRITE_FAILED
-} from '../requests/structured-agent-session-dispatch-rejection'
+import { startProblemSentences } from './agent-session-start-problem-words'
+import * as dispatch from '../requests/structured-agent-session-dispatch-rejection'
 
 // Build legacy text/reason/error and newer typed facts together. Quote provider text only when authored for a person; shared sentence pieces let desktop translate the same fact.
 
@@ -58,9 +53,22 @@ export type AgentJournalDispatchRejection = {
 /** row describes the chat; rejection describes a rejected message; answer describes a refused approval/question answer. */
 export type AgentSessionFailureSurface = 'row' | 'rejection' | 'answer'
 
+export const ANTIGRAVITY_RESTART = {
+  signInChanged:
+    'The sign-in setting changed, so this chat continues in a new Antigravity conversation.',
+  models:
+    "Antigravity's available models didn't match this chat's previous conversation, so it continues in a new one.",
+  unreadable:
+    "Orca couldn't read its saved record of this Antigravity conversation, so this chat continues in a new one.",
+  unknown: 'This chat continues in a new Antigravity conversation.'
+} as const
+
 export type AgentSessionFailureWordsContext = {
+  antigravityRestart?: keyof typeof ANTIGRAVITY_RESTART
   /** The chat's agent, when the writer knows it. */
   agentName?: string
+  /** `agentName` was chosen by a person, so it may match a built-in agent it isn't. */
+  customAgent?: boolean
   stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed' | 'workloadUnconfirmed'
   /** Names the legacy queue-full marker; without it a full queue is worded as a sentence. */
   provider?: 'claude' | 'codex'
@@ -72,10 +80,12 @@ export type AgentSessionFailureWordsContext = {
   messageSubmitted?: boolean
   /** The chat runs on this WSL distro's host; desktop-only, since the host can't name itself so. */
   wslDistro?: string
+  /** The view saying this, when what helps differs: a group room has no /clear. The host leaves it out. */
+  view?: 'chat' | 'group'
   /** Where the chat runs as this reader names it ("this computer", a server's name); desktop-only. */
   hostName?: string
   /** How this reader says a usage limit's reset; without it the words name no time. */
-  usageLimitReset?: AgentSessionUsageLimitResetWords
+  usageLimitReset?: usage.AgentSessionUsageLimitResetWords
 }
 
 export type Sentence = (
@@ -157,7 +167,16 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
     return joinSentences(
       code && !START_REFUSAL_RESUMABLE[code]
         ? [failed, say('startNewChat')]
-        : [...mcpServerFailureLead(fact, say, failed), ...startRetry(say, context)]
+        : [
+            ...mcpServerFailureLead(fact, say, failed),
+            ...startProblemSentences(
+              fact,
+              say,
+              agent(say, context),
+              startRetry(say, context),
+              !context.retryControl && !context.command && context.messageSubmitted !== false
+            )
+          ]
     )
   }
 }
@@ -170,6 +189,13 @@ const CLAUDE_COMPACTION_REASONS = new Map<string, AgentSessionFailureCopyId>([
   ['aborted', 'compactionFailed'],
   ['error', 'compactionFailed']
 ])
+
+export function isClaudeCompactionReason(text: string): boolean {
+  return CLAUDE_COMPACTION_REASONS.has(text)
+}
+
+const quoteStopRefusal = quotingForAgent('stopRefused', 'stopRefusedQuoted')
+const quoteRetry = quotingForAgent('providerRetrying', 'providerRetryingQuoted')
 
 const FAILURE_SENTENCES = {
   ...SETUP_REFUSAL_SENTENCES,
@@ -216,7 +242,15 @@ const FAILURE_SENTENCES = {
   modelUnavailable: modelUnavailableSentence,
   modelNotSelected: (context, _fact, _surface, say) => say('modelNotSelected', agent(say, context)),
   providerUnavailable: namingAgent('providerUnavailable'),
-  providerSafetyStopped: namingAgent('providerSafetyStopped'),
+  providerSafetyStopped: (context, _fact, _surface, say) =>
+    say(
+      context.view === 'chat'
+        ? 'providerSafetyStoppedInChat'
+        : context.view === 'group'
+          ? 'providerSafetyStoppedInGroup'
+          : 'providerSafetyStopped',
+      agent(say, context)
+    ),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: (_context, fact, _surface, say) =>
@@ -258,15 +292,9 @@ const FAILURE_SENTENCES = {
   cancelUnconfirmed: ({ stopNotice }, _fact, _surface, say) =>
     stopNotice ? AGENT_SESSION_GOAL_CONTROL_COPY[stopNotice] : say('cancelUnconfirmed'),
   // The agent was reached and declined, so the sentence says that, not that the Stop was lost.
-  stopRefused: (context, fact, _surface, say) =>
+  stopRefused: (context, fact, surface, say) =>
     fact.detail?.audience === 'person'
-      ? quotingPersonDetail(
-          say,
-          'stopRefused',
-          'stopRefusedQuoted',
-          fact.detail,
-          agent(say, context)
-        )
+      ? quoteStopRefusal(context, fact, surface, say)
       : say('noTurnToStop', agent(say, context)),
   // Mid-sentence, so an unnamed agent is not capitalized.
   stopFailed: ({ agentName }, _fact, _surface, say) =>
@@ -276,27 +304,18 @@ const FAILURE_SENTENCES = {
   answerUnconfirmed: (_context, _fact, _surface, say) => say('answerUnconfirmed'),
   ...HOST_STOP_SENTENCES,
   // A provider that says how its retry is going, for a person, is quoted: that is the progress.
-  providerRetrying: (context, { retry, detail }, _surface, say) =>
-    detail?.audience === 'person'
-      ? withRetryCause(
-          quotingPersonDetail(
-            say,
-            'providerRetrying',
-            'providerRetryingQuoted',
-            detail,
-            agent(say, context)
-          ),
-          retry?.cause
-        )
-      : providerRetryWords(say, agent(say, context), retry),
+  providerRetrying: (context, fact, surface, say) =>
+    fact.detail?.audience === 'person'
+      ? withRetryCause(quoteRetry(context, fact, surface, say), fact.retry?.cause)
+      : providerRetryWords(say, agent(say, context), fact.retry),
   usageLimitReached: (context, { usageLimit }, _surface, say) =>
-    usageLimitWords(say, agent(say, context), usageLimit, {
+    usage.usageLimitWords(say, agent(say, context), usageLimit, {
       resetWords: context.usageLimitReset
     }),
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
   sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
-  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged'),
+  sessionBackendChanged: (context) => ANTIGRAVITY_RESTART[context.antigravityRestart ?? 'unknown'],
   sessionReplacedForMcpServers: (_context, _fact, _surface, say) =>
     say('sessionReplacedForMcpServers')
 } satisfies Record<AgentSessionFailureKind, Sentence>
@@ -317,14 +336,28 @@ export function agentSessionFailureSentence(
 const LEGACY_REJECTION_MARKERS: Partial<
   Record<SubmissionRejectionKind, (context: AgentSessionFailureWordsContext) => string | undefined>
 > = {
-  cancelled: () => DISPATCH_REJECTED_CANCELLED,
-  writeFailed: () => DISPATCH_REJECTED_WRITE_FAILED,
+  cancelled: () => dispatch.DISPATCH_REJECTED_CANCELLED,
+  writeFailed: () => dispatch.DISPATCH_REJECTED_WRITE_FAILED,
   queueFull: ({ provider }) =>
     provider === 'codex'
-      ? DISPATCH_REJECTED_CODEX_QUEUE_FULL
+      ? dispatch.DISPATCH_REJECTED_CODEX_QUEUE_FULL
       : provider === 'claude'
-        ? DISPATCH_REJECTED_QUEUE_FULL
+        ? dispatch.DISPATCH_REJECTED_QUEUE_FULL
         : undefined
+}
+
+function withNotSignedInAgent(
+  fact: AgentSessionFailureFact,
+  context: AgentSessionFailureWordsContext
+): AgentSessionFailureFact {
+  if (fact.kind !== 'notSignedIn' || fact.agent || context.customAgent) {
+    return fact
+  }
+  const failingAgent =
+    agentSessionSetupFor(context.agentName ?? context.provider)?.agent ??
+    context.provider ??
+    context.agentName
+  return failingAgent ? agentSessionFailureFact(fact.kind, { ...fact, agent: failingAgent }) : fact
 }
 
 /** The words a status row reporting this fact records. */
@@ -341,17 +374,21 @@ export function agentSessionFailureWords(
   fact: AgentSessionFailureFact,
   context: AgentSessionFailureWordsContext & { surface: AgentSessionFailureSurface }
 ): AgentSessionFailureRowWords | AgentJournalDispatchRejection {
+  const stamped = withNotSignedInAgent(fact, context)
   if (context.surface === 'row') {
-    return { text: branded(agentSessionFailureSentence(fact, 'row', context)), failure: fact }
+    return {
+      text: branded(agentSessionFailureSentence(stamped, 'row', context)),
+      failure: stamped
+    }
   }
   // The rejection overload admits only these; a caller that got past the types is Orca's bug.
-  if (!isSubmissionRejectionFact(fact)) {
-    throw new Error(`agent session failure kind ${fact.kind} cannot reject a message`)
+  if (!isSubmissionRejectionFact(stamped)) {
+    throw new Error(`agent session failure kind ${stamped.kind} cannot reject a message`)
   }
   const words =
-    LEGACY_REJECTION_MARKERS[fact.kind]?.(context) ??
-    agentSessionFailureSentence(fact, 'rejection', context)
-  return { reason: branded(words), rejection: fact }
+    LEGACY_REJECTION_MARKERS[stamped.kind]?.(context) ??
+    agentSessionFailureSentence(stamped, 'rejection', context)
+  return { reason: branded(words), rejection: stamped }
 }
 
 function branded(words: string): AgentSessionFailureSentence {

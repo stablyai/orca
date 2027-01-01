@@ -141,7 +141,15 @@ describe('a project with folders outside the distro', () => {
     expect(
       collectWslMoveScope({ repos: [app], folderWorkspaces: [], projectGroups: [] }, 'Ubuntu')
         .refused
-    ).toEqual([{ kind: 'repo', id: 'app', reason: 'mixed-locations' }])
+    ).toEqual([
+      {
+        kind: 'repo',
+        id: 'app',
+        reason: 'mixed-locations',
+        outsideFolders: { folders: ['C:\\tree'] },
+        hostPath: '/home/me/app'
+      }
+    ])
   })
 
   it('says a project on a Windows drive is there, whatever its other folders', () => {

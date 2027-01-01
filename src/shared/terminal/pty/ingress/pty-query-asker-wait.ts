@@ -14,7 +14,7 @@ import {
 // Why: a shell prints 133;D about 1 ms after an asker exits; Codex, the strictest live asker, waits 100 ms.
 const ASKER_WAIT_MS = 20
 
-export type PtyIngressDeferredRead = Extract<PtyStartupIngressOperation, { kind: 'data' | 'echo' }>
+type PtyIngressDeferredRead = Extract<PtyStartupIngressOperation, { kind: 'data' | 'echo' }>
 
 /** Holds a colour query and every byte after it until its asker is known, so a DA1 sentinel never overtakes the reply. */
 export class PtyQueryAskerWait {

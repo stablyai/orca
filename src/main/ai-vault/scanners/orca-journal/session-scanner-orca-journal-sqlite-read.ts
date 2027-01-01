@@ -1,13 +1,10 @@
 import { existsSync } from 'node:fs'
-import {
-  isAiVaultAgent,
-  type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { isAiVaultAgent, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
+import { extractString } from '#shared/text/trimmed-string'
 import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { tableExists } from '../../../opencode-usage/schema-helpers'
+import { tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
   createAccumulator,
@@ -41,6 +38,7 @@ export type OrcaJournalReadArgs = {
   folderWorkspacePathsById?: Readonly<Record<string, string>>
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   onSnapshot?: (durationMs: number) => void
+  isCancelled?: () => boolean
 }
 
 type OrcaJournalHeader = {
@@ -152,11 +150,17 @@ export function readOrcaJournalVisibleMessages(
   db: SyncDatabase,
   args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalVisibleMessages | null {
+  if (args.isCancelled?.()) {
+    return null
+  }
   const header = readOrcaJournalHeader(db, args)
-  if (!header) {
+  if (!header || args.isCancelled?.()) {
     return null
   }
   const contextFloor = latestContextClearSequence(db, args.orcaSessionId, header.epoch)
+  if (args.isCancelled?.()) {
+    return null
+  }
   const floorClause = contextFloor === null ? '' : ' AND sequence > ?'
   const floorParams: readonly number[] = contextFloor === null ? [] : [contextFloor]
   const countRow = asRecord(
@@ -210,9 +214,13 @@ type PreviewMetadataArgs = {
   accumulator: ReturnType<typeof createAccumulator>
   decodeRow: (row: Record<string, unknown> | null) => DecodedSessionMessage | null
   onSnapshot?: (durationMs: number) => void
+  isCancelled?: () => boolean
 }
 
-function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generator<string> {
+function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generator<string[]> {
+  if (args.isCancelled?.()) {
+    return
+  }
   const { header, floorParams } = args.visible
   const rows = timedSqliteStatement(args.onSnapshot, () =>
     args.db
@@ -225,10 +233,13 @@ function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generat
       .all(args.orcaSessionId, header.epoch, ...floorParams)
   )
   for (const row of rows) {
+    if (args.isCancelled?.()) {
+      return
+    }
     const decoded = args.decodeRow(asRecord(row))
-    const joined = decoded ? decodedTextParts(decoded).join('\n') : ''
-    if (joined.trim()) {
-      yield joined
+    const parts = decoded ? decodedTextParts(decoded) : []
+    if (parts.some((part) => part.trim())) {
+      yield parts
     }
   }
 }
@@ -241,22 +252,27 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
     if (contextFloor !== null) {
       const [opening] = openingUserPrompts(args, ' AND sequence <= ?')
       if (opening) {
-        recordSessionOpening(accumulator, opening)
+        recordSessionOpening(accumulator, opening.join('\n'))
       }
     }
     let promptCaptured = !args.fullFirstUserPrompt
-    for (const joined of openingUserPrompts(args, floorClause)) {
+    for (const parts of openingUserPrompts(args, floorClause)) {
+      const joined = parts.join('\n')
       if (!promptCaptured) {
-        accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined)
-        promptCaptured = true
+        const content = accumulator.agent === 'claude' ? parts : joined
+        accumulator.firstUserPrompt = extractFullFirstUserPromptText(content, accumulator.agent)
+        promptCaptured = accumulator.agent !== 'claude' || accumulator.firstUserPrompt != null
       }
       // A prompt whose text normalizes away (harness markup) must not end the title search.
       const task = recordSessionOpening(accumulator, joined)
       accumulator.title ??= task ?? normalizeTitleText(joined)
-      if (accumulator.title) {
+      if (accumulator.title && promptCaptured) {
         break
       }
     }
+  }
+  if (args.isCancelled?.()) {
+    return
   }
   const tailRows = timedSqliteStatement(args.onSnapshot, () =>
     args.db
@@ -270,6 +286,9 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
     accumulator.previewMessagesTruncated = true
   }
   for (const row of tailRows.toReversed()) {
+    if (args.isCancelled?.()) {
+      return
+    }
     const decoded = decodeRow(asRecord(row))
     if (decoded) {
       addDecodedSessionMessage(accumulator, decoded, { seedFirstUserPrompt: false })
@@ -301,14 +320,14 @@ export function createJournalAccumulator(
 }
 
 export function parseOrcaJournalSqliteSession(args: OrcaJournalReadArgs): AiVaultSession | null {
-  if (!existsSync(args.dbPath)) {
+  if (args.isCancelled?.() || !existsSync(args.dbPath)) {
     return null
   }
   return readOpenCodeDatabase({
     dbPath: args.dbPath,
     read: (db) => {
       const visible = readOrcaJournalVisibleMessages(db, args)
-      if (!visible) {
+      if (!visible || args.isCancelled?.()) {
         return null
       }
       const { header, messageCount } = visible
@@ -325,8 +344,12 @@ export function parseOrcaJournalSqliteSession(args: OrcaJournalReadArgs): AiVaul
         fullFirstUserPrompt: args.fullFirstUserPrompt === true,
         accumulator,
         decodeRow,
-        onSnapshot: args.onSnapshot
+        onSnapshot: args.onSnapshot,
+        isCancelled: args.isCancelled
       })
+      if (args.isCancelled?.()) {
+        return null
+      }
       const session = finalizeSession(accumulator, args.platform)
       return session && { ...session, resumeCommand: '' }
     }

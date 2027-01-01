@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { remainingNativeChatRetrySeconds } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-retry-status'
+import { remainingNativeChatRetrySeconds } from '#shared/native-chat/transcript/turns/native-chat-retry-status'
 import { useAppActive } from '../../../../hooks/use-now'
 import { useRouteShown } from '../../../../navigation/route-shown'
 

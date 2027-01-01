@@ -1,12 +1,12 @@
 // Unanswered director feed polls plus stale heartbeat (cell→director→Postgres) prove reserve-cell death, allowing only host-requested departure without an operator fence.
 
 // The failing streak must span this long: the heartbeat TTL, so neither signal outruns the other.
-export const CELL_POLL_DEAD_STREAK_MS = 45_000
-export const CELL_POLL_DEAD_MIN_FAILURES = 3
+const CELL_POLL_DEAD_STREAK_MS = 45_000
+const CELL_POLL_DEAD_MIN_FAILURES = 3
 // A gap this long (a frozen director, a stopped poller) restarts the streak: unasked is not unanswered.
-export const CELL_POLL_DEAD_MAX_GAP_MS = 5_000
+const CELL_POLL_DEAD_MAX_GAP_MS = 5_000
 // Never decide from a handful of cells: one dead of three looks the same as a partition.
-export const CELL_POLL_DEAD_MIN_POLLED = 6
+const CELL_POLL_DEAD_MIN_POLLED = 6
 
 type Streak = { startedAt: number; failures: number; lastFailedAt: number }
 
@@ -19,7 +19,7 @@ export function isNoBackendStatus(status: number): boolean {
 
 // Only cells that have served this director a feed page: a legacy row that answers 404, or a cell
 // never heard from, would dilute both ratios and fill the sample.
-export type PolledCell = { cellId: string; region: string }
+type PolledCell = { cellId: string; region: string }
 
 export type DeadCellVerdict = {
   dead: boolean

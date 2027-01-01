@@ -22,7 +22,7 @@ type StagedSkillPackage = {
   cleanup(): Promise<void>
 }
 
-export type SkillInstallRequestDependencies = {
+type SkillInstallRequestDependencies = {
   authority: SkillInstallDestinationAuthority
   stateDirectory: string
   allowedDownloadOrigins: readonly string[]
@@ -130,6 +130,7 @@ async function executeParsedSkillInstallRequest(
       expectedPackageId: request.package.packageId,
       expectedVersionId: request.package.versionId,
       conflictResolution: request.conflictResolution,
+      knownDigests: request.knownDigests,
       filesystem,
       wslDistro: destination.wslDistro,
       signal: dependencies.signal

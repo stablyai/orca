@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
-import { botGroupRoomTimeline } from './bot-group-room-order'
+import { botGroupRoomTimeline, phoneRowHasPeerLine } from './bot-group-room-order'
 import type { BotGroupMessage, BotGroupPostedReply, BotGroupTurn } from './bot-group-schema'
 import { botGroupTurnEndFields } from './bot-group-turn-end'
+import { isBotGroupPersonPost } from './bot-group-turn-takeovers'
 
 const line = (
   id: string,
@@ -35,6 +36,70 @@ const shown = (messages: BotGroupMessage[], replies: BotGroupPostedReply[]) =>
   botGroupRoomTimeline(messages, replies).flatMap((row) =>
     row.turns.length ? row.turns.map(({ operationId }) => operationId) : [row.id]
   )
+
+it('keeps the next answer below a report that finished first on the same member session', () => {
+  const pending = { ...turn('answer'), reply: undefined, placed: true as const }
+  const question = {
+    ...line('question', 2),
+    text: 'Check [this report](https://example.org) [Image #1]',
+    images: [{ name: 'output.png', path: 'output.png', bytes: 1 }],
+    turns: [pending]
+  }
+  const report = {
+    ...line('mail:scout:worker', 3),
+    author: { kind: 'bot' as const, id: 'scout', name: 'Scout' },
+    serves: { id: 'post' },
+    turns: [{ ...turn('report'), endedAt: 40, placed: true as const, mailbox: true as const }]
+  }
+  expect(shown([question, report], [])).toEqual(['question', 'report', 'answer'])
+  expect(botGroupRoomTimeline([question, report]).at(-1)?.question).toEqual({
+    id: 'question',
+    text: 'Check this report'
+  })
+  const album = {
+    ...question,
+    text: '[Image #1] [Image #2]',
+    images: [...question.images, { name: 'other.png', path: 'other.png', bytes: 2 }]
+  }
+  expect(botGroupRoomTimeline([album, report]).at(-1)?.question).toEqual({
+    id: 'question',
+    imageCount: 2
+  })
+  const other = { ...question, turns: [{ ...pending, sessionId: 'another-session' }] }
+  expect(shown([other, report], [])).toEqual(['answer', 'report'])
+})
+
+it('orders a mail reply after the new question but before its later or still pending answer', () => {
+  const report = posted('report', 3, 40)
+  const later = posted('later-report', 3, 60)
+  const question = line('question', 3)
+  const answer = { ...turn('answer'), endedAt: 50 }
+  const unsaved = { ...turn('unsaved'), reply: undefined }
+  const running = {
+    ...turn('running'),
+    botId: 'other',
+    sessionId: 'other',
+    reply: undefined,
+    placed: true as const
+  }
+  const quick = { ...turn('quick'), botId: 'fast', sessionId: 'fast', endedAt: 30 }
+  const owner = { ...question, turns: [quick, unsaved, answer, running] }
+  const messages = [line('post', 1), line('report', 2, ['post'], 40), owner]
+  const replies = [later, report]
+  const visible = (page: BotGroupMessage[]) =>
+    botGroupRoomTimeline(page, replies).flatMap((row) => [
+      ...(row.author.kind === 'owner' ? [row.id] : []),
+      ...row.turns.map(({ operationId }) => operationId)
+    ])
+  const order = ['question', 'quick', 'unsaved', 'report', 'answer', 'later-report', 'running']
+  expect(visible([owner])).toEqual(order)
+  expect(visible(messages)).toEqual(['post', ...order])
+  const separated = botGroupRoomTimeline(messages, replies).find(
+    (row) => row.id === 'reply:answer'
+  )!
+  expect(isBotGroupPersonPost(separated)).toBe(true)
+  expect(separated.question?.id).toBe('question')
+})
 
 it('keeps an answer that ended before the turn that asked for it above that reply', () => {
   const messages = [
@@ -221,4 +286,24 @@ it('counts an answer from another computer as standing between a question and it
     }
   ])
   expect(rows.at(-1)?.question?.id).toBe('q')
+})
+
+it('says on the phone who followed up over a local line, not over an answer from another computer', () => {
+  const own = line('own', 2, [])
+  const remoteAsks: BotGroupMessage['remoteAsks'] = [
+    {
+      environmentId: 'env',
+      botId: 'atlas',
+      chatSessionId: 'chat',
+      computer: 'Build Box',
+      joinedAfter: 0,
+      name: 'Atlas',
+      avatar: null,
+      agent: 'claude',
+      requestId: 'q',
+      state: 'unknown',
+      reply: { kind: 'answer', text: 'Hi' }
+    }
+  ]
+  expect([own, { ...own, turns: [], remoteAsks }].map(phoneRowHasPeerLine)).toEqual([true, false])
 })

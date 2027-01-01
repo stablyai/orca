@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { CardTemplate } from '../../../../../../shared/workspace-cards/card-template-schema'
+import type { CardTemplate } from '#shared/workspace-cards/card-template-schema'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { buildWorkspaceCardFacts } from './build-workspace-card-facts'
 import { WORKSPACE_CARD_ELEMENTS } from './card-element-registry'
@@ -13,7 +13,7 @@ type CompiledWorkspaceCard = CompiledCardTemplate<WorktreeCardController>
 
 const compiledTemplates = new WeakMap<CardTemplate, CompiledWorkspaceCard>()
 
-export function getCompiledWorkspaceCard(template: CardTemplate): CompiledWorkspaceCard {
+function getCompiledWorkspaceCard(template: CardTemplate): CompiledWorkspaceCard {
   let compiled = compiledTemplates.get(template)
   if (!compiled) {
     compiled = compileCardTemplate(template, WORKSPACE_CARD_ELEMENTS)

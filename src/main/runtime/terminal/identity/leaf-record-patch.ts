@@ -1,5 +1,5 @@
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
-import { isMainLayoutCacheOracleEnabled } from '../surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   buildPlainPatchedLeaves,
   patchPartitionedSingleWorkspace,
@@ -15,7 +15,7 @@ export type { CanonicalLeafEntry, WorkspaceLeafOrderScope }
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 /** True when every incoming leaf entry is already the exact owned record in `existing`. */
-export function leavesMatchOwned(
+function leavesMatchOwned(
   inputs: ReadonlyMap<string, RuntimeLeafRecord>,
   existing: ReadonlyMap<string, RuntimeLeafRecord>,
   ownedLeaves: WeakMap<RuntimeLeafRecord, RuntimeLeafRecord>
