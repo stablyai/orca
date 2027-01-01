@@ -1,5 +1,5 @@
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
-import { formatEditorText } from '../../editor/format-editor-text'
+import { formatEditorText } from './format-editor-text'
 import {
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,

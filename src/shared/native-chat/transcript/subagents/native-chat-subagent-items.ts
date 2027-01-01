@@ -85,7 +85,7 @@ const foldedGroups = new WeakMap<NativeChatMessage, Folded>()
 const foldedEntries = new WeakMap<NativeChatSubagentBlock, NativeChatSubagentEntry>()
 
 /** Fold sibling rows at the first sibling’s position; preserve every unrelated row. */
-export function nativeChatSubagentGroups(
+function nativeChatSubagentGroups(
   messages: readonly NativeChatMessage[]
 ): Map<string, NativeChatMessage[]> {
   const groups = new Map<string, NativeChatMessage[]>()

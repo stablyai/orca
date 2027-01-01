@@ -200,7 +200,7 @@ export function isMacInstallRequested(): boolean {
   return requestedActionAfterSquirrelReady === 'install'
 }
 
-export function isMacQuitAndInstallInFlight(): boolean {
+function isMacQuitAndInstallInFlight(): boolean {
   return quitAndInstallInFlight
 }
 

@@ -58,12 +58,15 @@ export function appendMultiPrimaryPaletteSections({
     handleExpandSection(openTabsLeadSections ? 'open-tabs' : 'worktrees')
   )
   if (openTabsLeadSections) {
+    pushExtras('after-tabs')
     pushExtras('before-workspaces')
   }
   pushTrailingHeader()
   appendPaletteListEntries(entries, layout.trailingFloor)
   const floorEnd = entries.length
-  pushExtras('after-previews')
+  if (!openTabsLeadSections) {
+    pushExtras('after-tabs')
+  }
   const interrupted = entries.length > floorEnd
   const hasLeadingRest = layout.leadingRest.length > 0
   if (hasLeadingRest) {

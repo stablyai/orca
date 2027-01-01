@@ -1798,6 +1798,7 @@
       "needsYou_one": "{{count}} needs you",
       "needsYou_other": "{{count}} need you",
       "offlineSameWifiOnly": "Offline · same Wi-Fi only",
+      "tapToConnect": "Tap to connect",
       "tapToPairAgain": "Tap to pair again",
       "serverTooLarge": "{{name}}: too many workspaces to list"
     },
@@ -7784,6 +7785,7 @@
     },
     "list": {
       "updateOrcaOn": "Update Orca on {{host}}",
+      "openInFeed": "Open {{host}} in Feed to connect.",
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
       "waitingFor": "Waiting for {{host}}…",
       "notConnected": "{{host}} isn’t connected. Check it on your computer.",
@@ -9501,6 +9503,7 @@
       "turnOnShort": "Turn on"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "isOn": "Google is on for {{name}}",
       "continuesInChat": "Google’s setup continues in {{name}}’s chat.",
       "file": {

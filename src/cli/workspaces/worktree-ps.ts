@@ -26,6 +26,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
   const params = {
     // --since filters here, so it reads every row and caps after.
     limit: since === undefined ? limit : WORKTREE_PS_SINCE_READ_LIMIT,
+    ...(!json ? { includeAgentObservation: true as const } : {}),
     ...(json && flags.has('agent-wait') ? { includeAgentWait: true as const } : {})
   }
   // The recent view is where a bot looks for work, so it reaches paired servers too.

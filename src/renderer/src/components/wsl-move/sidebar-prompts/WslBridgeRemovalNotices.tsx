@@ -8,7 +8,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { useWslHostsAcceptNewWork } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useWslBridgeCardHostSetup } from '../wsl-bridge-host-setup'
 import { moveWslBridgeDistro } from '../start-move/wsl-bridge-move-distro'
 import {

@@ -14,6 +14,8 @@ import { resolveDispatchCreator } from '../../runtime/rpc/methods/orchestration/
 import { dispatchWithoutGitHub } from '../../runtime/orchestration/workers/launch/worker-without-github-mark'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { botGitHubOf } from './bot-github-runtime'
+import { gitHubIsHandledOutside } from './bot-github-sign-in'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { workerOf } from './bot-of-worker-chat'
 
 type Caller = Pick<RpcContext, 'orchestrationCaller'>
@@ -25,11 +27,13 @@ export async function gitHubOfRemoteStart(
   server: OrchestrationWorkerServer,
   from: string | undefined,
   caller: Caller,
-  retryOf?: string
+  earlier: { retryOf?: string; task?: string } = {}
 ): Promise<{ withoutGitHub?: true }> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
+  const lastRun = earlier.task ? db.dispatches.getDispatchContext(earlier.task) : undefined
   // Another try keeps it, whoever asks for it.
-  if (!dispatchWithoutGitHub(db, retryOf) && !(await startsWithoutGitHub(runtime, from, caller))) {
+  const isKept = [earlier.retryOf, lastRun?.id].some((id) => dispatchWithoutGitHub(db, id))
+  if (!isKept && !(await startsWithoutGitHub(runtime, from, caller))) {
     return {}
   }
   if (
@@ -45,6 +49,28 @@ export async function gitHubOfRemoteStart(
     )
   }
   return { withoutGitHub: true }
+}
+
+/** Whether a worker on this computer may not use its GitHub sign-in, by who starts it. */
+export const startsAwayFromComputersGitHub = async (
+  ...start: Parameters<typeof startsWithoutGitHub>
+): Promise<boolean> => !gitHubIsHandledOutside() && (await startsWithoutGitHub(...start))
+
+/** As above for one whose task exists already. */
+export async function worksAwayFromComputersGitHub(
+  { bots }: OrcaRuntimeService['parts'],
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<boolean> {
+  if (dispatchWithoutGitHub(db, dispatchId)) {
+    return true
+  }
+  const gitHub = botGitHubOf(bots)
+  if (gitHubIsHandledOutside() || !(await gitHub.mayChangeChats())) {
+    return false
+  }
+  const bot = workerOf(bots, db, db.dispatches.getDispatchContextById(dispatchId))?.bot
+  return bot !== undefined && (await gitHub.isNeverItsPerson(bot))
 }
 
 async function startsWithoutGitHub(
