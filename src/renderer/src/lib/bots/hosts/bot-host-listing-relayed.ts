@@ -14,7 +14,7 @@ import { relayedWslDirectCopies } from '#shared/remote-runtime/relay/relayed-wsl
 import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import type { BotHostListing, BotHostState } from './bot-catalog-snapshot'
+import type { BotHostListing, BotHostState } from '../../bot-catalog-snapshot'
 
 export function listRelayedWslBotHosts(
   input: {

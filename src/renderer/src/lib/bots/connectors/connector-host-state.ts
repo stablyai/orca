@@ -8,7 +8,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { followProviderReturn } from './browser-return-watch'
-import { onBotsChanged } from './bots-changed-window-event'
+import { onBotsChanged } from '../../bots-changed-window-event'
 import {
   connectionReadStamp,
   isConnectionAnswerKept,
@@ -17,7 +17,7 @@ import {
   type ConnectionReadStamp,
   type ConnectionSetup
 } from './connection-read-reuse'
-import { noteConnectorSetup, type SetupConnector } from './connector-setup-open'
+import { noteConnectorSetup, type SetupConnector } from '../../connector-setup-open'
 import { signedInOrcaAccount } from './signed-in-orca-account'
 
 /** `unchanged`: the last wait ran out with nothing new from the provider. */
