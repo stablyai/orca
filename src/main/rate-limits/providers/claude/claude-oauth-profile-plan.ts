@@ -1,11 +1,9 @@
 import { isRecord } from '#shared/validation/record'
-import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { readClaudePlanType } from './claude-oauth-credentials'
 import { requestClaudeOAuth, type ClaudeUsageAccount } from './claude-oauth-usage-request'
 
 const OAUTH_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile'
-const PROFILE_TIMEOUT_MS = 5_000
 const PROFILE_INTERVAL_MS = 30 * 60 * 1000
 const MAX_LOGINS = 64
 const KNOWN_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
@@ -18,13 +16,7 @@ async function fetchProfilePlan(
   account: ClaudeUsageAccount | undefined,
   signal: AbortSignal | undefined
 ): Promise<string | undefined> {
-  const response = await requestClaudeOAuth(
-    OAUTH_PROFILE_URL,
-    token,
-    undefined,
-    abortSignalWithTimeout(signal, PROFILE_TIMEOUT_MS),
-    account
-  )
+  const response = await requestClaudeOAuth(OAUTH_PROFILE_URL, token, undefined, signal, account)
   if (!response.ok) {
     await cancelUnreadResponseBody(response)
     throw new Error(`Claude profile request failed: ${response.status}`)
