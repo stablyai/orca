@@ -4,6 +4,7 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import * as saved from '../../profile-save-domains'
@@ -128,4 +129,48 @@ export function removeWorktreeMetaRowsBatch(
   scheduling.scheduleSave(saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
     removedWorktreeMetaIds: new Set(targets.map((target) => target.worktreeId))
   })
+}
+
+export type UnstampedOrphanMetaRemovalOptions = {
+  preserveHostQualifiedAliases?: boolean
+  onPreserved?: () => void
+}
+
+/** Remove only an unstamped bare legacy row; never retarget a stamped row or drop host-qualified aliases. */
+export function removeUnhostedWorktreeMetaOperation(
+  context: {
+    runtime: Pick<StoreRuntimeState, 'state'>
+    scheduling: WriteSchedulingOperations
+    sessions: SessionHostPartitionOperations
+  },
+  worktreeId: string,
+  options?: UnstampedOrphanMetaRemovalOptions
+): boolean {
+  const { runtime, scheduling, sessions } = context
+  const { state } = runtime
+  const bare = state.worktreeMeta[worktreeId]
+  if (bare?.hostId) {
+    options?.onPreserved?.()
+    return false
+  }
+  if (options?.preserveHostQualifiedAliases) {
+    const hasHostQualifiedAlias = Object.keys(state.worktreeIdentityAliases ?? {}).some(
+      (alias) => getWorktreeIdFromHostIdentity(alias) === worktreeId
+    )
+    if (hasHostQualifiedAlias) {
+      options.onPreserved?.()
+      if (!Object.hasOwn(state.worktreeMeta, worktreeId)) {
+        return false
+      }
+      delete state.worktreeMeta[worktreeId]
+      invalidateWorktreeMetaStructureIndex(state.worktreeMeta)
+      invalidateLocalWorktreeMetadataPruneInputsForOwners([worktreeId], 'worktree-metadata-removed')
+      scheduling.scheduleSave(saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+        removedWorktreeMetaIds: new Set([worktreeId])
+      })
+      return true
+    }
+  }
+  removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [{ worktreeId, hostId: undefined }])
+  return options?.preserveHostQualifiedAliases ? Boolean(bare) : true
 }

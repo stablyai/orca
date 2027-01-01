@@ -14,6 +14,8 @@ export type SshWorkspaceForgetResolution =
   | { kind: 'ghost'; targetId: string }
   // A local workspace inside a WSL distro Orca no longer opens from Windows.
   | { kind: 'wsl-offline'; distro: string; executionHostId: ExecutionHostId | null }
+  // A workspace whose project is no longer in Orca; only Orca's local records can be removed.
+  | { kind: 'orphaned-project'; executionHostId: ExecutionHostId | null }
 
 export function resolveSshWorkspaceForget(args: {
   route: WorktreeOperationRoute | null
