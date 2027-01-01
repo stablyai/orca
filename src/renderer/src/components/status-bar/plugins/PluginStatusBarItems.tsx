@@ -37,6 +37,27 @@ function runItemCommand(item: ActivePluginStatusBarItem): void {
   })
 }
 
+function statusBarText({ text, privateUseFontFamily }: ActivePluginStatusBarItem): React.ReactNode {
+  if (!text || !privateUseFontFamily) {
+    return text
+  }
+  // Only private-use runs may override the interface font, never the surrounding label.
+  const fontFamily = `${privateUseFontFamily}, var(--app-font-family)`
+  const parts: React.ReactNode[] = []
+  let offset = 0
+  for (const match of text.matchAll(/\p{Co}+/gu)) {
+    parts.push(
+      text.slice(offset, match.index),
+      <span key={match.index} style={{ fontFamily }}>
+        {match[0]}
+      </span>
+    )
+    offset = match.index + match[0].length
+  }
+  parts.push(text.slice(offset))
+  return parts
+}
+
 function PluginStatusBarItem({
   item,
   unavailableOnPage = false
@@ -56,7 +77,7 @@ function PluginStatusBarItem({
   const content = (
     <>
       {item.icon ? <PluginDeclarativeIconGlyph name={item.icon} className="size-3" /> : null}
-      {item.text !== undefined ? <span className="text-[11px]">{item.text}</span> : null}
+      {item.text !== undefined ? <span className="text-[11px]">{statusBarText(item)}</span> : null}
     </>
   )
   return (
