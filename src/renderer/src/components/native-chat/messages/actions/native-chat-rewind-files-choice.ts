@@ -56,33 +56,20 @@ export function rememberNativeChatRewindRestoresFiles(restoreFiles: boolean): vo
         }
       },
       () => {
-        // A newer confirmation owns the setting now; retrying this one would overwrite it.
+        // A newer confirmation owns the setting now and reports its own failure.
         if (save !== latestSave) {
           return
         }
         // New dialogs fall back to the saved value, which is what the next rewind will remember.
         forgetPending()
-        showSaveFailedToast(save, restoreFiles)
+        // No Retry: another window may have saved a newer choice since, and the next rewind saves again.
+        toast.error(
+          translate(
+            'components.native-chat.rewind.rememberFilesChoiceFailed',
+            "Couldn't save your workspace files choice for the next rewind."
+          ),
+          { id: SAVE_FAILED_TOAST_ID }
+        )
       }
     )
-}
-
-function showSaveFailedToast(save: number, restoreFiles: boolean): void {
-  toast.error(
-    translate(
-      'components.native-chat.rewind.rememberFilesChoiceFailed',
-      "Couldn't save your workspace files choice for the next rewind."
-    ),
-    {
-      id: SAVE_FAILED_TOAST_ID,
-      action: {
-        label: translate('components.native-chat.rewind.rememberFilesChoiceRetry', 'Retry'),
-        onClick: () => {
-          if (save === latestSave) {
-            rememberNativeChatRewindRestoresFiles(restoreFiles)
-          }
-        }
-      }
-    }
-  )
 }

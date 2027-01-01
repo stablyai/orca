@@ -23802,7 +23802,6 @@
         "restoreFilesLabel": "Rebobinar también los archivos del espacio de trabajo",
         "restoreFilesDescription": "Deshace los cambios de archivos realizados por el agente y de forma manual desde este turno.",
         "rememberFilesChoiceFailed": "No se pudo guardar tu elección sobre los archivos del espacio de trabajo para el próximo rebobinado.",
-        "rememberFilesChoiceRetry": "Reintentar",
         "checkingSnapshot": "Comprobando instantánea de archivos...",
         "folderUnverified": "Orca no pudo comprobar a dónde apunta esta unidad. No se cambió nada. Inténtalo de nuevo. Si sigue ocurriendo, reinicia o actualiza Orca.",
         "folderChanged": "Orca no puede confirmar que esta ruta siga apuntando a la carpeta en la que se tomó la instantánea. No se cambió nada.",

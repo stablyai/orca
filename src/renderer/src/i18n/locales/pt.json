@@ -25961,7 +25961,6 @@
         "restoreFilesLabel": "Também reverter arquivos do espaço de trabalho",
         "restoreFilesDescription": "Desfaz edições de arquivos feitas pelo agente e manualmente desde este turno.",
         "rememberFilesChoiceFailed": "Não foi possível salvar sua escolha sobre os arquivos do espaço de trabalho para a próxima volta.",
-        "rememberFilesChoiceRetry": "Tentar novamente",
         "checkingSnapshot": "Verificando snapshot de arquivos...",
         "folderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Nada foi alterado. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
         "folderChanged": "O Orca não consegue confirmar que este caminho ainda leva à pasta em que o snapshot foi criado. Nada foi alterado.",
