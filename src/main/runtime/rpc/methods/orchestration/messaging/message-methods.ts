@@ -20,6 +20,7 @@ import {
 } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
 import { TaskUpdateParams } from './task-update-params'
+import { readMessageProgress } from './message-progress'
 
 // Why: a mistyped Run or Dispatch, or one of another Orca, would read as "no mail". Handles may be long gone.
 function assertRoleMailboxExists(db: OrchestrationDb, mailbox: string): void {
@@ -46,8 +47,14 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
     // `id` is no target: a paired server's question is stored here too, and is read here.
-    access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
-    handler: async (params, { runtime, signal }) => {
+    access: {
+      kind: 'reads',
+      caller: 'from',
+      targets: { terminal: 'party', run: 'run' },
+      collection: true
+    },
+    handler: async (params, ctx) => {
+      const { runtime, signal } = ctx
       const db = runtime.parts.orchestration.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
       if (params.run && !db.runs.getRun(params.run)) {
@@ -99,8 +106,12 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           )
         }
       }
+      const progress =
+        params.id && messages.length > 0
+          ? await readMessageProgress(params.id, params.from, ctx)
+          : undefined
       return {
-        messages,
+        messages: progress ? messages.map((message) => ({ ...message, ...progress })) : messages,
         count: messages.length,
         ...(otherMailboxes.length ? { otherMailboxes } : {})
       }

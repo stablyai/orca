@@ -113,6 +113,9 @@ function buildCall(
         }
       }
     case 'orchestration inbox':
+      if (has('id')) {
+        throw new Error('Run --id in a new terminal, this one is from an older Orca version.')
+      }
       return {
         method: 'orchestration.inbox',
         params: { ...self, limit: cappedInboxLimit(numberFlag(flags, 'limit')) }

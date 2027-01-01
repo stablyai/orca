@@ -13,10 +13,11 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { requirePeerMailCarrier } from '../identity/agent-server-route'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
-import { printOrchestrationResult } from '../agent-view'
+import { formatFieldPairs, printOrchestrationResult } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { OrchestrationMessageSummary } from '#shared/orchestration/mailbox/orchestration-check-output'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
@@ -67,8 +68,17 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const terminal = terminalFlag
       ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
       : undefined
+    // Everybody finds the message, also a caller Orca cannot name; only its progress needs one.
+    const from = id
+      ? await resolveOrchestrationTerminalHandle(flags, client, 'from').catch((error) => {
+          if (flags.has('from')) {
+            throw error
+          }
+          return undefined
+        })
+      : undefined
     const result = await client.call('orchestration.inbox', {
-      ...(id ? { id } : {}),
+      ...(id ? { id, from } : {}),
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
       run,
@@ -98,16 +108,25 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }
     if (!full) {
       printOrchestrationResult(result, json, {
-        fields: (value): { messages: MessageView[]; otherMailboxes?: string[] } => ({
-          messages: value.messages.map((message) =>
-            inboxRowView(toMessageView(message, { recipient: true }))
-          ),
+        fields: (
+          value
+        ): { messages: (MessageView & MessageProgress)[]; otherMailboxes?: string[] } => ({
+          messages: value.messages.map((message) => ({
+            ...inboxRowView(toMessageView(message, { recipient: true })),
+            ...progressOf(message)
+          })),
           ...(value.otherMailboxes ? { otherMailboxes: value.otherMailboxes } : {})
         }),
         text: (fields) =>
           fields.messages.length === 0
             ? 'No messages.'
-            : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')
+            : fields.messages
+                .map((view) =>
+                  [formatMessageViewText(view), formatFieldPairs(progressOf(view))]
+                    .filter(Boolean)
+                    .join('\n')
+                )
+                .join('\n\n')
       })
       return
     }
@@ -122,7 +141,8 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
           if (!full) {
             return head
           }
-          const parts = [head]
+          const progress = formatFieldPairs(progressOf(message))
+          const parts = progress ? [head, progress] : [head]
           if (message.body && message.body.length > 0) {
             parts.push(message.body)
           }
@@ -134,6 +154,12 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         .join(full ? '\n\n' : '\n')
     })
   }
+}
+
+type MessageProgress = Pick<OrchestrationMessageSummary, 'seen' | 'working' | 'done'>
+
+function progressOf({ seen, working, done }: MessageProgress): MessageProgress {
+  return seen ? { seen, working, done } : {}
 }
 
 const INBOX_BODY_PREVIEW_CHARS = 200

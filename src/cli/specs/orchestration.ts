@@ -132,11 +132,21 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Show messages across recipients, or one Run with --run'
     },
     usage:
-      'orca orchestration inbox [--id <message_id>] [--limit <n>] [--terminal <handle>] [--run <run_id>] [--pending-questions] [--full] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit', 'terminal', 'run', 'pending-questions', 'full'],
-    identityFlagRoles: { terminal: 'target' },
+      'orca orchestration inbox [--id <message_id> [--from <handle>]] [--limit <n>] [--terminal <handle>] [--run <run_id>] [--pending-questions] [--full] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'from',
+      'limit',
+      'terminal',
+      'run',
+      'pending-questions',
+      'full'
+    ],
+    identityFlagRoles: { terminal: 'target', from: 'caller' },
     notes: [
       '--id finds one message, however old it is; add --full for its whole text.',
+      "For a message you sent or received, --id also shows seen (the recipient's session received it), working (that session was active after that, not that it works on this mail) and done (the recipient replied). Each is yes, no or unknown, with a time where Orca stored one. It marks nothing as read and wakes nobody.",
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
       'With --json, result.messages[] uses from, optional to, and boolean handled. The from field omits the dispatch: prefix. With --full --json, read from_handle, optional to_handle, and SQLite integer read (0 or 1).',
       'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.',

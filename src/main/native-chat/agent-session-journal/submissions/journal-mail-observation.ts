@@ -32,4 +32,7 @@ export type JournalMailObservation = {
   state: StructuredSendAnswer
   body: AgentJournalMessageItem | null
   withdrawal: 'system' | 'person' | 'unknown'
+  handedOverAt?: number
+  /** Accepted into a turn that ended before the agent read it. */
+  notAnswered?: true
 }

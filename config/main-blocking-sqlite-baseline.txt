@@ -334,6 +334,7 @@
 4 src/main/runtime/rpc/methods/orchestration/messaging/bot-turn-requests.ts
 6 src/main/runtime/rpc/methods/orchestration/messaging/check-direct-audience.ts
 6 src/main/runtime/rpc/methods/orchestration/messaging/check-mail-audience.ts
+4 src/main/runtime/rpc/methods/orchestration/messaging/message-progress.ts # one lookup per `inbox --id`: two small reads beside the already synchronous store reads of the same message
 2 src/main/runtime/rpc/methods/orchestration/messaging/remote-ask-notices.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/superseded-reply-warning.ts
 4 src/main/runtime/rpc/methods/orchestration/messaging/worker-ask-notices.ts

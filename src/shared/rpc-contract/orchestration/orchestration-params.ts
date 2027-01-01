@@ -118,6 +118,8 @@ export const InboxParams = lazyZodSchema(() =>
     limit: OptionalFiniteNumber,
     // One message, however old; the other filters still apply.
     id: OptionalString,
+    // Who asks: with `id`, the message's sender or recipient also gets its progress.
+    from: OptionalString,
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
     // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
