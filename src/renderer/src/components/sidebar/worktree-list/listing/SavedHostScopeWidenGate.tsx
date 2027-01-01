@@ -11,6 +11,7 @@ import { useSidebarHostScopeOptions } from '../controls/use-sidebar-host-scope-o
 /** Merged SSH rows represent two owner IDs; widen saved filters so selecting the row includes both. */
 export function SavedHostScopeWidenGate(): null {
   const { hostOptions } = useSidebarHostScopeOptions()
+  const followingSavedHosts = useAppStoreKey('sidebarHostOverride') === undefined
   const visibleWorkspaceHostIds = useAppStoreKey('visibleWorkspaceHostIds')
   const workspaceHostScope = useAppStoreKey('workspaceHostScope')
   const agentsVisibleHostIds = useAppStoreKey('agentsVisibleHostIds')
@@ -23,7 +24,8 @@ export function SavedHostScopeWidenGate(): null {
       visibleWorkspaceHostIds ??
       (workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE ? null : [workspaceHostScope])
     const widenedSidebar = widenSavedExecutionHostIds(hostOptions, sidebarScope)
-    if (widenedSidebar) {
+    // A background alias refresh must not replace a window-only Projects selection.
+    if (followingSavedHosts && widenedSidebar) {
       setVisibleWorkspaceHostIds(widenedSidebar)
     }
     const widenedAgents = widenSavedExecutionHostIds(hostOptions, agentsVisibleHostIds)
@@ -37,6 +39,7 @@ export function SavedHostScopeWidenGate(): null {
   }, [
     agentsVisibleHostIds,
     botsVisibleHostIds,
+    followingSavedHosts,
     hostOptions,
     setAgentsVisibleHostIds,
     setBotsVisibleHostIds,

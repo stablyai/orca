@@ -132,7 +132,9 @@ function HostsOptionItem({
   hostOptions
 }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const visibleWorkspaceHostIds = useAppStoreKey('visibleWorkspaceHostIds')
+  const savedHostIds = useAppStoreKey('visibleWorkspaceHostIds')
+  const override = useAppStoreKey('sidebarHostOverride')
+  const visibleWorkspaceHostIds = override === undefined ? savedHostIds : override
   const { setWorkspaceHostScope, setVisibleWorkspaceHostIds } = appStoreActions
   return (
     <SidebarHostScopeMenuSection

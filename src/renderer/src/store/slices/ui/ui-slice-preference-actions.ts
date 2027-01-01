@@ -82,12 +82,20 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     setWorkspaceHostScope: (scope) => {
       const normalized = normalizeExecutionHostScope(scope)
       const visibleWorkspaceHostIds = normalized === 'all' ? null : [normalized]
-      set({ workspaceHostScope: normalized, visibleWorkspaceHostIds })
+      set({
+        workspaceHostScope: normalized,
+        visibleWorkspaceHostIds,
+        sidebarHostOverride: undefined
+      })
     },
+    sidebarHostOverride: undefined,
+    setSidebarHostOverride: (ids) =>
+      set({ sidebarHostOverride: normalizeVisibleExecutionHostIds(ids) }),
     visibleWorkspaceHostIds: null,
     setVisibleWorkspaceHostIds: (ids) => {
       const normalized = normalizeVisibleExecutionHostIds(ids)
       set({
+        sidebarHostOverride: undefined,
         visibleWorkspaceHostIds: normalized,
         workspaceHostScope: workspaceHostScopeForVisibleHosts(normalized, get().workspaceHostScope)
       })

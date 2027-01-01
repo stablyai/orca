@@ -69,3 +69,19 @@ it.each([
   useAppStore.setState({ visibleWorkspaceHostIds: [relayed] })
   expect(markedHost()).toBe(relayed)
 })
+
+it('keeps the other host’s unread flag when a Projects tab overrides the saved host', () => {
+  useAppStore.setState({
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: 'notes', executionHostId: 'local' }),
+      makeFolderWorkspace({ id: 'notes', executionHostId: 'runtime:build' })
+    ]
+  })
+  const state = useAppStore.getState()
+  state.setWorkspaceHostScope('local')
+  state.setSidebarHostOverride(['runtime:build'])
+  const selected = useAppStore.getState()
+  expect(folderRowToMark(selected, 'folder:notes', 'notes')?.executionHostId).toBe('runtime:build')
+  expect(selected.workspaceHostScope).toBe('local')
+  expect(selected.visibleWorkspaceHostIds).toEqual(['local'])
+})

@@ -1,3 +1,4 @@
+import { selectSidebarFilterState } from './sidebar-filter-actions'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { Repo } from '#shared/repository/repo-types'
 import { getSettingsFocusedExecutionHostId } from '#shared/execution-host/execution-host'
@@ -26,6 +27,7 @@ export function buildVisibleWorktreeOptionsFromState(
   repoMap: Map<string, Repo>
 ): VisibleWorktreeOptions {
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+  const { workspaceHostScope, visibleWorkspaceHostIds } = selectSidebarFilterState(state)
   const windowKind = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
@@ -61,8 +63,8 @@ export function buildVisibleWorktreeOptionsFromState(
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     repoMap,
     hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
-    workspaceHostScope: state.workspaceHostScope,
-    visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+    workspaceHostScope,
+    visibleWorkspaceHostIds,
     defaultHostId,
     worktreeLineageById: state.worktreeLineageById,
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),

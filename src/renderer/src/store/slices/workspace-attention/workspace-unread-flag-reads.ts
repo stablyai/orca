@@ -1,3 +1,4 @@
+import { selectSidebarFilterState } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -20,10 +21,8 @@ export function folderRowToMark(
   if (onScreenHost) {
     return folderRowOnHost(state, folderWorkspaceId, onScreenHost)
   }
-  const visibleHosts = getVisibleSidebarHostIdSet(
-    state.visibleWorkspaceHostIds,
-    state.workspaceHostScope
-  )
+  const { visibleWorkspaceHostIds, workspaceHostScope } = selectSidebarFilterState(state)
+  const visibleHosts = getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope)
   const hostOf = (row: FolderWorkspace): ExecutionHostId =>
     getFolderWorkspaceHostId(row, state.projectGroups)
   const rows = selectFolderWorkspaces(state).filter((row) => row.id === folderWorkspaceId)

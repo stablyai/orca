@@ -9924,6 +9924,7 @@
           "poppedOut": "Hide popped-out workspaces"
         },
         "sidebarHostOptions": {
+          "remote": "Remote",
           "3e102f111c": "All hosts",
           "hosts": "Hosts",
           "visibleHosts_other": "{{count}} hosts",

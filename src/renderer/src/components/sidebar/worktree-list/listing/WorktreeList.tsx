@@ -1,3 +1,4 @@
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
@@ -52,6 +53,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-li
 import { useWorktreeStatusMutations } from '../drag/use-status-mutations'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
+import { ProjectHostSwitch } from '../controls/ProjectHostSwitch'
 import { ProjectsCollapseAllButton } from '../controls/ProjectsCollapseAllButton'
 import { useProjectsCollapseShortcut } from '../controls/use-projects-collapse-shortcut'
 import { useProjectsCollapseAllAnnouncement } from '../controls/use-projects-collapse-all-announcement'
@@ -258,18 +260,32 @@ const WorktreeList = React.memo(function WorktreeList({
   const showEmptyState =
     projectWindowScope?.kind === 'pending' || sectionRows.length === 0 || filtersHideAllRows
   const viewportContentRef = useWorktreeViewportPending(showEmptyState, onViewportPendingChange)
+  const hostSwitch = !projectWindowScope && !isSecondaryAppWindow() && (
+    <ProjectHostSwitch
+      hosts={rowModel.hostOptions}
+      repos={repos}
+      projectGroups={projectGroups}
+      folderWorkspaces={folderWorkspaces}
+      defaultHostId={defaultHostId}
+      filterState={filterState}
+    />
+  )
   if (showEmptyState) {
     return (
-      <SidebarWorktreeListEmptyState
-        hasFilters={hasFilters}
-        onClearFilters={clearFilters}
-        projectWindowScope={projectWindowScope}
-      />
+      <ProjectOrderPreview value={preview}>
+        {hostSwitch}
+        <SidebarWorktreeListEmptyState
+          hasFilters={hasFilters}
+          onClearFilters={clearFilters}
+          projectWindowScope={projectWindowScope}
+        />
+      </ProjectOrderPreview>
     )
   }
 
   return (
     <ProjectOrderPreview value={preview}>
+      {hostSwitch}
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
             <ProjectsCollapseAllButton

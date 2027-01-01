@@ -47,7 +47,7 @@ export function sidebarWorkspaceRowFilters(
   return options?.ignoreProjectAndHost ? withoutProjectAndHostFilters(filters) : filters
 }
 
-export const SIDEBAR_FILTER_KEYS = [
+const ROW_FILTER_KEYS = [
   'showSleepingWorkspaces',
   'filterRepoIds',
   'hideDefaultBranchWorkspace',
@@ -56,10 +56,15 @@ export const SIDEBAR_FILTER_KEYS = [
   'hideDetachedHeadWorkspaces',
   'hideWorkspacesFromOtherDevices',
   'hidePoppedOutWorkspaces',
-  'alwaysShowDefaultBranchWorkspace',
-  'visibleWorkspaceHostIds',
-  'workspaceHostScope'
+  'alwaysShowDefaultBranchWorkspace'
 ] as const satisfies readonly (keyof SidebarFilterState)[]
+
+export const SIDEBAR_FILTER_KEYS = [
+  ...ROW_FILTER_KEYS,
+  'visibleWorkspaceHostIds',
+  'workspaceHostScope',
+  'sidebarHostOverride'
+] as const
 
 type StoreFilters = Pick<AppState, (typeof SIDEBAR_FILTER_KEYS)[number]>
 
@@ -68,7 +73,15 @@ let cachedSidebarFilterState: StoreFilters | undefined
 /** The store fields behind the sidebar filters, referentially stable while unchanged. */
 export function selectSidebarFilterState(state: StoreFilters): StoreFilters {
   const cached = cachedSidebarFilterState
-  if (cached && SIDEBAR_FILTER_KEYS.every((key) => cached[key] === state[key])) {
+  const override = state.sidebarHostOverride
+  const visibleWorkspaceHostIds = override === undefined ? state.visibleWorkspaceHostIds : override
+  const workspaceHostScope = override === undefined ? state.workspaceHostScope : 'all'
+  if (
+    cached &&
+    cached.visibleWorkspaceHostIds === visibleWorkspaceHostIds &&
+    cached.workspaceHostScope === workspaceHostScope &&
+    ROW_FILTER_KEYS.every((key) => cached[key] === state[key])
+  ) {
     return cached
   }
   cachedSidebarFilterState = {
@@ -81,8 +94,8 @@ export function selectSidebarFilterState(state: StoreFilters): StoreFilters {
     hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices,
     hidePoppedOutWorkspaces: state.hidePoppedOutWorkspaces,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
-    visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-    workspaceHostScope: state.workspaceHostScope
+    visibleWorkspaceHostIds,
+    workspaceHostScope
   }
   return cachedSidebarFilterState
 }
@@ -136,7 +149,9 @@ type SidebarFilterSetters = Pick<
   | 'setFilterRepoIds'
   | 'setVisibleWorkspaceHostIds'
 > &
-  Partial<Pick<AppState, 'setHidePoppedOutWorkspaces'>>
+  Partial<
+    Pick<AppState, 'setHidePoppedOutWorkspaces' | 'sidebarHostOverride' | 'setSidebarHostOverride'>
+  >
 
 /** How each shared filter returns to its default; a new filter fails to compile until listed. */
 const RESET_SIDEBAR_FILTER: Record<
@@ -164,7 +179,13 @@ const RESET_SIDEBAR_FILTER: Record<
       NO_WORKSPACE_ROW_FILTERS.hideWorkspacesFromOtherDevices
     ),
   filterRepoIds: (store) => store.setFilterRepoIds([...NO_WORKSPACE_ROW_FILTERS.filterRepoIds]),
-  visibleHostIds: (store) => store.setVisibleWorkspaceHostIds(null)
+  visibleHostIds: (store) => {
+    if (store.sidebarHostOverride !== undefined && store.setSidebarHostOverride) {
+      store.setSidebarHostOverride(null)
+    } else {
+      store.setVisibleWorkspaceHostIds(null)
+    }
+  }
 }
 
 /** Reset only active filters so an unfiltered click performs no writes. */

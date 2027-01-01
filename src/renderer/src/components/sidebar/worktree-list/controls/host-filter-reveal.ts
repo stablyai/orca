@@ -5,15 +5,22 @@ import { resolveVisibleWorkspaceHostIds } from '#shared/workspace-view/workspace
 export function revealHostInHostFilter(
   state: Pick<
     AppState,
-    'visibleWorkspaceHostIds' | 'workspaceHostScope' | 'setVisibleWorkspaceHostIds'
+    | 'visibleWorkspaceHostIds'
+    | 'workspaceHostScope'
+    | 'setVisibleWorkspaceHostIds'
+    | 'sidebarHostOverride'
+    | 'setSidebarHostOverride'
   >,
   hostId: ExecutionHostId
 ): void {
-  const shown = resolveVisibleWorkspaceHostIds(
-    state.visibleWorkspaceHostIds,
-    state.workspaceHostScope
-  )
+  const override = state.sidebarHostOverride
+  const shown =
+    override === undefined
+      ? resolveVisibleWorkspaceHostIds(state.visibleWorkspaceHostIds, state.workspaceHostScope)
+      : override
   if (shown && !shown.includes(hostId)) {
-    state.setVisibleWorkspaceHostIds([...shown, hostId])
+    const setHosts =
+      override === undefined ? state.setVisibleWorkspaceHostIds : state.setSidebarHostOverride
+    setHosts([...shown, hostId])
   }
 }
