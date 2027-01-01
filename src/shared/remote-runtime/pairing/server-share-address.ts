@@ -1,6 +1,6 @@
 import { parseManualNetworkAddress } from './manual-address'
 
-export type ParseServerShareAddressResult = { ok: true; value: string } | { ok: false }
+type ParseServerShareAddressResult = { ok: true; value: string } | { ok: false }
 
 export function parseServerShareAddress(input: string): ParseServerShareAddressResult {
   const trimmed = input.trim()

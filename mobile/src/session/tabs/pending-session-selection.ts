@@ -1,4 +1,4 @@
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 
 export const CHAT_RETURN_VERIFY_MS = 5_000

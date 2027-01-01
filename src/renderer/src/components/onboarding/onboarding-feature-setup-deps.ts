@@ -1,7 +1,7 @@
 import type {
   ComputerUsePermissionSetupResult,
   ComputerUsePermissionStatusResult
-} from '../../../../shared/computer/computer-use-permissions-types'
+} from '#shared/computer/computer-use-permissions-types'
 
 export type OnboardingFeatureSetupDeps = {
   getComputerUsePermissionStatus: () => Promise<ComputerUsePermissionStatusResult>

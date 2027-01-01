@@ -30,7 +30,7 @@ import { isTuiAgent as isMobileTuiAgent } from '../../../../../src/shared/agent-
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileAgentLaunchContext } from '../../../session/agent-launch/mobile-new-tab-agent-loader'
 
-export type MobileSourceControlLaunchAgent =
+type MobileSourceControlLaunchAgent =
   | {
       kind: 'agent'
       agent: TuiAgent
@@ -56,7 +56,7 @@ export function hostOpensChatsWithoutCli(hostCapabilities: readonly string[]): b
 }
 
 /** What the host says about running agents as chats; absent facts open nothing as a chat. */
-export type MobileLaunchChatHost = {
+type MobileLaunchChatHost = {
   hostCapabilities: readonly string[]
   registeredAgents: readonly AgentSessionRegisteredAgent[] | null | undefined
 }

@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   forgetAntigravityHostAcpChecks,
   isAntigravityHostAccountHome,
@@ -24,7 +24,7 @@ import {
   savedChatAuthIsPersonal,
   savedChatAuthUsesAgyLogin
 } from '../../../../antigravity/chat/antigravity-chat-route'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/credentials/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/chat/antigravity-chat-credential'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { normalizeUiLanguage } from '../../../../shared/i18n/ui-language'
+import { normalizeUiLanguage } from '#shared/i18n/ui-language'
 import { useAppStore } from '@/store'
 import type { DeviceLanguageOffer } from './device-language-offer'
 import { useLanguagePackSelection } from './use-language-pack-selection'

@@ -1,4 +1,4 @@
-import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+import { hasByteOrderMark } from '#shared/text/byte-order-mark'
 import type { ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 
 // Only walk text already validated by JSON.parse. Re-encoding an untouched number can round it.

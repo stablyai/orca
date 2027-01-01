@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
-} from '../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
-import { agentChatPermissionModes } from '../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { ChoiceRows } from '../../host-screen/workspace-options/workspace-option-rows'

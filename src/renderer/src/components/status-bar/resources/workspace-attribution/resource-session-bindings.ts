@@ -1,11 +1,11 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import {
   mayDestroyWithoutOwnerEvidence,
   type PtyListedSession as DaemonSession
-} from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export type ResourceSessionBindingInputs = {

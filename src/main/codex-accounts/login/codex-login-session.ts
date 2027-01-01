@@ -1,13 +1,21 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { redactProviderTokens } from '#shared/observability/redactor'
+import {
+  SHELL_NETWORK_ENVIRONMENT_KEYS,
+  withSignInNetwork
+} from '../../shell-environment/sign-in-network-environment'
 import { withSignInReason, loginFailureReason } from '../../telemetry/sign-in-failure'
 import { join } from 'node:path'
 import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
-import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { isWindowsOnlyAgentCommand } from '../../codex-cli/windows-only-agent-cli'
 import { resolveCodexCommandAsync } from '../../codex-cli/command'
 import { CODEX_FILE_AUTH_STORE_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
 import { codexLoginSpawnError } from './codex-login-spawn-error'
-import { getSpawnArgsForWindows } from '../../../shared/shell/launch/windows-batch-spawn'
+import { getSpawnArgsForWindows } from '#shared/shell/launch/windows-batch-spawn'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
@@ -19,6 +27,7 @@ import {
 } from '#shared/network/network-proxy'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import {
+  watchWindowsLoginAuth,
   loginAuthChanged,
   readLoginAuthSnapshot,
   resolveCodexLoginCloseError
@@ -38,9 +47,8 @@ export type { CodexLoginChild }
 
 // Allow copied-link sign-ins to finish across browsers and password managers.
 const LOGIN_TIMEOUT_MS = 180_000
+const CODEX_NETWORK_KEYS = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'CODEX_CA_CERTIFICATE']
 const MAX_LOGIN_OUTPUT_CHARS = 4_000
-const WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS = 500
-const WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS = 5_000
 
 export function buildCodexLoginProxyEnv(settings: NetworkProxySettings): Record<string, string> {
   const env = buildConfiguredProxyEnv(settings)
@@ -84,10 +92,42 @@ async function runCodexLoginProcess(
   const deviceAuth = dependencies.deviceAuth ?? null
   const loginTimeoutMs = deviceAuth ? DEVICE_AUTH_TIMEOUT_MS : LOGIN_TIMEOUT_MS
   let hostCodexCommand: string | null = null
+  let networkKeys = CODEX_NETWORK_KEYS
+  let chatBase: Record<string, string> | null = null
   if (wslInfo) {
     await assertWslCodexCliAvailable(wslInfo)
   } else {
-    hostCodexCommand = await resolveCodexCommandAsync()
+    const controller = new AbortController()
+    cancellation.setSpawnedCancel(() => {
+      controller.abort(new Error(CODEX_LOGIN_CANCELLED_MESSAGE))
+      return true
+    })
+    const base = dependencies.resolveBaseEnvironment?.().catch(() => null)
+    ;[hostCodexCommand, chatBase] = await waitForPromiseWithSignal(
+      Promise.all([resolveCodexCommandAsync(), base ?? null]),
+      controller.signal
+    )
+    if (
+      (hostCodexCommand === 'codex' || isWindowsOnlyAgentCommand(hostCodexCommand)) &&
+      dependencies.resolveBaseEnvironment
+    ) {
+      const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+      const recovered = await waitForPromiseWithSignal(
+        recoverAccountCommand(
+          'codex',
+          chatBase,
+          dependencies.resolveBaseEnvironment,
+          dependencies.configuredCommand,
+          controller.signal
+        ),
+        controller.signal
+      )
+      if (recovered) {
+        hostCodexCommand = recovered.command
+        chatBase = recovered.env
+        networkKeys = [...CODEX_NETWORK_KEYS, 'PATH']
+      }
+    }
   }
   // Reauthentication requires changed credential bytes; avoid pre-spawn UNC reads for WSL.
   const authJsonPath = join(managedHomePath, 'auth.json')
@@ -98,25 +138,38 @@ async function runCodexLoginProcess(
     throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
   }
 
-  const hostEnv = { ...dependencies.proxyEnv, CODEX_HOME: managedHomePath }
-  if (dependencies.copyLink && !deviceAuth) {
+  const network = chatBase ? withSignInNetwork({}, chatBase, process.platform, networkKeys) : {}
+  const hostEnv = { ...network, ...dependencies.proxyEnv, CODEX_HOME: managedHomePath }
+  const envToDelete = chatBase
+    ? CODEX_NETWORK_KEYS.filter((key) => !Object.hasOwn(hostEnv, key))
+    : []
+  const windowsBrowser =
+    process.platform === 'win32' && !wslInfo && !dependencies.copyLink
+      ? dependencies.openAuthUrl
+      : null
+  if ((dependencies.copyLink || windowsBrowser) && !deviceAuth) {
     const { copyCodexLoginLink } = await import('./codex-copy-login')
     if (cancellation.isCancelled()) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
-    return copyCodexLoginLink({
+    const result = await copyCodexLoginLink({
       command: wslInfo ? dependencies.wslCommand : (hostCodexCommand ?? 'codex'),
       hostEnv,
+      envToDelete,
       wsl: wslInfo,
       timeoutMs: loginTimeoutMs,
       cancellation,
       authenticated,
-      onAuthUrl: dependencies.onAuthUrl
+      onAuthUrl: dependencies.onAuthUrl,
+      openAuthUrl: windowsBrowser
     })
+    if (result !== 'console') {
+      return
+    }
   }
 
   // Stock WSL distros may lack a browser opener.
-  const openAuthUrl = wslInfo ? (dependencies.openWslAuthUrl ?? null) : null
+  const openAuthUrl = wslInfo ? (dependencies.openAuthUrl ?? null) : null
 
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const spawnConfig = wslInfo
@@ -129,7 +182,7 @@ async function runCodexLoginProcess(
           codexCommand: 'codex',
           interactiveLogin: null
         }
-      : createHostLoginSpawn(hostEnv, deviceAuth !== null, hostCodexCommand ?? 'codex')
+      : createHostLoginSpawn(hostEnv, envToDelete, deviceAuth !== null, hostCodexCommand ?? 'codex')
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,
@@ -177,8 +230,7 @@ async function runCodexLoginProcess(
     const [readStdout, readStderr] = [readLoginStream(), readLoginStream()]
 
     let timeout: ReturnType<typeof setTimeout> | null = null
-    let authWatchInterval: ReturnType<typeof setInterval> | null = null
-    let postAuthExitTimeout: ReturnType<typeof setTimeout> | null = null
+    let stopWatching: (() => void) | undefined
     let postAuthKillStarted = false
     let pendingPostAuthKill: Promise<void> | null = null
     const detachTimersAndListeners = (): void => {
@@ -186,14 +238,7 @@ async function runCodexLoginProcess(
         clearTimeout(timeout)
         timeout = null
       }
-      if (authWatchInterval) {
-        clearInterval(authWatchInterval)
-        authWatchInterval = null
-      }
-      if (postAuthExitTimeout) {
-        clearTimeout(postAuthExitTimeout)
-        postAuthExitTimeout = null
-      }
+      stopWatching?.()
       child.stdout?.off('data', readStdout)
       child.stderr?.off('data', readStderr)
       child.off('close', onClose)
@@ -245,21 +290,12 @@ async function runCodexLoginProcess(
 
     // After credentials change, stop lingering Windows login processes that hold home files open.
     if (process.platform === 'win32' && !wslInfo) {
-      authWatchInterval = setInterval(() => {
-        if (!authenticated()) {
-          return
-        }
-        if (authWatchInterval) {
-          clearInterval(authWatchInterval)
-          authWatchInterval = null
-        }
-        postAuthExitTimeout = setTimeout(() => {
-          postAuthKillStarted = true
-          pendingPostAuthKill = invokeKillProcessTree().finally(() => {
-            pendingPostAuthKill = null
-          })
-        }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
-      }, WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS)
+      stopWatching = watchWindowsLoginAuth(authenticated, () => {
+        postAuthKillStarted = true
+        pendingPostAuthKill = invokeKillProcessTree().finally(() => {
+          pendingPostAuthKill = null
+        })
+      })
     }
 
     const onError = (error: Error): void => {
@@ -296,7 +332,7 @@ async function runCodexLoginProcess(
         postAuthKillStarted,
         code,
         exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
-        output
+        output: wslInfo ? output : redactProviderTokens(output)
       })
       if (failure && code !== 0) {
         if (hasOAuthDenialText(output)) {
@@ -322,9 +358,12 @@ async function runCodexLoginProcess(
 
 function createHostLoginSpawn(
   hostEnv: Record<string, string>,
+  envToDelete: string[],
   deviceAuth: boolean,
   codexCommand: string
 ) {
+  const inherited = { ...process.env }
+  deleteEnvKeys(inherited, [...envToDelete, ...Object.keys(hostEnv)])
   const loginArgs = [
     ...CODEX_FILE_AUTH_STORE_ARGS,
     ...(deviceAuth ? ['login', '--device-auth'] : ['login'])
@@ -340,7 +379,7 @@ function createHostLoginSpawn(
   return {
     command: spawnCmd,
     args: spawnArgs,
-    env: withCliRuntimeOnPath(codexCommand, { ...process.env, ...hostEnv }),
+    env: withCliRuntimeOnPath(codexCommand, { ...inherited, ...hostEnv }),
     codexCommand,
     interactiveLogin
   }

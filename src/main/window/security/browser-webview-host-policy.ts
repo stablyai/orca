@@ -12,9 +12,9 @@ import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-p
 import {
   DNS_PREFETCH_DISABLED_ARGUMENT,
   ORCA_BROWSER_GUEST_WEB_PREFERENCES
-} from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
-import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
-import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '#shared/browser/guest-lifecycle/browser-guest-native-theme'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { guestLoads } from '../../browser/guest-lifecycle/browser-page-attach'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -33,11 +33,11 @@ import {
 import {
   BROWSER_CLIENT_HISTORY_RESTORE_SRC,
   ORCA_BROWSER_BLANK_URL
-} from '../../../shared/browser/browser-blank-page'
+} from '#shared/browser/browser-blank-page'
 import {
   DOC_PREVIEW_PARTITION,
   parseDocPreviewUrl
-} from '../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
@@ -48,7 +48,7 @@ import {
   isDocPreviewSession
 } from '../../browser/document-preview/doc-preview-protocol'
 import { gateWebviewAttachForSessionInit } from './webview-first-load-hold'
-import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
+import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import {
   admitBrowserExtensionSidePanelAttachIfLoaded,

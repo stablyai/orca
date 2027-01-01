@@ -1,11 +1,11 @@
-import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../../../../shared/git/commands/git-commit-action'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '#shared/git/commands/git-commit-action'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 import {
   GitStatusParams,
   GitSubmoduleStatus,
   GitUpstreamStatusParams,
   WorktreeSelector
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 import { defineMethod } from '../../../core'
 import { GIT_TASK_FOLDER_METHODS } from './git-task-folder-methods'
 

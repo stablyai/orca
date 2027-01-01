@@ -4,9 +4,9 @@ export type SecurePathHardeningCacheBounds = {
   maxTotalKeyBytes: number
 }
 
-export const SECURE_PATH_HARDENING_CACHE_MAX_ENTRIES = 1024
-export const SECURE_PATH_HARDENING_CACHE_KEY_MAX_BYTES = 64 * 1024
-export const SECURE_PATH_HARDENING_CACHE_KEYS_MAX_BYTES = 512 * 1024
+const SECURE_PATH_HARDENING_CACHE_MAX_ENTRIES = 1024
+const SECURE_PATH_HARDENING_CACHE_KEY_MAX_BYTES = 64 * 1024
+const SECURE_PATH_HARDENING_CACHE_KEYS_MAX_BYTES = 512 * 1024
 
 /** Default each cache independently of consumer import/configuration order. */
 export const DEFAULT_HARDENING_CACHE_BOUNDS: SecurePathHardeningCacheBounds = {

@@ -1,4 +1,4 @@
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { readKeyedTerminalInputAt } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'

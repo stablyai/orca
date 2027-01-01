@@ -21,7 +21,7 @@ import {
   Wrench
 } from 'lucide-react'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 import { useTranslate } from '@/i18n/use-translate'

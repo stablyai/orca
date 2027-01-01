@@ -56,6 +56,29 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
+  it('folds only a quote with two spaces after its first >, in every message of a split answer', () => {
+    expect(markdownToTelegramHtml(`${'> line\n'.repeat(11)}\n>  # Log\n> **b**`)).toBe(
+      `<blockquote>${'line\n'.repeat(10)}line</blockquote>\n\n<blockquote expandable><b>Log</b>\n<b>b</b></blockquote>`
+    )
+    expect(markdownToTelegramHtml('>  # Log', 'plain')).toBe('<blockquote># Log</blockquote>')
+    expect(markdownToTelegramHtml('>  ```\n>  x\n>  ```\n> y')).toBe(
+      '<pre><code>x</code></pre>\n<blockquote>y</blockquote>'
+    )
+    expect(markdownToTelegramHtml('- ```\n  >  a\n  > b')).toBe(
+      '• ```\n<blockquote>a\nb</blockquote>'
+    )
+    const literal = '**> 5 minutes**\n\n> ```\n>  x\n> ```\n\n> a\n>  b\n> >  c'
+    expect(markdownToTelegramHtml(literal)).toBe(
+      '<b>&gt; 5 minutes</b>\n\n<pre><code> x</code></pre>\n\n<blockquote>a\n b\n&gt;  c</blockquote>'
+    )
+
+    const chunks = chunkTelegramHtml(markdownToTelegramHtml(`>  ${'x'.repeat(5000)}`))
+    expect(chunks).toHaveLength(2)
+    for (const chunk of chunks) {
+      expect(chunk).toMatch(/^<blockquote expandable>x+<\/blockquote>$/)
+    }
+  })
+
   it('splits long HTML under 4,096 chars and balances open <pre><code> tags across chunks', () => {
     const codeLines = Array.from({ length: 120 }, (_, i) => `line_${i} = "value_${i}_abcdef"`).join(
       '\n'
@@ -162,6 +185,23 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('***both* bold**')).toBe('<i><b>both</b></i><b> bold</b>')
   })
 
+  it('reads italics inside Chinese and Japanese sentences, but keeps the stars of formulas and globs', () => {
+    expect(markdownToTelegramHtml('這是*重點*內容')).toBe('這是<i>重點</i>內容')
+    expect(markdownToTelegramHtml('これは*重要*です')).toBe('これは<i>重要</i>です')
+    expect(markdownToTelegramHtml('這是*重點*，請看')).toBe('這是<i>重點</i>，請看')
+    for (const literal of [
+      '2*3*4',
+      '長*寬*高',
+      '費用=人數*天數*單價',
+      '費用=  人數*天數*單價',
+      '費用=\t人數*天數*單價',
+      '檔案*.ts和*.js',
+      '「*foo」或「bar*」'
+    ]) {
+      expect(markdownToTelegramHtml(literal)).toBe(literal)
+    }
+  })
+
   it('keeps balanced and escaped parentheses in link destinations', () => {
     expect(
       markdownToTelegramHtml('[f](https://en.wikipedia.org/wiki/Function_(mathematics)).')
@@ -193,6 +233,19 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[report](</Users/x/My Documents/report.pdf>)')).toBe('report')
     expect(markdownToTelegramHtml('[x](<https://a.example/a\nb>)')).not.toContain('href=')
     expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
+  })
+
+  it('reads italics at the edge of bold or struck text without pairing marks across two bold words', () => {
+    expect(markdownToTelegramHtml('**_Note:_** see **step _two_**')).toBe(
+      '<b><i>Note:</i></b> see <b>step <i>two</i></b>'
+    )
+    expect(markdownToTelegramHtml('~~_old_~~ ~~*older*~~')).toBe(
+      '<s><i>old</i></s> <s><i>older</i></s>'
+    )
+    expect(markdownToTelegramHtml('**_id** and **name_**')).toBe('<b>_id</b> and <b>name_</b>')
+    expect(markdownToTelegramHtml('**__init__** **_foo_bar**')).toBe(
+      '<b>__init__</b> <b>_foo_bar</b>'
+    )
   })
 
   it('keeps the brackets of a bare link that touches other text, so two addresses never join', () => {

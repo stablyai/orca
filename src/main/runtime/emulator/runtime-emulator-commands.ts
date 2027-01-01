@@ -2,7 +2,7 @@ import { EmulatorError } from '../../emulator/emulator-errors'
 import {
   normalizeEmulatorKeyName,
   unknownEmulatorKeyMessage
-} from '../../../shared/emulator/emulator-key-name'
+} from '#shared/emulator/emulator-key-name'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
 import {
   inspectHostEmulatorAvailability,
@@ -16,7 +16,7 @@ import { assertWorktreeInputNotShadowedByDeviceHub } from '../../emulator/emulat
 import type { EmulatorActiveSession } from '../../emulator/emulator-types'
 import type { SimulatorDevice } from '../../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
-import type { EmulatorTabRow } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabRow } from '#shared/emulator/emulator-tab-contracts'
 import { RuntimeEmulatorTabCommands } from './runtime-emulator-tab-commands'
 import {
   notifyEmulatorAutoAttach,

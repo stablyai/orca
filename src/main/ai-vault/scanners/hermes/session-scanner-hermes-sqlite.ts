@@ -1,8 +1,5 @@
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOpenCodeSqliteCandidatePath } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOpenCodeSqliteCandidatePath } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import {
   createAccumulator,

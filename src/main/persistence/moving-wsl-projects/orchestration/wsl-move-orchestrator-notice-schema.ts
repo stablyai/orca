@@ -58,6 +58,8 @@ export const wslMoveOrchestratorNoticeSchema = () =>
         kind: z.literal('moved'),
         migrationId: z.string(),
         pending: z.literal(true).optional(),
+        later: z.number().int().positive().optional().catch(undefined),
+        byUser: z.literal(true).optional().catch(undefined),
         // Lenient: a list this build can't read drops only the list, never the notice.
         skipped: skippedSchema().optional().catch(undefined),
         skippedMore: z.number().int().positive().optional().catch(undefined)

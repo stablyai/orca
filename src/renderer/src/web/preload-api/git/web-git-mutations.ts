@@ -1,5 +1,5 @@
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
-import type { ConflictResolution } from '../../../../../shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import {
   resolveRuntimeFilePath,

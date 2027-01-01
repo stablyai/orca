@@ -1,12 +1,12 @@
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import { continuingStructuredAgentSessionCompilerPermission } from '../delivery/structured-agent-session-handing-over'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   savedChatPermissionMode,
   structuredAgentPermissionModes
-} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
 /** null for unregistered agents or agents without permission modes. */

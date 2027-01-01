@@ -5,7 +5,7 @@ import { computeWorktreePath } from '../paths/worktree-logic'
 
 type WorktreePathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'>
 
-export type WorktreeFolderRenamePlan = {
+type WorktreeFolderRenamePlan = {
   oldPath: string
   newPath: string
   /** `${repoId}::${newPath}` — what a worktree refresh reports post-move. */

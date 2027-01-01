@@ -5,7 +5,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   isTerminalHistoryContentError,
   readTerminalHistoryBufferAsync
@@ -30,6 +30,7 @@ import {
 } from '../storage/terminal-history-metadata'
 import {
   coldRestoreInfoFromIncrementalLog,
+  CUT_LOG_SEQ,
   coldRestoreInfoFromSnapshot,
   type ColdRestoreDetection,
   type ColdRestoreInfo,
@@ -37,7 +38,7 @@ import {
   type IncrementalLogRestore
 } from './terminal-history-cold-restore-info'
 import { readTerminalHistoryCheckpoint } from './terminal-history-checkpoint-reader'
-import { openDirectorySync, type DirectoryHandle } from '../../../../shared/open-directory'
+import { openDirectorySync, type DirectoryHandle } from '#shared/open-directory'
 import {
   probeRestorableTerminalHistoryAsync,
   type RestorableHistoryProbe
@@ -53,6 +54,8 @@ type ColdRestoreDetectionOptions = {
   throwIfLocked?: boolean
   /** A refused append can leave all or part of its batch in the log. */
   withoutBatchSeq?: number
+  /** The log is known to lack its end, even if it reads as complete. */
+  isLogCut?: boolean
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
 }
@@ -139,8 +142,10 @@ export class HistoryReader {
       checkpoint,
       opts?.wslDistro,
       opts?.continueLogReplay,
-      opts?.withoutBatchSeq
+      opts
     )
+    const isOnlyCutShort =
+      logRestore.isOnlyCutShort && !checkpointReadFailed ? { isOnlyCutShort: true as const } : {}
     const couldNotRead =
       (checkpointRead.status !== 'readable' && checkpointRead.couldNotRead) ||
       logRestore.couldNotRead
@@ -158,6 +163,7 @@ export class HistoryReader {
         sessionId,
         restoreInfo: logRestore.restoreInfo,
         hasUnreadableRecovery: checkpointReadFailed || logRestore.readFailed,
+        ...isOnlyCutShort,
         ...couldNotRead,
         ...(logRestore.cwdFromSpawn ? { cwdFromSpawn: true } : {})
       }
@@ -197,8 +203,14 @@ export class HistoryReader {
     return {
       status: 'restored',
       sessionId,
-      restoreInfo: coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
+      restoreInfo: {
+        ...coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
+        ...(logRestore.readFailed
+          ? { pendingOutputSeq: CUT_LOG_SEQ, lastReadSeq: checkpoint.pendingOutputSeq }
+          : {})
+      },
       hasUnreadableRecovery: logRestore.readFailed,
+      ...isOnlyCutShort,
       ...couldNotRead,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
@@ -301,7 +313,7 @@ export class HistoryReader {
     checkpoint: TerminalCheckpointFile | null,
     wslDistro?: string,
     continueLogReplay?: IncrementalLogReplayContinuation,
-    withoutBatchSeq?: number
+    known?: Pick<ColdRestoreDetectionOptions, 'withoutBatchSeq' | 'isLogCut'>
   ): Promise<IncrementalLogRestore> {
     const logPath = join(sessionDir, 'output.log')
     try {
@@ -330,11 +342,23 @@ export class HistoryReader {
         }
       }
       const log = decodeTerminalHistoryLog(logBuffer)
-      if (log && withoutBatchSeq !== undefined) {
-        log.batches = log.batches.filter((batch) => batch.seq !== withoutBatchSeq)
-      }
-      if (!log || log.batches.length === 0) {
+      if (!log) {
         return { restoreInfo: null, readFailed: true }
+      }
+      if (known?.isLogCut) {
+        log.truncatedTail = true
+        log.cutBatchSeq ??= log.batches.at(-1)?.seq
+      }
+      if (known?.withoutBatchSeq !== undefined) {
+        log.batches = log.batches.filter((batch) => batch.seq !== known.withoutBatchSeq)
+      }
+      if (log.batches.length === 0) {
+        const extendsCheckpoint = checkpoint !== null && log.generation === checkpoint.generation
+        return {
+          restoreInfo: null,
+          readFailed: true,
+          ...(log.endsInRecordStart && extendsCheckpoint ? { isOnlyCutShort: true } : {})
+        }
       }
       // A mismatched generation cannot extend this checkpoint; replay would duplicate or corrupt output.
       if (checkpoint) {

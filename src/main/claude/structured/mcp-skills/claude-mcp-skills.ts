@@ -1,11 +1,12 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
-import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer/native-chat-reported-skill'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
+import { MCP_SKILL_NOTICES } from '#shared/native-chat/input/composer/native-chat-reported-skill'
 import { stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeOAuthCredentialReadResult } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
 import { asPlainRecord } from '#shared/validation/plain-record'
+import { createHeadersHelperCheck, type ClaudeMcpLaunch } from './claude-mcp-headers-helper'
 
 export type McpSkillOffer = { server: McpSkillsServer; entry: McpSkillEntry }
 export type ClaudeOAuthMetadata = Pick<
@@ -18,6 +19,7 @@ export type ClaudeMcpSkillsSources = {
   settings: () => Promise<unknown>
   account: () => Promise<unknown>
   oauthMetadata?: () => Promise<ClaudeOAuthMetadata>
+  launch?: ClaudeMcpLaunch
   list: (server: McpSkillsServer) => Promise<McpSkillsListing>
   resolveStdio?: (row: McpServerStatus) => McpSkillsServer | null
   probeStdioServer?: string
@@ -44,7 +46,7 @@ export const hasExplicitAuthHeader = (headers: Record<string, string>) =>
 function createClaudeManagedOAuthMatcher(entries: ClaudeOAuthMetadata['mcpOAuthServers']) {
   let byName: Map<string, Set<string>> | undefined
   return (server: Extract<McpSkillsServer, { transport: 'http' }>): boolean => {
-    if (!entries?.length || hasExplicitAuthHeader(server.headers)) {
+    if (!entries?.length) {
       return false
     }
     if (!byName) {
@@ -123,6 +125,8 @@ export class ClaudeMcpSkills {
   private readonly offeredServers = new Map<string, string>()
   private readonly requestedStdioServers = new Set<string>()
   private readonly checkedServers = new Set<string>()
+  // Editing the plugin on disk does not change a running Claude connection's authentication.
+  private readonly pluginHelperServers = new Set<string>()
 
   hasCheckedServer = (server: string): boolean => this.checkedServers.has(server)
   clearCheckedServer(server: string): void {
@@ -189,6 +193,7 @@ export class ClaudeMcpSkills {
     const oauth = oauthMetadata.status === 'fulfilled' ? oauthMetadata.value : undefined
     const plan = oauth?.planType
     const usesClaudeManagedOAuth = createClaudeManagedOAuthMatcher(oauth?.mcpOAuthServers)
+    const usesHeadersHelper = createHeadersHelperCheck(sources.launch, this.pluginHelperServers)
     const policy =
       settings.status === 'fulfilled' && account.status === 'fulfilled'
         ? mcpSkillsPolicy(settings.value, account.value, plan)
@@ -212,7 +217,9 @@ export class ClaudeMcpSkills {
             : null
         const listing: McpSkillsListing | null = !server
           ? null
-          : server.transport === 'http' && usesClaudeManagedOAuth(server)
+          : server.transport === 'http' &&
+              !hasExplicitAuthHeader(server.headers) &&
+              (usesClaudeManagedOAuth(server) || (await usesHeadersHelper(row)))
             ? { status: 'unauthorized' }
             : await sources.list(server)
         return { row, wanted, server, listing }

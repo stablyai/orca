@@ -75,9 +75,7 @@ export function mapSubagentOutcome(
   return undefined
 }
 
-export function mapWorkflowChildOutcome(
-  child: MspWorkflowChild
-): AgentChildWorkOutcome | undefined {
+function mapWorkflowChildOutcome(child: MspWorkflowChild): AgentChildWorkOutcome | undefined {
   const terminal = child.terminal ?? child.status
   if (child.failureKind || terminal === 'failed') {
     return 'failed'

@@ -8,12 +8,15 @@ import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
 import { type CheckpointAdmission, MAX_CONCURRENT_CHECKPOINTS } from './daemon-checkpoint-admission'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
+import type { DeepSaveSlot } from './daemon-deep-save-slot'
 
 const CHECKPOINT_INTERVAL_MS = 5_000
 const PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
 const QUIT_RETRY_DELAY_MS = 750
 // One budget for all tabs: an update quit has 4 s in total.
 const QUIT_RETRY_BUDGET_MS = 1_000
+// The newest rows of every tab matter more than the older rows of some.
+const QUIT_JOIN_BUDGET_MS = 2_000
 
 type CheckpointSchedulerParts = {
   client: Pick<DaemonClient, 'protocolVersion'>
@@ -22,7 +25,8 @@ type CheckpointSchedulerParts = {
   needs: CheckpointNeeds
   admission: CheckpointAdmission
   queue: CheckpointSessionQueue
-  checkpoints: Pick<DaemonPtyCheckpointPersistence, 'writeSessionCheckpoint'>
+  deepSaves: DeepSaveSlot
+  checkpoints: Pick<DaemonPtyCheckpointPersistence, 'isDeepAndComplete' | 'writeSessionCheckpoint'>
 }
 
 /** Decides when sessions are checkpointed, and keeps checkpoint passes from overlapping. */
@@ -162,14 +166,22 @@ export class DaemonPtyCheckpointScheduler {
 
   // Final disconnect snapshots preserve scanner state because daemon PTYs remain alive for reattach.
   async checkpointAllSessions(): Promise<void> {
-    const completed = await this.checkpointSessions(this.parts.sessions.active, { final: true })
+    // Deep rebuilds go one by one, so they come last.
+    const rebuildsDeep = (sessionId: string): boolean =>
+      this.parts.deepSaves.isDeep(sessionId) && !this.parts.checkpoints.isDeepAndComplete(sessionId)
+    const joinsUntil = Date.now() + QUIT_JOIN_BUDGET_MS
+    const active = [...this.parts.sessions.active]
+    const completed = await this.checkpointSessions(
+      [...active.filter((id) => !rebuildsDeep(id)), ...active.filter(rebuildsDeep)],
+      { final: true, joinsUntil }
+    )
     const refused = [...this.parts.sessions.active].filter((sessionId) =>
       this.parts.historyManager?.hasUnsavedOutput(sessionId)
     )
     if (refused.length > 0) {
       await delay(QUIT_RETRY_DELAY_MS)
       const startUntil = Date.now() + QUIT_RETRY_BUDGET_MS
-      const saved = await this.checkpointSessions(refused, { final: true, startUntil })
+      const saved = await this.checkpointSessions(refused, { final: true, startUntil, joinsUntil })
       saved.forEach((sessionId) => completed.add(sessionId))
     }
     for (const sessionId of completed) {
@@ -179,7 +191,7 @@ export class DaemonPtyCheckpointScheduler {
 
   async checkpointSessions(
     sessionIds: Iterable<string>,
-    opts?: { final?: boolean; teardown?: boolean; startUntil?: number }
+    opts?: { final?: boolean; teardown?: boolean; startUntil?: number; joinsUntil?: number }
   ): Promise<Set<string>> {
     const completed = new Set<string>()
     if (!this.parts.historyManager) {
@@ -206,7 +218,8 @@ export class DaemonPtyCheckpointScheduler {
         const sessionId = ids[index]
         await this.checkpointSession(sessionId, {
           final: opts?.final === true,
-          teardown: opts?.teardown === true
+          teardown: opts?.teardown === true,
+          joinsUntil: opts?.joinsUntil
         })
           .then((result) => {
             // Deferred sessions stay dirty for later checkpoint retries.
@@ -230,7 +243,7 @@ export class DaemonPtyCheckpointScheduler {
 
   private async checkpointSession(
     sessionId: string,
-    opts: { final: boolean; teardown: boolean }
+    opts: { final: boolean; teardown: boolean; joinsUntil?: number }
   ): Promise<'done' | 'deferred'> {
     // Final writes must persist the last screen; wait for queued compaction instead of deferring.
     if (opts.final) {

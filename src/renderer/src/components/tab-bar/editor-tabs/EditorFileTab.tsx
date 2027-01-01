@@ -6,6 +6,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
+import { cn } from '@/lib/class-names'
 import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -35,6 +36,7 @@ import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-e
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 import { appStoreActions } from '@/store/actions'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 
 export default function EditorFileTab({
   file,
@@ -102,36 +104,50 @@ export default function EditorFileTab({
   const [isRenaming, setIsRenaming] = useState(false)
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameFocusFrameRef = useRef<number | null>(null)
+  const restoreFocusFrameRef = useRef(0)
   const skipMenuFocusRestoreRef = useRef(false)
   // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
   const renameCancelledRef = useRef(false)
   // Rename only concrete editable files; virtual/diff/conflict views and agent-owned read-only artifacts cannot safely move.
   const canRename = file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
+  const restoreEditorFocus = (): void => {
+    const { activeWorktreeId } = useAppStore.getState()
+    cancelAnimationFrame(restoreFocusFrameRef.current)
+    // The focused rename input must unmount before focus counts as unclaimed.
+    restoreFocusFrameRef.current = requestAnimationFrame(() => {
+      if (useAppStore.getState().activeWorktreeId === activeWorktreeId) {
+        focusFrontPane(dragData.worktreeId)
+      }
+    })
+  }
+  useEffect(() => () => cancelAnimationFrame(restoreFocusFrameRef.current), [])
 
   const openRenameInput = (): void => {
     if (!canRename) {
       return
     }
+    cancelAnimationFrame(restoreFocusFrameRef.current)
     renameCancelledRef.current = false
     setIsRenaming(true)
   }
 
-  const commitRename = (): void => {
+  /** Returns whether a rename started. */
+  const commitRename = (): boolean => {
     if (renameCancelledRef.current) {
       setIsRenaming(false)
-      return
+      return false
     }
     const input = renameInputRef.current
     if (!input) {
       setIsRenaming(false)
-      return
+      return false
     }
     const newName = renamedFileName(input.value, basename(file.filePath))
     // Consume Enter’s trailing blur so one action cannot rename twice against the old path.
     renameCancelledRef.current = true
     setIsRenaming(false)
     if (!newName) {
-      return
+      return false
     }
     const worktreePath = getUntitledFileRoot(file, worktree?.path ?? null)
     void renameFileOnDisk({
@@ -142,6 +158,7 @@ export default function EditorFileTab({
       // Why: a file opened outside every project may be renamed to any path, wherever it lives.
       documentScoped: editorTabDocumentFolderAccess(useAppStore.getState(), file) !== undefined
     })
+    return true
   }
 
   const setRenameInputElement = useCallback(
@@ -251,7 +268,13 @@ export default function EditorFileTab({
       }}
     >
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
+      <span
+        className={cn(
+          'mr-1 flex min-w-0 flex-1 items-baseline gap-1',
+          // In a crowded strip the file name keeps its room and the "deleted" note drops out of sight.
+          isMissingFileMutation && !isRenaming && 'h-4 flex-wrap overflow-hidden'
+        )}
+      >
         {isRenaming ? (
           <TabRenameInput
             ref={setRenameInputElement}
@@ -273,19 +296,28 @@ export default function EditorFileTab({
               if (e.key === 'Enter') {
                 e.preventDefault()
                 e.stopPropagation()
-                commitRename()
+                // Typing into the old editor during a rename can be lost when it remounts.
+                if (!commitRename()) {
+                  restoreEditorFocus()
+                }
               } else if (e.key === 'Escape') {
                 e.preventDefault()
                 e.stopPropagation()
                 renameCancelledRef.current = true
                 setIsRenaming(false)
+                restoreEditorFocus()
               }
             }}
             onBlur={commitRename}
           />
         ) : (
           <span
-            className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
+            className={cn(
+              TAB_LABEL_WIDTH_CLASSES,
+              isPreviewTab && 'italic',
+              isMissingFileMutation &&
+                'min-w-[calc-size(max-content,min(size,1.75rem))] line-through'
+            )}
             style={tabStatusStyle}
             onDoubleClick={(e) => {
               if (isPreviewTab && onMakePermanent) {

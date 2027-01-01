@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, KeyRound } from 'lucide-react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -100,19 +100,26 @@ export function ProjectSecretsMissingBanner({
         'Could not check required secrets on this host'
       )
     : unboundNames.length > 0 && failedNames.length === 0
-      ? t('sourceControl.projectSecrets.missingTitle', '{{count}} required secret(s) unbound', {
-          count: unboundNames.length
+      ? t('sourceControl.projectSecrets.missingTitle', '{{count}} required secrets unbound', {
+          count: unboundNames.length,
+          defaultValue_one: '{{count}} required secret unbound'
         })
       : failedNames.length > 0 && unboundNames.length === 0
         ? t(
             'sourceControl.projectSecrets.failedTitle',
-            '{{count}} required secret(s) failed to resolve',
-            { count: failedNames.length }
+            '{{count}} required secrets failed to resolve',
+            {
+              count: failedNames.length,
+              defaultValue_one: '{{count}} required secret failed to resolve'
+            }
           )
         : t(
             'sourceControl.projectSecrets.attentionTitle',
-            '{{count}} required secret(s) need attention',
-            { count: affectedNames.length }
+            '{{count}} required secrets need attention',
+            {
+              count: affectedNames.length,
+              defaultValue_one: '{{count}} required secret needs attention'
+            }
           )
 
   return (

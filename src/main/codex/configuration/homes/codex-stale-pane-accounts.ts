@@ -8,7 +8,7 @@ import {
 } from './codex-pane-account-registry'
 import type { CodexPaneAccountRecord } from './codex-pane-account-registry-types'
 
-export type StaleCodexPane = {
+type StaleCodexPane = {
   ptyId: string
   launchAccountId: string | null
   activeAccountId: string | null

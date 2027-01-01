@@ -39,6 +39,7 @@ import {
   dropUnconfirmedClaudeSubagents,
   isHeldOnlyByRestoredClaudeSubagents,
   isLeadAwaitingQuestionAnswer,
+  isParallelClaudePollStart,
   isParallelClaudeToolCompletion,
   readClaudeTurnVerdict,
   recordClaudeLeadBackgroundWork
@@ -199,7 +200,11 @@ export function normalizeClaudeEvent(
   if (
     eventAgentId === undefined &&
     isLeadAwaitingQuestionAnswer(state, paneKey, previousLead) &&
-    isParallelClaudeToolCompletion(eventName, eventToolUseId, previousLead.waitingToolUseId)
+    // A question left open by an earlier turn or by a subagent is not one this Poll waits for.
+    ((!opensTurn &&
+      previousLead.waitingAgentId === undefined &&
+      isParallelClaudePollStart(eventName, eventToolName, previousLead.waitingToolUseId)) ||
+      isParallelClaudeToolCompletion(eventName, eventToolUseId, previousLead.waitingToolUseId))
   ) {
     return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload)
   }
@@ -222,7 +227,11 @@ export function normalizeClaudeEvent(
   }
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
   if (subagentOriginId && lead?.state === 'waiting' && lead.waitingAgentId === subagentOriginId) {
-    if (isParallelClaudeToolCompletion(eventName, eventToolUseId, lead.waitingToolUseId)) {
+    if (
+      isParallelClaudeToolCompletion(eventName, eventToolUseId, lead.waitingToolUseId) ||
+      (isParallelClaudePollStart(eventName, eventToolName, lead.waitingToolUseId) &&
+        isLeadAwaitingQuestionAnswer(state, paneKey, lead))
+    ) {
       // Restating the wait would replace the prompt row a receiver holds against other agents.
       return null
     }

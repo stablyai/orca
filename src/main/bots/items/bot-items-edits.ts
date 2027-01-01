@@ -99,7 +99,8 @@ export class BotItemsEdits {
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
         ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
-        ...(input.actsFor ? { actsFor: input.actsFor } : {})
+        ...(input.actsFor ? { actsFor: input.actsFor } : {}),
+        ...(input.workIsFor ? { workIsFor: input.workIsFor } : {})
       },
       false,
       now
@@ -156,6 +157,7 @@ export class BotItemsEdits {
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
               : {}),
+            ...(changes.askedFor ? { askedFor: changes.askedFor } : {}),
             ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
             ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }
@@ -188,11 +190,19 @@ export class BotItemsEdits {
         })
       : { closeNote: null, forceReason: undefined }
     const moveNote = closing ? closeNote : edited ? null : (changes.note ?? null)
+    let waited: BotItemWriteOutcome['advice']
     const move = (question: number | null) => {
       if (waitNote !== undefined) {
         return this.steps.moveToWait(item, waitNote, actor, mail, now)
       }
-      this.steps.writeStatus(uid, status!, question, actor, now, closing ? closeNote : null)
+      waited = this.steps.writeStatus(
+        uid,
+        status!,
+        question,
+        actor,
+        now,
+        closing ? closeNote : null
+      )
       const data = {
         from: item.status,
         to: status,
@@ -227,10 +237,13 @@ export class BotItemsEdits {
     const asked = status === 'needs_you' && item.status !== 'needs_you'
     const plain = changes.status === 'needs_you' && !changes.ask
     const open = plain ? this.transactions.openQuestions(item) : []
-    const advice = open.length > 0 && {
-      codes: ['still_asks'],
-      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
-    }
+    const advice =
+      open.length > 0
+        ? {
+            codes: ['still_asks'],
+            tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
+          }
+        : waited
     return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
   }
 

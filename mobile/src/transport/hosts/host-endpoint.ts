@@ -8,9 +8,7 @@ import {
 
 // Normalize Edit Host input to a websocket authority without requiring re-pairing.
 
-export type NormalizeHostEndpointResult =
-  | { ok: true; endpoint: string }
-  | { ok: false; error: string }
+type NormalizeHostEndpointResult = { ok: true; endpoint: string } | { ok: false; error: string }
 
 type WebsocketUrlPortResolution =
   | { kind: 'missing' }

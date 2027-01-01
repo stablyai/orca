@@ -13,7 +13,7 @@ import type { AgentJournalPosition } from '../../agent-session/journal/agent-ses
 
 export type BotItemNoteItem = { uid: string; number: number; title: string; status: BotItemStatus }
 
-export type BotItemNoteChange =
+type BotItemNoteChange =
   | { event: 'made' }
   | { event: 'status'; from: BotItemStatus; to: BotItemStatus; note?: string }
   | { event: 'edited'; fields: string[]; doneMeans?: string | null }

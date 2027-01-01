@@ -1,10 +1,10 @@
-import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { isPositiveHostedReviewNumber } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type {
   HostedReviewCreationEligibility,
   HostedReviewInfo,
   HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { Worktree } from '#shared/worktree/types'
 
 type SourceControlSuppressionWorktree = Pick<
   Worktree,
@@ -16,7 +16,7 @@ type SourceControlSuppressionWorktree = Pick<
   | 'suppressedGitHubPR'
 >
 
-export type SourceControlSuppressedGitHubPRState = {
+type SourceControlSuppressedGitHubPRState = {
   number: number
   status: 'matched' | 'pending'
 }

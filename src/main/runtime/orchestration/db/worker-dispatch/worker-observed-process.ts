@@ -42,7 +42,7 @@ function hasCompetingPaneOwner(
 }
 
 /** Match owned created-terminal custody for an unbound pre-handover worker without granting bound reporting authority. */
-export function matchesPreBindWorkerCustody(
+function matchesPreBindWorkerCustody(
   db: OrchestrationDb,
   params: {
     dispatchId: string

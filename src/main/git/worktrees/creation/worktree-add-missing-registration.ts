@@ -1,11 +1,11 @@
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
-} from '../../../../shared/worktree/removal/removal'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'

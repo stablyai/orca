@@ -7,7 +7,7 @@ import type { BrowserExtensionActiveTabsSync } from './browser-extension-runtime
 const ACTIVE_TABS_READY_TIMEOUT_MS = 500
 const ACTIVE_TABS_RETRY_DELAY_MS = 1000
 
-export type WorkerActiveTabsController = {
+type WorkerActiveTabsController = {
   sync: BrowserExtensionActiveTabsSync
   isRequested: () => boolean
   onStreamOpened: (subscribedOnOpen: boolean) => void

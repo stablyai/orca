@@ -19,7 +19,7 @@ import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/ag
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ReplyRecoveryVerdict } from './external-conversation-reply-evidence'
 
-export type HeldAnswerView = {
+type HeldAnswerView = {
   cutTurnVerdict: (cutTurnId: string) => string | null
   cutTurnWords: (cutTurnId: string) => string
   isSupersededEmpty: (
@@ -54,7 +54,7 @@ export function supersededEmptyChecker(
   }
 }
 
-export type QueuedSupersededView = {
+type QueuedSupersededView = {
   snapshot: Pick<AgentJournalSnapshot, 'submissions'>
   submissionOf: (row: JournalConnectorReplyRow) => AgentJournalSubmission | undefined
   turnOpenedBy: (messageId: string) => unknown

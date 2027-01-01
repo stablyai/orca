@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '#shared/updater/automatic-update-mode'
 import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { ElectronAutoUpdater } from '../electron-updater-loader'
 import type { UpdateCheckVariant } from './updater-types'
 
@@ -30,8 +30,19 @@ export type UpdateInstallMode =
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 export type PreQuitCleanupFailureMode = 'continue' | 'abort'
-/** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
-export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
+export type UpdateInstallTrigger =
+  | 'manual'
+  | 'after-download'
+  /** A window's restart that first had to wait for Squirrel. */
+  | 'after-staging'
+  | 'remote'
+  | 'automatic'
+  | 'team-policy'
+
+/** The local window's preload checkpoints the renderer before invoking; every other trigger needs main to. */
+export function isLocalWindowInstall(trigger: UpdateInstallTrigger): boolean {
+  return trigger === 'manual' || trigger === 'after-download' || trigger === 'after-staging'
+}
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
   return (

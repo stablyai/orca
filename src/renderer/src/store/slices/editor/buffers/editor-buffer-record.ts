@@ -15,7 +15,7 @@ export type EditorBufferRecord = Pick<
 
 export type EditorBufferRecords = Record<string, EditorBufferRecord>
 
-export type EditorBufferWrite = { openFiles: OpenFile[]; editorBuffers: EditorBufferRecords }
+type EditorBufferWrite = { openFiles: OpenFile[]; editorBuffers: EditorBufferRecords }
 
 export type EditorBufferState = EditorBufferWrite &
   EditorBufferViewIndex & {

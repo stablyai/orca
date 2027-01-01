@@ -1,20 +1,21 @@
 import { translate } from '@/i18n/i18n'
 import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLarge } from '@/lib/text-input/paste/text-control-paste'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
-import { driveRootOf, isDrivePath } from '../../../../../shared/file-access/host-browse-paths'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import { driveRootOf, isDrivePath, joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type DirEntry = {
   name: string
   isDirectory: boolean
 }
 
-export const REMOTE_FILE_BROWSER_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const REMOTE_FILE_BROWSER_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
 export function isRemoteFileBrowserFilterQueryTooLarge(
   query: string,
@@ -31,15 +32,12 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
   if (!trimmedFilter) {
     return entries
   }
-  const query = toComposedSearchQuery(trimmedFilter)
-  return entries.filter((e) => includesComposedSearchText(e.name.toLowerCase(), query))
+  const query = toComposedSearchQuery(foldSearchText(trimmedFilter))
+  return entries.filter((e) => includesComposedSearchText(foldSearchText(e.name), query))
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.
-export type EnterAction =
-  | { type: 'navigate'; name: string }
-  | { type: 'fileHint' }
-  | { type: 'noop' }
+type EnterAction = { type: 'navigate'; name: string } | { type: 'fileHint' } | { type: 'noop' }
 
 export function decideEnterAction(filteredEntries: DirEntry[]): EnterAction {
   const folders = filteredEntries.filter((e) => e.isDirectory)
@@ -52,13 +50,13 @@ export function decideEnterAction(filteredEntries: DirEntry[]): EnterAction {
   return { type: 'noop' }
 }
 
-export type EscAction = { type: 'clearFilter' } | { type: 'cancel' }
+type EscAction = { type: 'clearFilter' } | { type: 'cancel' }
 
 export function decideEscAction(filter: string): EscAction {
   return filter.length > 0 ? { type: 'clearFilter' } : { type: 'cancel' }
 }
 
-export type ParsedInput =
+type ParsedInput =
   | { mode: 'filter'; filter: string }
   | {
       mode: 'path'
@@ -88,6 +86,18 @@ export function shouldDeferRemoteFileBrowserPasteResolve(text: string): boolean 
   return isRemoteFileBrowserPathResolveTextTooLarge(text)
 }
 
+// Explorer's "Copy as path" adds quotes, which no Windows name can contain. The opening one is
+// dropped even alone: the preview is kept while the text before the last separator stays the same,
+// so the closing one must not decide which folder that is.
+function withoutCopyAsPathQuotes(raw: string): string {
+  const text = raw.trim()
+  const unquoted = text.slice(1)
+  if (!text.startsWith('"') || !isDrivePath(unquoted)) {
+    return raw
+  }
+  return unquoted.endsWith('"') ? unquoted.slice(0, -1) : unquoted
+}
+
 export function parsePathInput(
   raw: string,
   pathFlavor: FilesystemPathFlavor = 'posix'
@@ -108,7 +118,7 @@ export function parsePathInput(
   }
 
   // Windows hosts separate on either slash; POSIX hosts keep backslash as a filename character.
-  const path = pathFlavor === 'win32' ? raw.replaceAll('\\', '/') : raw
+  const path = pathFlavor === 'win32' ? withoutCopyAsPathQuotes(raw).replaceAll('\\', '/') : raw
   let base: 'root' | 'home' | 'cwd' | 'drive'
   let driveRoot: string | undefined
   let remainder: string
@@ -166,7 +176,31 @@ export function parsePathInput(
   return { mode: 'path', base, driveRoot, committedSegments, trailingFilter }
 }
 
-export type SegmentOutcome =
+/** The folder a typed path names, for its host to resolve; null for no usable path or an unknown current folder. */
+export function typedBrowsePath(
+  raw: string,
+  currentPath: string | null,
+  pathFlavor: FilesystemPathFlavor
+): string | null {
+  if (isRemoteFileBrowserPathResolveTextTooLarge(raw)) {
+    return null
+  }
+  const parsed = parsePathInput(raw, pathFlavor)
+  if (parsed.mode !== 'path' || parsed.invalid || (parsed.base === 'cwd' && !currentPath)) {
+    return null
+  }
+  const bases = { root: '/', home: '~', cwd: currentPath ?? '/', drive: parsed.driveRoot ?? '/' }
+  let path = bases[parsed.base]
+  for (const segment of [...parsed.committedSegments, parsed.trailingFilter]) {
+    if (segment) {
+      path = joinHostBrowsePath(path, segment, pathFlavor)
+    }
+  }
+  // A paired server trims the path, so a bare trailing space would open another folder.
+  return /\s$/.test(path) ? `${path}/` : path
+}
+
+type SegmentOutcome =
   | { type: 'stay' }
   | { type: 'descend'; name: string }
   | { type: 'error'; message: string }
@@ -181,7 +215,7 @@ function entryNameMatches(
   query: ReturnType<typeof toComposedSearchQuery>,
   match: (text: string, query: string) => true | null
 ): boolean {
-  return matchComposedSearchText(name.toLowerCase(), query, match) !== null
+  return matchComposedSearchText(foldSearchText(name), query, match) !== null
 }
 
 export function resolveSegmentStep(
@@ -212,10 +246,16 @@ export function resolveSegmentStep(
     }
   }
   // When literal matching fails, align path resolution with the case-insensitive filter.
-  const query = toComposedSearchQuery(segment)
+  const typedQuery = toComposedSearchQuery(segment)
+  const query = toComposedSearchQuery(foldSearchText(segment))
   // Why: Linux can hold both Unicode spellings of a name; prefer the typed one, but never let a file hide a folder.
   const ciExact =
-    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === query.lower) ??
+    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === typedQuery.lower) ??
+    baseEntries.find(
+      (e) =>
+        e.isDirectory &&
+        matchComposedSearchText(e.name.toLowerCase(), typedQuery, equalsOrNull) !== null
+    ) ??
     baseEntries.find((e) => e.isDirectory && entryNameMatches(e.name, query, equalsOrNull)) ??
     baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
   if (ciExact) {

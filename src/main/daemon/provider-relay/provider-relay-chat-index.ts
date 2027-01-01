@@ -5,7 +5,7 @@ import {
 } from '../protocol/daemon-provider-relay-protocol'
 
 /** At most this many chats per filtered list; an app asks for more in further lists. */
-export const MAX_LISTED_CHAT_KEYS = 1_024
+const MAX_LISTED_CHAT_KEYS = 1_024
 
 /** Adds caller-scoped ownership and tool-front requirements to a listed relay's info row. */
 export function listedProviderRelayInfo(

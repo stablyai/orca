@@ -1,4 +1,4 @@
-import type { TextGenerationFailureCode } from '../../../../src/shared/text-generation/text-generation-failure-copy'
+import type { TextGenerationFailureCode } from '#shared/text-generation/text-generation-failure-copy'
 import { translate } from '../../i18n/mobile-i18n'
 
 // Merged into the text-generation copy table, which is at its size budget.

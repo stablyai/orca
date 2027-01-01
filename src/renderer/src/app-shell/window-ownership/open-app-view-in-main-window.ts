@@ -1,4 +1,4 @@
-import type { OpenInMainWindowRequest } from '../../../../shared/window-ownership/main-window-view-request'
+import type { OpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import {
   openBotAutomation,
   openBotAutomations

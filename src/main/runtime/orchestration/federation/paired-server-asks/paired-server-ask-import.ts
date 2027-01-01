@@ -42,12 +42,6 @@ export type PulledItem = {
   payload: string
 }
 
-export const PAIRED_SERVER_ITEM_KINDS: ReadonlySet<string> = new Set([
-  'client_ask',
-  'client_reply',
-  'client_ask_withdraw'
-])
-
 function isSettled(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
   return (
     db.db
@@ -78,7 +72,7 @@ function declineBody(machine: string, to: string, reason: PairedServerDeclineRea
 
 /** Its asker hears it was declined or unpaired by the reply route, so a question settles by its id.
  *  The notice's id follows the ask's, so a replayed import queues no second one. */
-export function declinePairedServerAsk(
+function declinePairedServerAsk(
   runtime: { parts: { host: Pick<RuntimeHostPart, 'readMachineName'> } },
   db: OrchestrationDb,
   ask: { conversationId: string; messageId: string; to: string; subject: string },

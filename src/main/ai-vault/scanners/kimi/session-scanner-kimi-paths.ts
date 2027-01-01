@@ -5,14 +5,14 @@ import {
 } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import {
   openTranscriptReadStream,
   wslGatedStat
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { KimiSessionIndexCache } from './session-scanner-kimi-index-cache'
 
 export function resolveKimiSessionsDir(override?: string): string {
@@ -72,7 +72,7 @@ export async function readKimiWireSessionWorkDir(wirePath: string): Promise<stri
 }
 
 /** Kimi's append-only session index records each session's work directory and absolute folder. */
-export type KimiSessionIndexEntry = { workDir: string; sessionDir: string | null }
+type KimiSessionIndexEntry = { workDir: string; sessionDir: string | null }
 
 // Share parsed indexes by path and file identity; one home can hold many sessions.
 const sessionIndexCacheByPath = new KimiSessionIndexCache<Map<string, KimiSessionIndexEntry>>()

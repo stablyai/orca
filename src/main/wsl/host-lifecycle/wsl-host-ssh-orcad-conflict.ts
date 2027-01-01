@@ -3,15 +3,22 @@ import { errorMessage } from '#shared/errors/error-message'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslSharedServerKind } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import type { WslHostAddRefusalCode } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
+  getOrcadSshDeployment,
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
-import { wslHostFailureReason } from './wsl-host-failure-reason'
-import { wslHostAddNotStartedRefusal } from './wsl-host-first-connect'
+import { wslHostFailureReason, wslHostFailureDetails } from './wsl-host-failure-reason'
+import {
+  wslHostAddNotStartedRefusal,
+  type wslHostAddCommandRefusal
+} from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 
 /** Keeps only the `publicKeyB64` value of an orcad key file on stdin; pipe into `head -n 1`. */
@@ -29,7 +36,7 @@ export async function readWslDistroOrcadPublicKey(
   transport: OrcadHostTransport,
   signal?: AbortSignal
 ): Promise<string | null> {
-  const key = (await execCommand(transport, READ_PUBLIC_KEY, { signal })).trim()
+  const key = (await execCommand(transport, READ_PUBLIC_KEY, { signal, readOnly: true })).trim()
   return /^[A-Za-z0-9+/]+={0,2}$/.test(key) ? key : null
 }
 
@@ -50,11 +57,32 @@ export function findServerSharingWslOrcad(
   )
 }
 
+const REFUSAL_CODE: Record<WslSharedServerKind, WslHostAddRefusalCode> = {
+  ssh_managed: 'serverManagedOverSsh',
+  paired_link: 'serverPairedByLink',
+  other: 'serverSavedHere'
+}
+
+function sharedServerKind(environment: KnownRuntimeEnvironment): WslSharedServerKind {
+  if (getOrcadSshDeployment(environment)) {
+    return 'ssh_managed'
+  }
+  return environment.source === 'ephemeral-vm' ? 'other' : 'paired_link'
+}
+
+/** As Settings lists it: a server managed over SSH goes by its SSH host's name there. */
+function listedServerName(environment: KnownRuntimeEnvironment): string {
+  const targetId = getOrcadSshDeployment(environment)?.sshTargetId
+  const targets = targetId ? getSshTargetRegistryStore()?.listTargets() : undefined
+  return targets?.find(({ id }) => id === targetId)?.label ?? environment.name
+}
+
 /** The shared-server refusal for adding `distro`, or null when no paired server shares its orcad. */
 export async function wslHostSshManagedRefusal(
   distro: string,
   userDataPath: string,
-  readPublicKey: (distro: string) => Promise<string | null>
+  readPublicKey: (distro: string) => Promise<string | null>,
+  commandRefusal: typeof wslHostAddCommandRefusal = async () => null
 ): Promise<Extract<WslHostAddResult, { ok: false }> | null> {
   try {
     const sharing = findServerSharingWslOrcad(
@@ -62,18 +90,29 @@ export async function wslHostSshManagedRefusal(
       await listEnvironments(userDataPath, { recoverBlankStore: true }),
       await readPublicKey(distro)
     )
-    return sharing
-      ? wslHostAddRefusal('ssh-managed', 'sshManaged', { distro, server: sharing.name })
-      : null
+    if (!sharing) {
+      return null
+    }
+    const sharedServer = sharedServerKind(sharing)
+    const params = { distro, server: listedServerName(sharing) }
+    return {
+      ...wslHostAddRefusal('ssh-managed', REFUSAL_CODE[sharedServer], params),
+      sharedServer
+    }
   } catch (error) {
     void noteWslHostSetupError(distro, error, { adding: true })
-    return (
-      wslHostAddNotStartedRefusal(error, distro) ?? {
-        ok: false,
-        kind: 'failed',
-        message: errorMessage(error),
-        failureReason: wslHostFailureReason(error)
-      }
-    )
+    const refusal =
+      wslHostAddNotStartedRefusal(error, distro) ?? (await commandRefusal(error, distro))
+    if (refusal) {
+      return refusal.failureDetail ? { ...refusal, failedStep: 'key_read' } : refusal
+    }
+    return {
+      ok: false,
+      kind: 'failed',
+      message: errorMessage(error),
+      failureReason: wslHostFailureReason(error),
+      failedStep: 'key_read',
+      ...wslHostFailureDetails(error)
+    }
   }
 }

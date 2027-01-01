@@ -12,7 +12,7 @@ import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation
 import type { SleepingMailRecordIndex } from './sleeping-mail-record-index'
 import { unmountedSleptLeaf } from './unmounted-slept-leaf'
 
-export type SleptAgentPanesHost = {
+type SleptAgentPanesHost = {
   readonly identity: TerminalIdentitySource
   readonly leafHandles: Pick<SleptLeafHandles, 'handleOf'>
   readonly recordIndex: SleepingMailRecordIndex

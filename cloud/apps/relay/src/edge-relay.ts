@@ -8,7 +8,7 @@ import {
 } from './cell/admission/cell-admission-selector.js'
 import type { RelayDatabase, SqlRow } from './database/database.js'
 import { isPostgresPoolAcquireFailure } from './database/postgres-pool-pressure.js'
-import type { EdgeAssignmentFailureCause } from './observability/relay-observability.js'
+import type { EdgeAssignmentFailureCause } from './observability/relay-runtime-observer.js'
 import {
   EDGE_ADMIN_LOCKED_TIMEOUT_MS,
   EdgeAdminUnavailableError,
@@ -25,6 +25,7 @@ import {
   EDGE_EXPORT_SKIP_AFTER_MS,
   EdgeMoveBusyError,
   EdgeMoveDeferredError,
+  EdgeOwnerConflictError,
   ExportedDeviceSchema,
   deviceRow,
   integer,
@@ -40,6 +41,7 @@ export {
   EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS,
   EdgeMoveBusyError,
   EdgeMoveDeferredError,
+  EdgeOwnerConflictError,
   edgeCohortBucket,
   inEdgeCohort,
   mapEpochFloor,
@@ -262,7 +264,8 @@ export class EdgeAssignments {
 
   // Pushes the row just written (epoch `epoch`, still uncommitted) with the host's devices. An edge
   // that already holds a newer or different epoch (an earlier push whose move never committed)
-  // names it; the row is re-minted above it once. Any failure rolls the move back (503, retry).
+  // names it; the row is re-minted above it once. Any failure rolls the move back (503, retry), as
+  // does another account holding the host (403, final).
   private async pushOnto(
     transaction: RelayDatabase,
     identity: Identity,
@@ -299,6 +302,9 @@ export class EdgeAssignments {
       if (result.outcome === 'applied' || result.outcome === 'unchanged') {
         return assignmentEpoch
       }
+      if (result.outcome === 'owner_conflict') {
+        throw new EdgeOwnerConflictError()
+      }
       assignmentEpoch = Math.max(assignmentEpoch, result.assignmentEpoch) + 1
       await transaction.query(
         `UPDATE relay_assignments SET assignment_epoch = ? WHERE user_id = ? AND relay_host_id = ?`,
@@ -327,7 +333,8 @@ export class EdgeAssignments {
 
   // A host on the edge is about to be placed elsewhere (cohort off, rollback): first take its
   // devices back. The edge refuses while the desktop is connected and otherwise freezes the host
-  // (30 s), so nothing changes after the snapshot. Returns false when the host is not on the edge.
+  // (30 s), so nothing changes after the snapshot. Returns false when the edge
+  // does not hold the host for this account.
   async leaveEdge(identity: Identity): Promise<boolean> {
     if (!this.seeded || !this.admin) {
       return false
@@ -347,7 +354,7 @@ export class EdgeAssignments {
     }
     let exported
     try {
-      exported = await this.admin.exportHost(identity.relayHostId)
+      exported = await this.admin.exportHost(identity)
     } catch (error) {
       if (!(error instanceof EdgeAdminUnavailableError)) {
         throw error
@@ -374,6 +381,12 @@ export class EdgeAssignments {
     this.exportLastFailureAt = undefined
     if (exported.outcome === 'busy') {
       throw new EdgeMoveBusyError('export_busy')
+    }
+    // Another account took the host over, so the edge no longer has this one's devices. No fence: the
+    // edge does not claim the host for this account.
+    if (exported.outcome === 'mismatch') {
+      await this.skipExport(identity, 'owner_mismatch')
+      return false
     }
     // An object with no assignment never held this host's data (or was erased): keep Postgres.
     if (!exported.assignment) {

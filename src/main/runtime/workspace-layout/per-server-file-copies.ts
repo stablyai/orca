@@ -12,7 +12,7 @@ import {
   renameFileWithWindowsRetry
 } from '#shared/file-write/windows-retry-file-operations'
 
-export type FileCopy = { path: string; raw: string }
+type FileCopy = { path: string; raw: string }
 
 export const pathForUnsaved = (filePath: string): string => `${filePath}.${randomUUID()}.unsaved`
 

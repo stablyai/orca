@@ -4,7 +4,7 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type {
   ChatUnavailableReason,
   NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 
 export function chatUnavailableLabel(
   reason: ChatUnavailableReason,

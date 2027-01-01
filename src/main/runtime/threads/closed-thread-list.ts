@@ -1,12 +1,28 @@
+import { chatPaneAddressTabId } from '#shared/agent-session/view/chat-pane-address'
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { closedThreadDoneAt, threadKey, type ThreadRecord } from '#shared/threads/thread-record'
+import {
+  closedThreadDoneAt,
+  threadKey,
+  type ThreadIdentity,
+  type ThreadRecord
+} from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
 import type { ThreadSnoozeState } from '../push/notifications/thread-notification-snoozes'
 import { returnFields } from './open-thread-states'
 
-export function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
+/** At least as loose as any host compares paths; the summary lookup decides. */
+export const loosePath = (workspace: string): string =>
+  workspace
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .toLowerCase()
+    .replace('//wsl$/', '//wsl.localhost/')
+    .replace('::/private/', '::/')
+    .replace(/\/+$/, '')
+
+export function canReopen({ chat, provider, agent }: ThreadIdentity): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
 }
 
@@ -76,4 +92,24 @@ export function closedThreads(
       ]
     })
     .sort((a, b) => b.at - a.at)
+}
+
+type RowNamer = (row: {
+  paneKey: string
+  tabId: string
+  worktreeId: string
+  agentType: string
+}) => string | null | undefined
+
+/** A chat can be renamed after it closed. */
+export function closedThreadTitles(nameOf: RowNamer): (record: ThreadRecord) => string {
+  return ({ chat, workspace, agent, pane, last }) =>
+    (chat &&
+      nameOf({
+        paneKey: pane,
+        tabId: chatPaneAddressTabId(chat),
+        worktreeId: workspace,
+        agentType: agent
+      })) ||
+    (last?.title ?? '')
 }

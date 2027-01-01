@@ -2,7 +2,7 @@ import type { SubscriberDeliveryRetention } from './agent-session-subscriber-del
 
 type RetentionSource = { retention(counted: Set<object>): SubscriberDeliveryRetention[] }
 
-export type SubscriberRetentionSummary = {
+type SubscriberRetentionSummary = {
   /** Subscribers with delivery work running or waiting. */
   busy: number
   pending: number

@@ -19,7 +19,7 @@ import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../nati
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
-export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
+const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
   running: 'Running',
   ran: 'Ran',
   reading: 'Reading',

@@ -1,5 +1,5 @@
 // Warn once per workspace/caller to avoid flooding logs on repeated activity/persist/sweep events (#10634).
-export const ambiguousOwnerWarnedWorktreeIds = new Map<string, Set<string>>()
+const ambiguousOwnerWarnedWorktreeIds = new Map<string, Set<string>>()
 
 /** Re-arms the once-per-workspace warnings; called from every worktree teardown path. */
 export function forgetAmbiguousOwnerWarnings(worktreeIds: Iterable<string>): void {

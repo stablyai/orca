@@ -4,7 +4,7 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '#shared/repository/repo-types'
-import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { resolveAgentResumeLaunchTarget } from './agent-resume-launch-target'
@@ -12,9 +12,9 @@ import { launchSleepingAgentSession } from './sleeping-agent-session-launch'
 import {
   resolveLocalWindowsTerminalRuntimeOptions,
   resolveLocalWindowsTerminalShellOverrideForTab
-} from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { resolveWindowsShellStartupFamily } from '../../../../../shared/shell/launch/windows-terminal-shell'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+} from '#shared/shell/launch/local-windows-terminal-runtime'
+import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 
 const WINDOWS_HOST: ProjectExecutionRuntimeResolution = {
   status: 'resolved',

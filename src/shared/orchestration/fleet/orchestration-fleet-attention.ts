@@ -1,6 +1,6 @@
 import type { FleetWorkerOutcome } from './orchestration-fleet-outcome-resolution'
 
-export const ORCHESTRATION_FLEET_ATTENTION_CATEGORIES = [
+const ORCHESTRATION_FLEET_ATTENTION_CATEGORIES = [
   'guidance',
   'input',
   'approval',
@@ -22,7 +22,7 @@ export type OrchestrationFleetAttention = {
   pendingApprovalSequence?: number
 }
 
-export type OrchestrationFleetAttentionFacts = {
+type OrchestrationFleetAttentionFacts = {
   isRoot: boolean
   outcome?: FleetWorkerOutcome
   pendingInput?: boolean

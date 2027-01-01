@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 
-export type MobileDictationLeaveHold = {
+type MobileDictationLeaveHold = {
   holdsLeave: boolean
   // True when this leave must wait: it stops a recording so its text is inserted, and the next leave goes.
   hold: (destination?: 'shell') => boolean

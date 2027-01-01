@@ -3,8 +3,8 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   getClosedIssueReason,
   type GitHubWorkItem
-} from '../../../../../../shared/github/work-items/work-item-types'
-import type { GitHubIssueCloseReason } from '../../../../../../shared/work-items/issue-mutation-types'
+} from '#shared/github/work-items/work-item-types'
+import type { GitHubIssueCloseReason } from '#shared/work-items/issue-mutation-types'
 
 export type GitHubWorkItemStatusItem = Pick<GitHubWorkItem, 'type' | 'state' | 'stateReason'>
 

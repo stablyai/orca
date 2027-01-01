@@ -28,7 +28,7 @@ function createWorker(): Worker {
 }
 
 /** fs.Dir can synchronously lstat unknown entry types, even during async iteration. */
-export class DetectionDirectoryWorkerClient {
+class DetectionDirectoryWorkerClient {
   private readonly host: LazyWorkerThreadHost<DetectionDirectoryResponse>
   private readonly pending = new Map<
     number,
