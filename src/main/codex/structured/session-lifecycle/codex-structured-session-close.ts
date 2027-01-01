@@ -127,6 +127,9 @@ export async function closeCodexPublishedSession(
     requested: options?.requestedClose ?? true,
     reason: options?.unexpectedReason ?? new Error('codex session closed')
   }
+  const discardCopy = session.discardCopy
+  session.discardCopy = undefined
+  await discardCopy?.()
   // Keep unproven closes indexed for a safe retry.
   const exited = await session.connection.close()
   if (exited !== true) {

@@ -48,6 +48,8 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   resumeThreadId: string | null
   /** Codex thread IDs in the active conversation lineage before this start. */
   priorThreadIds?: readonly string[]
+  /** A rewind of the saved thread is not settled; only that thread can settle it. */
+  rewindPending?: boolean
   /** Replace an unsaved thread created by this session; never supersede a proven resume. */
   supersedeIfUnsaved?: boolean
   permissionPolicy?: CodexStructuredPermissionPolicy
@@ -233,6 +235,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** Ephemeral compatibility roster; durable child records own runtime state. */
   backgroundTasks: CodexBackgroundTaskTracker
   skillReport?: CodexSkillReport
+  /** Deletes the copy this session opened on, until the host starts saving it as the chat's own. */
+  discardCopy?: () => Promise<void>
   unbindReadingControl?: () => void
   /** Terminates this exact child as an unexpected death and enters host recovery. */
   forceCloseUnexpected?: (reason: Error) => Promise<boolean>
@@ -332,15 +336,26 @@ export class CodexAcquisitionRegistry {
     return this.attempts.get(sessionId)
   }
 
-  /** Two chats starting on one thread both learn of it, whichever asks first. */
-  holdsThread(threadId: string, except: CodexAcquisitionAttempt): boolean {
-    for (const attempt of this.attempts.values()) {
-      if (attempt !== except && !attempt.cancelled && attempt.resumeThreadId === threadId) {
-        attempt.threadContested = true
-        return true
-      }
+  /** Two chats starting on one thread both learn of it, whichever registers first. */
+  setThread(attempt: CodexAcquisitionAttempt, threadId: string | null): void {
+    attempt.resumeThreadId = threadId
+    for (const other of this.othersOn(threadId, attempt)) {
+      other.threadContested = true
+      attempt.threadContested = true
     }
-    return except.threadContested === true
+  }
+
+  holdsThread(threadId: string, except: CodexAcquisitionAttempt): boolean {
+    return except.threadContested === true || this.othersOn(threadId, except).length > 0
+  }
+
+  /** A stopped start still counts until its server is proven gone. */
+  private othersOn(threadId: string | null, except: CodexAcquisitionAttempt) {
+    return threadId === null
+      ? []
+      : [...this.attempts.values()].filter(
+          (other) => other !== except && !other.exitProven && other.resumeThreadId === threadId
+        )
   }
 
   deleteIfCurrent(sessionId: string, attempt: CodexAcquisitionAttempt): void {

@@ -8,6 +8,7 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { recordAgentSessionProviderHandle } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-transition'
 import { agentSessionInstructionsContext } from '../../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionRecordCommand } from '../../../runtime/agent-session/records/agent-session-record-command'
+import { JournalIndeterminateWriteError } from '../../agent-session-journal/sql-writer/journal-sql-owner-worker'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionProviderOpenResult } from './structured-agent-session-provider-open-contract'
 import type { StructuredAgentSessionProviderStartedContext } from './structured-agent-session-provider-started'
@@ -145,6 +146,15 @@ async function commitStartedHandle(
   return record
 }
 
+function journalWriteMayHaveLanded(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (current instanceof JournalIndeterminateWriteError) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Persist the opened handle before delivery so future starts can resume; false if no handle is proven. */
 export async function recordStartedHandle(
   context: StructuredAgentSessionProviderStartedContext,
@@ -157,6 +167,7 @@ export async function recordStartedHandle(
     // Only an already-proven handle permits open without a new link.
     return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
   }
+  event.unsavedCopy?.claim()
   try {
     const committed = await commitStartedHandle(context, event, {
       kind: 'provider-handle',
@@ -185,6 +196,13 @@ export async function recordStartedHandle(
       sessionId: event.sessionId,
       error
     })
+    // A write that may have landed keeps the copy: a stray one is better than a deleted chat.
+    if (
+      !journalWriteMayHaveLanded(error) &&
+      store.getRecord(event.sessionId)?.providerHandleChain.at(-1)?.linkId !== link.linkId
+    ) {
+      await event.unsavedCopy?.discard()
+    }
     return false
   }
 }

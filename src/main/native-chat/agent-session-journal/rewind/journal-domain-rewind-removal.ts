@@ -87,7 +87,10 @@ export function removeJournalDomainRewindSuffix(
     FROM rewind_context context CROSS JOIN journal_items item ${JOURNAL_REWIND_JOINS}
     WHERE item.session_id=context.session_id AND item.epoch=context.epoch AND item.sequence>?
       AND NOT (${kept}) AND NOT (substr(item.item_id,1,5)='orca:' AND COALESCE(send.queued,0)=1)
-      AND item.item_id NOT GLOB '${COPY_NOTICE_KEY}*'`).run(...bindings, floor)
+      AND NOT (item.kind='status' AND item.item_id GLOB '${COPY_NOTICE_KEY}*')`).run(
+    ...bindings,
+    floor
+  )
   const removed = db
     .prepare(`SELECT item_id,turn_id,special FROM journal_rewind_removals
     ORDER BY sequence,sequence_index,ordinal`)

@@ -198,7 +198,7 @@ export async function tryForkIdleExternallyLockedCodexThread(
       threadSource: 'user',
       ...codexForkModelOverrides(input.model, pre.sourceThread)
     },
-    { timeoutMs, deleteIfAbandoned: true }
+    { timeoutMs }
   )
   let discarding: Promise<void> | undefined
   const discard = (): Promise<void> =>

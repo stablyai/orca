@@ -62,8 +62,10 @@ export async function readCodexHistoryJournalView(
   helperCards = false,
   savedSpawns = false,
   workingHelpers?: ReadonlyMap<string, string | null>,
-  relay?: CodexAppServerConnection['relay'],
-  lineageThreadIds?: readonly string[]
+  {
+    relay,
+    lineageThreadIds
+  }: { relay?: CodexAppServerConnection['relay']; lineageThreadIds?: readonly string[] } = {}
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
   const query = {
     threadId,

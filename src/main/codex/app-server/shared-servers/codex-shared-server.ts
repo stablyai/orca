@@ -234,7 +234,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return { writerStopped: true, workloadGone: this.workloadVerdict() === 'exited' }
   }
 
-  abandon(threadId: string, lease: CodexSharedServerLease, deleteFork = false): Promise<boolean> {
+  abandon(threadId: string, lease: CodexSharedServerLease): Promise<boolean> {
     // The chat's own provisional claim (a resume it gave up on) is let go; another chat's isn't.
     this.router.unclaim(threadId, lease)
     if (this.router.isClaimed(threadId)) {
@@ -242,28 +242,15 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     }
     this.router.retire(threadId)
     lease.abandonedThreads.add(threadId)
-    const conn = this.physicalConnection
     const letGo =
-      !conn || this.closed
+      !this.physicalConnection || this.closed
         ? Promise.resolve(false)
         : unsubscribeCodexThreads(
-            conn,
+            this.physicalConnection,
             [threadId],
             RELEASE_REQUEST_TIMEOUT_MS,
             this.threadClosings
-          ).then(async (unsubscribed) => {
-            if (deleteFork && !this.closed) {
-              await conn
-                .request('thread/delete', { threadId }, { timeoutMs: RELEASE_REQUEST_TIMEOUT_MS })
-                .catch((error: unknown) =>
-                  console.warn(
-                    `[codex-shared-server] deleting unused thread ${threadId} failed`,
-                    error
-                  )
-                )
-            }
-            return unsubscribed
-          })
+          )
     lease.abandoning.add(letGo)
     return letGo
   }

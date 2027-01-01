@@ -32,6 +32,9 @@ export type StructuredAgentSessionProviderOpenResult = {
   link?: AgentSessionProviderHandleLink
   /** A line for the transcript about `link`, saved in the same write, so neither exists alone. */
   linkNotice?: AgentSessionHostStatusPresentation
+  /** `link` names a new copy of the saved conversation. Until `claim`, closing the agent deletes it;
+   *  `discard` deletes it when its link was surely not saved. */
+  unsavedCopy?: { claim: () => void; discard: () => Promise<void> }
   reportedOptions: AgentSessionOptionsResult['current']
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */
   steering?: AgentSessionCapabilities['steering']

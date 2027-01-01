@@ -4,7 +4,6 @@ import {
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
-import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   tryForkIdleExternallyLockedCodexThread,
   type CodexForkCleanup
@@ -161,54 +160,70 @@ function shellEnvironmentSetConfig(
   )
 }
 
-function isOrcaOwnedActiveWriterError(error: CodexAppServerRequestError): boolean {
-  return isPlainRecord(error.data) && error.data.orcaOwnedWriter === true
+type CodexThreadOpenLaunch = CodexForkCleanup & {
+  cwd: string
+  /** null is the user's own home. */
+  codexHome?: string | null
+  resumeThreadId: string | null
+  supersedeIfUnsaved?: boolean
+  heldByOtherSession?: () => boolean
+  /** This chat must not go on in a copy now: a rewind is pending, or its server is shared. */
+  copyBlocked?: boolean
+  rolloutHome?: string | null
+  permissionPolicy?: CodexStructuredPermissionPolicy
+  /** Avoid a duplicate base prompt caused by switching models on the first turn. */
+  model?: string
+  threadConfig?: Record<string, unknown>
+  commandEnv?: Record<string, string>
+  developerInstructions?: string
+  ephemeral?: boolean
+  resumeEvidence?: CodexResumeEvidence
 }
 
-function recoverExternallyLockedThread(
-  input: {
-    connection: Pick<CodexAppServerConnection, 'request'>
-    error: CodexAppServerRequestError
-    stuckWriter: boolean
-    resumeThreadId: string
-    heldByOtherSession?: boolean | (() => boolean)
-    ephemeral?: boolean
-    rolloutHome?: string | null
-    threadSettings: Record<string, unknown>
-    config: Record<string, unknown>
-    threadConfig?: Record<string, unknown>
-    model?: string
-    timeoutMs: number | null | undefined
-    signal?: AbortSignal
-  } & CodexForkCleanup
-): Promise<Record<string, unknown> | null> {
-  const isHeldByOtherSession =
-    typeof input.heldByOtherSession === 'function'
-      ? input.heldByOtherSession
-      : () => input.heldByOtherSession === true
-  if (
-    input.stuckWriter ||
-    codexThreadStuckOnOrcaServer(input.resumeThreadId) ||
-    isOrcaOwnedActiveWriterError(input.error) ||
-    isHeldByOtherSession() ||
-    input.ephemeral
-  ) {
-    return Promise.resolve(null)
+/** The chat goes on in its own copy when only another app's idle hold stops it; otherwise refuses. */
+async function continueLockedThread(input: {
+  connection: Pick<CodexAppServerConnection, 'request'>
+  launch: CodexThreadOpenLaunch
+  error: CodexAppServerRequestError
+  stuckWriter: boolean
+  resumeThreadId: string
+  threadSettings: Record<string, unknown>
+  config: Record<string, unknown>
+  timeoutMs: number | null | undefined
+  signal?: AbortSignal
+}): Promise<Record<string, unknown>> {
+  const { launch, error, stuckWriter, resumeThreadId } = input
+  const heldByOrca = stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
+  const forked =
+    heldByOrca || launch.copyBlocked || launch.ephemeral
+      ? null
+      : await tryForkIdleExternallyLockedCodexThread({
+          connection: input.connection,
+          sourceThreadId: resumeThreadId,
+          rolloutHome: launch.rolloutHome,
+          isHeldByOtherSession: launch.heldByOtherSession,
+          threadSettings: input.threadSettings,
+          config: input.config,
+          threadConfig: launch.threadConfig,
+          model: launch.model,
+          timeoutMs: input.timeoutMs,
+          signal: input.signal,
+          onForkSent: launch.onForkSent,
+          onForkLeft: launch.onForkLeft
+        })
+  if (forked) {
+    return forked
   }
-  return tryForkIdleExternallyLockedCodexThread({
-    connection: input.connection,
-    sourceThreadId: input.resumeThreadId,
-    rolloutHome: input.rolloutHome,
-    isHeldByOtherSession,
-    threadSettings: input.threadSettings,
-    config: input.config,
-    threadConfig: input.threadConfig,
-    model: input.model,
-    timeoutMs: input.timeoutMs,
-    signal: input.signal,
-    onForkSent: input.onForkSent,
-    onForkLeft: input.onForkLeft
-  })
+  throw withProviderDiagnostic(
+    Object.assign(
+      new AgentSessionAcquisitionRefusal(
+        error.message,
+        heldByOrca ? 'conversationHeldByOrcaServer' : 'conversationOpenElsewhere'
+      ),
+      { cause: error }
+    ),
+    providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
+  )
 }
 
 /** What the opens of one start learned about the saved thread they resume. */
@@ -216,23 +231,7 @@ type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
-  launch: CodexForkCleanup & {
-    cwd: string
-    /** null is the user's own home. */
-    codexHome?: string | null
-    resumeThreadId: string | null
-    supersedeIfUnsaved?: boolean
-    heldByOtherSession?: boolean | (() => boolean)
-    rolloutHome?: string | null
-    permissionPolicy?: CodexStructuredPermissionPolicy
-    /** Avoid a duplicate base prompt caused by switching models on the first turn. */
-    model?: string
-    threadConfig?: Record<string, unknown>
-    commandEnv?: Record<string, string>
-    developerInstructions?: string
-    ephemeral?: boolean
-    resumeEvidence?: CodexResumeEvidence
-  },
+  launch: CodexThreadOpenLaunch,
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
   signal?: AbortSignal
@@ -348,40 +347,18 @@ export async function openCodexThread(
         connection.markOutdated?.(resumeThreadId)
       }
       if (stuckWriter || isCodexActiveWriterError(error, resumeThreadId)) {
-        const forked = await recoverExternallyLockedThread({
+        opened = await continueLockedThread({
           connection,
+          launch,
           error,
           stuckWriter,
           resumeThreadId,
-          heldByOtherSession: launch.heldByOtherSession,
-          ephemeral: launch.ephemeral,
-          rolloutHome: launch.rolloutHome,
           threadSettings,
           config,
-          threadConfig: launch.threadConfig,
-          model: launch.model,
           timeoutMs,
-          signal,
-          onForkSent: launch.onForkSent,
-          onForkLeft: launch.onForkLeft
+          signal
         })
-        if (forked) {
-          opened = forked
-          forkedFromThreadId = resumeThreadId
-        } else {
-          throw withProviderDiagnostic(
-            Object.assign(
-              new AgentSessionAcquisitionRefusal(
-                error.message,
-                stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
-                  ? 'conversationHeldByOrcaServer'
-                  : 'conversationOpenElsewhere'
-              ),
-              { cause: error }
-            ),
-            providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
-          )
-        }
+        forkedFromThreadId = resumeThreadId
       } else {
         if (!isCodexNoRolloutError(error, resumeThreadId)) {
           throw error

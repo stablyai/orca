@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
+import { createCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'
 import { CodexAcquisitionRegistry } from './codex-structured-session-state'
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -266,13 +267,12 @@ describe('external active writer lock recovery via thread/fork', () => {
   const FORK_ID = '01a2c274-bbbb-71b3-86b0-11d290a4eced'
   const SUFFIX = `2026/12/29/rollout-2026-12-29T12-00-00-${SOURCE_ID}.jsonl`
 
-  const activeWriterError = (orcaOwnedWriter = false) =>
+  const activeWriterError = () =>
     new CodexAppServerRequestError(
       'thread/resume',
       -32600,
       `codex app-server thread/resume failed: thread ${SOURCE_ID} already has an active writer`,
-      `thread ${SOURCE_ID} already has an active writer`,
-      orcaOwnedWriter ? { orcaOwnedWriter: true } : undefined
+      `thread ${SOURCE_ID} already has an active writer`
     )
 
   async function withRollout(
@@ -298,7 +298,7 @@ describe('external active writer lock recovery via thread/fork', () => {
     await withRollout(settled, async (home, rolloutPath) => {
       const server = codexAppServer({}, false, (method) => {
         if (method === 'thread/resume') {
-          throw activeWriterError(false)
+          throw activeWriterError()
         }
         if (method === 'thread/read') {
           return {
@@ -350,7 +350,7 @@ describe('external active writer lock recovery via thread/fork', () => {
     await withRollout(running, async (home, rolloutPath) => {
       const server = codexAppServer({}, false, (method) => {
         if (method === 'thread/resume') {
-          throw activeWriterError(false)
+          throw activeWriterError()
         }
         if (method === 'thread/read') {
           return { thread: { id: SOURCE_ID, path: rolloutPath } }
@@ -379,7 +379,7 @@ describe('external active writer lock recovery via thread/fork', () => {
     await withRollout(settled, async (home, rolloutPath) => {
       const server = codexAppServer({}, false, async (method) => {
         if (method === 'thread/resume') {
-          throw activeWriterError(false)
+          throw activeWriterError()
         }
         if (method === 'thread/read') {
           return { thread: { id: SOURCE_ID, path: rolloutPath } }
@@ -412,41 +412,44 @@ describe('external active writer lock recovery via thread/fork', () => {
     })
   })
 
-  it('never forks when the active writer belongs to another Orca chat', async () => {
+  it.each([
+    ['another Orca chat holds it', { held: true }, false],
+    ['a rewind of it is not settled', { launch: { rewindPending: true } }, false],
+    ['its server is shared', { sharedServer: true }, false],
+    ['only another app holds it', {}, true]
+  ])('continues a locked thread in a copy only when safe: %s', async (_name, on, copies) => {
     const settled = [
       JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })
     ]
     await withRollout(settled, async (home, rolloutPath) => {
-      for (const mode of ['shared', 'separate'] as const) {
-        const server = codexAppServer({}, false, (method) => {
-          if (method === 'thread/resume') {
-            throw activeWriterError(mode === 'shared')
-          }
-          if (method === 'thread/read') {
-            return { thread: { id: SOURCE_ID, path: rolloutPath } }
-          }
-          if (method === 'thread/turns/list') {
-            return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
-          }
-          if (method === 'thread/fork') {
-            return { thread: { id: FORK_ID, turns: [] }, model: 'gpt', serviceTier: null }
-          }
-          return undefined
-        })
-        await expect(
-          openCodexThread(
-            server.connection,
-            {
-              cwd: '/work',
-              resumeThreadId: SOURCE_ID,
-              rolloutHome: home,
-              heldByOtherSession: mode === 'separate'
-            },
-            null
-          )
-        ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
-        expect(server.calls.some((c) => c.method === 'thread/fork')).toBe(false)
+      const server = codexAppServer({}, false, (method) => {
+        if (method === 'thread/resume') {
+          throw activeWriterError()
+        }
+        if (method === 'thread/read') {
+          return { thread: { id: SOURCE_ID, path: rolloutPath } }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
+        }
+        if (method === 'thread/fork') {
+          return { thread: { id: FORK_ID, turns: [] }, model: 'gpt', serviceTier: null }
+        }
+        return undefined
+      })
+      const { start, openInput } = context(server.connection, SOURCE_ID, {
+        codexHome: home,
+        ...('launch' in on ? on.launch : {})
+      })
+      Object.assign(start, { sharedServer: 'sharedServer' in on })
+      if ('held' in on) {
+        Object.assign(start.acquisitions, { holdsThread: () => true })
       }
+      const opening = openCodexStructuredSession(start, openInput)
+      await (copies
+        ? expect(opening).resolves.toMatchObject({ linkNotice: 'continued-in-copy' })
+        : expect(opening).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' }))
+      expect(server.calls.some((c) => c.method === 'thread/fork')).toBe(copies)
     })
   })
 
@@ -467,7 +470,10 @@ describe('external active writer lock recovery via thread/fork', () => {
     }
     const [a, b] = [acquisitions.get('a')!, acquisitions.get('b')!]
     expect(acquisitions.holdsThread(SOURCE_ID, b)).toBe(true)
+    // A stopped start counts until its server is gone, and `a` stays refused after that.
     b.cancelled = true
+    expect(acquisitions.holdsThread(SOURCE_ID, createCodexAcquisitionAttempt())).toBe(true)
+    b.exitProven = true
     expect(acquisitions.holdsThread(SOURCE_ID, a)).toBe(true)
   })
 
@@ -481,7 +487,7 @@ describe('external active writer lock recovery via thread/fork', () => {
         let discard: (() => Promise<void>) | undefined
         const server = codexAppServer({}, false, (method, params) => {
           if (method === 'thread/resume') {
-            throw activeWriterError(false)
+            throw activeWriterError()
           }
           if (method === 'thread/read') {
             return { thread: { id: SOURCE_ID, path: rolloutPath } }
@@ -532,7 +538,7 @@ describe('external active writer lock recovery via thread/fork', () => {
     await withRollout(truncated, async (home, rolloutPath) => {
       const server = codexAppServer({}, false, (method) => {
         if (method === 'thread/resume') {
-          throw activeWriterError(false)
+          throw activeWriterError()
         }
         if (method === 'thread/read') {
           return { thread: { id: SOURCE_ID, path: rolloutPath } }
@@ -559,7 +565,7 @@ describe('external active writer lock recovery via thread/fork', () => {
       for (const variant of ['active', 'missing-status'] as const) {
         const server = codexAppServer({}, false, (method) => {
           if (method === 'thread/resume') {
-            throw activeWriterError(false)
+            throw activeWriterError()
           }
           if (method === 'thread/read') {
             return {
@@ -603,7 +609,7 @@ describe('external active writer lock recovery via thread/fork', () => {
       let forked = false
       const server = codexAppServer({}, false, (method) => {
         if (method === 'thread/resume') {
-          throw activeWriterError(false)
+          throw activeWriterError()
         }
         if (method === 'thread/read') {
           return { thread: { id: SOURCE_ID, path: forked ? revertedPath : rolloutPath } }
@@ -631,7 +637,7 @@ describe('external active writer lock recovery via thread/fork', () => {
       let acquiredByPeer = false
       const peerServer = codexAppServer({}, false, (method) => {
         if (method === 'thread/resume') {
-          throw activeWriterError(false)
+          throw activeWriterError()
         }
         if (method === 'thread/read') {
           return { thread: { id: SOURCE_ID, path: rolloutPath } }

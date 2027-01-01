@@ -41,6 +41,8 @@ export async function catchUpCodexThread(input: {
   connection: Pick<CodexAppServerConnection, 'request' | 'relay'>
   threadId: string
   lineageThreadIds?: readonly string[]
+  /** The copy whose turns these are, while they are still saved as `threadId`'s. */
+  readThreadId?: string
   returnedTurns?: readonly unknown[]
   paginate?: boolean
   /** The server kept running since the chat last saw it: its running turns are still running. */
@@ -77,17 +79,10 @@ export async function catchUpCodexThread(input: {
     workingHelpers?: ReadonlyMap<string, string | null>,
     withRelay?: CodexAppServerConnection['relay']
   ) =>
-    viewOf(
-      history,
-      threadId,
-      signal,
-      !!helper,
-      withCards,
-      rebuild,
-      workingHelpers,
-      withRelay,
-      input.lineageThreadIds
-    )
+    viewOf(history, threadId, signal, !!helper, withCards, rebuild, workingHelpers, {
+      relay: withRelay,
+      lineageThreadIds: input.lineageThreadIds
+    })
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -115,7 +110,7 @@ export async function catchUpCodexThread(input: {
       const read = readWindow(!!helper, {
         onSummary: limit?.onSummary,
         connection,
-        threadId,
+        threadId: input.readThreadId ?? threadId,
         signal,
         deadline,
         check,

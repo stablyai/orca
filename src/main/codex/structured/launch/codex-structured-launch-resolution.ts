@@ -191,6 +191,8 @@ export function codexStructuredLaunchPart(
     const args = launchArgs.codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
+    const rewindPhase = record.rewind?.phase
+    const rewindPending = rewindPhase === 'prepared' || rewindPhase === 'provider-succeeded'
     const priorThreadIds = activeCodexLineageThreadIds(record.providerHandleChain)
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.
     const model = record.options?.model
@@ -308,6 +310,7 @@ export function codexStructuredLaunchPart(
         ...(checkNamed ? { checkNamed } : {}),
         resumeThreadId,
         ...(priorThreadIds.length > 0 ? { priorThreadIds } : {}),
+        ...(rewindPending ? { rewindPending } : {}),
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'

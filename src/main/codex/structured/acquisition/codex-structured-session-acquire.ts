@@ -59,7 +59,7 @@ export async function acquireCodexStructuredSession(input: {
       ? provenHandle.nativeId
       : null
   // Before the first wait, so another chat starting on this thread sees it.
-  attempt.resumeThreadId = primaryThreadId
+  acquisitions.setThread(attempt, primaryThreadId)
   const subagentExecutions = new CodexSubagentExecutions()
   const dispatchEchoes = createCodexDispatchEchoes(
     () => deps.onHeldSendsChanged?.({ sessionId }),
@@ -120,7 +120,7 @@ export async function acquireCodexStructuredSession(input: {
       start
     )
     acquisitions.assertCurrent(sessionId, attempt)
-    attempt.resumeThreadId = launch.resumeThreadId
+    acquisitions.setThread(attempt, launch.resumeThreadId)
     launchHome = await accounts.codexAcquireReplayAccount(launch, acquireInput)
     acquisitions.assertCurrent(sessionId, attempt)
     authRetirement.recordCodexAttemptAuthLaunch(attempt, launch.codexHome)

@@ -167,6 +167,8 @@ export async function openCodexStructuredSession(
         ...prepared.launch,
         commandEnv,
         heldByOtherSession,
+        // A shared server's late reply can't be cleaned up without racing its other chats.
+        copyBlocked: launch.rewindPending === true || start.sharedServer,
         rolloutHome,
         onForkSent: (discard) => {
           attempt.discardFork = discard
@@ -206,7 +208,9 @@ export async function openCodexStructuredSession(
   )
   if (!keptRunning && translator && input.events && (returnedTurns.length > 0 || resumed)) {
     await waitForPromiseWithSignal(
-      catchUp(input.events, threadId, {
+      // A copy can still be given up, so what it inherited is saved as its source's.
+      catchUp(input.events, opened.forkedFromThreadId ?? threadId, {
+        ...(opened.forkedFromThreadId ? { readThreadId: threadId } : {}),
         ...(lineageThreadIds ? { lineageThreadIds } : {}),
         returnedTurns,
         paginate: opened.historyMode === 'paginated' || returnedTurns.length === 0,
@@ -335,7 +339,9 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
+  const discardCopy = attempt.discardFork
   attempt.discardFork = undefined
+  session.discardCopy = opened.forkedFromThreadId ? discardCopy : undefined
   for (const event of attempt.window.drain()) {
     event()
   }
@@ -376,7 +382,17 @@ export async function openCodexStructuredSession(
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()
     }),
-    ...(opened.forkedFromThreadId ? { linkNotice: 'continued-in-copy' as const } : {}),
+    ...(opened.forkedFromThreadId
+      ? {
+          linkNotice: 'continued-in-copy' as const,
+          unsavedCopy: {
+            claim: () => {
+              session.discardCopy = undefined
+            },
+            discard: async () => discardCopy?.()
+          }
+        }
+      : {}),
     reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session),
     // A compaction restores this launch's instructions, but a thread already loaded keeps older ones.
     ...(!resumed || !(keptRunning || rebuilt || start.sharedServer)
