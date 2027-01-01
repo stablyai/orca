@@ -154,11 +154,13 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       )
       // Names nobody: the bot may repeat it where people outside the team read.
       const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
+      const refusal =
+        method.name === 'bots.memory.forget'
+          ? `${botMemberRefusalText([])} Ask for it with \`orca bot change memory --old '<its line>' --title '<2 to 4 words>' --why '<who wants it and what for>'\`.`
+          : botMemberRefusalText([])
       return refuses
         ? refuses.then((refused) =>
-            refused
-              ? reject(errorResponse(request.id, meta, 'forbidden', botMemberRefusalText([]), data))
-              : admitted
+            refused ? reject(errorResponse(request.id, meta, 'forbidden', refusal, data)) : admitted
           )
         : admitted
     }
@@ -209,6 +211,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
           if (answer.refusal === 'member_refused') {
             const { message, data } = botMemberRefusal(runtime, callerScope.botId)
             return reject(errorResponse(request.id, meta, 'forbidden', message, data))
+          }
+          if (answer.refusal === 'owner_connects') {
+            const message = 'Only the bot’s owner can connect this app.'
+            return reject(errorResponse(request.id, meta, 'forbidden', message))
           }
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
         },

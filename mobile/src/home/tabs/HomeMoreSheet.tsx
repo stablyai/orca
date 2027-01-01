@@ -7,6 +7,7 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DragReorderList } from '../../components/reorder/DragReorderList'
@@ -209,7 +210,7 @@ const DestinationList = memo(function DestinationList({
       />
     )
   }
-  return (
+  const list = (
     <Animated.ScrollView
       ref={scrollRef}
       style={styles.shrink}
@@ -266,6 +267,12 @@ const DestinationList = memo(function DestinationList({
         />
       </ListGroup>
     </Animated.ScrollView>
+  )
+  return (
+    <>
+      <SheetTopFade list={scrollRef} />
+      {list}
+    </>
   )
 })
 

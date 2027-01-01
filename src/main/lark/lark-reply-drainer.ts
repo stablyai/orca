@@ -71,13 +71,16 @@ export class LarkReplyDrainer {
       return existing
     }
     const run = (async () => {
-      do {
-        this.again.delete(appId)
-        await this.drainApp(journal, appId)
-      } while (this.again.has(appId))
-    })().finally(() => {
-      this.running.delete(appId)
-    })
+      try {
+        do {
+          this.again.delete(appId)
+          await this.drainApp(journal, appId)
+        } while (this.again.has(appId))
+      } finally {
+        // In the same step as the last check: a wake after it starts a new drain.
+        this.running.delete(appId)
+      }
+    })()
     this.running.set(appId, run)
     return run
   }

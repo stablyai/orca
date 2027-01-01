@@ -222,7 +222,12 @@ export type AgentSessionSubscribeEvent =
 // ─── Status feed ────────────────────────────────────────────────────────────
 
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
-export type AgentSessionAwaitedApproval = { tool: string; input?: string }
+export type AgentSessionAwaitedApproval = {
+  tool: string
+  input?: string
+  /** `input` is the heading of the plan to approve. Older hosts omit it. */
+  inputIsPlanTitle?: true
+}
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
