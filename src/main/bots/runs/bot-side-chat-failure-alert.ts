@@ -33,11 +33,10 @@ import {
   type ChatRequestError
 } from '../../runtime/orchestration/workers/turn-stops/chat-worker-error-words'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
-import { runtimeBotChats } from '../chats/bot-chat-session'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 
-export type BotSideChatFailureContext = {
+type BotSideChatFailureContext = {
   error: ChatRequestError | null
   why: 'failed' | 'failed-continues'
   reason?: string
@@ -295,6 +294,7 @@ export async function alertBotSideChatFailure(
       db.messages.insertMessage({ id, from, to, type: 'status', subject, body })
       return to
     }
+    const { runtimeBotChats } = await import('../chats/bot-chat-session')
     const chats = runtimeBotChats(runtime)
     // Hold the Home lock through freshness recheck and insert so a Home reset cannot retire it mid-flight.
     const runInHome = async (target: ReturnType<typeof botHomeOfChat>): Promise<string | null> => {

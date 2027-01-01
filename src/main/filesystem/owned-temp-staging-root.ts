@@ -10,7 +10,7 @@ const SWEEP_CONCURRENCY = 8
 
 type CleanupResult = 'failed' | 'fresh' | 'ignored' | 'removed'
 
-export type OwnedDirectorySweepResult = {
+type OwnedDirectorySweepResult = {
   complete: boolean
   hasFailures: boolean
   hasFreshDirectories: boolean

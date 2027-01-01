@@ -28,7 +28,7 @@ import {
   type PluginEventSkipReason
 } from '../events/plugin-event-delivery'
 
-export type PluginDevEmitService = PluginDevFolderLookup & {
+type PluginDevEmitService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
   eventDelivery: PluginEventDeliveryContext
   panelBridge: {

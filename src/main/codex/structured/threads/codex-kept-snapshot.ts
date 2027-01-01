@@ -59,7 +59,7 @@ export type KeptCodexSnapshot = {
   settleUnrebuilt?: () => void
 }
 
-export type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
+type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
 
 /** Only the chat's own read is required. Any other that fails is logged and left out. */
 export async function readKeptThread(input: {
@@ -177,7 +177,7 @@ export async function readKeptThread(input: {
  * The translator is seeded with each thread's turns (a replayed start of a finished one writes
  * nothing) and numbering; the caller registers the children and restates the running work.
  */
-export async function readKeptCodexSnapshot(input: {
+async function readKeptCodexSnapshot(input: {
   connection: Connection
   translator: Pick<
     CodexJournalTranslator,

@@ -248,6 +248,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     width: 6,
     height: 6,
     borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
+    backgroundColor: colors.accentBlue
   }
 }))

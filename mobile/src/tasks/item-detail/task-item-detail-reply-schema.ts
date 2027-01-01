@@ -12,13 +12,13 @@ import {
   prNullableText,
   prStringList,
   prText,
-  prRepoIdentity
+  prRepoIdentity,
+  signedImageUrls
 } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import { MR_STATES } from '../../source-control/review/pull-request/mobile-gitlab-mr-schemas'
 import {
   detailCheckListSchema,
-  detailCommentListSchema,
-  signedImageUrls
+  detailCommentListSchema
 } from '../task-provider-entity-reply-schema'
 
 // Consumers default every field.
@@ -36,6 +36,7 @@ export const githubWorkItemDetailSchema = z
         number: z.number(),
         type: z.enum(['issue', 'pr']),
         prRepo: prRepoIdentity('prRepo'),
+        headSha: prText('headSha'),
         title: prText('title'),
         state: salvagedOptional('state', z.enum(PR_STATE)),
         updatedAt: prText('updatedAt'),

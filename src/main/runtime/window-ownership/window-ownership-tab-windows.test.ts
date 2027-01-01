@@ -521,6 +521,22 @@ describe('tab windows', () => {
     expect(h.service.claimsSnapshot().claims).toEqual([])
   })
 
+  it('reserves an already retained terminal before its tab window reconnects', async () => {
+    const h = harness({ ptyMoveFails: true })
+    h.service.bindPty('pty-b', WS_ID, h.b)
+    const group: WindowClaim = {
+      kind: 'group',
+      hostId: HOST,
+      workspaceKey: WS,
+      groupId: h.groupOf(h.b)
+    }
+
+    await h.service.beginRestore(Promise.resolve([persisted('tab-window', 'tab', [group])]), {})
+
+    expect(h.holders.get('pty-b')).toBe('tab-window')
+    h.assertInvariants()
+  })
+
   it('a holder move that fails inside the write vetoes it: no split, no claim', async () => {
     const h = harness({ ptyMoveFails: true })
     h.service.bindPty('pty-b', WS_ID, h.b)

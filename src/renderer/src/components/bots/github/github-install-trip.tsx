@@ -1,18 +1,21 @@
 import React, { useId, useRef } from 'react'
 import { BookMarked, Check, Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { awaitGitHubChange, useGitHubAwait } from '@/lib/bot-github-state'
+import { awaitGitHubChange, useGitHubAwait } from '@/lib/bots/connectors/bot-github-state'
 import type { BotRef } from '@/lib/bot-hosts'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
 import {
   closeGitHubInstall,
   GITHUB_INSTALL_FOLLOW,
   type GitHubInstallRecord,
   minimizeGitHubInstall,
   tripToGitHubInstall
-} from '@/lib/bot-github-install-record'
-import { useConnectorConnect } from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { useConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import { ConnectWaiting } from '../connectors/connector-connect-parts'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'

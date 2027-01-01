@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ExternalLink, Loader2, PlugZap, XCircle } from 'lucide-react'
 import type { AcpRegistryProbeResult } from '#shared/acp/acp-registry-types'
 import { parseCustomAcpArgsText, parseCustomAcpEnvText } from '#shared/acp/custom-acp-agents'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -159,7 +160,8 @@ export function CustomAcpProbeSection({
     }
   }, [])
 
-  const trimmedCommand = command.trim()
+  // The probe skips the schema that drops "Copy as path" quotes on save.
+  const trimmedCommand = withoutPastedWindowsPathWrapping(command).trim()
   const inputSignature = JSON.stringify({
     target,
     platform,

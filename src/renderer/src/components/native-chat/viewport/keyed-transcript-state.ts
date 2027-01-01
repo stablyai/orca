@@ -1,4 +1,4 @@
-type KeyedTranscriptState<T> = {
+export type KeyedTranscriptState<T> = {
   key: string | undefined
   value: T
 }

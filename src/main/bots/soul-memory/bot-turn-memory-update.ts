@@ -4,8 +4,10 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import {
+  BOT_MEMORY_SEED_INTRO,
   type BotMemoryChange,
   botMemoryChange,
+  botMemoryLinesInPlace,
   botMemoryOmittedNote,
   countBotMemoryLines,
   botMemoryFactKeys,
@@ -20,7 +22,7 @@ import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { quotedBotMemory } from '../turns/bot-preamble'
 
 /** Bounds on the topic files read each turn and on what is said of them. */
-export const BOT_MEMORY_TOPICS = {
+const BOT_MEMORY_TOPICS = {
   /** Files read; the rest of memory/ goes unwatched. */
   files: 100,
   /** A file larger than this (bytes) is never read: remembered by size and time, said by name. */
@@ -105,8 +107,9 @@ export function botSoulUpdateText(soul: string | null | undefined, personTurn: b
 /** MEMORY.md's change since `had` (what the agent knows, `botMemoryKnown`; null: unknown): facts now
  *  loaded that it lacks and facts it knows that are gone from the file, then how many lines past the
  *  loaded ones it still lacks. The file as a session loads it instead when that is shorter, the
- *  copy is unknown, or any loaded line other than a fact changed; null when it has neither fact
- *  change, except when recovering the prompt over an earlier update. */
+ *  copy is unknown, any loaded line other than a fact changed, or, when recovering the prompt, a line
+ *  it holds moved or the file isn't one flat list; null when it has neither fact change, except when
+ *  recovering the prompt over an earlier update. */
 export function botMemoryUpdateText(
   had: string | null,
   now: string | null,
@@ -129,11 +132,18 @@ export function botMemoryUpdateText(
           added: botMemoryChange(had, loaded).added,
           removed: botMemoryChange(had, current).removed
         })
+  const full = () =>
+    `${recovery ? COPY.memoryRecovery : COPY.memory}\n\n${quotedBotMemory(current)}`
+  // Under a second heading, a label or another line, a listed line doesn't say where it belongs.
+  const flat = lines
+    .slice(1)
+    .every((line) => !line.trim() || line === BOT_MEMORY_SEED_INTRO || /^[-*]\s/.test(line))
+  if (recovery && had !== null && !(flat && botMemoryLinesInPlace(had, loaded, current))) {
+    return full()
+  }
   if (told && isEmptyBotMemoryChange(told)) {
     return unchanged
   }
-  const full = () =>
-    `${recovery ? COPY.memoryRecovery : COPY.memory}\n\n${quotedBotMemory(current)}`
   if (!told || changedLines(told) > countBotMemoryLines(loaded)) {
     return full()
   }
@@ -154,7 +164,7 @@ export function botMemoryUpdateText(
 }
 
 /** What the agent has of a topic file: its fingerprint, and its text when short enough to diff. */
-export type BotMemoryTopic = { fingerprint: string; text: string | null }
+type BotMemoryTopic = { fingerprint: string; text: string | null }
 export type BotMemoryTopics = ReadonlyMap<string, BotMemoryTopic>
 
 /** memory/<topic>.md as it is now, by file name, in name order up to the bound. */

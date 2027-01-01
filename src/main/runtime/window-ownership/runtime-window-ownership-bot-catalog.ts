@@ -83,7 +83,7 @@ export function collectLocalBotGroupHomes(
   return homes
 }
 
-function hasCatalogBot(
+export function hasCatalogBot(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,
@@ -117,7 +117,7 @@ function hasCatalogBot(
   )
 }
 
-function isCatalogBotHome(
+export function isCatalogBotHome(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,

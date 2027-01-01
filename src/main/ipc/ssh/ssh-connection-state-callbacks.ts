@@ -17,7 +17,7 @@ import { restoreManagedHostPortForwards } from '../../ssh/port-forwarding/ssh-ma
 import { requestCredential } from './ssh-passphrase'
 import { broadcastSshState } from '../../ssh/application/ssh-renderer-broadcast'
 
-export function handleSshConnectionStateChange(targetId: string, state: SshConnectionState): void {
+function handleSshConnectionStateChange(targetId: string, state: SshConnectionState): void {
   if (state.status === 'connected') {
     clearSshCredentialDeclined(targetId)
     recordSshSignInRequirement(targetId, getSshTargetRegistryStore(), connectionManager)
@@ -47,13 +47,13 @@ export function handleSshConnectionStateChange(targetId: string, state: SshConne
 
 export function createSshConnectionCallbacks(): SshConnectionCallbacks {
   return {
-    onCredentialRequest: (targetId, kind, detail, echo, signal, abandoned) => {
+    onCredentialRequest: (targetId, kind, detail, echo, signal, abandoned, userAskpass) => {
       // After Cancel, only explicit connects may prompt again.
       if (isSshCredentialDeclined(targetId, signal)) {
         return Promise.resolve(null)
       }
       credentialRequestedForTarget.add(targetId)
-      return requestCredential(targetId, kind, detail, echo, signal, abandoned)
+      return requestCredential(targetId, kind, detail, echo, signal, abandoned, userAskpass)
     },
     onStateChange: handleSshConnectionStateChange
   }

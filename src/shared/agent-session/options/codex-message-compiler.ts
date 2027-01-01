@@ -39,6 +39,8 @@ export type StructuredMessageSteeringInputs =
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
       /** A steer now would cut off the answer the model is writing. */
       writingAnswer?: true
+      /** When the model's latest sleep ends, or ended. */
+      sleepingUntil?: number
       /** The chat's approval mode is no longer the running turn's, so a steer now would stop that turn. */
       approvalModeDiffers?: true
     }
@@ -55,7 +57,7 @@ export function codexServiceTierForFastMode(
 }
 
 /** Codex's own replacement rule, plus the default where Codex would send a level below every listed one. */
-function codexEffortToRun(
+export function codexEffortToRun(
   effort: string,
   levels: readonly string[],
   defaultEffort: string | undefined

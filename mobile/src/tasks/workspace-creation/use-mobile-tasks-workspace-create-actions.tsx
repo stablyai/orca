@@ -270,7 +270,7 @@ export function useMobileTasksWorkspaceCreateActions(
         // Its page closes here, so an unanswered question about it would be left over the list.
         setMergeMethodTaskItem(null)
         setPendingHostedMerge(null)
-        setPendingHostedStateChange((current) => (current?.source === 'task' ? null : current))
+        setPendingHostedStateChange(null)
         // This list is drawn above every screen, so it would cover the new session.
         setWorkspaceRepoPickerItem(null)
         updateForm({ target: null })
@@ -317,7 +317,8 @@ export function useMobileTasksWorkspaceCreateActions(
           'create'
         )
       } finally {
-        setCreatingKey(null)
+        // A newer create for another item may own the busy state by now.
+        setCreatingKey((key) => (key === item.key ? null : key))
       }
     },
     [

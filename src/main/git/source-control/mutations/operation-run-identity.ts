@@ -126,7 +126,7 @@ export async function readOperationRunIdentity(
 type MarkerStat = Pick<BigIntStats, 'ino' | 'birthtimeNs' | 'ctimeNs' | 'mtimeNs'>
 
 /** The identity of one marker file reading, or null when the reading is too weak to use. */
-export function markerIdentity(marker: string, info: MarkerStat): string | null {
+function markerIdentity(marker: string, info: MarkerStat): string | null {
   if (isWeakReading(info.birthtimeNs, info.mtimeNs, info.ctimeNs)) {
     return null
   }

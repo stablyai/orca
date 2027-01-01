@@ -38,11 +38,11 @@ export type BotShareSkill = {
 }
 
 /** A project the bot links for skills, on this host. */
-export type BotShareSkillProject = { name: string; path: string }
+type BotShareSkillProject = { name: string; path: string }
 
 /** A linked project with the real folder its path resolved to (null: it could not be resolved),
  *  resolved once so the listing is read from, and kept under, the same folder. */
-export type BotShareSkillRoot = BotShareSkillProject & { real: string | null }
+type BotShareSkillRoot = BotShareSkillProject & { real: string | null }
 
 type Source = {
   skills: ScannedSkill[]
