@@ -12,6 +12,7 @@ import {
   createPaneHookRow,
   createRuntime,
   insertDirectRunMessage,
+  PANE_KEY,
   pointerCount,
   PTY_ID,
   temporaryDirectories,
@@ -173,6 +174,49 @@ it('types mail once the turn of an untitled Claude ends, though its background c
   })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(pointerCount(claude.write)).toBe(1)
+  claude.close()
+})
+
+it('points at unread mail again only after a turn that could not reach the model, as one alert', async () => {
+  const claude = await untitledClaude()
+  const { agentTransitions } = claude.runtime.parts.agents
+  const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000)
+  const endTurn = async (error?: string, message?: string): Promise<number | undefined> => {
+    const prompt = '\nYou have 1 orchestration message. Run `orca orchestration check`.\n'
+    claude.hook('UserPromptSubmit', { prompt })
+    await vi.advanceTimersByTimeAsync(1_000)
+    claude.hook(error ? 'StopFailure' : 'Stop', { prompt, error, last_assistant_message: message })
+    await claude.print(composer())
+    await vi.advanceTimersByTimeAsync(10_000)
+    return agentTransitions.withLimitSwitch(agentTransitions.latestRow(PANE_KEY)!).attentionTurnAt
+  }
+  const OVERLOADED = 'API Error: Repeated 529 Overloaded errors. The API is at capacity'
+  const REFUSED =
+    'API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)'
+  claude.bindNewerRun()
+  claude.sendToRun()
+  await endTurn()
+  expect(pointerCount(claude.write)).toBe(1)
+
+  // The turn its notice started fails, and so does the next one: after one minute, then two.
+  expect(await endTurn('server_error', OVERLOADED)).toBeUndefined()
+  const firstFailure = agentTransitions.latestRow(PANE_KEY)!.mainAgent!.stateStartedAt
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(2)
+  expect(await endTurn('server_error', REFUSED)).toBe(firstFailure)
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(2)
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(3)
+
+  expect(await endTurn('rate_limit', "You've hit your session limit · resets 3pm")).toBeUndefined()
+  await endTurn('authentication_failed', 'Please run /login · API Error: 401')
+  await endTurn()
+  await minutes(60)
+  // By now the agent has long chosen to leave that mail.
+  await endTurn('server_error', OVERLOADED)
+  await minutes(60)
+  expect(pointerCount(claude.write)).toBe(3)
   claude.close()
 })
 
