@@ -66,6 +66,11 @@ describe('secret lines left out of bot text', () => {
       '{"令牌": "canary"}',
       'パスワード＝canary',
       '비밀번호: canary',
+      'SSH 키 암호 문구: canary',
+      '암호문구: canary',
+      '액세스 토큰: canary',
+      'アクセストークン：canary',
+      'パスフレーズは canary',
       'DB_PASSWORD：canary',
       '密码：',
       '密码是 canary',
@@ -82,7 +87,11 @@ describe('secret lines left out of bot text', () => {
       '修复密码错误：提示不对',
       '密码是必填项',
       'パスワードは必須です',
-      '비밀번호 오류'
+      '비밀번호 오류',
+      '토큰 사용량: 3000',
+      '토큰 만료',
+      'トークン数：3000',
+      'トークンは必須です'
     ].join('\n')
     expect(redactBotText(prose)).toEqual({ text: prose, leftOut: 0 })
   })
