@@ -36674,7 +36674,7 @@
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
     },
     "wish": {
-      "about": "{{what}}（{{name}}の依頼）"
+      "about": "{{what}}（{{name}} の依頼）"
     }
   },
   "speechModelUpdate": {
