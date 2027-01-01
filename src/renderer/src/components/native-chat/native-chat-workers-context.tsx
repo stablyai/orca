@@ -3,8 +3,8 @@ import {
   rereadOrchestrationSessionWorkersOnNewRow,
   useOrchestrationSessionsWorkers
 } from '@/lib/orchestration-session-workers'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { OrchestrationSessionWorker } from '../../../../shared/orchestration-session-workers'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 
 /** Ask the host again for the chat's workers, as a started worker warrants. */
 const NativeChatWorkersRereadContext = createContext<(() => void) | null>(null)

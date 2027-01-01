@@ -76,5 +76,11 @@ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
     credentialsFileConfigDir: home,
     keychainConfigDir: home
   })
-  return !login.token && !login.hasRefreshableCredentials && !login.unavailable
+  const now = Date.now()
+  const accessExpired =
+    !login.token || (login.accessTokenExpiresAt !== undefined && login.accessTokenExpiresAt <= now)
+  const refreshExpired =
+    !login.hasRefreshableCredentials ||
+    (login.refreshTokenExpiresAt !== undefined && login.refreshTokenExpiresAt <= now)
+  return accessExpired && refreshExpired && !login.unavailable
 }

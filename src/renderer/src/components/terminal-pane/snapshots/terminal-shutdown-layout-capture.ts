@@ -1,22 +1,19 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import {
   MAX_RESTORE_TAIL_SEED_CHARS,
   TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-} from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
-import { serializeWithAbsoluteCursor } from '../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+} from '#shared/terminal/replay/terminal-scrollback-limits'
+import { serializeWithAbsoluteCursor } from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
 import { PROCESS_BOUNDARY_GROUND } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { buildDefaultTabStopSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
 import { TERMINAL_VIEWPORT_MAX_COLS } from '#shared/terminal/viewport/terminal-viewport'
-import {
-  getUtf8ByteLength,
-  isUtf8ByteLengthWithinLimit
-} from '../../../../../shared/text/utf8-byte-limits'
+import { getUtf8ByteLength, isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 
 const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
 // Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells or tab stops.

@@ -4,6 +4,7 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import {
   actsForOwner,
   distinctAskers,
+  whoAsked,
   OWNER_ACTS_FOR,
   type BotRequestAsker
 } from '#shared/bots/access/bot-acts-for'
@@ -17,14 +18,16 @@ import {
 /** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner or
  *  a teammate typed in the turn, so the receiving bot never reads the request as the owner's. */
 export function requestAskersOf(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed' | 'goesOn' | 'reportFor'>
+  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed' | 'goesOn' | 'reportFor' | 'joined'>
 ): BotRequestAsker[] {
-  const { goesOn } = turn
+  const { goesOn, joined = [] } = turn
   const { reportFor } = goesOn ?? turn
   if (reportFor) {
-    return reportFor
+    return distinctAskers([...reportFor, ...joined])
   }
-  const askers = goesOn ? distinctAskers([...turn.askers, ...requestAskersOf(goesOn)]) : turn.askers
+  const askers = goesOn
+    ? distinctAskers([...turn.askers, ...requestAskersOf(goesOn), ...joined])
+    : turn.askers
   return turn.typedByUnnamed === true ? distinctAskers([...askers, { kind: 'unknown' }]) : askers
 }
 
@@ -67,7 +70,8 @@ export function withCarriedAskers<T extends Pick<BotActingTurn, 'askers' | 'aske
           people: distinctAskers([
             ...(turn.isFor?.people ?? turn.askers),
             ...(isFor.length > 0 ? isFor : carried)
-          ])
+          ]),
+          asked: [...(turn.isFor?.asked ?? []), ...whoAsked(isFor)]
         }
       }
 }

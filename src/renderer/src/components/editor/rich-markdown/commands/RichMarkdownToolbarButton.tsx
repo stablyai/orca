@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 
 type RichMarkdownToolbarButtonProps = {
   active: boolean
+  disabled?: boolean
   label: string
   onClick: () => void
   children: React.ReactNode
@@ -11,6 +12,7 @@ type RichMarkdownToolbarButtonProps = {
 
 export function RichMarkdownToolbarButton({
   active,
+  disabled = false,
   label,
   onClick,
   children
@@ -21,6 +23,7 @@ export function RichMarkdownToolbarButton({
         <TooltipTrigger asChild>
           <button
             type="button"
+            disabled={disabled}
             className={cn('rich-markdown-toolbar-button', active && 'is-active')}
             aria-label={label}
             onMouseDown={(event) => event.preventDefault()}

@@ -10,7 +10,7 @@ import {
   type WslDistroRegistration
 } from '../discovery/wsl-distro-registry-id'
 
-export type WslHostDistroListDependencies = {
+type WslHostDistroListDependencies = {
   readRegistrations?: () => Promise<WslDistroRegistration[] | null>
   readRunning?: () => Promise<WslRunningDistrosRead>
 }

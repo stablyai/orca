@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { NativeChatWorkerDockFrame } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import { WorkerChipPortal } from '../tools/tasks/dock/worker-chip-slot'
 import { NativeChatWorkerApprovalStack } from '../worker-approvals/NativeChatWorkerApprovals'

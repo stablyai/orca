@@ -349,7 +349,7 @@ export function createZcodeAppServerConnection(
   child.on('error', (error) => handleEnd(error))
   managed.onExit(() => handleEnd())
 
-  createProviderRecordReader({
+  const recordReader = createProviderRecordReader({
     stdout: child.stdout,
     onRecord: (parsed, line) => {
       const record = asJsonRecord(parsed)
@@ -398,10 +398,6 @@ export function createZcodeAppServerConnection(
     get pid() {
       return child.pid
     },
-    get closeResult() {
-      const result = managed.lastCloseResult
-      return result && { ...result, tree: result.tree ?? child.groupVerdict ?? null }
-    },
     get closed() {
       return terminalError !== null || closing
     },
@@ -433,6 +429,8 @@ export function createZcodeAppServerConnection(
     respond: (id, result) => writeControl({ id, result }),
     respondWithError: (id, code, message, data) =>
       writeControl({ id, error: { code, message, ...(data === undefined ? {} : { data }) } }),
+    pauseReading: recordReader.pause,
+    resumeReading: recordReader.resume,
     close: (closeOptions) => closeWith(true, closeOptions),
     forceClose: () => closeWith(false, { grace: 'brief' })
   }

@@ -113,6 +113,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (!ORCA_VM_RECIPE_ID_PATTERN.test(id)) {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'id',
           message: `Invalid recipe id "${id}". ${ORCA_VM_RECIPE_ID_RULE}`
         })
@@ -121,17 +122,28 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (seenIds.has(id)) {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'id',
           message: `Duplicate recipe id "${id}". Recipe ids must be unique.`
         })
         return null
       }
       if (!name) {
-        diagnostics.push({ index, field: 'name', message: `Recipe "${id}" is missing name.` })
+        diagnostics.push({
+          index,
+          recipeId: id,
+          field: 'name',
+          message: `Recipe "${id}" is missing name.`
+        })
         return null
       }
       if (!create) {
-        diagnostics.push({ index, field: 'create', message: `Recipe "${id}" is missing create.` })
+        diagnostics.push({
+          index,
+          recipeId: id,
+          field: 'create',
+          message: `Recipe "${id}" is missing create.`
+        })
         return null
       }
       seenIds.add(id)
@@ -140,6 +152,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (checkoutMode && checkoutMode !== 'orca-worktree' && checkoutMode !== 'provisioned-root') {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'checkoutMode',
           message: `Recipe "${id}" checkoutMode must be "orca-worktree" or "provisioned-root".`
         })
@@ -154,6 +167,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         // A bad limit should not hide the recipe; its steps stay unlimited.
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'timeoutSeconds',
           message: `Recipe "${id}" ${timeouts.message} Steps keep no time limit.`
         })
@@ -165,6 +179,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         // would let a same-id plugin recipe or a stored snapshot run with the full environment.
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'passEnv',
           message: `Recipe "${id}" passEnv must be a list of environment variable names (a trailing * matches a prefix). Scripts only receive basic variables until it is fixed.`
         })
@@ -207,7 +222,8 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
       merge: true,
       logLevel: 'silent',
       prettyErrors: false,
-      uniqueKeys: true
+      // isOrcaYamlConversionWithinLimit finds duplicates, in less time.
+      uniqueKeys: false
     })
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
       return undefined

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { BackendRuntimeJiraImageParamsSchema } from '../../../shared/backend/backend-runtime-contract'
-import { jiraImageReference } from '../../../shared/jira/jira-attachment-image'
+import { BackendRuntimeJiraImageParamsSchema } from '#shared/backend/backend-runtime-contract'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
 import type { JiraClientForSite } from '../authenticated-request'
 import { createBackendJiraImageReader } from './backend-image-reader'
 import type * as ImageCache from './image-cache'

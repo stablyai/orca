@@ -9,7 +9,7 @@ const FIRST_SEGMENT_MIN_DURATION_SEC = 0.25
 const SEGMENT_MAX_BYTES = 1024 * 1024
 const SEGMENT_MAX_DURATION_SEC = 2.5
 
-export type Mp4TrackKind = 'video' | 'audio'
+type Mp4TrackKind = 'video' | 'audio'
 
 export type Mp4Track = {
   id: number

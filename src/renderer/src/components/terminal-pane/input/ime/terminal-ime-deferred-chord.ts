@@ -4,9 +4,9 @@ import {
 } from './terminal-ime-deferred-newline'
 
 /** Allow long conversion windows, then discard instead of firing mid-preedit and corrupting text (#12871). */
-export const TERMINAL_IME_DEFERRED_CHORD_ABANDON_MS = 10_000
+const TERMINAL_IME_DEFERRED_CHORD_ABANDON_MS = 10_000
 
-export type TerminalImeDeferredChordSender = {
+type TerminalImeDeferredChordSender = {
   defer: (
     chord: TerminalImeKeyIdentity,
     terminalElement: HTMLElement | null | undefined,

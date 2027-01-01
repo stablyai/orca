@@ -1,10 +1,11 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { isStructuredAgentSessionStartFailureRow } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readTestJournalSnapshot } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import {
@@ -70,7 +71,24 @@ async function interruptedChat() {
   return { current: rig, cut }
 }
 
-it('saves that Orca asked before anything the agent does, however fast it answers', async () => {
+const refusal = agentSessionFailureWords(agentSessionFailureFact('providerRejected'), {
+  surface: 'rejection'
+})
+
+it.each([
+  [
+    'accepted',
+    'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
+  ],
+  [
+    'rejected',
+    "Orca couldn't continue this chat after the restart. Send a message to continue it."
+  ],
+  [
+    'unknown',
+    "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
+  ]
+] as const)('saves one %s note above everything the agent already did', async (state, note) => {
   const { current, cut } = await interruptedChat()
   current.dispatch.mockImplementationOnce(async () => {
     const identity = { provider: 'codex' as const, threadId, turnId: 'next', ordinal: 1 }
@@ -82,29 +100,59 @@ it('saves that Orca asked before anything the agent does, however fast it answer
         turnScope: AGENT_JOURNAL_THREAD_SCOPE
       }
     )
-    return { state: 'accepted', providerIdentity: { ...identity, ordinal: 0 } }
+    return state === 'accepted'
+      ? { state, providerIdentity: { ...identity, ordinal: 0 } }
+      : state === 'rejected'
+        ? { state, ...refusal }
+        : { state, reason: 'the reply was lost' }
   })
   await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
   await eventually(async () => {
-    expect((await rowTexts(current)).slice(-2)).toEqual([
-      'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.',
+    const texts = await rowTexts(current)
+    expect(texts.filter((text) => text.startsWith('Orca ') || text === 'first output')).toEqual([
+      note,
       'first output'
     ])
   })
 })
 
-it('rewrites that row when the agent then refuses, so the chat never says both', async () => {
+it('never claims the agent was asked when Orca died before handing the message over', async () => {
   const { current, cut } = await interruptedChat()
-  current.dispatch.mockResolvedValueOnce({
-    state: 'rejected',
-    ...agentSessionFailureWords(agentSessionFailureFact('providerRejected'), {
-      surface: 'rejection'
-    })
+  const handingOver = Promise.withResolvers<void>()
+  current.dispatch.mockImplementationOnce(() => {
+    handingOver.resolve()
+    return new Promise(() => {})
   })
   await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
-  await eventually(async () => {
-    expect((await rowTexts(current)).filter((text) => text.startsWith('Orca '))).toEqual([
-      "Orca couldn't continue this chat after the restart. Send a message to continue it."
-    ])
-  })
+  await handingOver.promise
+  await current.crashRestartHostFromDisk()
+  await current.host.conversation(SESSION)
+  expect((await rowTexts(current)).filter((text) => text.startsWith('Orca '))).toEqual([])
+})
+
+it('keeps no callback for a continuation whose start failed', async () => {
+  const { current, cut } = await interruptedChat()
+  const set = vi.spyOn(Map.prototype, 'set')
+  try {
+    current.failNextStart(new Error('the agent could not start'))
+    await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
+    await eventually(async () => {
+      const { items } = await readTestJournalSnapshot(current.journal())
+      expect(items.some(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))).toBe(true)
+    })
+    await eventually(() => {
+      const kept = set.mock.calls.filter(([key, value], call) => {
+        const map: unknown = set.mock.contexts[call]
+        return (
+          /^\d{13}-[0-9a-f]{32}$/.test(String(key)) &&
+          typeof value === 'function' &&
+          map instanceof Map &&
+          map.get(key) === value
+        )
+      })
+      expect(kept).toHaveLength(0)
+    })
+  } finally {
+    set.mockRestore()
+  }
 })

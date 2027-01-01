@@ -199,6 +199,39 @@ describe('local plugin selection', () => {
     expect({ ...process.env, ...pane }.AGY_UNIFIED_LOGIN).toBe('0')
   })
 
+  const startup = (state: GlobalSettings) =>
+    reconcileStartupManagedAgentHooks({
+      getSettings: () => state,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+
+  it('does not add files to enabled homes on startup', async () => {
+    mkdirSync(piDir)
+    const settings = selected('pi')
+    settings.agentCmdOverrides = { pi: process.execPath }
+    await startup(settings)
+    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
+  })
+  it('keeps Windows Pi files out of an automatically disabled WSL launch', () => {
+    launch(waitingSettings(), { isWsl: true, launchAgent: 'pi', launchCommand: 'pi' })
+    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
+  })
+
+  it('cleans up older plugin files at disabled startup and keeps them gone on launch', async () => {
+    const settings = {
+      ...selected(),
+      agentStatusHooksEnabled: false,
+      agentHookAdmission: undefined
+    }
+    const file = writeFixture(
+      join(piDir, 'extensions', 'orca-prefill.ts'),
+      '// @orca-managed-pi-extension'
+    )
+    await startup(settings)
+    launch(settings, { launchAgent: 'pi', launchCommand: 'pi' })
+    expect(existsSync(file)).toBe(false)
+  })
   const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
   function waitingSettings(): GlobalSettings {
     return {
@@ -252,12 +285,6 @@ describe('local plugin selection', () => {
     expect(readFileSync(saved, 'utf8')).toBe('{"user":"mine"}')
     expect(JSON.parse(readFileSync(join(copy, name), 'utf8')).topLevelEntries).toEqual([])
     writeFixture(join(source, 'later.txt'), 'keep')
-    const startup = (state: GlobalSettings) =>
-      reconcileStartupManagedAgentHooks({
-        getSettings: () => state,
-        isQuitting: () => false,
-        shouldHydrateShellPath: false
-      })
     await startup({
       ...settings,
       agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }

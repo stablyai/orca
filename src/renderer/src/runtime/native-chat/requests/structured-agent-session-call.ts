@@ -1,15 +1,15 @@
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   TypedCallRest,
   TypedReplyMethod,
   UntypedReplyMethod
 } from '#shared/rpc-contract/rpc-typed-call'
-import { AGENT_SESSION_REWIND_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_REWIND_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS } from './structured-agent-session-request-timeouts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** For a caller that checked the remote host's compatibility itself, just before. */
 type StructuredAgentSessionCallOptions = {

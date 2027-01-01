@@ -1,4 +1,4 @@
-import type { NativeChatUsageLimitCut } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { NativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { NativeChatUsageLimitAutoContinueState } from '../../usage/native-chat-usage-limit-auto-continue-setting'
 import { createContext, useContext } from 'react'
 

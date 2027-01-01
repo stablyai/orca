@@ -1,4 +1,4 @@
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 
 export type FileSearchError =

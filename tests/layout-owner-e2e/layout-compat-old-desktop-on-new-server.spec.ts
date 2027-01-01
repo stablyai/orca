@@ -1,20 +1,20 @@
 // Baseline: pinned released desktop/CLI split and close server panes, then reconnect to current serve after restart.
 // Requires ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE (the switch-on lane's servers job downloads the pinned release).
 import type { Page } from '@stablyai/playwright-test'
-import { expect, test } from './helpers/orca-app'
+import { expect, test } from './electron-app/orca-app'
 import {
   cliClient,
   orcadNodeExecutable,
   startHeadlessOracleHost,
   type HeadlessHostKind
-} from './helpers/headless-layout-oracle-hosts'
+} from './server-hosts/headless-layout-oracle-hosts'
 import {
   launchPackagedPairedClient,
   packagedExecutable,
   packagedExecutableMissing,
   PACKAGED_EXECUTABLE_ENV,
   runPackagedOrcaCli
-} from './helpers/packaged-old-orca'
+} from './released-orca/packaged-old-orca'
 import {
   expectLayoutCompatBaseline,
   expectReconnectedPaneEcho,
@@ -25,8 +25,8 @@ import {
   readTerminals,
   readUntil,
   sessionTabsBaseline
-} from './helpers/layout-compat-baseline'
-import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
+} from './layout-checks/layout-compat-baseline'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 
 const scenario = (name: string, kind: HeadlessHostKind): string =>
   `${name}${kind === 'orcad' ? '.orcad' : ''}.layout-owner`

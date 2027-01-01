@@ -115,6 +115,7 @@ class FeedSession {
     if (this.timer) {
       clearTimeout(this.timer)
     }
+    this.pins.clear()
     for (const detach of this.detaches) {
       detach()
     }

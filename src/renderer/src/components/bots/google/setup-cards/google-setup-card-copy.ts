@@ -1,9 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
-import type {
-  GoogleSetupMode,
-  GoogleSetupStep
-} from '../../../../../../shared/google/google-setup-run'
-import type { GoogleServiceChoice } from '../../../../../../shared/google/google-scopes'
+import type { GoogleSetupMode, GoogleSetupStep } from '#shared/google/google-setup-run'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
 import { googleChoiceLabel, googleStepTitle } from '../google-copy'
 
 export function googleSetupPathTitle(mode: GoogleSetupMode): string {

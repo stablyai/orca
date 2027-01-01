@@ -1,15 +1,15 @@
 import type { ChildProcess } from 'node:child_process'
 import { lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { SearchOptions, SearchResult } from '../../shared/file-search/code-search-types'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import { RipgrepSearchDiagnostics } from '#shared/file-search/ripgrep-search-diagnostics'
-import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
+import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
 import {
   throwIfSignalAborted,
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   buildRgArgs,
   createAccumulator,
@@ -18,12 +18,12 @@ import {
   ingestRgJsonLine,
   SEARCH_TIMEOUT_MS,
   type SearchOptionsLike
-} from '../../shared/file-search/text-search'
+} from '#shared/file-search/text-search'
 import {
   fileExtensionIncludes,
   normalizeRootSearchInclude,
   singleIncludeFolderSegments,
-  withUnicodeSpellings
+  unicodeSearchSpellings
 } from '#shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
@@ -35,8 +35,8 @@ import {
   isRipgrepUnavailableExit,
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
-} from '../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+} from '#shared/ripgrep/ripgrep-process-availability'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { nestedWorktreesToSkip } from './nested-worktree-prefixes'
@@ -60,7 +60,7 @@ async function realIncludeFolders(
   const fsRoot = windowsFsPath(rootPath)
   const realRoot = await realpath(fsRoot)
   const targets: string[] = []
-  for (const path of withUnicodeSpellings([segments.join('/')])) {
+  for (const path of unicodeSearchSpellings(segments.join('/'), 'folder')) {
     if ((await realFolderUnderRoot(fsRoot, realRoot, path.split('/'))) === 'real') {
       targets.push(`./${path}`)
       if (!allSpellings) {

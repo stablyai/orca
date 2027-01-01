@@ -5,7 +5,7 @@ export type PendingRevealScroll = {
 }
 
 /** Ceiling for a browser smooth-scroll animation; also the escape hatch when the target turns out to be unreachable. */
-export const REVEAL_SCROLL_SETTLE_TIMEOUT_MS = 1000
+const REVEAL_SCROLL_SETTLE_TIMEOUT_MS = 1000
 
 const SETTLED_TOLERANCE_PX = 1
 

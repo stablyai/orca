@@ -1,7 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { buildCustomCliStartupPlan } from '#shared/agent-launch/custom-cli-agents'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import {
   _internals as paneAccountRegistryInternals,
   readCodexPaneAccount
@@ -12,6 +14,7 @@ import {
   makeRepo,
   testState
 } from '../../../persistence/persistence-test-harness'
+import { getOrcaManagedCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -24,6 +27,8 @@ type Handler = (event: unknown, args: unknown) => Promise<{ id: string }>
 let dir: string
 let store: Store
 let givenHome: string | undefined
+let wrapperHome: string | undefined
+let profileContentsAtSpawn: string[] | undefined
 let startFromWindow: Handler
 let runtime: OrcaRuntimeService
 
@@ -66,6 +71,9 @@ beforeEach(() => {
   const provider = {
     spawn: async (options: PtySpawnOptions) => {
       givenHome = options.env?.CODEX_HOME
+      wrapperHome = options.env?.ORCA_CODEX_HOME
+      profileContentsAtSpawn =
+        givenHome && existsSync(givenHome) ? readdirSync(givenHome) : undefined
       // Another window switches while the process is starting.
       select('acc-b')
       return { id: options.sessionId!, incarnationId: 'inc-1' }
@@ -83,7 +91,18 @@ beforeEach(() => {
     runtime,
     store,
     getSettings: () => store.getSettings(),
-    getSelectedCodexHomePath: () => {
+    options: {
+      prepareCodexSessionResume: async ({ providerSession }) => ({
+        outcome: 'resume',
+        codexHomePath: getOrcaManagedCodexHomePath(),
+        transcriptPath: providerSession.transcriptPath,
+        reconcileSharedRuntimeAuth: true
+      })
+    },
+    getSelectedCodexHomePath: (_target, _env, options) => {
+      if (options?.launchesCodex) {
+        return getOrcaManagedCodexHomePath()
+      }
       const id = store.getSettings().activeCodexManagedAccountId
       return id ? homeOf(id) : null
     }
@@ -92,6 +111,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  syncCustomCliProcessConfigs([])
   disposePtyIpc()
   await closeTestStores()
   paneAccountRegistryInternals.resetCache()
@@ -117,4 +137,71 @@ it.each([
 
   expect(givenHome).toBe(account ? homeOf(account) : undefined)
   expect(await readCodexPaneAccount(id)).toMatchObject({ selectionKey: 'host', accountId: account })
+})
+
+it.each(['window', 'runtime'])(
+  'keeps a custom Codex profile separate from the selected account on a %s start',
+  async (from) => {
+    select('acc-a')
+    const profile = {
+      id: 'codex-work',
+      name: 'Codex work',
+      command: 'codex',
+      args: [],
+      env: { CODEX_HOME: from === 'window' ? '~/.codex-work' : join(dir, 'work') }
+    }
+    syncCustomCliProcessConfigs([profile])
+    const plan = buildCustomCliStartupPlan(profile, { platform: process.platform })
+    const home = from === 'window' ? `${join(dir, 'home')}/.codex-work` : profile.env.CODEX_HOME
+    // A nested launch can inherit the very same path as Orca's own override.
+    if (from === 'window') {
+      plan.env.ORCA_CODEX_HOME = home
+    } else {
+      vi.stubEnv('ORCA_CODEX_HOME', home)
+    }
+    const args = {
+      cols: 80,
+      rows: 24,
+      cwd: dir,
+      worktreeId: `r1::${dir}`,
+      command: plan.launchCommand,
+      env: plan.env
+    }
+    expect(existsSync(home)).toBe(false)
+    const { id } =
+      from === 'window'
+        ? await startFromWindow(undefined, args)
+        : await runtime.parts.ptyHost.ptyController!.spawn!(args)
+
+    expect(givenHome).toBe(home)
+    expect(profileContentsAtSpawn).toEqual([])
+    expect(wrapperHome).toBeUndefined()
+    expect(await readCodexPaneAccount(id)).toBeUndefined()
+  }
+)
+
+it('keeps the transcript path when the shared home has no account record', async () => {
+  select(null)
+  const home = getOrcaManagedCodexHomePath()
+  const id = '00000000-0000-4000-8000-000000001490'
+  const transcriptPath = join(
+    home,
+    'sessions',
+    '2026',
+    '12',
+    '14',
+    `rollout-2026-12-14T00-00-00-${id}.jsonl`
+  )
+  const result = await startFromWindow(undefined, {
+    cols: 80,
+    rows: 24,
+    cwd: dir,
+    worktreeId: `r1::${dir}`,
+    launchAgent: 'codex',
+    command: `codex resume ${id}`,
+    resumeProviderSession: { key: 'session_id', id, transcriptPath }
+  })
+  expect(givenHome).toBe(home)
+  expect(await readCodexPaneAccount(result.id)).toBeUndefined()
+  expect(result).toMatchObject({ resumeProviderSession: { id, transcriptPath } })
 })

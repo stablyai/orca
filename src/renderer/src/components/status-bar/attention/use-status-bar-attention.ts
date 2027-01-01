@@ -51,7 +51,7 @@ export type AttentionHost = Readonly<{
   revision: string
 }>
 
-export type StatusBarAttention = Readonly<{
+type StatusBarAttention = Readonly<{
   hosts: readonly AttentionHost[]
   notices: readonly AttentionUpdateNotice[]
   cliGroups: readonly AgentCliUpdateGroup[]

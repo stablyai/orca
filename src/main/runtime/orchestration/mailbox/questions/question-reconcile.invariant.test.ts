@@ -13,7 +13,7 @@ import '../../db/attempt-outcome-projection'
 import { noteQuestionEdge, type QuestionEdge } from '../../db/messages/question-edges'
 import { stampQuestionTakes, type MailTaker } from '../../db/messages/mail-taker'
 import { linkWorkerToQuestion } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionKind } from './question-reconcile'
 import { dropReaderlessRunQuestions } from '../../db/questions/readerless-run-questions'
@@ -170,6 +170,7 @@ class World {
       return 'told' as const
     }
     this.reconciler = new QuestionReconciler(this.db, {
+      readable: () => true,
       reads: this.reads,
       notices: async () => (notice) => write(notice.messageId, notice.kind, notice.taker),
       sessionParty: (session) => `session:${session}`,

@@ -1,3 +1,4 @@
+import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { packChat, readChatChunk, stageChatChunk } from './chat-move-file'
 import { owedHistoryCatchUp } from '../../agent-session-wire/structured-agent-session-replacement-catch-up'
 import { mkdtemp, rm, truncate, mkdir, writeFile, readFile } from 'node:fs/promises'
@@ -20,9 +21,10 @@ import { journalDomainDatabasePath } from '../database/journal-host-database'
 import { readJournalDomainForkBoundary } from './journal-domain-fork-reads'
 import { JournalForkPreparation } from './journal-fork-preparation'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
-import { BASE_TIME, WORKSPACE_ID, createLiveRecord } from './journal-fork-live-record.test-fixture'
 import { SqlAgentSessionJournal } from '../store/journal-sql-store'
 
+const BASE_TIME = 1_800_000_000_000
+const WORKSPACE_ID = 'workspace-1'
 const roots: string[] = []
 const openJournals: SqlAgentSessionJournal[] = []
 
@@ -33,6 +35,56 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
+
+async function createLiveRecord(store: AgentSessionRecordStore, sessionId: string, suffix: string) {
+  const reserved = await store.reserveOwner({
+    sessionId,
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: WORKSPACE_ID,
+      workspaceKind: 'git-worktree'
+    },
+    provider: 'claude',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' },
+    expectedFence: null,
+    spawnToken: `spawn-${suffix}`,
+    claimKeyId: 'key-1',
+    handoffOperationId: null,
+    probe: { outcome: 'reservation-unused' },
+    operation: {
+      callerKey: 'client-1',
+      operationId: `${BASE_TIME}-${suffix.repeat(32)}`,
+      fingerprint: `fp-${suffix}`
+    },
+    now: BASE_TIME
+  })
+  const fence = reserved.record.lease.runtimeFence
+  await store.commitProcessIdentity({
+    sessionId,
+    fence,
+    process: {
+      hostId: 'local',
+      pid: 4001,
+      processStartTimeMs: BASE_TIME,
+      spawnToken: `spawn-${suffix}`
+    },
+    now: BASE_TIME
+  })
+  return store.proveOwner({
+    sessionId,
+    fence,
+    link: {
+      linkId: `link-${suffix}`,
+      handle: claudeProviderHandle(`provider-${suffix}`, null),
+      origin: 'created',
+      mintedAtFence: fence,
+      observedAt: BASE_TIME
+    },
+    launchAccount: { kind: 'untracked' },
+    now: BASE_TIME
+  })
+}
 
 const textMessage = (text: string) => ({
   kind: 'message' as const,
@@ -411,18 +463,22 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const gone = join('agent-session-attachments', '10000000-0000-0000-0000-000000000002', 'lost.png')
   await mkdir(join(root, folder), { recursive: true })
   await writeFile(join(root, folder, 'image.png'), 'pixels')
-  for (const messageId of ['first', 'next', 'last']) {
-    await source.queuedMessages.insert({
-      messageId,
-      body:
-        messageId === 'next'
-          ? {
-              ...textMessage('picture'),
-              blocks: [{ type: 'image-ref', path: join(root, folder, 'image.png') }]
-            }
-          : textMessage(messageId),
-      options: { model: 'sonnet' }
-    })
+  const everyField = {
+    options: { model: 'sonnet' },
+    optionsAgent: 'claude',
+    targetSelection: { agent: 'codex', options: { model: 'gpt' }, permissionMode: 'ask' },
+    sentAt: BASE_TIME,
+    followsChatModel: true,
+    deliveryMode: 'steer',
+    steerIntoTurnItemId: 'orca:tip',
+    steerWithRunningTurnOptions: true,
+    recovers: 'failed',
+    holdReason: 'provider_switch'
+  }
+  const blocks = [{ type: 'image-ref' as const, path: join(root, folder, 'image.png') }]
+  for (const messageId of ['first', 'next', 'last', 'back']) {
+    const body = { ...textMessage(messageId), ...(messageId === 'next' ? { blocks } : {}) }
+    await source.queuedMessages.insert({ messageId, body })
     if (messageId === 'first') {
       await source.appendStopEvent({ reason: 'user-stop', turnId: 'tip' }, 1)
     }
@@ -527,6 +583,10 @@ it('moves the whole visible history without losing failed sends or publishing a 
     db.prepare(
       'INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id) VALUES(?,?,?,?)'
     ).run(sessionId, epoch, echo, 'orca:asked')
+    const patch = 'UPDATE journal_queue_cards SET payload_json=json_patch(payload_json,?)'
+    db.prepare(`${patch} WHERE message_id='next'`).run(JSON.stringify(everyField))
+    const refused = { targetSelection: { agent: 'claude', options: { model: 'gone' } } }
+    db.prepare(`${patch},state='returned' WHERE message_id='back'`).run(JSON.stringify(refused))
     db.prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?').run(
       rows.length,
       sessionId
@@ -566,20 +626,19 @@ it('moves the whole visible history without losing failed sends or publishing a 
   await writeFile(path, sent)
   const target = await install('chat-move-target')
   const picture = join(dest, folder, 'image.png')
+  const body = { blocks: [{ type: 'image-ref', path: picture }] }
   const cards = await target.queuedMessages.list()
-  expect(cards.map((c) => c.messageId)).toEqual(['first', 'next', 'last'])
-  expect(cards[1]).toMatchObject({
-    body: { blocks: [{ type: 'image-ref', path: picture }] },
-    options: { model: 'sonnet' }
-  })
+  expect(cards.map((c) => c.messageId)).toEqual(['first', 'next', 'last', 'back'])
+  expect(cards[1]).toMatchObject({ ...everyField, body })
+  expect(cards[3]).toMatchObject({ state: 'waiting', holdReason: 'send_failed' })
+  const chat = { provider: 'claude', options: { model: 'opus' } }
+  expect(queuedCardTurnOptions(cards[3], true, chat)).toEqual({ model: 'opus' })
   expect(await readFile(picture, 'utf8')).toBe('pixels')
-  expect(await target.queuedMessages.pauses()).toMatchObject([
-    { reason: 'restarted', messageIds: ['first', 'next', 'last'] }
-  ])
+  const pauses = async () =>
+    (await target.queuedMessages.pauses()).map((pause) => [pause.reason, pause.messageIds])
+  expect(await pauses()).toEqual([['restarted', ['first', 'last']]])
   await target.write({ kind: 'queue-resume', onlyRestarted: true, fence: 1 })
-  expect(await target.queuedMessages.pauses()).toMatchObject([
-    { reason: 'restarted', messageIds: ['first'] }
-  ])
+  expect(await pauses()).toEqual([['restarted', ['first']]])
   const saved = store.getRecord('chat-move-target')
   expect(saved?.movedFrom).toMatchObject(movedFrom)
   expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 2)
@@ -588,14 +647,9 @@ it('moves the whole visible history without losing failed sends or publishing a 
   expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')
   goal.status = 'paused'
   stopped.userItemId = 'orca:asked'
-  const history = await target.reads.continuationContext()
-  expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual([
-    ...visible,
-    [
-      'orca:moved-from',
-      { kind: 'status', presentation: 'moved-from', text: `Moved from ${movedFrom.label}` }
-    ]
-  ])
+  const { items } = await target.reads.continuationContext()
+  const arrival = { kind: 'status', presentation: 'moved-from', text: 'Moved from Laptop' }
+  expect(items.map((i) => [i.itemId, i.body])).toEqual([...visible, ['orca:moved-from', arrival]])
   const again = await packChat(database, 'chat-move-target', 'machine')
   expect(again.file.byteLength).toBeGreaterThan(3500000)
   await expect(install('chat-move-damaged', { ...file, sha256: '0'.repeat(64) })).rejects.toThrow(
@@ -603,8 +657,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   )
   await truncate(path, file.byteLength - 8)
   await expect(install('chat-move-cut')).rejects.toThrow('chat_move_invalid_file')
-  expect(store.getRecord('chat-move-damaged')).toBeFalsy()
-  expect(store.getRecord('chat-move-cut')).toBeFalsy()
+  expect(['chat-move-damaged', 'chat-move-cut'].find((id) => store.getRecord(id))).toBeUndefined()
 })
 
 it('recovers lost move answers, including when the destination moved on and was deleted', async () => {
@@ -631,11 +684,11 @@ it('recovers lost move answers, including when the destination moved on and was 
   const record = await createLiveRecord(source, sessionId, '7')
   const chat = await journal(a, sessionId)
   const original = await packChat(await database(a), sessionId, installationId)
-  await chat.appendItem({ provider: 'claude', sessionId, uuid: 'last' }, textMessage('move me'), {
-    fence: 1,
-    ownerFence: 1,
-    turnScope: AGENT_JOURNAL_THREAD_SCOPE
-  })
+  const at = { fence: 1, ownerFence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  await chat.appendItem({ provider: 'claude', sessionId, uuid: 'last' }, textMessage('move me'), at)
+  const broke = { kind: 'turn', turnId: 'x', state: 'completed', outcome: 'failure' } as const
+  await chat.appendItem({ provider: 'orca', clientMessageId: 'x' }, broke, at)
+  await chat.write({ kind: 'queue-resume', fence: 1 })
   await chat.close()
   const copy = await packChat(await database(a), sessionId, installationId)
   const lock = { action: 'lock' as const, identity: cancelled, proof: copy.proof, label: 'B' }
@@ -653,18 +706,11 @@ it('recovers lost move answers, including when the destination moved on and was 
     const { data } = await readChatChunk(from, file, 0)
     await stageChatChunk(to, file, 0, data)
     const target = await store(to)
-    const id = move.targetSessionId
+    const { targetSessionId: id, targetInstallationId: _, ...source } = move
     const dest = await journal(to, id)
     try {
       const forkInstall = await dest.stageMove(
-        {
-          file,
-          movedFrom: {
-            sessionId: move.sessionId,
-            installationId: move.installationId,
-            label: 'From'
-          }
-        },
+        { file, movedFrom: { ...source, label: 'From' } },
         { ...operation, fence: 1 }
       )
       try {
@@ -672,6 +718,7 @@ it('recovers lost move answers, including when the destination moved on and was 
           forkInstall,
           receipt: moveReceipt(target, id, record)
         }))
+        expect(await dest.queuedMessages.pauses()).toEqual([])
       } catch (error) {
         await dest.abortFork(forkInstall)
         throw error
@@ -686,8 +733,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(source.getRecord(sessionId)).toBeNull()
   await restart()
   const locked = await store(a)
-  expect(locked.chatMove(sessionId)?.cut).toBeUndefined()
-  expect(await locked.moveChat(lock)).toBe('locked')
+  expect(locked.chatMove(sessionId)?.cut ?? (await locked.moveChat(lock))).toBe('locked')
   await expect(locked.setConversationName(sessionId, 'late')).rejects.toThrow(
     'execution_owner_reconciling'
   )
@@ -709,11 +755,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   await restart()
   const retry = await store(a)
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('released')
-  const cut = {
-    work: { kind: 'turn' as const, id: 'turn' },
-    latestUserItemId: null,
-    clientMessageId: 'continued'
-  }
+  const cut = { work: { kind: broke.kind, id: 't' }, latestUserItemId: null, clientMessageId: 'c' }
   expect(await retry.moveChat({ ...lock, identity, cut })).toBe('locked')
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('changed')
   await restart()
@@ -724,7 +766,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(await middle.moveChat({ action: 'cancel', identity })).toBe('arrived')
   expect((await store(a)).getRecord(sessionId)).toBeNull()
   const through = middle.requireWritableRecord(targetSessionId).movedFrom?.through
-  expect(through?.sequence).toBe(3)
+  expect(through?.sequence).toBe(4)
   const next = await packChat(await database(b), targetSessionId, targetInstallationId)
   expect(await middle.moveChat({ ...lock, identity: onward, label: 'C', proof: next.proof })).toBe(
     'locked'

@@ -77,8 +77,9 @@ function commandParts(text: string, agent?: AgentType) {
   // Agents in NEW_COMMAND_AGENTS do not parse /new, so resolve it to the host clear command.
   const name = agent && NEW_COMMAND_AGENTS.has(agent) && typed === 'new' ? 'clear' : typed
   const argument = match[2]?.trim() ?? ''
-  // Other commands take one line; a longer message that starts with their name is for the agent.
+  // Except goals and conversation commands, a multiline message that starts with a command name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
+    name !== 'goal' &&
     !CONVERSATION_COMMANDS.some((entry) => entry.name === name)
     ? null
     : { name, typed, argument }

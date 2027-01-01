@@ -1,7 +1,7 @@
 import { extname } from 'node:path'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
@@ -21,9 +21,9 @@ export type AskerImages = (request: {
 }) => Promise<string[]>
 
 export const MAX_ASKER_IMAGES = 4
-export const MAX_ASKER_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_ASKER_IMAGE_BYTES = 10 * 1024 * 1024
 /** Short of the cloud's lease on the delivery, which resends one not taken in time. */
-export const ASKER_IMAGES_BUDGET_MS = 10_000
+const ASKER_IMAGES_BUDGET_MS = 10_000
 
 // A file the request lists under its words, as Orca Cloud writes one: `[image: name, file F0123]`.
 const IMAGE_LINE = /^\[image: .+, file ([A-Za-z0-9_-]{1,64})\]$/
@@ -32,7 +32,7 @@ const FILE_LINE =
 
 /** The ids of the images a request lists, in order, up to the most a turn takes. Only the lines at
  *  its very end are a list: the same words typed higher up are the person's own. */
-export function askerImageIds(text: string): string[] {
+function askerImageIds(text: string): string[] {
   const lines = text.trimEnd().split('\n')
   const ids: string[] = []
   for (let index = lines.length - 1; index >= 0 && FILE_LINE.test(lines[index]!); index -= 1) {
@@ -45,7 +45,7 @@ export function askerImageIds(text: string): string[] {
 }
 
 /** The extension of the image these bytes are, or null when they are not one a turn can show. */
-export function imageExtension(bytes: Uint8Array): string | null {
+function imageExtension(bytes: Uint8Array): string | null {
   const signature = detectImageFileSignature(bytes)
   return signature ? `.${signature.extension}` : null
 }
@@ -218,7 +218,7 @@ export function askerImageLimits(agent?: string): {
 
 /** Fetches each listed image within the turn's caps and budget into the attachment store; the paths
  *  of those that are images. Shared by every connector, which only says how to fetch one. */
-export async function collectAskerImages<R>(p: {
+async function collectAskerImages<R>(p: {
   requests: readonly R[]
   /** One image's name and bytes, at most `maxBytes`; null when it can't be had. */
   fetchOne: (

@@ -42,3 +42,12 @@ export const chatMoveResultSchema = lazyZodSchema(() =>
     working: z.boolean()
   })
 )
+const cutItemId = lazyZodSchema(() => z.string().min(1).max(2560))
+export const ChatMoveCut = lazyZodSchema(() =>
+  z.strictObject({
+    work: z.object({ kind: z.enum(['turn', 'submission']), id: cutItemId }),
+    latestUserItemId: cutItemId.nullable(),
+    clientMessageId: z.string().min(1).max(512)
+  })
+)
+export type ChatMoveCut = z.infer<typeof ChatMoveCut>

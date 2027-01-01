@@ -12,10 +12,7 @@ const MAX_READY_CELL_BOX_FRAMES = 6
 const READY_CELL_BOX_FALLBACK_MS = 80
 
 // Parse at the router boundary so native JSON transport and embedded object sends share one message shape.
-export function handleIncomingMessage(
-  scope: TerminalDocumentScope,
-  frame: TerminalDocumentHostFrame
-) {
+function handleIncomingMessage(scope: TerminalDocumentScope, frame: TerminalDocumentHostFrame) {
   let msg: TerminalHostMessage
   try {
     msg = typeof frame === 'string' ? JSON.parse(frame) : frame

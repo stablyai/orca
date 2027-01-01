@@ -1,7 +1,6 @@
-import { chatMoveReason } from '../../native-chat/chat-move-reason'
+import { ChatMoveCut, chatMoveReason } from '../../native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { ChatMoveCut } from '../../agent-session/lifecycle/resume/agent-session-resume-marker'
 import { ChatMoveCheckParams, ChatMoveCommits } from './chat-move-check'
 import {
   ChatMoveCreateParams,

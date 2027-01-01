@@ -51,6 +51,18 @@ export function isValidBotAgent(agent: string): agent is BotAgent {
   return isBuiltInBotAgent(agent) || isValidCustomAcpAgentId(agent)
 }
 
+/** The form alone passes any well-formed id as a custom agent's, so whoever saves one asks whether it
+ *  names an agent on this host. */
+export function unknownBotAgentRefusal(
+  agent: string,
+  customAgents: readonly { id: string }[] = []
+): string | undefined {
+  const custom = customAgents.map((entry) => entry.id)
+  return isBuiltInBotAgent(agent) || custom.includes(agent)
+    ? undefined
+    : `Bots can't run on ${agent}; use one of: ${[...BOT_AGENTS, ...custom].join(', ')}.`
+}
+
 export const BotAgentSchema = lazyZodSchema(() =>
   z.string().refine(isValidBotAgent, 'Invalid bot agent')
 )

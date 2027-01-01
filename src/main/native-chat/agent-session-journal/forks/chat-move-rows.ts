@@ -1,7 +1,12 @@
 import { dirname } from 'node:path'
 import type Database from '../../../sqlite/sync-database'
 import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
-import { collectMoveReferences, moveBody, type MoveReferences } from './chat-move-paths'
+import {
+  collectMoveReferences,
+  moveBody,
+  type MoveReferences,
+  type MoveStore
+} from './chat-move-paths'
 import { MoveQueue, type MovedQueue } from './chat-move-queue'
 import type { IncomingAssets } from './chat-move-assets'
 // Runs in the journal's workers only: a row can be tens of megabytes, so main never holds one.
@@ -15,7 +20,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-body-admission'
 import {
-  AgentJournalProducerLinkageFields,
+  agentJournalProducerLinkageFields,
   AgentJournalTurnScopeSchema
 } from '#shared/agent-session/journal/agent-session-journal-schemas'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -87,7 +92,7 @@ export class ChatMoveWriter {
     if (step.kind === 'complete') {
       this.line({ rows: step.count })
       this.line(this.queue)
-      for (const card of this.queue) {
+      for (const { card } of this.queue.cards) {
         collectMoveReferences(this.root, card.body, this.refs)
       }
       const claimed = this.db.prepare(
@@ -128,13 +133,15 @@ export class ChatMoveReader implements JournalForkStageRows {
   readonly place: ChatMovePlace
   private lineBytes = 0
   private window = Buffer.alloc(0)
+  private readonly here: MoveStore
   private readonly fd: number
 
   constructor(
     private readonly source: MovedChatSource,
-    private readonly root: string,
+    root: string,
     place?: ChatMovePlace
   ) {
+    this.here = { root, windows: process.platform === 'win32' }
     this.fd = openSync(source.path, 'r')
     this.place = place ? { ...place } : { offset: 0, rows: 0, ended: false }
     if (!place) {
@@ -162,7 +169,7 @@ export class ChatMoveReader implements JournalForkStageRows {
       }
       if (value && typeof value === 'object' && 'itemId' in value) {
         const row = decodeRow(value)
-        moveBody(row.body, this.source.assets.paths, this.root)
+        moveBody(row.body, this.source.assets.paths, this.here)
         return row
       }
       z.strictObject({ rows: z.literal(this.place.rows) }).parse(value)
@@ -170,7 +177,7 @@ export class ChatMoveReader implements JournalForkStageRows {
       const { paths, rowBytes } = this.source.assets
       const queue = MoveQueue.parse(this.line(CHAT_MOVE_LIMIT))
       this.accept()
-      for (const card of queue) {
+      for (const { card } of queue.cards) {
         if (
           card.body.role !== 'user' ||
           card.body.origin !== undefined ||
@@ -178,7 +185,7 @@ export class ChatMoveReader implements JournalForkStageRows {
         ) {
           throw new Error('chat_move_invalid_card')
         }
-        moveBody(card.body, paths, this.root)
+        moveBody(card.body, paths, this.here)
       }
       this.place.queue = queue
       if (
@@ -271,7 +278,7 @@ const Row = lazyZodSchema(() =>
     observedAt: z.number(),
     ownerFence: z.literal(0),
     turnScope: AgentJournalTurnScopeSchema.optional(),
-    ...AgentJournalProducerLinkageFields,
+    ...agentJournalProducerLinkageFields(),
     submission: z.unknown().optional()
   })
 )

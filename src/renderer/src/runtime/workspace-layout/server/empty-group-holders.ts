@@ -1,9 +1,9 @@
 // Which main holds a workspace's empty split groups: local main does, and a paired server only with
-// LAYOUT_EMPTY_GROUPS_CAPABILITY. Against an older server they stay the window's own, as today.
+// LAYOUT_EMPTY_GROUPS_CAPABILITY. Against an older server they stay the window's own.
 
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isLoneEmptyRootGroup } from '@/store/slices/tabs/tab-group-state'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { serverLayoutApplyRoute } from './server-layout-apply-routes'

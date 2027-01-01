@@ -7,7 +7,7 @@ import { reportedLaunchStatement, type PtyLaunchFacts } from '../launch/launch-e
 import type { AgentResumeRecords } from './agent-resume-records'
 import { quitResumeRecords, resumeStatusFromHookRow } from './hook-status-resume-records'
 
-export type QuitResumeCaptureHost = {
+type QuitResumeCaptureHost = {
   readProviderSessionRows(): readonly AgentStatusIpcPayload[]
   createTerminalIdentityReadContext(): TerminalIdentityReadContext
   hasLiveTerminalForPaneKey(paneKey: string, context: TerminalIdentityReadContext): boolean

@@ -218,7 +218,7 @@ export function recordCodexPaneAccountForSpawn(args: {
     forgetCodexPaneAccount(args.ptyId)
     return
   }
-  recordCodexPaneAccount(args.ptyId, args.account)
+  recordCodexPaneAccount(args.ptyId, { ...args.account, fromLaunchEnv: true })
 }
 
 export function selectedCodexAccountId(
@@ -258,7 +258,7 @@ export function codexAccountOfLaunchHome(args: {
 }
 
 /** Undefined when unproven: shell startup restores CODEX_HOME from ORCA_CODEX_HOME, so both must agree. */
-function codexHomeOfSpawn(spawn: {
+export function codexHomeOfSpawn(spawn: {
   env?: Record<string, string>
   envToDelete?: readonly string[]
 }): string | null | undefined {
@@ -295,7 +295,7 @@ export function codexAccountOfSpawn(args: {
       homeRoute: 'real-home'
     }
   }
-  // The daemon drops a home whose distro is not exactly the launch's.
+  // A daemon that outlived an update may still drop a home whose distro is spelled differently.
   const homeDistro = home && args.target.wslDistro ? parseWslPath(home)?.distro : undefined
   if (homeDistro && homeDistro !== args.target.wslDistro) {
     return null
