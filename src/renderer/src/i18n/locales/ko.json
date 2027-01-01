@@ -2382,6 +2382,7 @@
         "importedOne": "변수 1개를 추가했습니다",
         "importedMany": "변수 {{count}}개를 추가했습니다",
         "invalidNameShort": "A–Z, 0–9, _만 사용하세요",
+        "invalidNameMixedCase": "A–Z, a–z, 0–9, _만 사용하세요",
         "duplicateName": "{{key}}이(가) 이미 존재합니다",
         "removedToast": "{{key}} 제거됨",
         "title": "환경 변수",
