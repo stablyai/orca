@@ -45,10 +45,13 @@ function setup() {
     parts: {
       bots: {
         records: { list: () => bots, departures: { leaving: () => leaving, turnsAway } },
-        getExternalConversationSeam: () => ({
-          linkedChat: ({ externalId }: { externalId: string }) =>
-            links.get(externalId.split(':')[1]!)
-        })
+        links,
+        getExternalConversationSeam() {
+          return {
+            linkedChat: ({ externalId }: { externalId: string }) =>
+              this.links.get(externalId.split(':')[1]!)
+          }
+        }
       }
     }
   }
