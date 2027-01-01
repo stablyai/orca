@@ -87,12 +87,13 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
 
   args.onStage('dispatch_input')
-  // Recorded, so a start a restart cuts from here on is known to have handed its brief over. A reused
-  // terminal's bind records it instead, right before the brief is typed.
-  db.workerStages.recordWorkerStage({
-    dispatchId: args.dispatchId,
-    stage: args.reusedProcess ? WORKER_AWAITING_AGENT_STAGE : 'dispatch_input'
-  })
+  // Resume bound the pointer before waiting. Recording it again can overwrite an intervening abandonment.
+  if (!args.briefOnResume) {
+    db.workerStages.recordWorkerStage({
+      dispatchId: args.dispatchId,
+      stage: args.reusedProcess ? WORKER_AWAITING_AGENT_STAGE : 'dispatch_input'
+    })
+  }
   const deliveryStartedAt = Date.now()
   const delivery = args.startupPromptCarried
     ? {

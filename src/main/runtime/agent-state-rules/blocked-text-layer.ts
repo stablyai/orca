@@ -10,7 +10,7 @@ import {
 } from './agent-state-text-anchors'
 
 const CODEBUDDY_TRUST_FOOTER_RE =
-  /4\. no, exit \(escape\)\s*│[\s│]*enter to confirm · esc to exit[\s│╰─╯]*$/
+  /4\. no, exit \(escape\)\s*\u2502[\s\u2502]*enter to confirm \u00b7 esc to exit[\s\u2502\u2570\u2500\u256f]*$/
 
 // Any pane can contain another agent's dialog; the latest live blocker wins.
 
