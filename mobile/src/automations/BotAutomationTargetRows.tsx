@@ -2,6 +2,7 @@
 // Send results to, in its order, offering only the places this agent can send to.
 import type { ReactNode } from 'react'
 import { CircleOff, Hash, MessageCircle, MessageSquare } from 'lucide-react-native'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
@@ -25,8 +26,10 @@ import type { PickerOption } from '../components/sheets/PickerModal'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileTuiAgentLabels } from '../agents/use-mobile-tui-agent-label'
 import { MobileConnectorSourceIcon } from '../bots/connectors/MobileConnectorSourceIcon'
 import { botAgentLabel } from '../bots/core/mobile-bot-sheet-copy'
+import { useMobileRegisteredAgents } from '../session/native-chat/agent-session/use-mobile-registered-agent'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { automationStylesSheet } from './automation-styles'
@@ -102,6 +105,7 @@ export function BotAutomationTargetRows(props: {
   const styles = useThemedStyles(automationStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  useMobileTuiAgentLabels()
   const { target, bot, onChange } = props
   const name = bot.name
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name })
@@ -126,6 +130,10 @@ export function BotAutomationTargetRows(props: {
       })
     : null
   const own = setup?.own ? setup : null
+  useMobileRegisteredAgents(
+    props.client,
+    !isTuiAgent(bot.agent) || (own !== null && !isTuiAgent(own.agent))
+  )
   const sameAs = t('automations.botTarget.agentSameAsBot', 'Same as {{name}}', { name })
   const botLine = setupLine(bot.agent, bot.launch?.model)
   const agentOptions: PickerOption<string>[] = [

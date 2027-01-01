@@ -10,7 +10,9 @@ import {
   type SetStateAction
 } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { useMobileRegisteredAgents } from '../session/native-chat/agent-session/use-mobile-registered-agent'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
@@ -124,6 +126,8 @@ export function useAutomationCatalog(
     catalog.data?.rows ?? NO_ROWS,
     executionHost
   )
+  const hasCustomAgent = rows.some((row) => !isTuiAgent(row.automation.agentId))
+  useMobileRegisteredAgents(!server || reading ? client : null, reading && hasCustomAgent)
   // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
   const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
   // The automation of the last action; null for one not created yet.
