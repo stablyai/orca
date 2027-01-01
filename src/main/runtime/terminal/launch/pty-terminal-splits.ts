@@ -235,20 +235,9 @@ export class PtyTerminalSplits {
             deadlineMs: Date.now() + REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS
           })) ?? false
       } catch {
-        // Best-effort fallback below preserves the original split authority error.
+        // Best effort; the kill below still runs and the original split authority error still throws.
       }
-      if (!stopped) {
-        try {
-          this.host.getPtyController()?.kill(result.id)
-        } catch {
-          // Best-effort cleanup; retirement below still runs and the original error still throws.
-        }
-      }
-      try {
-        this.host.getPtyController()?.retireRejectedPty?.(result.id, stopped, result.incarnationId)
-      } catch {
-        // Best-effort cleanup; preserve the original split authority error.
-      }
+      this.retireRejectedPty(result, stopped)
       await withdrawRuntimePane(this.host.getStore(), splitArgs)
       throw error
     }
@@ -296,5 +285,21 @@ export class PtyTerminalSplits {
       createdPty.ptyId,
       this.starts.pairedRendererTerminals.ptyIds.has(source.ptyId)
     )
+  }
+
+  /** Ends the process of a refused split for good, by force when it did not stop. */
+  private retireRejectedPty(result: SpawnResult, stopped: boolean): void {
+    if (!stopped) {
+      try {
+        this.host.getPtyController()?.kill(result.id)
+      } catch {
+        // Best-effort cleanup; retirement below still runs and the original error still throws.
+      }
+    }
+    try {
+      this.host.getPtyController()?.retireRejectedPty?.(result.id, stopped, result.incarnationId)
+    } catch {
+      // Best-effort cleanup; preserve the original split authority error.
+    }
   }
 }
