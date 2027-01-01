@@ -302,11 +302,13 @@ export function BotChatsTab({
                   title={phoneOfferLabel}
                   className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs text-foreground transition-colors hover:text-primary focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                   onClick={() => {
-                    if (acceptPhoneContinuation(bot, phoneOffer)) {
-                      void callBotRpc(bot, 'bots.chats.seen', {
-                        sessionIds: [phoneOffer.sessionId]
-                      }).catch(() => undefined)
-                    }
+                    void acceptPhoneContinuation(bot, phoneOffer).then((accepted) => {
+                      if (accepted) {
+                        void callBotRpc(bot, 'bots.chats.seen', {
+                          sessionIds: [phoneOffer.sessionId]
+                        }).catch(() => undefined)
+                      }
+                    })
                   }}
                 >
                   <Smartphone

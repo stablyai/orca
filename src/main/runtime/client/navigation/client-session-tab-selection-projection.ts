@@ -77,7 +77,12 @@ export function activateClientSessionTabSelection(
   const activeTopLevelTabId = topLevelTabId(activeTab)
   const activeGroupId = findGroupIdByTopLevelTabId(snapshot.tabGroups, activeTopLevelTabId)
   const presentTabIds = new Set(snapshot.tabs.map(topLevelTabId))
-  const selectedAt = options?.selectedAt !== undefined ? options.selectedAt : selection.selectedAt
+  const selectedAt =
+    options?.selectedAt !== undefined
+      ? options.selectedAt
+      : activeTabId === selection.activeTabId
+        ? selection.selectedAt
+        : undefined
   return {
     activeTabId,
     activeGroupId: activeGroupId ?? selection.activeGroupId,
@@ -153,12 +158,13 @@ export function projectClientSessionTabSelection(
       : null) ??
     tabGroups?.[0]?.id ??
     null
+  const selectedAt = activeTab?.id === selection.activeTabId ? selection.selectedAt : undefined
   const nextSelection: ClientSessionTabSelection = {
     activeTabId: activeTab?.id ?? null,
     activeGroupId,
     activeTabIdByGroupId,
     ...(selection.recentTabIds ? { recentTabIds: selection.recentTabIds } : {}),
-    ...(selection.selectedAt !== undefined ? { selectedAt: selection.selectedAt } : {})
+    ...(selectedAt !== undefined ? { selectedAt } : {})
   }
   return {
     selection: nextSelection,

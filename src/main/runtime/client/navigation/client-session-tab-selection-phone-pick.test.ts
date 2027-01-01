@@ -166,15 +166,42 @@ describe('phone continuation selection state and boundaries', () => {
 
     // Local desktop explicitly picked A at t=1000.
     nav.apply(snapshot, TAB_A, 'caller', undefined, false, undefined, { selectedAt: 1000 })
-    // Broadcast follow moves phone to B without stamping selectedAt on the phone.
-    nav.apply(snapshot, TAB_B, 'clients', undefined, false, undefined, { selectedAt: 2000 })
+    // Broadcast follow moves phone to C without stamping selectedAt on the phone.
+    nav.apply(snapshot, TAB_C, 'clients', undefined, false, undefined, { selectedAt: 2000 })
     expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
 
-    // Explicit phone pick at t=3000 records selectedAt.
+    // Explicit phone pick B at t=2000 records selectedAt bound to B.
+    nav.apply(snapshot, TAB_B, 'caller', 'phone-1', false, undefined, { selectedAt: 2000 })
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(2000)
+
+    // Subsequent passive follow from B@2000 to C must clear selectedAt rather than return C@2000.
+    nav.apply(snapshot, TAB_C, 'clients')
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_A,
+        isOwnerMobileDevice: (id) => id === 'phone-1'
+      })
+    ).toBeNull()
+
+    // Passive follow back to B must not resurrect the old timestamp.
+    nav.apply(snapshot, TAB_B, 'clients')
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_A,
+        isOwnerMobileDevice: (id) => id === 'phone-1'
+      })
+    ).toBeNull()
+
+    // Explicit phone pick B at t=3000 records selectedAt.
     nav.apply(snapshot, TAB_B, 'caller', 'phone-1', false, undefined, { selectedAt: 3000 })
     expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(3000)
 
-    // Subsequent projection and close fallback preserve selectedAt=3000 instead of advancing it.
+    // Subsequent projection preserves selectedAt=3000 while B is temporarily omitted (guest swap).
     store.project(
       makeSnapshot(
         BOT_WORKTREE,

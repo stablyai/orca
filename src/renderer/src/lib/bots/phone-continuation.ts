@@ -20,6 +20,7 @@ export type PhoneContinuationOffer = {
   title: string
   selectedAt: number
   fromActiveTabId: string
+  fromActiveSessionId?: string
 }
 
 let currentOffer: PhoneContinuationOffer | null = null
@@ -65,20 +66,65 @@ export function dismissPhoneContinuation(bot: BotRef): void {
   emit()
 }
 
-/** Switches only this desktop to the offered phone chat, leaving the phone untouched. */
-export function acceptPhoneContinuation(bot: BotRef, offer: PhoneContinuationOffer): boolean {
+function hasValidOfferContext(
+  bot: BotRef,
+  offer: PhoneContinuationOffer
+): ReturnType<typeof useAppStore.getState>['unifiedTabsByWorktree'][string][number] | null {
+  if (sharedBotHostOf(bot.hostId) !== null || isPersonWorkspaceKey(offer.workspaceId)) {
+    return null
+  }
+  const state = useAppStore.getState()
+  if (state.activeWorktreeId !== offer.workspaceId) {
+    return null
+  }
+  const currentActiveTab = selectActiveTabForWorktree(state, offer.workspaceId)
+  if (!currentActiveTab || currentActiveTab.id !== offer.fromActiveTabId) {
+    return null
+  }
+  return (
+    (state.unifiedTabsByWorktree[offer.workspaceId] ?? []).find(
+      (candidate) =>
+        candidate.id === offer.tabId &&
+        candidate.contentType === 'agent-session' &&
+        candidate.entityId === offer.sessionId
+    ) ?? null
+  )
+}
+
+/** Switches only this desktop after re-verifying the offer is still the phone's current pick. */
+export async function acceptPhoneContinuation(
+  bot: BotRef,
+  offer: PhoneContinuationOffer
+): Promise<boolean> {
+  const seq = ++requestSeq
   dismissedKeys.add(dismissKey(offer.workspaceId, offer.sessionId, offer.selectedAt))
   if (currentOffer && currentOffer.botKey === botRefKey(bot)) {
     currentOffer = null
     emit()
   }
-  const state = useAppStore.getState()
-  const tab = (state.unifiedTabsByWorktree[offer.workspaceId] ?? []).find(
-    (candidate) => candidate.id === offer.tabId && candidate.contentType === 'agent-session'
-  )
+  if (!hasValidOfferContext(bot, offer)) {
+    return false
+  }
+  try {
+    const latest = await callRuntimeRpc(botHostTarget(bot.hostId), 'session.tabs.phonePick', {
+      worktree: toRuntimeWorktreeSelector(offer.workspaceId),
+      activeTabId: offer.fromActiveTabId,
+      ...(offer.fromActiveSessionId ? { activeSessionId: offer.fromActiveSessionId } : {})
+    })
+    if (!latest || latest.sessionId !== offer.sessionId || latest.selectedAt !== offer.selectedAt) {
+      return false
+    }
+  } catch {
+    return false
+  }
+  if (seq !== requestSeq) {
+    return false
+  }
+  const tab = hasValidOfferContext(bot, offer)
   if (!tab) {
     return false
   }
+  const state = useAppStore.getState()
   state.focusGroup(offer.workspaceId, tab.groupId)
   state.activateTab(tab.id, { worktreeId: offer.workspaceId })
   state.setActiveTabType('agent-session', offer.workspaceId)
@@ -141,6 +187,11 @@ export async function checkPhoneContinuation(
     if (!targetTab) {
       return
     }
+    const key = dismissKey(workspaceId, pick.sessionId, pick.selectedAt)
+    dismissedKeys.add(key)
+    const fromActiveSessionId =
+      activeSessionId ??
+      (currentActiveTab.contentType === 'agent-session' ? currentActiveTab.entityId : undefined)
     currentOffer = {
       botKey,
       workspaceId,
@@ -148,7 +199,8 @@ export async function checkPhoneContinuation(
       sessionId: pick.sessionId,
       title: pick.title,
       selectedAt: pick.selectedAt,
-      fromActiveTabId: activeTabId
+      fromActiveTabId: activeTabId,
+      ...(fromActiveSessionId ? { fromActiveSessionId } : {})
     }
     emit()
   } catch {

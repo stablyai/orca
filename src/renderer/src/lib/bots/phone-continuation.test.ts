@@ -63,7 +63,6 @@ const {
   acceptPhoneContinuation,
   checkPhoneContinuation,
   clearPhoneContinuationForWorktree,
-  dismissPhoneContinuation,
   getPhoneContinuationOffer,
   resetPhoneContinuationStateForTests
 } = await import('./phone-continuation')
@@ -153,7 +152,7 @@ describe('phone continuation renderer controller', () => {
       fromActiveTabId: 'agent-chat-tab-v1-a'
     })
 
-    expect(acceptPhoneContinuation(bot, offer!)).toBe(true)
+    expect(await acceptPhoneContinuation(bot, offer!)).toBe(true)
     expect(getPhoneContinuationOffer()).toBeNull()
     expect(activateTab).toHaveBeenCalledWith('agent-chat-tab-v1-b', { worktreeId: workspaceId })
     expect(activateStructuredAgentSessionTabOnOwner).toHaveBeenCalledWith(
@@ -197,29 +196,83 @@ describe('phone continuation renderer controller', () => {
     expect(getPhoneContinuationOffer()).toBeNull()
   })
 
-  it('persists dismissal for the same selectedAt and re-offers only for a newer phone pick', async () => {
+  it('surfaces the same selection only once even if ignored without clicking dismiss', async () => {
     callRuntimeRpc.mockResolvedValue({
       tabId: 'agent-session:chat-b',
       sessionId: 'chat-b',
       title: 'Chat B',
       selectedAt: 5000
     })
-    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a')
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
     expect(getPhoneContinuationOffer()).not.toBeNull()
 
-    dismissPhoneContinuation(bot)
+    // Ignore without clicking dismiss, then reopen the bot: B@5000 must not re-prompt.
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
     expect(getPhoneContinuationOffer()).toBeNull()
 
-    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a')
-    expect(getPhoneContinuationOffer()).toBeNull()
-
+    // A newer explicit phone pick still prompts once.
     callRuntimeRpc.mockResolvedValue({
       tabId: 'agent-session:chat-b',
       sessionId: 'chat-b',
       title: 'Chat B',
       selectedAt: 7000
     })
-    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a')
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
     expect(getPhoneContinuationOffer()?.selectedAt).toBe(7000)
+  })
+
+  it('re-verifies live pick and context on click and refuses stale or unverifiable offers', async () => {
+    callRuntimeRpc.mockResolvedValueOnce({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 5000
+    })
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    const offer = getPhoneContinuationOffer()!
+    expect(offer).not.toBeNull()
+
+    // Phone moved to C before the user clicked stale offer B.
+    callRuntimeRpc.mockResolvedValueOnce({
+      tabId: 'agent-session:chat-c',
+      sessionId: 'chat-c',
+      title: 'Chat C',
+      selectedAt: 6000
+    })
+    expect(await acceptPhoneContinuation(bot, offer)).toBe(false)
+    expect(activateTab).not.toHaveBeenCalled()
+    expect(activateStructuredAgentSessionTabOnOwner).not.toHaveBeenCalled()
+
+    // Cannot verify (offline/error) must also refuse to jump.
+    callRuntimeRpc.mockResolvedValueOnce({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 8000
+    })
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    const offer2 = getPhoneContinuationOffer()!
+    callRuntimeRpc.mockRejectedValueOnce(new Error('offline'))
+    expect(await acceptPhoneContinuation(bot, offer2)).toBe(false)
+    expect(activateTab).not.toHaveBeenCalled()
+
+    // Context moved (user switched active tab before clicking) must refuse to jump.
+    callRuntimeRpc.mockResolvedValueOnce({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 9000
+    })
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    const offer3 = getPhoneContinuationOffer()!
+    storeState.groupsByWorktree[workspaceId]![0]!.activeTabId = 'agent-session:chat-c'
+    callRuntimeRpc.mockResolvedValueOnce({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 9000
+    })
+    expect(await acceptPhoneContinuation(bot, offer3)).toBe(false)
+    expect(activateTab).not.toHaveBeenCalled()
   })
 })
