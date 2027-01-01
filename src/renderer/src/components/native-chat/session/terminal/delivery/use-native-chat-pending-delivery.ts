@@ -103,15 +103,15 @@ function useUnconfirmedSendHold(args: {
 /** Says "couldn't confirm" for a send a card cut off, on its own clock: matching never reads this mark. */
 function useMayHaveArrivedHold(
   pending: NativeChatPendingSend[],
-  messages: NativeChatMessage[],
   save: (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => void
 ): void {
   const deadline = useMemo(() => {
-    const waiting = visibleNativeChatPendingSends(pending, messages).flatMap(({ mayHaveArrived }) =>
+    // Hidden entries age too: /clear can bring their echo back without a new message.
+    const waiting = pending.flatMap(({ mayHaveArrived }) =>
       mayHaveArrived && !mayHaveArrived.shown ? [mayHaveArrived.since] : []
     )
     return waiting.length > 0 ? Math.min(...waiting) + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS : null
-  }, [pending, messages])
+  }, [pending])
   useEffect(() => {
     if (deadline === null) {
       return
@@ -154,7 +154,10 @@ function usePendingSendMarks(
     (id: string) =>
       save((entries) =>
         rejectNativeChatPendingSend(entries, id).map((entry) =>
-          entry.id === id ? { ...entry, mayHaveArrived: { since: Date.now() } } : entry
+          // A retry's own outcome settles it, without buttons: its row may still arrive.
+          entry.id === id && !entry.recovery
+            ? { ...entry, mayHaveArrived: { since: Date.now() } }
+            : entry
         )
       ),
     [save]
@@ -303,7 +306,7 @@ export function useNativeChatPendingDelivery(args: {
   )
 
   useUnconfirmedSendHold({ pending, messages, sessionId, save })
-  useMayHaveArrivedHold(pending, messages, save)
+  useMayHaveArrivedHold(pending, save)
 
   const notices = useMemo(() => {
     if (!pending.some((entry) => entry.delivery !== 'unconfirmed' || entry.mayHaveArrived)) {
