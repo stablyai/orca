@@ -63,7 +63,7 @@ const LOWERCASE_PROFILE_PATH = unquotedPathPattern(LOWERCASE_PROFILE_NAME_SOURCE
 const SECRET_WORD = '(?:key|token|secret|pass\\w{0,40}|pwd|bearer|authorization)'
 const LAST_WORD = /(?<![\w-])[\w-]+\\?[:=]?$/
 const LABEL_WITHOUT_VALUE = new RegExp(
-  String.raw`^(?:--[a-z][\w-]*[ \t]|[\w-]*${SECRET_WORD}(?:\\?["'])?\s*[:=](?!\s*\[redacted[\w-]*\](?:[\s&,;]|$)))`,
+  String.raw`^(?:--[a-z][\w-]*[ \t]|(?:[\w-]*-)?bearer\s+[\w.~+/=-]|[\w-]*${SECRET_WORD}(?:\\?["'])?\s*[:=](?!\s*\[redacted[\w-]*\](?:[\s&,;]|$)))`,
   'i'
 )
 const LAST_FIELD = /(?<![^\s&,;])[^\s&,;]*$/
