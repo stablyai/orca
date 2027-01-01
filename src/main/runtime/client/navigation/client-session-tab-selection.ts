@@ -430,7 +430,14 @@ export class ClientSessionTabSelectionStore {
 
   /** Call before a chat is closed for its replacement; see `holdShownClientSessionTab`. */
   holdShownTab = (worktreeId: string, tabId: string): ((nextTabId: string) => boolean) =>
-    holdShownClientSessionTab(this.statesByClient, worktreeId, tabId, this.persistNow)
+    // Keep desktop comparison timestamp while clearing replaced phone selections.
+    holdShownClientSessionTab(
+      this.statesByClient,
+      worktreeId,
+      tabId,
+      this.persistNow,
+      HOST_DESKTOP_SELECTION_ID
+    )
 
   /** `onlyClient`: a tab in no list but that client's. */
   forgetTabs(

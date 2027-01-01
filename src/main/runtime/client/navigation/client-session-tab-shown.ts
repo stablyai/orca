@@ -23,7 +23,8 @@ export function holdShownClientSessionTab(
   statesByClient: StatesByClient,
   worktreeId: string,
   tabId: string,
-  persist: () => void
+  persist: () => void,
+  preserveSelectedAtClientId?: string
 ): (nextTabId: string) => boolean {
   const held = [...statesByClient].flatMap(([clientNavigationId, statesByWorktree]) => {
     const state = statesByWorktree.get(worktreeId)
@@ -46,20 +47,31 @@ export function holdShownClientSessionTab(
       if (!statesByWorktree || !state || state.revision !== revision) {
         continue
       }
-      const { selection } = state
+      const { selectedAt, ...withoutSelectedAt } = state.selection
+      const nextActiveTabId = active ? nextTabId : withoutSelectedAt.activeTabId
+      const keepSelectedAt =
+        selectedAt !== undefined &&
+        (!active ||
+          nextActiveTabId === withoutSelectedAt.activeTabId ||
+          clientNavigationId === preserveSelectedAtClientId)
       statesByWorktree.set(worktreeId, {
         ...state,
         revision: revision + 1,
         selection: {
-          ...selection,
-          activeTabId: active ? nextTabId : selection.activeTabId,
+          ...withoutSelectedAt,
+          activeTabId: nextActiveTabId,
           activeTabIdByGroupId: {
-            ...selection.activeTabIdByGroupId,
+            ...withoutSelectedAt.activeTabIdByGroupId,
             ...Object.fromEntries(groupIds.map((groupId) => [groupId, nextTabId]))
           },
-          ...(selection.recentTabIds
-            ? { recentTabIds: selection.recentTabIds.map((id) => (id === tabId ? nextTabId : id)) }
-            : {})
+          ...(withoutSelectedAt.recentTabIds
+            ? {
+                recentTabIds: withoutSelectedAt.recentTabIds.map((id) =>
+                  id === tabId ? nextTabId : id
+                )
+              }
+            : {}),
+          ...(keepSelectedAt ? { selectedAt } : {})
         }
       })
       moved = true

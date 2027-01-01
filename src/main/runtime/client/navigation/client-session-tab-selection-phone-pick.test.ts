@@ -3,7 +3,8 @@ import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/sess
 import { parseMobileSelections } from '#shared/orcad-migration/orcad-migration-client-state-parsing'
 import {
   ClientSessionTabSelectionStore,
-  HOST_DESKTOP_SELECTION_ID
+  HOST_DESKTOP_SELECTION_ID,
+  nextExplicitPickSeq
 } from './client-session-tab-selection'
 import { normalizePersistedMobileClientTabSelections } from './client-session-tab-selection-persistence'
 import { ClientTabNavigation } from './client-tab-navigation'
@@ -711,5 +712,56 @@ describe('phone continuation selection state and boundaries', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('clears phone selectedAt on holdShownTab replacement while preserving watermark and desktop timestamp', () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    const seqA = nextExplicitPickSeq()
+    const seqB = nextExplicitPickSeq()
+    const seqC = nextExplicitPickSeq()
+
+    store.activate(snapshot, HOST_DESKTOP_SELECTION_ID, TAB_A, { selectedAt: 2000 })
+    store.activate(snapshot, 'phone-1', TAB_B, { selectedAt: 3000, seq: seqB })
+
+    const movePhone = store.holdShownTab(BOT_WORKTREE, TAB_B)
+    expect(movePhone(TAB_C)).toBe(true)
+
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.activeTabId).toBe(TAB_C)
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_A,
+        currentActiveSessionId: 'chat-a',
+        isOwnerMobileDevice: (id) => id === 'phone-1'
+      })
+    ).toBeNull()
+
+    // Desktop comparison timestamp is preserved when desktop chat is replaced automatically.
+    const moveDesktop = store.holdShownTab(BOT_WORKTREE, TAB_A)
+    expect(moveDesktop(TAB_B)).toBe(true)
+    expect(store.serialize()[HOST_DESKTOP_SELECTION_ID]?.[BOT_WORKTREE]).toMatchObject({
+      activeTabId: TAB_B,
+      selectedAt: 2000
+    })
+
+    // Earlier out-of-order phone completion at same ms is still rejected by preserved watermark.
+    store.activate(snapshot, 'phone-1', TAB_A, { selectedAt: 3000, seq: seqA })
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.activeTabId).toBe(TAB_C)
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
+
+    // A newer explicit phone pick still triggers continuation.
+    store.activate(snapshot, 'phone-1', TAB_C, { selectedAt: 3000, seq: seqC })
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_B,
+        currentActiveSessionId: 'chat-b',
+        isOwnerMobileDevice: (id) => id === 'phone-1'
+      })
+    ).toMatchObject({ deviceId: 'phone-1', tabId: TAB_C, sessionId: 'chat-c', selectedAt: 3000 })
   })
 })
