@@ -17,7 +17,7 @@ export function BrowserNewTabTile({
   removeLabel?: string
 }): React.JSX.Element {
   return (
-    <div className="group/tile relative min-w-0">
+    <div className="group/tile relative w-[calc((100%-0.5rem)/2)] min-w-0 @md:w-[calc((100%-1.5rem)/4)]">
       <Tooltip>
         <TooltipTrigger asChild>
           <button

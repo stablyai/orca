@@ -1,4 +1,4 @@
-import { createRef, useId, useMemo, useState } from 'react'
+import { createRef, useId, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -36,8 +36,9 @@ import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page
 import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
-import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
+import { useStartPageContactPicker } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
+import { StartPageQuickOpen } from './StartPageQuickOpen'
 import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
 import { hostUpdateTakesSend, StartPageHostUpdateButton } from './StartPageHostUpdateButton'
 import { StartPageHostUpdateLine } from './StartPageHostUpdateLine'
@@ -148,6 +149,7 @@ export function StartPageComposer({
   nameRow,
   box,
   projectSection,
+  runTargetSection,
   nameSection,
   memberBranchesSection,
   advancedSection,
@@ -162,6 +164,7 @@ export function StartPageComposer({
   contact,
   prompt,
   task,
+  quickOpen,
   command,
   modelPill,
   readWorkspaceChoices,
@@ -169,6 +172,7 @@ export function StartPageComposer({
   draftScopeKey,
   host,
   projectErrorId,
+  onAddProject,
   disabledReason,
   ...props
 }: NewWorkspaceComposerCardProps &
@@ -192,16 +196,13 @@ export function StartPageComposer({
     contact && !task.hasTask
       ? t('startPage.openAgent', 'Open {{agent}}', { agent: contact.name })
       : createActionLabel(namesCreate, taskAgent, task.hasTask, t)
-  const contactChoices = useStartPageContactChoices(contacts, contact?.name)
-  const pickedContact = contacts.list.find(({ key }) => key === contacts.pickedKey)
-  const contactName = contact?.name
-  const picture = useMemo(
-    () =>
-      contactName
-        ? { name: contactName, picture: <ContactPicture contact={pickedContact} /> }
-        : undefined,
-    [contactName, pickedContact]
-  )
+  const { choices: contactChoices, picture } = useStartPageContactPicker({
+    contacts,
+    contact,
+    draftScopeKey,
+    noProject: props.noProject,
+    disabled: busy || Boolean(disabledReason || props.projectLocked)
+  })
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {
     contacts.onPick(null)
     props.onQuickAgentChange(...pick)
@@ -341,7 +342,8 @@ export function StartPageComposer({
     <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
       <h1
         className={cn(
-          'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
+          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
+          contact || props.projectLocked ? 'pb-7' : 'pb-8',
           // A one-line menu or the dictation pill would cut the headline in half.
           '[[data-dictation-open]_&]:opacity-0',
           source?.menu && 'opacity-0'
@@ -351,6 +353,7 @@ export function StartPageComposer({
           ? t('startPage.chatWith', 'Chat with {{name}}', { name: contact.name })
           : t('startPage.title', 'What should we work on?')}
       </h1>
+      {contact || props.projectLocked ? null : projectSection}
       <div
         ref={box}
         data-start-page-box=""
@@ -455,15 +458,15 @@ export function StartPageComposer({
         )}
       </div>
       {sources.menu}
-      <div className="@container">
+      <div className="@container mt-2 flex items-start gap-2">
         {/* Apart on one row; a line that does not fit goes under the chips, level with the first. */}
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 pl-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 pl-2">
           <div
             data-start-page-chips=""
             data-host-update={hostUpdateMark(hostUpdate)}
             className="flex min-w-0 flex-wrap items-center gap-1"
           >
-            {contact ? null : projectSection}
+            {contact ? null : props.projectLocked ? projectSection : runTargetSection}
             {contact
               ? null
               : placement?.({
@@ -493,6 +496,9 @@ export function StartPageComposer({
             onManageHosts={props.onManageHosts}
           />
         </div>
+        {!quickOpen ? null : (
+          <StartPageQuickOpen {...quickOpen} disabled={quickOpen.disabled || busy} />
+        )}
       </div>
       <StartPageNotices
         {...props}
@@ -500,6 +506,7 @@ export function StartPageComposer({
         startsThread={startsThread}
         host={host}
         projectErrorId={projectErrorId}
+        onAddProject={onAddProject}
         disabledReason={disabledReason}
         disabledReasonId={disabledReasonId}
       />

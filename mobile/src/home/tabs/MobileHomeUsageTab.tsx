@@ -282,7 +282,9 @@ function UsageCard(props: {
   const subtitle = !card.managedProvider
     ? (formatUpdatedLabel(card.updatedAt, props.now, t) ?? null)
     : card.email == null
-      ? t('accounts.screen.agentLogin', "Use the agent's own login")
+      ? [t('accounts.screen.agentLogin', "Use the agent's own login"), card.subtitle]
+          .filter(Boolean)
+          .join(' · ')
       : title === card.email
         ? card.subtitle
         : [card.email, card.subtitle].filter(Boolean).join(' · ')
