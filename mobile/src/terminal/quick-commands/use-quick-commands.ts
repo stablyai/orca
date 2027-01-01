@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import type { TerminalQuickCommandProjectSetup } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommandProjectSetup } from '#shared/terminal/quick-commands/terminal-quick-command-project-scope'
 import {
   quickCommandProjectSetupsRead,
   quickCommandsRead,
@@ -16,7 +16,7 @@ import {
   applyTerminalQuickCommandMutation,
   parseNormalizedTerminalQuickCommands,
   type TerminalQuickCommandMutation
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 type Args = {
   client: RpcClient | null
@@ -34,6 +34,7 @@ type QuickCommandsState = {
   error: string | null
   // Serialize optimistic writes and adopt the host’s canonical result.
   persist: (mutation: TerminalQuickCommandMutation) => Promise<boolean>
+  retry: (() => void) | null
 }
 
 type QuickCommandError = {
@@ -54,28 +55,7 @@ type MutationContext = {
   nextMutationId: number
 }
 
-const LOAD_CUTOVER_MAX_RETRIES = 5
 const EMPTY_PROJECT_SETUPS: readonly TerminalQuickCommandProjectSetup[] = []
-
-// Relay-to-direct cutover can reject reads while still connected; safely replay instead of leaving the sheet empty.
-async function requestWithCutoverRetry(
-  request: () => Promise<RpcResponse>,
-  cancelled: () => boolean
-): Promise<RpcResponse> {
-  for (let migrationRetry = 0; ; migrationRetry += 1) {
-    try {
-      return await request()
-    } catch (error) {
-      if (
-        cancelled() ||
-        !isLogicalClientCutoverError(error) ||
-        migrationRetry >= LOAD_CUTOVER_MAX_RETRIES
-      ) {
-        throw error
-      }
-    }
-  }
-}
 
 function parseProjectSetups(
   reply: RpcResponse | null
@@ -92,6 +72,7 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
   const t = useMobileTranslation()
   const [commands, setCommands] = useState<TerminalQuickCommand[]>([])
   const [projectSetups, setProjectSetups] = useState(EMPTY_PROJECT_SETUPS)
+  const [attempt, retry] = useReducer((n: number) => n + 1, 0)
   const [loading, setLoading] = useState(false)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<QuickCommandError | null>(null)
@@ -118,14 +99,14 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
       commandsRef.current = []
       setCommands([])
     }
-    let stale = false
+    const load = new AbortController()
     const operationId = operationIdRef.current + 1
     operationIdRef.current = operationId
     setLoading(true)
     setReady(false)
     setError(null)
     const cancelled = () =>
-      stale ||
+      load.signal.aborted ||
       operationId !== operationIdRef.current ||
       mutationContextRef.current !== mutationContext
 
@@ -137,11 +118,12 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
           return
         }
         const [response, setupsReply] = await Promise.all([
-          requestWithCutoverRetry(() => quickCommandsRead.request(client), cancelled),
+          readAcrossReconnect(client, () => quickCommandsRead.request(client), load.signal),
           readProjectSetups
-            ? requestWithCutoverRetry(
+            ? readAcrossReconnect(
+                client,
                 () => quickCommandProjectSetupsRead.request(client),
-                cancelled
+                load.signal
               ).catch(() => null)
             : null
         ])
@@ -179,15 +161,15 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
     })()
 
     return () => {
-      stale = true
+      load.abort()
     }
-  }, [client, enabled, readProjectSetups])
+  }, [client, enabled, readProjectSetups, attempt])
 
   const persist = useCallback(
     async (commandMutation: TerminalQuickCommandMutation) => {
       // Wait for the rollback baseline; mutating before load would invent recovery state.
       const mutationContext = mutationContextRef.current
-      if (!client || loading || !ready || mutationContext?.client !== client) {
+      if (!enabled || !client || loading || !ready || mutationContext?.client !== client) {
         return false
       }
       const mutation: PendingMutation = {
@@ -259,7 +241,7 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
       )
       return await request
     },
-    [client, loading, ready]
+    [client, enabled, loading, ready]
   )
 
   const errorMessage =
@@ -270,5 +252,13 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
           ? t('session.useQuickCommands.loadFailed', 'Failed to load quick commands')
           : t('session.useQuickCommands.saveFailed', 'Failed to save quick command')))
 
-  return { commands, projectSetups, loading, ready, error: errorMessage, persist }
+  return {
+    commands,
+    projectSetups,
+    loading,
+    ready: enabled && ready,
+    error: errorMessage,
+    persist,
+    retry: enabled && error?.kind === 'loadFailed' ? retry : null
+  }
 }

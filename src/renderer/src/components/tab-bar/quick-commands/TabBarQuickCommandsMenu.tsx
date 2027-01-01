@@ -8,7 +8,7 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand
-} from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'

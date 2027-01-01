@@ -5,7 +5,7 @@ import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useToastHeightChange } from '@/components/ui/toast-height-change'
 import type { StaleBaseCardCopy } from './stale-base-fetch-copy'
 
-export type StaleBaseCardRetry = {
+type StaleBaseCardRetry = {
   labels: { idle: string; busy: string }
   busy: boolean
   onClick: () => void

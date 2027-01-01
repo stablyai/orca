@@ -12,6 +12,7 @@ import {
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetails } from '../../../../../../src/shared/agent-session/failures/agent-session-start-problem-words'
@@ -36,12 +37,15 @@ import {
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
 import { nativeChatAccountSwitchNoticeText } from './native-chat-account-switch-notice-text'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
+import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
@@ -140,6 +144,10 @@ export function MobileNativeChatNoticeRow({
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
+  const tooOld = ownCliTooOld(failure)
+  if (tooOld) {
+    return <MobileNativeChatModelCliTooOldCard {...{ tooOld, names, fontScale, onLongPress }} />
+  }
   const failureDetail = agentSessionFailureDetails(failure, mobileAgentSessionFailureSay(t))
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
@@ -279,6 +287,12 @@ export function MobileNativeChatNoticeRow({
           {nativeChatAccountSwitchNoticeText(look, t)}
         </MobileNativeChatQuietNotice>
       )
+    case 'hook':
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {t('chat.notice.hook', 'Hook: {{reason}}', { reason: look.reason })}
+        </MobileNativeChatQuietNotice>
+      )
     case 'permission-next-message':
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'bot-offline-skills':
@@ -337,10 +351,13 @@ export function MobileNativeChatNoticeRow({
     case 'line': {
       const session = mobileNativeChatSessionContinuation(failure?.kind)
       if (session) {
+        const writer = cardId ? parseAgentJournalItemKey(cardId) : null
         return (
           <MobileNativeChatSessionDivider
             kind={session}
-            agentName={names.agentName}
+            agentName={
+              writer?.provider === 'legacy' ? mobileTuiAgentLabel(writer.agent) : names.agentName
+            }
             sentence={lineText}
             timestamp={timestamp}
             fontScale={fontScale}
@@ -362,6 +379,10 @@ export function MobileNativeChatNoticeRow({
         continuation !== undefined &&
         notice.orcaStop?.turnItemId !== undefined &&
         notice.orcaStop.turnItemId === continuation.offeredTurnItemId
+      // A move says elsewhere why the reply stopped; only its Continue needs the row.
+      if (notice.orcaStop?.cause === 'move' && !continueOffered) {
+        return null
+      }
       const verify = muted
         ? null
         : antigravityVerificationAction(notice, look.tone, names.agentName, t)

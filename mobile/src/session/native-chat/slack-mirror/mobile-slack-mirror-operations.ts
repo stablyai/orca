@@ -3,13 +3,13 @@
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
-import { salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import {
   SLACK_MIRROR_BLOCKS,
   SLACK_MIRROR_POST_STATES
-} from '../../../../../src/shared/connectors/external-conversation-link'
-import { SlackMirrorStatus } from '../../../../../src/shared/connectors/connector-slack-mirror-contract'
-import { SLACK_ID, SLACK_TS } from '../../../../../src/shared/connectors/slack-mirror-state'
+} from '#shared/connectors/external-conversation-link'
+import { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import { SLACK_ID, SLACK_TS } from '#shared/connectors/slack-mirror-state'
 
 const mirrorLinkSchema = z.looseObject({
   source: z.literal('slack'),

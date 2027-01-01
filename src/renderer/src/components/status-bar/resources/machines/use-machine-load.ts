@@ -11,7 +11,7 @@ const TIMEOUT_MS = 5_000
 // A teammate's machine always refuses; one held by an organization sign-in stops refusing after it.
 const REFUSED_RETRY_MS = 60_000
 
-export type MachineLoad =
+type MachineLoad =
   | { status: 'sampled'; cpuPercent: number | null; usedMemory: number; totalMemory: number }
   | { status: 'not-responding' }
   | { status: 'update-required' }

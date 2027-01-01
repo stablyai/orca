@@ -26,17 +26,18 @@ import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purg
 import { projectRemovalTargets } from './removal-unsaved-files'
 import { useRemovalLostTextLines, useRemovedTwinEntityIds } from './use-removal-lost-texts'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { useRemovedWslDistro } from '@/components/wsl-move/use-removed-wsl-distro'
-import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/wsl-move-left-out-project'
+import { useRemovedWslDistro } from '@/components/wsl-move/distro-offline/use-removed-wsl-distro'
+import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/move-dialog/wsl-move-left-out-project'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import {
   wslMoveOpenChatsClose,
   wslMoveRemoveLeavesHistory
-} from '@/components/wsl-move/wsl-move-left-out-copy'
+} from '@/components/wsl-move/move-dialog/wsl-move-left-out-copy'
 
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
@@ -48,6 +49,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const activeModal = useAppStoreKey('activeModal')
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
+  const { markCancelled, focusProps } = useCancelledDialogFocus()
   const removeProject = appStoreActions.removeProject
 
   const isOpen = activeModal === 'confirm-remove-folder'
@@ -218,15 +220,21 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
+        markCancelled()
         closeModal()
       }
     },
-    [closeModal]
+    [closeModal, markCancelled]
   )
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        surface="security"
+        className="max-w-sm sm:max-w-sm"
+        showCloseButton={false}
+        {...focusProps}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
             {folderWorkspaceId

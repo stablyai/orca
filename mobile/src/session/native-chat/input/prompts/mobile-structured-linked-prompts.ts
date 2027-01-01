@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { MobileSessionItemLink } from '../../../mobile-session-item-target'
 import {
   actionableStructuredApproval,

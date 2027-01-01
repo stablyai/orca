@@ -3,10 +3,13 @@
  * script: it only describes credential forms, reports what the user typed and submitted, and
  * applies a fill main hands it. Main owns origins and every decision.
  */
-import type {
-  BrowserPasswordGuestCapture,
-  BrowserPasswordGuestPageForms
-} from '../../../shared/browser/passwords/browser-passwords-types'
+import {
+  MAX_BROWSER_PASSWORD_CAPTURE_LENGTH,
+  USERNAME_PICKER_PREFIX,
+  type BrowserPasswordGuestCapture,
+  type BrowserPasswordGuestPageForms
+} from '#shared/browser/passwords/browser-passwords-types'
+import { readBrowserPasswordSubmitted } from '#shared/browser/passwords/browser-password-guest-payloads'
 import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
 import {
   applyBrowserPasswordFill,
@@ -60,6 +63,8 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   const valueOf = (input: HTMLInputElement): string => trackedValues.get(input) ?? ''
   const scanner = createBrowserPasswordFormScanner(valueOf)
   const fieldTokens = createBrowserPasswordElementTokens<HTMLInputElement>()
+  let picker: { fields: WeakSet<HTMLInputElement>; requestId: string } | null = null
+  const pickerTokens = createBrowserPasswordElementTokens<HTMLInputElement>(USERNAME_PICKER_PREFIX)
   let muted = false
 
   const trackedValueOf = (field: DomPasswordField | null): string | null =>
@@ -91,6 +96,15 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       return
     }
     observeShadowRoots(input)
+    if (picker?.fields.has(input)) {
+      const { requestId } = picker
+      picker = null
+      // The first edit invalidates the pick. This form does not otherwise report a username.
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.usernamePicked, {
+        requestId,
+        matches: false
+      })
+    }
     trackedValues.set(input, input.value)
     if (typedInput && typedInput !== input && formRootOf(typedInput) !== formRootOf(input)) {
       flushTyped()
@@ -102,17 +116,34 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     typedTimer = setTimeout(flushTyped, TYPED_DEBOUNCE_MS)
   }
 
+  let awaitingInitialForms = reportsPageForms
   const submits = createBrowserPasswordSubmitTracker({
     port,
     scanner,
     captureOf,
+    onSubmitted(form, payload) {
+      if (picker && payload.username && readBrowserPasswordSubmitted(payload)) {
+        const input = form.parsed.username?.element
+        if (input && picker.fields.has(input)) {
+          picker.fields = new WeakSet([input])
+        } else {
+          picker = null
+        }
+      }
+    },
     flushTyped,
+    onNavigate: () => {
+      // The rejected login form can leave again before the first debounced scan.
+      if (awaitingInitialForms) {
+        snapshotPageForms()
+      }
+    },
     prepareScan: () => discoverAddedShadowRoots()
   })
   const focus = createBrowserPasswordFocusTracker({
     port,
     scanner,
-    tokenFor: fieldTokens.tokenFor,
+    tokenFor: (input, pickerOnly) => (pickerOnly ? pickerTokens : fieldTokens).tokenFor(input),
     isMuted: () => muted
   })
 
@@ -122,6 +153,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     if (!reportsPageForms) {
       return
     }
+    awaitingInitialForms = false
     const payload: BrowserPasswordGuestPageForms = {
       forms: scanner.hasAnyInput() ? scanner.scan().map(scanner.summaryOf) : []
     }
@@ -198,17 +230,38 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       return
     }
     muted = true
+    let focusedByFill: HTMLInputElement | null = null
     try {
+      const pickerTarget = pickerTokens.resolve(payload.fieldToken)
       const result = applyBrowserPasswordFill(payload, {
         scanner,
         resolveField: fieldTokens.resolve,
-        recordFilledValue: (input, value) => trackedValues.set(input, value)
+        pickerTarget,
+        focusField: (input) => {
+          focusedByFill = input
+          input.focus()
+        },
+        recordFilledValue: (input, value) => {
+          trackedValues.set(input, value)
+          if (input === pickerTarget) {
+            const { requestId } = payload
+            // Editing any unresolved choice on this page can change which account signed in.
+            const fields = picker?.fields ?? new WeakSet<HTMLInputElement>()
+            fields.add(input)
+            picker = { fields, requestId }
+            port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.usernamePicked, {
+              requestId,
+              matches:
+                value.length <= MAX_BROWSER_PASSWORD_CAPTURE_LENGTH && value === payload.username
+            })
+          }
+        }
       })
       port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.fillResult, result)
     } finally {
       muted = false
     }
-    focus.clear()
+    focus.onFilled(focusedByFill)
   }
 
   const onFocusIn = (event: Event): void => {
@@ -227,6 +280,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   document.addEventListener('submit', submits.onSubmit, true)
   document.addEventListener('keydown', submits.onKeyDown, true)
   document.addEventListener('click', submits.onClick, true)
+  document.addEventListener('click', focus.onClick, true)
   document.addEventListener('focusin', onFocusIn, true)
   document.addEventListener('focusout', focus.onFocusOut, true)
   window.addEventListener(

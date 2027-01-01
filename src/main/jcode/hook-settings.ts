@@ -35,7 +35,7 @@ export function getJcodeManagedScriptPath(): string {
   return getSharedJcodeScriptPath(getJcodeManagedScriptFileName())
 }
 
-export function getSharedJcodeScriptPath(scriptFileName: string): string {
+function getSharedJcodeScriptPath(scriptFileName: string): string {
   return join(orcaUserDir(), 'agent-hooks', scriptFileName)
 }
 

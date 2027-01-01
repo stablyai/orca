@@ -4,7 +4,7 @@ import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import { NativeChatPromptCollapseToggle } from './NativeChatPromptCollapse'
 
 /** The card's accessible name: on a multi-step card, which step it is before the question. */
@@ -82,10 +82,7 @@ export function NativeChatQuestionCardHeader({
     >
       <div className="native-chat-question-card-label flex min-h-6 items-center gap-2 pt-4 pr-3.5 pl-5 text-xs">
         <span className="flex min-w-4 items-center gap-1.5 font-medium text-muted-foreground">
-          <AgentQuestionIcon
-            className="size-4 shrink-0 text-(--needs-you-text)"
-            strokeWidth={1.75}
-          />
+          <AgentQuestionIcon className="size-4 shrink-0 text-theme-accent" strokeWidth={1.75} />
           <span className="truncate @max-[15rem]:sr-only">
             {t('bots.hover.asksQuestion', 'Waiting for your answer')}
           </span>

@@ -1,8 +1,6 @@
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
-import { getCheckConclusion } from '../../../../../../shared/source-control/checks/pr-check-status-label'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import { getCheckConclusion } from '#shared/source-control/checks/pr-check-status-label'
+import { getWorkflowJobIdentity } from '#shared/source-control/checks/workflow-job-identity'
 
 export type CheckDetailsLoadState = {
   requestId?: number
@@ -18,7 +16,7 @@ function getCheckIdentityKey(check: PRCheckDetail, index: number): string {
     return `check-run:${check.checkRunId}`
   }
   if (check.workflowRunId) {
-    return `workflow-run:${check.workflowRunId}`
+    return getWorkflowJobIdentity(check)
   }
   // Use job IDs for URL-less GitLab jobs so pipeline reordering preserves cached logs.
   if (check.gitlabJobId) {

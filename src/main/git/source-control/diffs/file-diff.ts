@@ -236,10 +236,11 @@ async function submoduleCommitRange(
   submodule: string,
   submoduleWorktreePath: string,
   staged: boolean,
+  compareAgainstHead: boolean,
   options: FileDiffOptions
 ): Promise<{ fromOid: string; toOid: string } | null> {
-  // A staged child row compares its own HEAD and index, even if the parent also staged a pointer.
-  if (staged && options.stagedInSubmodule) {
+  // A staged child row, or a HEAD comparison with this flag, uses the submodule's own HEAD, not the parent's pointer.
+  if ((staged || compareAgainstHead) && options.stagedInSubmodule) {
     // A deinitialized directory lets Git silently discover the enclosing repository.
     if (await getRepoRelativePrefix(submoduleWorktreePath, options)) {
       throw new UnreadableGitBlobError(submodule, 'HEAD')
@@ -289,6 +290,7 @@ async function loadDiff(
         matchedSubmodule,
         submoduleWorktreePath,
         staged,
+        compareAgainstHead,
         options
       )
       // A moved gitlink represents committed changes even when the submodule worktree is clean.
@@ -430,7 +432,9 @@ async function loadDiff(
     if (error instanceof UnreadableGitBlobError) {
       throw error
     }
-    return notReusable(buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes))
+    return notReusable(
+      await buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes)
+    )
   }
 
   const [leftBlob, rightBlob] = blobs

@@ -12,7 +12,7 @@ import { workspaceDownloadCandidateNamer } from './workspace-download-filename'
 export const BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY = '.orca/browser-downloads'
 
 type TransferMutation = { workspaceId: string; expectation: RuntimeFileMutationExpectation }
-export type BrowserClientDownloadTransferDependencies = {
+type BrowserClientDownloadTransferDependencies = {
   /** Pins the workspace's current host; the first chunk write creates the directory there. */
   pinWorkspaceHost(workspaceId: string): Promise<RuntimeFileMutationExpectation>
   writeChunk(
@@ -42,11 +42,11 @@ type TransferSession = {
   idleTimer: ReturnType<typeof setTimeout> | null
 }
 
-export type BrowserClientDownloadCommit = {
+type BrowserClientDownloadCommit = {
   workspaceRelativePath: string
 }
 
-export type BrowserClientDownloadChunk = {
+type BrowserClientDownloadChunk = {
   transferId: string
   browserPageId: string
   pageHostGeneration: number

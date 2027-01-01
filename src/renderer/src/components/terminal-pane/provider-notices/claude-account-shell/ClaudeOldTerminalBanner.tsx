@@ -9,7 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { paneClaudeTarget } from '../../host-state/terminal-pane-claude-target'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import { OldTerminalDialog } from '../terminal-upgrade/OldTerminalDialog'
@@ -107,7 +107,7 @@ export function ClaudeOldTerminalBanner({
         <PaneTopWarningBanner
           title={t(
             'terminal.claudeOldTerminalBanner.title',
-            "This terminal was opened before Orca's Claude account update, so claude here uses System default's login."
+            "This terminal was opened before Orca's Claude account update, so claude here uses the Claude CLI login."
           )}
           body={
             <PaneBannerLearnMore
@@ -147,7 +147,7 @@ export function ClaudeOldTerminalBanner({
         )}
         cause={t(
           'terminal.claudeOldTerminalBanner.dialogCause',
-          "Terminals opened before this update don't, so claude here signs in with System default's login. Open a new terminal to use the selected account."
+          "Terminals opened before this update don't, so claude here signs in with the Claude CLI login. Open a new terminal to use the selected account."
         )}
         onOpenChange={(open) => {
           if (!open) {

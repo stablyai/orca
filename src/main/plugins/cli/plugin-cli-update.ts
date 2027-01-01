@@ -4,24 +4,21 @@ import type {
   PluginCliUpdateAllResult,
   PluginCliUpdateOutcome
 } from '#shared/plugins/installation/plugin-cli-replies'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   PLUGIN_APPROVAL_REQUIRED_CODE,
   PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginApprovalRequiredError,
   PluginCliError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/approval/plugin-cli-approval'
 import {
   PLUGIN_COMMIT_PATTERN,
   type PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/installation/plugin-install-lockfile'
+import { errorMessage } from '#shared/errors/error-message'
 import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
-import { getUserPluginsDir } from '../discovery/plugin-discovery'
+import { getUserPluginsDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
@@ -86,6 +83,16 @@ async function updateCandidate(
       return candidate ?? stopped.settled ?? { status: 'up-to-date', reason: 'Nothing newer.' }
     }
   }
+}
+
+/** Read back: another copy may have loaded since, and the safety list keeps an approved plugin off. */
+function isEnabled(deps: PluginCliInstallDeps, copy: ValidDiscoveredPlugin): boolean {
+  const now = deps.service.findApprovedPlugin(copy.pluginKey)
+  return (
+    now?.rootDir === copy.rootDir &&
+    now.consentFingerprint === copy.consentFingerprint &&
+    now.manifest.version === copy.manifest.version
+  )
 }
 
 function isCandidate(
@@ -156,6 +163,7 @@ export async function updatePluginFromCli(
   const settled = isCandidate(next)
     ? { status: 'up-to-date' as const, reason: 'Nothing newer.' }
     : next
+  const copy = deps.service.findValidPlugin(pluginKey)
   // Why: an update that installed but could not keep its approval asks to re-run with --approve.
   const approval =
     approvalFingerprint === undefined
@@ -172,7 +180,16 @@ export async function updatePluginFromCli(
     ...settled,
     pluginKey,
     version: entry.version,
-    ...(approval ? ({ approval } satisfies AddedReplyField<SettledUpdate, 'approval'>) : {})
+    ...(approval ? ({ approval } satisfies AddedReplyField<SettledUpdate, 'approval'>) : {}),
+    ...(approval && copy
+      ? ({
+          approvedCopy: {
+            version: copy.manifest.version,
+            isDev: copy.isDev,
+            enabled: isEnabled(deps, copy)
+          }
+        } satisfies AddedReplyField<SettledUpdate, 'approvedCopy'>)
+      : {})
   }
 }
 

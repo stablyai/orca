@@ -20,7 +20,7 @@ import { writeSkillTarGzip, type SkillTarWriteEntry } from './skill-package-tar'
 import { copyPath } from '#shared/copy-path'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
-export type CreatedSkillPackage = {
+type CreatedSkillPackage = {
   manifest: SkillPackageManifestV1
   archivePath: string
   archiveSha256: string

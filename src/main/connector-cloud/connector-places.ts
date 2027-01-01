@@ -1,13 +1,13 @@
 // A place is the bot home a connector start runs in; its id names the bot with no lookup.
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorBot,
   type ConnectorCloudFeature,
   type ConnectorBotWorkspace
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   botDiscordServers,
   botLinearWorkspaces,
@@ -21,27 +21,20 @@ import {
   teamsMembersOf,
   type Bot,
   type BotMember
-} from '../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   DISCORD_MEMBER_PATTERN,
   DISCORD_SNOWFLAKE_PATTERN,
   DISCORD_WORKSPACE
-} from '../../shared/connector-bot-discord-contract'
-import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-discord-contract'
+import { GITHUB_ID_PATTERN } from '#shared/connector-bot-github-contract'
 import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
-import type { ExternalConversationBot } from '../../shared/connectors/external-conversation-link'
-import {
-  BOT_MAX_SHARES,
-  botShareUsable,
-  type BotShare
-} from '../../shared/bots/sharing/bot-team-shares'
-import {
-  ConnectorBotShareSchema,
-  type ConnectorBotShare
-} from '../../shared/connector-share-contract'
-import type { AgentCard } from '../../shared/bots/sharing/agent-card-contract'
-import { agentCardOf } from '../../shared/bots/shared-with-me/shared-agent-card'
+import type { ExternalConversationBot } from '#shared/connectors/external-conversation-link'
+import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '#shared/bots/sharing/bot-team-shares'
+import { ConnectorBotShareSchema, type ConnectorBotShare } from '#shared/connector-share-contract'
+import type { AgentCard } from '#shared/bots/sharing/agent-card-contract'
+import { agentCardOf } from '#shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 const Place = lazyZodSchema(() => z.tuple([z.enum(['bot', 'bot-chat']), z.string().min(1)]))
@@ -99,15 +92,23 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   return people.length > 0 ? { sharedWith: people } : {}
 }
 
+// Only beside people: a bot left with none may end the connection, and the cloud would keep the team.
+function everyoneField(bot: Bot, orgId: string | undefined): { sharedWithEveryoneOf?: string } {
+  return orgId && sharedWith(bot.shares).sharedWith ? { sharedWithEveryoneOf: orgId } : {}
+}
+
 // Only a shared bot's, so none while sharing is off.
 function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
   return botPurpose && teamSharingOn() ? { botPurpose } : {}
 }
 
 // Only an agent the hello lists as shared: nobody else is shown it.
-function cardField(bot: Bot, google: boolean): { agentCard?: AgentCard } {
-  const agentCard = sharedWith(bot.shares).sharedWith ? agentCardOf(bot, google) : undefined
-  return agentCard ? { agentCard } : {}
+function cardField(bot: Bot, google: boolean, onTeam: boolean): { agentCard?: AgentCard } {
+  const agentCard: AgentCard = {
+    ...agentCardOf(bot, google),
+    ...(onTeam ? { membersSeeOwnChats: true } : {})
+  }
+  return sharedWith(bot.shares).sharedWith && Object.keys(agentCard).length > 0 ? { agentCard } : {}
 }
 
 const DROPPABLE_SOURCES: ReadonlySet<string | undefined> = new Set(['teams', 'discord', 'github'])
@@ -139,7 +140,9 @@ export function connectorBots(
   /** A shared bot's purpose (`ConnectorBotPurposes`); absent, none goes. */
   purposeOf: (botId: string) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
-  googleWorks: (botId: string) => boolean = () => false
+  googleWorks: (botId: string) => boolean = () => false,
+  /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
+  everyoneOf: (botId: string) => string | undefined = () => undefined
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -302,8 +305,9 @@ export function connectorBots(
         ...teamsCompanies(bot)
       ],
       ...sharedWith(bot.shares),
+      ...everyoneField(bot, everyoneOf(bot.id)),
       ...purposeField(purposeOf(bot.id)),
-      ...cardField(bot, googleWorks(bot.id))
+      ...cardField(bot, googleWorks(bot.id), everyoneOf(bot.id) !== undefined)
     }))
     .map(withinBotBudget)
 }

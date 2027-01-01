@@ -6,12 +6,12 @@ import {
 } from '../worktree-registration-after-trash'
 import { prepareRegisteredLocalWorktreeRemoval } from '../registered-local-worktree-preflight'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import {
   removeMissingWorktreeRegistration,
@@ -65,6 +65,7 @@ type RegisteredLocalWorktreeRemoval = {
   >
   preloadedLinkedPaths?: string[]
   checkoutGuard?: { gitdir: string | undefined }
+  assertShown: () => Promise<void>
 }
 
 export async function removeRegisteredLocalWorktree({
@@ -81,7 +82,8 @@ export async function removeRegisteredLocalWorktree({
   prelistedWorktrees,
   archiveHookOutcome,
   preloadedLinkedPaths,
-  checkoutGuard
+  checkoutGuard,
+  assertShown
 }: RegisteredLocalWorktreeRemoval): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const { expectedCheckout, force = false } = args
@@ -99,9 +101,12 @@ export async function removeRegisteredLocalWorktree({
     checkoutGuard,
     linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo, 'remove')),
     prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
-    beforeUnlockCheck: expectedCheckout
-      ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
-      : undefined
+    beforeUnlockCheck: async (refreshed) => {
+      if (expectedCheckout) {
+        assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
+      }
+      await assertShown()
+    }
   })
   const cleanupPushTarget = () =>
     cleanupUnusedWorktreePushTargetRemote(

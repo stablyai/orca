@@ -62,7 +62,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   launchAccountKey = (id: string) => this.liveOwnerOrNull(id)?.launchAccountKey?.(id) ?? null
   launchAuthRetired = (id: string) => this.liveOwnerOrNull(id)?.launchAuthRetired?.(id) === true
-  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) === true
+  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) ?? false
 
   applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
@@ -163,6 +163,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
   private live = (id: string) => this.liveOwnerOrNull(id)
+  usageLimitWork = (id: string) => this.live(id)?.usageLimitWork?.(id)
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.live(id)?.usageLimitResetRead?.(id, turnItemId)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
@@ -177,6 +178,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
     this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  newerCliInstalled = async (id: string) => (await this.live(id)?.newerCliInstalled?.(id)) ?? false
+  noteCliUpdated = (id: string) => this.live(id)?.noteCliUpdated?.(id)
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
@@ -247,11 +250,13 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'
     }
+  helperBackgroundCommand: Adapter['helperBackgroundCommand'] = (sessionId) =>
+    this.liveOwnerOrNull(sessionId)?.helperBackgroundCommand?.(sessionId)
 
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
-  readOptions = (input: { sessionId: string; fence: number }) => {
+  readOptions = async (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions
     if (!reader) {
       throw new Error(`structured session ${input.sessionId} does not report options`)

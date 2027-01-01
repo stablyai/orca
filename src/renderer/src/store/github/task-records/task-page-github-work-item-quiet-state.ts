@@ -3,7 +3,7 @@ import { taskPageGitHubFamilyDirtyKey } from './task-page-github-work-item-mutat
 /** Identity token for the caller driving one quiet run; compared by reference, never read. */
 export type QuietRevalidateRunOwner = Record<string, never>
 
-export type QuietRevalidateState = {
+type QuietRevalidateState = {
   inFlight: boolean
   trailingQueued: boolean
   dirtyGeneration: number

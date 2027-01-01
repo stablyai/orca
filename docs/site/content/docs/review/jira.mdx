@@ -11,9 +11,9 @@ Jira sits next to GitHub and Linear in the task drawer. Browse Jira issues, upda
 
 1. Open the **Tasks** sidebar entry and pick **Jira** from the source picker — Jira sits next to GitHub and Linear by default, even before any credentials are saved.
 2. Click **Connect Jira**. The **Connect Jira site** dialog appears.
-3. Choose **Cloud** or **Self-hosted (Server / Data Center)**.
+3. Choose **Atlassian Cloud** or **Self-hosted**.
 
-**Cloud**
+**Atlassian Cloud**
 
 - **Jira Cloud site URL** — e.g. `https://example.atlassian.net`.
 - **Atlassian email** — the address on your Atlassian account. Optional for scoped tokens: leave it empty to use Bearer authentication.
@@ -27,10 +27,10 @@ For SSH connections, the remote runtime owns the token and API requests. Older r
 
 **Self-hosted**
 
-- **Jira base URL** — your Server/DC base (including path if Jira is not at `/`).
+- **Jira site URL** — your Server/DC base (including path if Jira is not at `/`).
 - Auth method:
   - **Personal access token** — Bearer PAT (preferred on modern Server/DC).
-  - **Username and password** — Basic auth for older instances without PATs.
+  - **Username & password** — Basic auth for older instances without PATs.
 
 <Callout title="Use HTTPS">
   Use an `https://` URL for Cloud and self-hosted Jira whenever possible. Orca sends credentials in
@@ -51,9 +51,9 @@ If you don't use Jira at all, hide it from the source picker via [Settings → I
 - Open an issue to see the full description, comments, and metadata in a side drawer. Edit status (via available transitions), priority, assignee, and custom fields inline.
 - Add a comment from the drawer's comment composer.
 - **New Jira issue** keeps title and description if you dismiss the dialog by accident — Escape, Cancel, outside click, or close. Text restores when you reopen the dialog in the same app session; drafts clear after a successful create and do not survive an app restart. Issue type and other pickers still use their usual open-time defaults.
-- The same dialog lets you set the assignee up front — **Automatic** (the project default), **me**, or search for any assignable user. The picker appears only when Jira's create screen accepts an assignee, and it's scoped to the selected project and site.
+- The same dialog lets you set the assignee up front — **Automatic** (the project default), **Assign to me** (`<name>`), or search for any assignable user. The picker appears only when Jira's create screen accepts an assignee, and it's scoped to the selected project and site.
 - Creating a worktree from a Jira issue pre-fills the task name and links the worktree to the issue, so the review and the issue stay tied together.
-- From the **Create workspace** dialog you can also paste a Jira issue URL (`https://…/browse/ABC-123`) into the name field, or switch the field to **Jira** search and pick an issue by text. Orca fills the workspace name, links the issue, and shows the key + summary on the worktree card with **View on Jira**. Paste is multi-site aware: when more than one connected site matches the URL origin, Orca asks which site to use; when none match, it says the site is not connected.
+- From the **Create workspace** dialog you can also paste a Jira issue URL (`https://…/browse/ABC-123`) into the name field, or switch the field to **Jira** search and pick an issue by text. Orca fills the workspace name, links the issue, and shows the key + summary on the worktree card, where the issue title is a link. Paste is multi-site aware: when more than one connected site matches the URL origin, Orca asks which site to use; when none match, it says the site is not connected.
 - Orca remembers your last-used task source per repo, so a Jira-driven repo defaults to Jira on next open.
 
 <Callout title="Where credentials live">

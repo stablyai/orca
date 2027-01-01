@@ -1,8 +1,8 @@
-import type { BrowserPasswordFormSummary } from '../../../shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordFormSummary } from '#shared/browser/passwords/browser-passwords-types'
 import {
   isSameBrowserPasswordForm,
   isSamePasswordFormKind
-} from '../../../shared/browser/passwords/browser-password-same-form'
+} from '#shared/browser/passwords/browser-password-same-form'
 import {
   actionOf,
   isRenderedElement,

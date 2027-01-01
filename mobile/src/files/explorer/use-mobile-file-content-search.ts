@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { lowerFileNameFilterText } from '../../../../src/shared/file-listing/file-name-filter-tokens'
+import { lowerFileNameFilterText } from '#shared/file-listing/file-name-filter-tokens'
 import { hostReadClient, readViewBase } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -16,7 +16,7 @@ const SEARCH_MAX_RESULTS = 200
 // The host gives a search 15 s; this leaves room for the reply.
 const SEARCH_TIMEOUT_MS = 20_000
 
-export type FileContentSearchResult = {
+type FileContentSearchResult = {
   query: string
   files: NonNullable<FileContentSearchAnswer['files']>
   incomplete: boolean

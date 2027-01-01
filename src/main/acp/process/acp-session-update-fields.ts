@@ -40,7 +40,7 @@ export const ACP_MESSAGE_BOUNDARIES = new Set([
   'plan_removed'
 ])
 
-export type AcpUpdateFields = {
+type AcpUpdateFields = {
   sessionId?: string
   sessionUpdate?: string
   messageId?: string
@@ -100,7 +100,7 @@ export function acpSessionUpdateFields(line: string, rowId?: MessageRowId): AcpU
     : { ...fields, child: true, sessionUpdate: fields.sessionUpdate ?? CHILD_STATUS }
 }
 
-const CHILD_ENDED = /"status"\s*:\s*"(?:completed|failed|interrupted)"/
+const CHILD_ENDED = /"status"\s*:\s*"(?:completed|failed|interrupted|cancelled|aborted)"/
 
 /** The OpenCode child session a status line reports ended, if this line is one. */
 export function acpChildSessionEnded(line: string): string | null {

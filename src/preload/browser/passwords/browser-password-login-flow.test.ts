@@ -9,12 +9,12 @@ import {
   readBrowserPasswordFormSummaries,
   readBrowserPasswordSubmitted,
   readBrowserPasswordToken
-} from '../../../main/browser-passwords/browser-password-guest-payloads'
+} from '#shared/browser/passwords/browser-password-guest-payloads'
 import {
   BROWSER_PASSWORDS_GUEST_CHANNELS,
   BROWSER_PASSWORDS_TO_GUEST_CHANNELS,
   type BrowserPasswordFormSummary
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { installBrowserPasswordDetector } from './browser-password-detector'
 
 const ORIGIN = 'https://app.example.com'
@@ -68,9 +68,10 @@ const renderLogin = (
 }
 const crossDocNavigate = (
   t: BrowserPasswordLoginTracker,
-  forms?: BrowserPasswordFormSummary[]
+  forms?: BrowserPasswordFormSummary[],
+  url?: string
 ): void => {
-  t.navigationStarted(true)
+  t.navigationStarted(true, url)
   t.navigated(200)
   t.documentReady()
   if (forms) {
@@ -184,6 +185,24 @@ describe('browser password login detection invariants', () => {
       expect(delayMs < 3000 ? offers : retractions).toEqual(delayMs < 3000 ? [] : 1)
     }
   )
+
+  it('offers the latest overlapping login only when its own form navigates', async () => {
+    const first = renderLogin(document.body.appendChild(document.createElement('div')))
+    const second = renderLogin(document.body.appendChild(document.createElement('div')))
+    first.action = `${ORIGIN}/first`
+    second.action = `${ORIGIN}/second`
+    const submitBoth = async (url: string): Promise<void> => {
+      fillAndSubmit(first, 'alice@example.com', 'first-input')
+      fillAndSubmit(second, 'bob@example.com', 'second-input')
+      crossDocNavigate(activeTracker!, [], url)
+      await vi.advanceTimersByTimeAsync(3000)
+    }
+
+    await submitBoth(first.action)
+    expect(offers).toEqual([])
+    await submitBoth(`${second.action}?step=2`)
+    expect(offeredCreds()).toEqual(['bob@example.com', 'second-input'])
+  })
 
   it('drops rejected attempt before navigation, retracts on fast retry, preserves username, and clears it after success', async () => {
     const app = document.body.appendChild(document.createElement('div'))

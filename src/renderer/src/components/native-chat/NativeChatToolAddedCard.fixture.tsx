@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { BotOwnTool } from '../../../../shared/bot-tools'
+import type { BotOwnTool } from '#shared/bot-tools'
 import { NativeChatToolAddedCard } from './NativeChatToolAddedCard'
 import {
   FIXTURE_AT,

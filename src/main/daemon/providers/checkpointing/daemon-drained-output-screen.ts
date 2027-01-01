@@ -1,3 +1,4 @@
+import type { NormalBufferRows } from '../../history/restoration/durable-history-replay-emulator'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 
 // eslint-disable-next-line no-control-regex -- escape sequences are what it looks for
@@ -6,7 +7,7 @@ const SCREEN_SWITCH = /\x1b(?:\[\?([\d;]*)([hl])|\[(3)J|c)/g
 const UNFINISHED_SEQUENCE = /\x1b(?:\[(?:\?[\d;]*|3)?)?$/
 const ALTERNATE_SCREEN_MODES = new Set(['47', '1047', '1049'])
 
-export type DrainedOutputScreen = {
+type DrainedOutputScreen = {
   /** A full-screen program was already open when the first record was written. */
   startsInAlternate: boolean
   /** A clear in a full-screen program leaves the rows below it alone. */
@@ -22,19 +23,19 @@ const ENTER_ALTERNATE_SCREEN: PendingOutputRecord = { kind: 'output', data: '\x1
  */
 export async function readDrainedOutputScreen(
   records: readonly PendingOutputRecord[],
-  live: { inAlternate: boolean; readRows: () => Promise<string[]> },
-  replayRows: (records: readonly PendingOutputRecord[]) => Promise<string[]>
+  live: { inAlternate: boolean; readRows: () => Promise<NormalBufferRows> },
+  replayRows: (records: readonly PendingOutputRecord[]) => Promise<NormalBufferRows>
 ): Promise<DrainedOutputScreen> {
   const switches = screenSwitches(records)
   const first = switches.find((entry) => entry.kind !== 'clear')?.kind
   let startsInAlternate = first === undefined && live.inAlternate
-  if (first === 'enter' || first === 'leave') {
+  if (first === 'leave') {
     const liveRows = await live.readRows()
     startsInAlternate = !endsAlike(await replayRows(records), liveRows)
-    if (first === 'leave' && !startsInAlternate) {
+    if (!startsInAlternate) {
       // Rows after the switch fit either way; only rows from before it prove a normal start.
-      const rowsAfter = await replayRows(asStartedInAlternate(records))
-      const before = liveRows.slice(0, Math.max(0, liveRows.length - rowsAfter.length))
+      const { rows: rowsAfter } = await replayRows(asStartedInAlternate(records))
+      const before = liveRows.rows.slice(0, Math.max(0, liveRows.rows.length - rowsAfter.length))
       startsInAlternate = new Set(before.filter((row) => row.trim() !== '')).size < 3
     }
   }
@@ -58,6 +59,10 @@ export function clearsNormalScreen(
   return hasNormalClear(screenSwitches(records), startsInAlternate)
 }
 
+export function switchesScreen(records: readonly PendingOutputRecord[]): boolean {
+  return screenSwitches(records).some(({ kind }) => kind !== 'clear')
+}
+
 function hasNormalClear(
   switches: ReturnType<typeof screenSwitches>,
   startsInAlternate: boolean
@@ -78,10 +83,15 @@ export function asStartedInAlternate(
   return [ENTER_ALTERNATE_SCREEN, ...records]
 }
 
-function endsAlike(one: readonly string[], other: readonly string[]): boolean {
-  const count = Math.min(one.length, other.length)
+/** The oldest line of each can lack its beginning, so its rows can wrap elsewhere. */
+export function endsAlike(one: NormalBufferRows, other: NormalBufferRows): boolean {
+  const whole = Math.min(
+    one.rows.length - one.oldestLineRows,
+    other.rows.length - other.oldestLineRows
+  )
+  const count = whole > 0 ? whole : Math.min(one.rows.length, other.rows.length)
   return Array.from({ length: count }).every(
-    (_, back) => one[one.length - 1 - back] === other[other.length - 1 - back]
+    (_, back) => one.rows.at(-1 - back) === other.rows.at(-1 - back)
   )
 }
 

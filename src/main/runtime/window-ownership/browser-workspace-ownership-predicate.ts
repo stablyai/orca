@@ -24,7 +24,7 @@ export function resolveWorkspaceShareForKey(
   return splitShare.shareOf(splitShare.senderWindowKey, workspaceIdentityOf(hostId, workspaceKey))
 }
 
-export function buildGroupIdByTabId(
+function buildGroupIdByTabId(
   tabGroups: WorkspaceSessionState['tabGroups'],
   worktreeId: string
 ): Map<string, string> {

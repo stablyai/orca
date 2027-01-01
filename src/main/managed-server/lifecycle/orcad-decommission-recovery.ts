@@ -6,7 +6,7 @@ import {
   orcadLivenessProbeCommand,
   orcadLivenessProvenExited,
   parseOrcadLiveness
-} from '../install/orcad-remote-launch'
+} from '../install/launch/orcad-remote-launch'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import {
   ensureOrcadSlotServing,
