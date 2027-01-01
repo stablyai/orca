@@ -102,3 +102,26 @@ it('shows each typed value until its own save is answered, then what is stored',
   expect(shown().setupRunPolicy).toBe('run-by-default')
   expect(sent).toEqual([{ setupScript: 'pnpm install' }, { setupRunPolicy: 'ask' }])
 })
+
+it('closes the window on a save that carries every field still unanswered', async () => {
+  const repo = {}
+  const sent: HookSettingsChange[] = []
+  const answer: ((saved: boolean) => void)[] = []
+  const onUpdateHookSettings = (_settings: unknown, change: HookSettingsChange) => {
+    sent.push(change)
+    return new Promise((resolve) => answer.push(resolve))
+  }
+  const { result } = renderHook(() =>
+    useRepositoryHookSettingsDraft({ repo, repoHostIdentity: 'local', onUpdateHookSettings })
+  )
+  act(() => result.current.updateScriptDraft('setup', 'pnpm install'))
+  act(() => result.current.commitScriptDraft())
+  act(() => result.current.updateHookSettingsPolicyDraft({ setupRunPolicy: 'ask' }))
+
+  const closes = saveBeforeClose()
+  expect(sent[2]).toEqual({ setupScript: 'pnpm install', setupRunPolicy: 'ask' })
+  await act(async () => answer[0](false))
+  await act(async () => answer[1](true))
+  await act(async () => answer[2](true))
+  expect(await closes).toBe(true)
+})
