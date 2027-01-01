@@ -6,7 +6,7 @@ import type {
   BrowserSessionProfile
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { Button } from '../../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { useAppStore } from '../../../../store/index'
 import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
