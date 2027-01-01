@@ -62,14 +62,19 @@ export type AutomationRunTerminalHost = {
   }
 }
 
-async function readTail(runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> {
+async function readPane(
+  runtime: AutomationRunTerminalHost,
+  handle: string
+): Promise<{ tail: string[]; status?: RuntimeTerminalState }> {
   try {
-    return (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT }))
-      .tail
+    return await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })
   } catch {
-    return []
+    return { tail: [] }
   }
 }
+
+const readTail = async (runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> =>
+  (await readPane(runtime, handle)).tail
 
 function snapshotOf(tail: readonly string[]): AutomationRunOutputSnapshot | null {
   const snapshotBuffer = createAutomationOutputSnapshotBuffer()
@@ -128,27 +133,18 @@ async function settleIdlePane(
 ): Promise<AutomationRunCompletionObservation | null> {
   const idleTail = (await readTail(runtime, handle)).join('\n')
   while (Date.now() < deadlineAt) {
-    const { tail, status } = await runtime.parts.queries
-      .readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })
-      .catch(() => ({ tail: [] as string[], status: undefined }))
+    const { tail, status } = await readPane(runtime, handle)
     if (tail.join('\n') !== idleTail) {
       return null
     }
     if (status === 'exited' && !judged.turn()) {
-      try {
-        await isTuiIdleSatisfiedNow(runtime, handle, signal)
-      } catch (error) {
-        if (signal.aborted) {
-          throw error
-        }
-        const exit = readProvenTerminalExit(error)
-        if (exit && !judged.turn()) {
-          return observationOf(judgeRunExit(exit, judged), tail, judged)
-        }
-      }
-      if (!judged.turn()) {
-        await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
-        continue
+      // No wait is pending here to report the death, and a dead pane's text never changes.
+      const exit = await isTuiIdleSatisfiedNow(runtime, handle, signal).then(
+        () => null,
+        readProvenTerminalExit
+      )
+      if (exit) {
+        return observationOf(judgeRunExit(exit, judged), tail, judged)
       }
     }
     const observation = await judgeIdleTail(tail, judged, runStartedAt)

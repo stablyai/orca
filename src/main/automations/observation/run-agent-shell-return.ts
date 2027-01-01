@@ -9,9 +9,6 @@ import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-stat
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readLaunchCommandOutput } from '../../runtime/terminal/wait/launched-agent-exit-watch'
 
-const isMissingCommandExit = (code: number): boolean =>
-  code === 126 || code === 127 || (process.platform === 'win32' && (code === 1 || code === 9009))
-
 /** How the agent left its run's terminal at a shell prompt: `quit` by a user or with no word. */
 export type RunAgentShellReturn = 'failed' | 'quit'
 
@@ -49,52 +46,53 @@ export async function readRunAgentShellReturn(
     }
     return identity.resumeKept ? 'failed' : 'quit'
   }
-  if (launch !== null || pty.launchHasMoreSteps) {
+  if (launch !== null) {
     return null
   }
-  const hasHooks =
-    normalizeAgentHookWriteTarget(agent) !== null &&
-    isAgentStatusHooksEnabledForAgent(settings, agent)
+  const reportsStatus =
+    normalizeAgentHookWriteTarget(agent) && isAgentStatusHooksEnabledForAgent(settings, agent)
   const evidence = pty.launchEvidence
   const exitCode = evidence?.kind === 'gone' ? evidence.exitCode : undefined
   if (exitCode === undefined || isUserQuitExitStatus(exitCode)) {
-    return hasHooks ? 'quit' : null
+    return reportsStatus ? 'quit' : null
   }
-  // Without hooks, only POSIX non-start (126-127) and signal (129-159) codes prove death over normal exit.
-  if (!hasHooks && exitCode !== 126 && exitCode !== 127 && (exitCode < 129 || exitCode > 159)) {
+  // Finished work can exit 1 too; only the shell's own statuses prove a command it could not run or saw killed.
+  if (!reportsStatus && (exitCode < 126 || exitCode === 128 || exitCode > 159)) {
     return null
   }
   // With no process on record, an agent stopped by Ctrl-Z or under a nested shell looks like a crash.
   return (await agents.confirmTerminalShellAlone(ptyId)) ? 'failed' : null
 }
 
-/** Only this single-step launch's own finished command output, when the agent never started. */
-export function readRunLaunchCommandOutput(
+/** The line where the shell refused the run's launch command; null once another command has run since. */
+export function readRefusedLaunchLine(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
-  handle: string
+  command: string | null
 ): string | null {
-  const { agents, output, records } = runtime.parts
+  const { output, records } = runtime.parts
   const ptyId = run.terminalPtyId
-  const pty = ptyId ? records.ptysById.get(ptyId) : undefined
-  const evidence = pty?.launchEvidence
+  const evidence = ptyId ? records.ptysById.get(ptyId)?.launchEvidence : undefined
+  const exitCode = evidence?.kind === 'gone' ? evidence.exitCode : undefined
+  const recent = ptyId ? output.readRecentTerminalOutput(ptyId) : undefined
+  const lastFinish = recent?.slice(recent.lastIndexOf('\x1b]133;D;'))
   if (
-    !ptyId ||
-    !run.terminalPaneKey ||
-    records.getTerminalPtyIdForHandle(handle) !== ptyId ||
-    !pty ||
-    pty.connectionId ||
-    pty.isWsl ||
-    pty.launchHasMoreSteps ||
-    agents.readPaneAgentIdentity(run.terminalPaneKey) ||
-    evidence?.kind !== 'gone' ||
-    evidence.incarnationId !== pty.incarnationId ||
-    evidence.laterCommandFinished ||
-    evidence.exitCode === undefined ||
-    !isMissingCommandExit(evidence.exitCode)
+    !command ||
+    !recent ||
+    !exitCode ||
+    Number.parseInt(lastFinish?.slice(8) ?? '') !== exitCode
   ) {
     return null
   }
-  const recent = output.readRecentTerminalOutput(ptyId)
-  return recent ? readLaunchCommandOutput(recent, { requireStart: true }) || null : null
+  const shellRefused = exitCode === 126 || exitCode === 127
+  return (
+    readLaunchCommandOutput(recent)
+      .split('\n')
+      .find(
+        (line) =>
+          line.includes(command) &&
+          // PowerShell exits 1 for a missing command, as an agent that ran can.
+          (shellRefused || /is not recognized as (?:the|a) name of a cmdlet/i.test(line))
+      ) ?? null
+  )
 }

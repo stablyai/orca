@@ -9,9 +9,8 @@ import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
-import { readRunAgentShellReturn, readRunLaunchCommandOutput } from './run-agent-shell-return'
+import { readRefusedLaunchLine, readRunAgentShellReturn } from './run-agent-shell-return'
 import { BackgroundTransientFactRelay } from '../../daemon/transport/stream/daemon-background-transient-facts'
-import { extractExecutableToken } from '#shared/agent-launch/installation/managed-agent-command-token'
 
 const SENT_AT = 1_000_000
 
@@ -337,8 +336,7 @@ it.each([
   }
 )
 
-it('fails when the terminal dies with a proven signal during idle settling, while unproven exits keep waiting', async () => {
-  const realSetTimeout = globalThis.setTimeout
+it('fails when the terminal dies with a proven signal during idle settling, while a closed tab ends as before', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
   onTestFinished(() => {
     vi.useRealTimers()
@@ -349,8 +347,7 @@ it('fails when the terminal dies with a proven signal during idle settling, whil
   ) => {
     let waited = 0
     let reads = 0
-    const controller = new AbortController()
-    const promise = createRuntimeAutomationRunTerminalObserver(
+    return createRuntimeAutomationRunTerminalObserver(
       {
         parts: {
           records: { getTerminalHandleForPaneKey: () => 'term-1' },
@@ -376,11 +373,10 @@ it('fails when the terminal dies with a proven signal during idle settling, whil
         }
       },
       makeEvidence(rows)
-    ).observeCompletion('term-1', { signal: controller.signal, run: makeRun() })
-    return { promise, controller, reads: () => reads }
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
   }
 
-  expect(await observe({ kind: 'signaled', signal: 1 }).promise).toMatchObject({
+  expect(await observe({ kind: 'signaled', signal: 1 })).toMatchObject({
     status: 'dispatch_failed'
   })
   // A finished turn wins even if the terminal already exited.
@@ -392,40 +388,55 @@ it('fails when the terminal dies with a proven signal during idle settling, whil
         stateStartedAt: SENT_AT + 1,
         mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1, outcome: 'success' }
       }
-    ]).promise
+    ])
   ).toMatchObject({ status: 'completed', error: null })
-  // An unproven exit (operator close) does not fail and does not fall through to 2-minute completion.
-  const unproven = observe({ kind: 'operator_close' })
-  await new Promise((resolve) => realSetTimeout(resolve, 2_200))
-  unproven.controller.abort()
-  await expect(unproven.promise).rejects.toThrow('request_aborted')
+  expect(await observe({ kind: 'operator_close' })).toMatchObject({ status: 'completed' })
 })
 
 it.each([
   {
-    name: 'quoted missing override path in a backgrounded terminal',
-    override: '"/nonexistent/my tools/claude-custom" --flag',
-    output: 'bash: /nonexistent/my tools/claude-custom: No such file or directory\r\n',
-    laterCommand: false,
-    expectedCode: 'agentCommandMissing'
+    name: 'bash, quoted path',
+    command: '/nonexistent/my tools/claude-custom',
+    refusal: 'bash: /nonexistent/my tools/claude-custom: No such file or directory',
+    exitCode: 127
   },
   {
-    name: 'substring-only name mismatch falls back to generic failure',
-    override: '"/nonexistent/my tools/claude-custom"',
-    output: 'bash: /nonexistent/my tools/claude-custom-2: No such file or directory\r\n',
-    laterCommand: false,
+    name: 'zsh, quoted path',
+    command: '/nonexistent/my tools/claude-custom',
+    refusal: 'zsh: no such file or directory: /nonexistent/my tools/claude-custom',
+    exitCode: 127
+  },
+  {
+    name: 'sh',
+    command: 'claude-custom',
+    refusal: 'sh: 1: claude-custom: not found',
+    exitCode: 127
+  },
+  {
+    name: 'PowerShell',
+    command: 'claude-custom',
+    refusal:
+      "claude-custom : The term 'claude-custom' is not recognized as the name of a cmdlet, function,",
+    exitCode: 1
+  },
+  {
+    name: 'an agent that ran and exited 1',
+    command: 'claude-custom',
+    refusal: 'claude-custom: fatal: lost connection',
+    exitCode: 1,
     expectedCode: 'agentNoCompletion'
   },
   {
-    name: 'later command output after launch retirement is ignored',
-    override: '"/nonexistent/my tools/claude-custom"',
-    output: 'other error\r\n',
-    laterCommand: true,
+    name: 'a later command naming it',
+    command: 'claude-custom',
+    refusal: 'sh: 1: claude-custom: not found',
+    exitCode: 127,
+    later: '\x1b]133;C\x07/old/claude-custom\r\n\x1b]133;D;0\x07',
     expectedCode: 'agentNoCompletion'
   }
 ])(
-  'classifies missing launch command in a hidden terminal: $name',
-  async ({ override, output, laterCommand, expectedCode }) => {
+  'names a launch command the shell refused in a hidden terminal: $name',
+  async ({ command, refusal, exitCode, later = '', expectedCode = 'agentCommandMissing' }) => {
     vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
     onTestFinished(() => {
       vi.useRealTimers()
@@ -471,19 +482,12 @@ it.each([
       runtime.parts.ingestion.emitDaemonPtyTransientFact(sessionId, fact)
     )
     relay.setSessionBackground('pty-b', true)
-    const chunk = `\x1b]133;C\x07${output}\x1b]133;D;127\x07`
-    relay.onSessionData('pty-b', chunk)
-    runtime.parts.ingestion.onPtyData('pty-b', chunk, SENT_AT)
-    await new Promise((settled) => setImmediate(settled))
-    if (laterCommand) {
-      const follow = `\x1b]133;C\x07bash: /nonexistent/my tools/claude-custom: No such file or directory\r\n\x1b]133;D;0\x07`
-      relay.onSessionData('pty-b', follow)
-      runtime.parts.ingestion.onPtyData('pty-b', follow, SENT_AT + 1)
+    for (const chunk of [`\x1b]133;C\x07${refusal}\r\n\x1b]133;D;${exitCode}\x07`, later]) {
+      relay.onSessionData('pty-b', chunk)
+      runtime.parts.ingestion.onPtyData('pty-b', chunk, SENT_AT)
       await new Promise((settled) => setImmediate(settled))
     }
-
     const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-b' }
-    const token = extractExecutableToken(override)!
     const observed = await createRuntimeAutomationRunTerminalObserver(
       {
         parts: {
@@ -500,10 +504,9 @@ it.each([
       },
       {
         ...makeEvidence([]),
-        agentCommandsForRun: () => [token, 'claude'],
         readShellReturn: (judged, handle) =>
           readRunAgentShellReturn(runtime, judged, handle, 'claude', {}),
-        readLaunchOutput: (judged, handle) => readRunLaunchCommandOutput(runtime, judged, handle)
+        readRefusedLaunchLine: (judged) => readRefusedLaunchLine(runtime, judged, command)
       }
     ).observeCompletion(runtime.parts.records.getTerminalHandleForPaneKey(paneKey)!, {
       signal: new AbortController().signal,
