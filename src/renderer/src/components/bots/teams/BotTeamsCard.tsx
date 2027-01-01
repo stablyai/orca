@@ -178,8 +178,9 @@ export function BotTeamsCard({
                 }
               : null
           }
-          oldName={shown === 'old' ? update : null}
-          filesUpdate={filesNeedUpdate && shown !== 'old' ? update : null}
+          update={shown === 'old' || filesNeedUpdate ? update : null}
+          oldName={shown === 'old'}
+          files={filesNeedUpdate}
           onUpdated={shown === 'updated' ? read : null}
           unreadableTeams={face.company.unreadableTeams}
         />
