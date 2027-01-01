@@ -116,7 +116,7 @@ export function AntigravityChatAuthMethodRow({
                   aria-disabled={auth.pending || undefined}
                   // Also keeps the button in view while saving; see ACCOUNT_ROW_REVEAL_CLASS.
                   aria-busy={auth.pending || undefined}
-                  className="relative aria-disabled:cursor-default aria-disabled:opacity-100"
+                  className="relative aria-disabled:cursor-default"
                   aria-label={moreLabel}
                 >
                   <MoreHorizontal
@@ -126,7 +126,7 @@ export function AntigravityChatAuthMethodRow({
                     )}
                   />
                   {auth.pending && (
-                    <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
+                    <span className="absolute inline-flex text-foreground transition-opacity delay-200 duration-0 starting:opacity-0">
                       <LoadingSpinner className="size-4" />
                     </span>
                   )}
