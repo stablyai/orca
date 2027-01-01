@@ -1,7 +1,7 @@
 // Which sign-in ties the person to their Orca account: from "Link Orca account" in Slack or Teams
 // (`orca://<source>/connect?p=`), or from a bot's Slack page.
 import { useEffect, useSyncExternalStore } from 'react'
-import { readTeamsOffer } from '@/lib/bot-teams-state'
+import { readTeamsOffer } from '@/lib/bots/connectors/bot-teams-state'
 import {
   cancelConnectorConnect,
   startConnectorConnect,
@@ -9,7 +9,10 @@ import {
 } from '@/lib/bots/connectors/connector-connect-state'
 import { tripOf } from '@/lib/bots/connectors/connector-connect-store'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
-import { hostConnectorAccount, useHostConnectorAccount } from '@/lib/signed-in-orca-account'
+import {
+  hostConnectorAccount,
+  useHostConnectorAccount
+} from '@/lib/bots/connectors/signed-in-orca-account'
 import type { AccountLinkDeepLink } from '#shared/bot-deep-link'
 import { createListenerSet } from '#shared/collections/listener-set'
 import {

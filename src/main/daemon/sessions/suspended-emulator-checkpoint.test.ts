@@ -65,6 +65,42 @@ describe('idle emulator checkpoint suspension', () => {
     }
   })
 
+  it('keeps overflowed output, each line once and without growing, through handovers nobody reads between', () => {
+    const options = { cols: 80, rows: 4, scrollback: 50, idleSuspendMs: null }
+    const seq = { n: 0 }
+    let plane = new SessionOutputPlane(options)
+    const emitLines = (from: number, to: number): void => {
+      for (let line = from; line <= to; line += 1) {
+        emitChunk(plane, `${`line-${line}-`.padEnd(78, 'x')}\r\n`, seq)
+      }
+    }
+    const handOver = (): void => {
+      const record = JSON.parse(JSON.stringify(plane.exportHandoverState()))
+      plane.disposeEmulator()
+      plane = new SessionOutputPlane({
+        ...options,
+        handoverState: hydrateOutputPlaneHandoverState(record)
+      })
+    }
+    try {
+      emitLines(1, 40_000)
+      for (let from = 40_001; from < 90_000; from += 10_000) {
+        handOver()
+        emitLines(from, from + 9_999)
+      }
+      const taken = plane.takePendingOutput(true, '', () => plane.getSnapshot(), true)
+      const kept = (taken.overflowTail?.records ?? [])
+        .map((record) => (record.kind === 'output' ? record.data : ''))
+        .join('')
+      const lines = [...kept.matchAll(/line-(\d+)-/g)].map((match) => Number(match[1]))
+      expect(lines.length).toBeGreaterThan(10_000)
+      expect(kept.length).toBeLessThan(2.1 * 1024 * 1024)
+      expect(lines).toEqual(lines.map((_, index) => 90_000 - lines.length + 1 + index))
+    } finally {
+      plane.disposeEmulator()
+    }
+  })
+
   it('keeps a private CSI in entry state across a separately written line feed', () => {
     const live = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
     const seq = { n: 0 }

@@ -17,70 +17,51 @@ import {
   batchResolveWorkerLineages,
   type BatchedDispatchWorkerRows
 } from './batch-worker-lineage'
-import { listDispatchesCreatedByAny } from './dispatches-created-by-any-read'
 import {
-  listRemoteWorkerDispatchesByCreatorSession,
-  type RemoteWorkerSessionRow
-} from '../remote-owned/remote-worker-session-reads'
+  listDispatchesCreatedByAny,
+  type StreamSessionRows
+} from './dispatches-created-by-any-read'
+import type { SessionDispatches } from '../remote-owned/remote-session-workers'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 
 export type DispatchWorkerSelector =
   | { dispatchIds: readonly string[] }
   | { session: string; connectorOnly: boolean }
 
-function sessionDispatchIds(
-  connection: OrchestrationDbConnection,
-  session: string,
-  connectorOnly: boolean
-): string[] {
-  // Every open Dispatch plus the recent limit; filter connector workers after so an open one is never cut.
-  return listDispatchesCreatedByAny(
-    connection,
-    { orcaSessionIds: [session], paneKeys: [] },
-    ORCHESTRATION_SESSION_WORKERS_LIMIT
-  ).flatMap((dispatch) =>
-    !connectorOnly || dispatch.creatorTurnSource === 'connector' ? [dispatch.id] : []
-  )
-}
-
 export type DispatchWorkerListing = {
+  paired?: SessionDispatches['paired']
   rows: ReturnType<typeof listWorkerTerminalResources>
   /** Pre-projected attention facts so raw observation payloads stay off MessagePort. */
   attentionFacts: Map<string, WorkerAttentionFacts>
   federatedDispatches: FederatedDispatchRow[]
   chatParties: SessionPartyRows[]
-  /** The chat's server-owned Dispatches (worker-start --on), read from this Orca's record of them. */
-  remoteDispatches?: RemoteWorkerSessionRow[]
 }
 
 /** These Dispatches' worker rows, projected attention, federated rows, and chat-assignee party rows. */
 export function readDispatchWorkerListing(
   connection: OrchestrationDbConnection,
-  selector: DispatchWorkerSelector & { now: number }
+  selector: DispatchWorkerSelector & { now: number },
+  stream?: StreamSessionRows
 ): DispatchWorkerListing {
-  const dispatchIds =
+  const { dispatchIds, paired } =
     'dispatchIds' in selector
-      ? selector.dispatchIds
-      : sessionDispatchIds(connection, selector.session, selector.connectorOnly)
+      ? { dispatchIds: selector.dispatchIds, paired: undefined }
+      : listDispatchesCreatedByAny(
+          connection,
+          { ...selector, stream },
+          ORCHESTRATION_SESSION_WORKERS_LIMIT
+        )
   const rows =
     dispatchIds.length > 0
       ? listWorkerTerminalResources(connection, { dispatchIds: [...dispatchIds] })
       : []
-  const remoteDispatches =
-    'session' in selector
-      ? listRemoteWorkerDispatchesByCreatorSession(
-          connection,
-          selector.session,
-          selector.connectorOnly
-        )
-      : undefined
   if (rows.length === 0) {
     return {
+      paired,
       rows: [],
       attentionFacts: new Map(),
       federatedDispatches: [],
-      chatParties: [],
-      ...(remoteDispatches ? { remoteDispatches } : {})
+      chatParties: []
     }
   }
   const rowIds = rows.map((row) => row.dispatchId)
@@ -89,14 +70,14 @@ export function readDispatchWorkerListing(
     return chat ? [chat] : []
   })
   return {
+    paired,
     rows,
     attentionFacts: projectWorkerAttentionInputs(
       readWorkerAttentionInputs(connection, rowIds),
       selector.now
     ),
     federatedDispatches: listFederatedDispatchesByIds(connection, rowIds),
-    chatParties: chatSessionIds.length > 0 ? readSessionPartyRows(connection, chatSessionIds) : [],
-    ...(remoteDispatches ? { remoteDispatches } : {})
+    chatParties: chatSessionIds.length > 0 ? readSessionPartyRows(connection, chatSessionIds) : []
   }
 }
 

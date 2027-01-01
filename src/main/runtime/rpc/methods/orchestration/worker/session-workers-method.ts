@@ -38,11 +38,6 @@ import {
   type FederatedFleetRuntime
 } from '../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
 import { latestLiveAgentStatusRowsByPaneKey } from '#shared/agent-status/live-agent-status-rows'
-import { readRemoteSessionWorkers } from './session-worker-remote'
-import {
-  listRemoteWorkerDispatchesByCreatorSession,
-  type RemoteWorkerSessionRow
-} from '../../../../orchestration/db/remote-owned/remote-worker-session-reads'
 import {
   projectTerminalPresence,
   type TerminalPresenceCandidate,
@@ -101,26 +96,11 @@ export async function readSessionWorkers(
   session: string,
   options: { connectorOnly?: boolean } & DispatchWorkersReadOptions = {}
 ): Promise<OrchestrationSessionWorker[]> {
-  let remoteDispatches: RemoteWorkerSessionRow[] | undefined
-  const local = await readSelectedWorkers(
+  return readSelectedWorkers(
     runtime,
     { session, connectorOnly: options.connectorOnly === true },
-    options,
-    (listing) => {
-      remoteDispatches = listing
-    }
+    options
   )
-  const remote = readRemoteSessionWorkers(
-    remoteDispatches ??
-      listRemoteWorkerDispatchesByCreatorSession(
-        runtime.parts.orchestration.getOrchestrationDb(),
-        session,
-        options.connectorOnly === true
-      )
-  )
-  return remote.length === 0
-    ? local
-    : [...local, ...remote].sort((a, b) => b.startedAt - a.startedAt)
 }
 
 /** These Dispatches' workers, newest first, read in one pass over the worker records. */
@@ -138,8 +118,7 @@ export async function readDispatchWorkers(
 async function readSelectedWorkers(
   runtime: SessionWorkersRuntime,
   selector: DispatchWorkerSelector,
-  options: DispatchWorkersReadOptions,
-  onRemoteDispatches?: (rows: RemoteWorkerSessionRow[]) => void
+  options: DispatchWorkersReadOptions
 ): Promise<OrchestrationSessionWorker[]> {
   const signal = options.signal
   signal?.throwIfAborted()
@@ -147,15 +126,15 @@ async function readSelectedWorkers(
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
-  const { rows, attentionFacts, federatedDispatches, chatParties, remoteDispatches } =
-    await reader.read(db, 'dispatchWorkerListing', { ...selector, now }, signal)
+  const { rows, attentionFacts, federatedDispatches, chatParties, paired } = await reader.read(
+    db,
+    'dispatchWorkerListing',
+    { ...selector, now },
+    signal
+  )
   signal?.throwIfAborted()
-  if (remoteDispatches) {
-    // Handed back for the caller's own merge, so no second read leaves the reader thread.
-    onRemoteDispatches?.(remoteDispatches)
-  }
   if (rows.length === 0) {
-    return []
+    return paired?.workers ?? []
   }
   const rowIds = rows.map((row) => row.dispatchId)
   const parties = chatParties.length > 0 ? prefetchedSessionParties(db, chatParties) : undefined
@@ -222,9 +201,14 @@ async function readSelectedWorkers(
     }
   }
   signal?.throwIfAborted()
-  return options.lostTerminalsEnded
-    ? projectTerminalPresence(runtime, reads)
+  const local = options.lostTerminalsEnded
+    ? await projectTerminalPresence(runtime, reads)
     : reads.map(({ read }) => read)
+  if (!paired) {
+    return local
+  }
+  const byId = new Map([...paired.workers, ...local].map((worker) => [worker.dispatchId, worker]))
+  return paired.order.flatMap((id) => byId.get(id) ?? [])
 }
 
 /** The fleet projection of these rows: this machine's statuses, session records and paired hosts' verdicts. */

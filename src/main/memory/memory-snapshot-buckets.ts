@@ -88,7 +88,7 @@ export type WorktreeMemoryBucket = {
 }
 
 /** Project-group names read once per snapshot, not once per folder bucket. */
-export type ProjectGroupNameLookup = (projectGroupId: string) => string | undefined
+type ProjectGroupNameLookup = (projectGroupId: string) => string | undefined
 
 export function createProjectGroupNameLookup(store: MemorySnapshotStore): ProjectGroupNameLookup {
   const { getProjectGroup } = store

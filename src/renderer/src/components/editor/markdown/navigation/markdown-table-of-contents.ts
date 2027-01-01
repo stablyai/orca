@@ -5,6 +5,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
+import { remarkCjkStrikethrough } from '#shared/markdown/remark-cjk-emphasis'
 import { foldWhitespace } from '#shared/text/whitespace-folding'
 
 export type MarkdownTocLevel = 1 | 2 | 3 | 4 | 5
@@ -61,6 +62,7 @@ const markdownTocParser = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkCjkFriendly)
+  .use(remarkCjkStrikethrough)
   .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
   .freeze()
 

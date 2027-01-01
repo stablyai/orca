@@ -114,7 +114,10 @@ function nodeFramePosition(
   return isFrame ? parseLineColumn(match[1], match[2]) : null
 }
 
-export function detectTerminalFileUriLinks(lineText: string): ParsedTerminalFileLink[] {
+export function detectTerminalFileUriLinks(
+  lineText: string,
+  guesses?: ParsedTerminalFileLink[]
+): ParsedTerminalFileLink[] {
   const links: ParsedTerminalFileLink[] = []
   for (const match of lineText.matchAll(FILE_URI_REGEX)) {
     const startIndex = match.index ?? 0
@@ -125,7 +128,15 @@ export function detectTerminalFileUriLinks(lineText: string): ParsedTerminalFile
     if (!trimmed) {
       continue
     }
-    const link = toFileUriLink(trimmed, startIndex)
+    let link = toFileUriLink(trimmed, startIndex)
+    // A final ideographic full stop can also belong to the filename. Keep that reading for host checks.
+    if (guesses && trimmed.endsWith('。') && link?.pathText.endsWith('。')) {
+      const prose = toFileUriLink(trimmed.slice(0, -1), startIndex)
+      if (prose && !prose.pathText.endsWith('/')) {
+        guesses.push(link)
+        link = prose
+      }
+    }
     if (link) {
       const position = links.length === 0 ? nodeFramePosition(lineText, link) : null
       links.push(position ? { ...link, ...position } : link)

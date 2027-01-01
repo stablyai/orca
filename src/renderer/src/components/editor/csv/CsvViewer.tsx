@@ -266,7 +266,7 @@ export default function CsvViewer({
         delimiterChoice={delimiterChoice}
         detectedDelimiter={detectedDelimiter}
         onDelimiterChange={(next) => {
-          if (editor.interaction?.commit() !== false) {
+          if (document === null || editor.interaction?.commit() !== false) {
             setDelimiterChoice(next)
           }
         }}

@@ -70,13 +70,6 @@ export function isRemoteDispatchActive(record: Pick<RemoteDispatchRow, 'status'>
   return ACTIVE_DISPATCH_STATUSES.includes(record.status)
 }
 
-/** A paired server runs this Dispatch as its own; only that computer may stop or clear it. */
-export function isRemoteOwnedDispatch(db: OrchestrationDb, dispatchId: string): boolean {
-  return Boolean(
-    db.db.prepare('SELECT 1 FROM remote_dispatches WHERE dispatch_id = ?').get(dispatchId)
-  )
-}
-
 export function getRemoteDispatch(
   db: OrchestrationDb,
   dispatchId: string

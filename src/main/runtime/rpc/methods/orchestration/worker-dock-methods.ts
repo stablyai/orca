@@ -28,7 +28,6 @@ import { subscribeWorkerDock } from '../../../orchestration/dock/worker-dock-str
 import { stopWorkerAndHelpers } from './worker/worker-stop'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonCaller } from './access/worker-approval-access'
-import { isRemoteOwnedDispatch } from '../../../orchestration/db/remote-owned/remote-dispatch-records'
 import type { RpcContext } from '../../core'
 import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import { botShareScopeOf, botShareSeesChat } from '../../../../bots/team-share/bot-share-chats'
@@ -124,10 +123,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     handler: async ({ party, dispatch }, { runtime, orchestrationMutation }) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
       const source = workerDockSession(party)
-      if (
-        db.federatedDispatches.getFederatedDispatch(dispatch) ||
-        isRemoteOwnedDispatch(db, dispatch)
-      ) {
+      if (db.federatedDispatches.getFederatedDispatch(dispatch)) {
         throw new OrchestrationError(
           'remote_owner_actions_unsupported',
           'Stop or clear this from the computer it runs on.'
