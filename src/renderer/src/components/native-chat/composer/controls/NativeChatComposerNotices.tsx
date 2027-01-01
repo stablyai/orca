@@ -84,7 +84,10 @@ function NoticeReport({ id, text }: { id?: string; text: string }): React.JSX.El
   const t = useTranslate()
   return (
     <div id={id} className="relative mb-2 ml-8 mr-2.5 rounded-md border border-border bg-muted">
-      <pre className="scrollbar-sleek max-h-28 select-text overflow-auto whitespace-pre-wrap break-words py-1.5 pl-2 pr-8 font-mono text-2xs text-foreground">
+      <pre
+        data-native-chat-code-content
+        className="scrollbar-sleek max-h-28 select-text overflow-auto whitespace-pre-wrap break-words py-1.5 pl-2 pr-8 font-mono text-2xs text-foreground"
+      >
         {text}
       </pre>
       <NativeChatCopyButton
