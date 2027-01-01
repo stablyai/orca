@@ -59,7 +59,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/up"
           T=$([ "$RUNNER_OS" = Windows ] && echo win || { [ "$RUNNER_OS" = macOS ] && echo mac || echo linux; })
           git fetch -q --depth 1 origin "$FIX"
-          for v in main fix; do
+          [ "$MAIN" != "$FIX" ] || echo "fix is $FIX" > "$RUNNER_TEMP/up/fix.txt"
+          for v in main $([ "$MAIN" = "$FIX" ] || echo fix); do
             git checkout -q -f "$([ $v = main ] && echo "$MAIN" || echo "$FIX")"
             echo "$v is $(git rev-parse HEAD)" | tee -a "$RUNNER_TEMP/up/commits.txt"
             npm pkg set version=1.4.327-lab.$v
@@ -78,6 +79,7 @@ jobs:
             done
             git checkout -q -f HEAD -- package.json
           done
+          [ ! -f "$RUNNER_TEMP/up/fix.txt" ] || { cat "$RUNNER_TEMP/up/fix.txt" >> "$RUNNER_TEMP/up/commits.txt"; rm "$RUNNER_TEMP/up/fix.txt"; }
           ls -l "$RUNNER_TEMP/up"
       - uses: actions/upload-artifact@v7
         with:
@@ -125,6 +127,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
           mkdir -p $L/out $L/p $L/tool; cp apps/commits.txt $L/out/; cat apps/commits.txt
           for v in main main2 fix fix2; do
+            [ -e apps/$v.zip ] || [ -e apps/$v.tar.zst ] || continue
             D=$L/dl/1.4.327-lab.$v; mkdir -p $D
             if [ "$RUNNER_OS" = macOS ]; then ditto -x -k apps/$v.zip $D; rm apps/$v.zip; else mkdir -p $D/app; zstd -dc apps/$v.tar.zst | tar -xf - -C $D/app; rm apps/$v.tar.zst; fi
           done

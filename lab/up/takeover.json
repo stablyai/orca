@@ -1,43 +1,54 @@
 {
-  "note": "counted: kept output once more, with the history fix in main, rule in RULE.md",
-  "atOnce": 6,
-  "main": "87963dc8e9d1987bdc4ebcf602d8f0e3661f42fa",
-  "fix": "10e541b052d2cd7a1fcf09eeb936d6404b5bf5f2",
-  "release": "",
+  "note": "release check v1.4.329 to main, rule in RULE.md",
+  "atOnce": 8,
+  "main": "508d2810a541f7f42b3dd359fb2a1fa9de3ca0b0",
+  "fix": "508d2810a541f7f42b3dd359fb2a1fa9de3ca0b0",
+  "release": "v1.4.329",
   "os": ["ubuntu-24.04", "windows-2025"],
   "packages": null,
   "rows": null,
-  "try": 14,
+  "try": 15,
   "trial": [
     {
-      "os": "ubuntu-24.04",
-      "expect": 8,
-      "sessions": "80001 main:20:nolook fix:20:nolook; 80002 fix:20:nolook main:20:nolook; 80003 main:20:nolook fix:20:nolook; 80004 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "expect": 8,
-      "sessions": "80005 main:20:nolook fix:20:nolook; 80006 fix:20:nolook main:20:nolook; 80007 main:20:nolook fix:20:nolook; 80008 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "expect": 8,
-      "sessions": "80009 main:20:nolook fix:20:nolook; 80010 fix:20:nolook main:20:nolook; 80011 main:20:nolook fix:20:nolook; 80012 fix:20:nolook main:20:nolook"
+      "os": "windows-2025",
+      "expect": 0,
+      "sessions": "76001 v329+main:20:nolook:fit; 76002 v329+main:20:nolook:fit; 76003 v329+main:20:nolook:fit"
     },
     {
       "os": "windows-2025",
-      "expect": 8,
-      "sessions": "81001 main:20:nolook fix:20:nolook; 81002 fix:20:nolook main:20:nolook; 81003 main:20:nolook fix:20:nolook; 81004 fix:20:nolook main:20:nolook"
+      "expect": 0,
+      "sessions": "76004 v329+main:20:nolook:fit; 76005 v329+main:20:nolook:fit; 76006 v329+main:20:nolook:fit"
     },
     {
       "os": "windows-2025",
-      "expect": 8,
-      "sessions": "81005 main:20:nolook fix:20:nolook; 81006 fix:20:nolook main:20:nolook; 81007 main:20:nolook fix:20:nolook; 81008 fix:20:nolook main:20:nolook"
+      "expect": 0,
+      "sessions": "76007 v329+main:20:nolook:fit; 76008 v329+main:20:nolook:fit; 76009 v329+main:20:nolook:fit"
     },
     {
       "os": "windows-2025",
-      "expect": 8,
-      "sessions": "81009 main:20:nolook fix:20:nolook; 81010 fix:20:nolook main:20:nolook; 81011 main:20:nolook fix:20:nolook; 81012 fix:20:nolook main:20:nolook"
+      "expect": 0,
+      "sessions": "76010 v329+main:20:nolook:fit; 76011 v329+main:20:nolook:fit; 76012 v329+main:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 0,
+      "sessions": "75001 v329+main:20:nolook:fit; 75002 v329+main:20:nolook:fit; 75003 v329+main:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 0,
+      "sessions": "75004 v329+main:20:nolook:fit; 75005 v329+main:20:nolook:fit; 75006 v329+main:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 0,
+      "sessions": "75007 v329+main:20:nolook:fit; 75008 v329+main:20:nolook:fit; 75009 v329+main:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 0,
+      "sessions": "75010 v329+main:20:nolook:fit; 75011 v329+main:20:nolook:fit; 75012 v329+main:20:nolook:fit"
     }
-  ]
+  ],
+  "diagnose": "1"
 }

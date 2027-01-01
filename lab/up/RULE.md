@@ -595,3 +595,11 @@ Rules and limits are those of that section, unchanged: in fix alone every termin
 again, because the code is new, and only these sessions count, not pooled with the earlier ones. The mixed cells are not repeated.
 
 A session that stops for a reason outside Orca is repeated once. No added rounds.
+
+## Release check: v1.4.329 to main 508d2810a541 (2027-01-01)
+
+The update every user takes next, with the history fix (#100348). `v329+main`, output that fits, 12 sessions per system, 20 terminals each, all printing 20 lines a second before, during and after the update.
+
+- PASS, per system: all 12 sessions finished with 0 dead shells, 0 terminals under 4,900 unbroken lines up to their last one, and 0 missing, repeated, misplaced or foreign lines.
+- FAIL: anything else in a finished session. Then v1.4.329 to v1.4.329 runs in the same lab before main is blamed.
+- A session that stops for a reason outside Orca is repeated once; until then that system is UNDECIDED.
