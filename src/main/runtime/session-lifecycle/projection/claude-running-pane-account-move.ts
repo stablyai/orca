@@ -225,13 +225,18 @@ export class ClaudeRunningPaneMoves {
     }
     const row = this.panes
       .statusRowsOf(recorded)
-      .find((candidate) => conversationAgentOf(candidate.agentType) === 'claude')
+      .find((candidate) => conversationAgentOf(candidate.agentType, candidate.harness) === 'claude')
     if (row?.structuredHost) {
       return null
     }
     const record = this.panes.savedSessionOf(pty, recorded)
     const launch = pty.launchConfig ?? record?.launchConfig
-    if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, row?.agentType))) {
+    if (
+      customAgentKeepsOwnClaudeLogin(
+        launchConfigNamedByStatus(launch, row?.agentType, row?.harness),
+        row?.harness
+      )
+    ) {
       return null
     }
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
@@ -336,7 +341,7 @@ export class ClaudeRunningPaneMoves {
         }
       )
       if (!result.ok) {
-        if (heldForUnsentText) {
+        if (heldForUnsentText || result.reason === 'unsent_input') {
           this.host.tellWindowPaneHeld(restarting, pane.pty.worktreeId)
         }
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.

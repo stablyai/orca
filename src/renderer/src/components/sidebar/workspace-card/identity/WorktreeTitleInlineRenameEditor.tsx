@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
@@ -128,12 +129,24 @@ export function WorktreeTitleInlineRenameEditor({
             : translate(
                 'auto.components.sidebar.WorktreeTitleInlineRename.8df295a78d',
                 'Failed to rename workspace.'
-              )
+              ),
+          // A retry that fails replaces the notice instead of stacking a second one.
+          { id: 'workspace-rename-failed' }
         )
-      }
-      savingRef.current = false
-      if (mountedRef.current) {
-        setSaving(false)
+        savingRef.current = false
+        if (!mountedRef.current) {
+          return
+        }
+        flushSync(() => setSaving(false))
+        // Disabling the field while saving dropped its focus; give it back unless focus moved on.
+        if (restoreFocus && document.activeElement === document.body) {
+          inputElementRef.current?.focus({ preventScroll: true })
+        }
+        // An open field without focus would hold the hover card open.
+        if (!restoreFocus || document.activeElement !== inputElementRef.current) {
+          activeRef.current = false
+          onClose(false)
+        }
       }
     },
     [cancelRename, displayName, maxLength, onClose, onRename, pendingShortcodes, value]

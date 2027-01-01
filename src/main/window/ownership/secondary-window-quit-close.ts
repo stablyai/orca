@@ -34,6 +34,8 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
 
   // will-quit waits for window close; bound frozen-renderer acknowledgement so Quit remains usable.
   const quitAckWatchdog = createQuitRendererAckWatchdog({
+    contents: rendererWebContents,
+    onQuitAborted,
     timeoutMs: QUIT_RENDERER_ACK_TIMEOUT_MS,
     onTimeout: () => {
       if (disposed || window.isDestroyed() || !isQuitting()) {

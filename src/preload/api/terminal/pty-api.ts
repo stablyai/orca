@@ -177,7 +177,7 @@ export type PtyApi = PtyPaneAttachApi &
     reportRendererDeliveryState: (
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
-    onDeliveryReset?: (listener: () => void) => () => void
+    onDeliveryReset?: (listener: (restarted: boolean) => void) => () => void
     onInputAvailability?: (listener: (available: boolean) => void) => () => void
     refuseLineSuffix?: (id: string, data: string) => boolean
     refuseUnboundInput?: (id: string, data: string | { endsLine: boolean }) => boolean
@@ -220,12 +220,16 @@ export type PtyApi = PtyPaneAttachApi &
         steadyState?: boolean
         jobMembershipOnly?: boolean
         foregroundOnly?: boolean
+        /** A person is closing this terminal, so the check waits for a restarting backend. */
+        closing?: boolean
       }
     ) => Promise<TerminalProcessInspection>
     cancelRunningWorkCheck: (checkId: string) => void
     confirmForegroundProcess: (id: string) => Promise<string | null>
     /** The host proved a dead program left mouse tracking armed; false also means it could not tell. */
     confirmMouseTrackingStale: (id: string) => Promise<boolean>
+    /** Whether an agent in this local terminal waits for the editor it opened for its prompt. */
+    isPromptEditorOpen: (id: string) => Promise<boolean>
     /** Local panes only; never joined for any other pane. */
     isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>
     /** Runs the fix with the pane's own Codex; true only once verified. Local panes only. */

@@ -11,6 +11,8 @@ import { isWorkItemLookupText } from '../../new-workspace/work-item-lookup-text'
 
 it.each([
   '|https://github.com/acme/app/issues/42|https://github.com/acme/app/issues/43|',
+  'https://github.com/acme/app/issues/42,https://github.com/acme/app/issues/43',
+  'See https://github.com/acme/app/issues/42;https://github.com/acme/app/issues/43 and https://github.com/acme/app/issues/44',
   '|Task|https://github.com/acme/app/issues/42| https://github.com/acme/app/issues/43 |',
   '**https://github.com/acme/app/issues/42**',
   'Fix **https://github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',
@@ -31,6 +33,20 @@ it.each([
     type: 'issue',
     number: 42
   })
+})
+
+it('recognizes bare GitHub links typed with CJK punctuation without splitting hostnames', () => {
+  expect(parseGitHubIssueOrPRLink('github。com/acme/app/issues/42')).toEqual({
+    slug: { host: 'github.com', owner: 'acme', repo: 'app' },
+    type: 'issue',
+    number: 42
+  })
+  expect(
+    findGitHubIssueOrPRLinkInText('问题：**www．github｡com/acme/app/pull/7**，请查看')?.number
+  ).toBe(7)
+  expect(
+    findGitHubIssueOrPRLinkInText('https://work。github.com/acme/app/issues/5')?.slug.host
+  ).toBe('work.github.com')
 })
 
 it('keeps a number from the next spreadsheet cell out of a GitHub pull request', () => {

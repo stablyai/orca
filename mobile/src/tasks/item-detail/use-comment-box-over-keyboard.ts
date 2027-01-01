@@ -19,7 +19,7 @@ export function useCommentBoxOverKeyboard(below: number, bottomInset: number) {
   // A sent comment, or the word that it was refused, moves the box with the keyboard down too.
   const justSent = useRef(false)
   const overInset = useMobileSessionKeyboardLift(bottomInset, columnRef)
-  const lift = Math.max(0, overInset - (below - bottomInset))
+  const lift = overInset > 0 ? Math.max(0, overInset - (below - bottomInset)) : 0
   const isUp = lift > 0
   // Ahead of the ride, so the whole box is what rides the keys.
   useLayoutEffect(() => {
@@ -34,8 +34,9 @@ export function useCommentBoxOverKeyboard(below: number, bottomInset: number) {
       scrollRef.current?.scrollToEnd({ animated: false })
     }
   }
-  // A comment that joins the page moves the box within the same frame.
-  useLayoutEffect(holdEnd)
+  // A comment that joins the page, or goes back in the box, moves the box within the same frame.
+  // A microtask, as the box grows to its words only after this effect.
+  useLayoutEffect(() => queueMicrotask(holdEnd))
   return {
     column: { ref: columnRef, ride },
     lift,
