@@ -16,7 +16,6 @@ import {
 } from '#shared/bots/sharing/bot-team-shares'
 import {
   botInvitedShares,
-  isLimitedTeamShare,
   viewOnlyLimits,
   type BotShareLists
 } from '#shared/bots/sharing/bot-view-only-shares'
@@ -81,8 +80,7 @@ export function offeredTeamShares(
 }
 
 /** The bots with the people of their team who have not answered yet, as Orca Cloud is told of them;
- *  without a team to offer them to, not even who has a share but has not accepted it. A team's share of
- *  somebody who is View only is never told. */
+ *  without a team to offer them to, not even who has a share but has not accepted it. */
 export function withTeamOffers(
   bots: readonly Bot[],
   teamOf: (botId: string) => BotTeam | undefined
@@ -93,8 +91,8 @@ export function withTeamOffers(
     const told = shares.filter(
       (share) =>
         !isTeamShareId(share.shareId) ||
-        (!isLimitedTeamShare(bot, share) &&
-          (team !== undefined || (share.kind === 'account' && botShareJoined(share))))
+        team !== undefined ||
+        (share.kind === 'account' && botShareJoined(share))
     )
     if (team) {
       return { ...bot, shares: [...told, ...offeredTeamShares(bot, team).offered] }

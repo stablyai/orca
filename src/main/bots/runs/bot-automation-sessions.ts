@@ -242,8 +242,9 @@ export function runtimeBotAutomationSessions(
   }
 }
 
-/** Why an automation can't run for its person now: the team that gave them the bot no longer does. One
- *  the owner resumed after removing their share runs. */
+/** Why an automation can't run for its person now: they are View only, so the bot does no work in their
+ *  name, or the team that gave them the bot no longer does. One the owner resumed after removing their
+ *  share runs. */
 export function automationPersonRefusal(
   runtime: OrcaRuntimeService,
   bot: Pick<Bot, 'id' | 'shares'>,
@@ -251,15 +252,18 @@ export function automationPersonRefusal(
 ): string | null {
   // A helper's names its person without their Home.
   const accountId = target?.home ?? (target?.isFor && teammateOf(target.isFor)?.accountId)
+  if (!accountId) {
+    return null
+  }
+  const access = runtime.parts.bots.records.shareRoles.accessOf({ botId: bot.id, accountId })
+  if (access === 'view') {
+    return 'The person this automation is for has this bot as View only.'
+  }
   const throughTeam = bot.shares?.some(
     (share) =>
       share.kind === 'account' && share.accountId === accountId && isTeamShareId(share.shareId)
   )
-  if (!accountId || !throughTeam) {
-    return null
-  }
-  const access = runtime.parts.bots.records.shareRoles.accessOf({ botId: bot.id, accountId })
-  return access === 'none' || access === 'paused' || access === 'view'
+  return throughTeam && (access === 'none' || access === 'paused')
     ? 'The person this automation is for no longer has this bot.'
     : null
 }

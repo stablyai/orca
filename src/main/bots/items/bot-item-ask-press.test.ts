@@ -258,29 +258,6 @@ describe('handleBotItemAskPress', () => {
       person: { accountId: 'slack:U_MEMBER', name: 'Sam' }
     })
   })
-
-  it('refuses a View only person whose share through the team an older Orca left on the disk', async () => {
-    const { store, uid, ask, deps } = makeFixture()
-    const bot = deps.bot('b1')!
-    const alice = bot.shares![0]!
-    const leftOver = {
-      ...bot,
-      shares: [{ ...alice, shareId: 'team-key-alice' }],
-      viewOnlyShares: [alice]
-    }
-    const res = await handleBotItemAskPress(
-      { ...deps, bot: () => leftOver },
-      {
-        botId: 'b1',
-        link: THREAD_LINK,
-        deliveryId: 'del-view-only',
-        choice: { postId: botItemQuestionPostId(uid, ask()), index: 0 },
-        asker: askerOf({ userId: 'U_ALICE', role: 'member', viaAccount: 'acct-alice' })
-      }
-    )
-    expect(res?.outcome).toBe('refused')
-    expect(store.get(uid)?.status).toBe('needs_you')
-  })
 })
 
 describe('handleBotItemAnswerDelivery', () => {

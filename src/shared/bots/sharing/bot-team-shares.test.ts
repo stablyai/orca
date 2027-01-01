@@ -122,6 +122,31 @@ describe('the view-only list', () => {
     const twice = { [bot.id]: { shares: [viewer], viewOnlyShares: [viewer] } }
     expect(withStoredBotShares(bot, twice)).toEqual({ ...bot, shares: [viewer] })
   })
+
+  it('never reads a share through the team an older Orca left a View only person, and saving drops it', () => {
+    const bot = makeTestBot()
+    const throughTeam: BotShare = { ...viewer, shareId: 'team-key-alice' }
+    const bob: BotShare = {
+      ...viewer,
+      shareId: 'team-key-bob',
+      accountId: 'acct-bob',
+      email: 'bob@example.com'
+    }
+    // By account, whatever the address, and by the address of an invite nobody answered yet.
+    for (const viewing of [{ ...viewer, email: 'home@example.com' }, invite]) {
+      const left = { [bot.id]: { shares: [throughTeam, bob], viewOnlyShares: [viewing] } }
+      const read = withStoredBotShares(bot, left)
+      expect(read).toEqual({ ...bot, shares: [bob], viewOnlyShares: [viewing] })
+      expect(splitBotShares([read], left).store).toEqual({
+        [bot.id]: { shares: [bob], viewOnlyShares: [viewing] }
+      })
+    }
+
+    // Added by hand since: no longer View only, so what the team gave stays.
+    const shares = [invite, throughTeam]
+    const byHand = { [bot.id]: { shares, viewOnlyShares: [viewer] } }
+    expect(withStoredBotShares(bot, byHand)).toEqual({ ...bot, shares })
+  })
 })
 
 // An agent's file as an Orca before per-person Homes wrote it: no Home pointer on any share.

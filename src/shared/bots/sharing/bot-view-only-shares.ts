@@ -65,15 +65,6 @@ export function viewOnlyLimits(
   )
 }
 
-/** A share through the team of somebody a View only entry limits, as an older Orca can leave one: it
- *  gives nothing. */
-export function isLimitedTeamShare(
-  bot: Pick<BotShareLists, 'viewOnlyShares'> | undefined,
-  share: BotShare
-): boolean {
-  return isTeamShareId(share.shareId) && viewOnlyLimits(bot, share)
-}
-
 /** Invites on `list` for each email on neither list; throws BOT_SHARES_FULL past the cap both share. Who
  *  has the bot through the team is on `shares`, so never added as View only. */
 export function withBotInvitesOn(
@@ -122,13 +113,12 @@ export function withBotShareListResolved(
   return next === saved ? {} : editOf(list, next)
 }
 
-/** Whether the account may only read the bot's page. Never for one on `shares` by hand, usable there or
- *  not; a share through the team doesn't count beside it. */
+/** Whether the account may only read the bot's page. Never for one on `shares`, usable there or not. */
 export function botViewOnlyFor(bot: BotShareLists | undefined, accountId: string): boolean {
   const theirs = (share: BotShare): share is BotAccountShare =>
     share.kind === 'account' && share.accountId === accountId
   return (
-    !bot?.shares?.some((share) => theirs(share) && !isTeamShareId(share.shareId)) &&
+    !bot?.shares?.some(theirs) &&
     (bot?.viewOnlyShares?.some((share) => theirs(share) && botShareUsable(share)) ?? false)
   )
 }

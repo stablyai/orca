@@ -4,7 +4,8 @@
 import type { Bot } from '../../bot-types'
 import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from './bot-team-shares'
 import { BotSharePageShowsSchema, type BotSharePageShows } from './bot-share-page'
-import { viewOnlySharesBeside } from './bot-view-only-shares'
+import { isTeamShareId } from './bot-share-role'
+import { viewOnlyLimits, viewOnlySharesBeside } from './bot-view-only-shares'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Fields a record is never saved with while its entry can be read; one found on a record (an earlier
@@ -41,10 +42,14 @@ function readBotShareEntry(entry: unknown): BotShareEntry | null {
   const { shares: saved, viewOnlyShares: savedViewOnly, sharePage, ...rest } = entry
   const { shares, unread } = readShares(saved)
   const viewOnly = Array.isArray(savedViewOnly) ? readShares(savedViewOnly) : null
+  const viewOnlyShares = viewOnlySharesBeside(shares, viewOnly?.shares ?? [])
+  const leftOver = (share: BotShare) =>
+    isTeamShareId(share.shareId) && viewOnlyLimits({ viewOnlyShares }, share)
   return {
-    shares,
+    // An older Orca can give a View only person a share through the team: gone with the next save.
+    shares: shares.filter((share) => !leftOver(share)),
     unread,
-    viewOnlyShares: viewOnlySharesBeside(shares, viewOnly?.shares ?? []),
+    viewOnlyShares,
     unreadViewOnly: viewOnly ? viewOnly.unread : savedViewOnly,
     sharePage: BotSharePageShowsSchema.safeParse(sharePage).data,
     rest

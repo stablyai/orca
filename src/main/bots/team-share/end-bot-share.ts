@@ -1,7 +1,7 @@
 import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
-import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
+import { botInvitedShares, botShareListOf } from '#shared/bots/sharing/bot-view-only-shares'
 import { removeBotShare } from './bot-share-access'
 import { withNewOffer } from './team-offers'
 
@@ -15,11 +15,21 @@ export async function endBotShare(
   const { shareRoles } = records
   const saved = records.list().find((bot) => bot.id === botId)
   const ending = saved && botInvitedShares(saved).find((share) => share.shareId === shareId)
-  // By hand until now: the team offers them the bot afresh, whatever they answered before.
-  if (ending?.kind === 'account' && !isTeamShareId(shareId) && shareRoles.teamOf(botId)) {
+  // By hand, or limited by a View only invite, until now: the team offers them the bot afresh, whatever
+  // they answered before.
+  const offersAfresh =
+    ending?.kind === 'account'
+      ? !isTeamShareId(shareId)
+      : saved && botShareListOf(saved, shareId) === 'viewOnlyShares'
+  if (ending && offersAfresh && shareRoles.teamOf(botId)) {
     await shareRoles.saveTeams(() => {
-      const team = withNewOffer(shareRoles.teamOf(botId), ending.accountId)
-      return new Map(team ? [[botId, team]] : [])
+      const team = shareRoles.teamOf(botId)
+      const accountId =
+        ending.kind === 'account'
+          ? ending.accountId
+          : team?.people.find(({ email }) => email === ending.email)?.accountId
+      const renewed = accountId ? withNewOffer(team, accountId) : null
+      return new Map(renewed ? [[botId, renewed]] : [])
     })
   }
   const bot = await removeBotShare(

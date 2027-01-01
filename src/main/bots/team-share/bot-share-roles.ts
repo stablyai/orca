@@ -14,11 +14,7 @@ import {
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
 import { botShareUsable, type BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
-import {
-  botViewOnlyFor,
-  isLimitedTeamShare,
-  viewOnlyLimits
-} from '#shared/bots/sharing/bot-view-only-shares'
+import { botViewOnlyFor, viewOnlyLimits } from '#shared/bots/sharing/bot-view-only-shares'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
@@ -265,9 +261,8 @@ export class BotShareRoles {
 
   private standingOf(person: Person): { access: BotShareAccess; role?: TeamRole } {
     const share = this.shareOf(person)
-    const bot = this.deps.bots().find((entry) => entry.id === person.botId)
-    // View only is a limit: a team's share, list or role never makes it more.
-    if (!share || isLimitedTeamShare(bot, share)) {
+    if (!share) {
+      const bot = this.deps.bots().find((entry) => entry.id === person.botId)
       return { access: botViewOnlyFor(bot, person.accountId) ? 'view' : 'none' }
     }
     // By hand is full access, whatever the team says of them: it gives, and never takes away.

@@ -17,7 +17,7 @@ import {
 import nacl from 'tweetnacl'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { bindBotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-offer'
-import { botShareDeviceGranted, shareDeviceGranted } from './bot-share-access'
+import { shareDeviceGranted } from './bot-share-access'
 import {
   addByHand,
   byHand,
@@ -458,11 +458,18 @@ describe('Everyone on the team', () => {
     await host.everyone.set('scout', SEEN, true)
     const ben = { botId: 'scout', accountId: 'acct-ben' }
     const offer = () => teamShareId(host.roles.teamOf('scout')!, ben.accountId)
-    // Whom Orca Cloud is told of, and what Ben has.
-    const told = () =>
-      withTeamOffers(r.state.bots, (id) => host.roles.offeringTeam(id))[0]!.shares!.map(
-        (share) => share.email
-      )
+    // What Orca Cloud is told: the bot as it is, with nobody but these people offered it.
+    const told = () => withTeamOffers(r.state.bots, (id) => host.roles.offeringTeam(id))
+    const offeredTo = (...names: string[]) => {
+      const team = host.roles.teamOf('scout')!
+      const shares = names.map((name) => ({
+        ...byHand(name),
+        shareId: teamShareId(team, `acct-${name}`),
+        name,
+        addedAt: team.readAt
+      }))
+      return [{ ...r.state.bots[0]!, shares }]
+    }
     const standing = () => [
       host.access('ben'),
       host.roles.isTeamAdmin(ben),
@@ -471,56 +478,33 @@ describe('Everyone on the team', () => {
     ]
     // Before the sign-in service says whose address it is, and after.
     expect(await host.answer('ben', 'accepted')).toBe(false)
-    expect(standing()).toEqual(['none', false, ['Maya'], ['lea@acme.example']])
+    expect(standing()).toEqual(['none', false, ['Maya'], offeredTo('lea')])
     await resolve(host, 'ben', 'view-ben')
     expect(await host.answer('ben', 'accepted')).toBe(false)
-    expect([standing(), r.people()]).toEqual([['view', false, ['Maya'], ['lea@acme.example']], []])
+    expect([standing(), r.people()]).toEqual([['view', false, ['Maya'], offeredTo('lea')], []])
 
     const before = offer()
     await removeByHand(host, 'view-ben')
-    expect([host.access('ben'), told()]).toEqual(['none', ['ben@acme.example', 'lea@acme.example']])
+    expect([host.access('ben'), told()]).toEqual(['none', offeredTo('ben', 'lea')])
     expect(offer()).not.toBe(before)
     await host.answer('ben', 'accepted')
     expect(host.access('ben')).toBe('full')
   })
 
-  it('gives a View only person nothing for a share of the team an older Orca left beside it', async () => {
+  it('counts no answer to an offer from before a View only invite that was removed unanswered', async () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('ben', 'admin'))
     await host.everyone.set('scout', SEEN, true)
-    const throughTeam = teamShareId(host.roles.teamOf('scout')!, 'acct-ben')
-    await host.records.update('scout', () => ({
-      shares: [{ ...byHand('ben'), shareId: throughTeam, acceptedAt: clock }],
-      viewOnlyShares: [{ ...byHand('ben'), shareId: 'view-ben' }]
-    }))
-    const signsIn = (acceptedShareId: string) =>
-      botShareDeviceGranted(r.state.bots, {
-        botId: 'scout',
-        accountId: 'acct-ben',
-        scope: 'runtime',
-        acceptedShareId
-      })
-    const standing = () => [
-      host.access('ben'),
-      host.roles.adminNames('scout', 'Maya'),
-      host.offered(),
-      signsIn(throughTeam),
-      signsIn('view-ben')
-    ]
-    const pageAlone = ['view', ['Maya'], [], false, true]
-    expect(standing()).toEqual(pageAlone)
-    // Also while who is on the team can't be read.
-    const saved = readFileSync(r.file, 'utf8')
-    writeFileSync(r.file, '{"v":2}')
-    expect(r.start().access('ben')).toBe('view')
-    writeFileSync(r.file, saved)
+    const { shareId } = host.offered()[0]!
+    await addViewOnly(host, 'ben', 'view-ben')
+    await removeByHand(host, 'view-ben')
 
-    // Off the team: the read doesn't end the share, as that ends all their devices here.
-    r.later()
-    r.state.answer = listOf(MAYA)
-    await host.everyone.sync()
-    expect([standing(), r.people()]).toEqual([pageAlone, ['ben']])
+    const ben = { botId: 'scout', accountId: 'acct-ben' }
+    await host.everyone.answered({ ...ben, shareId })
+    expect([r.people(), host.access('ben')]).toEqual([[], 'none'])
+    await host.answer('ben', 'accepted')
+    expect(host.access('ben')).toBe('full')
   })
 
   it('never makes somebody who has the bot through the team View only, until that is over', async () => {

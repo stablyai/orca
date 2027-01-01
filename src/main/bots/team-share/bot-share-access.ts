@@ -20,7 +20,6 @@ import {
 import {
   botShareListOf,
   botViewOnlyFor,
-  isLimitedTeamShare,
   withBotShareListEdited,
   type BotShareListsEdit
 } from '#shared/bots/sharing/bot-view-only-shares'
@@ -88,7 +87,7 @@ export type BotShareDevices = {
 /** Whether the account may use the bot: every teammate device but a view-only person's stands on this
  *  alone. Never true for View only. */
 export function botSharedWithAccount(
-  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
   grant: { botId: string; accountId: string }
 ): boolean {
   return usableShareOf(bots, grant) !== undefined
@@ -97,7 +96,7 @@ export function botSharedWithAccount(
 /** Whether a share device counts: for the share its accept was for alone, whatever its person has by
  *  now. A row from before rows kept that stands on a share by hand. */
 export function shareDeviceGranted(
-  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
   device: { botId: string; accountId: string; acceptedShareId?: string }
 ): boolean {
   const shareId = usableShareOf(bots, device)?.shareId
@@ -129,18 +128,14 @@ export function botShareDeviceGranted(
   )
 }
 
-/** Their usable share on `shares`; none through the team for somebody who is View only. */
+/** Their usable share on `shares`. */
 function usableShareOf(
-  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
   { botId, accountId }: { botId: string; accountId: string }
 ): BotShare | undefined {
   const bot = bots.find((entry) => entry.id === botId)
   return bot?.shares?.find(
-    (share) =>
-      share.kind === 'account' &&
-      share.accountId === accountId &&
-      botShareUsable(share) &&
-      !isLimitedTeamShare(bot, share)
+    (share) => share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
   )
 }
 

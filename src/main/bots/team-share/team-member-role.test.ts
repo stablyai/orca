@@ -26,6 +26,8 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { LarkRestClient } from '../../lark/lark-rest-client'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import { botAutomationServiceOptions } from '../../automations/bot-automation-service-wiring'
+import { runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { BotShareRoles } from './bot-share-roles'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
@@ -115,8 +117,8 @@ async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
   const bot = r.runtime.parts.bots.records.list().find((entry) => entry.id === TEAMMATE.botId)!
   const { deviceId } = await server.getBotShareDevices()!.add({
     ...TEAMMATE,
-    // Last is the View only one, for who has one beside the team's.
-    acceptedShareId: botInvitedShares(bot).findLast(
+    // On one list alone: a team's share left beside a View only one is never read.
+    acceptedShareId: botInvitedShares(bot).find(
       (share) => share.kind === 'account' && share.accountId === TEAMMATE.accountId
     )?.shareId,
     scope: 'runtime',
@@ -568,7 +570,7 @@ describe('a team Member', () => {
 
 it('reads one page and nothing else when the agent is shared with them as View only', async () => {
   const r = await rig()
-  // On the agent's team as an Admin too, whose share is still there: it never makes it more.
+  // On the agent's team as an Admin too: it never makes it more.
   await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
     viewOnlyShares: shares.flatMap((share) =>
       share.kind === 'account' && share.accountId === TEAMMATE.accountId
@@ -609,6 +611,31 @@ it('reads one page and nothing else when the agent is shared with them as View o
   ]
   for (const [method, params] of calls) {
     expect(await mate.call(method, params), method).toMatchObject(refused)
+  }
+})
+
+it('does no work in the name of somebody who is View only now, a check command neither', async () => {
+  const r = await rig()
+  const { records } = r.runtime.parts.bots
+  await records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+    shares: shares.filter((share) => share.shareId !== 'team-key-1-mate'),
+    viewOnlyShares: shares.flatMap((share) =>
+      share.shareId === 'team-key-1-mate' ? [{ ...share, shareId: 'view-mate' }] : []
+    )
+  }))
+  const bot = records.list().find((entry) => entry.id === TEAMMATE.botId)!
+  const sessions = runtimeBotAutomationSessions(r.runtime)
+  const { botPrecheckRefusal } = botAutomationServiceOptions(r.runtime)
+  const madeFor = (home: string) =>
+    ({ botId: bot.id, runsIn: 'new', resultsTo: 'none', home }) as const
+
+  const mates = madeFor(TEAMMATE.accountId)
+  expect(() => sessions.homeOf(bot, mates)).toThrow('has this bot as View only')
+  expect(botPrecheckRefusal(bot, mates)).toContain('has this bot as View only')
+  // Shared by hand, and on neither list, as after the owner resumed a removed person's.
+  for (const accountId of [OTHER.accountId, 'usr_removed']) {
+    expect(sessions.homeOf(bot, madeFor(accountId))).toEqual({ accountId })
+    expect(botPrecheckRefusal(bot, madeFor(accountId))).toBeNull()
   }
 })
 

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
 import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
-import { botInvitedShares, isLimitedTeamShare } from '#shared/bots/sharing/bot-view-only-shares'
+import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
 import type { BotController } from '../core/bot-controller'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
@@ -243,8 +243,7 @@ export class BotTeamEveryone {
         share.kind === 'account' &&
         team?.people.some(({ accountId }) => accountId === share.accountId) &&
         share.shareId.startsWith(teamShareIdPrefix(team.key))
-      // Ending a View only person's would end their View only devices too.
-      if (isTeamShareId(share.shareId) && !given && !isLimitedTeamShare(bot, share)) {
+      if (isTeamShareId(share.shareId) && !given) {
         await this.deps.endShare(bot.id, share.shareId).catch(warn)
       }
     }

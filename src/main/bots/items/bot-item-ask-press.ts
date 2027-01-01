@@ -4,7 +4,6 @@ import { slackMembersOf, type Bot } from '#shared/bot-types'
 import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '#shared/bots/chats/bot-home-of'
 import { botItemQuestionShape, botItemQuickReplyText } from '#shared/bots/items/bot-item-ask'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
-import { isLimitedTeamShare } from '#shared/bots/sharing/bot-view-only-shares'
 import {
   cloudConversation,
   type ConnectorAsker,
@@ -54,9 +53,7 @@ export type BotItemAskPressDeps = Pick<
   itemSlackOrigin: BotItemsRemote['itemSlackOrigin']
   ownerCommentByRequest: BotItemsRemote['ownerCommentByRequest']
   ownerComment: BotItemsRemote['ownerComment']
-  bot: (
-    botId: string
-  ) => Pick<Bot, 'members' | 'shares' | 'viewOnlyShares' | 'slack' | 'slackApps'> | undefined
+  bot: (botId: string) => Pick<Bot, 'members' | 'shares' | 'slack' | 'slackApps'> | undefined
   hostAccountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   changed: (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>[]) => void
@@ -80,7 +77,7 @@ function botItemAskStaleText(): string {
  *  an item owner-comment actor; null when `asker` is missing, a Slack app, or not authorized. */
 export function resolveBotItemAskPressActor(
   asker: Pick<ConnectorAsker, 'userId' | 'role' | 'name' | 'viaAccount' | 'app'> | undefined,
-  bot: Pick<Bot, 'members' | 'shares' | 'viewOnlyShares' | 'slack' | 'slackApps'> | undefined,
+  bot: Pick<Bot, 'members' | 'shares' | 'slack' | 'slackApps'> | undefined,
   teamId: string,
   hostAccountId: string | null
 ): BotItemOwnerActor | null {
@@ -99,10 +96,7 @@ export function resolveBotItemAskPressActor(
     }
     const share = bot?.shares?.find(
       (entry) =>
-        entry.kind === 'account' &&
-        entry.accountId === asker.viaAccount &&
-        botShareUsable(entry) &&
-        !isLimitedTeamShare(bot, entry)
+        entry.kind === 'account' && entry.accountId === asker.viaAccount && botShareUsable(entry)
     )
     if (share) {
       return {
