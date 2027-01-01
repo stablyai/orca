@@ -29824,6 +29824,12 @@
       "updateRuntime": "更新遠端執行環境以更改工作區連結",
       "updateRuntimeSafely": "更新遠端執行環境以安全地更改工作區連結"
     },
+    "githubNumberChoice": {
+      "unchecked": "無法在 {{repos}} 中檢查 #{{number}}。",
+      "more": "另外 {{count}} 個",
+      "pickOne": "#{{number}} 存在於 {{repos}} 中。請選擇一個。",
+      "pickFound": "請選擇找到的結果以使用它。"
+    },
     "activity": {
       "active": "使用中",
       "done": "完成",

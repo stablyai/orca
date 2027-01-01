@@ -30508,6 +30508,12 @@
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",
       "updateRuntimeSafely": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail en toute sécurité"
     },
+    "githubNumberChoice": {
+      "unchecked": "Impossible de vérifier #{{number}} dans {{repos}}.",
+      "more": "{{count}} autres",
+      "pickOne": "#{{number}} existe dans {{repos}}. Choisissez-en un.",
+      "pickFound": "Choisissez le résultat trouvé pour l’utiliser."
+    },
     "activity": {
       "active": "Actif",
       "working": "En cours",

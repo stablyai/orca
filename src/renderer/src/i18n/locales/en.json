@@ -29867,6 +29867,12 @@
       "updateRuntime": "Update the remote runtime to change workspace links",
       "updateRuntimeSafely": "Update the remote runtime to safely change workspace links"
     },
+    "githubNumberChoice": {
+      "unchecked": "Couldn’t check {{repos}} for #{{number}}.",
+      "more": "{{count}} more",
+      "pickOne": "#{{number}} exists in {{repos}}. Pick one.",
+      "pickFound": "Pick the one that was found to use it."
+    },
     "activity": {
       "active": "Active",
       "working": "Working",
