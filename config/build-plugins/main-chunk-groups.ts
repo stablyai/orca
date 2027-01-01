@@ -225,6 +225,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           getModuleInfo,
           false
         ),
+        journalContinuationTranscriptIds: staticClosureForSuffixes([
+          '/src/main/native-chat/conversation-context/agent-session-continuation-transcript.ts',
+          '/src/main/native-chat/agent-session-journal/items/continued-outside-record-id.ts',
+          '/src/shared/native-chat/find/native-chat-find-match-count.ts'
+        ]),
         daemonIds: reachableFor(['daemon-entry']),
         nonDaemonIds,
         cliIds: reachableFor(CLI_ENTRY_SET),
@@ -234,6 +239,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
         ),
         packedWorkerIds: reachableFor(PACKED_WORKER_ENTRY_NAMES),
+        nonUsagePackedWorkerIds: reachableFor(
+          PACKED_WORKER_ENTRY_NAMES.filter((name) => name !== 'usage-scan-worker-entry')
+        ),
         backendIds,
         backendStaticIds: collectReachableModules(idsFor(['backend-entry']), getModuleInfo, false),
         backendUsageIds: usageServiceModuleId

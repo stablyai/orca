@@ -12,6 +12,7 @@ import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic
 import { trackAutomaticAccountSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   classifyTerminalAdapterLimit,
+  limitedUnderCommands,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
@@ -120,16 +121,16 @@ export class TerminalUsageLimit {
     outcomes.trackTerminalWorkingTurn(change, snapshot, this.outcomeByPane, claude, this.deps)
     const gate = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const { isRestored } = gate
+    const held = change.kind === 'observed' && change.heldFailure
     // A foreign stop can put the pane at idle before the opened turn's own end arrives.
     if (claude && !gate.isTurnEnd && change.kind === 'observed' && change.phase === 'done') {
       matched ??= pendingClaudeStop(claude, change.paneKey, snapshot, this.deps)
     }
-    const isTurnEnd = gate.isTurnEnd || !!matched
+    const isTurnEnd = gate.isTurnEnd || !!matched || !!held
     if (isRestored) {
       this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
-    const held = change.kind === 'observed' && change.heldFailure
-    if (!isTurnEnd && !isRestored && !held) {
+    if (!isTurnEnd && !isRestored) {
       return
     }
     const row = snapshot === undefined ? this.deps.readHookRow(change.paneKey) : snapshot
@@ -140,17 +141,29 @@ export class TerminalUsageLimit {
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
     const switchingEnabled =
       !!eligibleRow?.agentType && this.deps.isSwitchingEnabled(eligibleRow.agentType)
-    if (held) {
+    // A delayed warm callback replays the held event after the command may have ended.
+    const stillHeld = held && !(retry && eligibleRow?.state === 'done')
+    if (stillHeld && !limitedUnderCommands(eligibleRow, change.at)) {
       noteChildWorkActive(this.childStops, this.startedAt, change, eligibleRow, switchingEnabled)
       return
     }
     const entry = this.outcomeByPane.get(change.paneKey)
-    if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
+    if (
+      entry?.onward &&
+      entry.unhydrated &&
+      eligibleRow &&
+      entry.turnEndedAt === outcomes.terminalRowTurnEndedAt(eligibleRow)
+    ) {
       retry ??= entry
     }
     if (
       retry &&
-      !outcomes.canRetryTerminalWarm(entry, retry, eligibleRow, this.deps.phaseOf(change.paneKey))
+      !outcomes.canRetryTerminalWarm(
+        entry,
+        retry,
+        eligibleRow,
+        stillHeld || isAgentPaneIdlePhase(this.deps.phaseOf(change.paneKey))
+      )
     ) {
       return
     }
@@ -220,9 +233,12 @@ export class TerminalUsageLimit {
           if (isHostShuttingDown()) {
             return UNMOVED
           }
+          if (!isRestored && eligibleRow.mainAgent?.outcome === 'failure') {
+            next.liveFailureAt = eligibleRow.turnEndedAt ?? eligibleRow.mainAgent.stateStartedAt
+          }
           next.dispatchId =
             entry?.unhydrated &&
-            entry.stateStartedAt === next.stateStartedAt &&
+            entry.turnEndedAt === next.turnEndedAt &&
             entry.dispatchId !== undefined
               ? entry.dispatchId
               : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
@@ -259,6 +275,19 @@ export class TerminalUsageLimit {
     if (isAgentPaneIdlePhase(phase)) {
       this.observe(outcomes.seededLocalPaneChange(paneKey, phase, this.deps.now()))
     }
+  }
+
+  withLimitSwitch<T extends Pick<AgentStatusIpcPayload, 'paneKey' | 'turnEndedAt' | 'mainAgent'>>(
+    row: T
+  ): T {
+    if (row.mainAgent?.outcome !== 'failure') {
+      return row
+    }
+    const entry = this.outcomeByPane.get(row.paneKey)
+    return entry?.liveFailureAt === (row.turnEndedAt ?? row.mainAgent.stateStartedAt) &&
+      !entry.superseded
+      ? { ...row, mainAgent: { ...row.mainAgent, limitSwitchRegistered: true } }
+      : row
   }
 
   awaitLimitSwitch(

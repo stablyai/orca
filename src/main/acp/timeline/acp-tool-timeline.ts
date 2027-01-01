@@ -32,7 +32,8 @@ function outputText(update: ToolCallUpdate): string | undefined {
   if (text?.length) {
     return text.join('\n')
   }
-  if (update.rawOutput === undefined) {
+  // An agent with nothing to report may send null rather than leave the field out.
+  if (update.rawOutput == null) {
     return undefined
   }
   if (typeof update.rawOutput === 'string') {
@@ -185,7 +186,7 @@ export class AcpToolTimeline {
     const update = dialect.normalizeToolUpdate?.(raw) ?? raw
     const previous = this.tools.get(update.toolCallId)
     const held = this.whole.get(update.toolCallId)
-    const input = update.rawInput === undefined ? held?.input : update.rawInput
+    const input = update.rawInput ?? held?.input
     const suppliedOutput = outputText(update)
     const output = suppliedOutput ?? held?.output
     const state = toolCallState(update.status, previous)
@@ -204,7 +205,7 @@ export class AcpToolTimeline {
         update.title ??
         update.kind ??
         'tool',
-      input: toolCallInput(input, update.rawInput !== undefined, state, previous),
+      input: toolCallInput(input, update.rawInput != null, state, previous),
       state,
       ...toolCallExitCode(update.rawOutput),
       ...toolCallOutput(output, suppliedOutput !== undefined, state, previous)
@@ -237,23 +238,32 @@ export class AcpToolTimeline {
     } else {
       this.tools.delete(update.toolCallId)
     }
+    const isUpdate = raw.sessionUpdate === 'tool_call_update'
     // A call this run never saw start (a cut replay; its row is saved): every update keeps that row.
-    if (!previous && 'sessionUpdate' in raw && raw.sessionUpdate === 'tool_call_update') {
+    if (!previous && isUpdate) {
       this.unseen.add(update.toolCallId)
     }
     const unseen = this.unseen.has(update.toolCallId)
     if (state !== 'running') {
       this.unseen.delete(update.toolCallId)
     }
+    const keepsOpenText =
+      isUpdate &&
+      previous !== undefined &&
+      !previous.pending &&
+      !unseen &&
+      !pending &&
+      state === 'running'
     return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${update.toolCallId}`,
         body,
         join,
+        ...(keepsOpenText ? { keepsOpenText } : {}),
         ...(unseen ? { keepsSavedCall: true as const } : {})
       },
-      ...toolCompanionEvents(update, body, dialect, join)
+      ...toolCompanionEvents(update, body, dialect, join, keepsOpenText)
     ]
   }
 

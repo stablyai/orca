@@ -235,6 +235,7 @@ export function commitTabDragDrop({
       return
     }
     const moved = dropUnifiedTab(drop.tabId, {
+      worktreeId,
       groupId: drop.groupId,
       splitDirection: drop.direction
     })

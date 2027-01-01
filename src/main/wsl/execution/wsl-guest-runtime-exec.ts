@@ -2,7 +2,7 @@ import {
   orcadPosixNodeRuntimeGlobs,
   orcadPosixStandaloneBinaryGlobs,
   wslCachePosixNodeRuntimeGlob
-} from '../../managed-server/install/orcad-node-runtime-globs'
+} from '../../managed-server/install/node-runtime/orcad-node-runtime-globs'
 
 const NODE_MIN_VERSION_CHECK = `'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)'`
 
