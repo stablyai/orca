@@ -41,7 +41,8 @@ type AutomationRunStatusRow = AgentTurnStatusRow &
 
 /** An ended agent's row keeps the turn it finished; a launch placeholder holds no prompt or reply. */
 function runTurnDoneAt(row: AutomationRunStatusRow): number | undefined {
-  const keepsTurn = row.agentEnded && Boolean(row.prompt || row.lastAssistantMessage)
+  const keepsTurn =
+    row.agentEnded && row.state === 'done' && Boolean(row.prompt || row.lastAssistantMessage)
   return turnDoneAt(keepsTurn ? { ...row, providerSessionOnly: false } : row)
 }
 

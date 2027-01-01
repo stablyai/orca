@@ -522,7 +522,7 @@ it('recovers a finished turn from an ended agent row without counting placeholde
     outputSnapshot: { content: 'Held answer.', truncated: true }
   })
 
-  // Launch placeholders, mid-work crash rows, and live dismissed rows never count as finished.
+  // Launch placeholders, unfinished work, and live dismissed rows never count as finished.
   const nonFinished: Rows = [
     {
       agentType: 'claude',
@@ -537,6 +537,18 @@ it('recovers a finished turn from an ended agent row without counting placeholde
       state: 'working',
       prompt: 'Do work',
       stateStartedAt: SENT_AT + 1,
+      providerSessionOnly: true,
+      agentEnded: true
+    },
+    {
+      // A restart drops the wake-up this turn still owed, so background work may be unfinished.
+      agentType: 'claude',
+      state: 'working',
+      workingMode: 'monitoring',
+      prompt: 'Do work',
+      stateStartedAt: SENT_AT + 1,
+      mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1, outcome: 'success' },
+      lastAssistantMessage: 'Waiting for the build.',
       providerSessionOnly: true,
       agentEnded: true
     },
