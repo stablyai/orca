@@ -70,6 +70,10 @@ describe('the mark of a bot that ever moved', () => {
     expect(mark(id)).toEqual({ account: 'ada', mark: 'm1' })
     expect(mark('of-another-profile')).toBeUndefined()
     client.stop()
+    // Back here after somebody had deleted it, or gone from here without that.
+    store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'm3', deleted: true })
+    store.parts.bots.saveBotOfferRow('botMark', 'moved-on', { account: 'ada', mark: 'm4' })
+    expect(botMarksSaid(store, 'ada')).toEqual({ marks: { [id]: 'm3' } })
   })
 
   it('goes with the word "deleted" until the cloud knows, also over a restart', async () => {
