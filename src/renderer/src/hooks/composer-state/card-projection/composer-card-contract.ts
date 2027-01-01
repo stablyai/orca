@@ -69,6 +69,7 @@ export type ComposerCardActionProps = {
   onSmartJiraIssueSelect: ComposerGroups['issueSourceActions']['handleSmartJiraIssueSelect']
   onOpenJiraSettings: ComposerGroups['composerNavigationActions']['handleOpenJiraSettings']
   smartNameGitHubSourceContext?: ComposerGroups['sourceContextState']['selectedRepoGitHubSourceContext']
+  githubNumberChoice?: ComposerGroups['githubSubmitResolution']['numberChoice']
   smartNameJiraSourceContext?: ComposerGroups['sourceContextState']['smartNameJiraSourceContext']
   onClearSmartNameSelection: ComposerGroups['issueSourceActions']['handleClearSmartNameSelection']
   reuseEligibleBranch?: ComposerGroups['workspaceIdentityState']['reuseEligibleBranch']

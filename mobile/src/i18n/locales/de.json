@@ -5680,6 +5680,7 @@
         "undo": "Rückgängig gemacht"
       },
       "githubStatus": {
+        "ipAllowList": "Durch IP-Allowlist blockiert",
         "notInstalled": "Orca nicht installiert",
         "unlinked": "Nicht verknüpft"
       },
@@ -8784,11 +8785,9 @@
       "actionFor": "{{action}}: {{title}}",
       "open": "Öffnen",
       "access": "{{person}} hat um Zugriff gebeten",
-      "fixConnector": "{{name}} öffnen",
+      "appsNeedYou": "{{count}} Apps brauchen dich",
       "pairedAsk": "{{from}} möchte {{name}} eine Nachricht senden",
-      "connectorFix": "Anmelden oder Problem beheben",
       "questions": "{{count}} Fragen",
-      "signInApps": "Bei {{count}} Apps anmelden",
       "listSeparator": ", ",
       "sent": "„{{answer}}“ gesendet",
       "answer": "Antworten…",
@@ -9567,7 +9566,7 @@
       "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
       "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
       "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
-      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Vielleicht hat ein Programm noch eine seiner Dateien geöffnet. Es wurde nichts gelöscht. Schließe es und versuche es dann noch einmal.",
       "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "automations": {

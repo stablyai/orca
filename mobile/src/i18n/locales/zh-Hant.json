@@ -5604,6 +5604,7 @@
         "undo": "復原"
       },
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "notInstalled": "未安裝 Orca",
         "unlinked": "未連結"
       },
@@ -8747,11 +8748,9 @@
       "actionFor": "{{action}}：{{title}}",
       "open": "開啟",
       "access": "{{person}} 申請了存取權限",
-      "fixConnector": "開啟 {{name}}",
+      "appsNeedYou": "{{count}} 個應用程式需要你",
       "pairedAsk": "{{from}} 想傳訊息給 {{name}}",
-      "connectorFix": "登入或修正",
       "questions": "{{count}} 個問題",
-      "signInApps": "登入 {{count}} 個應用程式",
       "listSeparator": "、",
       "sent": "已傳送「{{answer}}」",
       "answer": "回答…",
@@ -9708,7 +9707,7 @@
       "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的工作者在執行。請先停止它，再刪除 bot。",
       "deleteSharedWorkspace": "另一個 bot 正在使用這個 bot 的工作區，因此無法刪除。",
       "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
-      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "可能仍有程式開啟著它的某個檔案，因此沒有刪除任何內容。請關閉該程式，然後再試一次。",
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "automations": {
