@@ -8,6 +8,7 @@ import {
   getTerminalQuickCommandAction,
   getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand,
+  MAX_QUICK_COMMAND_LABEL_LENGTH,
   supportsTerminalAgentQuickCommand
 } from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
@@ -125,6 +126,8 @@ export function TerminalQuickCommandDialog({
 
   const selectedAgent =
     isAgentAction && supportsTerminalAgentQuickCommand(draft.agent) ? draft.agent : fallbackAgent
+  const label = draft.label.trim()
+  const labelTooLong = label.length > MAX_QUICK_COMMAND_LABEL_LENGTH
   const bodySize = getTerminalQuickCommandBodySize(
     selectedAction,
     isAgentAction ? draft.prompt : draft.command,
@@ -165,7 +168,7 @@ export function TerminalQuickCommandDialog({
     const next: TerminalQuickCommand = isTerminalAgentQuickCommand(draft)
       ? {
           id: draft.id,
-          label: draft.label.trim(),
+          label,
           action: 'agent-prompt',
           agent: draft.agent,
           prompt: draft.prompt.trimEnd(),
@@ -173,7 +176,7 @@ export function TerminalQuickCommandDialog({
         }
       : {
           id: draft.id,
-          label: draft.label.trim(),
+          label,
           action: 'terminal-command',
           command: draft.command.trimEnd(),
           appendEnter: draft.appendEnter,
@@ -181,6 +184,7 @@ export function TerminalQuickCommandDialog({
         }
     if (
       !next.label ||
+      labelTooLong ||
       bodyTooLong ||
       (isTerminalAgentQuickCommand(next)
         ? !next.prompt.trim() || !supportsTerminalAgentQuickCommand(next.agent)
@@ -288,10 +292,11 @@ export function TerminalQuickCommandDialog({
               }
             }}
           >
-            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
               <TerminalQuickCommandLabelField
                 attempted={attempted}
                 label={draft.label}
+                labelTooLong={labelTooLong}
                 setDraft={setDraft}
               />
               <div className="space-y-2">
