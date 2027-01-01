@@ -46,6 +46,7 @@ export type TerminalUsageLimitDeps = {
     provider: AutomaticSwitchProvider,
     now: number
   ) => Readonly<Record<string, number>> | undefined
+  isWorkspaceAsleep?: (worktreeId: string) => boolean
   tellMoveFailed?: (row: AgentStatusIpcPayload) => void
   attemptTimeoutMs?: number
   now: () => number

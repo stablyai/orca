@@ -74,6 +74,31 @@ export function createNotificationDeliveryService(
 ): NotificationDeliveryService {
   const recentDesktopNotifications = new Map<string, number>()
   const mobileFanout = new PhoneAlertFanout()
+  const toldTerminalFailures = new Set<string>()
+  const terminalFailureKey = (request: NotificationDispatchRequest): string | null => {
+    if (
+      request.source !== 'agent-task-complete' ||
+      request.surface === 'agent-session' ||
+      request.agentTurnOutcome !== 'failure' ||
+      !request.paneKey
+    ) {
+      return null
+    }
+    const stamp = request.thread?.faultAt ?? request.agentAttentionAt
+    return stamp === undefined
+      ? null
+      : `${request.executionHost ?? ''}\0${toHostSessionPaneKey(request.paneKey)}\0${stamp}`
+  }
+  const rememberTerminalFailure = (key: string | null): void => {
+    if (!key) {
+      return
+    }
+    toldTerminalFailures.delete(key)
+    toldTerminalFailures.add(key)
+    if (toldTerminalFailures.size > 128) {
+      toldTerminalFailures.delete(toldTerminalFailures.values().next().value!)
+    }
+  }
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
@@ -148,6 +173,10 @@ export function createNotificationDeliveryService(
         (request.agentBotSession === true || deps.isBotSession?.(request) === true)
       if (isQuietBotReply(request, isBotSession)) {
         return { delivered: false, reason: 'quiet-bot-reply' }
+      }
+      const failureKey = terminalFailureKey(request)
+      if (failureKey && toldTerminalFailures.has(failureKey)) {
+        return { delivered: false, reason: 'cooldown' }
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
@@ -239,6 +268,7 @@ export function createNotificationDeliveryService(
           ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
         })
         deps.recordAnnounced?.(request)
+        rememberTerminalFailure(failureKey)
       }
 
       if (!desktopAllowed || hostMuted) {
@@ -271,6 +301,7 @@ export function createNotificationDeliveryService(
       }
 
       const reservation = deps.reserveNative?.(request)
+      rememberTerminalFailure(failureKey)
       const deliverNative = () =>
         deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
       try {

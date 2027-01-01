@@ -268,12 +268,14 @@ export class TerminalUsageLimit {
           if ('lost' in outcome && outcome.lost) {
             delete outcome.lost
             const latest = this.deps.readHookRow(change.paneKey)
+            const worktreeId = eligibleRow.worktreeId ?? change.workspace?.worktreeId
             if (
               next.liveFailureAt !== undefined &&
               current() &&
               this.deps.isSwitchingEnabled(adapter.provider) &&
               !isHostShuttingDown() &&
               !next.dispatchId &&
+              !(worktreeId && this.deps.isWorkspaceAsleep?.(worktreeId)) &&
               (!latest ||
                 latest.sessionBoundary === true ||
                 (latest.state === 'done' &&

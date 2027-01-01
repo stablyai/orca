@@ -1,4 +1,5 @@
 import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -405,4 +406,82 @@ export async function startOnwardMove(provider: 'codex' | 'antigravity', stampCh
       return row
     }
   }
+}
+
+export const LOST_MOVE_CASES: readonly [
+  number,
+  {
+    ok?: true
+    off?: true
+    picked?: string
+    isWorkspaceAsleep?: (id: string) => boolean
+    replacementRow?: () => AgentStatusIpcPayload | null
+    dispatchId?: string
+  }
+][] = [
+  [1, {}],
+  [1, { replacementRow: () => makeRow({ sessionBoundary: true }) }],
+  [0, { ok: true }],
+  [0, { off: true }],
+  [0, { picked: 'acc-c' }],
+  [0, { isWorkspaceAsleep: (id) => id === 'wt-1' }],
+  [0, { replacementRow: () => makeRow({ state: 'working', stateStartedAt: NOW + 10 }) }],
+  [
+    0,
+    {
+      replacementRow: () =>
+        makeRow({
+          stateStartedAt: NOW + 10,
+          mainAgent: { state: 'done', outcome: 'success', stateStartedAt: NOW + 10 }
+        })
+    }
+  ],
+  [0, { dispatchId: 'disp-1' }]
+]
+
+export async function runAgyMissingSuccessorMove(continued: boolean): Promise<number> {
+  let host = 'acc-a'
+  const told: AgentStatusIpcPayload[] = []
+  let pane: AccountPane = {
+    agent: 'antigravity',
+    paneKey: PANE_KEY,
+    session: { key: 'conversation_id', id: 'conv-1' },
+    pty: { ...makePty(), incarnationId: 'inc-a' },
+    account: 'acc-a'
+  }
+  const row = makeRow({
+    agentType: 'antigravity',
+    providerSession: { key: 'conversation_id', id: 'conv-1' }
+  })
+  const adapter = makeOnwardTestAdapter({
+    provider: 'antigravity',
+    panes: () => [pane],
+    paneForKey: (k) => (k === PANE_KEY ? pane : null),
+    host: () => host,
+    limit: () => ({ resetsAt: NOW + 60_000 }),
+    onSwitch: (cut) => ({ ...cut, movedTo: (host = 'acc-b') })
+  })
+  const mover = makeMoverTestDouble(async () => {
+    pane = {
+      ...pane,
+      session: null,
+      pty: { ...makePty('pty-b'), incarnationId: 'inc-b' },
+      account: 'acc-b'
+    }
+    return { moved: true as const, ptyId: 'pty-b', followupAccepted: Promise.resolve(continued) }
+  })
+  const t = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([['antigravity', adapter]]),
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/a' }),
+    readHookRow: () => (pane.pty.ptyId === 'pty-1' ? row : null),
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    tellMoveFailed: (r) => told.push(r),
+    now: () => NOW
+  })
+  t.observe(movedToDone())
+  await t.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+  return told.length
 }

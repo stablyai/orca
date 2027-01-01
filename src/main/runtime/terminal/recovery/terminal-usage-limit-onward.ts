@@ -287,6 +287,7 @@ export async function moveLimitedTerminalPane(args: {
       terminal.paneAccount(pane) === account &&
       adapter.targetHold?.(target, limit.group, deps.now()) === undefined
   })
+  const sameTarget = () => terminal.hostAccount() === target
   if (!moveResult.moved) {
     finish?.(false)
     finish = null
@@ -296,7 +297,10 @@ export async function moveLimitedTerminalPane(args: {
         ? hold
         : key
       : (hold ?? restartHolds[key])
-    const lost = (key === 'create_failed' || key === 'kept_old_account') && hold !== 'new_input'
+    const lost =
+      (key === 'create_failed' || key === 'kept_old_account') &&
+      hold !== 'new_input' &&
+      sameTarget()
     return {
       outcome: 'unmoved',
       reason,
@@ -327,7 +331,10 @@ export async function moveLimitedTerminalPane(args: {
     return {
       outcome: 'unmoved',
       reason: 'superseded',
-      ...(!successor && hold !== 'new_input' && { lost: true as const })
+      ...(!successor &&
+        !continued &&
+        hold !== 'new_input' &&
+        sameTarget() && { lost: true as const })
     }
   }
   if (continued) {
@@ -342,7 +349,7 @@ export async function moveLimitedTerminalPane(args: {
     outcome: 'moved',
     continued: false,
     reason,
-    ...(reason !== 'new_input' && { lost: true as const })
+    ...(reason !== 'new_input' && sameTarget() && { lost: true as const })
   }
 }
 

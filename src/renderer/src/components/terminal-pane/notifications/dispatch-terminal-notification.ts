@@ -60,7 +60,6 @@ import {
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
-const requestedRegisteredFailures = new Set<string>()
 
 /** Only a hook row proves a finish its coordinator hears about; a title waiting for approval outranks one. */
 function completionTurnState(
@@ -215,18 +214,6 @@ export function dispatchTerminalNotification(
     })
     return false
   }
-  const failureStamp = agentStatus?.mainAgent?.limitSwitchRegistered
-    ? (agentStatus.turnEndedAt ??
-      agentStatus.mainAgent.stateStartedAt ??
-      agentStatus.stateStartedAt)
-    : undefined
-  const failureKey =
-    event.source === 'agent-task-complete' && event.paneKey && failureStamp !== undefined
-      ? `${event.paneKey}:${failureStamp}`
-      : null
-  if (failureKey && requestedRegisteredFailures.has(failureKey)) {
-    return false
-  }
   const agentNotificationStateStartedAt =
     eventAgentStatusSnapshot?.stateStartedAt ?? freshStoredAgentStatus?.stateStartedAt
   const turnState = completionTurnState(event, agentStatus)
@@ -306,12 +293,6 @@ export function dispatchTerminalNotification(
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
     requested = true
-    if (failureKey) {
-      requestedRegisteredFailures.add(failureKey)
-      if (requestedRegisteredFailures.size > 128) {
-        requestedRegisteredFailures.delete(requestedRegisteredFailures.values().next().value!)
-      }
-    }
     const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
     const executionHost = notificationExecutionHostForOwner(owner)
     deliverAgentAttentionNotification(

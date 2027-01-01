@@ -47,11 +47,12 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
       readCooldowns: (provider, now) =>
         this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
+      isWorkspaceAsleep: (worktreeId) => deps.ptyHost.terminalLeases.isSleepHeld(worktreeId),
       tellMoveFailed: (row) => {
         const tabId = row.tabId ?? parsePaneKey(row.paneKey)?.tabId
         const worktreeId =
           row.worktreeId ?? deps.records.getTerminalWorktreeIdForPaneKey(row.paneKey)
-        if (worktreeId && tabId) {
+        if (worktreeId && tabId && !deps.ptyHost.terminalLeases.isSleepHeld(worktreeId)) {
           deps.window.notifier?.terminalMoveFailed({ worktreeId, tabId, row })
         }
       },

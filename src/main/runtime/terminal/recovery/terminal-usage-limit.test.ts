@@ -22,7 +22,12 @@ import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
-import { createClaudeHookGate, startOnwardMove } from './terminal-usage-limit-gate.test-fixture'
+import {
+  createClaudeHookGate,
+  LOST_MOVE_CASES,
+  runAgyMissingSuccessorMove,
+  startOnwardMove
+} from './terminal-usage-limit-gate.test-fixture'
 import {
   observeLimitAlerts,
   endHeldCommand,
@@ -87,6 +92,7 @@ function makeClaudeHarness(options?: {
   replacementRow?: () => AgentStatusIpcPayload | null
   laterPaneRestart?: Promise<void>
   dispatchId?: string | null
+  isWorkspaceAsleep?: (worktreeId: string) => boolean
   tellMoveFailed?: (row: AgentStatusIpcPayload) => void
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
@@ -217,6 +223,7 @@ function makeClaudeHarness(options?: {
       currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
     readCooldowns: () => cooldowns,
+    isWorkspaceAsleep: options?.isWorkspaceAsleep,
     tellMoveFailed: options?.tellMoveFailed,
     now: options?.now ?? (() => NOW)
   })
@@ -474,22 +481,13 @@ describe('TerminalUsageLimit', () => {
     expect(manualFloor.restarted).toEqual([])
   })
 
-  it('tells once on a lost move and stays quiet on success, disable mid-move, newer turn and workers', async () => {
-    const row = (over: Partial<AgentStatusIpcPayload>) => () => makeRow(over)
-    const done = { state: 'done' as const, outcome: 'success' as const, stateStartedAt: NOW + 10 }
-    for (const [want, opts] of [
-      [1, {}],
-      [1, { replacementRow: row({ sessionBoundary: true }) }],
-      [0, { ok: true }],
-      [0, { off: true }],
-      [0, { replacementRow: row({ state: 'working', stateStartedAt: NOW + 10 }) }],
-      [0, { replacementRow: row({ stateStartedAt: NOW + 10, mainAgent: done }) }],
-      [0, { dispatchId: 'disp-1' }]
-    ] as const) {
+  it('tells once on lost moves and stays quiet on success, disable, pick, sleep, newer turn, worker and agy', async () => {
+    for (const [want, opts] of LOST_MOVE_CASES) {
       const told: AgentStatusIpcPayload[] = []
       const deliver = async () => (
-        'off' in opts && h.trigger.clearPendingOnward('claude'),
-        'ok' in opts
+        opts.off && h.trigger.clearPendingOnward('claude'),
+        opts.picked && h.setHostAccount(opts.picked),
+        Boolean(opts.ok)
       )
       const h = makeClaudeHarness({
         ...opts,
@@ -500,6 +498,10 @@ describe('TerminalUsageLimit', () => {
       await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
       expect(told.map((r) => !!r.mainAgent?.limitSwitchRegistered)).toEqual(want ? [true] : [])
     }
+    expect([
+      await runAgyMissingSuccessorMove(true),
+      await runAgyMissingSuccessorMove(false)
+    ]).toEqual([0, 1])
   })
 })
 
