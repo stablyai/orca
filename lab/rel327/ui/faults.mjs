@@ -664,6 +664,7 @@ async function nodeCases() {
       n.warnings = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-40)
       n.left = r.root(`ls -A '${s}' 2>/dev/null | head; ls -A '${HOSTS}' | head -40`, { ok: false }).split('\n')
       n.proofAtEnd = hx('h1', proof, { ok: false })
+      n.lock = r.root(`date; ls -la --time-style=full-iso '${HOSTS}/.orcad-activation-transaction' '${HOSTS}/.orcad-activation-transaction/.install-lock'`, { ok: false }).split('\n')
       n.log = appLog().split('\n').filter((l) => /\[orcad\]/.test(l)).slice(-6)
       n.during = r.facts()
       const tick = +hx('h1', 'cat /tmp/tick')
@@ -671,7 +672,7 @@ async function nodeCases() {
       n.ticks = +hx('h1', 'cat /tmp/tick') - tick
       r.root(free)
       must(n.during.server === 'none', `a server ran: ${n.during.server}`)
-      must(n.reinstalls <= 1, `${n.reinstalls} reinstalls`)
+      must(n.reinstalls <= (file === 'NOTHING' ? 0 : 1), `${n.reinstalls} reinstalls`)
       if (CARD) {
         readable(n.card)
         const last = n.card.seen.at(-1)[1], says = SAYS[/full/.test(name) ? 'full' : 'write']

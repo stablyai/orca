@@ -10,3 +10,4 @@ START TIME, last round. 8 jobs, x64. In each job 6 blocks; in each block main (L
  One number per block: median of P minus median of L. Mean over all complete blocks, 95 % interval by drawing whole jobs, then blocks inside them, 20000 times. HOLDS: upper end below 150 ms. Above 300: blocks. Between: not met.
  CONTROL: the same for the copy minus L. It must include 0 and be narrower than 150 ms in all, else the round says nothing and is reported as that.
  Complete: at least 40 of 48 blocks. Failed sessions are named. Judged once. No further round.
+ADDED before any run: in cases 5, 11 and 12 the activation folder is listed just before the space is freed. L, P, C: no lock folder that names nobody and is older than the attempt under way. Case 12 fails on any reinstall.

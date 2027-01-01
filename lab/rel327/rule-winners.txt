@@ -1,0 +1,5 @@
+TWO WINNERS OF ONE INSTALL LOCK (follow-up PR, after the lock fix). Written before any code for it.
+FAULT, in main: Ubuntu 26.04's mkdir can report success to two processes at once. 1,500 rounds with 20 processes each: mkdir alone 61 rounds with two winners, main's command 52, the lock fix 11; GNU and busybox 0.
+IDEA: mkdir stays; putting the owner into the folder becomes the exclusive step. Candidates: ln (hard link), or the shell's noclobber (set -C).
+HOLDS: 0 rounds with two winners in at least 5,000 rounds with 20 processes on Ubuntu 26.04, and 0 in as many on GNU and on busybox. Every round has exactly one winner; a round without one is counted and explained, not dropped. Main's command runs beside it on Ubuntu 26.04 and must show the fault, else the round says nothing.
+ALSO: the loser never removes the winner's folder or owner file; full disk and no write permission leave no folder that names nobody; each shell we support (dash, bash, busybox, ksh, zsh) and a file system without hard links; the same pattern elsewhere in the remote scripts is listed.
