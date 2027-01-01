@@ -10,6 +10,8 @@ import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { hostWriteBlockOf, stoppedRepairBlock } from './orcad-host-write-block'
 import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
+import { ORCAD_RUNTIME_UNUSABLE_EXIT_CODE } from '../install/orcad-remote-runtime'
+import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import {
   getManagedOrcadCrashLoopBrake,
   wakeManagedOrcadUnlessCrashLooping
@@ -26,6 +28,7 @@ export type OrcadManagedServing =
       detail: string
       programMissing?: true
       hostWrites?: SshHostWriteBlock
+      notStarted?: true
     }
 
 export type OrcadManagedServingInput = {
@@ -235,6 +238,9 @@ async function wakeIfStopped(
       state: 'unverifiable',
       detail,
       ...hostWritesNote(hostWriteBlockOf(error)),
+      ...(isSshCommandExitError(error) && error.exitCode === ORCAD_RUNTIME_UNUSABLE_EXIT_CODE
+        ? { notStarted: true as const }
+        : {}),
       ...(missing.failures >= MISSING_PROGRAM_STARTS ? { programMissing: true as const } : {})
     }
   }

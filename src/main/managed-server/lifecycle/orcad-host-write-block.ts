@@ -8,6 +8,8 @@ import { RemoteInstallOutOfSpaceError } from '../install/remote-install-out-of-s
 const DISK_FULL = /no space left|quota exceeded|not enough space on the disk/iu
 const NO_WRITE =
   /permission denied|not permitted|read-only file system|access to the path .+ is denied/iu
+/** A file that can't be read says nothing about writing. */
+const READ_REFUSED = /\bcat: [^\n]*permission denied/iu
 
 /** A repair is tried once per SSH connection, so what stopped it holds until the next one. */
 const stoppedRepairs = new WeakMap<object, { generation: number; block: SshHostWriteBlock }>()
@@ -20,7 +22,10 @@ export function hostWriteBlockOf(error: unknown): SshHostWriteBlock | null {
     return null
   }
   const message = errorMessage(error)
-  return DISK_FULL.test(message) ? 'disk-full' : NO_WRITE.test(message) ? 'no-write' : null
+  if (DISK_FULL.test(message)) {
+    return 'disk-full'
+  }
+  return NO_WRITE.test(message) && !READ_REFUSED.test(message) ? 'no-write' : null
 }
 
 export function noteStoppedRepair(conn: OrcadHostTransport, error: unknown): void {

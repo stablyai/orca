@@ -130,7 +130,8 @@ function admitServingNote(value: unknown): SshManagedServerServingNote | undefin
         ...('programMissing' in value && value.programMissing === true
           ? { programMissing: true as const }
           : {}),
-        ...(hostWrites ? { hostWrites } : {})
+        ...(hostWrites ? { hostWrites } : {}),
+        ...('notStarted' in value && value.notStarted === true ? { notStarted: true as const } : {})
       }
     : undefined
 }

@@ -311,6 +311,13 @@ export type SshManagedServerServingNote = {
   programMissing?: true
   /** The host takes no files, so its server can't be started or installed again. */
   hostWrites?: SshHostWriteBlock
+  /** The host could not run the server's program, so nothing was started. */
+  notStarted?: true
+}
+
+/** There is known to be no server, which is more than one that did not answer. */
+export function sshManagedServerIsDown(serving: SshManagedServerServingNote | undefined): boolean {
+  return Boolean(serving?.programMissing || serving?.hostWrites || serving?.notStarted)
 }
 
 export const SSH_MANAGED_SERVER_RELAY_REASONS = [

@@ -11,7 +11,10 @@ import {
 } from '../../ssh/legacy-relay/bridge/legacy-relay-move-retry'
 import { awaitSshStartupReady } from './ssh-startup-ready'
 import { appendFile } from 'node:fs/promises'
-import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import {
+  sshManagedServerIsDown,
+  type SshConnectionState
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { createCancelledConnectAttemptError } from '../../ssh/connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   getSshProviderAuthority,
@@ -105,10 +108,7 @@ export async function connectTarget(
   }
   clearSshCredentialDeclined(targetId)
   const server = getSshHostServerStatus(targetId)
-  if (
-    server?.kind === 'managed' &&
-    (server.serving?.programMissing || server.serving?.hostWrites)
-  ) {
+  if (server?.kind === 'managed' && sshManagedServerIsDown(server.serving)) {
     // The server's files are put back once per SSH connection, so this Connect needs a new one.
     await disconnectSshHostForUser(targetId)
   }
