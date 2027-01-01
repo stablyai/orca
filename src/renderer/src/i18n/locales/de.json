@@ -26401,6 +26401,8 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} nicht gesendete Chatnachricht wird gelöscht.",
           "chatDrafts_other": "{{count}} nicht gesendete Chatnachrichten werden gelöscht.",
+          "commitMessages_one": "{{count}} nicht gesendete Commit-Nachricht wird gelöscht.",
+          "commitMessages_other": "{{count}} nicht gesendete Commit-Nachrichten werden gelöscht.",
           "savedTerminals_one": "Der gespeicherte Text von {{count}} Terminal wird gelöscht.",
           "savedTerminals_other": "Der gespeicherte Text von {{count}} Terminals wird gelöscht.",
           "keptFiles_one": "Nicht gespeicherte Änderungen an {{count}} Datei aus einem fehlenden Arbeitsbereich werden gelöscht: {{files}}",

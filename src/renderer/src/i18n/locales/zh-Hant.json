@@ -26398,6 +26398,8 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} 則未傳送的聊天訊息將被刪除。",
           "chatDrafts_other": "{{count}} 則未傳送的聊天訊息將被刪除。",
+          "commitMessages_one": "{{count}} 則未傳送的提交訊息將被刪除。",
+          "commitMessages_other": "{{count}} 則未傳送的提交訊息將被刪除。",
           "savedTerminals_one": "{{count}} 個終端機中已儲存的文字將被刪除。",
           "savedTerminals_other": "{{count}} 個終端機中已儲存的文字將被刪除。",
           "keptFiles_one": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}",
