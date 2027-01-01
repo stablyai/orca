@@ -54,6 +54,46 @@ export function useMobilePairingAddressPreference(args: {
   const observedCustomAddressRef = useRef(savedCustomAddress)
   const pendingCustomAddressWritesRef = useRef<(string | undefined)[]>([])
 
+  const showAddress = useCallback(
+    (address: string | undefined, kind: 'custom' | 'picked' | 'default'): void => {
+      const isCustom = kind === 'custom'
+      selectedAddressRef.current = address
+      selectedAddressIsManualRef.current = isCustom
+      selectedAddressWasExplicitlySelectedRef.current = kind !== 'default'
+      setSelectedAddress(address)
+      setSelectedAddressIsCustom(isCustom)
+    },
+    []
+  )
+
+  // Until the saved value echoes back, the last write still on its way counts as saved.
+  const saveCustomAddress = useCallback(
+    (customAddress: string | undefined): void => {
+      const pendingWrites = pendingCustomAddressWritesRef.current
+      const effectiveCustomAddress =
+        pendingWrites.length > 0 ? pendingWrites.at(-1) : observedCustomAddressRef.current
+      if (customAddress === effectiveCustomAddress) {
+        return
+      }
+      pendingWrites.push(customAddress)
+      if (!customAddress) {
+        void updateSettings({ mobilePairingCustomAddress: null })
+        return
+      }
+      const nextCustomAddresses = addMobilePairingCustomAddress(
+        customAddressesRef.current,
+        customAddress
+      )
+      customAddressesRef.current = nextCustomAddresses
+      setCustomAddresses(nextCustomAddresses)
+      void updateSettings({
+        mobilePairingCustomAddress: customAddress,
+        mobilePairingCustomAddresses: nextCustomAddresses
+      })
+    },
+    [updateSettings]
+  )
+
   const selectAddressAfterRefresh = useCallback(
     (interfaces: readonly PairingNetworkInterface[]): void => {
       const hadResolvedAddress = hasResolvedAddressRef.current
@@ -88,16 +128,12 @@ export function useMobilePairingAddressPreference(args: {
         hadResolvedAddress ||
         selectedAddressRef.current !== undefined ||
         (nextIsExplicit && nextAddress !== selectRefreshedNetworkAddress(undefined, interfaces))
-      selectedAddressRef.current = nextAddress
-      selectedAddressIsManualRef.current = false
-      selectedAddressWasExplicitlySelectedRef.current = nextIsExplicit
-      setSelectedAddress(nextAddress)
-      setSelectedAddressIsCustom(false)
+      showAddress(nextAddress, nextIsExplicit ? 'picked' : 'default')
       if (invalidatesQr) {
         onSelectionInvalidated({ address: nextAddress, source: 'refresh' })
       }
     },
-    [onSelectionInvalidated, updateSettings]
+    [onSelectionInvalidated, showAddress, updateSettings]
   )
 
   const commitAddress = useCallback(
@@ -110,11 +146,7 @@ export function useMobilePairingAddressPreference(args: {
       ) {
         return
       }
-      selectedAddressRef.current = address
-      selectedAddressIsManualRef.current = isManual
-      selectedAddressWasExplicitlySelectedRef.current = true
-      setSelectedAddress(address)
-      setSelectedAddressIsCustom(isManual)
+      showAddress(address, isManual ? 'custom' : 'picked')
       const pickedInterface = isManual
         ? undefined
         : networkInterfaces.find((iface) => iface.address === address)
@@ -123,32 +155,12 @@ export function useMobilePairingAddressPreference(args: {
           ? { name: pickedInterface.name, address: pickedInterface.address }
           : null
       })
-      const customAddress = isManual ? address : undefined
-      const pendingWrites = pendingCustomAddressWritesRef.current
-      const effectiveCustomAddress =
-        pendingWrites.length > 0 ? pendingWrites.at(-1) : observedCustomAddressRef.current
-      if (customAddress !== effectiveCustomAddress) {
-        pendingWrites.push(customAddress)
-        if (customAddress) {
-          const nextCustomAddresses = addMobilePairingCustomAddress(
-            customAddressesRef.current,
-            customAddress
-          )
-          customAddressesRef.current = nextCustomAddresses
-          setCustomAddresses(nextCustomAddresses)
-          void updateSettings({
-            mobilePairingCustomAddress: customAddress,
-            mobilePairingCustomAddresses: nextCustomAddresses
-          })
-        } else {
-          void updateSettings({ mobilePairingCustomAddress: null })
-        }
-      }
+      saveCustomAddress(isManual ? address : undefined)
       if (addressChanged) {
         onSelectionInvalidated({ address, source: 'user' })
       }
     },
-    [networkInterfaces, onSelectionInvalidated, updateSettings]
+    [networkInterfaces, onSelectionInvalidated, saveCustomAddress, showAddress, updateSettings]
   )
 
   const selectAddress = useCallback(
@@ -182,11 +194,7 @@ export function useMobilePairingAddressPreference(args: {
       }
       const nextAddress = selectRefreshedNetworkAddress(undefined, networkInterfaces)
       const addressChanged = selectedAddressRef.current !== nextAddress
-      selectedAddressRef.current = nextAddress
-      selectedAddressIsManualRef.current = false
-      selectedAddressWasExplicitlySelectedRef.current = false
-      setSelectedAddress(nextAddress)
-      setSelectedAddressIsCustom(false)
+      showAddress(nextAddress, 'default')
       pendingCustomAddressWritesRef.current.push(undefined)
       void updateSettings({
         mobilePairingCustomAddress: null,
@@ -197,7 +205,7 @@ export function useMobilePairingAddressPreference(args: {
         onSelectionInvalidated({ address: nextAddress, source: 'user' })
       }
     },
-    [networkInterfaces, onSelectionInvalidated, updateSettings]
+    [networkInterfaces, onSelectionInvalidated, showAddress, updateSettings]
   )
 
   useEffect(() => {
@@ -215,16 +223,12 @@ export function useMobilePairingAddressPreference(args: {
     const nextAddress =
       savedCustomAddress ?? selectRefreshedNetworkAddress(undefined, networkInterfaces)
     const addressChanged = selectedAddressRef.current !== nextAddress
-    selectedAddressRef.current = nextAddress
-    selectedAddressIsManualRef.current = savedCustomAddress !== undefined
-    selectedAddressWasExplicitlySelectedRef.current = savedCustomAddress !== undefined
-    setSelectedAddress(nextAddress)
-    setSelectedAddressIsCustom(savedCustomAddress !== undefined)
+    showAddress(nextAddress, savedCustomAddress === undefined ? 'default' : 'custom')
     if (addressChanged) {
       hasResolvedAddressRef.current = true
       onSelectionInvalidated({ address: nextAddress, source: 'external' })
     }
-  }, [networkInterfaces, onSelectionInvalidated, savedCustomAddress])
+  }, [networkInterfaces, onSelectionInvalidated, savedCustomAddress, showAddress])
 
   useEffect(() => {
     if (pendingCustomAddressWritesRef.current.length > 0) {
