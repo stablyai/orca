@@ -3,14 +3,12 @@
  * @license MIT
  */
 
-import { isFastPathOn } from './FastPath';
-
 const LOCAL_LIMIT = 16384;
 const EMPTY = new Uint32Array(0);
 let spare: Uint32Array = EMPTY;
 
 export function borrowParseBuffer(size: number): Uint32Array {
-  if (isFastPathOn && size > LOCAL_LIMIT && spare.length >= size) {
+  if (size > LOCAL_LIMIT && spare.length >= size) {
     const buffer = spare;
     spare = EMPTY;
     return buffer;
@@ -19,7 +17,7 @@ export function borrowParseBuffer(size: number): Uint32Array {
 }
 
 export function releaseParseBuffer(buffer: Uint32Array): Uint32Array {
-  if (!isFastPathOn || buffer.length <= LOCAL_LIMIT) {
+  if (buffer.length <= LOCAL_LIMIT) {
     return buffer;
   }
   if (buffer.length > spare.length) {
