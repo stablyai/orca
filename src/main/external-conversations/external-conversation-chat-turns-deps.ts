@@ -13,7 +13,11 @@ import type {
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
 import type { ConversationEvent } from './external-conversation-events'
-import type { ChatTurnReplies, SlackMirrorTurn } from './external-conversation-turn-ends'
+import type {
+  ChatTurnReplies,
+  ShownAsyncIds,
+  SlackMirrorTurn
+} from './external-conversation-turn-ends'
 
 export type ChatTurnsDeps = ConversationWorkersDeps &
   ChatTurnReplies & {
@@ -56,8 +60,9 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     ) => void
     /** A chat's turn ended, heard or not. */
     turnEnded?: (paneKey: string) => void
-    /** Async question prompt ids whose cards were shown for this conversation. */
-    shownAsyncPromptIds?: (paneKey: string) => ReadonlySet<string>
+    /** Async question prompt ids whose cards were shown for this conversation; a promise while the
+     *  card of one is on its way. */
+    shownAsyncPromptIds?: (paneKey: string) => ShownAsyncIds
     /** A Slack chat's turn end finished settling (sync exit or async read/fill/emit). */
     turnEndSettled?: (externalId: string) => void
     /** The "Left this thread" lines a turn's end owes its thread. */

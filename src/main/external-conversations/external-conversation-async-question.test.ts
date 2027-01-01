@@ -531,6 +531,21 @@ describe('non-blocking async question state rule', () => {
     })
   })
 
+  it('asks once when the turn ends before its card is confirmed', async () => {
+    let posted: (card: { id: string }) => void = () => {}
+    const r = (active = createRig({
+      postCard: () => new Promise((resolve) => (posted = resolve))
+    }))
+    await r.startTurn()
+    r.ask('ask-color-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.endTurn()
+    posted({ id: 'card-1' })
+    await r.flush()
+    const end = r.events.find((event) => event.kind === 'turn-ended')
+    expect(end).toBeDefined()
+    expect(end).not.toHaveProperty('lastAssistantMessage')
+  })
+
   it('says a question was answered only when somebody wrote words of their own', async () => {
     const telegram = { source: 'telegram' as const, externalId: 'telegram:7001:5001:dm' }
     const lark = { source: 'lark' as const, externalId: 'lark:cli_demo:oc_garden' }
