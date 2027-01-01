@@ -56,6 +56,7 @@ export class TaskStore extends OrchestrationStore {
       throw new Error('Run is required')
     }
     this.orchestration.runs.requireRun(runId)
+    this.orchestration.runs.requireOpenRun(runId)
     if (task.parentId) {
       const parent = this.getTask(task.parentId)
       if (!parent || parent.run_id !== runId) {
@@ -75,13 +76,13 @@ export class TaskStore extends OrchestrationStore {
       taskTitle: task.taskTitle,
       displayName: task.displayName
     })
-    this.db
+    const inserted = this.db
       .prepare(
         `INSERT INTO tasks (
          id, run_id, parent_id, created_by_terminal_handle, created_by_pane_key,
          created_by_process_incarnation, created_by_run_generation,
          task_title, display_name, spec, status, deps
-       ) VALUES (
+       ) SELECT
          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          CASE WHEN EXISTS (
            SELECT 1
@@ -92,7 +93,8 @@ export class TaskStore extends OrchestrationStore {
               OR dependency.status <> 'completed'
          ) THEN 'pending' ELSE 'ready' END,
          ?
-       )`
+       FROM runs
+       WHERE id = ? AND closed_at IS NULL`
       )
       .run(
         id,
@@ -107,8 +109,13 @@ export class TaskStore extends OrchestrationStore {
         task.spec,
         depsJson,
         runId,
-        depsJson
+        depsJson,
+        runId
       )
+    if (inserted.changes === 0) {
+      this.orchestration.runs.requireRun(runId)
+      this.orchestration.runs.requireOpenRun(runId)
+    }
     return this.db.prepare(`SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE id = ?`).get(id) as TaskRow
   }
 

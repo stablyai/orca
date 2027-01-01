@@ -104,6 +104,7 @@ export class DispatchStore extends OrchestrationStore {
       )
       this.db.exec('SAVEPOINT create_dispatch_context')
       try {
+        this.orchestration.runs.requireOpenRun(task.run_id)
         const inserted = claimDispatchContextRow(this.db, {
           id,
           contractVersion: CURRENT_CONTRACT_VERSION,

@@ -44,6 +44,19 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'run-close'],
+    summary: 'Close a finished orchestration Run',
+    rootHelp: { section: 'Orchestration', order: -2 },
+    usage:
+      'orca orchestration run-close [--id <run_id>] [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'retry-request'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Refuses while the Run has an active worker or an open question. Keeps the Run and its history readable via run-list, run-show and inbox; blocks run-use, task-create, dispatch and worker-start.',
+      'Without --id, closes your current bound Run. Repeating with --id or --retry-request returns the closed Run receipt with no error.'
+    ]
+  },
+  {
     path: ['orchestration', 'run-current'],
     summary: 'Show the Run bound to this coordinator',
     rootHelp: { section: 'Orchestration', order: -2, summary: "Show this coordinator's bound Run" },

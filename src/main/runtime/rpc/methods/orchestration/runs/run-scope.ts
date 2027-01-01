@@ -130,6 +130,13 @@ function unboundCallerError(
 ): OrchestrationError {
   const worked = findCallerWorkerDispatches(db, caller)[0]
   if (explicit) {
+    if (explicit.closed_at) {
+      return new OrchestrationError(
+        'consumer_fenced',
+        `Run ${explicit.id} is closed and has no coordinator. Read its history with \`orca orchestration inbox --run ${explicit.id}\` or \`orca orchestration run-show --id ${explicit.id}\`. Nothing changed.`,
+        { effectsApplied: false }
+      )
+    }
     // Why: consumer_fenced, since a reader that lost this Run mid-check must stop, worker or not.
     const holder = currentCoordinatorAddress(runtime, db, explicit)
     return new OrchestrationError(

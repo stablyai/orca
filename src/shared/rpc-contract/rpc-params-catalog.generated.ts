@@ -911,6 +911,7 @@ import {
 } from './orchestration/orchestration-peer-mail-params'
 import { RequestShowParams } from './orchestration/orchestration-runs-mutation-request-show-params'
 import {
+  RunCloseParams,
   RunCreateParams,
   RunCurrentParams,
   RunListParams,
@@ -2475,6 +2476,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.requestShow': RequestShowParams,
   'orchestration.reset': ResetParams,
   'orchestration.run': RunParams,
+  'orchestration.runClose': RunCloseParams,
   'orchestration.runCreate': RunCreateParams,
   'orchestration.runCurrent': RunCurrentParams,
   'orchestration.runList': RunListParams,

@@ -84,6 +84,21 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     )
   },
 
+  'orchestration run-close': async ({ flags, client, json }) => {
+    const from = await resolveCoordinatorTerminalHandle(flags, client)
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.runClose']>(
+      client,
+      flags,
+      'orchestration.runClose',
+      { id: getPresentStringFlag(flags, 'id'), from }
+    )
+    if (!flags.has('full')) {
+      printOrchestrationResult(result, json, { fields: (r) => runFields(r.run) })
+      return
+    }
+    printResult(result, json, (r) => `Run ${r.run.id} closed: ${r.run.objective}`)
+  },
+
   'orchestration run-current': async ({ flags, client, json }) => {
     const from = await resolveCoordinatorTerminalHandle(flags, client)
     const result = await client.call<RpcResultByMethod['orchestration.runCurrent']>(
@@ -128,11 +143,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       const rows =
         r.runs.length === 0
           ? 'No Runs found.'
-          : r.runs
-              .map(
-                (run) => `${run.id}${run.legacy ? ' [legacy, inspect only]' : ''} ${run.objective}`
-              )
-              .join('\n')
+          : r.runs.map((run) => `${run.id}${runMarkers(run)} ${run.objective}`).join('\n')
       return r.nextCursor ? `${rows}\nMore Runs: --cursor ${r.nextCursor}` : rows
     })
   },
@@ -152,15 +163,16 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         text: (_, r) =>
           removed
             ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
-            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
+            : `${r.run.id}${runMarkers(r.run)} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
       })
       return
     }
     printResult(result, json, (r) =>
       removed
         ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
-        : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}\n` +
+        : `${r.run.id}${runMarkers(r.run)} ${r.run.objective}\n` +
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
+          `${r.run.closed_at ? `; closed ${r.run.closed_at}` : ''}` +
           `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
     )
   }
@@ -178,6 +190,20 @@ function formatDisplacedCoordinator(previous: DisplacedCoordinator): string {
   return warning ? `${line}\nWarning: ${warning}` : line
 }
 
-function runFields(run: { id: string; objective: string; legacy?: number }) {
-  return { runId: run.id, objective: run.objective, legacy: run.legacy ? true : undefined }
+function runMarkers(run: { legacy?: number; closed_at?: string | null }): string {
+  return `${run.legacy ? ' [legacy, inspect only]' : ''}${run.closed_at ? ' [closed]' : ''}`
+}
+
+function runFields(run: {
+  id: string
+  objective: string
+  legacy?: number
+  closed_at?: string | null
+}) {
+  return {
+    runId: run.id,
+    objective: run.objective,
+    legacy: run.legacy ? true : undefined,
+    closedAt: run.closed_at ?? undefined
+  }
 }

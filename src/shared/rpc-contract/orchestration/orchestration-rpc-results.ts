@@ -163,15 +163,16 @@ export type OrchestrationRpcResults = {
   }
   'orchestration.requestShow': OrchestrationMutationRequestShowResult
   'orchestration.reset': { reset: string; removed?: ResetRemovedWork }
+  'orchestration.runClose': { run: BoundRun & { closed_at: string | null } }
   'orchestration.runCreate': { run: BoundRun }
   'orchestration.runCurrent': { run: RunSummary | null; next?: string }
   'orchestration.runList': {
-    runs: (RunSummary & { legacy: number })[]
+    runs: (RunSummary & { legacy: number; closed_at?: string | null })[]
     /** Hosts before v1.4.163 answer every Run at once, without it. */
     nextCursor?: string | null
   }
   'orchestration.runShow': {
-    run: BoundRun & { legacy: number; created_at: string }
+    run: BoundRun & { legacy: number; created_at: string; closed_at?: string | null }
     removedWork?: RunRemovedWork
   }
   'orchestration.runUse': { run: BoundRun; previousCoordinator?: DisplacedCoordinator }

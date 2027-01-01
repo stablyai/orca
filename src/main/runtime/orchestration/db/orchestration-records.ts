@@ -56,6 +56,7 @@ export type RunRow = {
   coordinator_orca_session_id_generation: number | null
   consumer_generation: number
   legacy: number
+  closed_at: string | null
   created_at: string
   updated_at: string
 }

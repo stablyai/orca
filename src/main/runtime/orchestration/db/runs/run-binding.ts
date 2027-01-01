@@ -1,5 +1,6 @@
 import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { OrchestrationStore } from '../orchestration-store'
+import { assertRunOpen } from './run-store'
 import type { RunRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
@@ -56,6 +57,7 @@ export class RunBindingStore extends OrchestrationStore {
         this.db.exec('ROLLBACK')
         return undefined
       }
+      assertRunOpen(run)
       const facts = this.readBindingFactsOrRefuse(run, coordinator, params)
       const refusal = legacyTakeoverRefusal(
         facts,

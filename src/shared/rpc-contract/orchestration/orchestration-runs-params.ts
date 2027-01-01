@@ -18,6 +18,13 @@ export const RunUseParams = lazyZodSchema(() =>
   })
 )
 
+export const RunCloseParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().trim().min(1, 'Run id must be a non-empty string').optional(),
+    from: requiredString('Missing coordinator terminal')
+  })
+)
+
 export const RunCurrentParams = lazyZodSchema(() =>
   z.object({ from: requiredString('Missing coordinator terminal') })
 )

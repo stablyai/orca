@@ -237,6 +237,10 @@ export async function prepareWorkerStart(
     await assertWorkerStartTaskSpecWithinPromptBudget(params.spec)
   }
   const taskDeps = parseTaskDeps(params.deps)
+  const namedRunId = params.run ?? (params.task ? db.tasks.getTask(params.task)?.run_id : undefined)
+  if (namedRunId) {
+    db.runs.requireOpenRun(namedRunId)
+  }
   const qualified = followUp
     ? qualifyLiveWorkerFollowUp(
         runtime,

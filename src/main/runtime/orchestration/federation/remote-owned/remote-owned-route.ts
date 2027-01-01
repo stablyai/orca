@@ -17,6 +17,7 @@ import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transacti
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
+  isRemoteDispatchTerminal,
   recordRemoteAskMail
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
@@ -104,6 +105,9 @@ export async function routeRemoteOwnedCall(
   refuseReplayOnly(request)
   await refuseRemoteItemMail(runtime, request, subject, values)
   const record = subject.dispatchId ? getRemoteDispatch(db, subject.dispatchId) : undefined
+  if (request.method === 'orchestration.send' && record && isRemoteDispatchTerminal(record)) {
+    db.runs.requireOpenRun(subject.link.run_id)
+  }
   if (request.method === 'orchestration.workerShow' && record) {
     // A status read is this Orca's record, never a call there: instant whatever the server is doing.
     return { handled: true, result: await remoteWorkerShow(runtime, record) }
