@@ -13,7 +13,6 @@ import type { ChecksPanelGroups } from './panel/panel-groups'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { prChecksCacheSuffix, prCommentsCacheSuffix } from '@/store/github/cache/cache-identity'
-import { inflightCommentsRequests } from '@/store/github/requests/request-coordination'
 import { getGitHubPRCacheKey, getGitHubRepoCacheKey } from '#shared/github/cache/github-cache-key'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
@@ -415,6 +414,35 @@ describe('pull request sidebar revisit panel policy', () => {
     }
   })
 
+  it('reuses checks when a mounted tab returns after the cooldown but inside 15s', async () => {
+    const { counts } = setupIpcHarness()
+    const wt = seedOne('wt-kept')
+    const obs = await mountWarm(wt)
+    const baseline = { ...counts }
+    await showProbe(wt, obs, false)
+    await tick(11_000)
+    await showProbe(wt, obs)
+    expectZero(counts, baseline)
+    expect(checkNames(obs)).toEqual(['unit-tests'])
+  })
+
+  it('keeps a saved edit when the entry read is waiting for manual refresh', async () => {
+    const { holdComments, counts } = setupIpcHarness()
+    const wt = seedOne('wt-overlap')
+    const obs = await mountWarm(wt)
+    const entry = holdComments()
+    await leaveAndReturn(wt, obs, 16_000, true)
+    const manual = holdComments()
+    const refresh = startAct(() => obs.groups!.manualRefresh.handleRefresh())
+    await tick()
+    expect(counts.prComments).toBe(3)
+    await act(async () => entry.resolve(COMMENT_SAMPLE))
+    await act(() => editC(obs, 'saved'))
+    await act(async () => (manual.resolve(COMMENT_SAMPLE), await refresh))
+    await tick()
+    expect(commentBodies(obs)).toEqual(['saved', 'Second comment body'])
+  })
+
   it('joins an in-flight manual refresh across remount inside 15s and updates mounted checks and comments without a 3rd IPC', async () => {
     const { counts, holdChecks, holdComments } = setupIpcHarness()
     const wt = seedOne('wt-manual-remount')
@@ -496,23 +524,57 @@ describe('pull request sidebar revisit panel policy', () => {
     await tick()
   })
 
-  it('settles an in-flight forced comments read cleanly after >200 unrelated PR comment edits', async () => {
-    const pendingRead = setupIpcHarness().holdComments()
-    seedOne('wt-evict')
-    const { patchCachedPRComments, readPRComments } = useAppStore.getState()
-    const opts = { repoId: REPO.id, repoOwnerExecutionHostId: 'local', prRepo: PR_REPO }
-    const patchRange = (from: number, to: number) => {
-      for (let n = from; n < to; n += 1) {
-        patchCachedPRComments(REPO.path, n, (e) => e, opts)
-      }
-    }
-    patchCachedPRComments(REPO.path, 42, (e) => e, opts)
-    patchRange(1000, 1199)
-    const readPromise = readPRComments(REPO.path, 42, { ...opts, force: true })
-    patchRange(1199, 1210)
-    pendingRead.resolve(COMMENT_SAMPLE)
-    expect((await readPromise)?.map((c) => c.id)).toEqual([101, 102])
-    expect(inflightCommentsRequests.has(repoKeyFor(prCommentsCacheSuffix(42, PR_REPO)))).toBe(false)
+  it('restores an evicted list with its saved deletion when the pending read lands', async () => {
+    const { counts, holdComments } = setupIpcHarness()
+    const wt = seedOne('wt-evict')
+    const obs = await mountWarm(wt)
+    const pending = holdComments()
+    const read = startAct(() => obs.groups!.reviewData.fetchComments({ force: true }))
+    await tick()
+    act(() => useAppStore.setState({ commentsCache: {} }))
+    await act(() => delC(obs))
+    await act(async () => (pending.resolve(COMMENT_SAMPLE), await read))
+    await leaveAndReturn(wt, obs, 50, true)
+    expect([commentIds(obs), counts.prComments]).toEqual([[101], 2])
+  })
+
+  it('orders edits to the same comment from two worktrees', async () => {
+    const { ghApi } = setupIpcHarness()
+    const [a, b] = seedPRs([
+      ['a', 'one', makePR(42)],
+      ['b', 'two', makePR(42)]
+    ])
+    const obs = await mountWarm(a)
+    const pending = Promise.withResolvers<{ ok: true }>()
+    ghApi.updateIssueCommentBySlug.mockImplementationOnce(() => pending.promise)
+    const first = startAct(() => editC(obs, 'first'))
+    await showProbe(b, obs)
+    const second = startAct(() => editC(obs, 'second'))
+    await tick()
+    await act(async () => {
+      pending.resolve({ ok: true })
+      await Promise.all([first, second])
+    })
+    await showProbe(a, obs)
+    expect(commentBodies(obs)).toEqual(['second', 'Second comment body'])
+  })
+
+  it('keeps loading after a head push until the newer comments read finishes', async () => {
+    const { holdComments } = setupIpcHarness()
+    const obs = await mountWarm(seedOne('wt-loading'))
+    const manual = holdComments()
+    const refresh = startAct(() => obs.groups!.manualRefresh.handleRefresh())
+    await tick()
+    const next = { data: makePR(42, { headSha: 'next' }), fetchedAt: Date.now() }
+    act(() => useAppStore.setState({ prCache: { [prKeyFor('feature-42')]: next } }))
+    await tick()
+    const pending = holdComments()
+    const read = startAct(() => obs.groups!.reviewData.fetchComments({ userRefresh: true }))
+    await tick()
+    await act(async () => (manual.reject(new Error('failed read')), await refresh))
+    expect(obs.groups?.commentsRead.commentsLoading).toBe(true)
+    await act(async () => (pending.resolve(COMMENT_SAMPLE), await read))
+    expect(obs.groups?.commentsRead.commentsLoading).toBe(false)
   })
 
   it('does not serve a legacy checksCache entry whose headSha does not match the current PR head', async () => {

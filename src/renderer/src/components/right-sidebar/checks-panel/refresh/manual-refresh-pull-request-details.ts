@@ -66,6 +66,7 @@ export function loadRefreshedPullRequestDetails(
     }
   )
   setChecksLoading(true)
+  const generation = ++commentsRead.commentsLoadingGenerationRef.current
   setCommentsLoading(true)
   const refreshedComments = fetchPRComments(repo.path, refreshedPR.number, {
     ...repoOptions,
@@ -93,7 +94,7 @@ export function loadRefreshedPullRequestDetails(
       }
     }),
     refreshedComments.finally(() => {
-      if (isCurrentComments()) {
+      if (isCurrentComments() && commentsRead.commentsLoadingGenerationRef.current === generation) {
         setCommentsLoading(false)
       }
     })

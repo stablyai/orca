@@ -146,7 +146,7 @@ export function useChecksDetailTimer({
         const force =
           forceNextFetchRef.current ||
           trigger === 'visibility' ||
-          (shown && (Number.isFinite(lastAttemptAtRef.current) || checksEntryStale))
+          (shown && (isGitLabReview ? Number.isFinite(lastAttemptAtRef.current) : checksEntryStale))
         firstReadRef.current = false
         lastAttemptAtRef.current = now
         nextAttemptAtRef.current = Infinity

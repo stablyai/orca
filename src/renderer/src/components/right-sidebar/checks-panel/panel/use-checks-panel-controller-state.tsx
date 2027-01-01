@@ -94,6 +94,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     })
   }, [])
   const [commentsLoading, setCommentsLoading] = useState(false)
+  const commentsLoadingGenerationRef = useRef(0)
   const commentsRef = useRef<PRComment[]>([])
   const [commentsSelectionClearRequest, setCommentsSelectionClearRequest] =
     useState<PRCommentsListSelectionClearRequest | null>(null)
@@ -299,6 +300,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       setCommentsError,
       commentsLoading,
       setCommentsLoading,
+      commentsLoadingGenerationRef,
       commentsRef,
       commentsSelectionClearRequest,
       setCommentsSelectionClearRequest,

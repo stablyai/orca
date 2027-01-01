@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
@@ -23,6 +25,8 @@ import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-c
 import { gitHubSlugApiForWorkspace } from '@/runtime/repository-github/github-slug-owner-api'
 import { errorMessage } from '#shared/errors/error-message'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
+
+const commentEdits = new Map<string, Promise<void>>()
 
 function patchPRCommentsCache(
   repo: NonNullable<ChecksPanelGroups['workspace']['repo']>,
@@ -136,19 +140,22 @@ export function useChecksPanelCommentMutations({
         pr.prRepo,
         pr.headSha
       )
-      const result = await gitHubSlugApiForWorkspace(repo, activeWorktree)
-        .updateIssueCommentBySlug({
-          owner: pr.prRepo.owner,
-          repo: pr.prRepo.repo,
-          host: githubProjectHost(pr.prRepo.host),
+      const prRepo = pr.prRepo
+      const key = `${githubRepoIdentityKey(prRepo)}::${comment.id}`
+      const api = gitHubSlugApiForWorkspace(repo, activeWorktree)
+      const result = await runKeyedSerializedOperation(commentEdits, key, () =>
+        api.updateIssueCommentBySlug({
+          owner: prRepo.owner,
+          repo: prRepo.repo,
+          host: githubProjectHost(prRepo.host),
           commentId: comment.id,
           body,
           wakeWslDistro: true
         })
-        .catch((error: unknown) => ({
-          ok: false as const,
-          error: { message: errorMessage(error) }
-        }))
+      ).catch((error: unknown) => ({
+        ok: false as const,
+        error: { message: errorMessage(error) }
+      }))
       if (!result.ok) {
         if (isCurrentAsyncResult(requestKey)) {
           toast.error(result.error.message)

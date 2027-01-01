@@ -2,7 +2,7 @@ import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
-import { invalidateActiveCommentsRequests } from '../requests/request-coordination'
+import { inflightCommentsRequests } from '../requests/request-coordination'
 import { getGitHubRepoSourceSettings } from '../work-items/work-item-routing'
 
 // Sync, so it stays in the boot slice while the async comment actions load on demand.
@@ -29,8 +29,8 @@ export const createCommentCachePatchAction = (
       sourceContext: options?.sourceContext,
       hasRepoOwner: repo !== undefined
     })
-    // Retire any read begun before this mutation so its stale list cannot write back to the cache.
-    invalidateActiveCommentsRequests(cacheKey)
+    // Replay saved changes on the pending reply even if the cached list has been evicted.
+    inflightCommentsRequests.get(cacheKey)?.patches.push(updater)
     set((state) => {
       const entry = state.commentsCache[cacheKey]
       if (!entry?.data) {
