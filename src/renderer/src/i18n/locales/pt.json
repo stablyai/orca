@@ -2995,6 +2995,7 @@
         "editTooltip": "Editar",
         "removeAria": "Remover {{name}}",
         "removeTooltip": "Remover",
+        "removeDescription": "O Orca exclui o comando, as variáveis de ambiente e outras configurações deste agente em {{host}}. Esta ação não pode ser desfeita.",
         "probeFailed": "Não foi possível alcançar o agente ACP.",
         "probeTitle": "Verificação de conexão",
         "probing": "Testando…",
@@ -38930,6 +38931,13 @@
     "queued": "Na fila",
     "readyForReview": "Pronto para revisão",
     "resolveComments": "Resolver comentários",
-    "resolveConflicts": "Resolver conflitos"
+    "resolveConflicts": "Resolver conflitos",
+    "copyLink": "Copiar link",
+    "copyLinkFailed": "Não foi possível copiar o link",
+    "editTitle": "Editar título",
+    "linkCopied": "Link copiado",
+    "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
+    "openedAt": "Aberto em {{date}}",
+    "refreshing": "Atualizando…"
   }
 }

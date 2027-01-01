@@ -1519,6 +1519,7 @@
         "envHelp": "Her satıra bir KEY=value çifti girin. Bunlar ajan işlemine iletilir.",
         "envLabel": "Ortam değişkenleri (isteğe bağlı)",
         "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "removeDescription": "Orca, bu ajanın komutunu, ortam değişkenlerini ve diğer ayarlarını {{host}} üzerinde siler. Bu işlem geri alınamaz.",
         "errorCommand": "Başlatılacak yürütülebilir dosyanın adını veya yolunu girin.",
         "errorEnv": "Geçersiz ortam değişkeni satırı: {{line}}. KEY=value biçimini kullanın.",
         "errorIconUrl": "Simge URL’si https:// ile başlayan geçerli bir adres olmalıdır.",
@@ -38214,6 +38215,13 @@
     "queued": "Kuyrukta",
     "readyForReview": "İncelemeye hazır olarak işaretle",
     "resolveComments": "Yorumları çöz",
-    "resolveConflicts": "Çakışmaları çöz"
+    "resolveConflicts": "Çakışmaları çöz",
+    "copyLink": "Bağlantıyı kopyala",
+    "copyLinkFailed": "Bağlantı kopyalanamadı",
+    "editTitle": "Başlığı düzenle",
+    "linkCopied": "Bağlantı kopyalandı",
+    "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
+    "openedAt": "Açıldı: {{date}}",
+    "refreshing": "Yenileniyor…"
   }
 }
