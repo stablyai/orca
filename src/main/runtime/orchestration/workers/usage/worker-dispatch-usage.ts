@@ -12,6 +12,7 @@ import {
   type WorkerDispatchAwaitingUsage,
   type WorkerDispatchUsage
 } from './worker-dispatch-usage-summary'
+import { reopenedSessionSql } from './reopened-worker-session'
 
 type Row = Record<string, unknown>
 
@@ -79,14 +80,16 @@ function assignee(row: Row): ['assignee_orca_session_id' | 'assignee_handle', st
     : ['assignee_handle', text(row.assignee_handle)]
 }
 
-/** The first later Dispatch to the same assignee: the same chat or kept terminal, so the same
- *  provider session. A follow-up that started fresh has its own assignee and shares nothing. */
+/** The first later Dispatch in the same provider session: one to the same chat or kept terminal, or
+ *  the follow-up that reopened its conversation. A follow-up that started fresh shares nothing. */
 function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | null {
   const [column, value] = assignee(row)
   const next: Row | undefined = db
     .prepare(
       `SELECT created_at FROM dispatch_contexts
-        WHERE id <> ? AND ${column} = ?
+        WHERE id <> ?
+          AND (${column} = ? OR (follow_up_of_dispatch_id = ?
+            AND ${reopenedSessionSql('follow_up_of_dispatch_id', 'dispatch_contexts.id')}))
           AND (julianday(created_at) > julianday(?)
             OR (julianday(created_at) = julianday(?) AND rowid > ?))
         ORDER BY julianday(created_at), rowid
@@ -95,6 +98,7 @@ function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | nu
     .get(
       text(row.id),
       value ?? '',
+      text(row.id),
       text(row.created_at),
       text(row.created_at),
       Number(row.row_order)
@@ -102,23 +106,27 @@ function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | nu
   return timestampMs(text(next?.created_at))
 }
 
-/** A Dispatch continues its worker's session when an earlier one had the same assignee; a follow-up
- *  that started fresh, in a new chat or terminal, does not. */
+/** A Dispatch continues its worker's session when an earlier one had the same assignee, or when it
+ *  reopened the conversation it follows up. */
 function continuesEarlierDispatch({ db }: OrchestrationDbConnection, row: Row): boolean {
   const [column, value] = assignee(row)
-  if (!value) {
-    return false
-  }
   // Rows created within one second tie on created_at; insertion order breaks the tie.
   return (
     db
       .prepare(
         `SELECT 1 FROM dispatch_contexts
-          WHERE ${column} = ? AND (julianday(created_at) < julianday(?)
-            OR (julianday(created_at) = julianday(?) AND rowid < ?))
+          WHERE (${column} = ? AND (julianday(created_at) < julianday(?)
+              OR (julianday(created_at) = julianday(?) AND rowid < ?)))
+            OR (id = ? AND ${reopenedSessionSql('follow_up_of_dispatch_id', 'dispatch_contexts.id')})
           LIMIT 1`
       )
-      .get(value, text(row.created_at), text(row.created_at), Number(row.row_order)) !== undefined
+      .get(
+        value ?? '',
+        text(row.created_at),
+        text(row.created_at),
+        Number(row.row_order),
+        text(row.id)
+      ) !== undefined
   )
 }
 

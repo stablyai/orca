@@ -1,7 +1,9 @@
 import type { OrchestrationDbConnection } from '../../db/orchestration-db'
 import type { WorkerDispatchUsage } from './worker-dispatch-usage-summary'
+import { reopenedSessionSql } from './reopened-worker-session'
 
-/** A later Dispatch to the same chat or kept terminal, so the same provider session, created before
+/** A later Dispatch to the same chat or kept terminal, or one that reopened this conversation, so
+ *  the same provider session, created before
  *  a whole-session meter's tail ends (5 minutes after this one completed). */
 const SHARED_SOON_SQL = `EXISTS (
   SELECT 1 FROM dispatch_contexts next
@@ -10,7 +12,9 @@ const SHARED_SOON_SQL = `EXISTS (
          AND next.assignee_orca_session_id = dispatch_contexts.assignee_orca_session_id)
        OR (dispatch_contexts.assignee_orca_session_id IS NULL
          AND dispatch_contexts.assignee_handle IS NOT NULL
-         AND next.assignee_handle = dispatch_contexts.assignee_handle))
+         AND next.assignee_handle = dispatch_contexts.assignee_handle)
+       OR (next.follow_up_of_dispatch_id = dispatch_contexts.id
+         AND ${reopenedSessionSql('dispatch_contexts.id', 'next.id')}))
      AND (julianday(next.created_at) > julianday(dispatch_contexts.created_at)
        OR (julianday(next.created_at) = julianday(dispatch_contexts.created_at)
          AND next.rowid > dispatch_contexts.rowid))

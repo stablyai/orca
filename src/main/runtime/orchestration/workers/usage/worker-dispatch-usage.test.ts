@@ -122,6 +122,28 @@ describe('worker Dispatch usage', () => {
     const raced = dispatch('term_f', 8, 7, { agent: 'claude' })
     const racedStart = NOW - 8 * MINUTE
 
+    // A follow-up that reopened the conversation in a new terminal shares its provider session.
+    const reopened = dispatch('term_j', 40, 35, { agent: 'claude' })
+    const reopening = dispatch('term_k', 33, 31, { agent: 'claude' }, reopened)
+    for (const [id, handle] of [
+      [reopened, 'term_j'],
+      [reopening, 'term_k']
+    ]) {
+      db.db
+        .prepare(
+          `INSERT INTO worker_terminal_resources
+             (id, origin_dispatch_id, owner_dispatch_id, terminal_handle, resume_session)
+           VALUES (?, ?, ?, ?, ?)`
+        )
+        .run(
+          `resource_${handle}`,
+          id,
+          id,
+          handle,
+          JSON.stringify({ providerSession: { key: 'session_id', id: 'reopened-session' } })
+        )
+    }
+
     const inputs: AutomationUsageInput[] = []
     const client = (provider: 'claude' | 'codex') => ({
       getAutomationRunUsage: async (input: AutomationUsageInput) => {
@@ -158,8 +180,8 @@ describe('worker Dispatch usage', () => {
       first: { runs: 3, cacheReadTokens: 180_000 },
       resumed: { runs: 0 },
       // The two that shared a terminal, the raced one, its follow-up in the same terminal, the start
-      // that never launched, the one that was never ready, and the remote one.
-      unknownRuns: 7
+      // that never launched, the one that was never ready, the remote one, and the reopened two.
+      unknownRuns: 9
     })
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })
