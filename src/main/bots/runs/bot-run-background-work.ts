@@ -15,6 +15,7 @@ import {
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { rootAssistantProseWithPages } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   hasBackgroundWorkSince,
   type LiveBackgroundWorkListener,
@@ -83,9 +84,14 @@ export function runTurnMessage(
   return (outcome === 'success' ? reply.botProse : undefined) || reply.prose || ''
 }
 
-/** Set only where the answer holds a page its words leave out. */
-export const pagesBeside = (message: string, drawn: string): { messageWithPages?: string } =>
-  drawn.trim() && drawn !== message ? { messageWithPages: drawn } : {}
+/** Set only where the answer holds a page its words leave out; words said before a page stay. */
+export function pagesBeside(message: string, drawn: string): { messageWithPages?: string } {
+  if (!drawn.trim() || drawn === message) {
+    return {}
+  }
+  const onlyPages = withoutNativeChatVisualDirectiveLines(drawn).trim() === ''
+  return { messageWithPages: message.trim() && onlyPages ? `${message}\n\n${drawn}` : drawn }
+}
 
 type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
 
@@ -256,13 +262,12 @@ export function resolveRunBackgroundWork(
     return failed
   }
   const said = success()
-  const message = 'outcome' in said && said.outcome === 'success' ? said.message : ''
+  if (!('outcome' in said) || said.outcome !== 'success') {
+    return said
+  }
+  // Pages only add to the run's verdict; they never replace a failure or another message's turn.
   const drawn = success(rootAssistantProseWithPages)
-  const pages =
-    'outcome' in drawn && drawn.outcome === 'success' ? pagesBeside(message, drawn.message) : {}
-  // A page is an answer too: a turn that wrote only one is no silent follow-up.
-  const ended = pages.messageWithPages ? { outcome: 'success' as const, message, ...pages } : said
-  return active && 'outcome' in ended && ended.outcome === 'success'
-    ? { ...ended, backgroundTimedOut: true as const }
-    : ended
+  const pages = 'outcome' in drawn ? pagesBeside(said.message, drawn.message) : {}
+  const ended = { ...said, ...pages }
+  return active ? { ...ended, backgroundTimedOut: true as const } : ended
 }

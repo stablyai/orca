@@ -188,7 +188,7 @@ it('keeps the page a last answer without words wrote', async () => {
   expect(await run).toEqual({
     outcome: 'success',
     message: 'Checking.\n\nFirst.',
-    messageWithPages: '::orca-visual{file="report.html"}'
+    messageWithPages: 'Checking.\n\nFirst.\n\n::orca-visual{file="report.html"}'
   })
 })
 
