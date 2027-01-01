@@ -3,6 +3,7 @@
 The composer never renders alone. Any change to the composer, or to anything rendered above or
 below it, must consider every component around it:
 
+- Autopilot (local structured chat header, above the transcript)
 - find bar (overlay, top right of the transcript)
 - Jump to latest
 - worker island: folded pill and open list

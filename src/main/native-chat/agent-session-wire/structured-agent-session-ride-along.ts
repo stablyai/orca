@@ -55,7 +55,8 @@ export function structuredAgentSessionRideAlong(
       catchUpFailures?: BoundedMap<string, number>
     },
   submission: AgentJournalSubmission,
-  body: AgentJournalMessageItem
+  body: AgentJournalMessageItem,
+  briefOnly = false
 ): StructuredAgentSessionRideAlong {
   // Every message that starts a turn names it, attachments or not; the plan rides only on some.
   const readPlan = (scope: AgentJournalTurnScope, personal: boolean) => {
@@ -96,7 +97,7 @@ export function structuredAgentSessionRideAlong(
   return {
     claim: async (fence, scope, personal = submission.source?.kind === 'user') => {
       const record = ctx.record?.()
-      const link = owedHistoryCatchUp(record)
+      const link = briefOnly ? null : owedHistoryCatchUp(record)
       if (
         record &&
         link &&
@@ -119,11 +120,11 @@ export function structuredAgentSessionRideAlong(
       compactionGen = ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0
       const [read, named, limited, written] = await Promise.all([
         readPlan(scope, personal),
-        agentSessionSendDeliversStoppedHistory(personal, body)
+        !briefOnly && agentSessionSendDeliversStoppedHistory(personal, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
           : null,
         // Only a note: a failed read never holds the continue back.
-        record?.provider === 'claude'
+        !briefOnly && record?.provider === 'claude'
           ? usageLimitedWorkflowNotes(ctx.journal.reads, body).catch(() => [])
           : [],
         isPromptCommand(body)
@@ -144,7 +145,9 @@ export function structuredAgentSessionRideAlong(
           context: context ?? ''
         }) ?? null
       limitedWorkflows = limited
-      results = await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
+      results = briefOnly
+        ? []
+        : await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
     prepareCatchUp: async (signal) => {

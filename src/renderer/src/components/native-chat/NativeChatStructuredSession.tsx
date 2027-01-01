@@ -1,4 +1,5 @@
 import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { Autopilot } from './autopilot/Autopilot'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -244,6 +245,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   )
   useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
+  const sendBlockedReason =
+    movedPlace?.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
     controller,
@@ -257,8 +260,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     harnessSwitch,
     onError: reportComposerError,
     reveal: submits,
-    sendBlockedReason:
-      movedPlace?.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+    sendBlockedReason
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
@@ -323,6 +325,21 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 ownerWorktreeId,
                 surface.appearance.colorScheme,
                 handOff
+              )}
+              {props.target.kind === 'local' && harnessSwitch && !chatBot?.shareViewer && (
+                <Autopilot
+                  key={props.sessionId}
+                  controller={controller}
+                  harness={harnessSwitch}
+                  allowSwitch={chatBot ? Boolean(switchScope) : true}
+                  blocked={[
+                    sendBlockedReason,
+                    imeHoldsComposer,
+                    install.unavailableHint,
+                    submits.queuedMessages.cards.length,
+                    !composerShown
+                  ].some(Boolean)}
+                />
               )}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
               <NativeChatDockTranscript>
