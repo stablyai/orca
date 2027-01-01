@@ -6,6 +6,7 @@ import * as RelayStatus from '#shared/remote-runtime/relay/mobile-relay-status'
 import { errorMessage } from '#shared/errors/error-message'
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
+import { RelayHostProofTeamChangedError } from '../control-channel/relay-host-proof'
 import { recordRelayHistory } from '../../../observability/relay-history'
 import { shouldRetryRelayConnectionError } from '../director/relay-http-client'
 import * as relayReadiness from './relay-readiness'
@@ -47,6 +48,8 @@ export class RelayAuthCoordinator {
   }
   private readonly readinessWaiters = new relayReadiness.RelayReadinessWaiters()
   private activeReconcileEpoch: number | null = null
+  /** Its account answer named a team Relay no longer has for it, so the next read asks the server. */
+  private outdatedAccessToken: string | undefined
   private readonly suspendGate: RelaySuspendGate
   private stopped = false
 
@@ -179,11 +182,14 @@ export class RelayAuthCoordinator {
   ): Promise<void> {
     this.activeReconcileEpoch = epoch
     let retryIdentityKey: string | undefined
+    let accessToken: string | undefined
     try {
-      const context = await this.options.readContext()
+      const context = await this.options.readContext(this.outdatedAccessToken)
       if (!this.isEpochCurrent(epoch)) {
         return
       }
+      this.outdatedAccessToken = undefined
+      accessToken = context?.accessToken
       if (!context || !context.relayEntitled) {
         this.linger.cancel()
         this.retry.reset()
@@ -276,6 +282,9 @@ export class RelayAuthCoordinator {
     } catch (error) {
       if (!this.isEpochCurrent(epoch)) {
         return
+      }
+      if (error instanceof RelayHostProofTeamChangedError) {
+        this.outdatedAccessToken = accessToken
       }
       const floorMs = relayReadiness.relayRetryFloorMs(error, this.retry.attempts)
       const hasWaiters = () => this.readinessWaiters.hasWaiters()
