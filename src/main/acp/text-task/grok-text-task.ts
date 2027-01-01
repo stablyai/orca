@@ -1,12 +1,12 @@
-import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
-import type { SpawnTrackedTarget } from '../provider-process/provider-child'
+import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { SpawnTrackedTarget } from '../../provider-process/provider-child'
 import {
   resolveProviderChildEnv,
   type ProviderProcessLaunch
-} from '../provider-process/provider-process-launch'
-import { runLocalSourceControlPlan } from '../text-generation/execution/source-control-local-process'
-import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
-import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
+} from '../../provider-process/provider-process-launch'
+import { runLocalSourceControlPlan } from '../../text-generation/execution/source-control-local-process'
+import { spawnSourceControlAgent } from '../../text-generation/execution/source-control-agent-launch'
+import { cancelLocalGeneration } from '../../text-generation/execution/source-control-generation-lanes'
 
 export const GROK_TEXT_TASK_ENV = { GROK_STORAGE_MODE: 'local' } as const
 

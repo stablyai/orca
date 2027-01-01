@@ -37,7 +37,7 @@ const LEGACY_SESSION_TABLE = `
   );
 `
 
-export const V2_SESSION_TABLE = `
+const V2_SESSION_TABLE = `
   CREATE TABLE session_v2 (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL, workspace_id TEXT, parent_id TEXT,
     fork_session_id TEXT, fork_boundary TEXT, slug TEXT NOT NULL, directory TEXT NOT NULL,
@@ -72,9 +72,9 @@ const SESSION_MESSAGE_TABLE = `
   );
 `
 
-export const OPENCODE_USAGE_FIXTURE_EPOCH_MS = 1_740_000_000_000
+const OPENCODE_USAGE_FIXTURE_EPOCH_MS = 1_740_000_000_000
 
-export type OpenCodeUsageFixtureSession = {
+type OpenCodeUsageFixtureSession = {
   id: string
   directory: string
   title?: string
@@ -91,10 +91,10 @@ export type OpenCodeUsageFixtureSession = {
 }
 
 /** Migrated databases retain frozen v1 rows alongside their live v2 copies. */
-export type OpenCodeUsageFixtureGeneration = 'v1' | 'migrated' | 'v2-only'
+type OpenCodeUsageFixtureGeneration = 'v1' | 'migrated' | 'v2-only'
 
 /** Assistant rows record the model ACP sessions never write to session.model. */
-export type OpenCodeUsageFixtureAssistantMessage = {
+type OpenCodeUsageFixtureAssistantMessage = {
   sessionId: string
   timeCreated?: number
 } & (

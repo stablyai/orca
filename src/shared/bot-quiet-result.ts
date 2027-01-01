@@ -343,7 +343,7 @@ export function quietBotResultText(message: string): string {
   return isQuietBotResult(message) ? '' : stripQuietBotMarker(message)
 }
 
-export type QuietBotAnswerRow = {
+type QuietBotAnswerRow = {
   /** In a bot's chat, where a dressed marker counts and one beside a reply's words goes too. */
   botAnswer: boolean
   /** Still streaming, so the marker may yet be followed by more. */
