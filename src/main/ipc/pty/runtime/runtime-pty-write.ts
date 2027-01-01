@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { getProviderForPty } from '../../../providers/pty/registry'
@@ -8,11 +8,11 @@ import {
   writeUnverifiable,
   isSettledWrite,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import {
   isDrivingInputKind,
   type TerminalInputKind
-} from '../../../../shared/terminal/input/terminal-input-kind'
+} from '#shared/terminal/input/terminal-input-kind'
 
 type RuntimeWriteDeps = Pick<PtyRuntimeControllerDeps, 'runtime' | 'pendingHeldInputWriteByPty'>
 

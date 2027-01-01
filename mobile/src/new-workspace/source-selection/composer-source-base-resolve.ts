@@ -1,6 +1,6 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { GitHubPrStartPoint } from '../../../../src/shared/worktree/types'
-import { REVIEW_START_POINT_REPLY_TIMEOUT_MS } from '../../../../src/shared/worktree/creation/worktree-create-timeout'
+import type { GitHubPrStartPoint } from '#shared/worktree/types'
+import { REVIEW_START_POINT_REPLY_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
 import {
   worktreeMrBaseResolve,
   worktreePrBaseResolve

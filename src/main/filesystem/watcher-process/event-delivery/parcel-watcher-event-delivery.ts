@@ -34,7 +34,7 @@ async function statWatcherEventPath(eventPath: string, signal?: AbortSignal): Pr
   }
 }
 
-export async function prepareWatcherProcessEvents(
+async function prepareWatcherProcessEvents(
   events: readonly ParcelWatcherEvent[],
   delivery: WatcherProcessDeliveryOptions | undefined,
   signal?: AbortSignal

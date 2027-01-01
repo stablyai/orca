@@ -3,7 +3,7 @@ import { formatShutdownCheckpointFailureReason } from '#shared/app-lifecycle/shu
 import type { WorkspaceSessionHostSnapshot } from '../../lib/workspace/persistence/workspace-session-host-persistence'
 import { recordRendererCrashBreadcrumb } from '../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
-export type ShutdownCheckpointStageArgs = {
+type ShutdownCheckpointStageArgs = {
   sessions: WorkspaceSessionHostSnapshot[]
   ui: Partial<PersistedUIState>
 }
@@ -21,7 +21,7 @@ export type ShutdownCheckpointPersistDeps = {
   stageBeforeUnloadSync: (args: ShutdownCheckpointStageArgs) => void
 }
 
-export type ShutdownCheckpointPersist = {
+type ShutdownCheckpointPersist = {
   run: () => void
   abandonAttempt: () => void
 }

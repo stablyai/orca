@@ -15,7 +15,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 // The host's automation service message for an id it does not hold.
 export const AUTOMATION_NOT_FOUND = 'Automation not found'
 
-export const ShownAutomationSchema = lazyZodSchema(() =>
+const ShownAutomationSchema = lazyZodSchema(() =>
   z.object({
     automation: z.object({ enabled: z.boolean(), updatedAt: z.number() })
   })

@@ -24,7 +24,7 @@ import {
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 /** What a new tab's profile would be, without creating anything: a known profile (null = Default) or a repo's/workspace's own. */
-export type NewBrowserTabProfilePlan =
+type NewBrowserTabProfilePlan =
   | { kind: 'profile'; profileId: string | null; fromRepoPick: boolean }
   | { kind: 'managed'; owner: ManagedBrowserProfileOwner }
 

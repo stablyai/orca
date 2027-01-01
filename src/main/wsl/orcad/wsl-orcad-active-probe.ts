@@ -14,11 +14,11 @@ import {
   orcadActiveProbeSections
 } from '../../managed-server/activation/orcad-active-readiness'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   ORCAD_WSL_DISTRO_GUID_ENV,
   ORCAD_WSL_HOST_ENV
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+} from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 
@@ -29,7 +29,7 @@ const OTHER_LAUNCH = '__ORCA_OTHER_LAUNCH__'
  * How the serving orcad was started: by a WSL host (it carries the marker), some other way
  * (usually an SSH host pointed at the distro, #43632), or unknown when its environment is unreadable.
  */
-export type WslOrcadLaunchMode = 'wsl-host' | 'other' | 'unknown'
+type WslOrcadLaunchMode = 'wsl-host' | 'other' | 'unknown'
 
 export type WslOrcadLaunchFacts = {
   mode: WslOrcadLaunchMode
@@ -94,7 +94,7 @@ export async function readWslOrcadPid(
   )
 }
 
-export function wslOrcadActiveProbeCommand(context: WslContext, fullVersion: string): string {
+function wslOrcadActiveProbeCommand(context: WslContext, fullVersion: string): string {
   return orcadActiveProbeCommand(
     context.host,
     managedOrcadInstallDir(context, fullVersion),

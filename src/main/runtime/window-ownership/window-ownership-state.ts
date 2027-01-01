@@ -4,8 +4,8 @@ import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveWindowClaimMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
-import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/project-membership-roots'
+import type { RestoredWindowClaimRecord } from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -23,14 +23,14 @@ import {
   type WindowOwnershipView,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
-import { releaseOwnersByWorkspaceOf } from '../../../shared/window-ownership/window-release-owners'
+} from '#shared/window-ownership/window-claims'
+import { sharedParentWindowKeyOfClaims } from '#shared/window-ownership/window-claim-batch-mutations'
+import { releaseOwnersByWorkspaceOf } from '#shared/window-ownership/window-release-owners'
 import {
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
   type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'

@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { BridgeHostRoute } from './bridge-host-route'
 import { pageStorageForReader, type PageStorageForInit } from '../page-storage/page-storage-keys'
 import type { BridgeSessionBack } from './bridge-host-back'

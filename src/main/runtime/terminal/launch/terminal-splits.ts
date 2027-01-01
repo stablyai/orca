@@ -26,7 +26,7 @@ type SplitTerminalOptions = TerminalSplitOptions & {
   retrySplit?: string
 }
 
-export type TerminalSplitsHost = {
+type TerminalSplitsHost = {
   getLivePty(handle: string): LivePtyHandle | null
   getLiveLeaf(handle: string): { leaf: RuntimeLeafRecord }
   assertGraphReady(): void

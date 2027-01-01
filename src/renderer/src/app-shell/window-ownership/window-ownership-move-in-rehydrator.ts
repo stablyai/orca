@@ -21,11 +21,11 @@ import {
   type MovedInRuntimeWorkspace
 } from '@/runtime/window-ownership/window-ownership-move-in-detection'
 
-export const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300, 900]
+const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300, 900]
 /** Bounds an unsettled `session:get` to match main's 5 s rehydration barrier TTL. */
-export const DEFAULT_REHYDRATION_REQUEST_TIMEOUT_MS = 5_000
+const DEFAULT_REHYDRATION_REQUEST_TIMEOUT_MS = 5_000
 
-export type WindowOwnershipMoveInRehydratorDeps = {
+type WindowOwnershipMoveInRehydratorDeps = {
   readonly store: {
     getState: () => AppState
     setState?: (patch: Partial<AppState>) => void

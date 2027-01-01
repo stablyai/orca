@@ -15,7 +15,7 @@ import { positionsRevisedFrom } from '#shared/agent-session/view/revised-in-plac
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
 import type { NativeChatDiffReveal } from '#shared/native-chat/tools/native-chat-turn-diffs'
 
-export type NativeChatWorkRun = {
+type NativeChatWorkRun = {
   /** Every member's tool blocks, in order: the run's one block list. */
   blocks: NativeChatBlock[]
   /** The thoughts, among the calls they came between. */

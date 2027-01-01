@@ -107,7 +107,7 @@ function withoutHostChatCopies(
  * A moved folder's kept chats join the tab bar of the host partition naming the same key. Left in
  * the local partition they would win that key and park the host's tabs.
  */
-export function withWslMovedFolderChatsOnHosts(
+function withWslMovedFolderChatsOnHosts(
   slices: HostSessionSlices,
   projects: readonly WslMovedProject[]
 ): HostSessionSlices {

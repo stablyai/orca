@@ -45,7 +45,7 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainControlOperation = Extract<
+type JournalDomainControlOperation = Extract<
   JournalWriterOperation,
   {
     kind:
@@ -58,7 +58,7 @@ export type JournalDomainControlOperation = Extract<
   }
 >
 
-export type JournalDomainControlValue =
+type JournalDomainControlValue =
   | AgentJournalCursor
   | JournalStopAcceptance
   | JournalAppendResult
@@ -66,7 +66,7 @@ export type JournalDomainControlValue =
   | null
 
 /** Coordinates are physical; an empty list means the legacy no-op bound no receipt. */
-export type JournalDomainControlCommit = Omit<
+type JournalDomainControlCommit = Omit<
   JournalDomainSubmissionCommit<JournalDomainControlValue>,
   'coordinates'
 > & { coordinates: JournalWriterCoordinate[] }

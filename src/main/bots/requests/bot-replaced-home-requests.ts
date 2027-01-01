@@ -4,7 +4,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { mailTakerKey, sessionMailTaker } from '../../runtime/orchestration/db/messages/mail-taker'

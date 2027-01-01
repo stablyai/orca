@@ -8,7 +8,7 @@ import {
   BrowserClientPageRendererIdentity,
   type BrowserClientPageRendererIdentity as RendererPageIdentity,
   type BrowserClientPageRetiredGuest
-} from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import {
   createBrowserClientPageRetainedElements,
   createBrowserClientPageRetainedRoot,

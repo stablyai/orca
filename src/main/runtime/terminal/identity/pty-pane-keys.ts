@@ -7,7 +7,7 @@ import {
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 
-export type PtyPaneKeysHost = {
+type PtyPaneKeysHost = {
   getPaneKey(ptyId: string): string | null
   getRestoredAuthority(ptyId: string): { paneKey?: string | null } | undefined
   getLeaves(ptyId: string): readonly RuntimeLeafRecord[]

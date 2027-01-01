@@ -35,7 +35,7 @@ export const GitLabRateLimit = lazyZodSchema(() =>
 )
 
 // Callers normalize absent refs to null; optional alone would reject those payloads.
-export const GitLabProjectRef = lazyZodSchema(() =>
+const GitLabProjectRef = lazyZodSchema(() =>
   z
     .object({
       host: requiredString('Missing GitLab host'),
@@ -82,7 +82,7 @@ export const CreateIssue = lazyZodSchema(() =>
   })
 )
 
-export const IssueUpdate = lazyZodSchema(() =>
+const IssueUpdate = lazyZodSchema(() =>
   z.object({
     state: z.enum(['opened', 'closed']).optional(),
     title: z.string().optional(),
@@ -140,6 +140,8 @@ export const MergeMr = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     method: z.enum(['merge', 'squash', 'rebase']).optional(),
+    /** From a phone: the user picked `method`, it was not just preselected. */
+    methodChosen: z.boolean().optional(),
     projectRef: GitLabProjectRef,
     expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
       .nullable()

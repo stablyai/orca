@@ -18,10 +18,10 @@ import {
 } from '@/store/terminals/mounting/split-group-mount'
 import { isParkRestorableTerminalPty } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { terminalProviderAllowsParking } from '../provider-snapshots/terminal-provider-snapshot-capability'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 import {

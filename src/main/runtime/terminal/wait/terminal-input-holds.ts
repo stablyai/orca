@@ -16,7 +16,7 @@ import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 import type { AntigravityMailGuard } from './antigravity-mail-guard'
 
-export type TerminalInputHoldsHost = {
+type TerminalInputHoldsHost = {
   getRecipientAgent(ptyId: string): TerminalAgent | null
   /** An approval someone still has to answer, for this pane or, with no key, for any. */
   hasOpenApproval(paneKey?: string): boolean
@@ -74,7 +74,10 @@ export class TerminalInputHolds {
     if (this.isClaudeSubagentOpen(ptyId, agent)) {
       return 'open-subagent'
     }
-    if (agent === 'codex' && isCodexInputElsewhere(this.screens, ptyId)) {
+    // A wrapper can hide Codex from the process list. Its hook may veto typing, never authorize it.
+    const codex =
+      agent === 'codex' || (agent === null && this.currentHookRow(ptyId)?.agentType === 'codex')
+    if (codex && isCodexInputElsewhere(this.screens, ptyId)) {
       return 'overlay'
     }
     return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
@@ -140,13 +143,14 @@ export class TerminalInputHolds {
     if (agent !== 'codex' || this.host.getLastAgentStatus(ptyId) !== 'working') {
       return false
     }
+    const row = this.currentHookRow(ptyId)
+    return !!row && isCodexAsyncQuestionOpen(row)
+  }
+
+  private currentHookRow(ptyId: string) {
     const join = this.hookRows.read(ptyId)
     const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
-    return (
-      !!row &&
-      isCodexAsyncQuestionOpen(row) &&
-      row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
-    )
+    return row && row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1) ? row : null
   }
 
   private isMenuOpen(ptyId: string, agent: TerminalAgent | null): boolean {

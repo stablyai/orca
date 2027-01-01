@@ -1,4 +1,4 @@
-export type ComposerCreateGateInput = {
+type ComposerCreateGateInput = {
   repoId: string
   workspaceSeedName: string
   creating: boolean

@@ -1,7 +1,7 @@
 import { buildLocaleLowercaseIndex, type FindFoldMode } from '../locale-lowercase-index'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
-export const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 export function isTextSearchQueryTooLarge(
   query: string,

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { Plus, Upload, Variable } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
@@ -41,7 +41,7 @@ export function ProjectEnvVarsSection({
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
-  const valueInputRef = useRef<HTMLInputElement>(null)
+  const valueInputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   if (!project || !updateProject) {
     return null
@@ -113,16 +113,13 @@ export function ProjectEnvVarsSection({
     if (savingKey) {
       return
     }
-    const key = newKey.trim().toUpperCase()
+    const key = newKey.trim()
     if (!PROJECT_ENV_NAME_RE.test(key)) {
-      setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
+      setFieldError(t('settings.project.env.invalidNameMixedCase', 'Use A–Z, a–z, 0–9, and _'))
       return
     }
-    const existing = Object.keys(envVars).find((name) => name.toUpperCase() === key)
-    if (existing !== undefined) {
-      setFieldError(
-        t('settings.project.env.duplicateName', '{{key}} already exists', { key: existing })
-      )
+    if (Object.hasOwn(envVars, key)) {
+      setFieldError(t('settings.project.env.duplicateName', '{{key}} already exists', { key }))
       return
     }
     setFieldError(null)
@@ -264,6 +261,7 @@ export function ProjectEnvVarsSection({
               {entries.map(([key, value]) => (
                 <ProjectEnvVarRow
                   key={key}
+                  projectId={project.id}
                   envKey={key}
                   value={value}
                   isSaving={savingKey === key}

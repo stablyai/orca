@@ -1,14 +1,14 @@
 /** Admit, refuse duplicate orcad ownership, connect (possibly booting), then persist the environment and WSL record. */
-import { errorMessage } from '../../../shared/errors/error-message'
-import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { errorMessage } from '#shared/errors/error-message'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import {
   pinnableWslLinuxUser,
   type WslHostDeploymentRecord
-} from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+} from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   wslHostEnvironmentLabel,
   type WslHostAddResult
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   admitWslHostDistro,
   wslHostAddRefusal,
@@ -18,7 +18,7 @@ import { askAgainAfterSleep, wslHostFailureReason } from './wsl-host-failure-rea
 import {
   abandonWslHostAdd,
   connectForWslHostAdd,
-  wslHostAddStoppedUnderRefusal
+  wslHostAddCommandRefusal
 } from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
@@ -96,7 +96,7 @@ export async function registerWslHost(
       noBoot
         ? context.wsl().readOrcadPublicKey(name, true)
         : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot)),
-    noBoot ? undefined : wslHostAddStoppedUnderRefusal
+    noBoot ? undefined : wslHostAddCommandRefusal
   )
   if (sharing) {
     await abandonWslHostAdd(context.wsl(), distro.name)

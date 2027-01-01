@@ -25,7 +25,7 @@ const UPDATED_AT: Intl.DateTimeFormatOptions = {
   minute: '2-digit'
 }
 
-export function SkeletonBar({ width }: { width: number }): React.JSX.Element {
+function SkeletonBar({ width }: { width: number }): React.JSX.Element {
   return <span className="inline-block h-[9px] rounded bg-foreground/10" style={{ width }} />
 }
 

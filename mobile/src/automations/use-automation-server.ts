@@ -64,9 +64,14 @@ export function useAutomationServer(args: {
       disabled: server.relay !== 'ready'
     }))
   ]
+  const serverClient = listedServer
+    ? (serverClients.get(listedServer.hostId) ?? null)
+    : hiddenClient
   return {
     name: known?.label,
     options,
-    client: listedServer ? (serverClients.get(listedServer.hostId) ?? null) : hiddenClient
+    client: serverClient,
+    // Only once the list was read: until then the server is unknown, not down.
+    down: serverClient === null && Boolean(listedServer ?? all)
   }
 }

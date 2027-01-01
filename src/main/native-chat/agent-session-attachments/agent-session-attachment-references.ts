@@ -2,15 +2,15 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENTS_DIR_NAME,
   sanitizeAgentSessionAttachmentName
-} from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentSessionExpiredAttachment } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
+} from '#shared/agent-session/agent-session-attachments'
+import type { AgentSessionExpiredAttachment } from '#shared/agent-session/failures/agent-session-expired-attachments'
 import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import type {
   AgentJournalMessageItem,
   AgentJournalQuestionItem,
   AgentJournalStatusItem,
   AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Items that name store uploads: messages, tool calls' images and app snapshots, answers' files, sent files. */
 export type AgentSessionAttachmentReferrer =

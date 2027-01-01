@@ -108,7 +108,7 @@ function showCreatedElsewhereToast(params: {
   })
 }
 
-export function showCreatedElsewhereAgentLaunchFailedToast(params: {
+function showCreatedElsewhereAgentLaunchFailedToast(params: {
   readonly workspace: WorkspaceIdentity
   readonly windowKey: string
   readonly code?: OwnershipAgentLaunchFailureCode

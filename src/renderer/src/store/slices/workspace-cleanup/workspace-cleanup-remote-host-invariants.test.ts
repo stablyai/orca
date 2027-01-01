@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
+import { getWorkspaceCleanupGroup } from '#shared/workspace-cleanup/workspace-cleanup-groups'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type {
   BrowserPage,
@@ -27,12 +31,18 @@ import {
 } from './workspace-cleanup-agent-evidence'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import type { AppState } from '../../types'
-import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
+import {
+  enrichWorkspaceCleanupCandidates,
+  enrichWorkspaceCleanupCandidatesWithCache,
+  type WorkspaceCleanupEnrichmentCacheEntry
+} from './workspace-cleanup-candidate-enrichment'
+import { evaluateWorkspaceCleanupPreflight } from './workspace-cleanup-removal-targets'
 import {
   probeTerminalLiveness,
   shouldPreserveCleanupInspection
 } from './workspace-cleanup-local-evidence'
 import { canForgetWorkspaceCleanupCandidateLocally } from '@/components/workspace-cleanup/removal/workspace-cleanup-forget-eligibility'
+import { buildWorkspaceCleanupPickRows } from '@/components/workspace-cleanup/browse/workspace-cleanup-presets'
 import { getWorktreeVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { setPureClientServerEnvironment } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -447,6 +457,102 @@ describe('remote-host workspace cleanup invariants', () => {
       ])
     )
     expect(enriched.localContext).toMatchObject({ terminalTabCount: 1, browserTabCount: 1 })
+  })
+
+  // Why: cleanup deletes the workspace, so text left unsaved in another window must block it like a local dirty tab.
+  it('requires renewed cleanup approval for an unsaved editor in another window', async ({
+    onTestFinished
+  }) => {
+    const store = createTestStore()
+    seedStore(store, {
+      worktreesByRepo: {
+        repo1: [
+          makeWorktree({ id: WT, repoId: 'repo1', hostId: LOCAL }),
+          makeWorktree({ id: WT, repoId: 'repo1', hostId: REMOTE })
+        ]
+      }
+    })
+    let isDirty = false
+    // Main lists a workspace another window shows whole only when the caller names it.
+    const listOtherWindowTabs = vi.fn(
+      async (alsoIn: readonly WindowWorkspaceRef[] = []): Promise<OtherWindowTabOverview[]> =>
+        alsoIn.some((ref) => ref.hostId === LOCAL && ref.workspaceKey === WT)
+          ? [
+              {
+                windowKey: 'editor-window',
+                isWindowOpen: true,
+                hostId: LOCAL,
+                workspaceKey: WT,
+                tabId: 'notes-tab',
+                entityId: 'notes-file',
+                groupId: 'notes-group',
+                contentType: 'editor',
+                title: 'notes.md',
+                isDirty,
+                createdAt: NOW
+              }
+            ]
+          : []
+    )
+    vi.stubGlobal('window', { api: { ...mockApi, ownership: { listOtherWindowTabs } } })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const state = store.getState()
+    const candidates = [makeCandidate(LOCAL), makeCandidate(REMOTE)]
+    const cache = new Map<string, WorkspaceCleanupEnrichmentCacheEntry>()
+    const refresh = () =>
+      enrichWorkspaceCleanupCandidatesWithCache(candidates, state, cache, {
+        localStateUnchanged: true
+      })
+    const [approved] = await refresh()
+    expect(getWorkspaceCleanupGroup(approved)).toBe('nothing-local')
+
+    isDirty = true
+    const dirtyCandidates = await refresh()
+    const rescanned = await enrichWorkspaceCleanupCandidates(candidates, state, {
+      applyDismissals: false
+    })
+    const byIdentity = new Map(
+      rescanned.map((candidate) => [getWorkspaceCleanupCandidateIdentity(candidate), candidate])
+    )
+    const preflight = evaluateWorkspaceCleanupPreflight(
+      {
+        kind: 'target',
+        worktreeId: WT,
+        displayName: approved.displayName,
+        executionHostId: LOCAL,
+        approvedCandidate: approved
+      },
+      byIdentity,
+      new Map([[WT, new Set(byIdentity.keys())]])
+    )
+    expect({
+      blockers: dirtyCandidates.map((candidate) => candidate.blockers),
+      presets: buildWorkspaceCleanupPickRows(dirtyCandidates, NOW).map((row) => [...row.presets]),
+      groups: dirtyCandidates.map(getWorkspaceCleanupGroup),
+      preflight: preflight.ok ? 'allowed' : preflight.failure.reasonCode
+    }).toEqual({
+      blockers: [['dirty-editor-buffer'], []],
+      presets: [
+        ['all', 'changed', 'idle'],
+        ['all', 'clean', 'idle']
+      ],
+      groups: ['local-files', 'nothing-local'],
+      preflight: 'changed-since-confirmation'
+    })
+
+    isDirty = false
+    const [saved] = await refresh()
+    expect(saved.blockers).toEqual([])
+    expect(getWorkspaceCleanupGroup(saved)).toBe('nothing-local')
+
+    listOtherWindowTabs.mockRejectedValue(new Error('Window overview unavailable'))
+    await expect(refresh()).rejects.toThrow('Window overview unavailable')
+    await expect(enrichWorkspaceCleanupCandidates(candidates, state)).rejects.toThrow(
+      'Window overview unavailable'
+    )
   })
 
   it('allows forget-local only for direct desktop SSH rows, rejecting runtime:, hub-proxied, ephemeral, and web rows', () => {

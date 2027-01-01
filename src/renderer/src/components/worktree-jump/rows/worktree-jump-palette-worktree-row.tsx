@@ -10,7 +10,7 @@ import {
   resolveWorktreeDisplayName
 } from '@/lib/workspace/display/worktree-default-display-name'
 import { useTranslate } from '@/i18n/use-translate'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import {
   isPaletteCurrentWorktree,
@@ -20,7 +20,7 @@ import {
 import { formatPaletteSessionAge } from '@/components/cmd-j/palette-session-age'
 import type { WorktreePaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
-import { getWorkspaceLastActiveAt } from '../../../../../shared/workspace-cleanup/workspace-last-active'
+import { getWorkspaceLastActiveAt } from '#shared/workspace-cleanup/workspace-last-active'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { HighlightedText } from '@/components/ui/highlighted-text'
 import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'

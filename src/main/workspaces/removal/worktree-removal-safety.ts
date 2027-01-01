@@ -1,20 +1,20 @@
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   assertWorktreeUnlockedForRemoval,
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError
-} from '../../../shared/worktree/removal/removal'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { listLinkedWorktreePaths } from '../../../shared/git/worktrees/git-worktree-admin'
+} from '#shared/worktree/removal/removal'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { listLinkedWorktreePaths } from '#shared/git/worktrees/git-worktree-admin'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import { lstat, stat, realpath } from 'node:fs/promises'
 import { readCheckoutMetadata } from '../../filesystem/checkout-marker-file'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { NESTED_WORKTREE_REMOVAL_PREFIX } from '../../../shared/worktree/removal/nested-removal'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { NESTED_WORKTREE_REMOVAL_PREFIX } from '#shared/worktree/removal/nested-removal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   containsPath,

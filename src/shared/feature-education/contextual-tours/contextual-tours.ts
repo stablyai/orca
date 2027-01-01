@@ -296,7 +296,7 @@ export type ContextualTourStepId = (typeof CONTEXTUAL_TOURS)[number]['steps'][nu
 
 export const CONTEXTUAL_TOUR_IDS = CONTEXTUAL_TOURS.map((tour) => tour.id)
 
-export function isContextualTourId(value: unknown): value is ContextualTourId {
+function isContextualTourId(value: unknown): value is ContextualTourId {
   return typeof value === 'string' && CONTEXTUAL_TOUR_IDS.includes(value as ContextualTourId)
 }
 

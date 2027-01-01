@@ -1,7 +1,7 @@
 import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
 import type { WebSessionTabsSyncState } from '../state'
-import { pruneTabGroupLayout } from './tab-group-layout-tree'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 
 /** The host lists no tabs: a waiting split chooser is window content it never knew, so it alone fills the workspace. */
 export function keepSplitLandingPlacement(

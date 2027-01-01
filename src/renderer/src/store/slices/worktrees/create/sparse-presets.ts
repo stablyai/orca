@@ -42,7 +42,7 @@ function sparsePresetFailureMessage(failure: SparsePresetFailure): string {
   }
 }
 
-export type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
+type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 export type SparsePresetsSlice = {
   /** Keyed by sparsePresetCacheKey. Missing means unfetched; [] means fetched with no presets. */

@@ -34,7 +34,7 @@ export type SubscriberLiveTextSource = readonly AgentJournalRenderItem[] | LiveT
 export const shownViewer = (subscriber: Subscriber): boolean => subscriber.liveTextShown === true
 
 /** A session's subscribers as each window fans out to them: shown viewers apart from the rest. */
-export type LiveTextFanOut = {
+type LiveTextFanOut = {
   readers: LiveTextReaders | null
   groups: readonly LiveTextFanOutGroup[]
 }
@@ -248,7 +248,7 @@ export class LiveTextViewerShows {
 
 /** Whether an empty publication would let go of anything this reader was sent: a row awaiting
  *  its base is kept until its save, so a reader holding only those has nothing to deliver. */
-export function letsGoOfLiveRows(subscriber: Subscriber): boolean {
+function letsGoOfLiveRows(subscriber: Subscriber): boolean {
   for (const itemId of subscriber.liveSent?.keys() ?? []) {
     if (subscriber.holdsTextBase?.(itemId) !== false) {
       return true

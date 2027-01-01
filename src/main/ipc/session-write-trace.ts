@@ -1,10 +1,10 @@
 import type { IpcMainInvokeEvent } from 'electron'
-import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import type { PureClientDesktopOverlayPatch } from '../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { parseTerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import {
   recordSessionWriteTrace,
@@ -32,7 +32,7 @@ import {
   runtimeEnvIdOf
 } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view/window-view-session-read-projection'
-import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
+import { reopenedTextsSchema } from '#shared/workspace-session/recovered-text'
 import { forgettableWaitingTexts } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
@@ -227,10 +227,14 @@ export function registerSessionReadAndFlushHandlers(
       ) {
         const sender = resolveSender(event)
         if (!sender) {
+          if (partitions.overlay.inDesktopRun && patch.draftsSet) {
+            throw new Error('No window for server edits')
+          }
           return
         }
         await partitions.ready()
         applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
+        return partitions.overlay.afterPatch()
       }
     }
   )

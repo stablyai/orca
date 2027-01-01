@@ -30,7 +30,7 @@ export function startupNeedsWindowSpawn(
 }
 
 /** The draft main pastes once its agent is ready: one the agent's launch cannot carry itself. */
-export function startupDraftPaste(
+function startupDraftPaste(
   startup: TabStartup | undefined
 ): { agent: TuiAgent; content: string } | null {
   const agent = startup?.launchAgent ?? startup?.initialAgentStatus?.agent

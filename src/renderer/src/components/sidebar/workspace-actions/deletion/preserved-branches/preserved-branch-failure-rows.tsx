@@ -27,7 +27,7 @@ const DEFAULT_BATCH_ROW_PARTS: readonly BatchRowPart[] = [
 ]
 
 /** Exactly one bare <branch/> and <reason/>, any order, plain text around them; else null. */
-export function parseBatchRowTemplate(template: string): BatchRowPart[] | null {
+function parseBatchRowTemplate(template: string): BatchRowPart[] | null {
   const parts: BatchRowPart[] = []
   const seen = new Set<BatchRowSlot>()
   let textStart = 0

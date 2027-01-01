@@ -7,10 +7,7 @@ import {
   type VisibleExplorerRow,
   type FileExplorerRowProjection
 } from './file-explorer-row-projection'
-import {
-  buildIgnoredSet,
-  isPathIgnored
-} from '../../../../../../shared/git/status/git-path-decoration'
+import { buildIgnoredSet, isPathIgnored } from '#shared/git/status/git-path-decoration'
 import {
   relativePathListsEqual,
   useFileExplorerIgnoredPaths

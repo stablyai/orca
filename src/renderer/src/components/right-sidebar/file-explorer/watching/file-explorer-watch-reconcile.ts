@@ -1,11 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import type {
   DirCache,
   TreeNode,
   UseFileExplorerTreeResult
 } from '@/lib/files/explorer/file-explorer-types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   createBatchStructure,

@@ -1,32 +1,32 @@
-import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { AiVaultChatForkSourceSchema } from '../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { AiVaultChatForkSourceSchema } from '#shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { AiVaultAgentSchema } from '../../../shared/ai-vault/contracts/ai-vault-agent-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AiVaultAgentSchema } from '#shared/ai-vault/contracts/ai-vault-agent-schema'
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   boundedAiVaultScopeArgs,
   type AiVaultListArgs,
   type AiVaultListResult,
   type AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   listEnvironments,
   resolveEnvironment
-} from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
   type AiVaultPrepareSessionResumeRequest,
   type AiVaultPrepareSessionResumeResult
-} from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type {
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAiVaultListResult } from '../listing/session-list-result-validation'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { parseAiVaultSessionTitlesResult } from '../session-titles/session-title-result-validation'
@@ -34,11 +34,12 @@ import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   readRuntimeAiVaultDeleteSessionResponse,
   runtimeAiVaultDeleteSessionParams
-} from '../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
+} from '#shared/ai-vault/contracts/ai-vault-runtime-session-delete'
+import { AiVaultSessionMovedToSchema } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
@@ -46,6 +47,7 @@ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
   z.object({
     useRealCodexHome: z.boolean(),
+    chatFolder: z.object({ movedTo: AiVaultSessionMovedToSchema }).optional(),
     cliForkSource: AiVaultChatForkSourceSchema.optional(),
     substituteCodexHome: z.string().optional(),
     installedAgentCommand: z.string().optional(),
@@ -205,6 +207,10 @@ export async function prepareRuntimeAiVaultSessionResume(
     copying ? { observeOnly: true } : { wake: true, personAsked: true }
   )
   if (response.ok !== true) {
+    // An older host doesn't know the question; the row stands as it is.
+    if ('chatFolder' in args && response.error.code === 'invalid_argument') {
+      return { useRealCodexHome: false }
+    }
     throw new Error(response.error.message)
   }
   const parsed = aiVaultPrepareSessionResumeResultSchema.safeParse(response.result)

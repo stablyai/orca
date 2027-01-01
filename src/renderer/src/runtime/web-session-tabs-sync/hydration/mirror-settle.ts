@@ -12,7 +12,7 @@ import type { WebSessionTabsSnapshotDecision } from '../tracking/tracking-decisi
 /** Proof that the store patch committed and its host evidence may be settled. */
 export type HostSessionMirrorSettle = () => void
 
-export type HostSessionMirrorPatchFrame = {
+type HostSessionMirrorPatchFrame = {
   source?: RuntimeMobileSessionTabsResult
   environmentId: string
   worktreeId: string

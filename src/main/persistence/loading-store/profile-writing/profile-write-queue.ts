@@ -22,16 +22,20 @@ export type QueuedDurableMutationBatch = {
 }
 
 /** What a queued snapshot write must cover; flushes that join it before it starts widen it. */
-export type SnapshotCapture = {
+type SnapshotCapture = {
   skipIfClean: boolean
   /** Save every domain, not just tracked ones. */
   allDomains: boolean
   pendingSnapshotFileWork: Promise<void> | null
 }
 
+type QueuedSnapshot = { completion: Promise<void>; capture: SnapshotCapture }
+
 /** Orders writes to the profile, and lets work that has not started yet join the write before it. */
 export class ProfileWriteQueue {
-  private snapshot: { completion: Promise<void>; capture: SnapshotCapture } | undefined
+  private snapshot: QueuedSnapshot | undefined
+  /** The newest snapshot that has not begun, even once later writes queue behind it. */
+  private waitingSnapshot: QueuedSnapshot | undefined
   private batch: QueuedDurableMutationBatch | undefined
   /** FIFO memory-admission tail serializing save-first and write-behind mutations without blocking on background snapshot flushes. */
   private lastAdmission: Promise<void> | undefined
@@ -80,6 +84,9 @@ export class ProfileWriteQueue {
       if (this.snapshot?.completion === write) {
         this.snapshot = undefined
       }
+      if (this.waitingSnapshot?.completion === write) {
+        this.waitingSnapshot = undefined
+      }
     })
     if (!background) {
       this.lastBarrier = write
@@ -95,13 +102,21 @@ export class ProfileWriteQueue {
   }
 
   enqueueSnapshot(
-    options: { background: boolean; joinable: boolean; skipIfClean: boolean; allDomains: boolean },
+    options: {
+      background: boolean
+      joinable: boolean
+      /** Join a waiting snapshot from before later writes; it reads the state only when it begins. */
+      joinsAnyWaiting: boolean
+      skipIfClean: boolean
+      allDomains: boolean
+    },
     write: (capture: SnapshotCapture) => Promise<void>
   ): Promise<void> {
-    const { background, joinable, ...captured } = options
+    const { background, joinable, joinsAnyWaiting, ...captured } = options
     const pendingSnapshotFileWork = this.pendingWork.snapshotFileWork
-    if (joinable && this.snapshot) {
-      const { capture, completion } = this.snapshot
+    const joined = joinsAnyWaiting ? this.waitingSnapshot : this.snapshot
+    if (joinable && joined) {
+      const { capture, completion } = joined
       capture.skipIfClean &&= captured.skipIfClean
       // Explicit flushes must still save every domain for getter edits outside tracked domains.
       capture.allDomains ||= !capture.skipIfClean
@@ -117,11 +132,14 @@ export class ProfileWriteQueue {
       if (this.snapshot?.capture === capture) {
         this.snapshot = undefined
       }
+      if (this.waitingSnapshot?.capture === capture) {
+        this.waitingSnapshot = undefined
+      }
       return write(capture)
     }
     const completion = this.enqueue(run, undefined, background)
     if (joinable) {
-      this.snapshot = { completion, capture }
+      this.snapshot = this.waitingSnapshot = { completion, capture }
     }
     return completion
   }

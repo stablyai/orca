@@ -18,7 +18,7 @@ import {
 } from '@/runtime/hosts/updates/managed-server-copy'
 
 /** Only counted terminals can proceed directly. A legacy chat handoff needs confirmation. */
-export type WslHostDeferredUpdateAction =
+type WslHostDeferredUpdateAction =
   | 'update-keeping-terminals'
   | 'confirm-legacy-chats'
   /** The server stopped and could not restart; plain Update defers again, so it opens the Update anyway confirm (#52171). */

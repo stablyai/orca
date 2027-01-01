@@ -52,7 +52,7 @@ const revealFrames = createNativeChatRevealScheduler(
   documentInputPending
 )
 
-export type NativeChatPacedText = {
+type NativeChatPacedText = {
   text: string
   revealing: boolean
   fading: boolean

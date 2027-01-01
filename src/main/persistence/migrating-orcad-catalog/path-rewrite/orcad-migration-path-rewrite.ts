@@ -76,7 +76,7 @@ type Step =
   | { type: 'values' }
   | { type: 'keys' }
 
-export function parseFieldLocation(at: string): Step[] {
+function parseFieldLocation(at: string): Step[] {
   const steps: Step[] = []
   for (const token of at.match(/[^.[\]{}]+|\[\]|\{\}|\{key\}/g) ?? []) {
     steps.push(

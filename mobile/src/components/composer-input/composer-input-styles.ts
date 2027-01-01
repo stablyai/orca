@@ -61,7 +61,7 @@ const labelControl = {
 const groupOfOne = (colors: MobilePalette) =>
   ({
     borderWidth: 0,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   }) as const
 
@@ -179,7 +179,7 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   },
   sendButton: {
     ...roundControl,
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   },
   compactSendButton: {
     width: COMPOSER_COMPACT_CONTROL_SIZE,
@@ -195,7 +195,7 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   sendLabelButton: {
     ...labelControl,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   },
   // Unframed, so a small inset is enough and leaves a long label more room.
   ghostLabelButton: {

@@ -2,8 +2,8 @@
 // AccountList do with them (Set as default, Share setup, and Disconnect's confirm).
 import { useCallback, useEffect } from 'react'
 import { Share } from 'react-native'
-import { googleAppExportFileName } from '../../../../src/shared/google/google-console-setup'
-import { joinSentences } from '../../../../src/shared/text/sentence-joining'
+import { googleAppExportFileName } from '#shared/google/google-console-setup'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'

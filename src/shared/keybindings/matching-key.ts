@@ -7,6 +7,8 @@ import {
 import { hasModifier, parseKeybinding } from './parser'
 import {
   accentedLetterFromInput,
+  macOptionLayoutKeyToken,
+  macOptionPositionKeyToken,
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
@@ -164,6 +166,15 @@ export function keyMatches(
   parsed: ParsedKeybinding,
   platform: NodeJS.Platform
 ): boolean {
+  const layoutKey = macOptionLayoutKeyToken(input, platform)
+  if (layoutKey !== undefined) {
+    // Why: no German key is labelled ], so the + key in its position keeps the ] shortcuts.
+    return (
+      layoutKey === parsedKey ||
+      (physicalCodeKeyTokenFromInput(input) === parsedKey &&
+        macOptionPositionKeyToken(input, layoutKey) !== null)
+    )
+  }
   if (parsedKey.length === 1 && parsedKey >= 'A' && parsedKey <= 'Z') {
     return letterKeyMatches(input, parsedKey, parsed, platform)
   }

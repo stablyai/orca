@@ -43,7 +43,7 @@ export function planSkillDeleteMoves(
     })
 }
 
-export type SkillDeleteStagingOutcome =
+type SkillDeleteStagingOutcome =
   | { status: 'staged' }
   | { status: 'rolled-back'; error: unknown }
   | { status: 'partial'; error: unknown; stagedPaths: string[] }
@@ -70,7 +70,7 @@ export async function stageSkillDeleteMoves(input: {
   return { status: 'staged' }
 }
 
-export async function rollbackSkillDeleteMoves(
+async function rollbackSkillDeleteMoves(
   staged: readonly SkillDeleteJournalMove[],
   filesystem: SkillInstallFilesystem
 ): Promise<string[]> {
@@ -86,7 +86,7 @@ export async function rollbackSkillDeleteMoves(
   return unrestored
 }
 
-export type SkillDeleteRemovalOutcome = { removedPaths: string[]; unremoved: string[] }
+type SkillDeleteRemovalOutcome = { removedPaths: string[]; unremoved: string[] }
 
 export async function removeStagedSkillDeleteMoves(
   moves: readonly SkillDeleteJournalMove[],

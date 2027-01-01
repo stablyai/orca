@@ -8,17 +8,17 @@ import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 
-export type FreshnessSchedulerDeps = {
+type FreshnessSchedulerDeps = {
   getStatusEntries: () => AcceptedAgentStatuses
   bumpEpochs: (keys?: readonly string[]) => void
 }
-export type FreshnessScheduler = {
+type FreshnessScheduler = {
   schedule: () => void
   scheduleDeferred: () => void
   noteChanges: (changes: readonly AgentStatusChange[]) => void
   dispose: () => void
 }
-export const agentStatusFreshnessScanCounters = { fullScans: 0, cachedScans: 0, entryVisits: 0 }
+const agentStatusFreshnessScanCounters = { fullScans: 0, cachedScans: 0, entryVisits: 0 }
 export function createFreshnessScheduler(deps: FreshnessSchedulerDeps): FreshnessScheduler {
   const deadlines = new KeyedDeadlines()
   let source: AcceptedAgentStatuses | null = null

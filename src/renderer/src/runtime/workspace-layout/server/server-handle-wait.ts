@@ -5,12 +5,12 @@ import type { WorkspaceLayoutRecordsFrame } from '#shared/workspace-layout/publi
 // session.tabs lists a slept or exited terminal without a handle too, and such a pane must not wait forever.
 
 /** How long a bound pane waits for its handle before it is drawn unbound, as it was before the wait. */
-export const SERVER_HANDLE_WAIT_MS = 5_000
+const SERVER_HANDLE_WAIT_MS = 5_000
 
 /** Whether a bound pane without a handle still waits for one; false once that wait ran out. */
-export type AwaitsServerHandle = (hostTabId: string, leafId: string) => boolean
+type AwaitsServerHandle = (hostTabId: string, leafId: string) => boolean
 
-export type ServerHandleWaits = {
+type ServerHandleWaits = {
   /** Tracks one draw of a workspace: ask `awaitsHandle` per waiting pane, then call `end`. */
   begin: (key: string) => { awaitsHandle: AwaitsServerHandle; end: () => void }
   forget: (key: string) => void

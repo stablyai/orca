@@ -2,26 +2,23 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
-import {
-  parseWslUncPath,
-  toLinuxPath,
-  toWindowsWslPath
-} from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toLinuxPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import {
   ensureCodexDaemonSocketGuard,
   syncSystemConfigIntoManagedCodexHome
 } from '../../codex/configuration/settings/codex-config-mirror'
 import {
+  codexCustomProviderUsesOpenAiAuth,
   codexModelProviderSkipsOpenAiAuth,
   readCodexTopLevelModelProvider
 } from '../../codex/structured/launch/codex-model-provider-config'
 import { readCodexTopLevelString } from '../../codex/configuration/toml/config-toml-top-level-string'
 import type { CodexHostLoginConfig } from '../credentials/codex-account-identity'
 import type { Store } from '../../persistence/loading-store/store'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import {
   isWslDistroRunning,
   wasWslDistroLastSeenRunningSettled
@@ -118,14 +115,18 @@ export class CodexConfigMirror {
   }
 
   assertOAuthAccountAddAllowed(canonicalConfig: CanonicalCodexConfig | null): void {
-    const modelProvider = canonicalConfig
-      ? readCodexTopLevelModelProvider(canonicalConfig.contents)
-      : null
-    if (!modelProvider || modelProvider === 'openai') {
+    if (!canonicalConfig) {
+      return
+    }
+    const modelProvider = readCodexTopLevelModelProvider(canonicalConfig.contents)
+    if (
+      !modelProvider ||
+      modelProvider === 'openai' ||
+      codexCustomProviderUsesOpenAiAuth(canonicalConfig.contents, modelProvider)
+    ) {
       return
     }
 
-    // A custom-provider pin would prevent the new OAuth credentials from being used.
     throw new HostCopyError('codexCustomProviderPinned', {
       provider: JSON.stringify(modelProvider)
     })

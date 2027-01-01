@@ -13,6 +13,7 @@ import {
   getCodexAccountErrorDescription,
   getCodexOnboardingSignInErrorDescription,
   isClaudeSignInClosedEarly,
+  isCodexAccountCancellation,
   isCodexSignInClosedEarly
 } from '@/lib/provider-accounts/provider-account-action-errors'
 import {
@@ -22,7 +23,7 @@ import {
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import { getFeatureWallUsageProviderConnection } from '../completion/feature-wall-usage-tracking'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -249,7 +250,7 @@ export function UsageAccountsCard(props: {
         }
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !isCodexAccountCancellation(error)) {
         if (isCodexSignInClosedEarly(error)) {
           showSignInClosedEarlyToast(
             'codex',

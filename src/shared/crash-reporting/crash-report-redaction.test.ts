@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  containsSecretLike,
-  redactSecretLike,
-  sanitizeCrashReportString
-} from './crash-report-redaction'
+import { containsSecretLike } from './contains-secret-like'
+import { redactSecretLike, sanitizeCrashReportString } from './crash-report-redaction'
 
 it('redacts env-style secret assignments whose key word has a prefix', () => {
   expect(
@@ -13,6 +10,88 @@ it('redacts env-style secret assignments whose key word has a prefix', () => {
   ).toBe(
     'NOTION_TOKEN=[redacted] MY_API_KEY=[redacted] DB_PASSWORD=[redacted] AWS_SECRET_ACCESS_KEY=[redacted] private_key=[redacted] access-key=[redacted]'
   )
+})
+
+it.each([
+  [
+    'GITHUB_TOKEN=\nCLIENT_SECRET="my top secret phrase"',
+    'GITHUB_TOKEN=\nCLIENT_SECRET=[redacted]'
+  ],
+  ['API_KEY=\r\nAUTH_TOKEN=Bearer synthetic-key', 'API_KEY=\r\nAUTH_TOKEN=[redacted]'],
+  [
+    'API_KEY=\nDATABASE_URL="postgres://internal secret words"',
+    'API_KEY=\nDATABASE_URL=[redacted]'
+  ],
+  ['token:\n  password: "my private words"', 'token:\n  password=[redacted]'],
+  ['token:\npassword:\n  "my private words"', 'token:\npassword=[redacted]'],
+  [
+    'token:\n  "secret": "my private words", "keep": 1',
+    'token:\n  "secret": [redacted], "keep": 1'
+  ],
+  ['token:\n  DB_PASS: "my private words"', 'token=[redacted]'],
+  ['token:\n  AUTHORIZATION: Basic abc123==', 'token=[redacted]'],
+  ['token:\n  DATABASE_URL=\n  "my private words"', 'token=[redacted]'],
+  ['token:\n  CLIENT_SECRET="first\nsecond"', 'token:\n  CLIENT_SECRET=[redacted]'],
+  ['token:\n  "my private words"', 'token=[redacted]'],
+  ['password:\n  QUJDREVG==', 'password=[redacted]'],
+  ['token:\n  "secret=my private words"', 'token=[redacted]'],
+  [
+    'Authorization: Basic QUJDREU=\nError: failed',
+    'Authorization: [redacted-secret]\nError: failed'
+  ],
+  [
+    'Authorization:\nBearer\nshort-key\nnext detail',
+    'Authorization:\n[redacted-secret]\nnext detail'
+  ],
+  [
+    'Authorization:\r\nBasic\r\nQUJDREU=\r\nError: failed',
+    'Authorization:\r\n[redacted-secret]\r\nError: failed'
+  ],
+  ['Authorization: Token\nshort-key status=401', 'Authorization: [redacted-secret] status=401'],
+  ['token:\nBearer "my private words"', 'token=[redacted]'],
+  ['token:\nBearer password="my private words"', 'token=[redacted]'],
+  [
+    String.raw`token:
+CLIENT_SECRET='my \'quoted\' private phrase' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+CLIENT_SECRET=\'my private phrase\' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+\"secret\": \"my \\\"quoted\\\" private phrase\", \"status\":401`,
+    String.raw`token:
+\"secret\": [redacted], \"status\":401`
+  ],
+  [
+    'token:\nCLIENT_SECRET=\\"first private\nsecond private\\" status=401',
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  ['token:\nCLIENT_SECRET="private_TOKEN="', 'token:\nCLIENT_SECRET=[redacted]'],
+  ['token:\nToken ="my private words"', 'token:\nToken=[redacted]'],
+  ['token:\nBearer : "my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nprivateCredential42', 'token=[redacted]'],
+  ['token:\nAPI_KEY=Basic\r\n"my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nDOMException: denied', 'token=[redacted]\nDOMException: denied'],
+  ['token:\nFOO=\nTypeError: failed', 'token=[redacted]\nTypeError: failed'],
+  ['token:\nQUJDREU=\nError: failed', 'token=[redacted]\nError: failed'],
+  [
+    'password:\nFOO=\n  at async checkAuth (/app/auth.ts:12)',
+    'password=[redacted]\n  at async checkAuth ([redacted-path])'
+  ],
+  ['password:\nuser: password="my private words"', 'password=[redacted]'],
+  ['password:\nuser: Bearer password="my private words"', 'password=[redacted]'],
+  ['GITHUB_TOKEN=   \nTypeError: ECONNREFUSED', 'GITHUB_TOKEN=   \nTypeError: ECONNREFUSED'],
+  [
+    'Error: missing token:\n  at new CheckAuth (/app/auth.ts:12)',
+    'Error: missing token:\n  at new CheckAuth ([redacted-path])'
+  ]
+])('protects a credential across a line break in crash details %#', (input, expected) => {
+  expect(sanitizeCrashReportString(input)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
 })
 
 it('leaves prose and non-secret assignments alone', () => {
@@ -255,6 +334,37 @@ it.each([
 })
 
 it.each([
+  {
+    name: 'Windows and macOS profile folders',
+    input:
+      'open C:\\Users\\John Smith\\AppData\\state.json failed, C:/Users/John Smith/a now, /Users/Mary Jane Smith/x.txt now, spawn C:\\Users\\Ana María Pérez\\x.exe ENOENT',
+    expected:
+      'open [redacted-path] failed, [redacted-path] now, [redacted-path] now, spawn [redacted-path] ENOENT'
+  },
+  {
+    name: 'prose after a path',
+    input: 'open C:\\Users\\bob\\a.ts and Retry later, /Users/bob read/write access denied',
+    expected: 'open [redacted-path] and Retry later, [redacted-path] read/write access denied'
+  },
+  {
+    name: 'a quoted path, which the quoted rules take whole',
+    input: 'open "C:/Users/John Smith/My Docs/a.txt" failed',
+    expected: 'open [redacted-path] failed'
+  },
+  {
+    name: 'a secret key inside a path, whose value stays redacted',
+    input:
+      'cwd C:/Users/John Smith/password: hunter2abc9 x, /Users/John Smith/a;password=\\"hunter2 abc\\" x, /Users/John Smith/Bearer abcdefghijklmnopqrstuvwxyz',
+    expected:
+      'cwd [redacted-path] Smith/password=[redacted] x, [redacted-path] Smith/a;password=[redacted] x, [redacted-path] Smith/[redacted-secret]'
+  }
+])('redacts profile names with spaces in crash reports: $name', ({ input, expected }) => {
+  const once = sanitizeCrashReportString(input)
+  expect(once).toBe(expected)
+  expect(sanitizeCrashReportString(once)).toBe(once)
+})
+
+it.each([
   ['an unquoted uppercase scheme', 'at f (FILE:///Users/alice/secret.log)'],
   ['an unquoted mixed-case scheme', 'at f (File:///home/alice/secret.log)'],
   ['a double-quoted uppercase scheme', 'opened "FILE:///Users/alice/My Docs/a.log" ok'],
@@ -362,6 +472,31 @@ it('never shows a secret that follows or is glued to a path', () => {
   ]) {
     expect(sanitizeCrashReportString(input)).toBe(expected)
   }
+})
+
+it('redacts a password after a Chinese, Japanese or Korean label or a fullwidth colon', () => {
+  for (const [input, expected] of [
+    ['登录密码：demo-not-real，点击后卡死', '登录密码=[redacted]，点击后卡死'],
+    ['パスワード: "demo not real" x', 'パスワード=[redacted] x'],
+    ['비밀번호: demo-not-real x', '비밀번호=[redacted] x'],
+    ['DB_PASSWORD：demo，not-real x', 'DB_PASSWORD=[redacted] x'],
+    ['open /Users/ada/a.png，密码: demo-not-real x', 'open [redacted-path]password=[redacted] x'],
+    ['cwd C:/Users/ada/my_password： demo-not-real x', 'cwd [redacted-path]password=[redacted] x'],
+    ['SSH 키 암호 문구: "demo not real" x', 'SSH 키 암호 문구=[redacted] x'],
+    ['パスフレーズ：demo-not-real x', 'パスフレーズ=[redacted] x'],
+    ['액세스 토큰: 1200-demo x', '액세스 토큰=[redacted] x'],
+    ['入力トークン：1200、出力トークン：3,400。', '入力トークン：1200、出力トークン：3,400。'],
+    ['密码：“demo not real\nnext line', '密码=[redacted]\nnext line'],
+    ['密码：「demo’s not real」 x', '密码=[redacted] x'],
+    ['open /tmp/a，密码：「demo’s not real」 x', 'open [redacted-path]password=[redacted] x']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+  }
+})
+
+it('leaves prose about passwords alone when no colon or equals sign follows the label', () => {
+  const prose = '忘记密码后页面卡死，密码错误。パスワードを忘れた。비밀번호 오류'
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
 })
 
 it('redacts Google and Gemini API keys without touching lookalikes', () => {

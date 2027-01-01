@@ -43,7 +43,7 @@ let stopWatchingActiveWorkspace: (() => void) | null = null
 
 /** A tab click records its activation only after an async hop; settle before comparing so a
  *  report can never race the user's own pick to the server. */
-export const VISIBLE_TAB_PICK_SETTLE_MS = 1500
+const VISIBLE_TAB_PICK_SETTLE_MS = 1500
 
 function connectionGeneration(environmentId: string): string {
   return `${captureWebSessionIntentOwner(environmentId).pairingRevision}\0${getRuntimeEnvironmentConnectionGeneration(environmentId)}`

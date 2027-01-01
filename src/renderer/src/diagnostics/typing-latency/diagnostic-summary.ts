@@ -46,7 +46,7 @@ export function typingSampleDurationMs(
   return startedAt === null ? null : Math.max(0, Math.round((stoppedAt ?? now) - startedAt))
 }
 
-export type WorktreeNestingCensus = {
+type WorktreeNestingCensus = {
   maxDepth: number
   nestedWorktrees: number
 }
@@ -61,7 +61,7 @@ function worktreeNestingKey(rawPath: string, foldPosixCase: boolean): string {
     : normalized
 }
 
-export function summarizeWorktreeNesting(
+function summarizeWorktreeNesting(
   worktrees: readonly WorktreeLike[],
   localPlatform: NodeJS.Platform = getRendererAppPlatform()
 ): WorktreeNestingCensus {
@@ -126,7 +126,7 @@ export type FocusedPaneCensus = {
   statusAgentType: string | null
 }
 
-export type TypingCensusStoreView = {
+type TypingCensusStoreView = {
   worktreesByRepo?: Record<string, WorktreeLike[]> | null
   tabsByWorktree?: Record<string, unknown[]> | null
   unifiedTabsByWorktree?: Record<string, unknown[]> | null
@@ -136,7 +136,7 @@ export type TypingCensusStoreView = {
   settings?: Record<string, unknown> | null
 }
 
-export type TypingSettingsCensus = {
+type TypingSettingsCensus = {
   /** Question 1 from the field report: is auto tab-title generation on? */
   tabAutoGenerateTitle: boolean | null
   compactWorktreeCards: boolean | null

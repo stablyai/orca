@@ -1,6 +1,6 @@
 import { diffArrays } from 'diff'
 import type { editor, Selection } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import { adoptDiskLineEnding } from './disk-line-ending'
 import { revealLinesLeftByEdits } from './reveal-lines-left-by-edits'
 import { viewStateFollower, type LinesHunk } from './view-state-after-line-edits'
@@ -305,6 +305,15 @@ function replaceModelContent(
   }
 }
 
+// Why: Monaco guesses indentation only when a model is created, so a file an agent rewrote on disk
+// (e.g. its first 4-space block) kept the old guess and Tab inserted the wrong width.
+function redetectDiskIndentation(model: editor.ITextModel, diskText: boolean): void {
+  if (diskText) {
+    const { insertSpaces, tabSize } = model.getOptions()
+    model.detectIndentation(insertSpaces, tabSize)
+  }
+}
+
 /** Reconcile retained models on remount: the React wrapper skips its initial value sync, hiding intervening external writes. */
 export function syncContentOnMount(
   editorInstance: editor.IStandaloneCodeEditor,
@@ -334,6 +343,7 @@ export function syncContentOnMount(
   // is still its own step.
   replaceModelContent(editorInstance, model, modelContent, normalizedContent, mode, false)
   restoreAppendSelections?.()
+  redetectDiskIndentation(model, diskText)
   return true
 }
 
@@ -356,6 +366,7 @@ export function syncContentUpdate(
   )
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
+    redetectDiskIndentation(model, diskText)
     return
   }
   if (extendsModelText(currentContent, normalizedContent)) {
@@ -390,7 +401,9 @@ export function syncContentUpdate(
       editorInstance.restoreViewState(viewState)
     }
     restoreAppendSelections?.()
+    redetectDiskIndentation(model, diskText)
     return
   }
   replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
+  redetectDiskIndentation(model, diskText)
 }

@@ -1,13 +1,13 @@
 // One Slack workspace's page in Connectors: the desktop's BotSlackCard and BotSlackSection. How to ask, its
 // waiting requests and people, who replies post as, and the card's menu and Remove.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
 import {
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
   BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY
-} from '../../../../src/shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, ExternalLink, Plus, RefreshCw } from 'lucide-react-native'
-import { botMembersFrom, slackMembersOf, type BotMember } from '../../../../src/shared/bot-types'
+import { botMembersFrom, slackMembersOf, type BotMember } from '#shared/bot-types'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -24,13 +24,11 @@ import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDe
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
 import { slackErrorMessage, slackRowFace } from './mobile-slack-copy'
-import {
-  BOT_SLACK_REMOVE_TIMEOUT_MS,
-  slackTeamState
-} from '../../../../src/shared/connector-bot-slack-contract'
+import { BOT_SLACK_REMOVE_TIMEOUT_MS, slackTeamState } from '#shared/connector-bot-slack-contract'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import { useConnectorPeople } from './MobileConnectorAccountParts'
 import { MobileSlackPostAsPage, slackPosterNames } from './MobileSlackPostAsPage'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotSlackPage(props: {
   client: RpcClient | null
@@ -149,7 +147,7 @@ export function MobileBotSlackPage(props: {
           ).then(async (result) => {
             setBusy(false)
             if (!result.ok) {
-              props.showToast(slackErrorMessage(result, props.hostName, t), 2400)
+              failToast(props.showToast, slackErrorMessage(result, props.hostName, t), 2400)
             }
             await slack.refresh()
             // Left meanwhile: the page the owner moved to stays.

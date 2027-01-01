@@ -6,12 +6,9 @@ import {
   TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
   TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
 } from '#shared/terminal/stream/terminal-multiplex-flow-control'
-import {
-  EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-  scanTerminalReplyQuerySequences
-} from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
 import { terminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
+import { DroppedTerminalQueries, type HeldOutput } from './dropped-terminal-queries'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 import type { TerminalRecoveryPoint } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
@@ -21,7 +18,6 @@ export const TERMINAL_QUERY_REPLAY_MAX_CHARS = 16 * 1024
 const OUTPUT_CREDIT_WINDOW_UNITS = 512 * 1024
 
 type PendingEscape = { seq: number; data: string; tail: string }
-type HeldOutput = TerminalOutputChunk & { replayedQueries?: true }
 
 export type TerminalOutputCredit = {
   deliver: (data: string, meta?: TerminalOutputMeta) => void
@@ -104,53 +100,15 @@ export function createTerminalOutputCredit(options: {
   let recovering = false
   let draining = false
   let disposed = false
-  // Snapshots omit control sequences; replay dropped queries so a waiting TUI still gets its reply.
-  let droppedQueries = ''
-  let droppedQueriesOverflowed = false
-  let queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+  const droppedQueries = new DroppedTerminalQueries(TERMINAL_QUERY_REPLAY_MAX_CHARS)
   let pendingEscape: PendingEscape | undefined
 
-  const collectDroppedQueries = (chunks: HeldOutput[]): void => {
-    for (const chunk of chunks) {
-      if (droppedQueriesOverflowed) {
-        return
-      }
-      if (chunk.replayedQueries) {
-        // An unsent replay is always first. Preserve its order and budget across overlapping snapshots.
-        droppedQueries = chunk.data
-        continue
-      }
-      const seq = chunk.meta?.seq
-      if (typeof seq !== 'number' || chunk.meta?.rawLength !== chunk.data.length) {
-        queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-        continue
-      }
-      const scan = scanTerminalReplyQuerySequences(
-        chunk.data,
-        seq - chunk.data.length,
-        queryScanState,
-        { ascii: chunk.data.length === chunk.bytes }
-      )
-      queryScanState = scan.state
-      for (const query of scan.queries) {
-        if (droppedQueries.length + query.data.length > TERMINAL_QUERY_REPLAY_MAX_CHARS) {
-          droppedQueriesOverflowed = true
-          break
-        }
-        droppedQueries += query.data
-      }
-    }
-  }
-
   const replayDroppedQueries = (): void => {
-    if (droppedQueries) {
-      const bytes = terminalStreamByteLength(droppedQueries)
-      held.unshift({ data: droppedQueries, bytes, replayedQueries: true })
-      heldBytes += bytes
+    const replay = droppedQueries.takeReplay()
+    if (replay) {
+      held.unshift(replay)
+      heldBytes += replay.bytes
     }
-    droppedQueries = ''
-    droppedQueriesOverflowed = false
-    queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   }
 
   const fits = (units: number): boolean =>
@@ -163,7 +121,7 @@ export function createTerminalOutputCredit(options: {
       dropCount += 1
     }
     if (dropCount > 0) {
-      collectDroppedQueries(held.splice(0, dropCount))
+      droppedQueries.collect(held.splice(0, dropCount))
       overflowed = true
     }
   }
@@ -187,13 +145,13 @@ export function createTerminalOutputCredit(options: {
         covered.push(chunk)
       }
     }
-    collectDroppedQueries(covered)
+    droppedQueries.collect(covered)
     held = kept
     // A second image at the same cut may arrive before any more live bytes.
     if (pendingEscape?.seq !== snapshotSeq || pendingEscape.tail !== escapeTail) {
       pendingEscape = undefined
       if (escapeTail !== undefined) {
-        const data = coveredEscapeTail(covered, snapshotSeq, escapeTail, queryScanState.pending)
+        const data = coveredEscapeTail(covered, snapshotSeq, escapeTail, droppedQueries.unfinished)
         if (data) {
           pendingEscape = { seq: snapshotSeq, data, tail: escapeTail }
         }

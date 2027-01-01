@@ -1,15 +1,15 @@
 import type { Translate } from '@/i18n/use-translate'
-import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import { getOptionalEmailAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import type {
   AntigravityAccountUsage,
   InactiveAntigravityRead,
   ProviderRateLimits
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { antigravityUnreadStatusResolver } from '../../../status-bar/accounts/AntigravityUnreadUsage'
 import type {
   AntigravityAccountState,
   AntigravityAccountSummary
-} from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
 export function agyAccountSearchText(account: AntigravityAccountSummary, fallback: string): string {
   return [account.displayName, account.email, account.subject, fallback, 'agy']

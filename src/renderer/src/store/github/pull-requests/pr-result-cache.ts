@@ -49,7 +49,7 @@ type GitHubPRResultCacheArgs = {
   requestStartedEntry?: AppState['hostedReviewCache'][string]
 }
 
-export function applyPRCacheResult(
+function applyPRCacheResult(
   cache: AppState['prCache'],
   cacheKey: string,
   pr: PRInfo | null,

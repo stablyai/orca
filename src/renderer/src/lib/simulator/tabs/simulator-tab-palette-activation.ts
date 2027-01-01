@@ -7,14 +7,14 @@ import {
   isUnifiedTabOwnedByWorktree
 } from '../../workspace/ownership/unified-tab-host-ownership'
 
-export type SimulatorTabPaletteActivationFailure = 'missing-tab' | 'missing-worktree'
+type SimulatorTabPaletteActivationFailure = 'missing-tab' | 'missing-worktree'
 
-export type SimulatorTabPaletteActivationResult =
+type SimulatorTabPaletteActivationResult =
   | { status: 'activated'; tabId: string }
   | { status: 'blocked' }
   | { status: 'failed'; reason: SimulatorTabPaletteActivationFailure }
 
-export type SimulatorTabPaletteActivationTarget = {
+type SimulatorTabPaletteActivationTarget = {
   executionHostId?: ExecutionHostId
   tabId: string
   worktreeId: string

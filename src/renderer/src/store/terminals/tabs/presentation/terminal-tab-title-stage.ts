@@ -1,11 +1,8 @@
-import { deriveGeneratedTabTitle } from '../../../../../../shared/agent-status/presentation/agent-tab-title'
-import { tabHasProtectedTitle } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { deriveGeneratedTabTitle } from '#shared/agent-status/presentation/agent-tab-title'
+import { tabHasProtectedTitle } from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../../../types'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import {

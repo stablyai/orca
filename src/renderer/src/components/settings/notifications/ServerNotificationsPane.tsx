@@ -2,7 +2,7 @@ import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-se
 import { Bot, MessageCircleQuestion, Siren } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
-import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import type { HostNotificationSettings } from '#shared/notifications/notification-settings-types'
 import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useServerSettingValue } from '../host-scope/use-host-setting'

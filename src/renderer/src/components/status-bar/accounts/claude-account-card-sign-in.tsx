@@ -1,14 +1,15 @@
 import { useRef, useState } from 'react'
 import type React from 'react'
 import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-sign-in'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import {
   getClaudeAccountErrorDescription,
@@ -161,20 +162,21 @@ function ClaudeAccountCardSignedOut({
 
 /** A failed switch's toast; a refusal for a signed-out account offers Sign in for that account. */
 export function toastClaudeSwitchFailure(error: unknown, signIn: () => void): void {
-  toast.error(
+  const [title, words] = uncodedFailureToastText(
     translate('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
-    {
-      description: getClaudeAccountErrorDescription(error),
-      ...(isClaudeAccountNeedsSignIn(error)
-        ? {
-            duration: 10_000,
-            classNames: INLINE_ACTION_CLASS_NAMES,
-            action: {
-              label: translate('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in'),
-              onClick: signIn
-            }
-          }
-        : {})
-    }
+    getClaudeAccountErrorDescription(error)
   )
+  toast.error(title, {
+    ...words,
+    ...(isClaudeAccountNeedsSignIn(error)
+      ? {
+          duration: 10_000,
+          classNames: INLINE_ACTION_CLASS_NAMES,
+          action: {
+            label: translate('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in'),
+            onClick: signIn
+          }
+        }
+      : {})
+  })
 }

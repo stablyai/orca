@@ -147,7 +147,7 @@ export type StructuredChatTabNamingFailure = {
 }
 
 /** Next-turn agent staged on a pre-work empty chat tab (`summary.status === null`), or null. */
-export function useStructuredChatTabPreWorkStagedAgent(
+function useStructuredChatTabPreWorkStagedAgent(
   tab: { entityId: string; executionHostId: string | null } | undefined
 ): string | null {
   const owner = tab?.executionHostId ?? null

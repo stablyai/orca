@@ -30,7 +30,7 @@ export function resolveMarkdownPreviewAnchorId(
 }
 
 // HTML scrolls to the document top for "#", and for "#top" when no element has that id.
-export function isMarkdownPreviewTopAnchor(rawAnchor: string): boolean {
+function isMarkdownPreviewTopAnchor(rawAnchor: string): boolean {
   return rawAnchor === '' || decodeURIComponentOrOriginal(rawAnchor).toLowerCase() === 'top'
 }
 

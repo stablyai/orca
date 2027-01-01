@@ -27,7 +27,7 @@ import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
 import { useMarkdownPreviewShortcut } from './view-mode/useMarkdownPreviewShortcut'
 import { useUntitledFileRename } from './panel/untitled-rename/useUntitledFileRename'
-import { extractFrontMatter } from '../../../../shared/markdown/markdown-front-matter'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import { useEditorContentChangeHandler } from './model-lifetime/buffer-text/use-editor-content-change-handler'
 import {
   selectEditorPanelGitBranchEntries,

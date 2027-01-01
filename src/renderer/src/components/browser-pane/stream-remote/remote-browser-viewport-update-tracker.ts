@@ -10,7 +10,7 @@ import {
   type RemoteBrowserViewportSize
 } from './stream/remote-browser-stream-tokens'
 
-export const REMOTE_BROWSER_VIEWPORT_UPDATE_CONFIRM_TIMEOUT_MS = 10_000
+const REMOTE_BROWSER_VIEWPORT_UPDATE_CONFIRM_TIMEOUT_MS = 10_000
 
 type ClampedDimensions = {
   width: number

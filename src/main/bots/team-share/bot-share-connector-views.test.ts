@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
 import { makeTestBot } from '../core/bot.test-fixture'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { botShareGoogleStatus, botShareTeamsState } from './bot-share-connector-views'

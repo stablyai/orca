@@ -1,3 +1,9 @@
+import {
+  findDataAccountRefusal,
+  isDataAccountRefusal,
+  type DataAccountRefusal
+} from '#shared/agent-launch/environment/managed-data-account-resume'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -24,6 +30,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FilesystemPathFlavor } from '../../../../../../shared/file-access/filesystem-path-flavor'
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
+import { readIpcErrorDetail } from '../../../../runtime/errors/ipc-error'
 import type { AiVaultResumeCommandSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { agentForksThroughChat } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { translate } from '@/i18n/i18n'
@@ -83,10 +90,37 @@ export function prepareAiVaultSessionResumeRequest(
 export async function prepareAiVaultTerminalResumeRequest(
   args: AiVaultPrepareSessionResumeArgs
 ): Promise<AiVaultPrepareSessionResumeResult> {
-  return aiVaultTerminalResumeResult(
-    args,
-    await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
+  try {
+    return aiVaultTerminalResumeResult(
+      args,
+      await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
+    )
+  } catch (error) {
+    const detail = readIpcErrorDetail(error)
+    const refusal = isDataAccountRefusal(detail) ? findDataAccountRefusal(detail) : null
+    if (refusal) {
+      throw new Error(dataAccountRefusalText(refusal))
+    }
+    throw error
+  }
+}
+
+/** The refusal's own sentence in the app's language; hosts send it in English. */
+function dataAccountRefusalText({ provider, reason }: DataAccountRefusal): string {
+  const agent = TUI_AGENT_DISPLAY_NAMES[provider]
+  if (reason === 'unreadable') {
+    return translate('terminal.accountRefusal.unreadable', "Couldn't read the {{agent}} account", {
+      agent
+    })
+  }
+  const removed = translate('terminal.accountRefusal.removed', '{{agent}} account removed', {
+    agent
+  })
+  const detail = translate(
+    'terminal.accountRefusal.removedDetail',
+    "This terminal's conversation was deleted with it."
   )
+  return `${removed}\n${detail}`
 }
 
 /** Prepare Switch to Terminal under the chosen account. CLI-forking agents copy at launch (copied:false); chat-forking agents need a host-created independent copy first (copied:true). */

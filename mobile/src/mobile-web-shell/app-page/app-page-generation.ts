@@ -1,4 +1,4 @@
-import { compareAppVersions } from '../../../../src/shared/app-lifecycle/identity/app-version'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { shellRunsGeneration } from '../host-gates/mobile-web-shell-gates'
 import type { ActiveGeneration, GenerationStore } from '../generations/generation-store'
 import { generationDirectoryPath } from '../generations/generation-store-file-system'

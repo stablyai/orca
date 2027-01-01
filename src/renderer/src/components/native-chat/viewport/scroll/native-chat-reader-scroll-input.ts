@@ -140,13 +140,13 @@ type ReaderScrollCallbacks = {
   onReaderAct?: () => void
 }
 
-export type NativeChatReaderScrollInputHandlers = Pick<
+type NativeChatReaderScrollInputHandlers = Pick<
   React.HTMLAttributes<HTMLDivElement>,
   'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'onClick' | 'tabIndex' | 'role'
 >
 
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
-export function nativeChatReaderScrollInputHandlers({
+function nativeChatReaderScrollInputHandlers({
   onReaderAct,
   onReaderScroll,
   onLeaveEnd,

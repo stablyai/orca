@@ -33,6 +33,7 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { botOfSession } from '../chats/bot-session-tabs'
+import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
 import {
   readBotConversationActsFor,
@@ -82,15 +83,15 @@ export function requireStillFullAccess(context: Pick<RpcContext, 'callerScope' |
   }
 }
 
-/** `end` stops a sign-in this call started, once the teammate who called may no longer change the
- *  agent; nothing for the owner's own. */
+/** Ends a sign-in this call started, once the teammate who called may no longer change the agent;
+ *  nothing for the owner's own. */
 export function endSignInWithAccess(
   context: Pick<RpcContext, 'callerScope' | 'runtime'>,
-  end: () => unknown
+  signIn: Parameters<BotShareRoles['endWithAccess']>[1]
 ): void {
   const teammate = actingTeammateOf(context)
   if (teammate) {
-    context.runtime.parts.bots.records.shareRoles.endWithAccess(teammate, end)
+    context.runtime.parts.bots.records.shareRoles.endWithAccess(teammate, signIn)
   }
 }
 

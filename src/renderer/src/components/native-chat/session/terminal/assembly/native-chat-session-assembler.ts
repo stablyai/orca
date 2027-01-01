@@ -19,13 +19,13 @@ import {
 } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 
 /** For the same turn, prefer transcript over hook over scrape. */
-export type NativeChatSources = {
+type NativeChatSources = {
   transcript?: NativeChatMessage[]
   hook?: NativeChatMessage[]
   scrape?: NativeChatMessage[]
 }
 
-export type AssembleNativeChatSessionInput = {
+type AssembleNativeChatSessionInput = {
   sources: NativeChatSources
   sessionId: string | null
   agent: AgentType

@@ -60,7 +60,7 @@ export async function selectImportFolder(
   if (signal.aborted || owner.isDestroyed()) {
     return { status: 'canceled' }
   }
-  const found = await discoverImportFolder(directory)
+  const found = await discoverImportFolder(directory, signal)
   if (signal.aborted || owner.isDestroyed()) {
     return { status: 'canceled' }
   }

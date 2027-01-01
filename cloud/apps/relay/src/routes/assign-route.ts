@@ -15,7 +15,7 @@ import { readBearer, type RelayTokenClaims } from '../authentication/relay-token
 import type { RelayConfig } from '../config.js'
 import { EDGE_CELL_ID } from '../edge-relay.js'
 import { relayHostLogDigest } from '../observability/relay-host-log-digest.js'
-import type { AssignmentUnavailableCause } from '../observability/relay-observability.js'
+import type { AssignmentUnavailableCause } from '../observability/relay-runtime-observer.js'
 import { createAssignAdmission } from './assign-admission.js'
 import { placeOnEdge } from './assign-edge-placement.js'
 import { rejectFailedAssignment } from './assign-failure.js'

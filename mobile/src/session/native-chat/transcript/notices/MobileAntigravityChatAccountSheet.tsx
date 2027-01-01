@@ -9,6 +9,7 @@ import {
   type AntigravityChatAccounts
 } from '../../../../accounts/antigravity-account-switch'
 import type { AntigravityAccountState } from '../../../../accounts/provider-account-operations'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 /** The chat's Antigravity account sheet and the row's way to open it; null `open` offers none. */
 export function useMobileAntigravityChatAccountSheet(
@@ -67,7 +68,7 @@ export function MobileAntigravityChatAccountSheet({
       },
       (error: unknown) => {
         if (current) {
-          onToast(failureText(t, error))
+          failToast(onToast, failureText(t, error))
           onClose()
         }
       }
@@ -92,7 +93,7 @@ export function MobileAntigravityChatAccountSheet({
                 'This chat cannot move to another account. Hand it off to another agent instead.'
               )
         ),
-      (error: unknown) => onToast(failureText(t, error))
+      (error: unknown) => failToast(onToast, failureText(t, error))
     )
   }
   const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')

@@ -1,7 +1,7 @@
 // One drill-in of the settings view: each mounts the section component that owns it.
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
 import { BotAgentSettings, BotPermissionSettings } from '../../settings/bots/BotGeneralSettings'
 import type { BotHome } from '../../settings/bots/bot-home-files'
@@ -21,7 +21,13 @@ import { BotWhoCanAskPage } from './BotWhoCanAskPage'
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
 function SoulPage({ bot, home }: { bot: Bot; home: BotHome }): React.JSX.Element {
-  return <BotSoulBody home={home} onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')} />
+  return (
+    <BotSoulBody
+      bot={bot}
+      home={home}
+      onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')}
+    />
+  )
 }
 
 /** The bot's home folder isn't loaded in this window, so its files can't be read here. */

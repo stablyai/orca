@@ -4,10 +4,10 @@ import { MIN_TEXT_CONTRAST } from './plugin-theme-contrast-rules'
 import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
 import { contrastRatio, mix, over, type Rgba } from '#shared/color/rgba-contrast'
 
-export const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
+const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
 // Plugin themes' ceiling: the pre-frame depth, so a theme's active pill over --tab-bar (else --card) looks as before.
 // main.css paints built-in strips deeper (--tab-contrast-mix), over the frame.
-export const TAB_CONTRAST_MIX = { light: 10, dark: 14 } as const
+const TAB_CONTRAST_MIX = { light: 10, dark: 14 } as const
 // Keep in sync with --pill-active-unfocused-mix and --strip-bg-unfocused-group in main.css.
 const UNFOCUSED_ACTIVE_PILL_MIX = { light: 35, dark: 30 } as const
 const LIGHT_UNFOCUSED_STRIP_DARKEN = 4
