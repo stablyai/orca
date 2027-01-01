@@ -23,6 +23,7 @@ import {
   type ShellReturnWatch,
   type IdleRunVerdict
 } from './automation-run-agent-evidence'
+import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
 import { readProvenTerminalExit } from '../../runtime/terminal/wait/terminal-wait-results'
 
 const TERMINAL_SNAPSHOT_LIMIT = 2_000
@@ -143,7 +144,8 @@ async function settleIdlePane(
         () => null,
         readProvenTerminalExit
       )
-      if (exit) {
+      // Quitting a finished agent and its shell ends as before.
+      if (exit && !(exit.kind === 'exited' && isUserQuitExitStatus(exit.exitCode))) {
         return observationOf(judgeRunExit(exit, judged), tail, judged)
       }
     }

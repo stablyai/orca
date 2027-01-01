@@ -355,7 +355,7 @@ it.each([
   }
 )
 
-it('fails when the terminal dies with a proven signal during idle settling, while a closed tab ends as before', async () => {
+it('fails when the terminal dies with a proven signal during idle settling, while a closed tab or a quit shell ends as before', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
   onTestFinished(() => {
     vi.useRealTimers()
@@ -410,6 +410,8 @@ it('fails when the terminal dies with a proven signal during idle settling, whil
     ])
   ).toMatchObject({ status: 'completed', error: null })
   expect(await observe({ kind: 'operator_close' })).toMatchObject({ status: 'completed' })
+  // Ctrl-C in the agent, then Ctrl-D in its shell.
+  expect(await observe({ kind: 'exited', exitCode: 130 })).toMatchObject({ status: 'completed' })
 })
 
 it.each([
