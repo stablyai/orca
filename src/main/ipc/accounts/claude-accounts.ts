@@ -1,19 +1,10 @@
 import { desktopSelection } from '../../providers/accounts/host-account-mutation-queue'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
-import type { ClaudeHostRunningSessionsMove } from '../../../shared/agent-accounts/managed-account-types'
-import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'
-
-/** The host's mover for the running Claude terminals the window doesn't hold. */
-export type MoveUnheldClaudeSessions = (
-  change: ClaudeHostSelectionChange,
-  heldPtyIds: ReadonlySet<string>
-) => Promise<ClaudeHostRunningSessionsMove | undefined>
 
 export function registerClaudeAccountIpcHandlers(
   claudeAccounts: ClaudeAccountService,
-  moveUnheldSessions: MoveUnheldClaudeSessions,
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccountsAsync())
@@ -49,10 +40,5 @@ export function registerClaudeAccountIpcHandlers(
         args.accountId,
         args.runtime === 'wsl' ? undefined : 'desktop'
       )
-  )
-  ipc.handle(
-    'claudeAccounts:moveUnheldRunningSessions',
-    (_event, args: { change: ClaudeHostSelectionChange; heldPtyIds: string[] }) =>
-      moveUnheldSessions(args.change, new Set(args.heldPtyIds))
   )
 }

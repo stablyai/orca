@@ -40,7 +40,6 @@
 1 src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
 1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
-1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
 1 src/renderer/src/lib/agent-session/accounts/codex/codex-stale-pane-sweep.ts
 2 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts
 1 src/renderer/src/lib/agent-session/identity/claude-session-pane-holders.ts

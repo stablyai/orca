@@ -1,10 +1,4 @@
 import { ipcRenderer } from 'electron'
-import { subscribeToIpc } from '../subscribe-to-ipc'
-import type {
-  ClaudeAccountSelectionChange,
-  ClaudeHostRunningSessionsMove
-} from '../../../shared/agent-accounts/managed-account-types'
-import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { PreloadApi } from '../../api-types'
 
 export const claudeAccountsApi = {
@@ -24,15 +18,5 @@ export const claudeAccountsApi = {
     accountId: string | null
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
-  }) => ipcRenderer.invoke('claudeAccounts:select', args),
-  moveUnheldRunningSessions: (args: {
-    change: ClaudeHostSelectionChange
-    heldPtyIds: string[]
-  }): Promise<ClaudeHostRunningSessionsMove | undefined> =>
-    ipcRenderer.invoke('claudeAccounts:moveUnheldRunningSessions', args),
-  onSelectedElsewhere: (callback: (change: ClaudeAccountSelectionChange) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, change: ClaudeAccountSelectionChange) =>
-      callback(change)
-    return subscribeToIpc('claudeAccounts:selectedElsewhere', listener)
-  }
+  }) => ipcRenderer.invoke('claudeAccounts:select', args)
 } satisfies PreloadApi['claudeAccounts']

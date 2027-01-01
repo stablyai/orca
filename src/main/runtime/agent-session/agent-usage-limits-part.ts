@@ -1,6 +1,4 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
-import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
-import { manualAccountMovesEnabled } from '../../providers/accounts/manual-account-moves'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove
@@ -98,19 +96,9 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
   onClaudeAccountSelected(
     change: ClaudeAccountSelectionChange
   ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    const { claude, claudeSwitchNotices, hasNoWindow } = this.paneMoves
-    if (!manualAccountMovesEnabled('claude')) {
-      return claudeSwitchNotices.onAccountSelected(change)
-    }
+    const { claude, hasNoWindow } = this.paneMoves
     // A pick restarts nothing by itself; a host without a window still answers older clients.
     return hasNoWindow() ? claude.move(change) : Promise.resolve(undefined)
-  }
-
-  moveRunningClaudePanes(
-    change: ClaudeHostSelectionChange,
-    heldPtyIds?: ReadonlySet<string>
-  ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    return this.paneMoves.claude.move(change, heldPtyIds)
   }
 
   onAntigravityAccountSwitched(

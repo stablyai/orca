@@ -11,7 +11,6 @@ export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'runtime:mcpServersChanged',
   'runtime:threadsChanged',
   'ui:sleepingMailChanged',
-  'claudeAccounts:selectedElsewhere',
   'antigravityAccounts:selectedElsewhere',
   'linear:linkedIssueUpdated',
   'runtime:sidebarInputsChanged'

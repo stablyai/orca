@@ -167,9 +167,7 @@ export async function registerCoreHandlers({
       restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers,
       tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
     })
-    registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>
-      runtime.parts.usageLimits.moveRunningClaudePanes(change, held)
-    )
+    registerLazyClaudeAccountHandlers(claudeAccounts)
     registerLazyAccountAndDiagnosticIpcHandlers(rateLimits)
     registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
     registerGitHubHandlers(store, stats, runtime.parts.events)

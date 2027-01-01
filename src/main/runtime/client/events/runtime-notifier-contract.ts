@@ -12,7 +12,6 @@ import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
 } from '../../../../shared/file-access/runtime-editor-file-open'
-import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
 import type { AgentHeldForUnsentTextEvent } from '../../../../shared/agent-accounts/usage-limited-switch'
 import type { AntigravityAccountSelectionChange } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AgentLaunchPaneVerdictEvent } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
@@ -269,6 +268,5 @@ export type RuntimeNotifier = {
 }
 
 type AccountSelectedElsewhere = {
-  claude: ClaudeAccountSelectionChange
   antigravity: AntigravityAccountSelectionChange
 }
