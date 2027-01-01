@@ -140,7 +140,9 @@ export function BotPluginChatCard({
         : signIn(t('bots.telegram.card.setUpAgain', 'Set up again'))
     }
   }
-  const notice = notices[kind]
+  const ownerReconnects =
+    bot.shareViewer?.ownerConnects && ['signed-out', 'other-bot', 'lost'].includes(kind)
+  const notice = notices[ownerReconnects ? 'credentials-unreadable' : kind]
   const howToAsk = t(
     'bots.pluginChat.howToAsk',
     'Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.',

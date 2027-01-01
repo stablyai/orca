@@ -34552,6 +34552,7 @@
       "reconnecting": "다시 연결 중…",
       "credentialsUnreadable": "자격 증명을 읽을 수 없음",
       "credentialsUnreadableOwner": "{{host}}에 저장된 자격 증명을 읽을 수 없습니다. 소유자가 해당 컴퓨터에서 다시 설정해야 합니다.",
+      "ownerConnects": "이 봇의 소유자만 이 앱을 연결할 수 있습니다.",
       "failedToStart": "시작하지 못함"
     },
     "webhooks": {

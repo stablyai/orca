@@ -127,7 +127,7 @@ export function BotTelegramCard({
   // Setting up again replaces every agent's saved credentials, so only the owner may.
   const unreadable = face.kind === 'credentials-unreadable'
   const lead =
-    unreadable && bot.shareViewer ? (
+    (unreadable && bot.shareViewer) || (face.kind === 'auth-error' && ownerConnects) ? (
       <BotConnectorNotice>
         {t(
           'bots.connector.credentialsUnreadableOwner',
@@ -193,7 +193,7 @@ export function BotTelegramCard({
       </BotConnectorNotice>
     ) : face.kind === 'auth-error' ? (
       <BotConnectorNotice
-        actionLabel={ownerConnects ? undefined : t('bots.telegram.card.reconnect', 'Reconnect')}
+        actionLabel={t('bots.telegram.card.reconnect', 'Reconnect')}
         disabled={busy}
         onAction={reconnectBot}
       >

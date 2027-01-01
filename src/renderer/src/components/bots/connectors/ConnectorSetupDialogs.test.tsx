@@ -6,18 +6,22 @@ import { makeBot } from '../../automations/automations-page-fixtures'
 import type { GoogleHostView } from '../google/google-connect-client'
 // Loaded up front, so the lazy dialog never waits on a slow import.
 import '../google/GoogleHostChoiceDialog'
+import '../plugin-chat/BotPluginSetupDialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { refreshBotSlack } from '@/lib/bot-slack-state'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import type { Bot } from '#shared/bot-types'
 import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
+import { TooltipProvider } from '../../ui/tooltip'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { BotWhoCanAskPicker } from '../access/BotWhoCanAskPicker'
 import { BotSlackCard } from '../slack/BotSlackCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
+import { pluginSetup } from '../plugin-chat/plugin-setup-request'
+import { PluginSetupMount } from '../plugin-chat/PluginSetupMount'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
 const google = vi.hoisted(() => {
@@ -78,6 +82,43 @@ it('opens the host choice only for the latest Connect Google read', async () => 
   await act(async () => second(noApp))
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// The setup was open when its bot went on a team: every refused read was asked again, without an end.
+it('stops asking the host once only the owner may connect the app', async () => {
+  const bot = { ...makeBot(), shareViewer: { accountId: 'bo', ownerName: 'Ada', teammates: [] } }
+  const asked: string[] = []
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtime: {
+      call: async ({ method }: { method: string }) => {
+        asked.push(method)
+        return { ok: false, error: { code: 'forbidden', message: 'refused' } }
+      }
+    }
+  })
+  publishBots([bot])
+  render(<PluginSetupMount />, { wrapper: TooltipProvider })
+  const app = { pluginKey: 'samples.acme', app: 'acme', name: 'Acme Chat', fields: [] }
+  const claim = { status: 'pending' as const, accountId: 'acme/7', code: 'pair 482913' }
+  const reads = () => asked.filter((method) => method === 'bots.plugin.claimState').length
+  vi.useFakeTimers()
+  try {
+    act(() => void pluginSetup.open(bot, { app, accountId: claim.accountId, claim }))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByText(claim.code)).toBeTruthy()
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(reads()).toBe(2)
+    act(() =>
+      publishBots([{ ...bot, shareViewer: { ...bot.shareViewer, ownerConnects: true as const } }])
+    )
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(reads()).toBe(2)
+    expect(screen.queryByText(claim.code)).toBeNull()
+    expect(screen.getByText('Only the owner of this bot can connect this app.')).toBeTruthy()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 const inSlack: Extract<ConnectorBotSlackState, { state: 'installed' }> = {

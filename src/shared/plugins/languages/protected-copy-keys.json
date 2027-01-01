@@ -908,6 +908,7 @@
     "bots.connect.signedInAs",
     "bots.connector.credentialsUnreadableOwner",
     "bots.connector.howToAsk",
+    "bots.connector.ownerConnects",
     "bots.connectorBrowser.copyLink",
     "bots.connectorBrowser.copyLinkDetail",
     "bots.connectorBrowser.localOrcaBrowser",

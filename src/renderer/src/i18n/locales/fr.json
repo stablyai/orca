@@ -34728,6 +34728,7 @@
       "reconnecting": "Reconnexion…",
       "credentialsUnreadable": "Impossible de lire les identifiants",
       "credentialsUnreadableOwner": "Impossible de lire les identifiants enregistrés sur {{host}}. Le propriétaire doit refaire la configuration sur cet ordinateur.",
+      "ownerConnects": "Seul le propriétaire de ce bot peut connecter cette application.",
       "failedToStart": "Échec du démarrage"
     },
     "webhooks": {

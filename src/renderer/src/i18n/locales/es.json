@@ -35208,6 +35208,7 @@
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "No se pudieron leer las credenciales",
       "credentialsUnreadableOwner": "No se pudieron leer las credenciales guardadas en {{host}}. El propietario tiene que configurarlo de nuevo en ese equipo.",
+      "ownerConnects": "Solo el propietario de este bot puede conectar esta aplicación.",
       "failedToStart": "Error al iniciar"
     },
     "webhooks": {

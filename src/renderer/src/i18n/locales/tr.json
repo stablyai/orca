@@ -35180,6 +35180,7 @@
       "reconnecting": "Yeniden bağlanılıyor…",
       "credentialsUnreadable": "Kimlik bilgileri okunamadı",
       "credentialsUnreadableOwner": "{{host}} üzerindeki kayıtlı kimlik bilgileri okunamadı. Sahibinin o bilgisayarda yeniden kurması gerekiyor.",
+      "ownerConnects": "Bu uygulamayı yalnızca bu botun sahibi bağlayabilir.",
       "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {

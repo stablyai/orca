@@ -34310,6 +34310,7 @@
       "reconnecting": "正在重新連線…",
       "credentialsUnreadable": "無法讀取憑證",
       "credentialsUnreadableOwner": "無法讀取 {{host}} 上已儲存的憑證。擁有者必須在該電腦上重新設定。",
+      "ownerConnects": "只有這個 bot 的擁有者可以連線此應用程式。",
       "failedToStart": "啟動失敗"
     },
     "webhooks": {
