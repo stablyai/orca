@@ -3744,6 +3744,7 @@
           "registerForWindowsShell": "명령 프롬프트 또는 PowerShell에서 Orca를 사용하려면 {{path}}을(를) 등록하세요.",
           "devLauncherOnly": "개발 모드에서는 검증용으로 생성된 실행기를 사용합니다.",
           "differentLauncher": "{{path}}이(가) 다른 실행기를 가리킵니다.",
+          "failedUpdateCopy": "Orca가 실패한 업데이트로 남은 임시 폴더에서 실행 중입니다. 다른 터미널에서 CLI를 사용하려면 Orca를 다시 설치하세요.",
           "launcherMissing": "이 Orca 빌드에 번들된 CLI 실행기가 없습니다.",
           "noWslDistro": "사용 가능한 WSL 배포판이 없습니다.",
           "notOrcaLauncherScript": "{{path}}이(가) 있지만 Orca 실행기 스크립트가 아닙니다.",
