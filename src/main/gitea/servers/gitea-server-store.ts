@@ -157,7 +157,9 @@ export async function deleteToken(serverId: string): Promise<void> {
     tokenFileCache.forget(serverId)
     try {
       await unlink(getTokenPath(serverId))
-    } catch {}
+    } catch {
+      // Best effort: the file may be gone already, and a removed server's token is never read.
+    }
   })
 }
 
