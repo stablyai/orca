@@ -131,12 +131,33 @@ export function McpServerAgentsGroup({
 
   const turn = async (changing: string[], on: boolean): Promise<void> => {
     const changed: string[] = []
-    for (const agent of changing) {
-      if (on && !(await consented(agent))) {
-        continue
+    try {
+      for (const agent of changing) {
+        if (on && !(await consented(agent))) {
+          continue
+        }
+        await setMcpServerAgent(target, server.id, agent, on)
+        changed.push(agent)
       }
-      await setMcpServerAgent(target, server.id, agent, on)
-      changed.push(agent)
+    } catch (error) {
+      if (changed.length === 0) {
+        throw error
+      }
+      // One toast for both: the sessions of the agents that did change still need the restart offer.
+      await showMcpServerChangeToast(
+        target,
+        t(
+          'settings.mcpServers.toast.agentsPartial',
+          'Changed {{name}} for {{changed}} of {{total}} agents before an error: {{reason}}',
+          {
+            name: mcpServerTitle(server.name),
+            changed: changed.length,
+            total: changing.length,
+            reason: botToolErrorMessage(error)
+          }
+        )
+      )
+      return
     }
     if (changed.length > 0) {
       const allChanged = changed.length === changing.length
