@@ -5,6 +5,7 @@ import { isPluginHookName, type PluginHookName } from '../contributions/plugin-h
 import type { PluginHookHandler } from './plugin-worker-hooks'
 import { PLUGIN_HOST_API_MINOR, pluginHostMethodsFor } from './plugin-host-api'
 import { PLUGIN_HOST_API_MAJOR } from './plugin-host-api-major'
+import { canonicalJson } from '../../json/canonical-json'
 import {
   pluginBridgeNameSchema,
   type PluginDataChanged,
@@ -96,6 +97,47 @@ function addTo<T>(set: Set<T>, entry: T): PluginDisposable {
   return { dispose: () => void set.delete(entry) }
 }
 
+/**
+ * One `workspace.changed` handler: it starts from the context as it is now, then hears only a
+ * context that differs from the last one it got.
+ * Why: Orca sends a worker a context when any of its handlers may not hold it yet, so the others
+ * can get one they already hold.
+ */
+function onWorkspaceChanged(
+  handlers: Set<(payload: unknown) => void | Promise<void>>,
+  handler: (payload: unknown) => void | Promise<void>,
+  hostCall: HostCall
+): PluginDisposable {
+  let held: string | undefined
+  let heardEvent = false
+  let active = true
+  const receive = (payload: unknown): void | Promise<void> => {
+    const signature = canonicalJson(payload)
+    if (signature === held) {
+      return
+    }
+    held = signature
+    return handler(payload)
+  }
+  const subscription = addTo(handlers, (payload: unknown) => {
+    heardEvent = true
+    return receive(payload)
+  })
+  // Why: an event that arrives before this read answers is dropped in favor of the event, which is
+  // newer except for the one that woke the worker. Main notes this read, so if that event was
+  // older, the next check sends the context again.
+  void hostCall('workspace.readContext')
+    // Returned, so a handler that throws or rejects is caught here as before.
+    .then((context) => (active && !heardEvent ? receive({ context }) : undefined))
+    .catch(() => undefined)
+  return {
+    dispose: () => {
+      active = false
+      subscription.dispose()
+    }
+  }
+}
+
 const WORKER_METHOD_NAMES: ReadonlySet<string> = new Set(pluginHostMethodsFor('worker'))
 const DEV_WORKER_METHOD_NAMES: ReadonlySet<string> = new Set(pluginHostMethodsFor('worker', true))
 
@@ -157,24 +199,13 @@ export function createPluginWorkerOrcaApi(input: {
         const name = PLUGIN_V1_EVENT_ALIASES.get(event) ?? event
         const handlers = tables.events.get(name) ?? new Set()
         tables.events.set(name, handlers)
+        if (event === 'workspace.changed') {
+          return onWorkspaceChanged(handlers, handler, hostCall)
+        }
         const v1Payload = name !== event || event === 'agent.status.changed'
-        const subscription = addTo(handlers, (payload: unknown) =>
+        return addTo(handlers, (payload: unknown) =>
           handler(v1Payload ? withV1WorktreeId(payload) : payload)
         )
-        if (event !== 'workspace.changed') {
-          return subscription
-        }
-        // Replay on subscribe: the handler starts from the context as it is now.
-        let active = true
-        void hostCall('workspace.readContext')
-          .then((context) => active && handler({ context }))
-          .catch(() => undefined)
-        return {
-          dispose: () => {
-            active = false
-            subscription.dispose()
-          }
-        }
       }
     }),
     hooks: Object.freeze({

@@ -54,6 +54,25 @@ function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
 
+function activeGroupTabId(snapshot: RuntimeMobileSessionTabsSnapshot): string | null | undefined {
+  return snapshot.tabGroups?.find((group) => group.id === snapshot.activeGroupId)?.activeTabId
+}
+
+/** Whether the tab in front or the focused pane may differ. A focused pane has its own surface id,
+ *  so `activeTabId` covers it. Cheap checks first, as `set` is hot. */
+function selectionMayDiffer(
+  previous: RuntimeMobileSessionTabsSnapshot | undefined,
+  next: RuntimeMobileSessionTabsSnapshot
+): boolean {
+  return (
+    previous === undefined ||
+    previous.activeTabId !== next.activeTabId ||
+    previous.activeTabType !== next.activeTabType ||
+    previous.activeGroupId !== next.activeGroupId ||
+    (previous.tabGroups !== next.tabGroups && activeGroupTabId(previous) !== activeGroupTabId(next))
+  )
+}
+
 type SnapshotVersionBumpFieldRole = 'version' | 'content'
 
 /** Exhaustive field table so adding any snapshot field fails typecheck until classified here. */
@@ -121,6 +140,22 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private payingWorktreeId: string | null = null
   private readonly changes = new KeyedChangeJournal(64)
   private readonly contentChanges = new KeyedChangeJournal(64)
+  private readonly selectionListeners = new Set<(worktreeId: string) => void>()
+
+  /** Calls `listener` after a write that may have moved a workspace's tab in front or focused
+   *  pane, or removed its list. Listeners must be cheap; they run inside every such write. */
+  onSelectionChanged(listener: (worktreeId: string) => void): () => void {
+    this.selectionListeners.add(listener)
+    return () => {
+      this.selectionListeners.delete(listener)
+    }
+  }
+
+  private notifySelectionChanged(worktreeId: string): void {
+    for (const listener of this.selectionListeners) {
+      listener(worktreeId)
+    }
+  }
 
   get changeCursor(): number {
     return this.changes.cursor()
@@ -258,7 +293,11 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       this.contentChanges.publish(changed)
     }
 
-    return super.set(key, value)
+    super.set(key, value)
+    if (this.selectionListeners.size > 0 && selectionMayDiffer(previous, value)) {
+      this.notifySelectionChanged(key)
+    }
+    return this
   }
 
   override delete(key: string): boolean {
@@ -280,11 +319,13 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
           this.keysByIdentity.delete(identity)
         }
       }
+      this.notifySelectionChanged(key)
     }
     return deleted
   }
 
   override clear(): void {
+    const cleared = this.selectionListeners.size > 0 ? [...this.keys()] : []
     if (this.size > 0) {
       this.changes.publish(null)
       this.contentChanges.publish(null)
@@ -295,5 +336,8 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.agentSessionRevisions.clear()
     this.keysByIdentity.clear()
     super.clear()
+    for (const key of cleared) {
+      this.notifySelectionChanged(key)
+    }
   }
 }

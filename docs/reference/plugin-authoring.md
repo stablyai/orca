@@ -206,6 +206,8 @@ It follows the normal rules: the plugin must be approved and granted the event's
 event in `contributes.events` (it starts if it is not running), and each of the plugin's open
 panels hears it once it has subscribed with `orca.on(event, …)`; with neither, it is refused.
 Installed plugins are refused. `--json` prints `{ pluginKey, event, delivered: { worker, panels } }`.
+A worker's `workspace.changed` handler skips a context it already holds, so emitting the same
+context twice calls it once.
 A handler's errors land in `orca plugin logs` and `orca plugin dev watch`.
 
 To call a worker's `orca.panels.handle(name, …)` handler without opening its panel, use
@@ -343,8 +345,16 @@ native chat has no terminal, so its `terminalId` is `null` in the list and missi
 Otherwise `terminalId` is the id `workspace.readContext` lists (with each terminal's `title`) and
 `terminal.sendText` takes; an event's `paneKey` is Orca's own pane id. `workspace.changed`
 (`workspace:read`) carries the new `workspace.readContext` answer whenever focus moves to another
-workspace or its terminals open, close or are renamed, and once right when a panel or worker
-subscribes, so a panel never polls and never starts out stale.
+workspace, its terminals open, close or are renamed, another tab or pane comes to the front, or the
+agent in front gets or changes a session, and once right when a panel or worker subscribes, so a
+panel never polls and never starts out stale. It fires only when the answer the plugin gets
+changes, so a tab or pane switch that leaves it the same sends nothing; a move to another
+workspace can fire even when the answer looks the same. A worker that is not running is started by `workspace.changed` only when the answer it gets
+changes from Orca's previous check, so the first check after Orca starts starts none. In that
+answer, `activeTerminalId` is the terminal of the focused pane in the tab in front.
+`activeSessionId` is the session the tab in front shows, a native chat's too, as `agents.list`
+gives it in `sessionId`. Only plugins with `agent:read` get `activeSessionId`. Each field is absent
+when the tab in front has none.
 
 ```ts
 import { atom, host, on, set } from 'orca'

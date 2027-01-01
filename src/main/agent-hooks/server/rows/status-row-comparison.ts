@@ -15,7 +15,8 @@ export function toMutationIdentity(
     ...(row.providerSession ? { providerSession: row.providerSession } : {}),
     ...(row.payload.agentType ? { agentType: row.payload.agentType } : {}),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
-    ...(row.terminalHandle ? { terminalHandle: row.terminalHandle } : {})
+    ...(row.terminalHandle ? { terminalHandle: row.terminalHandle } : {}),
+    ...(row.providerSessionOnly ? { providerSessionOnly: true } : {})
   }
 }
 

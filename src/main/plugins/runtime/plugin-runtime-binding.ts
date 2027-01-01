@@ -32,9 +32,16 @@ import {
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
+import type { MobileSessionSnapshotsByWorktree } from '../../runtime/session-tabs/publication/mobile-session-snapshots-by-worktree'
+import { pluginActiveTab } from './plugin-active-tab'
+import type {
+  AgentHookStatusRowIdentity,
+  AgentHookStatusRowMutation
+} from '../../agent-hooks/server/rows/status-subscribers'
 
 type PluginEvents = {
-  emitEvent(event: PluginEventName, payload: unknown): void
+  /** `previous`: for `workspace.changed`, the payload of the watcher's previous read. */
+  emitEvent(event: PluginEventName, payload: unknown, previous?: unknown): void
   /** Whether any approved worker or open panel listens, so unheard events cost nothing. */
   wantsEvent(event: PluginEventName): boolean
 }
@@ -46,6 +53,7 @@ type RuntimeDelegateSource = {
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
     queries: Pick<TerminalQueriesPart, 'listTerminals'>
+    tabs: { mobileSessionTabsByWorktree: Pick<MobileSessionSnapshotsByWorktree, 'get'> }
     workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'>
   }
 }
@@ -96,6 +104,8 @@ export function pluginRuntimeDelegate(
     ...(callRuntime ? { callRuntime } : {}),
     resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.parts.queries.listTerminals(...args),
+    readActiveTab: (worktreeId) =>
+      pluginActiveTab(runtime.parts.tabs.mobileSessionTabsByWorktree.get(worktreeId)),
     sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
     dispatchPluginNotification: async (input) => {
@@ -249,38 +259,71 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
+  const tab = context ? (delegate.readActiveTab?.(context.worktreeId) ?? null) : null
+  const active = { tab, agentStatuses: tab ? (delegate.listAgentStatuses?.() ?? []) : [] }
   return {
-    change: { context: projectPluginWorkspaceContext(context, terminals) },
+    change: { context: projectPluginWorkspaceContext(context, terminals, active) },
     worktreeId: context?.worktreeId ?? null
   }
 }
 
 /**
+ * The parts of an agent row that `activeSessionId` reads: where the row is, its session, and
+ * whether it only keeps a dismissed agent's resume identity, which the context skips.
+ */
+function agentRowKey(row: AgentHookStatusRowIdentity | null): string {
+  return row
+    ? JSON.stringify([
+        row.paneKey,
+        row.worktreeId,
+        row.terminalHandle,
+        row.providerSession?.id,
+        row.providerSessionOnly === true
+      ])
+    : ''
+}
+
+/**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed), re-read the context and emit when it differs from the last one sent.
- * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
+ * or are renamed), the focused workspace's tab in front or focused pane changes, or an agent row
+ * gains, loses or changes its session, re-read the context and emit it.
+ * Why: every read is emitted, and delivery tells each subscriber only of a context it does not
+ * hold yet (`PluginWorkspaceChangeFilter`). One shared "last sent" here would hide a change from a
+ * subscriber that started from a newer read.
  */
 export function watchPluginWorkspaceContext(input: {
   delegate: PluginRuntimeDelegate
   events: PluginEvents
   onSessionWritten: (listener: () => void) => () => void
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
+  /** Each write that may move a workspace's tab in front or focused pane. */
+  onTabSelectionChanged?: (listener: (worktreeId: string) => void) => () => void
+  /** Each agent status row change; `activeSessionId` is read from those rows. */
+  onAgentRowChanged?: (listener: (mutation: AgentHookStatusRowMutation) => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
-  let last: string | null = null
+  // The last read, and its focused worktree; undefined until a read finishes.
+  let last: { change: { context: PluginWorkspaceContext }; worktreeId: string | null } | undefined
+  let started = 0
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
-      last = null
+      // A read still running was for subscribers that are gone.
+      started++
+      last = undefined
       return
     }
+    const read = ++started
     const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
-    const signature = JSON.stringify({ worktreeId, change })
-    if (signature !== last) {
-      last = signature
-      input.events.emitEvent('workspace.changed', change)
+    // Why: a slow read can finish after a newer one. Its context is out of date, and its worktree
+    // would make the tab filter below drop the focused workspace's next tab switch.
+    if (read !== started) {
+      return
     }
+    const previous = last?.change
+    last = { change, worktreeId }
+    input.events.emitEvent('workspace.changed', change, previous)
   }
   const schedule = (): void => {
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
@@ -292,9 +335,26 @@ export function watchPluginWorkspaceContext(input: {
       schedule()
     }
   })
+  // Why: background workspaces republish their tab lists too; only the focused one can change
+  // the context, and a focus move itself arrives as a session write.
+  const stopTabs = input.onTabSelectionChanged?.((worktreeId) => {
+    if (!last || last.worktreeId === worktreeId) {
+      schedule()
+    }
+  })
+  // Why: a working or idle change alone cannot move the session id, and rows change state often.
+  const stopAgentRows = input.onAgentRowChanged?.(({ before, after }) => {
+    if (agentRowKey(before) !== agentRowKey(after)) {
+      schedule()
+    }
+  })
   return () => {
+    // Drops a read still running, so nothing is sent after the watcher stops.
+    started++
     stopSession()
     stopCatalog()
+    stopTabs?.()
+    stopAgentRows?.()
     if (timer) {
       clearTimeout(timer)
     }

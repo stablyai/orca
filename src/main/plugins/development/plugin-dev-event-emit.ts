@@ -27,6 +27,7 @@ import {
   type PluginEventDeliveryContext,
   type PluginEventSkipReason
 } from '../events/plugin-event-delivery'
+import { pluginGrantedEventPayload } from '#shared/plugins/events/plugin-granted-event-payload'
 
 type PluginDevEmitService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
@@ -169,9 +170,16 @@ export async function emitPluginDevEvent(input: {
   }
   const worker = reason === null
   if (worker) {
+    // A dev emit always arrives, and the next real context is compared with what it sent.
+    const changes = event === 'workspace.changed' ? service.eventDelivery.workspaceChanges : null
+    changes?.sent(plugin.pluginKey, pluginGrantedEventPayload(event, projected.data, granted))
+    const sendId = changes?.latestSend(plugin.pluginKey)
     try {
       await deliverPluginEventToWorker(plugin, event, projected.data, service.eventDelivery)
     } catch (error) {
+      if (sendId !== undefined) {
+        changes?.undelivered(plugin.pluginKey, sendId)
+      }
       const message = errorMessage(error)
       throw new Error(`${plugin.pluginKey}'s worker did not start: ${message}. ${LOGS_HINT}`)
     }

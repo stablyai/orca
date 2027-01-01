@@ -49,6 +49,8 @@ export type PluginWorkerManagerOptions = {
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onWorkerStateChange: (pluginKey: string) => void
+  /** A worker exited, was reaped or was stopped, so it holds nothing it was sent. */
+  onWorkerStopped?: (pluginKey: string) => void
 }
 
 type ActivationRecord = {
@@ -279,6 +281,7 @@ export class PluginWorkerManager {
     }
     this.workers.delete(pluginKey)
     record.lease.release()
+    this.options.onWorkerStopped?.(pluginKey)
     return true
   }
 
@@ -300,6 +303,7 @@ export class PluginWorkerManager {
     ])
     record?.lease.release()
     this.forgetGenerationIfIdle(pluginKey)
+    this.options.onWorkerStopped?.(pluginKey)
   }
 
   private closeWorker(
@@ -324,6 +328,7 @@ export class PluginWorkerManager {
       this.nextGeneration(pluginKey)
       this.known.delete(pluginKey)
       this.workers.delete(pluginKey)
+      this.options.onWorkerStopped?.(pluginKey)
       this.supervisor.markExited(pluginKey, { crashed: false })
       this.options.log(pluginKey)('info', 'worker reaped after idle period')
       this.options.onWorkerStateChange(pluginKey)
