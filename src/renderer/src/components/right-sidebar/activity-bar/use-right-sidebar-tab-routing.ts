@@ -1,17 +1,19 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
-import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
+import {
+  CREATION_SURFACE_FIELDS,
+  type RightSidebarActivityItems
+} from './use-right-sidebar-activity-items'
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
-import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectRightSidebarAwaitsWorkspace } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
@@ -19,6 +21,8 @@ let seenRouteRequestId = 0
 
 type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
+  /** The prior workspace stays active until handoff, so the tab would show that one: a placeholder stands in. */
+  awaitsWorkspace: boolean
   selectActivityTab: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
 }
 
@@ -60,9 +64,13 @@ export function useRightSidebarTabSelection(
     rememberedFolderTab: choice ?? (isGroupHome ? undefined : folderFallback),
     leadWithFirstTab: showsHomeTab
   })
+  const awaitsWorkspace = useAppStoreFields(CREATION_SURFACE_FIELDS, (s) =>
+    selectRightSidebarAwaitsWorkspace(s, effectiveTab)
+  )
 
   return {
     effectiveTab,
+    awaitsWorkspace,
     normalizedActiveTab,
     rightSidebarTab,
     rightSidebarRouteRequestId,
@@ -77,12 +85,18 @@ export function useRightSidebarTabRouting(
   // The last shown tab per folder for this mount, used when the folder has no explicit choice.
   const folderFallbacks = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
-  const { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId, choice } =
-    useRightSidebarTabSelection(
-      items,
-      lastRightSidebarRouteRequestIdRef.current,
-      activeFolderWorkspaceKey ? folderFallbacks.current[activeFolderWorkspaceKey] : undefined
-    )
+  const {
+    effectiveTab,
+    awaitsWorkspace,
+    normalizedActiveTab,
+    rightSidebarTab,
+    rightSidebarRouteRequestId,
+    choice
+  } = useRightSidebarTabSelection(
+    items,
+    lastRightSidebarRouteRequestIdRef.current,
+    activeFolderWorkspaceKey ? folderFallbacks.current[activeFolderWorkspaceKey] : undefined
+  )
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   const showRightSidebarFiles = appStoreActions.showRightSidebarFiles
   const setRightSidebarEffectiveTab = appStoreActions.setRightSidebarEffectiveTab
@@ -96,13 +110,12 @@ export function useRightSidebarTabRouting(
   })
 
   // Watch the displayed panel, including fallbacks for hidden stored tabs.
-  // Creation shows a placeholder under a plain strip; publishing its fallback tab would start that tab's watchers.
-  const creatingWorktree = useAppStore(selectPendingCreationShown)
+  // Creation and the start page show a placeholder under a plain strip; publishing its fallback tab would start that tab's watchers.
   useEffect(() => {
-    if (!creatingWorktree) {
+    if (!awaitsWorkspace) {
       setRightSidebarEffectiveTab(effectiveTab)
     }
-  }, [creatingWorktree, effectiveTab, setRightSidebarEffectiveTab])
+  }, [awaitsWorkspace, effectiveTab, setRightSidebarEffectiveTab])
   useEffect(() => () => setRightSidebarEffectiveTab(null), [setRightSidebarEffectiveTab])
 
   useEffect(() => {
@@ -143,5 +156,5 @@ export function useRightSidebarTabRouting(
     setRightSidebarTab(tab, { focusVaultSearch: fromKeyboard })
   }
 
-  return { effectiveTab, selectActivityTab }
+  return { effectiveTab, awaitsWorkspace, selectActivityTab }
 }

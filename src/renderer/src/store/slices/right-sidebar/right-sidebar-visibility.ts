@@ -4,6 +4,8 @@ import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 
 type ActiveView = AppState['activeView']
 
@@ -42,6 +44,25 @@ export function showsFloatingRightSidebarToggle(layout: {
     (layout.workspaceChromeActive || layout.creationLayoutActive) &&
     !layout.rightSidebarOpen &&
     canShowRightSidebarForView(layout.activeView)
+  )
+}
+
+const WORKSPACE_TABS = new Set<ActiveRightSidebarTab>([
+  'explorer',
+  'source-control',
+  'checks',
+  'ports',
+  'workspaces',
+  'pr-checks'
+])
+
+/** The tab would show the prior workspace: creation hides every panel, the longer-lived start page only these. */
+export function selectRightSidebarAwaitsWorkspace(
+  state: Parameters<typeof selectPendingCreationShown>[0] & Pick<AppState, 'startPages'>,
+  tab: ActiveRightSidebarTab
+): boolean {
+  return (
+    selectPendingCreationShown(state) || (WORKSPACE_TABS.has(tab) && selectStartPageShown(state))
   )
 }
 
