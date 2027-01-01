@@ -1,8 +1,8 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { sharedToolProcessSessionEnv } from '../../main/runtime/agent-session/environment/shared-tool-process-session-env'
+import { getRuntimeRestartMarkerPath } from '#shared/remote-runtime/bootstrap/runtime-restart-marker'
 import { runCliMain } from '../cli-main'
 import { adoptSessionToolCaller } from './session-tool-caller'
 
@@ -234,36 +234,29 @@ describe('adoptSessionToolCaller', () => {
 })
 
 it('refuses offline recovery from a shared chat and explains how to select the right data folder', async () => {
-  const cache = join(homedir(), '.cache', 'orca-jobs')
-  await mkdir(cache, { recursive: true })
-  const root = await mkdtemp(join(cache, 'orca-offline-caller-'))
+  const root = await mkdtemp(join(tmpdir(), 'orca-offline-caller-'))
   const env = process.env
   const exitCode = process.exitCode
   using output = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    const { tools } = sharedToolProcessSessionEnv(
-      { ORCA_AGENT_SESSION_ID: 'chat', ORCA_USER_DATA_PATH: root },
-      'session-token'
-    )
-    process.env = {
-      ORCA_BACKGROUND_LAUNCH: '1',
-      ...Object.fromEntries(
-        Object.entries(tools).filter((entry): entry is [string, string] => entry[1] !== null)
-      )
+    process.env = { ...inherited(), ORCA_BACKGROUND_LAUNCH: '1', ORCA_USER_DATA_PATH: root }
+    const run = async () => {
+      await runCliMain(['profile', 'state', 'exports', '--json'], root)
+      expect(process.exitCode).toBe(1)
+      const result = JSON.parse(String(output.mock.calls.at(-1)?.[0]))
+      expect(result.ok).toBe(false)
+      expect(result.error.code).toBe('session_tool_caller_unavailable')
+      return result.error
     }
-    await runCliMain(['profile', 'state', 'exports', '--json'], root)
-    expect(process.exitCode).toBe(1)
-    const result = JSON.parse(String(output.mock.calls.at(-1)?.[0]))
-    expect(result.ok).toBe(false)
-    expect(result.error).toEqual({
-      code: 'session_tool_caller_unavailable',
-      message: 'This terminal belongs to an Orca chat, and Orca is closed, so it ran nothing.',
-      data: {
-        nextSteps: [
-          "Run the same command in your system's terminal app. If Orca keeps its data in a custom folder, set ORCA_USER_DATA_PATH to that folder first."
-        ]
-      }
-    })
+    const step = (await run()).data.nextSteps[0]
+    expect(step).toContain('profile state exports')
+    expect(step).toContain('ORCA_USER_DATA_PATH')
+
+    await writeFile(
+      getRuntimeRestartMarkerPath(root),
+      JSON.stringify({ reason: 'update', writtenAt: Date.now() - 60_000, pid: 0 })
+    )
+    expect((await run()).message).toMatch(/restart/i)
   } finally {
     process.env = env
     process.exitCode = exitCode

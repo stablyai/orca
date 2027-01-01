@@ -160,16 +160,15 @@ export async function runCliMain(
       const code = cliErrorCode(error)
       if (
         (command === 'profile state exports' || command === 'profile state rollback') &&
-        (code === 'session_tool_caller_unavailable' || code === 'session_tool_caller_missing')
+        code === 'session_tool_caller_unavailable'
       ) {
         const status = await loadLocalRuntimeClient()
-          .then((client) => client.getOfflineRuntimeAdmission())
+          .then(async (client) => (await client.getCliStatus()).result)
           .catch(() => undefined)
-        if (status && !status.reachable && !status.legacyPidRunning) {
+        if (status && !status.app.running && !status.runtime.reachable && !status.app.restarting) {
           const message =
             'This terminal belongs to an Orca chat, and Orca is closed, so it ran nothing.'
-          const nextStep =
-            "Run the same command in your system's terminal app. If Orca keeps its data in a custom folder, set ORCA_USER_DATA_PATH to that folder first."
+          const nextStep = `Run 'orca ${command}' with the same options in your system's terminal app. If you use a custom Orca data folder, first set the ORCA_USER_DATA_PATH environment variable to it, or this acts on the default profile.`
           throw new RuntimeClientError(code, message, { nextSteps: [nextStep] })
         }
       }
