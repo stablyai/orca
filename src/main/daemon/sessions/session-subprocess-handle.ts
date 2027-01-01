@@ -48,7 +48,8 @@ export type SubprocessHandle = {
     ignoreDetached?: boolean,
     jobMembershipOnly?: boolean,
     afterMs?: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    ignoreIdleNestedShells?: boolean
   ): ChildProcessVerdictRead
   /** cachedOnly must neither query the process nor schedule inspection. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null

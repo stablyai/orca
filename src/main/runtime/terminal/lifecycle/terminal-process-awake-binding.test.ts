@@ -66,7 +66,7 @@ describe('bindTerminalProcessAwakeToRuntime', () => {
     const binding = bindTerminalProcessAwakeToRuntime(runtime, (count) => counts.push(count))
 
     try {
-      // Seed one remote SSH terminal and one idle local terminal.
+      // Seed one remote SSH terminal, one local WSL terminal, and one idle local terminal.
       identity.createPty(
         newPtyRecord(
           {
@@ -74,6 +74,18 @@ describe('bindTerminalProcessAwakeToRuntime', () => {
             worktreeId: 'wt-1',
             connectionId: 'ssh-host-a',
             wslDistro: null
+          },
+          { connected: true },
+          null
+        )
+      )
+      identity.createPty(
+        newPtyRecord(
+          {
+            ptyId: 'wsl-pty-1',
+            worktreeId: 'wt-1',
+            connectionId: null,
+            wslDistro: 'Ubuntu'
           },
           { connected: true },
           null
@@ -93,6 +105,11 @@ describe('bindTerminalProcessAwakeToRuntime', () => {
       )
       inspections.set('ssh-pty-1', {
         foregroundProcess: 'cargo',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+      inspections.set('wsl-pty-1', {
+        foregroundProcess: 'wsl.exe',
         hasChildProcesses: true,
         childProcessEvidence: 'children'
       })

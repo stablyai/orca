@@ -4,6 +4,7 @@ import {
   recognizeCustomCliAgentProcess
 } from '#shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import {
   isClientOnlyUnverifiableInspection,
   type TerminalProcessInspection
@@ -30,6 +31,20 @@ function isInteractiveAgentProcess(processName: string): boolean {
   )
 }
 
+function isWslHostProcess(processName: string): boolean {
+  if (isWslShellName(processName)) {
+    return true
+  }
+  const basename = processName
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replaceAll('\\', '/')
+    .split('/')
+    .pop()
+    ?.toLowerCase()
+  return basename === 'wslhost' || basename === 'wslhost.exe'
+}
+
 /** True when an inspected local terminal is running an active non-agent command or child process. */
 export function hasActiveTerminalProcess(inspection: TerminalProcessInspection): boolean {
   if (isClientOnlyUnverifiableInspection(inspection) || inspection.idleShellProven === true) {
@@ -37,6 +52,10 @@ export function hasActiveTerminalProcess(inspection: TerminalProcessInspection):
   }
   const foreground = inspection.foregroundProcess?.trim() ?? ''
   if (foreground.length > 0 && !isShellProcess(foreground)) {
+    // Windows cannot inspect processes inside a WSL guest; keep-awake must not hold indefinitely on idle WSL prompts.
+    if (isWslHostProcess(foreground)) {
+      return false
+    }
     // Interactive agent CLIs keep helper children while idle at their prompt; Agent keep-awake owns them.
     return !isInteractiveAgentProcess(foreground)
   }

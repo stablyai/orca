@@ -48,6 +48,44 @@ function mayBeGitBashLauncher(session: Pick<Session, 'shellPath'>): boolean {
   return MAY_BE_GIT_BASH_LAUNCHER.test(pathWin32.normalize(session.shellPath ?? ''))
 }
 
+async function inspectWindowsSteadyChildProcesses(args: {
+  session: InspectableTerminalHostSession
+  foregroundProcess: string | null
+  steadyState?: boolean
+  jobMembershipOnly?: boolean
+  ignoreDetached?: boolean
+  ignoreIdleNestedShells?: boolean
+  signal?: AbortSignal
+  proofEligible: boolean
+}): Promise<PtyChildProcessVerdict> {
+  const { session, foregroundProcess } = args
+  if (
+    args.ignoreIdleNestedShells === true &&
+    (Boolean(session.wslDistro) ||
+      isWslShellName(session.shellPath) ||
+      isWslShellName(foregroundProcess ?? undefined))
+  ) {
+    // Windows cannot observe WSL guest processes; keep-awake leaves WSL unverifiable while close/teardown stays conservative.
+    return 'unverifiable'
+  }
+  return await session.inspectChildProcesses(
+    args.steadyState !== true,
+    args.ignoreDetached === true,
+    // A pane the proof refuses (wsl.exe, a command, Git Bash, a busy shell) keeps main's job-only read.
+    steadyPollJudgesByJobMembership(args, foregroundProcess) ||
+      (args.jobMembershipOnly === true &&
+        !(
+          foregroundProcess !== null &&
+          isShellProcess(foregroundProcess) &&
+          !mayBeGitBashLauncher(session) &&
+          args.proofEligible
+        )),
+    undefined,
+    args.signal,
+    args.ignoreIdleNestedShells === true
+  )
+}
+
 function resolveChildScanShellName(
   session: Pick<
     Session,
@@ -250,23 +288,20 @@ export async function inspectTerminalHostProcess(args: {
       const proofEligible =
         !session.startupInputQueued() &&
         readStartedAt - session.lastActivityAt > WINDOWS_IDLE_PROOF_QUIET_MS
-      // A steady-state poll never decides adoption or close, so it may read the cached process table.
-      childProcessEvidence = await session.inspectChildProcesses(
-        args.steadyState !== true,
-        args.ignoreDetached === true,
-        // A pane the proof refuses (wsl.exe, a command, Git Bash, a busy shell) keeps main's job-only read.
-        steadyPollJudgesByJobMembership(args, foregroundProcess) ||
-          (args.jobMembershipOnly === true &&
-            !(
-              foregroundProcess !== null &&
-              isShellProcess(foregroundProcess) &&
-              !mayBeGitBashLauncher(session) &&
-              proofEligible
-            ))
-      )
+      childProcessEvidence = await inspectWindowsSteadyChildProcesses({
+        session,
+        foregroundProcess,
+        steadyState: args.steadyState,
+        jobMembershipOnly: args.jobMembershipOnly,
+        ignoreDetached: args.ignoreDetached,
+        ignoreIdleNestedShells: args.ignoreIdleNestedShells,
+        signal: args.signal,
+        proofEligible
+      })
       // A full census (escaped children included) is the only Windows proof; wsl.exe cannot prove its guest idle.
       // A cached census may predate recent input or output, so prove only a pane quiet since before it could start.
       idleShellProven =
+        !args.ignoreIdleNestedShells &&
         childProcessEvidence === 'no-children' &&
         foregroundProcess !== null &&
         isShellProcess(foregroundProcess) &&

@@ -66,7 +66,7 @@ describe('hasActiveTerminalProcess', () => {
     }
   })
 
-  it('does not treat idle interactive agent CLIs as generic running terminal processes', () => {
+  it('does not treat idle interactive agent CLIs or Windows WSL wrappers as generic running terminal processes', () => {
     expect(
       hasActiveTerminalProcess({
         foregroundProcess: 'claude',
@@ -79,6 +79,26 @@ describe('hasActiveTerminalProcess', () => {
         foregroundProcess: 'codex',
         hasChildProcesses: true,
         childProcessEvidence: 'children'
+      })
+    ).toBe(false)
+    expect(
+      hasActiveTerminalProcess({
+        foregroundProcess: 'wsl.exe',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+    ).toBe(false)
+    expect(
+      hasActiveTerminalProcess({
+        foregroundProcess: 'wsl',
+        hasChildProcesses: true,
+        childProcessEvidence: 'unverifiable'
+      })
+    ).toBe(false)
+    expect(
+      hasActiveTerminalProcess({
+        foregroundProcess: 'wslhost.exe',
+        hasChildProcesses: true
       })
     ).toBe(false)
   })

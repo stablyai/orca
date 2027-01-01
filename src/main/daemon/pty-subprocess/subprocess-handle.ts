@@ -162,17 +162,17 @@ export function createDaemonPtySubprocessHandle(args: {
             ignoreDetached?: boolean,
             jobMembershipOnly?: boolean,
             afterMs?: number,
-            signal?: AbortSignal
+            signal?: AbortSignal,
+            ignoreIdleNestedShells?: boolean
           ) =>
-            inspectSpawnFileWindowsChildProcesses(
-              proc,
-              shellPath,
+            inspectSpawnFileWindowsChildProcesses(proc, shellPath, {
               fresh,
               ignoreDetached,
               jobMembershipOnly,
               afterMs,
-              signal
-            )
+              signal,
+              ignoreIdleNestedShells
+            })
         }
       : {}),
     shellPath: args.shellPath,

@@ -15,7 +15,10 @@ export type TerminalProcessAwakeRuntime = {
     records: {
       ptysById: ReadonlyMap<
         string,
-        Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'connected' | 'connectionId'>
+        Pick<
+          RuntimePtyWorktreeRecord,
+          'ptyId' | 'connected' | 'connectionId' | 'isWsl' | 'wslDistro'
+        >
       >
       watchPtyChanges: (listener: (ptyId: string | null) => void) => () => void
     }
@@ -37,10 +40,15 @@ export function bindTerminalProcessAwakeToRuntime(
   onActiveCountChanged: (activeCount: number) => void
 ): TerminalProcessAwakeBinding {
   const isLocalLivePty = (
-    pty: Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'connected' | 'connectionId'>
+    pty: Pick<
+      RuntimePtyWorktreeRecord,
+      'ptyId' | 'connected' | 'connectionId' | 'isWsl' | 'wslDistro'
+    >
   ): boolean =>
     pty.connected &&
     pty.connectionId === null &&
+    pty.isWsl !== true &&
+    !pty.wslDistro?.trim() &&
     !isRemoteRuntimePtyId(pty.ptyId) &&
     !runtime.parts.ptyHost.isPtyKnownExited(pty.ptyId)
 

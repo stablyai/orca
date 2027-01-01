@@ -1,6 +1,7 @@
 import type { IPty } from 'node-pty'
 import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables/cheap-process-table-snapshot-reader'
 import {
   getProcessTableSnapshot,
@@ -30,7 +31,8 @@ import {
   ptyProcesses,
   ptyReportsChildExitStatus,
   getPtyShellName,
-  ptyShellPath
+  ptyShellPath,
+  ptyWslDistroById
 } from './local-pty-provider-state'
 import { resolveStableForegroundProcess } from '../foreground/stable-process'
 import {
@@ -60,12 +62,23 @@ export async function inspectLocalPtyChildProcesses(
   }
   try {
     if (process.platform === 'win32') {
+      if (
+        ignoreIdleNestedShells &&
+        (Boolean(ptyWslDistroById.get(id)?.trim()) ||
+          isWslShellName(ptyShellPath.get(id)) ||
+          isWslShellName(proc.process))
+      ) {
+        return 'unverifiable'
+      }
       const verdict = await inspectSpawnFileWindowsChildProcesses(
         proc,
         ptyShellPath.get(id) ?? '',
-        fresh,
-        ignoreDetached,
-        jobMembershipOnly
+        {
+          fresh,
+          ignoreDetached,
+          jobMembershipOnly,
+          ignoreIdleNestedShells
+        }
       )
       return ptyProcesses.get(id) === proc ? verdict : 'unverifiable'
     }
