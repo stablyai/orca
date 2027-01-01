@@ -150,7 +150,7 @@ async function openChat(
     )
     return frames()[index]!
   }
-  const send = rig.send('Keep working.')
+  const send = rig.send('Keep working.', undefined, { typedBy: { by: 'host' } })
   expect(await send.result).toMatchObject({ ok: true })
   const first = await request(PROMPT)
   await eventually(async () => {
@@ -367,5 +367,23 @@ describe('ACP orchestration mail steering', () => {
       expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
     })
     expect(chat.methods()).toEqual([PROMPT, CANCEL, PROMPT])
+  })
+
+  it('cancels a working DSH turn for mail a person sends now', async () => {
+    const chat = await openChat(undefined, 'dsh')
+    const draft = await chat.mail()
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bash',
+        title: 'bash',
+        status: 'in_progress',
+        rawInput: {}
+      }
+    })
+    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+    await chat.request(CANCEL)
+    expect(chat.methods()).toEqual([PROMPT, CANCEL])
   })
 })

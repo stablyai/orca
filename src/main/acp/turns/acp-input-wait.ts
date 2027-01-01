@@ -58,7 +58,8 @@ export class AcpInputWait {
   private waitingCall(): string | null {
     const wait = this.deps.dialect?.inputWait
     const prompt = wait && !this.ownRounds ? this.activePrompt() : undefined
-    if (!wait || !prompt) {
+    // Whoever waits for this turn's result would take the cut turn as its end.
+    if (!wait || !prompt?.unwatched) {
       return null
     }
     const { tools } = this.deps.lane.translator.ownership

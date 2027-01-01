@@ -182,6 +182,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           {
             clientMessageId: input.clientMessageId,
             liveTurnId,
+            automaticRelease: input.automaticRelease,
+            unwatched: input.unwatched,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),

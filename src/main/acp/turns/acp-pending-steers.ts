@@ -108,8 +108,13 @@ export class AcpPendingSteers {
   }
 
   private cancelsToSteer(send: AcpTurnSend, mode: AcpSteerMode): boolean {
-    if (mode === 'mail' && this.deps.dialect?.inputWait && !this.turns.waitsForInput?.()) {
-      // The wait ended while this mail was prepared; the turn is working again.
+    if (
+      mode === 'mail' &&
+      send.automaticRelease &&
+      this.deps.dialect?.inputWait &&
+      !this.turns.waitsForInput?.()
+    ) {
+      // The wait ended while this mail was prepared; only a person may cut working turns.
       return false
     }
     return !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand

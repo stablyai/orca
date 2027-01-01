@@ -78,7 +78,8 @@ it.each([
   { beside: 'another running call', open: 'bash', cancelled: false },
   { beside: 'a goal the cancel would pause', done: 'create_goal', cancelled: false },
   { beside: 'an open question', requestsOpen: true, cancelled: false },
-  { beside: 'an agent kept from an earlier app', agentKept: true, cancelled: false }
+  { beside: 'an agent kept from an earlier app', agentKept: true, cancelled: false },
+  { beside: 'a run that reads its result', watched: true, cancelled: false }
 ])('lets mail cancel a DSH input wait: $beside', async (wait) => {
   vi.useFakeTimers()
   const lane = antigravityLane(undefined, undefined, DSH_ACP_DIALECT)
@@ -108,7 +109,15 @@ it.each([
     turns.syncQueueBoundary()
   }
   try {
-    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1, prompt: [] }, 'steer')
+    turns.dispatch(
+      {
+        clientMessageId: 'turn-1',
+        requestedAt: 1,
+        prompt: [],
+        ...(wait.watched ? {} : { unwatched: true as const })
+      },
+      'steer'
+    )
     if (wait.done) {
       call(wait.done, 'completed')
     }
@@ -116,7 +125,10 @@ it.each([
     if (wait.open) {
       call(wait.open, 'in_progress')
     }
-    turns.dispatch({ clientMessageId: 'mail-1', requestedAt: 2, prompt: [] }, 'mail')
+    turns.dispatch(
+      { clientMessageId: 'mail-1', requestedAt: 2, prompt: [], automaticRelease: true },
+      'mail'
+    )
     expect(cancel).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(cancel).toHaveBeenCalledTimes(wait.cancelled ? 1 : 0)
