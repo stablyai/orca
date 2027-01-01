@@ -1,5 +1,5 @@
-/** Off on Windows until checked on a real machine with mixed scaling. Linux keeps the outline and label. */
-export const FLOATING_DRAG_ROW_PLATFORMS: readonly string[] = ['darwin']
+/** Linux keeps the outline and label. */
+export const FLOATING_DRAG_ROW_PLATFORMS: readonly string[] = ['darwin', 'win32']
 
 const FRAME_NAME_PREFIX = 'orca-floating-drag-row-'
 

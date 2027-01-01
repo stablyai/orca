@@ -3,8 +3,11 @@ import {
   powerMonitor,
   screen,
   type BrowserWindow,
+  type Display,
   type HandlerDetails,
   type IpcMainEvent,
+  type Point,
+  type Rectangle,
   type WebContents,
   type WindowOpenHandlerResponse
 } from 'electron'
@@ -238,11 +241,54 @@ export function adoptFloatingDragRow(
   })
 }
 
+/** Windows would place a row across monitors of different scales at one scale and draw it at the other, so it waits at the edge. */
+function keepOffOtherScales(
+  wanted: Rectangle,
+  { bounds: here, scaleFactor }: Display,
+  enlarged = 1
+): Rectangle {
+  const width = Math.ceil(wanted.width * enlarged)
+  const height = Math.ceil(wanted.height * enlarged)
+  let { x, y } = wanted
+  for (const { bounds: other, scaleFactor: otherScale } of screen.getAllDisplays()) {
+    if (otherScale === scaleFactor) {
+      continue
+    }
+    // Merely touching the other monitor already counts as being on it.
+    if (other.x >= here.x + here.width) {
+      x = Math.min(x, here.x + here.width - width - 1)
+    } else if (other.x + other.width <= here.x) {
+      x = Math.max(x, here.x + 1)
+    }
+    if (other.y >= here.y + here.height) {
+      y = Math.min(y, here.y + here.height - height - 1)
+    } else if (other.y + other.height <= here.y) {
+      y = Math.max(y, here.y + 1)
+    }
+  }
+  return { ...wanted, x, y }
+}
+
+function placeOnWindows(window: BrowserWindow, wanted: Rectangle, pointer: Point): void {
+  const display = screen.getDisplayNearestPoint(pointer)
+  const enlarged = screen.getDisplayMatching(window.getBounds()).scaleFactor / display.scaleFactor
+  if (enlarged > 1) {
+    // The window keeps its old scale, and so its larger size, until most of it is on the new monitor.
+    window.setBounds(keepOffOtherScales(wanted, display, enlarged))
+  }
+  window.setBounds(keepOffOtherScales(wanted, display))
+}
+
 function placeRow(current: FloatingRow, placement: FloatingRowPlacement): void {
   // Main's reading is right on every monitor; page coordinates are not when scaling is mixed.
   const pointer =
     placement.released || isBackgroundLaunch() ? placement.pointer : screen.getCursorScreenPoint()
-  current.window.setBounds(floatingRowBounds(pointer, placement, current.source.getZoomFactor()))
+  const bounds = floatingRowBounds(pointer, placement, current.source.getZoomFactor())
+  if (process.platform === 'win32') {
+    placeOnWindows(current.window, bounds, pointer)
+  } else {
+    current.window.setBounds(bounds)
+  }
   if (current.shown) {
     return
   }
