@@ -2,14 +2,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAppEnvironment, setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { getAppEnvironment, setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   ClaudeManagedAccount,
   ClaudeRateLimitAccountsState
-} from '../../../shared/agent-accounts/managed-account-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/agent-accounts/managed-account-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   partialRuntimeStore,
@@ -20,7 +20,7 @@ import {
   committingSpawn,
   withBoundPane
 } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { isUnsavedClaudeProfileFolder } from '../../runtime/session-lifecycle/projection/mcp-stale-terminal-pane-state'
 import { terminalMcpPanes } from './terminal-mcp-panes'
 import * as terminalMcpLaunch from './terminal-mcp-launch'
@@ -177,7 +177,7 @@ function setupRuntime(args: {
   })
   const stopped: string[] = []
   const spawned = new Map<string | undefined, string | undefined>()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {

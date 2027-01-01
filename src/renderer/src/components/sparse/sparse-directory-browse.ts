@@ -1,9 +1,16 @@
-import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
+import { joinPath } from '@/lib/path'
+import {
+  parseRoutableExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import { compareFileNames } from '#shared/file-listing/file-name-sort'
+import { browseRemoteHostDirectory } from '@/runtime/files/reads/runtime-remote-directory-browser'
 
 const HIDDEN_BROWSE_DIRECTORIES = new Set(['.git', 'node_modules'])
 
 /** Hide tool caches and hidden directories from browsing; literal preset input remains a separate path. */
-export function listBrowsableDirectories(entries: DirEntry[]): string[] {
+function listBrowsableDirectories(entries: Pick<DirEntry, 'name' | 'isDirectory'>[]): string[] {
   return entries
     .filter(
       (entry) =>
@@ -12,7 +19,7 @@ export function listBrowsableDirectories(entries: DirEntry[]): string[] {
         !HIDDEN_BROWSE_DIRECTORIES.has(entry.name)
     )
     .map((entry) => entry.name)
-    .sort((left, right) => left.localeCompare(right))
+    .sort(compareFileNames)
 }
 
 export function joinSparseBrowsePath(parent: string, name: string): string {
@@ -31,4 +38,29 @@ export function getSparseBrowseTrail(relativePath: string): { name: string; path
     trail.push({ name, path: prefix })
   }
   return trail
+}
+
+export async function readSparseBrowseDirectories(
+  rootPath: string,
+  relativePath: string,
+  hostId: ExecutionHostId,
+  connectionId?: string
+): Promise<string[]> {
+  const owner = parseRoutableExecutionHostId(hostId)
+  if (!owner) {
+    throw new Error('The project host is unresolved')
+  }
+  const dirPath = joinPath(rootPath, relativePath)
+  if (owner.kind === 'local') {
+    return listBrowsableDirectories(await window.api.fs.readDir({ dirPath, connectionId }))
+  }
+  const listing = await browseRemoteHostDirectory({
+    dirPath,
+    targetId: owner.kind === 'ssh' ? owner.targetId : connectionId,
+    runtimeEnvironmentId: owner.kind === 'runtime' ? owner.environmentId : undefined
+  })
+  // Git cone mode cannot select a linked folder; SSH listings do not mark links.
+  return listBrowsableDirectories(
+    listing.entries.filter((entry) => !('isSymlink' in entry && entry.isSymlink))
+  )
 }

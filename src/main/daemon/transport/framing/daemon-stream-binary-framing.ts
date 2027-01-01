@@ -6,9 +6,9 @@
  * (`relayData`, `relayPending`, `relayInitialize`, `relayKept`) use the same DATA frame, with the raw line as the
  * bytes and `payload.line` restored instead, so an agent line is never JSON-escaped on the wire.
  */
-import { NDJSON_MAX_LINE_BYTES } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { NDJSON_MAX_LINE_BYTES } from '#shared/json-stream/main-process-ndjson-framer'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const BINARY_STREAM_FRAMING = 'binary-v1'
 export type DaemonStreamFraming = 'ndjson' | typeof BINARY_STREAM_FRAMING
@@ -19,7 +19,7 @@ const FRAME_HEADER_BYTES = 5
 const DATA_META_LENGTH_BYTES = 2
 const MAX_DATA_META_BYTES = 0xffff
 // Share the NDJSON ceiling to keep reader bounds and writer splitting consistent.
-export const BINARY_STREAM_MAX_FRAME_BYTES = NDJSON_MAX_LINE_BYTES
+const BINARY_STREAM_MAX_FRAME_BYTES = NDJSON_MAX_LINE_BYTES
 
 export type StreamDataPayloadMeta = {
   seq?: number
@@ -79,7 +79,13 @@ export function encodeBinaryStreamDataFrame(
       type: 'event',
       event: 'data',
       sessionId,
-      payload: { ...payload, data }
+      payload: {
+        seq: payload.seq,
+        rawLength: payload.rawLength,
+        sequenceChars: payload.sequenceChars,
+        transformed: payload.transformed,
+        data
+      }
     })
     return FRAME_HEADER_BYTES + Buffer.byteLength(json, 'utf8') <= maxFrameBytes
       ? encodeBinaryStreamJsonFrame(json)
@@ -158,7 +164,7 @@ function decodeDataFrame(body: Buffer): DaemonEvent | null {
   return meta as DaemonEvent
 }
 
-export type BinaryStreamFrameReader = {
+type BinaryStreamFrameReader = {
   feed(chunk: Buffer): void
 }
 

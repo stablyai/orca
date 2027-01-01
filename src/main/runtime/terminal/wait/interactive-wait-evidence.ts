@@ -27,7 +27,7 @@ export type TerminalInteractiveWaitEvidence = {
   unconfirmed: boolean
 }
 
-export type InteractiveWaitEvidenceHost = {
+type InteractiveWaitEvidenceHost = {
   getPtyId(handle: string): string
   getPaneAgent(ptyId: string): TerminalAgent | null
   getModel(ptyId: string): RuntimeHeadlessTerminal | undefined

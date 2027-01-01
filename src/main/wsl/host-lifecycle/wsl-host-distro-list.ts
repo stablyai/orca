@@ -1,5 +1,5 @@
 /** List user distros from Lxss (including WSL version), then probe running state without booting any. Exclude Docker internals. */
-import type { WslHostDistro } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { filterUserWslDistros } from '../discovery/wsl-distro-list-output'
 import {
   readConfirmedRunningWslDistros,
@@ -10,7 +10,7 @@ import {
   type WslDistroRegistration
 } from '../discovery/wsl-distro-registry-id'
 
-export type WslHostDistroListDependencies = {
+type WslHostDistroListDependencies = {
   readRegistrations?: () => Promise<WslDistroRegistration[] | null>
   readRunning?: () => Promise<WslRunningDistrosRead>
 }

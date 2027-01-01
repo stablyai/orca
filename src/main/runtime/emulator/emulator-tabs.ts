@@ -1,14 +1,11 @@
 // The emulator tabs in main's layout, which the CLI lists, closes and places without a window.
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
-import type {
-  EmulatorTabRow,
-  EmulatorTabSplit
-} from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabRow, EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 
 export type EmulatorTabsHost = {
   /** Every workspace's saved tabs, over the machines whose layout this host owns. */

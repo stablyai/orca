@@ -1,5 +1,8 @@
 import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
-import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
+import {
+  claudePaneAccountEnv,
+  paneOverridesClaudeAccount
+} from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import {
   ensureClaudeAgentTeamsShimDir,
   resolveClaudeAgentTeamsShimBin
@@ -20,7 +23,7 @@ import type { PrepareClaudeAuth } from '../../../pty/host-env/types'
 
 type LeaderLaunch = { env: Record<string, string>; envToDelete: string[] }
 
-export type ClaudeAgentTeamLeadsHost = {
+type ClaudeAgentTeamLeadsHost = {
   /** The commands a team's panes run on real terminals. */
   terminals: Omit<AgentTeamsTerminalApi, 'probeTerminalSource'>
   getHandleForPaneKey(paneKey: string): string | null
@@ -99,8 +102,12 @@ export class ClaudeAgentTeamLeads {
       ...process.env,
       ...args.baseEnv
     }
-    const auth = args.prepareAuth && this.prepareClaudeAuth ? await this.prepareClaudeAuth() : null
-    const envToDelete = auth ? applyClaudeLaunchPreparation(baseEnv, auth) : []
+    const paneEnv = args.baseEnv ?? {}
+    const auth =
+      args.prepareAuth && this.prepareClaudeAuth && !paneOverridesClaudeAccount(paneEnv)
+        ? await this.prepareClaudeAuth()
+        : null
+    const account = auth ? claudePaneAccountEnv(paneEnv, auth) : { env: {}, envToDelete: [] }
     const shimDir = await ensureClaudeAgentTeamsShimDir()
     const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
     args.checkLeader?.()
@@ -110,8 +117,7 @@ export class ClaudeAgentTeamLeads {
       shimDir,
       shimBin
     })
-    const env = auth ? { ...auth.envPatch, ...launch.env } : launch.env
-    return { env, envToDelete }
+    return { env: { ...account.env, ...launch.env }, envToDelete: account.envToDelete }
   }
 
   shareLeadMcpEnv(leadEnv: Readonly<Record<string, string>>): void {

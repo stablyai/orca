@@ -1,21 +1,25 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   leaveLineOutdated,
   notifyLocalLeaveLineTaken
 } from '../external-conversations/external-conversation-leave-lines'
+import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import {
   drainLocalReplies,
-  localReplyText
+  localPostsSettled,
+  localReplyText,
+  sentOutboxPost
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
+import { mapLarkActionError } from './lark-action-refs'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
-import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
+import { larkReplyAccount } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
-import { larkRequests, notePagedAnswers } from './lark-own-answers'
+import { isRewordedRequest, larkQuoted, larkRequests, notePagedAnswers } from './lark-own-answers'
 import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
 import { isLarkLastingRefusal, runLarkOutboxSend } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
@@ -67,13 +71,16 @@ export class LarkReplyDrainer {
       return existing
     }
     const run = (async () => {
-      do {
-        this.again.delete(appId)
-        await this.drainApp(journal, appId)
-      } while (this.again.has(appId))
-    })().finally(() => {
-      this.running.delete(appId)
-    })
+      try {
+        do {
+          this.again.delete(appId)
+          await this.drainApp(journal, appId)
+        } while (this.again.has(appId))
+      } finally {
+        // In the same step as the last check: a wake after it starts a new drain.
+        this.running.delete(appId)
+      }
+    })()
     this.running.set(appId, run)
     return run
   }
@@ -84,6 +91,8 @@ export class LarkReplyDrainer {
       return
     }
     const account = larkReplyAccount(appId)
+    // The app can move to another bot while a post is on its way.
+    const botId = this.deps.getBotIdForApp?.(appId)
     const installationId = this.deps.getInstallationId?.(appId)
     const token = this.drainTokens.get(appId) ?? {}
     this.drainTokens.set(appId, token)
@@ -125,6 +134,7 @@ export class LarkReplyDrainer {
         page,
         async (first, ids) =>
           !(client.quotaPause?.() || this.deps.isBusy?.(first.conversation.externalId)) &&
+          !this.deps.awaitsEnd?.(first) &&
           this.drainTokens.get(appId) === token &&
           (leaveLineOutdated(
             { source: 'lark', externalId: first.conversation.externalId },
@@ -132,12 +142,14 @@ export class LarkReplyDrainer {
           ) ||
             runLarkOutboxSend({
               appId,
-              send: () => this.sendGroup(client, appId, first, ids),
+              send: () => this.sendGroup(client, appId, first, ids, page, botId),
               onSendOutcome: this.deps.onSendOutcome,
-              cleanup: () =>
-                this.deps
+              cleanup: (refused) => {
+                localPostsSettled(ids, mapLarkActionError(refused, { verb: 'post' }).message)
+                return this.deps
                   .recallStatusCard(client, first.conversation.externalId, ids)
                   .catch(() => {})
+              }
             })),
         (error, first) => {
           if (isLarkQuotaExceededError(error)) {
@@ -195,12 +207,25 @@ export class LarkReplyDrainer {
     client: LarkRestClient,
     appId: string,
     row: FilledRow,
-    deliveryIds: readonly string[]
+    deliveryIds: readonly string[],
+    page: readonly JournalConnectorReplyRow[],
+    botId: string | undefined
   ): Promise<boolean> {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
-    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
+    const reworded = await Promise.all(
+      page.filter(({ deliveryId }) => deliveryIds.includes(deliveryId)).map(isRewordedRequest)
+    )
+    const requests = reworded.includes(true) ? [] : larkRequests(row, deliveryIds)
+    const quoted = larkQuoted(row, deliveryIds)
+    const target = resolveLarkDeliveryTarget(
+      stateStore,
+      getBotNameForApp,
+      appId,
+      externalId,
+      quoted
+    )
     if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false
@@ -219,19 +244,16 @@ export class LarkReplyDrainer {
         target,
         fill: row.fill,
         markdown,
+        worksOn:
+          target.inStream && row.fill.outcome === 'quiet' && this.deps.work?.isUntold(externalId),
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed,
-        requests: larkRequests(row, deliveryIds)
+        requests
       })
-      const containerId = parseLarkConversationExternalId(externalId)?.containerId
-      const thread = stateStore.findThread(appId, { threadId: containerId })
-      // The group refuses topics, so plain replies under the question carry the chat on.
-      if (
-        markdown !== null &&
-        thread?.unopened &&
-        this.deps.replyInThreadDisabled.has(`${appId}:${thread.chatId}`)
-      ) {
-        stateStore.upsertThread({ ...thread, unopened: undefined })
+      this.deps.work?.told(externalId)
+      const sent = markdown !== null && botId && sentOutboxPost(row, botId, markdown)
+      if (sent && this.deps.getBotIdForApp?.(appId) === botId) {
+        await noteConnectorPost({ source: 'lark', externalId }, sent)
       }
       return markdown !== null
     } finally {

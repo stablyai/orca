@@ -3,7 +3,7 @@ import {
   RELAY_ACKS_MAX,
   type ProviderRelayAckPayload
 } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { DaemonConnectionLostError, DaemonProtocolError } from '../daemon/protocol/daemon-errors'
 import { decodeProviderRelayError } from '../daemon/protocol/provider-relay-error'
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { HostRepoCatalogSnapshot } from '../../shared/execution-host/host-repo-catalog-snapshot'
+import type { HostRepoCatalogSnapshot } from '#shared/execution-host/host-repo-catalog-snapshot'
 import {
   listHostRepoCatalogSeeds,
   listHostRepoCatalogSnapshots,

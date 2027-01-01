@@ -2,9 +2,9 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import type { AgentSessionJournalReads } from '../journal-reads'
 import { journalSqlReads } from '../journal-sql-reads'
 import type { StructuredAgentSessionHost } from '../../agent-session-wire/host/structured-agent-session-host'

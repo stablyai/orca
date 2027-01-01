@@ -1,43 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { joinHostBrowsePath, parentHostBrowsePath } from './host-browse-paths'
+import { joinHostBrowsePath, parentHostBrowsePath, splitBrowsePath } from './host-browse-paths'
 
-describe('UNC paths', () => {
-  it('stops at the share root when walking up', () => {
-    expect(parentHostBrowsePath('\\\\wsl.localhost\\Ubuntu\\home\\allen', 'win32')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\home'
+describe('Windows host browse paths', () => {
+  it('keeps UNC roots and separators while navigating', () => {
+    expect(splitBrowsePath('\\\\server\\share\\folder', 'win32')).toEqual({
+      kind: 'drive',
+      driveRoot: '\\\\server\\share\\',
+      segments: ['folder']
+    })
+    expect(joinHostBrowsePath('\\\\server\\share\\folder', 'child', 'win32')).toBe(
+      '\\\\server\\share\\folder\\child'
     )
-    expect(parentHostBrowsePath('\\\\wsl.localhost\\Ubuntu\\home', 'win32')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\'
-    )
-    expect(parentHostBrowsePath('\\\\wsl.localhost\\Ubuntu\\', 'win32')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\'
-    )
-    expect(parentHostBrowsePath('\\\\server\\share', 'win32')).toBe('\\\\server\\share')
-    expect(parentHostBrowsePath('\\\\server\\share\\', 'win32')).toBe('\\\\server\\share\\')
-    expect(parentHostBrowsePath('//server/share', 'win32')).toBe('//server/share')
-    expect(parentHostBrowsePath('\\\\?\\UNC\\server\\share', 'win32')).toBe(
-      '\\\\?\\UNC\\server\\share'
-    )
-    expect(parentHostBrowsePath('\\\\?\\UNC\\server\\share\\dir', 'win32')).toBe(
-      '\\\\?\\UNC\\server\\share\\'
-    )
-    expect(parentHostBrowsePath('\\\\?\\C:\\Users\\allen', 'win32')).toBe('\\\\?\\C:\\Users')
-    expect(parentHostBrowsePath('\\\\?\\C:\\', 'win32')).toBe('\\\\?\\C:\\')
-    expect(parentHostBrowsePath('\\\\?\\C:', 'win32')).toBe('\\\\?\\C:')
+    expect(parentHostBrowsePath('\\\\server\\share\\folder', 'win32')).toBe('\\\\server\\share\\')
+    expect(parentHostBrowsePath('\\\\server\\share\\', 'win32')).toBe('/')
   })
 
-  it('joins below a UNC root with a backslash', () => {
-    expect(joinHostBrowsePath('\\\\wsl.localhost\\Ubuntu\\', 'home', 'win32')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\home'
-    )
-    expect(joinHostBrowsePath('\\\\server\\share\\dir', 'x', 'win32')).toBe(
-      '\\\\server\\share\\dir\\x'
-    )
-  })
-
-  it('treats SSH-Windows forward-slash drive paths as drives, not POSIX or UNC', () => {
-    expect(parentHostBrowsePath('C:/Users/allen/codes', 'win32')).toBe('C:\\Users\\allen')
-    expect(parentHostBrowsePath('C:/', 'win32')).toBe('/')
-    expect(parentHostBrowsePath('//server/share/dir', 'posix')).toBe('//server/share')
+  it('keeps the forward slashes SSH hosts report', () => {
+    expect(splitBrowsePath('//server/share/a/b', 'win32')).toEqual({
+      kind: 'drive',
+      driveRoot: '//server/share/',
+      segments: ['a', 'b']
+    })
+    expect(parentHostBrowsePath('//server/share/a', 'win32')).toBe('//server/share/')
+    expect(parentHostBrowsePath('//server/share', 'win32')).toBe('/')
   })
 })

@@ -1,13 +1,12 @@
 import {
   cutCooldownResetAt,
-  nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import {
-  agyCooldownKey,
   isAgyCredentialSignedIn,
-  type AgyQuotaGroup
+  type AgyQuotaGroup,
+  type AgyQuotaRefusal
 } from '../../antigravity/accounts/agy-quota-group'
 import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/chat/antigravity-chat-sign-in'
 import { agySignsInWithPersonalGoogle } from '../../antigravity/acp/antigravity-host-acp'
@@ -21,6 +20,7 @@ import type { StoredAntigravityAccount } from '../../antigravity/accounts/native
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
+import { isTerminal } from './automatic-antigravity-switch-deferral'
 import {
   isProvenChargeCut,
   type AutomaticAccountSwitchCut,
@@ -34,6 +34,7 @@ import {
   SWITCH_LOCAL_OP_TIMEOUT_MS
 } from './automatic-switch-onward'
 import { recordHandledSwitchCuts } from './automatic-switch-reason'
+import { agyQuotaCut, nextManagedSwitchState } from './automatic-switch-source-recording'
 
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
@@ -50,12 +51,9 @@ export function collectAgyGroupResets(
     reasons: readonly AutomaticAccountSwitchSkip[]
     accountCount: number
     triggerHop: number | undefined
-    chargeTrigger: boolean
     candidateAccountId: string
   }
 ) {
-  let cooldownResetAt = deps.chargeTrigger ? resetAt : 0
-  const groupResets: Record<string, number> = {}
   const handledHops = new Map([[cutId, deps.triggerHop]])
   const departed = new Set([cutId])
   const skipped = new Set(deps.reasons.map((r) => r.cut))
@@ -72,13 +70,7 @@ export function collectAgyGroupResets(
       !skipped.has(other) &&
       !root.visited.has(deps.candidateAccountId) &&
       root.visited.size < deps.accountCount - 1
-    const quotaInput = other.onward
-      ? other.onward.cause === 'quota'
-        ? { resetsAt: other.onward.resetsAt, turnEndedAt: other.onward.signedOutAt }
-        : null
-      : other.cut.switchOnly
-        ? null
-        : other.cut
+    const quotaInput = agyQuotaCut(other)
     const otherReset = quotaInput ? cutCooldownResetAt(quotaInput, now) : 0
     if (quotaInput && otherReset <= now && !other.onward) {
       continue
@@ -89,20 +81,14 @@ export function collectAgyGroupResets(
     if (otherGroup === group) {
       if (otherReset > now) {
         resetAt = Math.max(resetAt, otherReset)
-        if (isProvenChargeCut(other)) {
-          cooldownResetAt = Math.max(cooldownResetAt, otherReset)
-        }
       }
       if (canJoin) {
         handledHops.set(otherId, other.onward ? root.visited.size + 1 : undefined)
       }
-    } else if (otherReset > now && isProvenChargeCut(other)) {
-      const key = agyCooldownKey(source, otherGroup)
-      groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
     }
   }
   const walkIds = [...departed]
-  return { resetAt, cooldownResetAt, handledHops, walkIds, groupResets }
+  return { resetAt, handledHops, walkIds }
 }
 
 // Keep a live service's overflow stops from rotating the durable FIFO on every sweep.
@@ -133,6 +119,22 @@ export async function recordAgySwitchOnlyStops(
   return saved
 }
 
+/** Undefined unless agy gave this account's own limit a group and a reset. */
+function reportedAgyRefusal(
+  trigger: AutomaticAccountSwitchCut,
+  source: string,
+  group: AgyQuotaGroup
+): AgyQuotaRefusal | undefined {
+  const cut = agyQuotaCut(trigger)
+  const refusedAccount = trigger.onward?.accountId ?? quotaCuts.agyCutAccount(trigger)
+  return group !== 'all' &&
+    cut?.resetsAt !== undefined &&
+    refusedAccount === source &&
+    isProvenChargeCut(trigger)
+    ? { accountId: source, group, resetsAt: cut.resetsAt, turnEndedAt: cut.turnEndedAt }
+    : undefined
+}
+
 export function commitAgySwitchSelection(args: {
   trigger: AutomaticAccountSwitchCut
   cutId: string
@@ -141,10 +143,8 @@ export function commitAgySwitchSelection(args: {
   candidate: { accountId: string; label: string }
   chosen: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential } | undefined
   resetAt: number
-  cooldownResetAt: number
   walkIds: readonly string[]
   handledHops: ReadonlyMap<string, number | undefined>
-  groupResets: Record<string, number> | undefined
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[]
   reasons: readonly AutomaticAccountSwitchSkip[]
   onwardMeta: { label?: string; hop?: number } | undefined
@@ -166,8 +166,8 @@ export function commitAgySwitchSelection(args: {
     now: () => number
   }
 }): Promise<AutomaticAccountSwitchResult | undefined> {
-  const { trigger, cutId, source, group, candidate, chosen, resetAt, deps } = args
-  const { entryDeadlineAt, current, service, commitAtCut, waiting, groupResets } = args
+  const { trigger, cutId, source, candidate, chosen, resetAt, deps } = args
+  const { entryDeadlineAt, current, service, commitAtCut, waiting } = args
   const { cut, home, onward } = trigger
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
   return commitAtCut(trigger, async () => {
@@ -196,6 +196,8 @@ export function commitAgySwitchSelection(args: {
         { target: hostTarget, accountId: candidate.accountId, movesRunningSessions: true },
         {
           source,
+          kind: isTerminal({ trigger }) ? 'terminal' : 'chat',
+          refusal: reportedAgyRefusal(trigger, source, args.group),
           prepare: async () => {
             const at = deps.now()
             beforeState = deps.settings()
@@ -217,17 +219,14 @@ export function commitAgySwitchSelection(args: {
               home,
               beforeState,
               at,
-              args.scanned,
-              groupResets
+              args.scanned
             )
-            recorded = nextAutomaticAccountSwitchState(
+            recorded = nextManagedSwitchState(
               beforeState,
               'antigravity',
-              args.cooldownResetAt > at ? agyCooldownKey(source, group) : undefined,
-              args.cooldownResetAt,
+              queued.cooldowns,
               quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
-              at,
-              queued.resets
+              at
             )
             deps.saveState(recorded)
             args.onSettingsUpdated(deps.settings())
@@ -247,6 +246,7 @@ export function commitAgySwitchSelection(args: {
               if (
                 !personal ||
                 !stillEligible(deps.now()) ||
+                trigger.spentHost?.() === false ||
                 !(releaseWrite = reserveAntigravityAutomaticLoginWrite())
               ) {
                 throw new AntigravitySelectionSuperseded()

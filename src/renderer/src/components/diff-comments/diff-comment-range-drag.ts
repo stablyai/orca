@@ -1,6 +1,6 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 // Why: a value import of 'monaco-editor' here would evaluate Monaco ahead of its NLS pack
-// (see monaco-nls-import-order.test.ts); these two modules carry no localized labels.
+// (see monaco-ui-locale.ts); these two modules carry no localized labels.
 import { Range } from 'monaco-editor/esm/vs/editor/common/core/range.js'
 import { MouseTargetType } from 'monaco-editor/esm/vs/editor/common/standalone/standaloneEnums.js'
 import { getDragAutoScrollStepPx, REFERENCE_FRAME_MS } from './diff-comment-drag-auto-scroll'
@@ -14,7 +14,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 
 // Capture pointerdown before Monaco’s bubble handler on the same view node so gutter selection cannot compete with the drag.
 
-export type DiffCommentRangeDragEditor = Pick<
+type DiffCommentRangeDragEditor = Pick<
   monacoEditor.ICodeEditor,
   | 'createDecorationsCollection'
   | 'getLayoutInfo'

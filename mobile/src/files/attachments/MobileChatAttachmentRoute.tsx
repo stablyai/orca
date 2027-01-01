@@ -1,7 +1,4 @@
-import {
-  filePreviewForPath,
-  isRasterImagePath
-} from '../../../../src/shared/file-preview/file-preview-kind'
+import { filePreviewForPath, isRasterImagePath } from '#shared/file-preview/file-preview-kind'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { MobileChatAttachmentDocumentPreview } from './MobileChatAttachmentDocumentPreview'
 import { MobileChatAttachmentFilePreview } from './MobileChatAttachmentFilePreview'

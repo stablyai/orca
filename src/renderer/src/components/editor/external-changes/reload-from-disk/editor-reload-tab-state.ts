@@ -14,7 +14,7 @@ import {
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { notifyEditorExternalFileChange } from '@/lib/editor/autosave/editor-autosave'
 import { editorModelSiblingTabs } from '../../save/queue/editor-save-disk-precondition'
 

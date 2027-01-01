@@ -1,6 +1,7 @@
-import type { DirectSshAuthority } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { DirectSshAuthority } from '#shared/remote-runtime/ssh/ssh-types'
 import { getSshTargetRegistryStore } from '../targets/ssh-target-registry'
 import { clearSshHostServerStatus } from '../host-server/ssh-host-server-status'
+import type { SshConnection } from '../connection/ssh-connection'
 import { isSshConnectionSolelyOwnedBy } from '../connection/ssh-connection-attribution'
 import {
   connectInFlight,
@@ -11,11 +12,11 @@ import {
 import { connectionManager, persistedStore, portForwardManager } from './ssh-application-context'
 import { broadcastSshTargetRemoved } from './ssh-renderer-broadcast'
 import { sshDesktopHost } from './ssh-desktop-host'
-import { clearHostSettingOverride } from '../../../shared/execution-host/host-setting-overrides'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { clearHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { runTargetLifecycle } from '../targets/ssh-target-lifecycle-queue'
 import { forgetPortForwardRestoreState } from '../port-forwarding/ssh-managed-port-forward-restore'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   forgetLegacyRelayTarget,
   stopLegacyRelayBridge
@@ -25,6 +26,16 @@ export async function disconnectRegisteredSshTarget(targetId: string): Promise<v
   invalidateConnectAttempt(targetId)
   clearSshHostServerStatus(targetId)
   await runTargetLifecycle(targetId, () => teardownSshTargetTransport(targetId))
+}
+
+/** Closes a session whose host restarted under it. Unlike a Disconnect, the next connect may reuse its sign-in. */
+export async function closeRestartedHostSession(
+  targetId: string,
+  session: SshConnection
+): Promise<void> {
+  invalidateConnectAttempt(targetId)
+  clearSshHostServerStatus(targetId)
+  await runTargetLifecycle(targetId, () => teardownSshTargetTransport(targetId, session))
 }
 
 export async function removeRegisteredSshTarget(
@@ -78,25 +89,32 @@ export async function removeRegisteredSshTarget(
     return failedIds
   }
   // Every removal (Settings, CLI, paired client, a recipe VM's cleanup) ends here: the window
-  // drops the target's live state, and its rename must not outlive it.
+  // drops the target's live state, and settings naming it must not outlive it.
   broadcastSshTargetRemoved(targetId)
-  dropRemovedSshTargetDisplayLabel(targetId)
+  dropRemovedSshTargetSettings(targetId)
   return []
 }
 
-function dropRemovedSshTargetDisplayLabel(targetId: string): void {
+function dropRemovedSshTargetSettings(targetId: string): void {
   if (!persistedStore) {
     return
   }
+  const hostId = toSshExecutionHostId(targetId)
   const settings = persistedStore.getSettings()
   const current = settings.hostSettingOverrides
-  const next = clearHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel')
+  const next = clearHostSettingOverride(settings, hostId, 'displayLabel')
   if (current && next !== current) {
     persistedStore.updateSettings({ hostSettingOverrides: next }, { notifyListeners: true })
   }
+  if (settings.defaultWorktreeHostId === hostId) {
+    persistedStore.updateSettings({ defaultWorktreeHostId: null }, { notifyListeners: true })
+  }
 }
 
-export async function teardownSshTargetTransport(targetId: string): Promise<void> {
+async function teardownSshTargetTransport(
+  targetId: string,
+  keepSignInOf?: SshConnection
+): Promise<void> {
   // COMPAT(legacy-relay-bridge): hangs up only this client; the relays keep their terminals.
   stopLegacyRelayBridge(targetId)
   forgetPortForwardRestoreState(targetId)
@@ -107,7 +125,10 @@ export async function teardownSshTargetTransport(targetId: string): Promise<void
     import('../../managed-server/lifecycle/orcad-managed-tunnel').then((tunnels) =>
       tunnels.closeOrcadManagedTunnelsForTarget(targetId)
     ),
-    (async () => connectionManager?.disconnect(targetId))()
+    (async () =>
+      keepSignInOf
+        ? connectionManager?.disconnectConnection(targetId, keepSignInOf)
+        : connectionManager?.disconnect(targetId))()
   ])
   if (forwards.status === 'rejected') {
     throw forwards.reason

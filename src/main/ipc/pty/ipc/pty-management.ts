@@ -8,6 +8,7 @@ import {
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { createDaemonRestartHandler } from './daemon-restart-confirmation'
 import {
+  getSeveredDaemon,
   parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
   restartSeveredDaemon,
@@ -30,7 +31,7 @@ import type { MacDaemonTccAttributionHealth } from '../../../daemon/permissions/
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
-import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
+import type { DaemonAsyncIoStatus } from '#shared/terminal/daemon/daemon-async-io-health'
 import {
   collectOwnerSessions,
   isConfirmedSession,
@@ -127,6 +128,7 @@ export type DaemonManagementHandlerOptions = {
   resetFolderAccess?: (
     identity: DaemonEndpointIdentity | null
   ) => Promise<DaemonFolderAccessResetResult>
+  awaitStartupLaunch?: () => Promise<void>
 }
 
 export function registerDaemonManagementHandlers(
@@ -150,6 +152,10 @@ export function registerDaemonManagementHandlers(
       ? health
       : { state: 'unverifiable' }
   })
+
+  ipc.handle('pty:management:unkeptTerminals', () => ({
+    unkept: isDaemonDegraded() && getSeveredDaemon() === null
+  }))
 
   // Live terminals may outlast deleted AppImage runtime files; offer verified restart recovery.
   ipc.handle('pty:management:severedDaemon', async () => ({
@@ -205,10 +211,11 @@ export function registerDaemonManagementHandlers(
       sessions: DaemonSessionInfo[]
       degraded: boolean
       olderHosts: { protocolVersion: number; uptimeMs: number | null }[]
+      listingIncomplete: boolean
     }> => {
       const provider = getDaemonProvider()
       const adapters = provider ? getAllDaemonAdapters(provider) : []
-      const { sessions } = await collectOwnerSessions(adapters)
+      const { sessions, unlistedVersions } = await collectOwnerSessions(adapters)
       const currentVersion = provider ? getCurrentDaemonAdapter(provider).protocolVersion : 0
       const olderHosts = adapters
         .filter((adapter) => adapter.protocolVersion < currentVersion)
@@ -219,7 +226,12 @@ export function registerDaemonManagementHandlers(
             uptimeMs: identity ? Date.now() - identity.startedAtMs : null
           }
         })
-      return { sessions, degraded: isDaemonDegraded(), olderHosts }
+      return {
+        sessions,
+        degraded: isDaemonDegraded(),
+        olderHosts,
+        listingIncomplete: unlistedVersions.size > 0
+      }
     }
   )
 
@@ -304,5 +316,7 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', createDaemonRestartHandler())
+  const daemonRestart = createDaemonRestartHandler(options.awaitStartupLaunch)
+  ipc.handle('pty:management:restart', daemonRestart.restart)
+  ipc.handle('pty:management:confirmSilentRestart', daemonRestart.confirmSilent)
 }

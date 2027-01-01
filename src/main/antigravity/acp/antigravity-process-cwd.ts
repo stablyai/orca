@@ -1,11 +1,11 @@
 import { stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
 
-export type AntigravityProcessCwdOptions = {
+type AntigravityProcessCwdOptions = {
   platform?: NodeJS.Platform
   homedir?: () => string
   tmpdir?: () => string

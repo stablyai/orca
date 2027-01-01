@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { z } from 'zod'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { setPluginHookRunner } from '../../../../plugins/hooks/plugin-hook-dispatch'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
@@ -72,7 +72,7 @@ async function setupRuntimeApprovalWorker(options: {
   const writes: string[] = []
   let seq = 1
 
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_id: string, data: string) => {
       writes.push(data)
       options.onWrite?.(data)
@@ -85,7 +85,7 @@ async function setupRuntimeApprovalWorker(options: {
 
   registerBoundPty(runtime, ptyId, worktreeId, null, { tabId, leafId, terminalHandle: handle })
   runtime.parts.ingestion.onPtyData(ptyId, options.promptOutput, seq)
-  await runtime.readTerminal(handle, { screen: true })
+  await runtime.parts.queries.readTerminal(handle, { screen: true })
 
   const run = database.runs.createRun({
     objective: 'agy approval security boundary',
@@ -121,7 +121,7 @@ async function setupRuntimeApprovalWorker(options: {
 
   const pushScreen = async (output: string): Promise<void> => {
     runtime.parts.ingestion.onPtyData(ptyId, `\x1b[2J\x1b[H${output}`, ++seq)
-    await runtime.readTerminal(handle, { screen: true })
+    await runtime.parts.queries.readTerminal(handle, { screen: true })
   }
 
   return {

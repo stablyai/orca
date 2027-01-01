@@ -9,7 +9,7 @@ import {
   isOpenSshConfigBackedTarget,
   targetIdentityFiles
 } from '../system-transport/system-ssh-args'
-import { readSshIdentityFileSync } from './ssh-identity-file-read'
+import { readSshIdentityFile, readSshIdentityFileSync } from './ssh-identity-file-read'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 
 // ssh2 discovers no keys itself; probe regular/FIDO2 default paths for users without agents.
@@ -20,10 +20,19 @@ const DEFAULT_KEY_PATHS = DEFAULT_KEY_NAMES.map((name) => `~/.ssh/${name}`)
 const DEFAULT_IDENTITY_PATHS = [...DEFAULT_KEY_NAMES, ...DEFAULT_SECURITY_KEY_NAMES].map(
   (name) => `~/.ssh/${name}`
 )
+// Newer `ssh -G` defaults that ssh2 cannot parse, so Orca never probes for them.
+const UNPROBED_DEFAULT_IDENTITY_PATHS = [
+  'id_ecdsa384_sk',
+  'id_mldsa44_ed25519',
+  'id_mldsa87_p384'
+].map((name) => `~/.ssh/${name}`)
 const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
 // IdentityFile paths were already expanded; compare expanded defaults too.
-const EXPANDED_DEFAULT_KEY_PATHS = DEFAULT_IDENTITY_PATHS.map(resolveSshConfigHomePath)
+const EXPANDED_DEFAULT_KEY_PATHS = [
+  ...DEFAULT_IDENTITY_PATHS,
+  ...UNPROBED_DEFAULT_IDENTITY_PATHS
+].map(resolveSshConfigHomePath)
 // ssh -G prints its defaults (which vary by OpenSSH version) only when no IdentityFile is set.
 const ALWAYS_IMPLICIT_IDENTITY_PATHS = ['id_rsa', 'id_ecdsa', 'id_ed25519'].map((name) =>
   resolveSshConfigHomePath(`~/.ssh/${name}`)
@@ -194,6 +203,13 @@ export function resolvePrivateKeys(
   return defaultKey ? [defaultKey] : []
 }
 
+export const LOCKED_IDENTITY_FILE_PROBLEM = 'it could not be unlocked'
+
+/** True when a key was missing or unreadable, not just locked behind a passphrase nobody typed. */
+export function hasUnreadableIdentityFile(skipped: SkippedIdentityFiles): boolean {
+  return [...skipped.values()].some((problem) => problem !== LOCKED_IDENTITY_FILE_PROBLEM)
+}
+
 /** Add skipped key paths/reasons to otherwise generic authentication errors. */
 export function withSkippedIdentityFileDetail(
   error: unknown,
@@ -225,6 +241,25 @@ export function resolveUnencryptedExplicitPrivateKeys(
   return resolveExplicitPrivateKeys(target, resolved, skipped).filter((key) =>
     isUnencryptedPrivateKey(key.contents)
   )
+}
+
+/** Unencrypted identity files an agent dial leaves out because they are on a default path. */
+export async function readHeldBackUnencryptedKeys(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null
+): Promise<PrivateKeyFile[]> {
+  const explicitPaths = resolveExplicitPrivateKeyPaths(target, resolved)
+  const keys: PrivateKeyFile[] = []
+  for (const path of resolveIdentityFilePaths(target, resolved)) {
+    if (explicitPaths.includes(path)) {
+      continue
+    }
+    const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(path))
+    if (contents && isUnencryptedPrivateKey(contents)) {
+      keys.push({ path, contents })
+    }
+  }
+  return keys
 }
 
 export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {

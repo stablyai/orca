@@ -39,6 +39,32 @@ it('passes a label holding a comma or quote to gh as one CSV field', async () =>
   ])
 })
 
+it.each([
+  ['gh: Too Many Requests (HTTP 429)', 'GitHub rate limit hit. Try again in a few minutes.'],
+  [
+    'gh: You have triggered an abuse detection mechanism. (HTTP 403)',
+    'GitHub rate limit hit. Try again in a few minutes.'
+  ],
+  ['error connecting to api.github.com', 'Network error — check your connection.'],
+  ['gh: HTTP 504: 504 Gateway Timeout', 'Network error — check your connection.'],
+  [
+    'Post "https://api.github.com/graphql": read tcp 10.0.0.2:51000->140.82.112.6:443: read: network is down',
+    'Network error — check your connection.'
+  ],
+  [
+    'gh: could not edit acme/network-sdk#7: state locked',
+    'Failed to update issue: gh: could not edit acme/network-sdk#7: state locked'
+  ],
+  ['gh: FileNotFoundError in title', 'Failed to update issue: gh: FileNotFoundError in title']
+])('reads the gh failure "%s"', async (stderr, error) => {
+  vi.mocked(ghExecFileAsync).mockReset().mockRejectedValue(new Error(stderr))
+  const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
+
+  await expect(
+    updateIssue('/repo', 7, { addLabels: ['bug'] }, null, {}, undefined, repository)
+  ).resolves.toMatchObject({ ok: false, error })
+})
+
 describe('saving a description others edited meanwhile', () => {
   const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
   let onGitHub = ''
@@ -110,6 +136,13 @@ describe('saving a description others edited meanwhile', () => {
       theirs: '- [ ] Linux\n- [x] Mac\n  - passed\n- [ ] Windows',
       mine: '- [ ] Linux\n  - passed\n- [ ] Mac\n- [ ] Windows',
       saved: '- [ ] Linux\n  - passed\n- [x] Mac\n  - passed\n- [ ] Windows'
+    },
+    {
+      name: 'keeps an item they inserted between two boxes we ticked',
+      base: '- [ ] Linux\n- [ ] macOS',
+      theirs: '- [ ] Linux\n- [ ] Windows\n- [ ] macOS',
+      mine: '- [x] Linux\n- [x] macOS',
+      saved: '- [x] Linux\n- [ ] Windows\n- [x] macOS'
     },
     {
       name: 'keeps both boxes they ticked when we add a line between them',

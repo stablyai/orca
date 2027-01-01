@@ -4,10 +4,7 @@
  * Undo gives them the host's state back (wsl-move-undo-host-automations.ts).
  */
 import type { StorePartsPick } from '../../loading-store/store-parts'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import { WSL_MOVE_CUTOVER_PHASES, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import type { Store } from '../../loading-store/store'
 import {
   scanWslMoveCutovers,
@@ -16,7 +13,7 @@ import {
 import { runWslMoveHostAutomationsExclusive } from '../cutover-recovery/wsl-move-host-automations-lock'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
 
-export const WSL_MOVE_LOCAL_AUTOMATIONS_STORE_ID = 'local-automations'
+const WSL_MOVE_LOCAL_AUTOMATIONS_STORE_ID = 'local-automations'
 
 export type WslMoveLocalAutomationsProfile = Pick<Store, 'flushPendingOrThrowAsync'> &
   StorePartsPick<{ automations: 'disableAutomations' }>

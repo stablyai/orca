@@ -1,5 +1,5 @@
 import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -17,11 +17,11 @@ import type { SessionFieldChangeScope } from './session-write-tab-changes'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   collectTeammateViewTabIds,
   isTeammateViewVisitKey
-} from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
+} from '#shared/workspace-session/strip-teammate-view-session-entries'
 import { withoutSecondaryDiscardedPatchFields } from './secondary-window-session-patch'
 import {
   ACTIVE_BROWSER_TAB_KEYED_FIELD,

@@ -1,9 +1,10 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatTabAnnotations, formatTabList, formatTabShow } from './browser-format'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
@@ -12,9 +13,12 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
-import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
-import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
+import { isBrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
+import {
+  getBrowserWorktreeSelector,
+  unlistedCallerWslFolder
+} from '../workspace-selection/workspace-selector'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
 
 export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
@@ -22,7 +26,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     const url = getRequiredStringFlag(flags, 'url')
     let result: RuntimeRpcSuccess<RpcResultByMethod['browser.openUrl']>
     try {
-      const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+      const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+        withoutPage: true
+      })
       const fromTabId = process.env.ORCA_TAB_ID
       result = await client.call<RpcResultByMethod['browser.openUrl']>(
         'browser.openUrl',
@@ -32,12 +38,15 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     } catch (error) {
       throw withOpenUrlYourselfLine(error, url)
     }
-    printResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
+    printBrowserResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
   },
   'tab list': async ({ flags, client, cwd, json }) => {
-    const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
+    // Unset lists every workspace's tabs.
+    const worktree = await getBrowserWorktreeSelector(flags, cwd, client, {
+      unmatchedWslFolder: 'unset'
+    })
     const result = await client.call('browser.tabList', { worktree })
-    printResult(result, json, (value) =>
+    printBrowserResult(result, json, (value) =>
       formatTabList(value, {
         showProfile: flags.has('show-profile'),
         // Without a selector the runtime lists every worktree.
@@ -51,17 +60,19 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       'browser.tabShow',
       target
     )
-    printResult(result, json, formatTabShow)
+    printBrowserResult(result, json, formatTabShow)
   },
   'tab annotations': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.tabAnnotations', target)
-    printResult(result, json, formatTabAnnotations)
+    printBrowserResult(result, json, formatTabAnnotations)
   },
   'tab current': async ({ flags, client, cwd, json }) => {
-    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+      withoutPage: true
+    })
     const result = await client.call('browser.tabCurrent', { worktree })
-    printResult(result, json, formatTabShow)
+    printBrowserResult(result, json, formatTabShow)
   },
   'tab switch': async ({ flags, client, cwd, json }) => {
     const index = getOptionalNonNegativeIntegerFlag(flags, 'index')
@@ -78,7 +89,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('focus') ? { focus: true } : {}),
       ...target
     })
-    printResult(result, json, (v) => `Switched to tab ${v.switched} (${v.browserPageId})`)
+    printBrowserResult(result, json, (v) => `Switched to tab ${v.switched} (${v.browserPageId})`)
   },
   'tab create': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
@@ -88,7 +99,41 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     if (split !== undefined && !isBrowserTabSplitDirection(split)) {
       throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
     }
-    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+    const onThisDevice = flags.has('on-this-device')
+    if (onThisDevice && (flags.has('headless') || client.isRemote)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--on-this-device opens the tab in the Orca desktop on this computer; leave out --headless, --environment and --pairing-code.'
+      )
+    }
+    // Not by cwd: a Windows shell in a \\wsl.localhost folder is on this computer.
+    if (onThisDevice && getWslCallerDistro('')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        "--on-this-device uses Windows' network, not this WSL distro's. Run the command from a Windows shell."
+      )
+    }
+    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+      unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse',
+      withoutPage: true
+    })
+    // A moved project's workspace is on its WSL host, which only the window lists. As for any folder,
+    // the workspace around it goes before the caller's own, which `worktree` then names.
+    const wslFolder =
+      onThisDevice && [undefined, 'all'].includes(getPresentStringFlag(flags, 'worktree'))
+        ? await unlistedCallerWslFolder(cwd, client)
+        : undefined
+    if (
+      onThisDevice &&
+      worktree === undefined &&
+      !wslFolder &&
+      !isFloatingWorkspaceId(process.env.ORCA_WORKTREE_ID)
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Orca can't tell which workspace the tab belongs in: ${cwd} is in none, and this is not an Orca terminal. Pass --worktree <selector>.`
+      )
+    }
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
     const callerTabId = process.env.ORCA_TAB_ID
@@ -100,12 +145,13 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         profileId,
         ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
         ...(flags.has('headless') ? { placement: { kind: 'server' } } : {}),
+        ...(onThisDevice ? { placement: { kind: 'thisDevice', wslFolder } } : {}),
         // A CLI has no screen, so a paired caller's default 'caller' audience would show it nowhere.
         ...(flags.has('focus') ? { activate: true, navigation: 'all' } : {})
       },
       { timeoutMs: 60_000 }
     )
-    printResult(result, json, (v) => `Created tab ${v.browserPageId}`)
+    printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')
@@ -115,7 +161,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       ...target
     })
     const closed = result.result.closed !== false
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       closed ? 'Tab closed' : 'No tab closed: Orca found no browser tab to close.'
     )
     // A headless host reports closed: false when it found no page, so `tab close && next` stops.
@@ -132,7 +178,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       ...(client.isRemote ? {} : { cwd, wslDistro: getWslCallerDistro(cwd) ?? undefined }),
       ...target
     })
-    printResult(result, json, (v) => JSON.stringify(v, null, 2))
+    printBrowserResult(result, json, (v) => JSON.stringify(v, null, 2))
   }
 }
 

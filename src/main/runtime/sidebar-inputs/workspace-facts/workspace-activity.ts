@@ -1,7 +1,7 @@
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { WorkspaceTerminalLiveness } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { WorkspaceTerminalLiveness } from '#shared/sidebar-list/feed-facts/workspace-activity-facts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { InstalledWindowGraphActivityDelta } from '../../session-graph/incremental-window-graph-install'
 import type { SessionTabsPublication } from '../../session-tabs/publication/session-tabs-publication'
 import type { TerminalIdentitySource } from '../../terminal/identity/terminal-identity-source'
@@ -26,7 +26,7 @@ export type WorkspaceActivityDeps = {
   sessionTabsPublication: Pick<SessionTabsPublication, 'onPublished'>
 }
 
-export type ShownPanes = {
+type ShownPanes = {
   tabs: TerminalIdentitySource['tabs']
   leaves: TerminalIdentitySource['leaves']
 }

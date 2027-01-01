@@ -1,16 +1,16 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type BotWindowClaim,
   type WindowOwnershipSnapshot
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
   type WindowDropHighlight
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   registerAppWindow,
   resetAppWindowRegistryForTests,

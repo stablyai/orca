@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { closeSync, fstatSync, openSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import { handleMainProcessPreflightFailure } from '../main-process-preflight-failure'
 
@@ -61,7 +61,7 @@ function isReadableNonEmptyFile(path: string): boolean {
 }
 
 /** First renderer runtime file beside the exe that is missing, empty, or locked, as an unfinished update leaves it. */
-export function findUnusableRendererRuntimeFile(execPath: string): string | null {
+function findUnusableRendererRuntimeFile(execPath: string): string | null {
   const exeDir = dirname(execPath)
   return RENDERER_RUNTIME_FILES.find((name) => !isReadableNonEmptyFile(join(exeDir, name))) ?? null
 }

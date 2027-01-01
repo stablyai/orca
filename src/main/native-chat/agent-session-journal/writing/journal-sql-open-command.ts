@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { applyJournalSqlEditLeaseCommand } from '../queued-messages/journal-sql-edit-lease-command'
 import { applyJournalDomainInputRecovery } from '../input-order/journal-domain-input-recovery'
@@ -11,15 +11,16 @@ import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failur
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { staleSubagentRosterRevisions } from '../item-lifecycle/journal-subagent-liveness'
 import { applyJournalDomainLifecycle } from '../item-lifecycle/journal-domain-lifecycle'
 import { withdrawOpeningDerivedQueue } from '../queued-messages/journal-open-queue-withdrawal'
+import { recoverImportedDshTasks } from '../history-import/journal-dsh-task-recovery'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
 export type JournalOpenRecoveryResult = {
   failures: {
-    step: 'pending-unknown' | 'hold-unsent' | 'withdraw-derived' | 'queue-reopen'
+    step: 'pending-unknown' | 'hold-unsent' | 'withdraw-derived' | 'queue-reopen' | 'dsh-tasks'
     failure: JournalSqlFailure
   }[]
   reopenFloor: AgentJournalCursor | null
@@ -68,6 +69,9 @@ export function applyJournalSqlOpenCommand(
       recovery.failures.push({ step, failure: journalSqlFailure(error) })
       return undefined
     }
+  }
+  if (command.operation.agent === 'dsh' && openedThrough.sequence > 1) {
+    attempt('dsh-tasks', () => recoverImportedDshTasks(db, target, savedAt))
   }
   for (const kind of recover
     ? (['pending-unknown', 'hold-unsent'] as const)

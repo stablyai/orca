@@ -1,28 +1,28 @@
-import { hasModernAutomationLaunchSetup } from '../../../../shared/automations/launch/automation-launch-setup'
-import { automationCanonicalLaunchSetup } from '../../../../shared/automations/launch/automation-canonical-launch-setup'
-import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../../../shared/automations/automation-runtime-capabilities'
+import { hasModernAutomationLaunchSetup } from '#shared/automations/launch/automation-launch-setup'
+import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
+import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import {
   parseOrcadMigrationCatalogAbortResult,
   parseOrcadMigrationCatalogState
-} from '../../../../shared/orcad-migration/orcad-migration-catalog-state'
+} from '#shared/orcad-migration/orcad-migration-catalog-state'
 
 import type {
   OrcadMigrationCatalogAbortResult,
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 
 import {
   findUnsupportedMigrationBlobKind,
   orcadMigrationBlobKindUnsupportedBlocker
-} from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+} from '#shared/orcad-migration/orcad-migration-blob-transfer'
 
-import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
-import { orcadMigrationManifestBlobs } from '../../../../shared/orcad-migration/orcad-migration-automation-run-history'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
+import type { OrcadMigrationBlobDescriptor } from '#shared/orcad-migration/orcad-migration-blob-transfer'
+import { orcadMigrationManifestBlobs } from '#shared/orcad-migration/orcad-migration-automation-run-history'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import { assertOrcadMigrationRequestFits } from './orcad-migration-request-budget'
-import { hasExtraAgentArgs } from '../../../../shared/agent-launch/startup/automation-extra-agent-args'
-import { requiredOrcadMigrationSourceCapability } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
+import { hasExtraAgentArgs } from '#shared/agent-launch/startup/automation-extra-agent-args'
+import { requiredOrcadMigrationSourceCapability } from '#shared/orcad-migration/orcad-migration-source-kind'
 import type { CatalogRequestOptions } from './orcad-migration-request'
 import { sendSupportedMigrationRequest } from './orcad-migration-request'
 
@@ -140,7 +140,11 @@ async function request(
     }
   )
   if (!response.ok) {
-    throw new Error(`orcad_migration_${operation}_failed:${response.error.message}`)
+    throw Object.assign(
+      new Error(`orcad_migration_${operation}_failed:${response.error.message}`),
+      // Not `code`: callers read that as this computer's own failure.
+      { hostErrorCode: response.error.code }
+    )
   }
   return response.result
 }

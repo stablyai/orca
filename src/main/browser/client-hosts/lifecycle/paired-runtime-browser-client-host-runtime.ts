@@ -1,3 +1,5 @@
+import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
+import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -21,7 +23,10 @@ import {
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
+import {
+  BrowserClientNetworkRouteRegistry,
+  type BrowserClientNetworkRoute
+} from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
   legacyBrowserNativeExecutionHostStorageIdentity
@@ -81,6 +86,15 @@ export {
 
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
+    sockets?: {
+      hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
+      hostedRoute(
+        server: PairedRuntimeBrowserClientHostStart,
+        authority: BrowserClientHostLeaseAuthority,
+        executionHost: BrowserNetworkExecutionHost,
+        unavailable: (error: Error) => void
+      ): BrowserClientNetworkRoute
+    }
     connection: PairedRuntimeConnection
     orcaProfileId: string
     storageScope: string
@@ -116,8 +130,7 @@ const browserClientHosts =
           routes.release()
         },
         initialInput: input,
-        createRoutes: (next, authority) =>
-          createNetworkRoutes(next.connection, authority, next.storageScope, input),
+        createRoutes: (next, authority) => createNetworkRoutes(next, authority, input.viewer),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
           executor = new BrowserClientPageCommandExecutor({
             orcaProfileId: next.orcaProfileId,
@@ -153,6 +166,7 @@ const browserClientHosts =
           const host = new PairedRuntimeBrowserClientHost({
             environmentId: input.environmentId,
             connection: next.connection,
+            subscribe: next.sockets?.hostedLease(next),
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
             hostCapabilities: [
@@ -193,6 +207,7 @@ registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =
 )
 
 export async function startPairedRuntimeBrowserClientHost(options: {
+  sockets?: ProductionBrowserClientHostStart['sockets']
   environment: KnownRuntimeEnvironment
   authorityRuntimeId: string
 }): Promise<BrowserClientHostLeaseAuthority> {
@@ -224,6 +239,7 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     )
   }
   const authority = await browserClientHosts.start({
+    sockets: options.sockets,
     environmentId: options.environment.id,
     pairingRevision,
     authorityRuntimeId: options.authorityRuntimeId,
@@ -274,16 +290,19 @@ export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
 }
 
 function createNetworkRoutes(
-  connection: PairedRuntimeConnection,
+  input: ProductionBrowserClientHostStart,
   authority: BrowserClientHostLeaseAuthority,
-  authorityStorageKey: string,
-  { environmentId, viewer }: Pick<ProductionBrowserClientHostStart, 'environmentId' | 'viewer'>
+  viewer: BrowserRouteViewer
 ): BrowserClientNetworkRouteRegistry {
+  const { environmentId, connection, storageScope: authorityStorageKey } = input
+  const onUnavailable = (error: Error) => retireFailedEnvironmentHost(environmentId, error)
   return new BrowserClientNetworkRouteRegistry({
     authority,
     authorityStorageKey,
     viewer,
+    applyProxy: (proxy) => browserRouteSessionRegistry.applyProxy(proxy),
     createRoute: (executionHost) =>
+      input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable) ??
       new PairedRuntimeBrowserNetworkRoute({
         environmentId,
         connection,
@@ -292,7 +311,7 @@ function createNetworkRoutes(
         executionHostRevision: executionHost.kind === 'native' ? executionHost.revision : 0,
         onError: reportBrowserClientHostError,
         // Retire the host after bounded recovery fails so its pages cannot keep issuing doomed requests.
-        onUnavailable: (error) => retireFailedEnvironmentHost(environmentId, error)
+        onUnavailable
       })
   })
 }

@@ -139,10 +139,12 @@ export function tokenizeCustomCommandTemplate(
   while (i < template.length) {
     const ch = template[i]
     if (quote) {
-      if (backslashEscapes && ch === '\\' && quote === '"' && i + 1 < template.length) {
-        // Shell double quotes consume escapes only before these characters; other escapes diverge from this tokenizer.
-        divergesFromShell ||= !'$`"\\'.includes(template[i + 1])
-        current += template[i + 1]
+      if (backslashEscapes && ch === '\\' && quote === '"' && '$`"\\\n'.includes(template[i + 1])) {
+        // As in a shell, double quotes keep every other backslash (`"\d"`) and join a continued line,
+        // which can split a `$(` so that the check below misses it.
+        const continuesLine = template[i + 1] === '\n'
+        divergesFromShell ||= continuesLine
+        current += continuesLine ? '' : template[i + 1]
         i += 2
         continue
       }

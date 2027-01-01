@@ -1,17 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
-import { readOutermostSpecificRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import {
-  toSafeDisplayBlock,
-  toSafeDisplayLine
-} from '../../../../../../shared/text/display-text-safety'
+import { readOutermostSpecificRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { toSafeDisplayBlock, toSafeDisplayLine } from '#shared/text/display-text-safety'
 import {
   classifyPreservedBranchForceDeleteRefusal,
   type PreservedBranchForceDeleteFailure,
   type PreservedBranchForceDeleteRefusalCode
-} from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/git/branches/preserved-branch-force-delete-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 
 type RendererRefusalCode = 'cleanup_not_pending' | 'host_multiple_pending'
 
@@ -86,6 +83,13 @@ function refusalReason(
       return t('workspaceDeletion.branchRefusal.notPending', 'No longer pending deletion.')
     case 'branch_checked_out':
       return t('workspaceDeletion.branchRefusal.checkedOut', 'Checked out in another worktree.')
+    case 'branch_protected':
+      return t('workspaceDeletion.protectedBranchDescription', 'This branch is protected.')
+    case 'default_branch_unverified':
+      return t(
+        'workspaceDeletion.branchRefusal.unverified',
+        'Could not verify the default branch. Review it in Git.'
+      )
     case 'branch_moved':
       return t('workspaceDeletion.branchRefusal.moved', 'Changed since the workspace was deleted.')
     case 'host_ambiguous':

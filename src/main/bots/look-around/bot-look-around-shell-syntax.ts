@@ -1,13 +1,13 @@
 // How a look-around command reads as shell text: its characters, its chain parts and their words,
 // and the shell syntax named when a part isn't plain words.
 
-import { ORCA_CLI_SHELL_LAUNCHER } from '../../../shared/cli/orca-cli-display-command'
+import { ORCA_CLI_SHELL_LAUNCHER } from '#shared/cli/orca-cli-display-command'
 
 /** The shell a command runs in: Bash (or Codex's sh wrapper), or Claude's PowerShell tool on Windows. */
 export type LookAroundShell = 'bash' | 'powershell'
 
 /** A shell can read nothing else into these: no globs, braces, tildes, history or expansion. */
-export const PLAIN_WORD = /^[A-Za-z0-9._/:=@,+-]+$/
+const PLAIN_WORD = /^[A-Za-z0-9._/:=@,+-]+$/
 
 /** PowerShell reads curly quotes as quotes and these dashes as `-`, so a quoted value could close
  *  early; refused in both shells, since a command string may reach either. */

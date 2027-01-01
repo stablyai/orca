@@ -1,8 +1,8 @@
-import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 
 export type CodexServerMode = EventProps<'codex_server_launched'>['mode']
 export type CodexServerFallbackReason = NonNullable<EventProps<'codex_server_launched'>['reason']>
-export type CodexSharedServerProblemReason = EventProps<'codex_shared_server_problem'>['reason']
+type CodexSharedServerProblemReason = EventProps<'codex_shared_server_problem'>['reason']
 type ProblemProps = EventProps<'codex_shared_server_problem'>
 export type CodexSharedServerProblemStage = NonNullable<ProblemProps['stage']>
 export type CodexSharedServerProblemFacts = {
@@ -12,7 +12,7 @@ export type CodexSharedServerProblemFacts = {
   readAuthMode: () => Promise<NonNullable<ProblemProps['auth_mode']>>
 }
 
-export const MAX_CODEX_SERVER_STARTS_PER_MODE = 10
+const MAX_CODEX_SERVER_STARTS_PER_MODE = 10
 
 let launchTelemetry:
   | ((mode: CodexServerMode, reason?: CodexServerFallbackReason) => void)

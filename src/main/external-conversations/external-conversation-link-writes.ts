@@ -114,7 +114,7 @@ export function readSlackPlace(
 
 /** Records validated `slackPlace` once on an existing opaque Slack link and notifies listeners. */
 export function noteOpaqueSlackPlace(
-  deps: { store: ExternalConversationLinkStore; onLinked?: () => void },
+  deps: { store: ExternalConversationLinkStore; onLinked: () => void },
   key: ConversationKey,
   place: SlackPlace | null
 ): boolean {
@@ -132,7 +132,7 @@ export function noteOpaqueSlackPlace(
   if (!findLink(deps.store, key)?.link.slackPlace) {
     return false
   }
-  deps.onLinked?.()
+  deps.onLinked()
   return true
 }
 
@@ -142,7 +142,13 @@ export function readThreadMute(
   store: ExternalConversationLinkStore,
   key: ConversationKey
 ):
-  | { botId: string; muted: boolean; leaveLine?: number; slackPlace?: SlackPlace }
+  | {
+      botId: string
+      muted: boolean
+      leaveLine?: number
+      slackPlace?: SlackPlace
+      teamsChannel?: true
+    }
   | 'not_bot'
   | null {
   const link = findLink(store, key)?.link
@@ -154,7 +160,8 @@ export function readThreadMute(
         botId: link.bot.botId,
         muted: link.muted === true,
         ...(link.leaveLine !== undefined ? { leaveLine: link.leaveLine } : {}),
-        ...(link.slackPlace ? { slackPlace: link.slackPlace } : {})
+        ...(link.slackPlace ? { slackPlace: link.slackPlace } : {}),
+        ...(link.teamsChannel ? { teamsChannel: true as const } : {})
       }
     : 'not_bot'
 }
@@ -214,7 +221,8 @@ export function writeChatLink(
   key: ConversationKey,
   chat: LinkableChat,
   /** The text that started the conversation; a relink keeps the title it already had. */
-  text?: string
+  text?: string,
+  appName?: string
 ): LinkedConversation | null {
   const { worktreeId, sessionId } = chat
   const found = findLink(store, key)
@@ -239,9 +247,13 @@ export function writeChatLink(
     key.source === 'slack' && parseSlackPlace(key.externalId) === null
       ? (kept?.slackPlace ?? base.slackPlace ?? found?.link.slackPlace)
       : undefined
+  const named = appName ?? found?.link.appName
   const link: ExternalConversationLink = {
     ...base,
+    ...(kept?.compacting ? { compacting: kept.compacting } : {}),
+    ...(named ? { appName: named } : {}),
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
+    ...(found?.link.teamsChannel ? { teamsChannel: true } : {}),
     // A rebind changes the recipient, never custody of the running turn's private opener.
     ...(adoptedTurn ? { adoptedTurn } : {}),
     // The thread's own facts go with it to its new chat.

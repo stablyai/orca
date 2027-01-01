@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { providerOwnerPidAbsent, type ProviderProcessRow } from './provider-process-row-read'
 import {
   readProviderProcessIdentity,
@@ -15,7 +15,7 @@ const OWNERSHIP_PROOF_MAX_BACKOFF_MS = 1_000
 
 let ownerIdentity: Promise<ProviderProcessIdentityRead> | undefined
 
-export type ProviderOwnershipLaunchRows = {
+type ProviderOwnershipLaunchRows = {
   owner: ProviderProcessRow
   leader: ProviderProcessRow
   watcher: ProviderProcessRow

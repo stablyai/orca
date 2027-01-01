@@ -3,8 +3,8 @@ import { readdirWithFileTypes, stat } from '../../../filesystem/asar-transparent
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
-import type { FilesystemPathFlavor } from '../../../../shared/file-access/filesystem-path-flavor'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
 
 function resolveServerBrowsePath(pathValue: string): string {
@@ -69,7 +69,7 @@ export async function browseServerDirectory(pathValue: string): Promise<HostDire
         isSymlink: entry.isSymbolicLink()
       }))
   )
-  const { sortDirEntries } = await import('../../../../shared/file-listing/file-name-sort')
+  const { sortDirEntries } = await import('#shared/file-listing/file-name-sort')
   sortDirEntries(mapped)
   return {
     resolvedPath: dirPath,

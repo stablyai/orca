@@ -3,11 +3,8 @@ import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { usePluginUpdateReviewNoticesStore } from '@/store/plugins/updates/plugin-update-review-toast'
 import { PluginUpdateReviewHost } from '../dialogs/PluginUpdateReviewHost'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 
 // Why its own file: importing the toast here would load its chunk before the host asks for it.
@@ -114,7 +111,7 @@ function HoverCorner(): React.JSX.Element {
   )
 }
 
-// Scene for tests/component-fixtures/plugin-update-toast-hover.spec.ts at a 600px viewport.
+// A scene to hover at a 600px viewport.
 export const stacked = defineFixture({
   width: 600,
   setup: hoverSetup,

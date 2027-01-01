@@ -1,3 +1,5 @@
+import { applyChatMove } from '../forks/journal-chat-move'
+import { movedRecord } from '../../../runtime/agent-session/records/agent-session-move'
 import { journalForkAttachmentHeld, journalForkStageHeld } from '../forks/journal-fork-stage-state'
 import { journalChatBusy } from '../maintenance/journal-forgotten-chats'
 import { clearSuccessor } from '../../../runtime/agent-session/records/agent-session-sender-identity-revision'
@@ -10,7 +12,7 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-rows'
 import type Database from '../../../sqlite/sync-database'
 import { agentSessionTabIndexMayHold } from '../../../runtime/agent-session/records/agent-session-tab-index-holds'
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import {
   applyAgentSessionStoreMutation,
   agentSessionStoreMutationKeys,
@@ -32,7 +34,7 @@ import {
 import { canSaveAgentSessionPastConversations } from '../../../runtime/agent-session/records/agent-session-past-conversation-rows'
 import { retainAgentSessionPastConversations } from '../../../runtime/agent-session/records/agent-session-past-conversations'
 
-export function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
+function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
   return {
     records: { upsert: [], remove: [] },
     pastConversations: [],
@@ -61,6 +63,16 @@ export function resolveJournalWriterStoreMutation(
     journalForkStageHeld(db, mutation.command.request.sessionId)
   ) {
     throw new Error('fork stage owns this child founding')
+  }
+  if (mutation.kind === 'command' && mutation.command.kind === 'chat-move') {
+    const writes = emptyJournalWriterStoreRows()
+    const value = applyChatMove(db, mutation.command.move, writes)
+    return {
+      writes,
+      acknowledged: writes,
+      value,
+      changed: !!writes.move || mutation.command.move.action === 'cancel'
+    }
   }
   const state: AgentSessionStoreState = {
     records: new Map(),
@@ -111,21 +123,7 @@ export function resolveJournalWriterStoreMutation(
     }
     loadAgentSessionStoreRecordRow(state, id, String(row.record_json), false)
   }
-  if (mutation.kind === 'command' && mutation.command.kind === 'forget-idle') {
-    // Read only: a surviving /clear continuation keeps the chat it came from.
-    const successor = clearSuccessor(state.records.get(mutation.command.sessionId))
-    if (successor !== null) {
-      loadRecord(successor)
-    }
-  }
-  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat') {
-    for (const sessionId of mutation.command.sessionIds) {
-      const successor = clearSuccessor(state.records.get(sessionId))
-      if (successor !== null && !mutation.command.sessionIds.includes(successor)) {
-        loadRecord(successor)
-      }
-    }
-  }
+  const deleting = loadChatDeletionRecords(state, mutation, loadRecord)
   if (identity.pruneAt !== undefined) {
     touched.operations.remove.push(...pruneJournalWriterOperations(db, identity.pruneAt))
   }
@@ -163,27 +161,23 @@ export function resolveJournalWriterStoreMutation(
   }
   const draft = copyAgentSessionStoreCache(state)
   const action = mutation.kind === 'operation' ? mutation.record : undefined
+  // A Stop, a rewind and a clear each end the wait for an automatic continue in their one chat.
+  const chat = identity.recordIds[0] ?? ''
   const head =
     mutation.kind === 'rewind-complete' ||
+    mutation.kind === 'clear' ||
     (action?.action.kind === 'stop-continue' && action.action.enabled)
       ? db
           .prepare(
             'SELECT epoch,last_sequence FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL'
           )
-          .get(mutation.kind === 'rewind-complete' ? mutation.sessionId : (action?.sessionId ?? ''))
+          .get(chat)
       : undefined
-  const continueCut =
-    head && (action || mutation.kind === 'rewind-complete')
-      ? readJournalSqlUsageLimitStopWithdrawal(
-          new JournalSqlStatusContext(
-            new JournalSqlScope(
-              db,
-              mutation.kind === 'rewind-complete' ? mutation.sessionId : (action?.sessionId ?? ''),
-              String(head.epoch)
-            )
-          )
-        )
-      : undefined
+  const continueCut = head
+    ? readJournalSqlUsageLimitStopWithdrawal(
+        new JournalSqlStatusContext(new JournalSqlScope(db, chat, String(head.epoch)))
+      )
+    : undefined
   const sleepingWithPendingInput =
     mutation.kind === 'record' &&
     mutation.command.kind === 'sleep' &&
@@ -218,6 +212,13 @@ export function resolveJournalWriterStoreMutation(
                 )
               : undefined
         })
+  if (deleting && !value) {
+    // A refused delete must never publish the temporarily decoded moved records as writable.
+    for (const id of state.unreadableRecords.keys()) {
+      state.records.delete(id)
+      draft.records.delete(id)
+    }
+  }
   let arrayReplacements: Map<unknown, unknown> | null = null
   const savesPast = canSaveAgentSessionPastConversations(db)
   for (const [id, after] of draft.records) {
@@ -288,4 +289,32 @@ export function resolveJournalWriterStoreMutation(
     value,
     changed: changed !== null || touched.operations.remove.length > 0
   }
+}
+
+function loadChatDeletionRecords(
+  state: AgentSessionStoreState,
+  mutation: AgentSessionStoreMutation,
+  loadRecord: (id: string) => void
+) {
+  if (mutation.kind !== 'command') {
+    return false
+  }
+  const command = mutation.command
+  if (command.kind !== 'forget-chat' && command.kind !== 'forget-idle') {
+    return false
+  }
+  const ids = command.kind === 'forget-chat' ? command.sessionIds : [command.sessionId]
+  for (const sessionId of ids) {
+    const held = state.unreadableRecords.get(sessionId)
+    const moved = held && movedRecord(sessionId, held.raw)
+    if (moved) {
+      state.records.set(sessionId, moved)
+    }
+    // A surviving /clear continuation keeps the chat it came from.
+    const successor = clearSuccessor(state.records.get(sessionId))
+    if (successor !== null && !ids.includes(successor)) {
+      loadRecord(successor)
+    }
+  }
+  return true
 }

@@ -39,7 +39,7 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       height: 100%;
       overflow: auto;
       overscroll-behavior: contain;
-      padding: 18px 16px 112px;
+      padding: 18px 16px 0;
       outline: none;
       font-size: ${TEXT_INPUT_FONT_SIZE}px;
       line-height: ${px(type.chatBody.lineHeight)};
@@ -67,6 +67,8 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
     h1 { ${heading(type.chatHeading1)} }
     h2 { ${heading(type.detailTitle)} }
     p, ul, ol, blockquote { margin: 0 0 12px; }
+    /* Room under the last line; as padding it holds the box taller than what a keyboard leaves of a phone on its side. */
+    #editor > :last-child { margin-bottom: 124px; }
     ul, ol { padding-left: 1.5em; }
     ul { list-style: disc; }
     ol { list-style: decimal; }
@@ -77,13 +79,15 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       padding-left: 0;
       list-style: none;
     }
+    /* Keep Chromium's native list editing and leave the checkbox outside the caret's line. */
     ul[data-type="taskList"] > li {
-      display: flex;
-      align-items: flex-start;
-      gap: 6px;
+      position: relative;
+      min-height: ${px(type.chatBody.lineHeight)};
+      padding-left: 22px;
     }
     ul[data-type="taskList"] > li > label {
-      flex-shrink: 0;
+      position: absolute;
+      left: 0;
       display: flex;
       align-items: center;
       height: ${px(type.chatBody.lineHeight)};
@@ -118,10 +122,9 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       opacity: 0.65;
     }
     ul[data-type="taskList"] > li > div {
-      flex: 1;
-      min-width: 0;
+      display: flow-root;
     }
-    ul[data-type="taskList"] > li[data-checked="true"] > div {
+    ul[data-type="taskList"] > li[data-checked="true"] > label ~ :is(div, p) {
       text-decoration: line-through;
       color: var(--muted-foreground);
     }

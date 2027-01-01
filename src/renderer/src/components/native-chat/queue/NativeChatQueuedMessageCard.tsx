@@ -9,6 +9,7 @@ import { useId, useState } from 'react'
 import { AlertCircle, ListEnd } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -56,7 +57,13 @@ export function queuedMessageCardCaption(
 ): string | null {
   switch (card.hold) {
     case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
+      const notice = queuedMessageReturnedNotice(
+        card,
+        card.returnedRejection?.kind === 'attachmentInvalid' && card.switchesTo
+          ? structuredAgentLabel(card.switchesTo)
+          : agentName,
+        statedFailures
+      )
       if (notice === null) {
         return null
       }

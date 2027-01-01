@@ -12,8 +12,8 @@ import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import { readJournalSqlDatabase } from '../chat-reads/journal-sql-database-read'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalSqlActivity } from './journal-sql-activity'
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 
 const discardEvents: Record<string, unknown>[] = []

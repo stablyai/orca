@@ -216,7 +216,9 @@ export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
 
 const createRuntimeHost = () => ({
   /** Absent for an SSH host. */
-  host: z.literal('wsl').optional()
+  host: z.literal('wsl').optional(),
+  /** Absent for x64. */
+  arch: z.literal('arm64').optional()
 })
 
 /** Which runtime serves a Linux host while the Bun server rolls out, and what kept a host on Node. */

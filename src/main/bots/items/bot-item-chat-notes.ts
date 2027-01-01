@@ -4,10 +4,10 @@ import {
   botItemNoteEntry,
   type AgentJournalBotItemNoteItem,
   type BotItemNoteBy
-} from '../../../shared/bots/items/bot-item-note'
-import { normalizeBotItemOwner, type BotItemOwner } from '../../../shared/bots/items/bot-item-owner'
-import { botItemEventId, type BotItemLinkView } from '../../../shared/bots/items/bot-items'
-import { botItemAskOf } from '../../../shared/bots/items/bot-item-ask'
+} from '#shared/bots/items/bot-item-note'
+import { normalizeBotItemOwner, type BotItemOwner } from '#shared/bots/items/bot-item-owner'
+import { botItemEventId, type BotItemLinkView } from '#shared/bots/items/bot-items'
+import { botItemAskOf } from '#shared/bots/items/bot-item-ask'
 import { appendOrcaChatCard } from '../../runtime/orca-chat-card'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -58,7 +58,7 @@ export async function appendBotItemNote(
 }
 
 /** The events one write made on one item: those up to `lastId` sharing its time and author. */
-export function eventsOfOneWrite(
+function eventsOfOneWrite(
   events: readonly BotItemEventRecord[],
   lastId: number
 ): BotItemEventRecord[] {

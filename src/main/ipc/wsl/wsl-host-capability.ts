@@ -1,4 +1,4 @@
-import type { WslHostCapability } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostCapability } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'

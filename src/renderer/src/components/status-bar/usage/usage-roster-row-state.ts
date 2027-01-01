@@ -8,9 +8,11 @@ import {
 import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
+import {
+  formatApiSpend,
+  type ApiSpendDisplay
+} from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
-import { formatApiSpendText } from './usage-chip-title'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 
 export type UsageRosterRowState = {
@@ -20,6 +22,17 @@ export type UsageRosterRowState = {
   detail?: string | null
   /** Longer explanation shown behind an info icon after the status label. */
   note?: string | null
+}
+
+/** One-line spend for rows and labels: "~$4.20 today", "1.2M tok today". */
+function formatApiSpendText(display: ApiSpendDisplay, t: Translate): string {
+  return display.tokens
+    ? t('auto.components.status.bar.usageChipTitle.apiSpendTokensText', '{{amount}} tok today', {
+        amount: display.amount
+      })
+    : t('auto.components.status.bar.usageChipTitle.apiSpendText', '{{amount}} today', {
+        amount: display.amount
+      })
 }
 
 const CONFIRMED_SIGN_OUT_PATTERNS = [
@@ -42,6 +55,14 @@ export function isConfirmedSignedOut(provider: ProviderRateLimits): boolean {
   }
   const error = provider.error
   return Boolean(error && CONFIRMED_SIGN_OUT_PATTERNS.some((pattern) => pattern.test(error)))
+}
+
+/** Cursor on a Mac: a click reads the usage, and macOS may ask first. */
+export function needsKeychainPermission(provider: ProviderRateLimits): boolean {
+  return (
+    provider.status === 'error' &&
+    provider.usageMetadata?.failureKind === 'keychain-permission-needed'
+  )
 }
 
 /** Compact shows the chip's "~$4.20 today"; Detailed labels it an API-key estimate with today's figures below. */
@@ -107,6 +128,19 @@ export function getUsageRosterRowState(
     return {
       kind: 'sign-in',
       statusLabel: t('auto.components.status.bar.UsageRosterPanel.notSignedIn', 'not signed in')
+    }
+  }
+  if (needsKeychainPermission(provider)) {
+    return {
+      kind: 'unavailable',
+      statusLabel: t(
+        'auto.components.status.bar.UsageRosterPanel.clickToRead',
+        'Click to read usage'
+      ),
+      note: t(
+        'auto.components.settings.CursorAccountsSection.permissionNeededHelp',
+        "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+      )
     }
   }
   if (provider.status === 'error') {

@@ -5,6 +5,9 @@ export const SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY =
   'session-tabs.split-group-placement.v1' as const
 export const SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY =
   'session.tabs.chat-fork-cli.v1' as const
+// Why: older hosts advertising chat-fork-cli.v1 predate Muse CLI forking and refuse it.
+export const SESSION_TABS_CHAT_FORK_CLI_MUSE_RUNTIME_CAPABILITY =
+  'session.tabs.chat-fork-cli.muse.v1' as const
 // Host will follow placeholder session-tabs answers with a published one (#25736); never wait for that on older hosts.
 export const SESSION_TABS_EMPTY_WORKTREE_ANSWER_RUNTIME_CAPABILITY =
   'session-tabs.empty-worktree-answer.v1' as const
@@ -29,6 +32,9 @@ export const SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY =
 export const SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY = 'session-tabs.close-intent.v1' as const
 // Gate force on confirmed pinned closes; old hosts drop it and refuse. Both build variants honor it.
 export const SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY = 'session-tabs.close-force.v1' as const
+// Ordinary closes can send the published handle. Older hosts can reject retained handles or match a sibling.
+export const SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY =
+  'session-tabs.close-matching-terminal.v1' as const
 // Replay held closes as replay only where supported; old hosts accept user only.
 export const SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY =
   'session-tabs.close-replay-reason.v1' as const
@@ -72,10 +78,12 @@ export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   QODER_OWNED_TERMINAL_CREATE_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY,
+  SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY,
   SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
   SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY,
+  SESSION_TABS_CHAT_FORK_CLI_MUSE_RUNTIME_CAPABILITY,
   SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY,
   SESSION_TABS_EMPTY_WORKTREE_ANSWER_RUNTIME_CAPABILITY,
   SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY,

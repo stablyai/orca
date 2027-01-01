@@ -5,11 +5,9 @@ import {
 } from '#shared/program-status/presentation'
 
 /** A block takes precedence over progress. */
-export function formatWorktreePsProgramStatus(
-  agents: readonly RuntimeWorktreeAgentRow[] | undefined
-): string {
+export function formatWorktreePsProgramStatus(agents: readonly RuntimeWorktreeAgentRow[]): string {
   let progress: number | undefined
-  for (const agent of agents ?? []) {
+  for (const agent of agents) {
     const presentation = resolveProgramStatusPresentation({
       state: agent.state,
       programStatus: agent.programStatus,

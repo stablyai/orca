@@ -1,13 +1,13 @@
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { detectAntigravityTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type {
   AgyTerminal,
@@ -18,21 +18,28 @@ import type {
 import { LimitedAgyTerminalMove, limitedAgyTerminals } from './antigravity-limited-terminal-move'
 import { continueAgyTerminalNote } from './antigravity-terminal-note'
 import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeAccountSwitchRunningSessions } from '#shared/agent-accounts/claude/claude-account-switch-settings'
+import type { ClaudeHostRunningSessionsMove } from '#shared/agent-accounts/managed-account-types'
 import type {
   AntigravityAccountSelectResult,
   AntigravityAccountSelectionChange
-} from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+
+type MoveAdds<Field extends keyof ClaudeHostRunningSessionsMove> = AddedReplyField<
+  ClaudeHostRunningSessionsMove,
+  Field
+>
 
 /** No saved account was selected as the terminal started, so agy ran on the login it held. */
 const NO_ACCOUNT = ''
 
-export type AntigravityRunningPaneMovesHost = {
+type AntigravityRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   hasNoWindow(): boolean
   tellWindow(change: AntigravityAccountSelectionChange): void
+  tellWindowPaneHeld(ptyId: string, worktreeId: string): void
   /** False while a worker in the pane must not be interrupted. */
   mayRestartWorker(pane: AutomaticSwitchTerminalPane): boolean
 }
@@ -196,7 +203,11 @@ export class AntigravityRunningPaneMoves {
       canRestart > 0
         ? { from: move.from, to: move.to, ...(move.ptyIds ? { ptyIds: move.ptyIds } : {}) }
         : this.askedMove
-    return { restarting: 0, notMoved: onPrevious.length, ...(canRestart > 0 ? { canRestart } : {}) }
+    return {
+      restarting: 0,
+      notMoved: onPrevious.length,
+      ...(canRestart > 0 ? ({ canRestart } satisfies MoveAdds<'canRestart'>) : {})
+    }
   }
 
   /** Restarts each terminal one at a time, resuming its conversation or starting a new one when
@@ -221,7 +232,7 @@ export class AntigravityRunningPaneMoves {
     return {
       restarting: restart.length,
       notMoved: terminals.length - restart.length,
-      ...(fresh > 0 ? { fresh } : {})
+      ...(fresh > 0 ? ({ fresh } satisfies MoveAdds<'fresh'>) : {})
     }
   }
 
@@ -246,6 +257,9 @@ export class AntigravityRunningPaneMoves {
         this.forget(ptyId)
         return
       }
+      if (r.reason === 'unsent_input') {
+        this.host.tellWindowPaneHeld(ptyId, this.panes.ptys.get(ptyId)?.worktreeId ?? '')
+      }
       console.warn('[runtime] an agy terminal did not move to the selected account', {
         ptyId,
         reason: r.reason
@@ -268,17 +282,16 @@ export class AntigravityRunningPaneMoves {
       noted &&
       noted.account !== selected &&
       !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
-      (await this.isInFront(ptyId)) === true
+      (await this.isInFront(ptyId, this.panes.restartRead)) === true
     )
   }
 
   /** The host's own terminals with agy in front, each with the account it runs on: the one noted at
    *  an earlier switch its invocation outlived, else `unnoted` (the account selected as it started).
-   *  Read one at a time, since a fresh foreground read can scan the whole process table. */
+   *  Bound process scans when several terminals switch together. */
   private async listTerminals(unnoted: string, keepRunning?: true): Promise<AgyTerminal[]> {
     this.terminalNotes.forEach((_, id) => !this.panes.ptys.get(id)?.connected && this.forget(id))
-    const listed: AgyTerminal[] = []
-    for (const pty of this.snapshotHostPtys()) {
+    const listed = await mapWithConcurrency(this.snapshotHostPtys(), 4, async (pty) => {
       const terminal = pty.connected ? this.terminalOf(pty) : null
       const paneKey = terminal ? this.panes.paneKeyOf(pty) : null
       const running =
@@ -286,29 +299,26 @@ export class AntigravityRunningPaneMoves {
         !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
         (keepRunning
           ? (pty.launchAgent ?? pty.foregroundAgent) === 'antigravity' || 'unchecked'
-          : await this.isInFront(pty.ptyId))
-      if (running === false) {
+          : await this.isInFront(pty.ptyId, this.panes.restartRead))
+      if (running === false || running === 'tmux') {
         this.forget(pty.ptyId)
       }
       if (!terminal || running !== true) {
-        continue
+        return null
       }
       const noted = this.terminalNotes.get(pty.ptyId)
       const note = continueAgyTerminalNote(noted, terminal.session?.id ?? null, unnoted)
       this.terminalNotes.set(pty.ptyId, note)
-      listed.push({ ...terminal, account: note.account })
-    }
-    return listed
+      return { ...terminal, account: note.account }
+    })
+    return listed.filter((terminal) => terminal !== null)
   }
 
   async isInFront(
     ptyId: string,
     move?: 'initial' | 'retry'
-  ): Promise<boolean | 'unchecked' | 'team'> {
-    const name = move === 'retry' ? null : await this.panes.foregroundName(ptyId)
-    return name && isShellProcess(name.replace(/^-/, ''))
-      ? false
-      : this.panes.readForeground(ptyId, 'antigravity', move)
+  ): ReturnType<RunningAgentPanes['readForeground']> {
+    return this.panes.readForeground(ptyId, 'antigravity', move)
   }
 
   snapshotHostPtys = () => Array.from(this.panes.ptys.values())

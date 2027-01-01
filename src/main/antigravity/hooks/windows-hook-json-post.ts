@@ -1,4 +1,4 @@
-import { HOOK_REQUEST_MAX_BYTES } from '../../../shared/agent-hook-listener/request-body'
+import { HOOK_REQUEST_MAX_BYTES } from '#shared/agent-hook-listener/request-body'
 import {
   POSIX_HOOK_JSON_STDIN_FIRST_BYTE_TIMEOUT_SECONDS,
   POSIX_HOOK_JSON_STDIN_IDLE_TIMEOUT_SECONDS

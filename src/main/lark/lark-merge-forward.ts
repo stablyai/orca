@@ -1,6 +1,6 @@
 // Expands inbound Feishu/Lark merge_forward messages into bounded forwarded context and child attachments.
-import { botMemberSource } from '../../shared/bot-types'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { botMemberSource } from '#shared/bot-types'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import {
   formatInboundPromptWithAttachments,
   type InboundAttachmentItem
@@ -20,9 +20,9 @@ import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
 import { clipTopicText } from './lark-topic-history'
 
-export const MAX_FORWARD_CHILDREN = 50
-export const MAX_FORWARD_MESSAGE_CHARS = 2_000
-export const MAX_FORWARD_TOTAL_CHARS = 20_000
+const MAX_FORWARD_CHILDREN = 50
+const MAX_FORWARD_MESSAGE_CHARS = 2_000
+const MAX_FORWARD_TOTAL_CHARS = 20_000
 const LARK_FILE_NOT_IN_MSG_CODE = 234003
 const TRUNCATED_MARKER = '\n... [forwarded content truncated]'
 const UNREADABLE_USER_NOTE = "Couldn't read the forwarded messages."
@@ -62,7 +62,7 @@ function formatChildBody(
   return combined ? clipTopicText(combined, MAX_FORWARD_MESSAGE_CHARS) : `[${item.msgType}]`
 }
 
-export function renderMergeForwardItems(
+function renderMergeForwardItems(
   items: readonly LarkListedMessage[],
   containerMessageId: string,
   resolveSenderName?: (item: LarkListedMessage) => string | undefined,

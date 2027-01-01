@@ -10,7 +10,7 @@ import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   claimJournalReaderRecord,
   describeJournalReaderOperation,
@@ -19,6 +19,7 @@ import {
 } from './journal-sql-reader-requests'
 
 import type {
+  JournalSqlReaderClose,
   JournalSqlReaderOperation,
   JournalSqlReaderReply,
   JournalSqlReaderRequest,
@@ -36,6 +37,9 @@ import type {
 } from './journal-sql-reader-reply-credit'
 import { reportSlowReaderReply } from './journal-read-snapshot-span'
 import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
+
+/** An idle reader closes in milliseconds; one that doesn't answer is terminated after this. */
+const IDLE_CLOSE_TIMEOUT_MS = 2_000
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
@@ -58,6 +62,20 @@ export class ReaderSlot {
 
   get pendingCount(): number {
     return this.pending.size + this.conversions
+  }
+
+  get outdated(): boolean {
+    return this.worker.outdated === true
+  }
+
+  /** False for one that moved into main, whose memory the reader process exists to spare. */
+  get hosted(): boolean {
+    return journalReaderThreadId(this.worker) === null
+  }
+
+  get exportingTranscript(): boolean {
+    const op = this.pending.values().next().value?.operation
+    return op?.kind === 'point' && op.request.operation.kind === 'continuation-transcript'
   }
 
   constructor(
@@ -103,7 +121,12 @@ export class ReaderSlot {
         this.admission.creditWaitExpired()
       }
       const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
-      reportSlowReaderReply(reply, pending?.operation.kind)
+      if (reply.snapshotMs !== undefined) {
+        reportSlowReaderReply(
+          reply,
+          pending ? describeJournalReaderOperation(pending.operation).operation : undefined
+        )
+      }
       if (reply.id !== undefined) {
         this.deletePending(reply.id, false)
       }
@@ -122,7 +145,12 @@ export class ReaderSlot {
           this.credit?.release(reply.bytes)
         }
       }
-      this.notifyIdle()
+      // Let the collector request its next page before a long export can take this reader.
+      if (reply.type === 'history-page') {
+        queueMicrotask(() => this.notifyIdle())
+      } else {
+        this.notifyIdle()
+      }
     })
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
@@ -251,8 +279,8 @@ export class ReaderSlot {
         }
       })
       this.recordRunning()
-      // A read withdrawn while its reader is still opening leaves at once.
-      void waitForPromiseWithSignal(this.ready.promise, admits ? signal : undefined)
+      // Once ready, an extra wait for cancellable reads would let a later fork go first.
+      void waitForPromiseWithSignal(this.ready.promise, admits && this.opening ? signal : undefined)
         .then(() =>
           admits && this.pending.has(id) ? this.admission.admit(admissionSignal) : undefined
         )
@@ -279,12 +307,31 @@ export class ReaderSlot {
     releaseJournalReaderRecord(this)
     this.running.release()
     return (this.closing ??= Promise.resolve().then(async () => {
+      const idle = !this.opening && !this.failed && this.pendingCount === 0
       const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
       this.ready.reject(error)
       this.rejectPending(error)
+      if (idle) {
+        await this.closeIdleWorker()
+      }
       await this.worker.terminate()
       await this.exited.promise
     }))
+  }
+
+  /** Bun checkpoints a database still open at exit, even a readonly one, holding the write lock. */
+  private async closeIdleWorker(): Promise<void> {
+    const timedOut = Promise.withResolvers<void>()
+    const timeout = setTimeout(timedOut.resolve, IDLE_CLOSE_TIMEOUT_MS)
+    this.worker.ref()
+    try {
+      this.worker.postMessage({ type: 'close' } satisfies JournalSqlReaderClose)
+      await Promise.race([this.exited.promise, timedOut.promise])
+    } catch {
+      // The caller terminates it either way.
+    } finally {
+      clearTimeout(timeout)
+    }
   }
 
   private fail(error: Error): void {
@@ -306,7 +353,19 @@ export class ReaderSlot {
   }
 
   private rejectPending(error: Error): void {
-    this.pending.forEach((pending) => pending.reject(error))
+    this.pending.forEach((pending) => {
+      const { operation } = pending
+      // The host unlinks these files on rejection. A terminating reader can still create them.
+      if (
+        operation.kind === 'point' &&
+        (operation.request.operation.kind === 'continuation-transcript' ||
+          operation.request.operation.kind === 'continuation-spill')
+      ) {
+        void this.exited.promise.then(() => pending.reject(error))
+      } else {
+        pending.reject(error)
+      }
+    })
     this.pending.clear()
     this.recordRunning()
   }

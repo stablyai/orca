@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import { normalizedExecutionHostIdSchema } from '../../../../src/shared/execution-host/execution-host-id-schema'
-import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { normalizedExecutionHostIdSchema } from '#shared/execution-host/execution-host-id-schema'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 
 // Preserve null for unreadable canonical command lists so load/save cannot erase host commands with an invented empty list.
 export const terminalQuickCommandsSchema = z

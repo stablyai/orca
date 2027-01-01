@@ -9,9 +9,9 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable,
   isBunVirtualPath
-} from '../../shared/runtime/bun-compiled-executable'
+} from '#shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
-import type { WorkerThreadRole } from './worker-thread-roles'
+import { workerThreadName, type WorkerThreadRole } from './worker-thread-roles'
 
 const BUN_AOT_HOST_ENV_DATA_KEY = 'orca:bun-aot-host'
 const BUN_COMPILED_HOST_ENV_DATA_KEY = 'orca:bun-compiled-host'
@@ -39,6 +39,25 @@ export const WORKER_CODE_RANGE_MB = 64
 /** Cap each worker's nursery to 4 MB per semi-space (matching the daemon's --max-semi-space-size=4)
  * so bursty writers don't grow and retain 32+ MB of idle V8 young-generation slack. */
 export const WORKER_MAX_YOUNG_GENERATION_MB = 8
+const LIGHTWEIGHT_WORKER_CODE_RANGE_MB = 16
+const LIGHTWEIGHT_WORKER_MAX_YOUNG_GENERATION_MB = 2
+
+/** Small control, checkpoint, and metadata workers that never need a 64 MB code range or 8 MB nursery. */
+const LIGHTWEIGHT_WORKER_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
+  'orca-browser-extension-manifest',
+  'orca-codex-project-trust',
+  'orca-command-path-directory',
+  'orca-cookie-source-sites',
+  'orca-environment-store',
+  'orca-imessage',
+  'orca-journal-checkpoint',
+  'orca-missing-path-look',
+  'orca-orchestration-checkpoint',
+  'orca-page-metadata',
+  'orca-row-cache-checkpoint',
+  'orca-speech-migration',
+  'orca-warp-theme-parser'
+])
 
 /** Main's isolate and its workers share one V8 cage: an uncapped worker that keeps allocating fills
  * it and aborts the app. Capped, it ends alone with ERR_WORKER_OUT_OF_MEMORY while main has headroom.
@@ -131,12 +150,16 @@ export function spawnWorkerThread(
   if (isBunCompiledHostProcess()) {
     setEnvironmentData(BUN_COMPILED_HOST_ENV_DATA_KEY, true)
   }
+  const lightweight = LIGHTWEIGHT_WORKER_ROLES.has(options.name)
   const workerOptions: WorkerOptions & { smol?: boolean } = {
     ...options,
+    name: workerThreadName(options.name),
     ...(bunAotHost ? { smol: true } : {}),
     resourceLimits: {
-      codeRangeSizeMb: WORKER_CODE_RANGE_MB,
-      maxYoungGenerationSizeMb: WORKER_MAX_YOUNG_GENERATION_MB,
+      codeRangeSizeMb: lightweight ? LIGHTWEIGHT_WORKER_CODE_RANGE_MB : WORKER_CODE_RANGE_MB,
+      maxYoungGenerationSizeMb: lightweight
+        ? LIGHTWEIGHT_WORKER_MAX_YOUNG_GENERATION_MB
+        : WORKER_MAX_YOUNG_GENERATION_MB,
       ...defaultHeapLimit(options.name),
       ...options.resourceLimits
     }

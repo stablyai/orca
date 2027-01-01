@@ -1,4 +1,4 @@
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { isChromiumCrashpadPipeNameKey } from '../../pty/shell-startup/chromium-crashpad-pipe-env'
 
 // The credentials each saved account type reads from the launch environment.

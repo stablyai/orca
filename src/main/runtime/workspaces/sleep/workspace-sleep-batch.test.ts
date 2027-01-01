@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepTarget } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -51,21 +51,31 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
     resumeVm: async () => null
   }
   const runtime: WorkspaceSleepRuntime = {
-    workspaceLifecycle: lifecycle,
-    workspaceSleepPlatform: platform,
-    listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
-    showManagedWorktree: async (selector) => {
-      await lookup.promise
-      return { id: selector.slice(3), repoId: 'repo-1' }
-    },
-    listTerminals: async () => {
-      if (opts.silentHost?.()) {
-        throw new Error('terminal_liveness_unavailable')
+    parts: {
+      chatHost: {
+        ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
+      },
+      catalog: {
+        listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
+        showManagedWorktree: async (selector) => {
+          await lookup.promise
+          return { id: selector.slice(3), repoId: 'repo-1' }
+        }
+      },
+      queries: {
+        listTerminals: async () => {
+          if (opts.silentHost?.()) {
+            throw new Error('terminal_liveness_unavailable')
+          }
+          return []
+        }
+      },
+      workspaces: {
+        notifyWorkspaceSleep: () => {},
+        workspaceLifecycle: lifecycle,
+        workspaceSleepPlatform: platform
       }
-      return []
-    },
-    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
-    notifyWorkspaceSleep: () => {}
+    }
   }
   const sleeps = new WorkspaceSleepCoordinator(runtime, {
     restoredPanes: { ensureRestoredPaneStarted: async () => null },

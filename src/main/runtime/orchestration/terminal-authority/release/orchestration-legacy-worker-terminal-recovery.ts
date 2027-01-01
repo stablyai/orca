@@ -2,12 +2,12 @@ import { sessionIdFromStructuredWorkerIncarnation } from '../structured-sessions
 import {
   isPtyIncarnationId,
   type PtyIncarnationId
-} from '../../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { LegacyWorkerTerminalRecoveryRow } from '../../db/orchestration-records'
 import { WORKER_SETTLED_STATES } from './worker-terminal-ownership'
 
-export type LegacyWorkerTerminalRecoveryCandidate = {
+type LegacyWorkerTerminalRecoveryCandidate = {
   dispatchId: string
   dispatchStatus: LegacyWorkerTerminalRecoveryRow['dispatch_status']
   contractVersion: number

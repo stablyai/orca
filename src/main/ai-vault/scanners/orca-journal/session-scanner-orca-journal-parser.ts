@@ -1,4 +1,4 @@
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { shouldCaptureFullFirstUserPrompt } from '../../prompts/session-scanner-first-user-prompt'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { parseOrcaJournalSessionViaWorker } from './session-scanner-orca-journal-worker'

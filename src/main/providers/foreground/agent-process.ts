@@ -1,29 +1,29 @@
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { resolveOuterWrapperForegroundProcess } from '#shared/agent-status/process/foreground-wrapper-agent'
 import {
   unreadableArgvName,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/tables/process-table-snapshot'
 import {
   getFreshProcessTableSnapshot,
   getFreshShellForegroundSnapshot,
   getProcessTableSnapshot
-} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
+} from '#shared/process-observation/tables/process-table-snapshot-reader'
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex,
   type ProcessTableIndex
-} from '../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 import {
   resolveWindowsAgentForegroundProcessWithAvailability,
   shouldInspectWindowsAgentForeground,
   type AgentForegroundResolutionOptions
 } from './windows/agent-process'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   selectForegroundProcessCandidate,
   type SelectedForegroundProcess
-} from '../../../shared/agent-status/process/foreground-process-selection'
+} from '#shared/agent-status/process/foreground-process-selection'
 import { isWindowsShellAloneInJob } from './windows/shell-alone-in-job'
 import {
   readWindowsProcessIdentityTableFresh,
@@ -187,7 +187,7 @@ export async function resolveAgentForegroundProcessWithAvailability(
   }
 }
 
-export function resolveAgentForegroundProcessFromPs(
+function resolveAgentForegroundProcessFromPs(
   rows: readonly ProcessTableRow[],
   shellPid: number
 ): string | null {

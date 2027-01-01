@@ -1,10 +1,10 @@
 // Provider failures affect only their owner/provider cache entry, never Orca storage health.
 
-import type { ExternalAutomationManager } from '../../../shared/automations/external/external-automation'
+import type { ExternalAutomationManager } from '#shared/automations/external/external-automation'
 import { isExternalAutomationProbeCancelled } from './external-automation-probe-scheduler'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
-export type ExternalAutomationManagerCacheKey = {
+type ExternalAutomationManagerCacheKey = {
   ownerKey: string
   provider: string
 }
@@ -18,7 +18,7 @@ export type ExternalAutomationManagerCacheEntry = {
 
 const DEFAULT_CACHE_TTL_MS = 30_000
 const MAX_CACHED_ERROR_LENGTH = 300
-export const MAX_EXTERNAL_AUTOMATION_MANAGER_CACHE_ENTRIES = 512
+const MAX_EXTERNAL_AUTOMATION_MANAGER_CACHE_ENTRIES = 512
 
 /** Keep bounded error messages, without retaining arbitrary provider payloads. */
 export function describeExternalManagerFailure(error: unknown): string {

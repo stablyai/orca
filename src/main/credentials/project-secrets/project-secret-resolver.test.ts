@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   summarizeSecretBinding,
   type HostProjectSecretBinding
-} from '../../../shared/project/secrets/project-secret-types'
+} from '#shared/project/secrets/project-secret-types'
 import { ProjectSecretResolver } from './project-secret-resolver'
 
 describe('ProjectSecretResolver', () => {

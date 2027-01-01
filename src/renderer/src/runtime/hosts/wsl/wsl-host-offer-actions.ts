@@ -1,7 +1,7 @@
-import type { AddRepoExistingWorkspaceSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { WslHostAddResult } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type WslHostOffer = {
   path: string
@@ -11,7 +11,7 @@ export type WslHostOffer = {
   source: AddRepoExistingWorkspaceSource
 }
 
-export type WslHostOfferDeps = {
+type WslHostOfferDeps = {
   /** The setting before Accept, restored when the host add fails. */
   readWslHostsSetting: () => boolean
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>

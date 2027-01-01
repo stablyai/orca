@@ -1,4 +1,4 @@
-const ASCII_PUNCTUATION_ESCAPE = /\\([!-/:-@[-`{-~])/g
+export const ASCII_PUNCTUATION_ESCAPE = /\\([!-/:-@[-`{-~])/g
 
 function hasBalancedParentheses(text: string): boolean {
   let depth = 0

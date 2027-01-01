@@ -1,3 +1,4 @@
+import { publishedSubmission } from './hook-live-agent-row'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
@@ -20,6 +21,7 @@ import { publishedSessionFields } from '../../session-lifecycle/projection/publi
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
 export type RuntimeAgentRowSnapshot = {
+  observation?: AgentStatusIpcPayload['observation']
   paneSleep?: AgentStatusIpcPayload['paneSleep']
   paneKey: string
   worktreeId?: string
@@ -27,6 +29,8 @@ export type RuntimeAgentRowSnapshot = {
   connectionId: string | null
   payload: ParsedAgentStatusPayload
   stateStartedAt: number
+  personSentAt?: number
+  promptInteractionDigest?: string
   turnEndedAt?: number
   turnEndDisposition?: TurnEndDisposition
   updatedAt: number
@@ -204,7 +208,9 @@ export function selectFreshAgentRowForMobileTab(args: {
     ...(match.worktreeId ? { worktreeId: match.worktreeId } : {}),
     ...(match.tabId ? { tabId: match.tabId } : {}),
     payload: pickParsedAgentStatusPayload(match),
+    ...(match.observation ? { observation: match.observation } : {}),
     stateStartedAt: match.stateStartedAt ?? match.receivedAt,
+    ...publishedSubmission(match),
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,
     ...publishedSessionFields(match),

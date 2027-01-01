@@ -2,7 +2,8 @@
 // Unknown/older-build/terminal owners retain generic guidance instead of an invented cause.
 
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 let incarnation = randomUUID()
@@ -23,9 +24,17 @@ export function attributeAgentSessionRuntimeRecord(
   runtime: string = incarnation
 ): AgentSessionRecord {
   const { ownerProcess, deathEvidence } = after.lease
+  const placement = agentSessionRunPlacement(after)
   if (ownerProcess && !ownerProcess.runtime && ownerProcess !== before?.lease.ownerProcess) {
+    const nextPlacement =
+      placement?.kind === 'relayed' &&
+      placement.fence === after.lease.runtimeFence &&
+      !placement.agent.runtime
+        ? { ...placement, agent: { ...placement.agent, runtime } }
+        : undefined
     return {
       ...after,
+      ...(nextPlacement ? { lastRunPlacement: nextPlacement } : {}),
       lease: { ...after.lease, ownerProcess: { ...ownerProcess, runtime } }
     }
   }

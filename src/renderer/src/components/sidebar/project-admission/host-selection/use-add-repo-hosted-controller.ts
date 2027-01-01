@@ -1,8 +1,5 @@
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import type { AddRepoDialogEntryRequest, AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
@@ -21,7 +18,7 @@ export type AddRepoDialogHostedController = {
   defaultHostId?: ExecutionHostId | null
   /** Select the added Git project instead of navigating to its default checkout. */
   onProjectAdded: (repoId: string, hostId?: ExecutionHostId) => void | Promise<void>
-  /** Settings can configure folders too. Other hosts hand off to the folder workspace. */
+  /** Select folder projects without navigating to their default workspace. */
   folderHandoff?: FolderHandoff
   renderPending?: (label: string) => ReactNode
   onProjectGroupImported?: (groupId: string) => boolean | Promise<boolean>
@@ -32,7 +29,23 @@ export type AddRepoDialogHostedController = {
 export type FolderHandoff = Pick<
   AddRepoDialogHostedController,
   'onProjectAdded' | 'onCloseAutoFocus'
-> & { onPendingChange: (pending: boolean) => void }
+> & {
+  onPendingChange: (pending: boolean) => void
+  /** A host in the app modal slot must show the confirmation inside its own dialog. */
+  openConfirmation?: (data: Record<string, unknown>) => void
+}
+
+export function openFolderConfirmation(
+  folderHandoff: FolderHandoff | undefined,
+  data: Record<string, unknown>
+): void {
+  const modalData = { ...data, folderHandoff }
+  if (folderHandoff?.openConfirmation) {
+    folderHandoff.openConfirmation(modalData)
+  } else {
+    appStoreActions.openModal('confirm-non-git-folder', modalData)
+  }
+}
 
 export type FolderConfirmation = (isCurrent: () => boolean) => AddRepoPathOptions['onNonGitFolder']
 
@@ -46,7 +59,7 @@ export function useAddRepoHostedController(
   step: AddRepoDialogStep
 ): {
   closeModal: () => void
-  /** Close the composer too when folder/non-Git outcomes navigate outside project selection. */
+  /** Close the parent only if the folder will be activated outside it. */
   closeForFolderHandoff: (repo?: Repo) => void
   finishProjectAdd: CompleteGitRepoAdd | undefined
   cancelPendingCompletion: () => void
@@ -109,8 +122,13 @@ export function useAddRepoHostedController(
   // Both the initial scan and a failed Git open can lead to the same folder confirmation.
   const openModal = useCallback<typeof appStoreActions.openModal>(
     (modal, data) => {
-      if (mounted.current) {
-        appStoreActions.openModal(modal, { ...data, folderHandoff })
+      if (!mounted.current) {
+        return
+      }
+      if (modal === 'confirm-non-git-folder') {
+        openFolderConfirmation(folderHandoff, data ?? {})
+      } else {
+        appStoreActions.openModal(modal, data)
       }
     },
     [folderHandoff, mounted]

@@ -3,7 +3,9 @@ import Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { buildAgentSessionHandoffContext } from '#shared/native-chat/transcript/agent-session-handoff-context'
+import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { runJournalTransaction } from '../database/journal-database'
@@ -184,6 +186,52 @@ it('recovers an accepted prompt behind command receipts and declined prompts', (
   })
 })
 
+it('hands over a message that failed after /clear as unsent, and none from before it', () => {
+  const say = (id: string, sequence: number) =>
+    message(`orca:${id}`, sequence, 'user', [{ type: 'text', text: `Text of ${id}.` }])
+  const clear = item('clear', 2, {
+    kind: 'status',
+    text: 'Cleared context',
+    contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 2 }
+  })
+  const sends = [say('failed-before', 1), say('failed-after', 4)]
+  withJournal([sends[0], clear, say('delivered', 3), sends[1]], (db) => {
+    const insert = db.prepare(`INSERT INTO journal_submission_attempts(
+      session_id,epoch,message_id,item_id,attempt_sequence,attempt_index,current,ordinal,submitted_at,
+      dispatch_state,fingerprint,payload_json,dispatch_fence
+    ) VALUES(?,?,?,?,1,0,1,?,?,'rejected',?,?,1)`)
+    for (const { itemId, sequence } of sends) {
+      const clientMessageId = itemId.slice('orca:'.length)
+      const submission = {
+        clientMessageId,
+        dispatchState: 'rejected',
+        payloadFingerprint: clientMessageId,
+        submittedAt: sequence,
+        resolvedAt: sequence
+      }
+      insert.run(
+        target.sessionId,
+        target.epoch,
+        clientMessageId,
+        itemId,
+        sequence,
+        sequence,
+        clientMessageId,
+        JSON.stringify(submission)
+      )
+    }
+    for (const context of [handoff(db), read(db)]) {
+      expect(context.submissions.map((sent) => sent.clientMessageId)).toEqual(['failed-after'])
+      const text = buildAgentSessionHandoffContext(
+        projectStructuredAgentSessionMessages(context.items, [], context.submissions)
+      )
+      expect(text).toContain('[user] Text of delivered.')
+      expect(text).toContain('[user unsent] Text of failed-after.')
+      expect(text).not.toContain('failed-before')
+    }
+  })
+})
+
 it('pins the earliest delivered prompt when more than 256 rows follow it', () => {
   const first = message('first-prompt', 1, 'user', [
     { type: 'text', text: 'Original request and constraints.' }
@@ -200,6 +248,45 @@ it('pins the earliest delivered prompt when more than 256 rows follow it', () =>
       expect.arrayContaining(['first-prompt', 'later-prompt', 'later-reply'])
     )
   })
+})
+
+it('recovers only the visible, current exchange before a long tool tail', () => {
+  const first = message('first', 1, 'user', [{ type: 'text', text: 'Inspect.' }])
+  const evidence = { ...toolTail(2, 1)[0]!, itemId: 'evidence' }
+  const proposal = message('proposal', 3, 'assistant', [{ type: 'text', text: 'Keep it.' }])
+  const decision = message('decision', 4, 'user', [{ type: 'text', text: 'Yes.' }])
+  // The oldest of 256 rows is the proposal, the confirmation, or a later tool.
+  for (const count of [253, 254, 270, 600]) {
+    const checks = toolTail(5, count).flatMap((tool, i) => {
+      const row = { ...tool, sequence: 5 + 2 * i }
+      const note = [{ type: 'text' as const, text: 'Next check.' }]
+      if (count !== 600) {
+        return [row]
+      }
+      return [row, message(`note-${i}`, row.sequence + 1, 'assistant', note)]
+    })
+    const latest = message('latest', 1205, 'user', [{ type: 'text', text: 'Go on.' }])
+    withJournal([first, evidence, proposal, decision, ...checks, latest], (db) => {
+      const ids = () => {
+        const context = read(db, {
+          ...fence,
+          maxReplyBytes: 128 * 1024,
+          maxScanRows: 256,
+          excludeStatus: true,
+          fillEarlierMessages: true
+        })
+        expect(Buffer.byteLength(JSON.stringify(context.items))).toBeLessThanOrEqual(128 * 1024)
+        return context.items.map(({ itemId }) => itemId)
+      }
+      expect(ids().slice(0, 4)).toEqual(['first', 'evidence', 'proposal', 'decision'])
+      if (count === 600) {
+        db.prepare("UPDATE journal_items SET revision=2 WHERE item_id='proposal'").run()
+      } else {
+        db.prepare("UPDATE journal_items SET owner_fence=2 WHERE item_id='evidence'").run()
+      }
+      expect(ids()).not.toContain('evidence')
+    })
+  }
 })
 
 it('keeps an agreement made before a long run of tool calls, when the hand-over asks for it', () => {

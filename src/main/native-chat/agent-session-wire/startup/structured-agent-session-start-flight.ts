@@ -4,13 +4,13 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 /** A child the start published, with the account home it launched under when its adapter told. */
 export type StructuredAgentSessionStartFlightChild = StructuredAgentSessionProviderChildIdentity & {
@@ -171,7 +171,7 @@ export class StructuredAgentSessionStartFlights {
   }
 }
 
-export class StructuredAgentSessionLateStartError extends Error {
+class StructuredAgentSessionLateStartError extends Error {
   constructor() {
     super('the agent start was superseded before it committed')
     this.name = 'StructuredAgentSessionLateStartError'

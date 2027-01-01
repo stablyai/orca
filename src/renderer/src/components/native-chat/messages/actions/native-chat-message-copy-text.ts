@@ -1,18 +1,19 @@
 import { translate } from '@/i18n/i18n'
-import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatMessageCopyText } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
+import { agentMessageTranscriptText } from '#shared/agent-session/view/messages/agent-message-display-text'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatMessageCopyText } from '#shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import {
   agentMessageHeading,
   agentMessageShownName
-} from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
+import { nativeChatNothingToReportLabel } from '../rows/native-chat-message-row-words'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
 import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-copy-text'
-import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureDetailText } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
 
 /** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(
@@ -28,14 +29,18 @@ export function nativeChatSlotCopyText(
       (member) => member.id === messageId
     )
     if (message) {
-      return nativeChatRowCopyText(message)
+      return nativeChatRowCopyText(message, slot.quietTurnFound)
     }
   }
   return null
 }
 
 /** What "Copy message" copies for a row drawing `message`. */
-export function nativeChatRowCopyText(message: NativeChatMessage): string {
+export function nativeChatRowCopyText(
+  message: NativeChatMessage,
+  /** The row draws its reply as stored, even one that is only the quiet marker. */
+  drawnAsStored = false
+): string {
   const usageLimit = nativeChatUsageLimitNoticeBlock(message)
   if (usageLimit) {
     // The notice row's own words: its sentence, the detail it shows and its provider frame.
@@ -50,7 +55,10 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
     )
   }
   if (!message.from || !(message.role === 'user' || message.agentStart)) {
-    return nativeChatMessageCopyText(message, nativeChatStoppedBeforeStartLabel())
+    return nativeChatMessageCopyText(message, {
+      stopped: nativeChatStoppedBeforeStartLabel(),
+      nothingToReport: drawnAsStored ? undefined : nativeChatNothingToReportLabel()
+    })
   }
   const text = agentMessageTranscriptText(message.blocks, message.from, message.shortened)
   const items = message.agentStartItems ?? []

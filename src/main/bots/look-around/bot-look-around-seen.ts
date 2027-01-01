@@ -1,5 +1,5 @@
 // What the owner has seen of each bot's Up next, for the "N new" in it, its Activity tab and its sidebar row.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotLookState } from './bot-look-around-state'
 import { lookAroundOn, upNextItems } from './bot-look-around-up-next'
 

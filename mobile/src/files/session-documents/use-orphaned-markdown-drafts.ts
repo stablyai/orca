@@ -2,9 +2,12 @@ import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-sco
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   discardMarkdownTabDraft,
+  getDocumentEditDraftSnapshot,
   hasActiveDocumentEditDraft,
+  loadDocumentEditDraft,
   loadOrphanedWorkspaceMarkdownDrafts,
   markdownTabDraftKey,
+  releaseDocumentEditDraft,
   type DocumentEditDraft,
   type MarkdownDraftIndexEntry,
   type PersistedMarkdownDraft
@@ -18,6 +21,7 @@ import {
   mergeDiscoveredOrphanedDrafts,
   orphanedMarkdownDraftTabs,
   persistedDraftsEqual,
+  removeMarkdownDocFromScope,
   removeOrphanedTabFromScope,
   selectFirstOrphanedTab
 } from './orphaned-markdown-draft-tabs'
@@ -275,16 +279,49 @@ export function useOrphanedMarkdownDrafts(scope: OrphanedMarkdownDraftsScope) {
     indexedRef.current = indexedRef.current?.filter((e) => e.tabId !== tabId) ?? null
   }, [])
 
+  /** Whether an open note has words kept from before a relaunch; undefined until the index is read. */
+  const keepsMarkdownDraft = useCallback(
+    (tabId: string): boolean | undefined =>
+      hasActiveDocumentEditDraft(markdownTabDraftKey(draftScope, tabId)) ||
+      indexedRef.current?.some((e) => e.tabId === tabId),
+    [draftScope]
+  )
+
+  const readKeptMarkdownDraft = useCallback(
+    async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
+      const key = markdownTabDraftKey(draftScope, tab.id)
+      const { id: tabId, title, relativePath, filePath } = tab
+      const location = { scope: draftScope, tabId, title, relativePath, filePath }
+      const draft = await loadDocumentEditDraft(key, location).catch(() => undefined)
+      releaseDocumentEditDraft(key)
+      return draft
+    },
+    [draftScope]
+  )
+
   const discardOrphanedMarkdownDraft = useCallback(
     async (
       tabId: string,
       expected?: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>
     ): Promise<boolean> => {
       const gen = ctrlRef.current.gen
-      if (!(await discardMarkdownTabDraft(draftScope, tabId, expected).catch(() => false))) {
+      const doc = scopeRef.current.documents.markdownDocsRef.current.get(tabId)
+      const live =
+        !expected && doc?.status === 'ready' && doc.isDirty ? doc.localContent : undefined
+      if (!(await discardMarkdownTabDraft(draftScope, tabId, expected, live).catch(() => false))) {
         return false
       }
       if (ctrlRef.current.gen !== gen) {
+        return true
+      }
+      const older = getDocumentEditDraftSnapshot(markdownTabDraftKey(draftScope, tabId))
+      if (older) {
+        // The tab stays for the older draft; its live text was the draft just discarded.
+        removeMarkdownDocFromScope(scopeRef.current, tabId)
+        persistedRef.current = persistedRef.current.map((d) =>
+          d.tabId === tabId ? { ...d, older: undefined, ...older } : d
+        )
+        setState({ scope: draftScope, ids: orphanedIdsRef.current, drafts: persistedRef.current })
         return true
       }
       const wasOrphaned = orphanedIdsRef.current.has(tabId)
@@ -309,6 +346,8 @@ export function useOrphanedMarkdownDrafts(scope: OrphanedMarkdownDraftsScope) {
     persistedOrphanedDrafts,
     mergeOrphanedMarkdownTabs,
     discardOrphanedMarkdownDraft,
+    keepsMarkdownDraft,
+    readKeptMarkdownDraft,
     forgetIndexedMarkdownDraft
   }
 }

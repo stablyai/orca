@@ -1,7 +1,7 @@
 import type Database from '../../../sqlite/sync-database'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { isDeepStrictEqual } from 'node:util'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   isCommand,
   isTurnOrClear,
@@ -10,7 +10,7 @@ import {
 } from './journal-queue-failure-policy'
 
 type Target = { sessionId: string; epoch: string }
-export type JournalDomainQueueFailure = {
+type JournalDomainQueueFailure = {
   commandTurn: number
   failedOutcome: number
   failedAt: number

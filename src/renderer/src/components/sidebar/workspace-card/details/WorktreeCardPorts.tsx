@@ -1,12 +1,13 @@
 import React, { useCallback } from 'react'
-import { Plug, Check, Copy, ExternalLink, Trash2 } from 'lucide-react'
+import { Plug, Check, ChevronRight, Copy, ExternalLink, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { copyPortText } from '@/components/right-sidebar/ports/copy-port-text'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   canStopWorkspacePort,
   killWorkspacePortForTarget,
@@ -14,12 +15,12 @@ import {
   refreshWorkspacePortScanAfterStop
 } from '@/lib/workspace-ports/workspace-port-actions'
 import {
-  getPortOpenBrowserTooltipLabel,
-  resolvePortOpenInOrcaBrowser
+  resolvePortOpenInOrcaBrowser,
+  usePortOpenBrowserTooltipLabel
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
-import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
-import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
+import { addressForPort, copyAddressForPort } from '@/lib/workspace-ports/workspace-port-urls'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import {
   WorktreeCardDetailSection,
@@ -124,11 +125,13 @@ function WorktreePortRow({
       ? `PID ${port.pid}`
       : t('auto.components.sidebar.WorktreeCardPorts.unknownProcess', 'Unknown process'))
   const address = addressForPort(port)
+  const copyAddress = copyAddressForPort(port)
   const canStop = canStopWorkspacePort(port)
   const openBrowserLabel = t(
     'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
     'Open in Browser'
   )
+  const openBrowserTooltip = usePortOpenBrowserTooltipLabel(openBrowserLabel)
 
   const handleOpen = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -169,7 +172,7 @@ function WorktreePortRow({
     ]
   )
 
-  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(address, {
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyAddress, {
     writeText: copyPortText
   })
   const handleCopy = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -274,14 +277,14 @@ function WorktreePortRow({
         >
           <PortAction
             label={openBrowserLabel}
-            tooltipLabel={getPortOpenBrowserTooltipLabel(openBrowserLabel)}
+            tooltipLabel={openBrowserTooltip}
             onClick={handleOpen}
           >
             <ExternalLink className="size-3" />
           </PortAction>
           <PortAction
             label={t('auto.components.sidebar.WorktreeCardPorts.c8067a829a', 'Copy {{value0}}', {
-              value0: address
+              value0: copyAddress
             })}
             onClick={handleCopy}
           >
@@ -294,7 +297,7 @@ function WorktreePortRow({
           <span role="status" className="sr-only">
             {copyStatus === 'copied' &&
               t('auto.components.sidebar.WorktreeCardPorts.c89f290e25', 'Copied {{value0}}', {
-                value0: address
+                value0: copyAddress
               })}
           </span>
           <PortAction
@@ -312,27 +315,57 @@ function WorktreePortRow({
 
 export function WorktreeCardPortsDetails({
   ports,
-  runtimeTarget
+  runtimeTarget,
+  collapsible = false
 }: WorktreeCardPortsProps & {
   runtimeTarget: RuntimeClientTarget | null
+  /** Starts as one line with the count and opens on click. */
+  collapsible?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!runtimeTarget || ports.length === 0) {
     return null
   }
 
+  const label = t('auto.components.sidebar.WorktreeCardPorts.3240f320d7', 'Live ports')
+  const rows = (
+    <WorktreeCardDetailSectionContent className="grid grid-cols-[2.75rem_fit-content(min(6rem,100%-12rem))_max-content_minmax(0,1fr)] gap-x-1 gap-y-0.5">
+      {ports.map((port) => (
+        <WorktreePortRow key={port.id} port={port} runtimeTarget={runtimeTarget} />
+      ))}
+    </WorktreeCardDetailSectionContent>
+  )
+
+  if (collapsible) {
+    return (
+      <Collapsible asChild>
+        <WorktreeCardDetailSection>
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="group flex min-h-5 max-w-full items-center gap-2 rounded-md text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <span
+                className="inline-flex size-3.5 shrink-0 items-center justify-center"
+                aria-hidden
+              >
+                <ChevronRight className="size-3 group-data-[state=open]:rotate-90" />
+              </span>
+              <span className="truncate tabular-nums">
+                {label} · {ports.length}
+              </span>
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>{rows}</CollapsibleContent>
+        </WorktreeCardDetailSection>
+      </Collapsible>
+    )
+  }
+
   return (
     <WorktreeCardDetailSection>
-      <DetailHeader
-        icon={<Plug className="size-3" />}
-        label={t('auto.components.sidebar.WorktreeCardPorts.3240f320d7', 'Live ports')}
-        count={ports.length}
-      />
-      <WorktreeCardDetailSectionContent className="grid grid-cols-[2.75rem_fit-content(min(6rem,100%-12rem))_max-content_minmax(0,1fr)] gap-x-1 gap-y-0.5">
-        {ports.map((port) => (
-          <WorktreePortRow key={port.id} port={port} runtimeTarget={runtimeTarget} />
-        ))}
-      </WorktreeCardDetailSectionContent>
+      <DetailHeader icon={<Plug className="size-3" />} label={label} count={ports.length} />
+      {rows}
     </WorktreeCardDetailSection>
   )
 }

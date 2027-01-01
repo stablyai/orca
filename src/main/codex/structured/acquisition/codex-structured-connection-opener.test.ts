@@ -13,7 +13,7 @@ import {
   takeProviderRelayFrontPin,
   takeProviderRelayFrontRefused
 } from '../../../provider-relay/provider-relay-front-pins'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { codexConnectionOpener } from './codex-structured-connection-opener'
 
 // With no route to a daemon, the sharing setting alone picks how a chat opens, and the proof that

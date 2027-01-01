@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { hashDaemonHostFileAsync } from './daemon-host-file-hash-cache'
 import { DAEMON_HOST_FS_CONCURRENCY, listDaemonHostTree } from './daemon-host-tree-walk'
 import {
@@ -19,9 +19,9 @@ import {
   toPosixRelative,
   type DaemonHostSources
 } from './daemon-host-manifest'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export const DAEMON_HOST_MARKER_NAME = '.materialized.json'
+const DAEMON_HOST_MARKER_NAME = '.materialized.json'
 
 type DaemonHostBuildFile = { path: string; sha256: string }
 

@@ -1,6 +1,6 @@
 import { isValidPaneKey } from '../../agent-hooks/server/panes/pane-cache-keys'
 import type { IpcMainEvent } from 'electron'
-import { isStablePaneId } from '../../../shared/workspace-layout/stable-pane-id'
+import { isStablePaneId } from '#shared/workspace-layout/stable-pane-id'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 
@@ -14,7 +14,7 @@ export type AgentStatusNotifyRegistrar = {
   removeAllListeners?(channel: string): void
 }
 
-export type AgentPaneAuthorityOwnership = {
+type AgentPaneAuthorityOwnership = {
   ownsPty: (paneKey: string, ptyId: string) => boolean
 }
 

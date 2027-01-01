@@ -1,14 +1,14 @@
 import {
   agentSessionForkSourceSavedName,
   agentSessionShownName
-} from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/conversation-naming/agent-session-fork-name'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
-import { namesSameLocalWorktreePath } from '../../../../shared/worktree/id'
+} from '#shared/workspace/identity/person-workspace-key'
+import { namesSameLocalWorktreePath } from '#shared/worktree/id'
 
 type NamedRecord = Pick<
   AgentSessionRecord,

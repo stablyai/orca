@@ -2,6 +2,7 @@ import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-cha
 import { useNativeChatSelectedHistory } from './use-native-chat-selected-history'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useCallback, useMemo, useRef, useState } from 'react'
+import type { NativeChatCatchUp } from './native-chat-catch-up'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 
 /** Scroll intent holds the source's history, including while this mounted view is hidden. */
@@ -11,12 +12,15 @@ export function useNativeChatHistoryRetention({
   root,
   sourceKey,
   isVisible = true,
+  catchUp = null,
   initialHistoryAutoLoad = true
-}: { root: React.RefObject<HTMLElement | null>; sourceKey: string; isVisible?: boolean } & Pick<
-  NativeChatLiveSession,
-  'retainHistory' | 'trimHistory' | 'initialHistoryAutoLoad'
->) {
-  const { protectSelection, deferTrim, cancelTrim } = useNativeChatSelectedHistory({
+}: {
+  root: React.RefObject<HTMLElement | null>
+  sourceKey: string
+  isVisible?: boolean
+  catchUp?: NativeChatCatchUp
+} & Pick<NativeChatLiveSession, 'retainHistory' | 'trimHistory' | 'initialHistoryAutoLoad'>) {
+  const { protectSelection, deferTrim, cancelTrim, selecting } = useNativeChatSelectedHistory({
     root,
     retainHistory,
     trimHistory,
@@ -28,6 +32,16 @@ export function useNativeChatHistoryRetention({
     mode: 'initial' | 'browsing' | 'resumed' | 'live'
   }>({ sourceKey, mode: 'initial' })
   const intent = useRef(history)
+  // Scrolling up during this catch-up asks for older rows; a position kept from before it does not.
+  const [askedSource, setAskedSource] = useState<string | null>(null)
+  if (askedSource !== null && (askedSource !== sourceKey || !isVisible || catchUp === null)) {
+    setAskedSource(null)
+  }
+  const askForOlder = useCallback(() => {
+    if (catchUp !== null) {
+      setAskedSource(sourceKey)
+    }
+  }, [catchUp, sourceKey])
   const transition = useCallback(
     (mode: typeof history.mode) => {
       const current = intent.current
@@ -86,10 +100,17 @@ export function useNativeChatHistoryRetention({
     },
     [retainHistory, trimHistory, protectSelection, deferTrim, sourceKey, transition]
   )
+  const browsing = history.sourceKey === sourceKey && history.mode === 'browsing'
   return {
     leaveEnd,
     resumeLive,
     returnToEnd,
+    askForOlder,
+    selecting,
+    /** What automatic paging still waits for. */
+    autoLoadCatchUp: askedSource === sourceKey ? null : catchUp,
+    browsing,
+    reading: selecting || browsing,
     autoLoadHistory:
       history.sourceKey === sourceKey && history.mode !== 'initial'
         ? history.mode === 'browsing'

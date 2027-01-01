@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { DistroWorktreeMovePlan } from '#shared/wsl-move/distro-worktree-move-types'
 import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
 import { checkWslDriveProject } from './wsl-drive-project-check'
+import { noteLeftByRepair } from './wsl-worktrees-in-distro'
 
 const made = (...paths: string[]): WslDriveProjectBlocker => ({
   kind: 'wsl-authored-worktrees',
@@ -9,12 +10,16 @@ const made = (...paths: string[]): WslDriveProjectBlocker => ({
   paths
 })
 const checkWorktreeMoves = vi.fn()
-const look = (blockers: WslDriveProjectBlocker[], plan?: DistroWorktreeMovePlan) => {
+const look = (
+  blockers: WslDriveProjectBlocker[],
+  plan?: DistroWorktreeMovePlan,
+  runsWindowsGit = true
+) => {
   checkWorktreeMoves.mockResolvedValue(plan)
   vi.stubGlobal('window', {
     api: { wslDriveProject: { preview: async () => ({ blockers }), checkWorktreeMoves } }
   })
-  return checkWslDriveProject('p', false)
+  return checkWslDriveProject('p', false, { target: 'windows', runsWindowsGit })
 }
 
 afterEach(() => {
@@ -36,6 +41,15 @@ it('keeps only the workspaces on a drive for Repair while the distro is stopped'
   })
 })
 
+// Repaired on its own, a workspace is lost to the WSL Git that Orca still runs there.
+it('never offers Repair on WSL Git beside workspaces that have to move', async () => {
+  const stopped = { outcome: 'distro-stopped', distro: 'Ubuntu' } as const
+  expect(await look([made('/mnt/c/one', '/home/dev/two')], stopped, false)).toMatchObject({
+    otherBlockers: [],
+    worktreeMoves: stopped
+  })
+})
+
 it('goes by what the running distro says, whatever the folder is called', async () => {
   const plan: DistroWorktreeMovePlan = {
     outcome: 'checked',
@@ -53,5 +67,15 @@ it('goes by what the running distro says, whatever the folder is called', async 
   expect(await look(onlyOnDrive, { ...plan, worktrees: [] })).toMatchObject({
     otherBlockers: onlyOnDrive,
     worktreeMoves: null
+  })
+})
+
+// Offered again and again, Repair would hide the move for good.
+it('asks the distro about one Repair left alone, whatever its folder is called', async () => {
+  const stopped = { outcome: 'distro-stopped', distro: 'Ubuntu' } as const
+  noteLeftByRepair('p', ['/mnt/c/own'])
+  expect(await look([made('/mnt/c/own')], stopped)).toMatchObject({
+    otherBlockers: [],
+    worktreeMoves: stopped
   })
 })

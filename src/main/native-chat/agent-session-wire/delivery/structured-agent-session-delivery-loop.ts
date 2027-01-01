@@ -1,11 +1,23 @@
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
+import {
+  structuredAgentSessionChildOwesPermissionFollowUp,
+  structuredAgentSessionPermissionRequiresAcquisition,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 // Accept sends separately, then derive each delivery step from journal/child state. Wait outside
 // serialization for startup/readiness/provider calls so acceptance and Stop stay responsive.
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
-import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
-import { followRestartSelection } from './structured-agent-session-input-readiness'
+import {
+  hasLiveBatchTurn,
+  withLiveBatchTurn
+} from '../providers/structured-agent-session-dispatch-input'
+import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
+import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import {
+  followRestartSelection,
+  rejectUnreadyInput
+} from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -72,6 +84,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (this.disposed) {
       return Promise.resolve()
     }
+    this.deps.onWake?.(sessionId)
     this.running.get(sessionId)?.woke()
     if (this.running.has(sessionId)) {
       return this.runs.get(sessionId) ?? Promise.resolve()
@@ -131,7 +144,7 @@ export class StructuredAgentSessionDeliveryLoop {
         }
         await prepared.before
         const handed = await owned(() =>
-          this.handOver(sessionId, awaited, clientMessageId, readiness !== null)
+          this.handOver(sessionId, awaited, clientMessageId, readiness !== null, progress)
         )
         if (handed === 'stop') {
           return
@@ -203,10 +216,24 @@ export class StructuredAgentSessionDeliveryLoop {
     if (switched === 'stop' || switched === 'continue') {
       return switched === 'stop' ? this.stop(sessionId) : 'continue'
     }
-    await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
+    const liveBatch = hasLiveBatchTurn(session.journal, oldest.clientMessageId)
+    const childBeforeRetire = session.child
+    const retiringForPermission =
+      !liveBatch &&
+      childBeforeRetire !== null &&
+      this.permissionReplacementRequired(sessionId, childBeforeRetire)
+    const retired = liveBatch
+      ? undefined
+      : await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
+    if (retired === 'retired' && retiringForPermission) {
+      progress.notePermissionRestart()
+    }
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
       return { start: await progress.claim(sessionId, this.deps, oldest) }
+    }
+    if (!liveBatch && (await this.permissionReplacementHeldByWork(sessionId, session, child))) {
+      return this.stop(sessionId)
     }
     return {
       ok: true,
@@ -221,7 +248,8 @@ export class StructuredAgentSessionDeliveryLoop {
     sessionId: string,
     awaited: StructuredAgentSessionProviderChildIdentity,
     clientMessageId: string,
-    waited: boolean
+    waited: boolean,
+    progress: DeliveryProgress
   ): Promise<'continue' | 'stop' | StructuredAgentSessionPendingHandover> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.disposed) {
@@ -246,10 +274,11 @@ export class StructuredAgentSessionDeliveryLoop {
           )
     }
     // Stop may take the lane during readiness; recheck before steering into work it is ending.
-    // A kept agent that ended before this acquisition takes no send: its exit wakes a fresh start.
+    // An agent whose process already ended takes no send: its exit wakes a fresh start.
     if (
       (await this.deps.stopping(sessionId)) ||
       awaitedChild.phase !== 'ready' ||
+      awaitedChild.exitObservation?.().rootExited ||
       (awaitedChild.generation !== null &&
         this.deps.adapter.endedBeforeAcquire?.(sessionId, awaitedChild.generation))
     ) {
@@ -267,8 +296,13 @@ export class StructuredAgentSessionDeliveryLoop {
       return this.stop(sessionId)
     }
     followRestartSelection(session, next)
-    if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
-      await this.deps.retireOutgrownChild(sessionId, undefined, next)
+    const liveBatch = hasLiveBatchTurn(session.journal, next.clientMessageId)
+    if (!liveBatch && (waited || (await this.deps.childOnOtherAccount?.(sessionId, next)))) {
+      const retiringForPermission = this.permissionReplacementRequired(sessionId, awaitedChild)
+      const retired = await this.deps.retireOutgrownChild(sessionId, undefined, next)
+      if (retired === 'retired' && retiringForPermission) {
+        progress.notePermissionRestart()
+      }
       if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'
       }
@@ -286,6 +320,23 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
+    }
+    if (
+      !liveBatch &&
+      (await this.permissionReplacementHeldByWork(sessionId, session, awaitedChild))
+    ) {
+      return this.stop(sessionId)
+    }
+    if (progress.consumePermissionRestart()) {
+      try {
+        await assertRestartKeptConversation('permission', next, sessionId, session, this.deps)
+      } catch (error) {
+        if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
+          throw error
+        }
+        await rejectUnreadyInput(session, next, awaitedChild.fence, error.outcome, this.disposed)
+        return 'continue'
+      }
     }
     const handOver = (bound: typeof next) =>
       beginStructuredAgentSessionInputHandover(
@@ -316,6 +367,62 @@ export class StructuredAgentSessionDeliveryLoop {
       )
     }
     return 'continue'
+  }
+
+  private permissionReplacementRequired(
+    sessionId: string,
+    child: NonNullable<
+      StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+        ? S
+        : never
+    >['child']
+  ): boolean {
+    if (!child || child.phase !== 'ready' || child.close) {
+      return false
+    }
+    const mode = this.deps.immediatePermission?.(sessionId)
+    if (!mode) {
+      return false
+    }
+    return structuredAgentSessionPermissionRequiresAcquisition(
+      this.deps.adapter,
+      sessionId,
+      child.permissionMode,
+      mode
+    )
+  }
+
+  private async permissionReplacementHeldByWork(
+    sessionId: string,
+    session: StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+      ? S
+      : never,
+    child: NonNullable<
+      StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+        ? S
+        : never
+    >['child']
+  ): Promise<boolean> {
+    if (!this.permissionReplacementRequired(sessionId, child)) {
+      return false
+    }
+    const settlesPermission =
+      this.deps.adapter.settlesPermissionTransition?.(sessionId) ??
+      this.deps.adapter.settlePermissionTransition !== undefined
+    if (
+      this.deps.childWorkOpen(sessionId) ||
+      (!settlesPermission && this.deps.adapter.holdsDispatch?.(sessionId) === true)
+    ) {
+      return true
+    }
+    if (this.deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true) {
+      return false
+    }
+    return structuredAgentSessionChildOwesPermissionFollowUp(
+      this.deps,
+      sessionId,
+      session.params.provider
+    )
   }
 
   /** Clear under serialization so the next accept can wake a new loop. */
