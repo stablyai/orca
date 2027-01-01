@@ -64,6 +64,30 @@ it.each([
   }
 )
 
+it('keeps the first annotations when a later page outlasts its time budget', async () => {
+  const budget = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(budget.signal)
+  const warnings = Array.from({ length: 100 }, () => ({ annotation_level: 'warning' }))
+  vi.mocked(ghExecFileAsync).mockImplementation(async ([, path], options) => {
+    if (path.endsWith('/check-runs/202')) {
+      return { stdout: JSON.stringify({ name: 'lint', status: 'completed' }), stderr: '' }
+    }
+    if (path.endsWith('&page=1')) {
+      return { stdout: JSON.stringify(warnings), stderr: '' }
+    }
+    budget.abort()
+    options?.signal?.throwIfAborted()
+    return new Promise(() => {})
+  })
+  try {
+    const details = await getPRCheckDetails('/repo', { checkRunId: 202 })
+    expect(details?.name).toBe('lint')
+    expect(details?.annotations).toHaveLength(20)
+  } finally {
+    timeout.mockRestore()
+  }
+})
+
 async function rerunWithRefusals(refusals: Record<number, string>) {
   const asked: number[] = []
   vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {

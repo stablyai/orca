@@ -33,7 +33,7 @@ import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
 
 const MAX_ANNOTATIONS = 20
-const MAX_ANNOTATION_PAGES = 10
+const MAX_ANNOTATION_PAGES = 5
 
 function failuresFirst(
   annotations: PRCheckRunDetails['annotations']
@@ -72,6 +72,11 @@ export async function getPRCheckDetails(
     hostDeadlineExpired = true
     controller.abort(new Error(GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE))
   }, GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS)
+  // Later annotation pages are optional, so they must leave time for the job and log reads.
+  const extraPagesSignal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(Math.floor(GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS / 3))
+  ])
   let admission: ReturnType<typeof createCheckDetailsAdmissionLifetime> | undefined
   try {
     const resolved = await waitForCheckDetailsResolution(
@@ -90,11 +95,14 @@ export async function getPRCheckDetails(
     let previous: Promise<void> = Promise.resolve()
     const waitPrevious = (): Promise<void> =>
       waitForCheckDetailsResolution(previous, controller.signal)
-    const fetchMetadata = async (argv: string[]): Promise<{ stdout: string; stderr: string }> => {
+    const fetchMetadata = async (
+      argv: string[],
+      signal = controller.signal
+    ): Promise<{ stdout: string; stderr: string }> => {
       await waitPrevious()
       const call = runCheckDetailsCall(
-        (hooks) => ghExecFileAsync(argv, ghOptions, hooks),
-        controller.signal,
+        (hooks) => ghExecFileAsync(argv, { ...ghOptions, signal }, hooks),
+        signal,
         retainUntil
       )
       previous = call.terminated
@@ -135,10 +143,10 @@ export async function getPRCheckDetails(
           const fetchAnnotations = () => {
             // A smaller page after truncation must start at the same offset.
             const page = offset / perPage + 1
-            return fetchMetadata([
-              'api',
-              `${checkRunPath}/annotations?per_page=${perPage}&page=${page}`
-            ])
+            return fetchMetadata(
+              ['api', `${checkRunPath}/annotations?per_page=${perPage}&page=${page}`],
+              offset === 0 ? controller.signal : extraPagesSignal
+            )
           }
           for (let i = 0; i < MAX_ANNOTATION_PAGES; i++) {
             const { stdout } = await fetchAnnotations().catch((err: unknown) => {
