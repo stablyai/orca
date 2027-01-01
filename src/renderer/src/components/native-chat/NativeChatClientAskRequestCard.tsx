@@ -28,6 +28,7 @@ import {
   type BotRequestCard,
   type BotRequestCardReading
 } from '#shared/bots/requests/bot-request-card'
+import { findAskedBot } from '#shared/bots/requests/asked-bot'
 import { BoundedMap } from '#shared/collections/bounded-map'
 
 const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: [] }
@@ -100,11 +101,11 @@ export function NativeChatClientAskRequestCard({
     chatHostId: chatTarget ? getRuntimeTargetHostId(chatTarget) : null,
     bots
   })
-  // A shared bot's card holds its name where others hold an id.
-  const bot =
-    useHostBots(hostId ?? toRuntimeExecutionHostId(client.installationId)).find(
-      (entry) => entry.id === card.toBotId || entry.name === name
-    ) ?? bots.find((entry) => entry.id === card.toBotId)
+  const bot = findAskedBot(
+    card,
+    useHostBots(hostId ?? toRuntimeExecutionHostId(client.installationId)),
+    bots
+  )
   const here = hostId !== null
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   // Relative to the computer the asking chat runs on, not to the window showing it.
