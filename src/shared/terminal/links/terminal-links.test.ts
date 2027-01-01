@@ -10,6 +10,18 @@ import {
 import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('offers both the prose boundary and a literal final ideographic full stop in a file URI', () => {
+    expect(
+      allReadings('請開啟 file:///demo/report.md。').map(({ displayText, pathText }) => [
+        displayText,
+        pathText
+      ])
+    ).toEqual([
+      ['file:///demo/report.md', '/demo/report.md'],
+      ['file:///demo/report.md。', '/demo/report.md。']
+    ])
+  })
+
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
     const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
     expect(readingsAt(text, text.indexOf('&'))).toEqual([

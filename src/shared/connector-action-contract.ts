@@ -1,7 +1,7 @@
 // Mirror of cloud/packages/connector-contract/src/action-messages.ts for the machine side.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
-import { SlackCardSchema } from './connector-slack-card'
+import { SlackCardSchema } from './connectors/connector-slack-card'
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,

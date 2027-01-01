@@ -6,11 +6,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botGitHubConnectCalls } from '@/lib/bot-connector-host-calls'
-import { type BotGitHubView, refreshBotGitHub } from '@/lib/bot-github-state'
+import { type BotGitHubView, refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import type { Bot } from '#shared/bot-types'
 import { gitHubOwnAccount } from '#shared/connector-bot-github-contract'
-import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
+import type { GitHubWorksAs } from '#shared/connectors/connector-works-as'
 import type { BotConnectorActions, BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import { botErrorMessage } from '../core/bot-presentation'
 import { ghSignedOutStatus } from './GhSignedOutLine'
@@ -19,7 +19,7 @@ import { GitHubConnectAccountDialog } from './GitHubConnectAccountDialog'
 /** What the list says where the bot can't work on GitHub; `ghHost`: where gh is signed out. */
 export function gitHubRowWarning(
   ghHost: string | null,
-  worksAs: ConnectorWorksAs | undefined
+  worksAs: GitHubWorksAs | undefined
 ): BotConnectorStatus | null {
   const label = ghHost
     ? ghSignedOutStatus(ghHost)

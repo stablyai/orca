@@ -138,6 +138,7 @@ export type ManagedPane = {
   fitAddon: FitAddon & {
     recordFit?: (source?: 'geometry-report') => void
     adoptPrewarmGrid?: (pane: ManagedPane, cols: number, rows: number) => void
+    proposeColsNarrowedBy?: (lostWidth: number) => number | undefined
   }
   searchAddon: SearchAddon
   getLoadedSearchAddon?: () => SearchAddon | null

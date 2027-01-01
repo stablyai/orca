@@ -10,7 +10,7 @@ import {
   parseOrcadReadinessOutput,
   type OrcadLaunchSpec,
   type OrcadReadinessParse
-} from './orcad-remote-launch'
+} from './launch/orcad-remote-launch'
 import {
   hasWindowsOrcadLaunchReport,
   readWindowsOrcadLaunchReport,
@@ -18,18 +18,18 @@ import {
   readWindowsOrcadSlotEntry,
   windowsOrcadLaunchCommand,
   windowsOrcadLaunchRuntimeCommand
-} from './orcad-remote-launch-windows'
+} from './launch/orcad-remote-launch-windows'
 import {
   ORCAD_READINESS_WAIT_MAX_SECONDS,
   orcadLaunchExitedDuringWait,
   orcadReadinessWaitCommand,
   parseOrcadReadinessWaitOutput
-} from './orcad-remote-readiness-wait'
+} from './launch/orcad-remote-readiness-wait'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { orcadLaunchBlockTracker } from '../activation/orcad-launch-blocked'
-import { readinessMatchesReusedIncumbent } from './orcad-reused-incumbent-readiness'
+import { readinessMatchesReusedIncumbent } from './launch/orcad-reused-incumbent-readiness'
 import { isRemoteTransportRefusal } from './remote-install-transport'
-import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
+import { prepareOrcadLaunchSshAuth } from './launch/orcad-ssh-auth-sock'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   execCommand,

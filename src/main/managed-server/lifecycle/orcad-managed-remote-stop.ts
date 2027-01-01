@@ -5,11 +5,11 @@ import {
   selectOrcadSlotEntryCommand,
   selectOrcadSlotRuntimeCommand
 } from '../install/orcad-remote-runtime'
-import { readWindowsOrcadSlotEntry } from '../install/orcad-remote-launch-windows'
+import { readWindowsOrcadSlotEntry } from '../install/launch/orcad-remote-launch-windows'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../install/orcad-remote-readiness-wait'
+} from '../install/launch/orcad-remote-readiness-wait'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
 import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'

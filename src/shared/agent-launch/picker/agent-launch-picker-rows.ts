@@ -109,7 +109,7 @@ export function agentPickerSurfaceReady(
 export type NewTabAgentMenuSettings = NativeChatDefaultSettings &
   Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>
 
-export function buildNewTabAgentMenuRows(args: {
+type NewTabAgentMenuArgs = {
   settings: NewTabAgentMenuSettings | null | undefined
   detectedOnHost: readonly TuiAgent[] | null
   chatAgents: readonly TuiAgent[]
@@ -124,7 +124,97 @@ export function buildNewTabAgentMenuRows(args: {
    *  which CLIs are too old to chat. */
   includeChatOnlyInstalled?: boolean
   hostPlatform?: string | null
-}): NewTabAgentMenuRow[] {
+}
+
+function chatUnavailableReason(
+  answer: HostChatAnswer,
+  program: ChatProgramObservation
+): ChatUnavailableReason {
+  if (answer === 'yes') {
+    return program === 'missing' ? 'not-installed' : 'check-failed'
+  }
+  if (answer === 'not-yet-known') {
+    return 'check-failed'
+  }
+  return answer === 'no-chats' ? 'not-on-host' : answer
+}
+
+/** Sorts the built-in agents by whether their chat opens on the host. */
+function sortChatAgents(args: NewTabAgentMenuArgs, installed: readonly TuiAgent[]) {
+  const chatAgents = filterEnabledTuiAgents(args.chatAgents, args.settings?.disabledTuiAgents)
+  const runnable: TuiAgent[] = []
+  const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
+  /** Agents that open as a terminal by default, and can chat too. */
+  const chatToo = new Set<TuiAgent>()
+  const canOpen = (agent: TuiAgent): boolean =>
+    chatProgramOffered(args.chatProgram(agent)) ||
+    (args.chatProgram(agent) === 'unknown' && installed.includes(agent))
+  // Only uninstalled programs: an unreadable one stays a failed check, never an install prompt.
+  const needsSetup = (agent: TuiAgent): boolean =>
+    args.offerAgentSetup === true &&
+    agentSessionInstallCommand(agent, args.hostPlatform) !== null &&
+    args.detectedOnHost !== null &&
+    !installed.includes(agent) &&
+    ['missing', 'installable'].includes(args.chatProgram(agent))
+  for (const agent of chatAgents) {
+    // A refused chat-only install is not this host's agent, so the install-first fallback stays.
+    const chatOnly =
+      args.includeChatOnlyInstalled === true &&
+      !installed.includes(agent) &&
+      chatProgramInstalled(args.chatProgram(agent)) &&
+      args.hostChatAnswer(agent) === 'yes'
+    const displayed = chatOnly || nativeChatPreferenceFor(args.settings, agent)
+    if (!displayed && (!installed.includes(agent) || !canOpen(agent))) {
+      continue
+    }
+    const answer = args.hostChatAnswer(agent)
+    if (!displayed) {
+      if (answer === 'yes') {
+        chatToo.add(agent)
+      } else if (answer === 'too-old' && args.includeChatOnlyInstalled) {
+        unavailable.set(agent, 'too-old')
+      }
+      continue
+    }
+    const program = args.chatProgram(agent)
+    if (answer === 'yes' && (canOpen(agent) || needsSetup(agent))) {
+      runnable.push(agent)
+    } else {
+      unavailable.set(
+        agent,
+        answer !== 'yes' && args.detectedOnHost === null
+          ? 'check-failed'
+          : chatUnavailableReason(answer, program)
+      )
+    }
+  }
+  // A host with no agents at all offers chats that set one up, so a first agent is findable.
+  if (runnable.length === 0 && unavailable.size === 0 && installed.length === 0) {
+    runnable.push(
+      ...chatAgents.filter((agent) => needsSetup(agent) && args.hostChatAnswer(agent) === 'yes')
+    )
+  }
+  return { runnable, unavailable, chatToo }
+}
+
+function customChatRows(args: NewTabAgentMenuArgs) {
+  const chats: NewTabAgentMenuRow[] = []
+  const unavailable: NewTabAgentMenuRow[] = []
+  for (const { agent, displayName } of args.customChatAgents ?? []) {
+    const answer = args.hostChatAnswer(agent)
+    const program = args.chatProgram(agent)
+    const named = { agent, custom: true as const, ...(displayName ? { displayName } : {}) }
+    if (answer === 'yes' && (chatProgramOffered(program) || program === 'unknown')) {
+      chats.push({ kind: 'chat', ...named })
+    } else {
+      const reason = chatUnavailableReason(answer, program)
+      unavailable.push({ kind: 'chat-unavailable', ...named, reason })
+    }
+  }
+  return { chats, unavailable }
+}
+
+export function buildNewTabAgentMenuRows(args: NewTabAgentMenuArgs): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
   const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
@@ -144,66 +234,7 @@ export function buildNewTabAgentMenuRows(args: {
       ...customTerminals
     ]
   }
-  const runnable: TuiAgent[] = []
-  const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
-  const chatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
-  const canOpen = (agent: TuiAgent): boolean =>
-    chatProgramOffered(args.chatProgram(agent)) ||
-    (args.chatProgram(agent) === 'unknown' && installed.includes(agent))
-  // Only uninstalled programs: an unreadable one stays a failed check, never an install prompt.
-  const needsSetup = (agent: TuiAgent): boolean =>
-    args.offerAgentSetup === true &&
-    agentSessionInstallCommand(agent, args.hostPlatform) !== null &&
-    args.detectedOnHost !== null &&
-    !installed.includes(agent) &&
-    ['missing', 'installable'].includes(args.chatProgram(agent))
-  const chatToo = new Set<TuiAgent>()
-  for (const agent of chatAgents) {
-    // A refused chat-only install is not this host's agent, so the install-first fallback stays.
-    const chatOnly =
-      args.includeChatOnlyInstalled === true &&
-      !installed.includes(agent) &&
-      chatProgramInstalled(args.chatProgram(agent)) &&
-      args.hostChatAnswer(agent) === 'yes'
-    const displayed = chatOnly || nativeChatPreferenceFor(settings, agent)
-    if (!displayed && (!installed.includes(agent) || !canOpen(agent))) {
-      continue
-    }
-    const answer = args.hostChatAnswer(agent)
-    if (!displayed) {
-      if (answer === 'yes') {
-        chatToo.add(agent)
-      } else if (answer === 'too-old' && args.includeChatOnlyInstalled) {
-        unavailable.set(agent, 'too-old')
-      }
-      continue
-    }
-    const program = args.chatProgram(agent)
-    if (answer === 'yes' && (canOpen(agent) || needsSetup(agent))) {
-      runnable.push(agent)
-    } else {
-      unavailable.set(
-        agent,
-        answer === 'yes'
-          ? program === 'missing'
-            ? 'not-installed'
-            : 'check-failed'
-          : args.detectedOnHost === null
-            ? 'check-failed'
-            : answer === 'not-yet-known'
-              ? 'check-failed'
-              : answer === 'no-chats'
-                ? 'not-on-host'
-                : answer
-      )
-    }
-  }
-  // A host with no agents at all offers chats that set one up, so a first agent is findable.
-  if (runnable.length === 0 && unavailable.size === 0 && installed.length === 0) {
-    runnable.push(
-      ...chatAgents.filter((agent) => needsSetup(agent) && args.hostChatAnswer(agent) === 'yes')
-    )
-  }
+  const { runnable, unavailable, chatToo } = sortChatAgents(args, installed)
   const chats = orderAgentLaunchPickerAgents(defaultAgent, runnable).map((agent) => ({
     kind: 'chat' as const,
     agent,
@@ -211,49 +242,18 @@ export function buildNewTabAgentMenuRows(args: {
       ? { setup: true as const }
       : {})
   }))
-  const customChats: NewTabAgentMenuRow[] = []
-  const customUnavailable: NewTabAgentMenuRow[] = []
-  for (const custom of args.customChatAgents ?? []) {
-    const answer = args.hostChatAnswer(custom.agent)
-    const program = args.chatProgram(custom.agent)
-    if (answer === 'yes' && (chatProgramOffered(program) || program === 'unknown')) {
-      customChats.push({
-        kind: 'chat',
-        agent: custom.agent,
-        custom: true,
-        ...(custom.displayName ? { displayName: custom.displayName } : {})
-      })
-    } else {
-      const reason: ChatUnavailableReason =
-        answer === 'yes'
-          ? program === 'missing'
-            ? 'not-installed'
-            : 'check-failed'
-          : answer === 'not-yet-known'
-            ? 'check-failed'
-            : answer === 'no-chats'
-              ? 'not-on-host'
-              : answer
-      customUnavailable.push({
-        kind: 'chat-unavailable',
-        agent: custom.agent,
-        custom: true,
-        ...(custom.displayName ? { displayName: custom.displayName } : {}),
-        reason
-      })
-    }
-  }
+  const customChats = customChatRows(args)
   return [
     // Chats the host runs now lead the ones that install their agent first.
     ...chats.filter(agentMenuRowReady),
-    ...customChats,
+    ...customChats.chats,
     ...chats.filter((row) => !agentMenuRowReady(row)),
     ...orderAgentLaunchPickerAgents(defaultAgent, [...unavailable.keys()]).map((agent) => ({
       kind: 'chat-unavailable' as const,
       agent,
       reason: unavailable.get(agent) ?? 'not-on-host'
     })),
-    ...customUnavailable,
+    ...customChats.unavailable,
     ...orderAgentLaunchPickerAgents(
       defaultAgent,
       installed.filter((agent) => !runnable.includes(agent))

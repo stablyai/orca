@@ -48,6 +48,7 @@ export class ShareDeviceRequests {
     socket: AuthenticatedMobileSocket,
     share: BotShareGrant
   ): Promise<void> {
+    const receivedAt = performance.now()
     // A share socket is checked against its own store only, and gets none of a pairing's powers.
     const shareDevice = this.host.identity.botShareDevices?.resolveAuthenticatedPrincipal(
       socket.device.deviceId,
@@ -106,6 +107,7 @@ export class ShareDeviceRequests {
       principal: botSharePrincipalOf(shareDevice),
       callerScope: viewed?.callerScope ?? callerScope,
       stager: admitted.stager,
+      receivedAt,
       ...(viewed ? { view: viewed.view } : {})
     }
     await this.host.deviceRequests.dispatch(

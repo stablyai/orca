@@ -273,6 +273,10 @@ export function MobileHomeAgentsTab(props: {
         query={filterQuery.trim()}
         paired={hosts.length > 0}
         anyLive={list.anyLive}
+        anyRead={filteredHosts.some(({ id }) => {
+          const info = data.worktreeInfo[id]
+          return (info?.agents ?? info?.lastSeenAgents) !== undefined
+        })}
         awaiting={awaitingDesktop}
         filtered={filtered}
         onClearFilters={() => setView({ ...view, unreadOnly: false, projects: [] })}

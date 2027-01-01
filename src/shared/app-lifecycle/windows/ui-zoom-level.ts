@@ -1,5 +1,5 @@
 /** Chromium's zoom-level base: one level step multiplies rendered size by this. */
-export const UI_ZOOM_BASE = 1.2
+const UI_ZOOM_BASE = 1.2
 
 export const UI_ZOOM_STEP = 0.5
 export const UI_ZOOM_MIN = -3

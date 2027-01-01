@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { BOT_TAKE_OVER_GOAL_MAX } from '#shared/bots/work/bot-take-over'
@@ -47,6 +47,7 @@ export function WorkspaceHandToBotSheet({
   pairedHostId,
   seed,
   onBusy,
+  setHasGoal,
   onNewBot,
   onHandedOver,
   onClose
@@ -58,6 +59,7 @@ export function WorkspaceHandToBotSheet({
   pairedHostId: string | undefined
   seed: HandToBotSeed | null
   onBusy: (busy: boolean) => void
+  setHasGoal: (hasGoal: boolean) => void
   onNewBot: (goal: string) => void
   onHandedOver: (bot: ListedBot, sessionId: string) => void
   onClose: () => void
@@ -68,6 +70,11 @@ export function WorkspaceHandToBotSheet({
   const t = useMobileTranslation()
   const made = seed?.made?.bot
   const [goal, setGoal] = useState(seed?.goal ?? '')
+  const hasGoal = goal.trim() !== ''
+  useEffect(() => {
+    setHasGoal(hasGoal)
+    return () => setHasGoal(false)
+  }, [hasGoal, setHasGoal])
   const [pickedId, setPickedId] = useState<string | null>(made?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(seed?.made?.failure ?? null)

@@ -27,13 +27,16 @@ import {
   execOrcadRemote,
   launchOrcadAndAwaitReadiness
 } from '../install/orcad-remote-runtime-control'
-import { prepareOrcadLaunchSshAuth } from '../install/orcad-ssh-auth-sock'
-import { acquireInstallLock, RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import { prepareOrcadLaunchSshAuth } from '../install/launch/orcad-ssh-auth-sock'
+import {
+  acquireInstallLock,
+  RemoteInstallLockBusyError
+} from '../install/install-lock/remote-install-lock'
 import {
   startInstallLockHolder,
   startSshInstallLockHolder
-} from '../install/remote-install-lock-holder'
-import { INSTALL_LOCK_HOLDER_FILENAME } from '../install/remote-install-lock-holder-commands'
+} from '../install/install-lock/remote-install-lock-holder'
+import { INSTALL_LOCK_HOLDER_FILENAME } from '../install/install-lock/remote-install-lock-holder-commands'
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 import { ORCAD_FENCE_OWNER_FILENAME, OrcadFenceLostError } from './orcad-activation-fence-scope'
 import {
