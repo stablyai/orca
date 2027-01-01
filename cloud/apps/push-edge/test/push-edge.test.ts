@@ -68,19 +68,22 @@ it(
         }
       }
     })
-    for (let kill = 0; kill < 5; kill++) {
-      await sleep(1500 + kill * 170)
-      // The provider stalls until accepted alerts pile up, so each kill has some that only the saved queue holds.
-      holding = true
-      const waiting = () => [...accepted].filter((key) => !atProvider.has(key)).length
-      await expect.poll(waiting, { timeout: 30_000 }).toBeGreaterThan(12)
-      await edge.kill()
-      holding = false
-      await edge.run()
+    try {
+      for (let kill = 0; kill < 5; kill++) {
+        await sleep(1500 + kill * 170)
+        // The provider stalls until accepted alerts pile up, so each kill has some that only the saved queue holds.
+        holding = true
+        const waiting = () => [...accepted].filter((key) => !atProvider.has(key)).length
+        await expect.poll(waiting, { timeout: 30_000 }).toBeGreaterThan(12)
+        await edge.kill()
+        holding = false
+        await edge.run()
+      }
+      await sleep(1500)
+    } finally {
+      running = false
+      await Promise.all(traffic)
     }
-    await sleep(1500)
-    running = false
-    await Promise.all(traffic)
     const delivered = () => new Set(edge.deliveries.map((sent) => `${sent.phone}:${sent.seq}`))
     await until(() => [...accepted].every((key) => delivered().has(key)), 60_000)
     const repeats = edge.deliveries.length - delivered().size
