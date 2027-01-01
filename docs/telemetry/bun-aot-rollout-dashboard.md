@@ -135,12 +135,41 @@ launchd starts the daemon on macOS, so the app never sees its exit code. Before 
 
 - **`exited`** rows are ends the running app saw. `exit_code = 0` means the daemon was asked to stop, which the count of `exited` rows alone does not show.
 - **`found_ended`** rows are ends the app found when it started. A clean exit sends nothing. `stopped` rows follow the same rule on Node and Bun. `missing` and `unread` rows come only from Bun, which leaves a file behind when it ends without being asked. **Never compare those two with Node.**
-- **One row per ended daemon at most.** Only the daemon named by the current pid record is reported, and every later daemon replaces that record.
+- **One row per ended daemon, with one rare exception.** Only the daemon named by the current pid record is reported, and every later daemon replaces that record. An app session never reports the same daemon twice. A repeat needs all of this: the start found the end, launchd then failed to remove the old job, no new daemon started, and the app was started again.
 - `SIGKILL` can be a force quit, macOS ending the daemon under memory pressure, or macOS refusing its signature. Nothing here tells these apart.
 - `exit_code = 1` can be a crash, or a daemon that ended itself because its login session was gone.
 - Ends are missed when the daemon held the second launchd slot after a live handover, when Orca itself ended it, and after a restart of the Mac. The first is missed on Node and shows as `unread` on Bun.
+- A daemon that crashed just before a planned restart or replacement may show as `unread` in its `exited` row, because Orca can't always tell that crash from its own stop.
 
-**Node against Bun.** Divide by the installs that ran each runtime, from the query after this one.
+**Node against Bun, per 1,000 app sessions.** `exited` and `found_ended` rows are never sampled, but a Node daemon the app found running sends its `adopted` row only 1 time in 10. So don't divide by installs or by raw `adopted` counts: this query gives such a session the weight 10. Compare within one version and chip.
+
+```sql
+SELECT version, arch, runtime,
+  round(sum(weight)) AS sessions,
+  sum(seen) AS ends_seen, sum(found) AS ends_found,
+  round(1000 * (sum(seen) + sum(found)) / nullIf(sum(weight), 0), 2) AS ends_per_1000_sessions
+FROM (
+  SELECT properties.session_id AS session, properties.app_version AS version, properties.arch AS arch,
+    properties.runtime_mode AS runtime,
+    countIf(properties.ready_ms IS NOT NULL) AS starts,
+    countIf(properties.phase = 'adopted') AS adoptions,
+    multiIf(starts > 0, 1, adoptions > 0, 1 / ifNull(max(toFloat(properties.sample_rate)), 1), 0) AS weight,
+    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'exited'
+      AND (properties.exit_signal IS NOT NULL OR toString(properties.exit_code) != '0')) AS seen,
+    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'found_ended') AS found
+  FROM events
+  WHERE event = 'bun_aot_runtime_health'
+    AND properties.platform = 'darwin'
+    AND properties.child_role = 'daemon'
+    AND properties.daemon_kind = 'terminal'
+    AND timestamp >= now() - INTERVAL 7 DAY
+  GROUP BY session, version, arch, runtime
+)
+GROUP BY version, arch, runtime
+ORDER BY version DESC, arch, runtime
+```
+
+**How they ended**, in plain counts:
 
 ```sql
 SELECT properties.app_version AS version, properties.arch AS arch, properties.runtime_mode AS runtime,
@@ -151,7 +180,7 @@ FROM events
 WHERE event = 'bun_aot_runtime_health'
   AND properties.phase IN ('exited', 'found_ended')
   AND properties.daemon_job = 'stopped'
-  AND NOT (properties.exit_signal IS NULL AND toString(properties.exit_code) = '0')
+  AND (properties.exit_signal IS NOT NULL OR toString(properties.exit_code) != '0')
   AND timestamp >= now() - INTERVAL 7 DAY
 GROUP BY version, arch, runtime, phase, how
 ORDER BY version DESC, arch, phase, runtime, ends DESC

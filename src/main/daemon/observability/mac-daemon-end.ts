@@ -13,6 +13,7 @@ type MacDaemonEnd = {
 
 const MAX_KNOWN_ENDS = 16
 const endByNonce = new Map<string, MacDaemonEnd>()
+const foundNonces = new Set<string>()
 
 export const macDaemonEnd = (launchNonce: string): MacDaemonEnd =>
   endByNonce.get(launchNonce) ?? { job: 'unread' }
@@ -34,8 +35,8 @@ const logEnd = (found: 'live' | 'next_start', { job, code, signal }: MacDaemonEn
   )
 
 /**
- * `owner` is the last daemon the pid record names. Every later daemon replaces that record, so an end
- * that was reported once is never found again.
+ * `owner` is the last daemon the pid record names. Every later daemon replaces that record, so later
+ * app starts don't find the same end again; `foundNonces` covers a launch that failed before that.
  */
 export function noteMacDaemonEnd(
   owner: ParsedDaemonPid | null,
@@ -49,6 +50,10 @@ export function noteMacDaemonEnd(
   try {
     const end = readEnd(owner, job)
     if (isKnownToSession(owner.launchNonce)) {
+      // A launch that failed may have released the job already, so the next one finds less.
+      if (endByNonce.get(owner.launchNonce)?.job === 'stopped') {
+        return
+      }
       logEnd('live', end)
       // Its `exited` row follows once the replacement is connected.
       endByNonce.set(owner.launchNonce, end)
@@ -58,7 +63,11 @@ export function noteMacDaemonEnd(
       return
     }
     const endedBadly = end.signal !== undefined || (end.code ?? 0) !== 0
+    if (foundNonces.has(owner.launchNonce)) {
+      return
+    }
     if (end.job === 'stopped' ? endedBadly : how.leftBunRun) {
+      foundNonces.add(owner.launchNonce)
       logEnd('next_start', end)
       trackHelperEndFoundAtStart(
         {
