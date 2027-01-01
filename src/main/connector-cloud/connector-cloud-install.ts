@@ -1,5 +1,5 @@
 import { ConnectorBotPurposes } from './connector-bot-purposes'
-import { withTeamOffers } from '../bots/team-share/team-offers'
+import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
@@ -173,7 +173,7 @@ export function createConnectorCloud({
           features,
           (botId) => purposes.of(botId),
           (botId) => google.works(botId),
-          (botId) => runtime.parts.bots.records.shareRoles.teamOf(botId)?.orgId
+          (botId) => toldTeamOf(runtime.parts.bots.records.shareRoles, botId)
         )
     }
   }
