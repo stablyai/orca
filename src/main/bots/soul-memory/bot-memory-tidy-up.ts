@@ -2,7 +2,10 @@
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
 import { createHash } from 'node:crypto'
 import { botFailure, botFailureEnglishTable } from '#shared/bots/core/bot-failure-copy'
-import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP, countBotMemoryLines } from '#shared/bot-memory-lines'
 import {
@@ -35,9 +38,10 @@ import {
   type LookAroundRun
 } from '../automations/bot-background-run-history'
 import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
-import { botGroupTurnWords } from '../groups/bot-group-turn-words'
+import { botGroupTurnWords, isBotGroupTurnText } from '../groups/bot-group-turn-words'
 import type { BotShareRoles } from '../team-share/bot-share-roles'
 import { isUntaggedUserMessage, itemsOfTurnsWith, ownerOnlyTurns } from '../turns/bot-turn-rows'
+import { typedInOrcaAsStamped } from '../turns/bot-typed-in-orca'
 import { numberedMemory } from './bot-memory-tidy-up-line-numbers'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
@@ -324,6 +328,12 @@ const teamMark = (body: AgentJournalItemBody) => {
   return typedBy && typedBy.by !== 'host' && typedBy.share ? typedBy : undefined
 }
 
+const isOwnersRoomPost = (body: AgentJournalItemBody) =>
+  body.kind === 'message' &&
+  !body.typedBy &&
+  isUntaggedUserMessage(body) &&
+  isBotGroupTurnText(nativeChatProseToMarkdown(body.blocks))
+
 /** A chat's name can be the words of anyone who wrote in it: none on a shared bot, or in a chat with a
  *  teammate's message among what tonight reads. */
 export function tidyUpChatTitle(
@@ -335,16 +345,31 @@ export function tidyUpChatTitle(
 }
 
 /** `ownerChatLines`' `leftOut`: every turn with a message by someone a team shares the bot with, unless
- *  they have full access to it now. */
+ *  they have full access to it now, and the turns after it up to a person's next. On a bot with a team
+ *  the read starts at a person's first message since `since`: what is ahead may go on for anyone. */
 export function teamMemberItems(
   journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  roles: Pick<BotShareRoles, 'accessOf'>,
-  botId: string
+  roles: Pick<BotShareRoles, 'accessOf' | 'teamOf'>,
+  botId: string,
+  since: number
 ): ReadonlySet<string> {
-  return itemsOfTurnsWith(journal, (body) => {
+  const hasTeam = roles.teamOf(botId) !== undefined
+  const isMembers = (body: AgentJournalItemBody) => {
     const mark = teamMark(body)
     const accountId = mark?.by === 'device' && mark.accountId
     return !!mark && !(accountId && roles.accessOf({ botId, accountId }) === 'full')
+  }
+  // Mail, a connector's or an automation's: a Member may be behind it, so behind what goes on with it.
+  const isDelivery = (body: AgentJournalItemBody) =>
+    hasTeam && body.kind === 'message' && body.role === 'user' && !isUntaggedUserMessage(body)
+  // A room's posts carry no stamp of who typed them.
+  const isPersons = (item: AgentJournalRenderItem) =>
+    item.observedAt >= since && (typedInOrcaAsStamped(item) || isOwnersRoomPost(item.body))
+  return itemsOfTurnsWith(journal, {
+    matches: isMembers,
+    mayMatch: isDelivery,
+    persons: isPersons,
+    unseenStart: hasTeam
   })
 }
 

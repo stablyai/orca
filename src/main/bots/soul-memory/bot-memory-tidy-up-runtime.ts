@@ -141,7 +141,11 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
           leftOut = true
           continue
         }
-        const lines = ownerChatLines(journal, since, teamMemberItems(journal, shareRoles, bot.id))
+        const lines = ownerChatLines(
+          journal,
+          since,
+          teamMemberItems(journal, shareRoles, bot.id, since)
+        )
         if (lines.some(({ by }) => by === 'owner')) {
           chats.push({ title: tidyUpChatTitle(bot, record.conversationName, journal), lines })
         }

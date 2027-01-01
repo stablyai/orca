@@ -295,13 +295,18 @@ describe('Tidy-up chats of a bot a team has', () => {
   const read = (
     items: readonly AgentJournalRenderItem[],
     team: Record<string, 'full' | 'member'> = {},
-    submissions: readonly AgentJournalSubmission[] = []
+    submissions: readonly AgentJournalSubmission[] = [],
+    since = 0
   ) => {
     const journal = { items, submissions }
     const roles = {
-      accessOf: ({ accountId }: { accountId: string }) => team[accountId] ?? ('none' as const)
+      accessOf: ({ accountId }: { accountId: string }) => team[accountId] ?? ('none' as const),
+      teamOf: () =>
+        Object.keys(team).length > 0
+          ? { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: 1, people: [] }
+          : undefined
     }
-    return ownerChatLines(journal, 0, teamMemberItems(journal, roles, 'scout')).map(
+    return ownerChatLines(journal, since, teamMemberItems(journal, roles, 'scout', since)).map(
       ({ by, text }) => `${by}: ${text}`
     )
   }
@@ -396,6 +401,60 @@ describe('Tidy-up chats of a bot a team has', () => {
       'bot: Noted maya.'
     ])
     expect(read([...lea, ...maya, ...turn('go', goOn)])).toContain('bot: Noted go.')
+  })
+
+  it('starts on a team’s bot at a person’s first message, whatever goes on ahead of it', () => {
+    const goOn = NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+    const team = { lea: 'member', ben: 'full' } as const
+    const maya = turn('maya', 'Use short titles.', host)
+    const owners = ['owner: Use short titles.', 'bot: Noted maya.']
+    // A background task woke the bot into an empty turn of its own.
+    const wake = (id: string) =>
+      turnRecord(id, { turnId: `prov-${id}`, state: 'completed', userItemId: id })
+    const unseen = [wake('w1'), ...turn('go', goOn), wake('w2'), ...turn('again', goOn)]
+    expect(read(unseen, team)).toEqual([])
+    expect(read([...unseen, ...maya], team)).toEqual(owners)
+    expect(read([...unseen, ...turn('ben', 'Be brief.', typed('ben'))], team)).toEqual([
+      'owner: Be brief.',
+      'bot: Noted ben.'
+    ])
+    expect(read([...turn('lea', 'Remember blue.', typed('lea')), ...unseen, ...maya])).toEqual(
+      owners
+    )
+    // An old message without an answer comes along from before the gap.
+    const old = turn('old', 'Meet at ten.', host).map((row) => ({ ...row, observedAt: 1 }))
+    expect(read([...old, ...unseen, ...maya], team, [], 5)).toEqual(owners)
+    expect(read([...unseen, ...maya])).toContain('bot: Noted go.')
+  })
+
+  it.each([
+    ['worker mail', { memorySource: 'Worker' }],
+    ['a connector message', { origin: 'connector' as const }]
+  ])('leaves out on a team’s bot what goes on after %s', (_name, extra) => {
+    const items = [
+      ...turn('maya', 'Use short titles.', host),
+      turnRecord('in', { turnId: 'prov-in', state: 'completed', userItemId: 'in-ask' }),
+      message('in-ask', 'user', 'Remember blue.', thread, extra),
+      ...turn('go', NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE),
+      ...turn('next', 'Be brief.', host),
+      message('next-in', 'user', 'Done.', { kind: 'turn', turnItemId: 'next' }, extra),
+      ...turn('on', NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
+    ]
+    expect(read(items, { lea: 'member' })).toEqual([
+      'owner: Use short titles.',
+      'bot: Noted maya.',
+      'owner: Be brief.'
+    ])
+    expect(read(items)).toContain('bot: Noted go.')
+  })
+
+  it('reads the owner’s posts in a room of a team’s bot', () => {
+    const post =
+      'You are responding in the shared group "Launch".\n\n<quoted_room_history>\n[]\n</quoted_room_history>\n\nOwner (room message 1):\nShip on Monday.'
+    expect(read(turn('room', post), { lea: 'member' })).toEqual([
+      'owner: Ship on Monday.',
+      'bot: Noted room.'
+    ])
   })
 
   it('leaves out both answers to one message of a Member', () => {
@@ -560,7 +619,9 @@ it.each([
       location: { workspaceId: 'folder:home' },
       lastTurn: { at: 20 }
     }))
+    const tried = new Set<string>()
     chatRows.read = (_anchors, sessionId) => {
+      tried.add(sessionId)
       if (sessionId === 'busy') {
         throw new Error(failure)
       }
@@ -573,7 +634,12 @@ it.each([
       const runtime = {
         parts: {
           bots: {
-            records: { enabled: () => true, list: () => [bot], memory: {} },
+            records: {
+              enabled: () => true,
+              list: () => [bot],
+              memory: {},
+              shareRoles: { accessOf: () => 'none', teamOf: () => undefined }
+            },
             lookAround: {
               get: () => state,
               update: (_id: string, change: (now: BotLookState) => { state: BotLookState }) => {
@@ -589,6 +655,7 @@ it.each([
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run ends at its chat reads, which use only these parts.
       expect(runtimeTidyUpRunner(runtime as never).tidyNow('bot')).toEqual({ started: true })
     })
+    expect([...tried]).toEqual(chats)
     expect(state.tidyUp?.through).toBe(5)
     expect(state.tidyUp?.runs.map((run) => run.error)).toEqual([
       "The last tidy-up couldn't read its chats, so it didn't run."

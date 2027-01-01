@@ -21,8 +21,6 @@ import {
   botMemorySourceLabel,
   botMemorySourcesOf
 } from '../../../shared/bots/turns/bot-memory-source'
-import { isOrcasContinue } from './bot-orcas-continue'
-import { personSendsOf } from './bot-typed-in-orca'
 
 /** The ended turn was a completed real turn (any sender): not Orca's kickoff, a restart continuation, or a command. */
 export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {
@@ -143,14 +141,28 @@ export function ownerOnlyTurns(
   return ownerTurns
 }
 
-/** The items of every turn a message `matches` picks opened or joined, of Orca's continues of those
- *  turns, and those messages. */
+/** The items of every turn a message `matches` picks opened or joined, and of the turns after it up to
+ *  the next one a message `persons` picks opened: what goes on between may be for the same person. Of a
+ *  turn with a message `mayMatch` picks, only those after it. With `unseenStart`, also all before the
+ *  first message `matches` or `persons` picks. */
 export function itemsOfTurnsWith(
   { items, submissions }: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  matches: (body: AgentJournalItemBody) => boolean
+  {
+    matches,
+    mayMatch,
+    persons,
+    unseenStart
+  }: {
+    matches: (body: AgentJournalItemBody) => boolean
+    mayMatch: (body: AgentJournalItemBody) => boolean
+    persons: (item: AgentJournalRenderItem) => boolean
+    unseenStart: boolean
+  }
 ): ReadonlySet<string> {
-  const found = new Set(items.flatMap(({ body, itemId }) => (matches(body) ? itemId : [])))
-  if (found.size === 0) {
+  const idsOf = (picks: (item: AgentJournalRenderItem) => boolean) =>
+    new Set(items.flatMap((item) => (picks(item) ? item.itemId : [])))
+  const found = idsOf(({ body }) => matches(body))
+  if (found.size === 0 && !unseenStart) {
     return found
   }
   const placed = new Map([
@@ -162,21 +174,30 @@ export function itemsOfTurnsWith(
       turnScope?.kind === 'turn' ? [[itemId, turnScope.turnItemId] as const] : []
     )
   ])
-  const turns = new Set([...found].map((itemId) => placed.get(itemId)))
-  turns.delete(undefined)
   const anchors = structuredAgentTurnAnchors(items, submissions)
-  const sends = personSendsOf(submissions)
-  const continues = new Set(items.flatMap((i) => (isOrcasContinue(i, sends) ? i.itemId : [])))
-  let goesOn = false
+  const messages = [...anchors].map(([turnId, id]) => [id, turnId] as const)
+  const turnsWith = (ids: ReadonlySet<string>) =>
+    new Set(
+      [...placed, ...messages].flatMap(([id, turnId]) => (turnId && ids.has(id) ? turnId : []))
+    )
+  const turns = turnsWith(found)
+  const mayBe = turnsWith(idsOf(({ body }) => mayMatch(body)))
+  const seen = idsOf(persons)
+  let goesOn = unseenStart
   for (const [turnId, openerId] of anchors) {
-    if (found.has(openerId) || (goesOn && continues.has(openerId))) {
+    if (goesOn && !seen.has(openerId)) {
       turns.add(turnId)
     }
-    goesOn = turns.has(turnId)
+    goesOn = turns.has(turnId) || mayBe.has(turnId)
   }
-  const messages = [...anchors].map(([turnId, id]) => [id, turnId] as const)
-  const theirs = [...placed, ...messages].filter(([, turnId]) => turns.has(turnId))
-  return new Set([...found, ...theirs.map(([itemId]) => itemId)])
+  const theirs = [...placed, ...messages].filter(([, turnId]) => turnId && turns.has(turnId))
+  const first = items.findIndex(({ itemId }) => seen.has(itemId) || found.has(itemId))
+  const unseen = unseenStart ? items.slice(0, first === -1 ? undefined : first) : []
+  return new Set([
+    ...found,
+    ...theirs.map(([itemId]) => itemId),
+    ...unseen.map(({ itemId }) => itemId)
+  ])
 }
 
 /** A bot's conversations as a turn end reads them, never more of a chat than the end needs. */
