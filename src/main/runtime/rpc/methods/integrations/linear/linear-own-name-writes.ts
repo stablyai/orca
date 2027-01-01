@@ -151,10 +151,14 @@ function fieldsOf({
   if (operation === 'assignee' && !assigneeMe && assigneeId !== undefined) {
     return { assignee: assigneeId }
   }
-  if (operation !== 'labels' || !labels?.length || labelMode === 'set') {
+  if (operation !== 'labels' || !labels?.length) {
     return null
   }
-  return labelMode === 'remove' ? { removeLabels: labels } : { addLabels: labels }
+  return labelMode === 'add'
+    ? { addLabels: labels }
+    : labelMode === 'remove'
+      ? { removeLabels: labels }
+      : null
 }
 
 export async function taskUnderOwnName(

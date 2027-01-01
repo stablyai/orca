@@ -454,6 +454,12 @@ it("says in Linear who a worker's comment is for, and never to try a lasting ref
     outcome: 'linear_permission_denied',
     works: []
   })
+  // Labels without a word on what to do with them are not added.
+  const labels = { input: 'ENG-1', operation: 'labels', labels: ['bug'] }
+  expect(await command('linear.issueUpdateTask', labels)).toMatchObject({
+    outcome: 'linear_permission_denied',
+    works: []
+  })
 })
 
 it('begins no change late, and answers before the command line gives up', async () => {
