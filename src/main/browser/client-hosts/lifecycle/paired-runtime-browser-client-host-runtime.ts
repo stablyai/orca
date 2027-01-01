@@ -283,6 +283,7 @@ function createNetworkRoutes(
     authority,
     authorityStorageKey,
     viewer,
+    applyProxy: (proxy) => browserRouteSessionRegistry.applyProxy(proxy),
     createRoute: (executionHost) =>
       new PairedRuntimeBrowserNetworkRoute({
         environmentId,
