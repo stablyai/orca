@@ -475,6 +475,8 @@ const ORCA_CLI_AUTOMATIONS_REFERENCE_MARKDOWN = [
   "",
   "## Bot automations and events",
   "",
+  "Use Orca automations to schedule the bot's own future actions, reminders, and waits (not native schedulers or polling). When your owner asks, deploying or enabling an application's own standalone scheduled job (such as a server `systemd` timer or cron running its script without Orca or an agent) is separate and allowed.",
+  "",
   "A bot's automation names the bot instead of a provider and place, and can start on an event as well as (or instead of) a schedule, or once at a time (a reminder):",
   "",
   "```text",
