@@ -65,14 +65,21 @@ export function withoutOtherChats(prompt: string): string {
 
 /** Other notes of Orca, such as a changed rule, can come before its lists. */
 function withoutListsOfOtherChats(text: string): string {
-  const rest = withoutRecentChatsForTitle(text)
-  if (rest !== text) {
-    return withoutListsOfOtherChats(rest)
+  let kept = ''
+  let rest = text
+  for (;;) {
+    const shorter = withoutRecentChatsForTitle(rest)
+    if (shorter !== rest) {
+      rest = shorter
+      continue
+    }
+    const nextNote = rest.indexOf('\n\n[Orca: ')
+    if (nextNote === -1) {
+      return kept + rest
+    }
+    kept += rest.slice(0, nextNote + 2)
+    rest = rest.slice(nextNote + 2)
   }
-  const nextNote = text.indexOf('\n\n[Orca: ')
-  return nextNote === -1
-    ? text
-    : text.slice(0, nextNote + 2) + withoutListsOfOtherChats(text.slice(nextNote + 2))
 }
 
 export function normalizeTitleText(value: string): string | null {

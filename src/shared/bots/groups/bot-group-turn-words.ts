@@ -10,8 +10,9 @@ const AROUND_ROOM_WORDS = [
   new RegExp(`(?<=^|\n\n)${ROOM}${POST_LABEL}`),
   // An automation's own run leads with its instructions.
   new RegExp(`\n\n${ROOM}The instructions above are your owner's automation [^\n]*$`),
-  // A member on another computer is asked by mail.
-  new RegExp(`(?<=^|\n\n)You are answering in the shared group ${HISTORY}`)
+  // A member on another computer is asked by mail: under the lines that name the sender and the subject, and
+  // several at once if more than one was waiting.
+  new RegExp(`(?<=^|\n)You are answering in the shared group ${HISTORY}`, 'g')
 ]
 
 /** The words of the post or the automation a room turn serves, without what was written around them,
