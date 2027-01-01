@@ -8,6 +8,7 @@ import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
+import { useMobileNativeChatStartFailure } from './status/use-mobile-native-chat-start-failure'
 import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
 import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
@@ -36,6 +37,7 @@ import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProvi
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
+import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -82,6 +84,7 @@ export type MobileNativeChatOverlayProps = {
   /** Opens a host terminal tab in this chat's workspace running `command`. */
   onRunInTerminal: (command: string) => void
   hostOutage?: MobileNativeChatHostOutage | null
+  agentInstall?: MobileAgentInstall | null
 }
 
 export function MobileNativeChatOverlayContent({
@@ -115,6 +118,7 @@ export function MobileNativeChatOverlayContent({
   linkOpenMode,
   onRunInTerminal,
   hostOutage = null,
+  agentInstall = null,
   onOpenAccounts,
   accountSignIn,
   onToast
@@ -127,7 +131,7 @@ export function MobileNativeChatOverlayContent({
   )
   const seed = useMemo(() => chatPeopleSeed(session.askers), [session.askers])
   const slackPeople = useMemo(() => slackPeopleOf(session.messages, seed), [session.messages, seed])
-  const folded = useMobileNativeChatProjection(
+  const projected = useMobileNativeChatProjection(
     fullContent.messages,
     agent,
     [
@@ -137,6 +141,14 @@ export function MobileNativeChatOverlayContent({
       controller.nativeChatItemSource?.sessionId
     ],
     controller.nativeChatShowsCiResultLines
+  )
+  const { rows: folded, startFailure } = useMobileNativeChatStartFailure(
+    projected,
+    session.messages,
+    {
+      structured: controller.nativeChatTurnJournal !== null,
+      failedId: controller.nativeChatStartFailureId
+    }
   )
   const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
   const streaming = controller.nativeChatStreamingText ?? null
@@ -371,6 +383,8 @@ export function MobileNativeChatOverlayContent({
                       onMicPressOut={onMicPressOut}
                       inputLockReason={inputLockReason}
                       hostOutage={hostOutage}
+                      agentInstall={agentInstall}
+                      startFailure={startFailure}
                       sendErrorMessage={
                         continueFailed
                           ? t(

@@ -10,6 +10,7 @@ import {
 import {
   agentStartedKindField,
   DAILY_USAGE_MAX_COUNT,
+  type DailyUsageSummaryCounter,
   type UsageDailyProps
 } from '#shared/telemetry/schemas/telemetry-usage-daily-event-schema'
 import { utcDayIndex } from '#shared/telemetry/telemetry-day'
@@ -19,18 +20,25 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import type { Store } from '../persistence/loading-store/store'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { isBeforeSharingResumed, resolveConsent } from './consent'
+import { resolveEventDeliveryRule } from './event-sampling'
+import { validate } from './validator'
 
 const DAY_MS = 86_400_000
 const CHECKPOINT_INTERVAL_MS = 5 * 60_000
 
 type ScalarField = 'nativeChatMessages' | 'workspacesCreated' | 'mobileSessionsOpened'
 
-const SCALAR_FIELDS: readonly [EventName, ScalarField, keyof UsageDailyProps][] = [
+const SCALAR_FIELDS: readonly [EventName, ScalarField, DailyUsageSummaryCounter][] = [
   ['native_chat_message_sent', 'nativeChatMessages', 'native_chat_messages'],
   ['workspace_created', 'workspacesCreated', 'workspaces_created'],
   ['mobile_session_opened', 'mobileSessionsOpened', 'mobile_sessions_opened']
 ]
 const SCALAR_EVENT_FIELD = new Map(SCALAR_FIELDS.map(([event, field]) => [event, field]))
+const COUNTER_TO_SCALAR_FIELD: Record<DailyUsageSummaryCounter, ScalarField> = {
+  native_chat_messages: 'nativeChatMessages',
+  workspaces_created: 'workspacesCreated',
+  mobile_sessions_opened: 'mobileSessionsOpened'
+}
 const AGENT_KIND_SET: ReadonlySet<string> = new Set(AGENT_KIND_VALUES)
 const FEATURE_INTERACTION_SET: ReadonlySet<string> = new Set(FEATURE_INTERACTION_IDS)
 
@@ -227,14 +235,14 @@ function mutateToday(
   installId: string,
   now: number,
   apply: (bucket: DailyUsageBucket) => boolean
-): void {
+): boolean {
   const today = utcDayIndex(now)
   if (
     !isDailyUsageActive() ||
     !ensureRestored(settings, installId, today) ||
     today <= (settings.telemetry?.usageDailyDay ?? -1)
   ) {
-    return
+    return false
   }
   const existing = buckets.get(today)
   const bucket = existing ?? createEmptyBucket()
@@ -244,7 +252,41 @@ function mutateToday(
     }
     dirty = true
     onDirtyListener?.()
+    return true
   }
+  return false
+}
+
+export function recordDailyUsageCounter(
+  counter: DailyUsageSummaryCounter,
+  settings: GlobalSettings,
+  installId: string,
+  now = Date.now()
+): boolean {
+  const field = COUNTER_TO_SCALAR_FIELD[counter]
+  return mutateToday(settings, installId, now, (b) =>
+    b[field] < DAILY_USAGE_MAX_COUNT ? Boolean(++b[field]) : false
+  )
+}
+
+export function tryRecordDailyRuleEvent<N extends EventName>(
+  name: N,
+  props: unknown,
+  store: Pick<Store, 'getSettings'>,
+  installId: string,
+  now = Date.now()
+): 'tracked' | 'dropped' | null {
+  const rule = resolveEventDeliveryRule(name)
+  if (rule?.mode !== 'daily') {
+    return null
+  }
+  const settings = store.getSettings()
+  if (resolveConsent(settings).effective !== 'enabled') {
+    return 'dropped'
+  }
+  return validate(name, props).ok && recordDailyUsageCounter(rule.counter, settings, installId, now)
+    ? 'tracked'
+    : 'dropped'
 }
 
 export function recordUsageEvent(

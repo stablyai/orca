@@ -18,6 +18,7 @@ import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup
 import { agentPickBlocked } from './AgentLaunchOpenIn'
 import { ownDraft, rememberDraft } from './agent-model-own-draft'
 import { agentModelHomeSections, type AgentModelIdentity } from './agent-model-home-sections'
+import { customChatSections, splitCustomChatChoices } from './agent-model-custom-chat-sections'
 import { agentModelSearchSections } from './agent-model-search-rows'
 import { agentStartDetail } from './agent-model-start-detail'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
@@ -181,14 +182,15 @@ export function AgentModelPicker({
     setExpanded(next)
     highlight.move(firstNew)
   }
-  const sections = searching
+  const { customChoices, plainChoices } = useMemo(() => splitCustomChatChoices(choices), [choices])
+  const baseSections = searching
     ? agentModelSearchSections({
         entries,
         query,
         currentKey,
         currentEffort: entry && draft && agentPickerEffectiveChoices(entry, draft).options?.effort,
         edited,
-        choices,
+        choices: plainChoices,
         blankTerminal,
         agentRow,
         choiceRow,
@@ -204,7 +206,7 @@ export function AgentModelPicker({
           kept: keptFrom ?? current,
           startModels,
           expanded,
-          choices,
+          choices: plainChoices,
           blankTerminal,
           agentRow,
           choiceRow: (choice) => choiceRow(choice),
@@ -213,6 +215,17 @@ export function AgentModelPicker({
           t
         })
       : []
+  const sections = customChatSections({
+    baseSections,
+    openedOn: groups?.openedOn,
+    // Shown before the groups settle, they would drop once those land above them.
+    customChoices: searching || groups ? customChoices : [],
+    search: query,
+    expanded,
+    onToggle: toggle,
+    onClose,
+    t
+  })
   const rows = sections.flatMap((section) => section.rows)
   const highlight = usePickerHighlight(
     rows.flatMap((row) => (row.disabled ? [] : [row.key])),
@@ -256,7 +269,6 @@ export function AgentModelPicker({
     )
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
-
   const scroll = useAgentModelListScroll(
     list,
     searching,
@@ -356,7 +368,7 @@ export function AgentModelPicker({
     }
   }
   const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
-  const searchLabel = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
+  const searchLabel = plainChoices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
     ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
     : t('agentPicker.searchModels', 'Search models')
 

@@ -26,6 +26,7 @@ import { grantPreviewsInPlace } from '@/runtime/files/grants/in-place-file-previ
 import type { ExplicitFileOpenDestination } from './terminal-file-open-failure'
 import { isHtmlFilePath } from './local-html-file-destinations'
 import {
+  grantPagesTextInPlace,
   grantServesInPlace,
   hostOpensGrantedFilesInPlace,
   hostSavesGrantedFiles,
@@ -123,6 +124,7 @@ async function statClientLocalFile(
 async function resolveInClickedWorkspace(
   resolveOnHost: (crossWorkspace: boolean) => Promise<RuntimeTerminalPathResolution>,
   clickedWorktreeId: string,
+  environmentId: string,
   previewsInPlace: (absolutePath: string) => Promise<boolean>
 ): Promise<RuntimeTerminalPathResolution> {
   const holder = await resolveOnHost(true)
@@ -156,7 +158,13 @@ async function resolveInClickedWorkspace(
     holder.absolutePath !== null &&
     normalizeRuntimePathForComparison(grant.absolutePath) ===
       normalizeRuntimePathForComparison(holder.absolutePath)
-  return sameSpelling && (await previewsInPlace(grant.absolutePath))
+  if (!sameSpelling) {
+    return holder
+  }
+  if (await grantPagesTextInPlace(environmentId, grant)) {
+    return inPlace
+  }
+  return (await previewsInPlace(grant.absolutePath))
     ? { ...inPlace, openTarget: { ...grant, readOnly: true } }
     : holder
 }
@@ -261,6 +269,7 @@ export async function resolveHostWorkspaceFile(
       ? await resolveInClickedWorkspace(
           resolveOnHost,
           context.worktreeId,
+          environmentId,
           async (path) =>
             source.explicitDestination !== 'editor' &&
             (await opensInPlace(grantPreviewsInPlace(environmentId, path)))
