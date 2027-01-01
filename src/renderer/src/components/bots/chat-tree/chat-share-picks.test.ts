@@ -16,12 +16,12 @@ it('sends a chat’s next tick only once the one before was answered, also after
   }
   const first = tick('chat', 'ben')
   const second = tick('chat', 'ben', 'lea')
-  const third = tick('chat', 'ben')
+  const third = tick('chat', 'kai')
   const other = tick('other', 'lea')
   await Promise.resolve()
   await Promise.resolve()
   expect(host).toEqual(['chat:ben', 'other:lea'])
-  expect(chatSharePick('chat')?.accountIds).toEqual(['ben'])
+  expect(chatSharePick('chat')?.accountIds).toEqual(['kai'])
 
   answers[0]!.answer()
   await first
@@ -29,9 +29,9 @@ it('sends a chat’s next tick only once the one before was answered, also after
   answers[2]!.fail()
   await expect(second).rejects.toThrow('host is away')
   // The failed one was not the last tick, so that stays.
-  expect(chatSharePick('chat')?.accountIds).toEqual(['ben'])
+  expect(chatSharePick('chat')?.accountIds).toEqual(['kai'])
   await expect.poll(() => host.length).toBe(4)
-  expect(host).toEqual(['chat:ben', 'other:lea', 'chat:ben+lea', 'chat:ben'])
+  expect(host).toEqual(['chat:ben', 'other:lea', 'chat:ben+lea', 'chat:kai'])
   answers[3]!.answer()
   answers[1]!.answer()
   await Promise.all([third, other])

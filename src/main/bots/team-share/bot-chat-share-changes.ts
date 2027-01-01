@@ -103,10 +103,16 @@ export async function setBotChatShare(
   if (host) {
     const store = readAgentSessionRecordStore()
     const live = (store && lineageLiveSession(store, chatId)?.sessionId) ?? chatId
-    // Only so the cards go at once: the same question stops every one that is about to run.
+    // Only so the cards go at once: the same question stops every one that is about to run. The share is
+    // saved by now, so a failure here is no failure of it.
     await withdrawUnsettledQueuedMessages(host, live, {
       matches: ({ body }) => authorLostChat(runtime, live, body.typedBy)
-    })
+    }).catch((error: unknown) =>
+      console.error(
+        '[bots] could not take back waiting messages of a chat no longer shared:',
+        error
+      )
+    )
   }
 }
 
