@@ -344,8 +344,7 @@ export function buildNativeChatTranscript(
             turnDiff,
             openedPullRequests,
             folded,
-            webhookSetupCard,
-            activeTurnIsWorking: workingRows[index]!
+            webhookSetupCard
           },
           typography
         )

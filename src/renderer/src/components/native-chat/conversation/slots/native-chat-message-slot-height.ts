@@ -18,7 +18,6 @@ export function nativeChatMessageSlotHeight(
     | 'folded'
     | 'needsYou'
     | 'webhookSetupCard'
-    | 'activeTurnIsWorking'
   >,
   typography: NativeChatTranscriptSlotsInput['typography']
 ): number {
@@ -32,8 +31,7 @@ export function nativeChatMessageSlotHeight(
       hasOpenedPullRequests: (slot.openedPullRequests?.length ?? 0) > 0,
       folded: slot.folded,
       webhookSetupCard: slot.webhookSetupCard,
-      needsYouCount: slot.needsYou?.length,
-      standsForLiveLine: slot.activeTurnIsWorking && message.role === 'assistant'
+      needsYouCount: slot.needsYou?.length
     },
     typography
   )

@@ -40,8 +40,6 @@ type NativeChatRowChromeMetrics = {
   /** Clamped single-line Needs you cards drawn in place of the message body. */
   needsYouCount?: number
   webhookSetupCard?: boolean
-  /** A working turn's reply is never shorter than the Thinking line it took the place of. */
-  standsForLiveLine?: boolean
 }
 
 /** How many pictures share a row, by where they are drawn. */
@@ -311,9 +309,6 @@ export function estimateNativeChatRowHeight(
       height += TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
     }
     height += (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
-    if (chrome.standsForLiveLine && height > 0) {
-      height = Math.max(height, ROW_MIN_PX * scale, typography.lineHeightPx + 4 * scale)
-    }
     partCount = height > 0 ? 1 : 0
   }
   if (chrome.hasStatus) {

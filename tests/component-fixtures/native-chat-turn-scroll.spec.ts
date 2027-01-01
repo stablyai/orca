@@ -8,8 +8,8 @@ import type {
 // Allowed to move down, so left out: the fold and Stop at a turn's end, a retry as it clears, a
 // question that opens or is answered, and a waiting message as the agent takes it (7 px).
 type Step =
-  /** `holdAt`: the reply stops arriving there for a while. */
-  | { play: 'say'; words: string; chunk?: number; holdAt?: number }
+  /** `holdAt`: the reply stops arriving there for a while. `thenMs`: the next step comes this soon after. */
+  | { play: 'say'; words: string; chunk?: number; holdAt?: number; thenMs?: number }
   /** `open`: the reader opens the live Thinking line, whose words must then stay on screen. */
   | { play: 'think'; open?: true }
   | { play: 'quick'; calls?: number }
@@ -55,7 +55,30 @@ const TURN: Step[] = [
 const CODE = '```ts\nconst a = 1\n```\n'
 const think: Step = { play: 'think' }
 const tool: Step = { play: 'tool' }
+const shortReply = (words: string, thenMs?: number): Step => ({ play: 'say', words, thenMs })
+// A working reply was as tall as Thinking even with a row below it, 6 px more than a longer one gets.
+const SHORT_REPLIES: Step[] = [
+  shortReply('Checking.'),
+  tool,
+  shortReply('Checking again.', 0),
+  tool,
+  shortReply('Once more.', 250),
+  tool,
+  say(PARAGRAPH.repeat(2)),
+  tool,
+  shortReply('Asking a helper.'),
+  { play: 'roster' },
+  shortReply('Thinking it over.'),
+  think,
+  tool,
+  shortReply('Reading on.'),
+  { play: 'queue' },
+  tool,
+  shortReply('Done.'),
+  { play: 'end' }
+]
 const TURNS: Record<string, Step[]> = {
+  'one-line replies above commands': SHORT_REPLIES,
   'mixed turn': TURN,
   'a thought, then one-line replies': [
     think,
@@ -103,6 +126,8 @@ async function playTurn(steps: Step[]): Promise<{
   workingSpace: number
   restingSpace: number
   lostThoughtFrames: number
+  /** From the middle of a reply's last line to the middle of the command under it, as the agent works. */
+  commandGaps: number[]
 }> {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
@@ -172,6 +197,16 @@ async function playTurn(steps: Step[]): Promise<{
   let readsThought = false
   let waiting = ''
   let lostThoughtFrames = 0
+  const commandGaps: number[] = []
+  const commandGap = (reply: string) => {
+    const row = scroller.querySelector(`[data-native-chat-row-key="${reply}"]`)!
+    const range = document.createRange()
+    range.selectNodeContents(row.querySelector('p')!)
+    const line = [...range.getClientRects()].at(-1)!
+    const command = [...column.querySelectorAll('[data-native-chat-tool-run-state]')].at(-1)!
+    const { top, height } = command.getBoundingClientRect()
+    return top + height / 2 - (line.top + line.height / 2)
+  }
   const THOUGHT = 'Look at the reader first.'
   const column = document.querySelector('[data-native-chat-transcript-column]')!
   const spaceBelow = () => {
@@ -319,6 +354,10 @@ async function playTurn(steps: Step[]): Promise<{
       const url = `data:image/svg+xml,${encodeURIComponent(svg)}`
       put(id, 'assistant', [{ type: 'image-ref', url }])
     }
+    if (played.play === 'say' && played.thenMs !== undefined) {
+      await wait(played.thenMs)
+      continue
+    }
     // Long enough for the text to finish appearing and Thinking to stand below it.
     await wait(800)
     // Rows glide into place, so their room is read at rest.
@@ -328,6 +367,10 @@ async function playTurn(steps: Step[]): Promise<{
       await wait(60)
     }
     workingSpace = Math.max(workingSpace, isWorking ? space : 0)
+    const earlier = steps[index - 1]
+    if (played.play === 'tool' && earlier?.play === 'say' && !earlier.words.includes('```')) {
+      commandGaps.push(commandGap(`step-${index - 1}`))
+    }
   }
   isWorking = false
   show()
@@ -345,7 +388,8 @@ async function playTurn(steps: Step[]): Promise<{
     drops,
     workingSpace,
     restingSpace,
-    lostThoughtFrames
+    lostThoughtFrames,
+    commandGaps
   }
 }
 
@@ -395,6 +439,11 @@ for (const [name, steps] of Object.entries(TURNS)) {
       expect(played.drops).toEqual([])
       expect(played.lostThoughtFrames).toBe(0)
       expect(played.workingSpace).toBeLessThanOrEqual(played.restingSpace + 0.6)
+      // A reply of any length stands equally far above its command.
+      expect(Math.max(...played.commandGaps) - Math.min(...played.commandGaps)).toBeLessThan(0.6)
+      if (steps === SHORT_REPLIES) {
+        expect(played.commandGaps).toHaveLength(4)
+      }
     })
   }
 }

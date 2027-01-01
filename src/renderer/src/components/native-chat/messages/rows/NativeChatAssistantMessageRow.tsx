@@ -132,10 +132,11 @@ export function NativeChatAssistantMessageRow({
           variant="document"
           className={cn(
             'text-sm',
-            // As tall as the Thinking line it took the place of, whose text is `leading-relaxed`.
+            // As tall as the Thinking line (`leading-relaxed`) it took the place of, until that line is back below it.
             message.role === 'assistant' &&
-              activeTurnIsWorking === true &&
-              'min-h-[max(--spacing(6),calc(1.625em+--spacing(1)))]'
+              props.standsForLiveLine &&
+              !toolRun &&
+              'group-not-has-[>[data-native-chat-activity-line]]/transcript:min-h-[max(--spacing(6),calc(1.625em+--spacing(1)))]'
           )}
           renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
           linkifyFilePaths

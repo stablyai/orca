@@ -129,6 +129,7 @@ export function NativeChatTranscriptItems({
                               : undefined
                           }
                           context={rowContext}
+                          endsTranscript={item.index === slots.length - 1}
                           newRowsMarker={
                             rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
                           }

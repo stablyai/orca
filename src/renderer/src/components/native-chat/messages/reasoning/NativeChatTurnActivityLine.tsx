@@ -279,7 +279,12 @@ export function NativeChatTurnActivityLine({
 
   if (resolved.source === 'compacting') {
     return (
-      <div aria-live="polite" aria-atomic="true" data-native-chat-turn-activity="true">
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        data-native-chat-activity-line=""
+        data-native-chat-turn-activity="true"
+      >
         <NativeChatCompactionRow state="running" label={label} />
       </div>
     )
