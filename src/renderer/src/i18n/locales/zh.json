@@ -33149,6 +33149,7 @@
       "hostFull": "已达到连接上限",
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
+      "noLongerShared": "已停止共享",
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
@@ -36165,7 +36166,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
-      "unshared": "此智能体已停止共享。"
+      "unshared": "此智能体已停止共享。",
+      "ownerLeft": "{{owner}} 已不在 {{team}} 团队中，因此 {{bot}} 已停止共享。",
+      "removeEnded": "移除 {{bot}}"
     },
     "windowMenu": {
       "busy": "bot 正在窗口间移动。",
@@ -36523,7 +36526,8 @@
     "member": {
       "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
-      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。"
+      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
+      "teamOwnerLeft": "{{owner}} 已不在 {{team}} 团队中，因此你目前无法使用 {{bot}}。"
     },
     "delete": {
       "chats": "这将永久删除 {{name}} 及其所有聊天",

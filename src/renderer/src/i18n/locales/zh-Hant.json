@@ -32123,7 +32123,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
-      "unshared": "此代理程式已不再分享。"
+      "unshared": "此代理程式已不再分享。",
+      "ownerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此 {{bot}} 已停止分享。",
+      "removeEnded": "移除 {{bot}}"
     },
     "whoCanAsk": {
       "searching": "正在搜尋…",
@@ -33402,6 +33404,7 @@
       "markUnread": "標記為未讀",
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
+      "noLongerShared": "已停止分享",
       "disconnected": "已中斷連線",
       "hostFull": "已達到連線上限",
       "idle": "閒置",
@@ -36477,7 +36480,8 @@
     "member": {
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。",
-      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。"
+      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。",
+      "teamOwnerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此你目前無法使用 {{bot}}。"
     },
     "delete": {
       "chats": "這會永久刪除 {{name}} 及其所有聊天。",

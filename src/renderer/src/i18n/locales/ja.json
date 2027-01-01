@@ -33658,6 +33658,7 @@
       "markUnread": "未読にする",
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行",
+      "noLongerShared": "共有は解除されました",
       "disconnected": "切断済み",
       "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
@@ -36301,7 +36302,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
-      "unshared": "この Agent の共有は解除されました。"
+      "unshared": "この Agent の共有は解除されました。",
+      "ownerLeft": "{{owner}} さんは {{team}} のメンバーではなくなったため、{{bot}} の共有は解除されました。",
+      "removeEnded": "{{bot}} を削除"
     },
     "windowMenu": {
       "busy": "ボットはすでにウィンドウ間で移動中です。",
@@ -36664,7 +36667,8 @@
     "member": {
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
-      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
+      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。",
+      "teamOwnerLeft": "{{owner}} さんは {{team}} のメンバーではなくなったため、現在 {{bot}} を使えません。"
     },
     "delete": {
       "chats": "{{name}} とそのすべてのチャットが完全に削除されます。",
