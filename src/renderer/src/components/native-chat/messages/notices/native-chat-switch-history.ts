@@ -75,7 +75,7 @@ function testCheck(call: NativeChatToolCallBlock): Check | null {
   ) {
     return null
   }
-  const script = nativeChatToolCallScript(call.name, input)
+  const script = nativeChatToolCallScript(call.name, input, { requireCommandHead: true })
   const words = script && script.length <= 4096 ? posixShellWords(script) : null
   if (
     !words ||
@@ -91,14 +91,7 @@ function testCheck(call: NativeChatToolCallBlock): Check | null {
     /^(?:(?:npm|pnpm|yarn|bun) (?:run )?test|(?:uv run |python3? -m )?pytest|(?:npx |pnpm exec )?(?:vitest run|jest)|(?:go|cargo) test|node --test)(?= |$)/.exec(
       words.slice(0, 4).join(' ')
     )?.[0]
-  // A quoted executable can be a PowerShell string expression, even inside a pwsh launch.
-  // Require a bare command head but allow quoted arguments.
-  if (
-    !name ||
-    !script ||
-    !/^[a-z]/.test(script.trimStart()) ||
-    name.split(' ').some((word, index) => word !== words[index])
-  ) {
+  if (!name || name.split(' ').some((word, index) => word !== words[index])) {
     return null
   }
   if (
