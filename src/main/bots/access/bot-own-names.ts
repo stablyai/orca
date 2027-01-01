@@ -5,7 +5,7 @@ import type { BotOwnNames, BotWorksAs } from '#shared/bots/access/bot-own-names'
 import type { LocalSignIns } from '#shared/bots/connectors/bot-connectors-view'
 import type { LinearSignIn } from '../../linear/accounts/linear-sign-in'
 import { linearWorksAs } from '../connectors/bot-linear-works-as'
-import { knownGhSignIn } from '../connectors/bot-local-sign-ins'
+import { knownGhSignIn, lastGhSignIn } from '../connectors/bot-local-sign-ins'
 import { botGitHubOf } from '../github/bot-github-runtime'
 import { takesAppSignIn } from '../github/bot-github-sign-in'
 
@@ -66,7 +66,7 @@ export async function readBotOwnNames(
     ...workspaces.map(({ workspaceId }) => readLinear(workspaceId))
   ])
   return {
-    github: gitHubName(host, bot, chat, () => signedIn),
+    github: gitHubName(host, bot, chat, { read: () => signedIn, last: () => signedIn }),
     linear: linearName(bot, onTeam, linear)
   }
 }
@@ -79,7 +79,7 @@ export function knownBotOwnNames(host: Host, bot: Bot, chat: BotChat): BotOwnNam
   const onTeam = host.records.shareRoles.onTeam(bot.id)
   const workspaces = onTeam ? [] : botLinearWorkspaces(bot)
   return {
-    github: gitHubName(host, bot, chat, knownGhSignIn),
+    github: gitHubName(host, bot, chat, { read: knownGhSignIn, last: lastGhSignIn }),
     linear: linearName(
       bot,
       onTeam,
@@ -88,20 +88,21 @@ export function knownBotOwnNames(host: Host, bot: Bot, chat: BotChat): BotOwnNam
   }
 }
 
-/** `readGh` is asked only where the computer's gh decides it. */
+/** Only a confirmed sign-in names the owner. `gh.last` starts no read, for a chat that can't work as the
+ *  app whatever it says. */
 function gitHubName(
   host: Host,
   bot: Bot,
   { agent, onServer, sessionId }: BotChat,
-  readGh: () => LocalSignIns['gh']
+  gh: Record<'read' | 'last', () => LocalSignIns['gh']>
 ): BotWorksAs | undefined {
   const gitHub = botGitHubOf(host)
   if (onServer || !takesAppSignIn(agent) || !gitHub.mayWorkAsApp(bot)) {
-    return 'owner'
+    return gh.last() === 'signed-in' ? 'owner' : undefined
   }
-  const gh = readGh()
-  if (!gh || gh === 'signed-in') {
-    return gh && 'owner'
+  const signIn = gh.read()
+  if (!signIn || signIn === 'signed-in') {
+    return signIn && 'owner'
   }
   return sessionId && !gitHub.hasStandIn(sessionId) ? undefined : 'bot'
 }
@@ -119,9 +120,7 @@ function linearName(bot: Bot, onTeam: boolean, signIns: readonly Read[]): BotWor
       return undefined
     }
     const as = linearWorksAs(signIn, '', onTeam)
-    return as.kind === 'account' ? 'owner' : as.kind === 'stopped' ? { stopped: as.name } : 'bot'
+    return as.kind === 'account' ? 'owner' : as.kind === 'stopped' ? 'stopped' : 'bot'
   })
-  return others.every((other) => JSON.stringify(other) === JSON.stringify(first))
-    ? first
-    : undefined
+  return others.every((other) => other === first) ? first : undefined
 }

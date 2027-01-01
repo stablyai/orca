@@ -83,7 +83,7 @@ export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then ru
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
 const LINEAR_STOPPED =
-  'That sign-in stopped working. Your owner has to sign in to Linear again in Settings › Integrations.'
+  'Its sign-in stopped working. Your owner has to sign in to Linear again in Settings › Integrations.'
 export const LINEAR_NO_KEY =
   'Connect Linear to your bot, or add a Linear API key in Settings › Integrations.'
 
@@ -230,28 +230,20 @@ function gitHubService(
 
 function linearService(
   bot: Pick<Bot, 'linear' | 'linearWorkspaces'>,
-  { linear: signedIn, ownNames }: LocalSignIns
+  { linear, ownNames }: LocalSignIns
 ): BotConnectorService {
-  const base = {
-    source: 'linear' as const,
-    tool: 'orca linear',
-    wakes: botLinearWorkspaces(bot).length > 0
-  }
   const as = ownNames?.linear
-  if (as === 'bot') {
-    const detail = `Under this name only \`${LINEAR_OWN_NAME_COMMANDS}\`.`
-    return { ...base, actsAs: 'bot', signedIn: true, detail }
-  }
-  if (typeof as === 'object') {
-    const shown = as.stopped ? { shownAs: as.stopped } : { accountUnknown: true as const }
-    return { ...base, actsAs: 'owner', ...shown, signedIn: false, gap: LINEAR_STOPPED }
-  }
+  const own = as === 'bot'
+  const signedIn = own || (as !== 'stopped' && linear)
   return {
-    ...base,
-    actsAs: 'owner',
-    ...(ownNames && !as ? { accountUnknown: true as const } : {}),
+    source: 'linear',
+    tool: 'orca linear',
+    actsAs: own ? 'bot' : 'owner',
+    ...(ownNames && !own && as !== 'owner' ? { accountUnknown: true as const } : {}),
     signedIn,
-    ...(signedIn ? {} : { gap: LINEAR_NO_KEY })
+    ...(own ? { detail: `Under this name only \`${LINEAR_OWN_NAME_COMMANDS}\`.` } : {}),
+    ...(signedIn ? {} : { gap: as === 'stopped' ? LINEAR_STOPPED : LINEAR_NO_KEY }),
+    wakes: botLinearWorkspaces(bot).length > 0
   }
 }
 

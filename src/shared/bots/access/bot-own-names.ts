@@ -1,5 +1,6 @@
-/** As whom a bot works in a service. `stopped`: whose sign-in no longer works there, where that is known. */
-export type BotWorksAs = 'owner' | 'bot' | { stopped: string }
+/** As whom a bot works in a service. `stopped`: the sign-in there no longer works. Everybody who asks the
+ *  bot can read its rules, so no account is named. */
+export type BotWorksAs = 'owner' | 'bot' | 'stopped'
 
 /** A service that is missing isn't known yet, or differs between workspaces; nothing is said about it. */
 export type BotOwnNames = { github?: BotWorksAs; linear?: BotWorksAs }
