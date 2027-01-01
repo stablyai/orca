@@ -171,21 +171,16 @@ export function parseVideoSampleEntry(
   return null
 }
 
-/** Parses ISO BMFF v0 or QuickTime v1/v2 audio sample entry and normalizes mp4a to ISO v0. */
-export function parseAudioSampleEntry(
-  bytes: Uint8Array,
-  entry: Mp4BoxSlice
-): { codec: string; sampleEntry: Uint8Array } | null {
-  if (entry.end - entry.dataStart < 28) {
-    return null
-  }
+type Mp4aFormat = {
+  channels: number
+  sampleSizeBits: number
+  sampleRate: number
+  childrenStart: number
+}
+
+/** Reads ISO BMFF v0 and QuickTime v1/v2 layouts; null when the values don't fit an ISO v0 entry. */
+function readMp4aFormat(bytes: Uint8Array, entry: Mp4BoxSlice): Mp4aFormat | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (entry.type === 'Opus') {
-    return { codec: 'opus', sampleEntry: bytes.slice(entry.offset, entry.end) }
-  }
-  if (entry.type !== 'mp4a') {
-    return null
-  }
   const d = entry.dataStart
   const version = view.getUint16(d + 8, false)
   let channels = view.getUint16(d + 16, false)
@@ -204,38 +199,49 @@ export function parseAudioSampleEntry(
   } else if (version !== 0) {
     return null
   }
-  if (
-    childrenStart > entry.end ||
-    !Number.isFinite(sampleRate) ||
-    sampleRate < 0 ||
-    sampleRate > 0xffff ||
-    channels > 0xffff
-  ) {
+  const fits =
+    childrenStart <= entry.end && sampleRate >= 0 && sampleRate <= 0xffff && channels <= 0xffff
+  return fits ? { channels, sampleSizeBits, sampleRate, childrenStart } : null
+}
+
+/** QuickTime may keep `esds` inside a `wave` box. */
+function findEsds(bytes: Uint8Array, start: number, end: number): Mp4BoxSlice | null {
+  const esds = findBox(bytes, start, end, 'esds')
+  const wave = esds ? null : findBox(bytes, start, end, 'wave')
+  return wave ? findBox(bytes, wave.dataStart, wave.end, 'esds') : esds
+}
+
+/** A clean ISO BMFF v0 mp4a entry (36-byte header + esds) for MSE/MMS. */
+function buildMp4aEntry(format: Mp4aFormat, esdsBytes: Uint8Array): Uint8Array {
+  const entry = new Uint8Array(36 + esdsBytes.byteLength)
+  const view = new DataView(entry.buffer)
+  view.setUint32(0, entry.byteLength, false)
+  entry.set([0x6d, 0x70, 0x34, 0x61], 4)
+  view.setUint16(14, 1, false)
+  view.setUint16(24, format.channels || 2, false)
+  view.setUint16(26, format.sampleSizeBits, false)
+  view.setUint32(32, ((format.sampleRate || 48000) & 0xffff) << 16, false)
+  entry.set(esdsBytes, 36)
+  return entry
+}
+
+/** Parses ISO BMFF v0 or QuickTime v1/v2 audio sample entry and normalizes mp4a to ISO v0. */
+export function parseAudioSampleEntry(
+  bytes: Uint8Array,
+  entry: Mp4BoxSlice
+): { codec: string; sampleEntry: Uint8Array } | null {
+  if (entry.end - entry.dataStart < 28) {
     return null
   }
-  let esds = findBox(bytes, childrenStart, entry.end, 'esds')
-  if (!esds) {
-    const wave = findBox(bytes, childrenStart, entry.end, 'wave')
-    if (wave) {
-      esds = findBox(bytes, wave.dataStart, wave.end, 'esds')
-    }
+  if (entry.type === 'Opus') {
+    return { codec: 'opus', sampleEntry: bytes.slice(entry.offset, entry.end) }
   }
-  const codec = esds ? parseEsdsCodec(bytes, esds.dataStart, esds.end) : null
-  if (!esds || !codec) {
-    return null
-  }
-  // Normalize QuickTime v1/v2 mp4a to clean ISO BMFF v0 (36-byte header + esds) for MSE/MMS.
-  const esdsBytes = bytes.subarray(esds.offset, esds.end)
-  const normalized = new Uint8Array(36 + esdsBytes.byteLength)
-  const outView = new DataView(normalized.buffer)
-  outView.setUint32(0, normalized.byteLength, false)
-  normalized.set([0x6d, 0x70, 0x34, 0x61], 4)
-  outView.setUint16(14, 1, false)
-  outView.setUint16(24, channels || 2, false)
-  outView.setUint16(26, sampleSizeBits, false)
-  outView.setUint32(32, ((sampleRate || 48000) & 0xffff) << 16, false)
-  normalized.set(esdsBytes, 36)
-  return { codec, sampleEntry: normalized }
+  const format = entry.type === 'mp4a' ? readMp4aFormat(bytes, entry) : null
+  const esds = format && findEsds(bytes, format.childrenStart, entry.end)
+  const codec = esds && parseEsdsCodec(bytes, esds.dataStart, esds.end)
+  return codec
+    ? { codec, sampleEntry: buildMp4aEntry(format, bytes.subarray(esds.offset, esds.end)) }
+    : null
 }
 
 export function parseEditList(
