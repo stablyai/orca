@@ -166,28 +166,24 @@ export function useHomeBots(args: {
     return { kept: byHost, hydrated: done }
   }, [hostIds, records])
   // Every computer's first listing is in: a kept copy, a fresh answer, or one that can't come.
-  const firstListed =
-    !args.connecting &&
-    homeHosts.every(
-      ({ hostId }, at) =>
-        hydrated.has(hostId) &&
-        (kept[hostId] !== undefined ||
-          fresh.has(hostId) ||
-          unreachableHosts.has(hostId) ||
-          failed[at] === true)
-    )
-  // Every computer has said all it will for now: its bots with their agents, a failure, or out of reach.
-  const settled =
-    !args.connecting &&
-    homeHosts.every(
-      ({ hostId }, at) =>
+  const firstListed = homeHosts.every(
+    ({ hostId }, at) =>
+      hydrated.has(hostId) &&
+      (kept[hostId] !== undefined ||
+        fresh.has(hostId) ||
         unreachableHosts.has(hostId) ||
-        failed[at] === true ||
-        (fresh.has(hostId) &&
-          hydrated.has(hostId) &&
-          (worktreeInfo[hostId]?.agents !== undefined ||
-            worktreeInfo[hostId]?.catalogUnavailable === true))
-    )
+        failed[at] === true)
+  )
+  // Every computer has said all it will for now: its bots with their agents, a failure, or out of reach.
+  const settled = homeHosts.every(
+    ({ hostId }, at) =>
+      unreachableHosts.has(hostId) ||
+      failed[at] === true ||
+      (fresh.has(hostId) &&
+        hydrated.has(hostId) &&
+        (worktreeInfo[hostId]?.agents !== undefined ||
+          worktreeInfo[hostId]?.catalogUnavailable === true))
+  )
   const computedRelayedTargets = useMemo(
     () =>
       selectHomeRelayedGroupTargets({
@@ -335,11 +331,11 @@ export function useHomeBots(args: {
     () => ({
       ...bots,
       rows: shared.length === 0 ? bots.rows : [...bots.rows, ...shared].sort(compareHomeBotRows),
-      firstListed,
-      settled,
+      firstListed: firstListed && !args.connecting,
+      settled: settled && !args.connecting,
       scope
     }),
-    [bots, shared, firstListed, settled, scope]
+    [bots, shared, firstListed, settled, args.connecting, scope]
   )
   return listed
 }

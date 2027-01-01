@@ -6,16 +6,11 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
-  type ReactNode
+  useSyncExternalStore
 } from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import { PickerModal } from '../../components/sheets/PickerModal'
-import {
-  useComputersIn,
-  usePhoneComputersState
-} from '../../account/computers/use-account-computers'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../../new-workspace/NewWorkspaceLoadingDrawer'
@@ -115,30 +110,14 @@ export function BotLinkRouter() {
     return null
   }
   return (
-    <AfterComputersIn key={link.id} onCancel={done}>
-      <BotLinkSteps
-        link={link}
-        onOpen={open}
-        onUpdateNeeded={showUpdateNeeded}
-        onContinue={continueWith}
-        onDone={done}
-      />
-    </AfterComputersIn>
-  )
-}
-
-/** Holds a link that came before signing in until the account's computers are there to look on. */
-function AfterComputersIn({ onCancel, children }: { onCancel: () => void; children: ReactNode }) {
-  const computersIn = useComputersIn()
-  const { connecting } = usePhoneComputersState()
-  const [started, setStarted] = useState(computersIn)
-  if (computersIn && !started) {
-    setStarted(true)
-  }
-  return started ? (
-    children
-  ) : (
-    <NewWorkspaceLoadingDrawer visible={connecting} download={null} onCancel={onCancel} />
+    <BotLinkSteps
+      key={link.id}
+      link={link}
+      onOpen={open}
+      onUpdateNeeded={showUpdateNeeded}
+      onContinue={continueWith}
+      onDone={done}
+    />
   )
 }
 

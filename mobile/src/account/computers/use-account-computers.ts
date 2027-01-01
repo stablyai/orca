@@ -11,7 +11,7 @@ import {
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useAppScreenFocus } from '../../navigation/use-app-screen-focus'
-import { phoneAccount, startsWithSignIn, usePhoneAccountState } from '../phone-account'
+import { phoneAccount } from '../phone-account'
 import { computersServiceUrl } from '../sign-in-service-url'
 import { subscribeHostListLoadRevision } from '../../host-catalog/host-list-load-sharing'
 import { loadHostCatalog, loadHosts, peekHosts } from '../../host-catalog/host-store'
@@ -120,43 +120,6 @@ export function useConnectedByItself(
   }, [reads, setStored])
   return connecting
 }
-
-function useAreComputersIn(): boolean {
-  const signedOut = startsWithSignIn(usePhoneAccountState())
-  const { connecting, list, problem } = usePhoneComputersState()
-  const [stored, setStored] = useState<number | null>(null)
-  const [hadSome, setHadSome] = useState<boolean | null>(null)
-  useEffect(() => {
-    let live = true
-    const found = (count: number) => {
-      if (live) {
-        setStored(count)
-        setHadSome((before) => before ?? count > 0)
-      }
-    }
-    const read = () =>
-      void loadHostCatalog().then(
-        (hosts) => found(hosts.length),
-        () => live && setStored((before) => before ?? 0)
-      )
-    read()
-    const stop = subscribeHostListLoadRevision(read)
-    return () => {
-      live = false
-      stop()
-    }
-  }, [])
-  if (hadSome) {
-    return true
-  }
-  if (stored === null || connecting) {
-    return false
-  }
-  return stored > 0 || (!signedOut && (list !== null || problem !== null))
-}
-
-/** False while the phone has no computer because nobody signed in yet, or connects to the account's. */
-export const useComputersIn: () => boolean = computersServiceUrl ? useAreComputersIn : () => true
 
 /** Keeps the account's list fresh while `shown`; asks nothing while signed out. */
 export function useAccountComputersRefresh(shown: boolean, none: boolean): void {

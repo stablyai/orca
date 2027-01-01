@@ -273,7 +273,7 @@ export async function removeHost(hostId: string): Promise<void> {
       const removed = hosts.find((h) => h.id === hostId)
       // What a sign-in brought is only ever removed by the app itself.
       if (computersServiceUrl && removed && !removed.openedBy) {
-        await setComputerRemoved(removed.publicKeyB64, true).catch(() => {})
+        await setComputerRemoved(removed.publicKeyB64, true)
       }
       return hosts.filter((h) => h.id !== hostId)
     })

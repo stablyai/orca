@@ -168,12 +168,30 @@ it('gives way to a tap, and asks nothing more once the app is left', async () =>
   expect(await tapped).toEqual({ status: 'opened', hostId: MACS[4].publicKey })
   await settled()
   await computers.refresh()
-  // The one the tap ended is not lost.
-  await vi.waitFor(() => expect(asked().filter((id) => id === 'computer-1')).toHaveLength(2))
   await vi.waitFor(() => expect(phone.hosts).toHaveLength(3))
+  // The one the tap ended is not asked again by itself.
+  expect(asked().filter((id) => id === 'computer-1')).toHaveLength(1)
   stop()
   phone.hosts = []
   const before = asked().length
   await computers.refresh()
   expect(asked()).toHaveLength(before)
+})
+
+it('goes on with the next computer when the app comes back before the one it left has ended', async () => {
+  const { computers, settled } = signedInPhone()
+  const reached = Promise.withResolvers<void>()
+  const go = Promise.withResolvers<void>()
+  phone.beforePairing = async () => {
+    phone.beforePairing = async () => {}
+    reached.resolve()
+    await go.promise
+  }
+  const stop = computers.connectByItself(() => {})
+  await reached.promise
+  stop()
+  computers.connectByItself(() => {})
+  await settled()
+  expect(asked()).toEqual(['computer-1', 'computer-2', 'computer-3', 'computer-4'])
+  go.resolve()
 })

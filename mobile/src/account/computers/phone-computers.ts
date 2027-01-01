@@ -77,8 +77,8 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   const byItself = createConnectByItself({
     getState: () => state,
     signInKey: () => signIn,
-    isOpening: () => opening !== null,
-    open: (computer, signal) => open(computer, signal),
+    isOpening: () => opening !== null && !opening.signal.aborted,
+    open: (computer, signal) => open(computer, signal, false, true),
     refresh: () => refresh(),
     show
   })
@@ -167,7 +167,9 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
         if (held.length === 0) {
           show({ list, problem })
         }
-        const failed = list && areKeysDue(held) && !(await askKeys()) && held.length > 0
+        // Nothing more is asked once the app is left.
+        const isDue = list && !byItself.isLeft() && areKeysDue(held)
+        const failed = isDue && !(await askKeys()) && held.length > 0
         if (refreshing === asked) {
           refreshing = null
           show({ list, problem: failed ? 'unreachable' : problem })
@@ -196,18 +198,22 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     { computerId, publicKey }: ListedComputer,
     openedBy: string,
     signal: AbortSignal,
-    renew: boolean
+    renew: boolean,
+    once: boolean
   ): Promise<OpenResult> {
     const before = renew ? null : await kept(publicKey)
     if (before) {
       return before
+    }
+    if (signal.aborted) {
+      return { status: 'cancelled' }
     }
     // First, as a computer that is off may not answer for hours.
     const refused = await refusalOf(publicKey, renew)
     if (refused) {
       return refused
     }
-    const offer = await askForCode(serviceUrl, account, computerId, signal)
+    const offer = await askForCode(serviceUrl, account, computerId, signal, once)
     if (typeof offer === 'string') {
       return { status: offer }
     }
@@ -242,7 +248,8 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   async function open(
     computer: ListedComputer,
     signal: AbortSignal,
-    renew = false
+    renew = false,
+    once = false
   ): Promise<OpenResult> {
     const by = account.signInKey()
     if (!by) {
@@ -255,7 +262,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (signal.aborted) {
       stop.abort()
     }
-    const end = await pair(computer, by, stop.signal, renew).catch((): OpenResult => ({
+    const end = await pair(computer, by, stop.signal, renew, once).catch((): OpenResult => ({
       status: 'failed'
     }))
     if (opening === stop) {

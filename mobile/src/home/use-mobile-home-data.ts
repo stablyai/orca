@@ -28,6 +28,7 @@ import {
 } from '../host-catalog/host-catalog-selection'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { phoneAccount } from '../account/phone-account'
+import { computersServiceUrl } from '../account/sign-in-service-url'
 import { phoneComputers } from '../account/computers/phone-computers'
 import {
   useAccountComputersRefresh,
@@ -281,7 +282,8 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     autoConnectHostIds,
     hostAttempts,
     unreachableHosts,
-    hostCatalogLoaded && !connecting
+    // Nor while signing in may still bring the first computer.
+    hostCatalogLoaded && !(computersServiceUrl && hosts.length === 0)
   )
   const bots = useHomeBots({
     connecting,
