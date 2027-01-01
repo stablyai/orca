@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useWindowDimensions } from 'react-native'
 import { usePathname, useRouter, type Href } from 'expo-router'
-import { ListFoldContext, MakeRoomContext } from '../layout/list-fold'
+import { ListFoldContext, MakeRoomContext, TakeRoomContext } from '../layout/list-fold'
 import { PanesFrame } from '../layout/PanesFrame.web'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import {
@@ -98,7 +98,7 @@ export function HomePanes({ children }: { children: ReactNode }) {
       <BesideListContext value="/">
         <MakeRoomContext value={makeRoom}>
           <BesideFault at={pathname} onFault={onFault}>
-            {children}
+            <TakeRoomContext value={wide ? setFolded : null}>{children}</TakeRoomContext>
           </BesideFault>
         </MakeRoomContext>
       </BesideListContext>

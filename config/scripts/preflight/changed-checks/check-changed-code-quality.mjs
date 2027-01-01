@@ -30,6 +30,7 @@ import { scanClassChainGrowth } from './class-chain-growth.mjs'
 import { isCodeQualityInput, LINTABLE, MODEL_LIST } from './code-quality-inputs.mjs'
 import { scanFunctionGrowth } from './function-growth.mjs'
 import { ENFORCED_FROM, isGrowthEnforced } from './growth-rule-scope.mjs'
+import { isMovedEmptyBlock, normalizeSourceLine } from './moved-source-lines.mjs'
 import { scanUpwardImportGrowth } from './upward-import-growth.mjs'
 import {
   JS_PLUGINS_CONFIG,
@@ -49,7 +50,9 @@ const CASTING_DISABLE_PATTERN =
 const CASTING_SUPPRESSION_FORM = `// oxlint-disable-next-line ${CASTING_RULE} -- SAFETY: <why this cast is sound>`
 const CASTING_HINT = `Use a type annotation, \`satisfies\`, or a type guard instead (\`as const\` is allowed). If a cast is unavoidable, put \`${CASTING_SUPPRESSION_FORM}\` on the line above it.`
 const SIDE_EFFECT_IMPORTS_CONFIG = 'config/oxlint-side-effect-imports.json'
+const EMPTY_BLOCK_CODE = 'eslint(no-empty)'
 const DIAGNOSTIC_HINTS = {
+  [EMPTY_BLOCK_CODE]: '(say in a short comment inside the block why it is empty).',
   'typescript(consistent-type-assertions)': CASTING_HINT,
   'import(no-unassigned-import)': `or deleted, because this line uses nothing from it. If loading it does something, add it to "allow" in ${SIDE_EFFECT_IMPORTS_CONFIG} instead.`
 }
@@ -258,10 +261,6 @@ function diagnosticLineRange(root, filename, span, fileCache) {
 }
 
 // Split files mark moved code added; exempt diagnostic blocks already verbatim/contiguous in touched base files to avoid demanding unrelated edits.
-function normalizeSourceLine(line) {
-  return line.replace(/\s+/g, ' ').trim()
-}
-
 export function isMovedCode(highlightedLines, baseBlocks) {
   return createMovedCodeMatcher(baseBlocks)(highlightedLines)
 }
@@ -308,14 +307,14 @@ function matchMovedCode(highlightedLines, baseBlocks, normalizedBlocks) {
   })
 }
 
-function diagnosticHighlightedLines(root, filename, span, fileCache) {
+function diagnosticHighlightedLines(root, filename, span, fileCache, linesAbove = 0) {
   const absolutePath = path.isAbsolute(filename) ? filename : path.join(root, filename)
   const source = readCachedLines(absolutePath, fileCache)
   const range = diagnosticLineRange(root, filename, span, fileCache)
   if (range === null) {
     return []
   }
-  return source.slice(range.start - 1, range.end)
+  return source.slice(Math.max(0, range.start - 1 - linesAbove), range.end)
 }
 
 export function diagnosticTouchesAddedLines(
@@ -352,8 +351,10 @@ export function diagnosticTouchesAddedLines(
         }
       }
     }
-    return !movedCodeMatcher(
-      diagnosticHighlightedLines(root, diagnostic.filename, label.span, fileCache),
+    const isEmptyBlock = diagnostic.code === EMPTY_BLOCK_CODE
+    const linesAbove = isEmptyBlock ? 1 : 0
+    return !(isEmptyBlock ? isMovedEmptyBlock : movedCodeMatcher)(
+      diagnosticHighlightedLines(root, diagnostic.filename, label.span, fileCache, linesAbove),
       baseBlocks
     )
   })

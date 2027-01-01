@@ -58,8 +58,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const deps = getPresentNonBlankStringFlag(flags, 'deps')
     // An empty --parent must fail: a dropped parent silently starts a root worker.
     const parent = getPresentStringFlag(flags, 'parent')
-    const item = getOptionalStringFlag(flags, 'item')
-    const forQuestion = getOptionalStringFlag(flags, 'for')
+    // An empty --item/--for must fail: a dropped link silently starts an unlinked worker.
+    const item = getPresentNonBlankStringFlag(flags, 'item')
+    const forQuestion = getPresentNonBlankStringFlag(flags, 'for')
     const on = getPresentStringFlag(flags, 'on')
     // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
     const terminal = terminalFlag
@@ -86,7 +87,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      agent: getPresentNonBlankStringFlag(flags, 'agent'),
       model,
       effort,
       terminal,

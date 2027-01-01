@@ -46,8 +46,9 @@ export function mobileWebAppBundleMaxAssets(
 // 4.5 MiB covers the 10 translated locale chunks: ~4.11 MiB as of 2026-12-11, ~3.73 MiB once each was
 // scoped to the keys the page's own modules name (mobile-web-locale-catalog-scope.mjs).
 // +0.25 MiB for the words of the app's own screens (Home, Settings), at 4,807,360 bytes (2026-12-28).
+// +0.125 MiB at 4,969,387 bytes, 11 KB under the fence after three days of new words (2026-12-31).
 export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 10
-export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.75 * 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.875 * 1024 * 1024
 // A budget, not a frame limit: the host sends a catalog as plain JSON in one reply (gzipped when the phone
 // reads compressed frames) under the 4 MiB REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES. This keeps the first-paint
 // read short and the page's gzipped stored copy under DEVICE_STORE_MAX_VALUE_LENGTH.
@@ -75,7 +76,8 @@ export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 // +64 KiB at 13,687,132 for the last crash fixes before the release; to come back down after them (2026-12-31).
 // +64 KiB for the iPhone Duo: its side strip and the opened, two-sided Home, at 13,766,460 (2026-12-31).
 // +64 KiB at 13,815,901, 12 KB under the fence, with more iPhone Duo screens in review (2026-12-31).
-export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 1280 * 1024
+// +64 KiB at 13,877,407, 16 KB under the fence at ~5 KB an hour (2026-12-31).
+export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 1344 * 1024
 // What only the app's own screens (Home, Settings) load; phones fetch it once per page update.
 export const MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES = 1024 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES = 1024 * 1024

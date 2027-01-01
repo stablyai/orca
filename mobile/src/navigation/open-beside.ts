@@ -25,6 +25,8 @@ export const useIsUnasked = (): boolean => false
 
 export const useHasBeside = (): boolean => false
 
+export const useAutomationBeside = (): string | null => null
+
 export function useShowBeside(
   _hostId: string,
   _targetId: string,

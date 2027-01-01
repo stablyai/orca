@@ -137,6 +137,13 @@ export function useHrefBeside(): string {
   return stringifyRouteHref({ pathname: `/${segments.join('/')}`, params } as RouterHref)
 }
 
+/** The run, or else the automation, whose page is open beside Home. */
+export function useAutomationBeside(): string | null {
+  const segments: string[] = useSegments()
+  const { automation, run } = useGlobalSearchParams<{ automation?: string; run?: string }>()
+  return segments[2] === 'automations' ? (run ?? automation ?? null) : null
+}
+
 /** Whether a computer's screen is open beside Home; Back then steps through that side first. */
 export const useHasBeside = (): boolean => usePathname().startsWith('/h/')
 
