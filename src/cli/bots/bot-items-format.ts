@@ -70,6 +70,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   if (view.slackQuestion) {
     lines.push(view.slackQuestion)
   }
+  if (view.waits) {
+    lines.push(view.waits)
+  }
   if (view.intro) {
     lines.push(view.intro)
   }
@@ -169,6 +172,7 @@ function linkLine(link: BotItemLinkView): string {
       return link.pr?.shown ? `pr:${link.ref} · ${link.pr.url}` : `pr:${link.ref}`
     case 'url':
     case 'file':
+    case 'item':
       return `${link.kind}:${link.ref}`
     case 'automation':
       return `automation:${link.ref} · ${link.name ?? 'automation'} · ${link.active ? 'on' : 'gone or off'}`

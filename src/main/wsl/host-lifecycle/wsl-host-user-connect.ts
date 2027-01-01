@@ -121,7 +121,7 @@ async function connectWslHost(
   } finally {
     port.removing.delete(environmentId)
   }
-  // The stop closed the bridge even when it refused: reconnect, so the host is never left off.
+  // Most refusals still closed the bridge: reconnect, so the host is never left off.
   if (!refused) {
     await port.connector.connect(distro, { endOnStop: true })
     return
@@ -134,7 +134,7 @@ async function stopServerForRestart(
   connector: WslHostConnector,
   record: WslHostDeploymentRecord
 ): Promise<void> {
-  const stop = await connector.stopServer(record.distro, record.environmentId)
+  const stop = await connector.stopServer(record.distro, record.environmentId, { toRestart: true })
   if (!stop.stopped) {
     throw new Error(stop.reason)
   }

@@ -240,10 +240,14 @@ export function createBotAccessRequestWatch(deps: BotAccessWatchDeps) {
       // Bots off: the watch doesn't read, so this asks the cloud itself.
       return listHostAccessRequests(deps)
     },
-    /** Reads now, then on the interval; stops with the returned function. */
-    start: (): (() => void) => {
-      void tick()
-      const timer = setInterval(() => void tick(), BOT_ACCESS_WATCH_INTERVAL_MS)
+    /** Reads now, then on the interval, with `also` each time; stops with the returned function. */
+    start: (also: () => void = () => {}): (() => void) => {
+      const look = () => {
+        void tick()
+        also()
+      }
+      look()
+      const timer = setInterval(look, BOT_ACCESS_WATCH_INTERVAL_MS)
       timer.unref?.()
       return () => clearInterval(timer)
     }

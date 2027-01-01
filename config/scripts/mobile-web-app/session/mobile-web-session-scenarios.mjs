@@ -341,6 +341,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       'bots.chatTree',
       'bots.composio.status',
       'bots.tools.list',
+      'bots.wishes.list',
       'folderWorkspace.list',
       'orchestration.workerDockRead',
       'worktree.lineageList'
@@ -455,7 +456,10 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       })
       await ctx.settle()
       await answer('Delete')
-      const unreachable = visible(page.getByText("Couldn't reach your computer. Try again."))
+      // Exact: the hidden screen reader text also contains it.
+      const unreachable = visible(
+        page.getByText("Couldn't reach your computer. Try again.", { exact: true })
+      )
       await unreachable.waitFor()
       await answer('OK')
       await unreachable.waitFor({ state: 'detached' })
