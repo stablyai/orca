@@ -177,7 +177,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
               placeholder={t('tasks.tasksCreateDrawers.description', 'Description')}
               style={groupFieldStyles.lines}
             />
-            {createSources.length > 1 || sourceGone ? (
+            {createSources.length > (sourceGone ? 0 : 1) ? (
               <ListRow
                 key="source"
                 title={t('tasks.tasksCreateDrawers.source', 'Create in')}
@@ -191,29 +191,31 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
                 onPress={() => setPickingSource(true)}
               />
             ) : null}
-            <ListRow
-              key="target"
-              title={
-                repoProvider
-                  ? t('tasks.tasksCreateDrawers.repository', 'Repository')
-                  : t('tasks.tasksCreateDrawers.team', 'Team')
-              }
-              value={selectedCreateTargetLabel}
-              valueIcon={
-                repoProvider && selectedCreateTarget && 'badgeColor' in selectedCreateTarget ? (
-                  <View
-                    style={[
-                      styles.pickerRepoDot,
-                      { backgroundColor: getRepoBadgeColor(selectedCreateTarget) }
-                    ]}
-                  />
-                ) : undefined
-              }
-              picker
-              disabled={!taskUiReady}
-              onPress={() => setShowCreateTargetPicker(true)}
-            />
-            {sources ? (
+            {sourceGone ? null : (
+              <ListRow
+                key="target"
+                title={
+                  repoProvider
+                    ? t('tasks.tasksCreateDrawers.repository', 'Repository')
+                    : t('tasks.tasksCreateDrawers.team', 'Team')
+                }
+                value={selectedCreateTargetLabel}
+                valueIcon={
+                  repoProvider && selectedCreateTarget && 'badgeColor' in selectedCreateTarget ? (
+                    <View
+                      style={[
+                        styles.pickerRepoDot,
+                        { backgroundColor: getRepoBadgeColor(selectedCreateTarget) }
+                      ]}
+                    />
+                  ) : undefined
+                }
+                picker
+                disabled={!taskUiReady}
+                onPress={() => setShowCreateTargetPicker(true)}
+              />
+            )}
+            {sources && !sourceGone ? (
               <ListRow
                 key="file-in"
                 title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
