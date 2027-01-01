@@ -220,6 +220,7 @@ export function BotPluginSetupDialog(p: {
           refusal={refusal}
           busy={busy}
           initial={{ ...saved?.typed, ...typed }}
+          saved={saved?.typed}
           onEdit={() => setRefusal(null)}
           onSubmit={(login) => void connect(login)}
           onClose={p.onClose}

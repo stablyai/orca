@@ -1,6 +1,6 @@
 // A connector setup that steps aside for its page in Orca's browser: the dialog stays mounted but out of
 // the way, and a pill at the bottom of the window stands in until Expand, ✕, or the setup comes back.
-import React, { useCallback, useId, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotAppLogoBadge } from '../apps/BotAppStepParts'
 
@@ -107,6 +108,17 @@ export function useSetupStepAside(): {
   return { away, stepAside, comeBack }
 }
 
+const UnsavedSetupInputContext = createContext<(unsaved: boolean) => void>(() => {})
+
+/** A step says whether it holds typed text, which a click outside the dialog must not drop. */
+export function useUnsavedSetupInput(unsaved: boolean): void {
+  const report = useContext(UnsavedSetupInputContext)
+  useEffect(() => {
+    report(unsaved)
+    return () => report(false)
+  }, [report, unsaved])
+}
+
 /**
  * A connector's setup dialog that can step aside (useSetupStepAside): away, it stays mounted but hidden
  * and non-modal, so the page in Orca's browser is free, and the pill stands in for it. Only Close or
@@ -142,6 +154,7 @@ export function ConnectorSetupDialog({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const [unsaved, setUnsaved] = useState(false)
   return (
     <Dialog
       open={open}
@@ -172,8 +185,11 @@ export function ConnectorSetupDialog({
         scrollable
         className={cn('sm:max-w-lg', contentClassName, aside.away && 'hidden')}
         onOpenAutoFocus={onOpenAutoFocus}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
       >
-        {open ? children : null}
+        <UnsavedSetupInputContext.Provider value={setUnsaved}>
+          {open ? children : null}
+        </UnsavedSetupInputContext.Provider>
       </DialogContent>
     </Dialog>
   )

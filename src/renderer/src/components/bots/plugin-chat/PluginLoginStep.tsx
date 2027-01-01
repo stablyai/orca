@@ -52,6 +52,7 @@ export function PluginLoginStep(p: {
   busy: boolean
   /** What was typed for the try before. */
   initial: Record<string, string>
+  saved?: Record<string, string>
   onEdit: () => void
   onSubmit: (login: Record<string, string>) => void
   onClose: () => void
@@ -64,6 +65,7 @@ export function PluginLoginStep(p: {
         fields={p.app.fields}
         busy={p.busy}
         initial={p.initial}
+        saved={p.saved}
         onEdit={p.onEdit}
         onSubmit={p.onSubmit}
       >

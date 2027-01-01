@@ -10,6 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { LarkRegion } from '#shared/connector-bot-lark-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { useUnsavedSetupInput } from '../connectors/connector-setup-surface'
 import {
   CopyFieldRow,
   LarkErrorAlert,
@@ -39,6 +40,7 @@ export function LarkManualStep(
   const errorId = useId()
   const isUpdate = Boolean(p.replaceAppId)
   const [fields, setFields] = useState({ appId: p.replaceAppId ?? '', appSecret: '' })
+  useUnsavedSetupInput(fields.appSecret.trim() !== '' || (!isUpdate && fields.appId.trim() !== ''))
   const effectiveAppId = p.replaceAppId ?? fields.appId.trim()
   const appIdInvalid = isLarkAppAlreadyLinkedError(p.step.error)
   const [attempted, setAttempted] = useSubmitAttempt()

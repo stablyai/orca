@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bot-types'
+import { useUnsavedSetupInput } from '../connectors/connector-setup-surface'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_TOKEN_IN_USE,
@@ -230,6 +231,7 @@ export function TelegramTokenStep(p: {
   const inputId = useId()
   const [token, setToken] = useState('')
   const trimmed = token.trim()
+  useUnsavedSetupInput(trimmed !== '')
   const [attempted, setAttempted] = useSubmitAttempt()
   const tokenError = useFieldError(attempted && !trimmed)
 
