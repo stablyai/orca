@@ -103,6 +103,7 @@ export default function EditorFileTab({
   const [isRenaming, setIsRenaming] = useState(false)
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameFocusFrameRef = useRef<number | null>(null)
+  const tabRootRef = useRef<HTMLDivElement>(null)
   const skipMenuFocusRestoreRef = useRef(false)
   // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
   const renameCancelledRef = useRef(false)
@@ -173,6 +174,9 @@ export default function EditorFileTab({
     },
     [file.filePath]
   )
+  const restoreTabFocus = useCallback(() => {
+    requestAnimationFrame(() => tabRootRef.current?.focus())
+  }, [])
 
   const tabStatusColor = tabStatus ? STATUS_COLORS[tabStatus] : undefined
   const tabStatusStyle = tabStatusColor
@@ -214,7 +218,10 @@ export default function EditorFileTab({
 
   const tabRoot = (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        tabRootRef.current = node
+        setNodeRef(node)
+      }}
       data-tab-id={file.tabId ?? file.id}
       data-active={isActive ? 'true' : 'false'}
       data-closes-on-middle-click={middleClickCloses}
@@ -281,11 +288,13 @@ export default function EditorFileTab({
                 e.preventDefault()
                 e.stopPropagation()
                 commitRename()
+                restoreTabFocus()
               } else if (e.key === 'Escape') {
                 e.preventDefault()
                 e.stopPropagation()
                 renameCancelledRef.current = true
                 setIsRenaming(false)
+                restoreTabFocus()
               }
             }}
             onBlur={commitRename}
