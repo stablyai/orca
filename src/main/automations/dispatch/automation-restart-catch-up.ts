@@ -46,7 +46,7 @@ export function restartCatchUpDecision(input: {
   run: AutomationRun | undefined
   now: number
   wakeGateDelayMs: number
-  /** The occurrence a due pass at `now` would run. */
+  /** Latest occurrence at the due pass, or at the held slot when the schedule already advanced. */
   latestOccurrence: number | null
   /** The held run's spread after its occurrence, which is not lateness. */
   heldSpreadMs: number
@@ -74,10 +74,10 @@ export function restartCatchUpDecision(input: {
   }
   // A newer occurrence came, even one still in its spread: it replaces this row, so the held row
   // never runs right before it. The same occurrence is the due pass's once its spread has passed.
+  if (input.latestOccurrence !== run.scheduledFor) {
+    return 'strand'
+  }
   if (automation.nextRunAt <= input.now) {
-    if (input.latestOccurrence !== run.scheduledFor) {
-      return 'strand'
-    }
     return run.scheduledFor + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
   return 'launch'
@@ -176,7 +176,11 @@ function heldRunDecision(
       now: pass.now,
       wakeGateDelayMs: pass.ctx.wakeGateDelayMs,
       latestOccurrence: automation
-        ? pass.ctx.store.parts.automations.getLatestAutomationOccurrence(automation, pass.now)
+        ? pass.ctx.store.parts.automations.getLatestAutomationOccurrence(
+            automation,
+            // Check the held slot against edits without letting later queued skips supersede it.
+            run && automation.nextRunAt > pass.now ? run.scheduledFor : pass.now
+          )
         : null,
       heldSpreadMs:
         automation && run
