@@ -5,6 +5,7 @@ import {
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
 import { runDesktopBrowserScreencast } from './backend-browser-screencast'
+import { runDesktopBrowserGrabWatch } from './backend-browser-grab'
 import { acknowledgeBrowserScreencastFrame } from '../runtime/browser/screencast/browser-screencast-frame-credit'
 import { respondToStreamedBrowserPagePrompt } from '../browser/guest-lifecycle/prompts/browser-page-prompts'
 import { BrowserError } from '../browser/browser-error'
@@ -61,6 +62,12 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
   throw new Error('Invalid browser service')
 }
 
+function endBackendGrabs(): void {
+  void import('./backend-browser-command-host')
+    .then((host) => host.endBackendBrowserGrabs())
+    .catch(() => console.warn('[browser] Could not end element picking'))
+}
+
 export const desktopBrowserCall = new AsyncLocalStorage<{
   snapshot: BrowserHostSnapshot
   control: BackendPortRpc
@@ -90,12 +97,7 @@ export async function handleBrowserCommand(
     const method = browserRuntimeMethodName(command)
     assertTeamAllowsBrowserRpc(method, caller?.caller)
     const kind = browserCommandArguments[command]
-    if (
-      kind === 'watch' ||
-      kind === 'host' ||
-      command === 'browserOpenUrlOnClient' ||
-      command.startsWith('browserGrab')
-    ) {
+    if (kind === 'host' || command === 'browserOpenUrlOnClient') {
       browserHostUnavailable()
     }
     if (kind === 'options') {
@@ -108,16 +110,21 @@ export async function handleBrowserCommand(
     const commands = await load()
     signal.throwIfAborted()
     assertTeamAllowsBrowserRpc(method, caller?.caller)
+    if (command === 'browserGrabSetMode') {
+      // Listening again with the same function adds nothing.
+      connection.addEventListener('abort', endBackendGrabs, { once: true })
+    }
+    const viewerCall =
+      kind === 'stream'
+        ? runDesktopBrowserScreencast
+        : kind === 'watch'
+          ? runDesktopBrowserGrabWatch
+          : undefined
     const run = () =>
       runWithBrowserRpcCall(caller, connection, () =>
         runWithRequestedPageUrl(args[0], () =>
-          kind === 'stream'
-            ? runDesktopBrowserScreencast(
-                commands,
-                request,
-                control ?? browserHostUnavailable(),
-                signal
-              )
+          viewerCall
+            ? viewerCall(commands, request, control ?? browserHostUnavailable(), signal)
             : Reflect.apply(commands[command], commands, args)
         )
       )

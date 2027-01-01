@@ -17,18 +17,8 @@ import { chatMoveMailCheck, checkChatMove, moveSourceRepo, sourceRefusal } from 
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { randomUUID } from 'node:crypto'
-import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import { callerTabPerson } from '../../../bots/team-share/teammate-rules'
-import { chatAuthorOf } from '../../../bots/team-share/bot-share-chats'
-import {
-  requireInstalledStructuredHost,
-  structuredCallerFor,
-  requireStructuredAgentAudience
-} from './structured-sessions/creation/structured-agent-session-gate'
-import {
-  prepareStructuredAgentSessionCreateForWorktree,
-  commitStructuredAgentSessionCreate
-} from './structured-sessions/creation/structured-agent-session-create'
+import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
+import { copyMovedChat, installChat } from './chat-move-install'
 import {
   type ChatMoveCreateParams,
   ChatMoveIdentity
@@ -160,44 +150,12 @@ function finish(host: Host, identity: ChatMoveIdentity, answer: 'arrived' | 'can
 }
 
 async function create(ctx: RpcContext, host: Host, params: ChatMoveCreateParams) {
-  const { file, label, agent, worktree, options, name, cut } = params
   const identity = ChatMoveIdentity.strip().parse(params)
   const answer = await targetAnswer(host, identity, 'decision')
   if (answer !== 'absent') {
     return answer
   }
-  requireStructuredAgentAudience(ctx, agent)
-  const caller = structuredCallerFor(ctx)
-  const runtime = ctx.runtime
-  const { envelope } = structuredAgentSessionCreateParams({
-    sessionId: identity.targetSessionId,
-    worktree,
-    agent,
-    options,
-    randomUuid: randomUUID
-  })
-  const prepared = await prepareStructuredAgentSessionCreateForWorktree({
-    runtime,
-    ensureHost: async () => host,
-    caller,
-    agent,
-    worktree,
-    options,
-    envelope,
-    atRest: true,
-    userConversationName: name
-  })
-  const { installationId, sessionId } = identity
-  prepared.attachParams.move = { file, movedFrom: { installationId, sessionId, label, cut } }
-  await commitStructuredAgentSessionCreate({
-    runtime,
-    caller,
-    prepared,
-    activate: false,
-    person: callerTabPerson(ctx.callerScope),
-    stampsActsFor: true,
-    author: chatAuthorOf(ctx.callerScope)
-  })
+  await installChat(ctx, host, params)
   const final = await targetAnswer(host, identity, 'decision')
   if (final === 'absent') {
     throw new Error('chat_move_failed')
@@ -236,6 +194,9 @@ async function runStep(
   signal: AbortSignal
 ): Promise<ChatMoveStepReply> {
   const { sessionId, action } = step
+  if (step.action === 'copy') {
+    return { copyId: await copyMovedChat(ctx, step, signal) }
+  }
   if (step.action === 'inspect') {
     if (step.installationId !== (await localInstallation())) {
       return { reason: 'wrong-host' }

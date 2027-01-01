@@ -288,3 +288,37 @@ it('stops a capture that finishes starting after its viewer cancelled', async ()
     main.close()
   }
 })
+
+it('never arms a picker that was cancelled during its workspace lookup', async () => {
+  const armed: unknown[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The channel invokes only these two commands.
+  const commands = {
+    browserGrabSetMode: async ({ requestId }: { requestId?: string }) => {
+      armed.push(requestId)
+      return { ok: true }
+    },
+    browserGrabCancel: async () => ({ cancelled: false })
+  } as unknown as RuntimeBrowserCommands
+  const lookup = Promise.withResolvers<{ id: string }>()
+  const { main, backend } = connect(commands)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the workspace lookup is used.
+  const host = {
+    getRuntimeId: () => 'core',
+    resolveWorkspaceSelector: () => lookup.promise,
+    readBrowserTabBar: () => []
+  } as never
+  const proxy = backendBrowserCommands(backend, new AbortController().signal, host)
+  const target = { page: 'p', worktree: 'id:w' }
+  try {
+    const enable = proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'early' })
+    const cancel = proxy.browserGrabCancel({ ...target, requestId: 'early' })
+    lookup.resolve({ id: 'w' })
+    expect(await cancel).toEqual({ cancelled: true })
+    expect(await enable).toMatchObject({ ok: false })
+    await proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'next' })
+    expect(armed).toEqual(['next'])
+  } finally {
+    backend.close()
+    main.close()
+  }
+})

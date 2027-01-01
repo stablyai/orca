@@ -21,7 +21,7 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
-import type { SessionEnvResolver } from './structured-session-env-resolver'
+import type { GitHubEnvResolver, SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 /** Where a launch's shared inputs come from. */
@@ -31,11 +31,15 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Settles once a desktop-managed host has its first account push, or stops waiting for it. */
+  awaitHostAccount?: () => Promise<void>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: SessionEnvResolver
+  /** What a bot's git and gh need over the sealed child's environment; none for any other chat. */
+  resolveGitHubEnv?: GitHubEnvResolver
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
@@ -175,6 +179,7 @@ async function composedPart<L>(
 > {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
+  await sources.awaitHostAccount?.()
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
@@ -300,13 +305,15 @@ export function composeStructuredLaunch<L>(
         prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
         logger: sources.logger
       })
+      const gitHubEnv = (await sources.resolveGitHubEnv?.(record, child.env)) ?? {}
       admittedRecord(definition, sources.store, identity.sessionId)
       return {
         ...resolved.launch,
         cwd: resolved.cwd,
-        env: child.env,
+        env: { ...child.env, ...gitHubEnv },
         envToDelete: child.envToDelete,
-        commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
+        // PATH too: Codex starts each command from the login shell's, which puts the real gh first.
+        commandEnv: { ...resolved.commandEnv, ...child.commandEnv, ...gitHubEnv }
       }
     } catch (error) {
       await resolved.launch.release?.().catch(() => undefined)
@@ -336,11 +343,13 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.awaitHostAccount ? { awaitHostAccount: deps.awaitHostAccount } : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
     ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
+    ...(deps.resolveGitHubEnv ? { resolveGitHubEnv: deps.resolveGitHubEnv } : {}),
     ...(deps.prepareSelectedCodexHomeForChat
       ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
       : {}),

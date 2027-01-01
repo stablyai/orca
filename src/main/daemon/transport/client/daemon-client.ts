@@ -94,6 +94,7 @@ export class DaemonClient {
   getDaemonResizeModel = (): string | null | undefined => this.daemonResizeModel
   supportsVisibleProjectionSnapshot = (): boolean =>
     this.controlCapabilities?.visibleProjectionSnapshots === true
+  supportsNumberedInput = (): boolean => this.controlCapabilities?.numberedInput === true
   supportsInputFocusClaim = (): boolean => this.controlCapabilities?.inputFocusClaim === true
   hasObservedAuthenticatedDisconnect = (): boolean => this.observedAuthenticatedDisconnect
 

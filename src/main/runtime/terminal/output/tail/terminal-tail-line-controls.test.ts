@@ -26,6 +26,7 @@ function tailAfter(chunks: string[], columns?: number): { rows: string[]; comple
       normalized.text,
       tail.redrawCursor,
       normalized.hasVerticalControl,
+      false,
       undefined,
       columns
     )
