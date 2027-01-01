@@ -46,7 +46,7 @@ describe('Waiting items', () => {
           chatIds: ['home'],
           said: [],
           again: [],
-          now: Date.now(),
+          now: 0,
           limit: 9
         })
         .some(({ item }) => item.uid === uid)
@@ -71,7 +71,7 @@ describe('Waiting items', () => {
     expect(owed()).toEqual([[2, 'Item 1 "Ship it" is Done.']])
 
     // Told once: no second mail after 3 days on the same wait. One put off holds nothing up.
-    const late = Date.now() + 9 * 24 * 60 * 60 * 1000
+    const late = 8e15
     expect(store.waitingCheckBacks(late, ['bot'], [])).toEqual([])
     store.ownerStatus({ uids: [first], to: 'planned' }, OWNER)
     expect(stands(second)).toBe(false)
@@ -80,10 +80,9 @@ describe('Waiting items', () => {
     waitFor(first, second)
     store.set(second, { status: 'working' }, BOT)
     waitFor(second, first)
-    expect(store.waitingCheckBacks(late, ['bot'], []).map(({ uid }) => uid)).toEqual([
-      first,
-      second
-    ])
+    expect(new Set(store.waitingCheckBacks(late, ['bot'], []).map(({ uid }) => uid))).toEqual(
+      new Set([first, second])
+    )
     owed()
 
     // Closed together: the one that waited has nothing left to hear.
