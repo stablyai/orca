@@ -1,4 +1,13 @@
-import { type JSX, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { Image as ImageIcon, MoveHorizontal, Search, ZoomIn, ZoomOut } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 import type {
@@ -31,6 +40,7 @@ import {
 import { EditorCommandOwnerContext } from '../commands/editor-command-owner-context'
 import { listenForViewerZoomRequests } from '../viewer-viewport/viewer-zoom-request'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -184,8 +194,28 @@ function PdfDocumentViewer({
   const closeFindBar = useCallback(() => {
     eventBus?.dispatch('findbarclose', { source: null })
     setFindFocusRequest(null)
-    containerRef.current?.focus({ preventScroll: true })
+    if (!containerRef.current?.contains(document.activeElement)) {
+      containerRef.current?.focus({ preventScroll: true })
+    }
   }, [eventBus])
+
+  const handleRootKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (
+        findFocusRequest === null ||
+        event.key !== 'Escape' ||
+        event.repeat ||
+        event.defaultPrevented ||
+        isImeOwnedKeyboardEvent(event)
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      closeFindBar()
+    },
+    [closeFindBar, findFocusRequest]
+  )
 
   const stepZoom = useCallback(
     (direction: 'in' | 'out') => {
@@ -231,7 +261,7 @@ function PdfDocumentViewer({
   const zoomPercent = Math.round(scale * 100)
 
   return (
-    <div ref={rootRef} className="flex h-full min-h-0 flex-col">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col" onKeyDown={handleRootKeyDown}>
       <div className="relative flex flex-1 flex-col overflow-hidden">
         <PdfFind focusRequest={findFocusRequest} onClose={closeFindBar} eventBus={eventBus} />
         {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
