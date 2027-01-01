@@ -23,6 +23,16 @@ describe('pane resume hints', () => {
     expect(paneResumeHintRecord({ agent: 'claude', providerSession: dash }, PANE, 5)).toBeNull()
   })
 
+  it('omit a copy whose login the hint cannot carry', () => {
+    expect(
+      paneResumeHintFromRecord({
+        agent: 'claude',
+        providerSession: WIDE_SESSION,
+        launchConfig: { agentCopy: 'claude.work', agentEnv: {}, agentArgs: '' }
+      })
+    ).toBeUndefined()
+  })
+
   it('carry only ids shaped like a real provider session id', () => {
     const real = [
       '0b5f6a1e-3c2d-4e8f-9a7b-1c2d3e4f5a6b',

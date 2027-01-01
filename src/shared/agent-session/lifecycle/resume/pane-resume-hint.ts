@@ -79,7 +79,8 @@ export function paneResumeHintFromRecord(
     !providerSession ||
     !isHintSessionId(providerSession.id) ||
     !isHintResumableAgent(record.agent) ||
-    // A hint has no room for the custom agent, and plain Claude may use another login.
+    // The hint cannot identify a copy or custom agent, so the host could resume on another login.
+    record.launchConfig?.agentCopy ||
     customAgentIdOfLaunch(record.launchConfig)
   ) {
     return undefined
