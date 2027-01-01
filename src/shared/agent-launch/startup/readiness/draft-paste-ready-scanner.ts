@@ -151,7 +151,14 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
   },
   // Trust pickers and shells can turn on bracketed paste alone; only alt-screen plus the composer row proves ready.
   'freehand-composer-prompt': {
-    markerAnchors: [{ enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }],
+    markerAnchors: [
+      {
+        enter: DECSET_ALT_SCREEN,
+        exit: DECRST_ALT_SCREEN,
+        // Freehand leaves the alternate screen when it exits, so a composer row before that exit is stale.
+        revokesMarker: true
+      }
+    ],
     marker: FREEHAND_COMPOSER_ROW,
     quietAnchor: null
   },

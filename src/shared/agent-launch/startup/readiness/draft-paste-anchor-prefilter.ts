@@ -1,4 +1,9 @@
-export type MarkerAnchorVariant = { enter: string; exit: string }
+export type MarkerAnchorVariant = {
+  enter: string
+  exit: string
+  /** The exit ends the agent session, so a marker hit before it does not count as ready. */
+  revokesMarker?: boolean
+}
 
 export type ReadyMarker = string | RegExp | ((text: string) => boolean)
 
@@ -126,7 +131,9 @@ export function scanAnchorVariant(
       return fired
     }
     state.sawMarkerAnchor = false
-    fired = false
+    if (state.revokesMarker) {
+      fired = false
+    }
     state.postAnchorRecent = ''
     cursor = leaveIndex + state.exit.length
   }
