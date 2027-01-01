@@ -704,7 +704,7 @@ SLOWSTART  Added before its run, asked for by the coordinator. PR #102176 at 21e
           (attempt 2), on the PR's own head 21e45ba8e3cd. Attempt 1's Intel fault stays on record: Bun answered before the pgrep loop stopped it, most likely; its passes were not timed.
           #102176 is merged as 54678f21162a. The new freeze has not run yet.
 
-SLOWSTART HOURLY  Added before its run, asked for by the coordinator. Step 2: the published signed app. Subject: the first hourly that contains 54678f21162a and has both Bun files; its tag and commit
+SLOWSTART HOURLY  Added before its run, asked for by the coordinator. Step 2: the published signed app. Subject: the first hourly that contains 54678f21162a and the merge of #102254 and has both Bun files; its tag and commit
           are written here before the run. One macOS 15 arm64 and one Intel CI Mac, one round, one profile, opted in, this chip's switch on through the test profile's policy file. The app, its
           signature checks and its published Bun file are unpatched; the file is served from this Mac as in the other hourly rules. Nothing of launchctl is replaced.
           Each start is a real app start with no service running: the app quits, the service gets SIGTERM. Bun is frozen by freeze.c, which looks before the app is opened.
@@ -736,3 +736,8 @@ KILLED START  Added before its run, asked for by the coordinator. PR #102254 at 
           freeze.c compiled and stopped its test process after 4 ms.
           Changed before the repeat: each side is a job of its own on its own macOS 15 arm64 Mac, both run again; each side must also have reached the kill of the frozen Bun ("the app killed it"),
           and "the case fails" counts only then; an older report is deleted before a side starts; freeze.c is not tried again. Same commit, and every other line of the rule as it was.
+          RESULT  Run 53194731574 (3a2bdab15dd2), read by the coordinator: both sides as the rule expects. WITH held every line. WITHOUT: 1 run file left, the killed daemon logged as a crash, Bun off.
+          So KILLED START is met on macOS 15 arm64, on the PR's own head 8d1e9b4c4b7a.
+
+SLOWSTART HOURLY, changed before its run, asked for by the coordinator: the hourly must also contain the merge of #102254, so that the tested app has both changes. Every judged line stays.
+          What that does not show: freeze.c stops Bun within ms of its start, before Bun writes its run file. So the misses here don't reach the case #102254 fixes; its proof stays KILLED START.
