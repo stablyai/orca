@@ -236,19 +236,42 @@ export function botRequestView(
   return {
     ...base,
     answer: reply('<your answer>'),
-    answerAppears:
-      questionLinked || record.purpose === 'question'
-        ? `back in ${sender}'s conversation by mail, waking it to finish the job (not rendered in this chat's transcript)`
-        : answerStaysOnCard(record)
-          ? `back in ${sender}'s conversation by mail (as a folded line in the sending chat, not rendered in this chat's transcript)`
-          : `back in ${sender}'s conversation by mail, which passes it on to ${origin.for} (not rendered in this chat's transcript)`
+    answerAppears: botRequestAnswerAppears(record, sender, origin.for, from, questionLinked)
   }
 }
 
-// True wherever the asker is: a terminal and some chats have no card at all.
-const FOLDED_ANSWER =
-  "In the sending Orca chat, the mail reply shows as a folded line at most until someone opens it (nothing renders in the receiving chat's transcript)."
-const ANSWER_NEXT = `${FOLDED_ANSWER} Keep your reply short and concise.`
+function botRequestAnswerAppears(
+  record: BotRequestRecord,
+  sender: string,
+  forWhom: string,
+  from: string,
+  questionLinked: boolean
+): string {
+  if (record.group) {
+    return questionLinked || record.purpose === 'question'
+      ? `on your turn in the group room and back in ${sender}'s conversation by mail, waking it to finish the job`
+      : `on your turn in the group room and back in ${sender}'s conversation by mail`
+  }
+  if (questionLinked || record.purpose === 'question') {
+    return `back to ${sender} by mail, waking it to finish the job (not rendered in this chat's transcript)`
+  }
+  if (answerStaysOnCard(record)) {
+    if (record.fromBotId !== null) {
+      return `back in ${sender}'s chat by mail (folded onto its request card, not rendered in this chat's transcript)`
+    }
+    return from.startsWith('orca_session_id:')
+      ? `back in ${sender}'s project chat by mail (shown separately there, not rendered in this chat's transcript)`
+      : `back to ${sender} by mail (delivered to its terminal, not rendered in this chat's transcript)`
+  }
+  return `back to ${sender} by mail, which passes it on to ${forWhom} (not rendered in this chat's transcript)`
+}
+
+// Bot chats fold reply mail onto the request card; project chats show it separately and terminals have no chat card.
+function mailReplyVisibilityNote(record: Pick<BotRequestRecord, 'fromBotId'>): string {
+  return record.fromBotId !== null
+    ? "In a sending bot chat, the mail reply shows as a folded line on its request card until someone opens it (nothing renders in the receiving chat's transcript)."
+    : "In a project chat, the mail reply appears separately rather than folded on a card, and a terminal sender receives it as orchestration mail (nothing renders in the receiving chat's transcript)."
+}
 
 /** The sender's receipt line once the request is sent. */
 export function botRequestSentNext(record: BotRequestRecord, questionLinked = false): string {
@@ -261,10 +284,11 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
       ? `${bot} answers you by mail, which wakes you; the room shows its answer on ${bot}'s turn, so finish the job with it without repeating it.`
       : `${bot} has it now; the room shows its answer on ${bot}'s turn when it comes. Tell the asker in one line that ${bot} has it.`
   }
+  const replyNote = mailReplyVisibilityNote(record)
   if (record.purpose === 'question' || questionLinked) {
     return `${
       answerStaysOnCard(record)
-        ? `${bot} answers you by mail, which wakes you. ${FOLDED_ANSWER}`
+        ? `${bot} answers you by mail, which wakes you. ${replyNote}`
         : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
     } ${BOT_REQUEST_UNREAD_NOTE}`
   }
@@ -272,7 +296,7 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
     return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it in its mail; its answer comes back to you by mail. ${FOLDED_ANSWER} Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
+    ? `${bot} has it in its mail; its answer comes back to you by mail. ${replyNote} Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
     : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
@@ -287,6 +311,7 @@ export function botAnswerView(
   shownInRoom = false
 ): Record<string, string> {
   const owners = !record.group && answerStaysOnCard(record)
+  const answerNext = `${mailReplyVisibilityNote(record)} Keep your reply short and concise.`
   const inRoom = `The room already shows this answer on ${record.toBotName}'s turn, so don't repeat, quote or summarize it.`
   const next = shownInRoom
     ? record.purpose === 'question'
@@ -294,12 +319,12 @@ export function botAnswerView(
       : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
-        ? ANSWER_NEXT
+        ? answerNext
         : 'Finish the job with this answer.'
       : posted
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
-          ? ANSWER_NEXT
+          ? answerNext
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : // A paired computer drops an answer whose names pass its line limit.

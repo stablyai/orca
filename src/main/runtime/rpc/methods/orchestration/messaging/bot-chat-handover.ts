@@ -2,12 +2,19 @@
 // the target chat with no reply loop and optionally transfers open item ownership.
 import type { z } from 'zod'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import {
+  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS,
+  parseAgentSessionOperationTimestamp
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { canonicalAgentSessionDigest } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { soleTeammateOfActsFor } from '#shared/bots/access/bot-acts-for'
 import { botHomeActsFor } from '#shared/bots/chats/bot-home-of'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { errorMessage } from '#shared/errors/error-message'
 import type {
+  OrchestrationHandoverItemTransferFailure,
   OrchestrationHandoverReceipt,
+  OrchestrationHandoverTransferredItem,
   OrchestrationSendResult
 } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
@@ -23,6 +30,7 @@ import {
 import { isBotOwnChat } from '../../../../../bots/chats/bot-own-chat'
 import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { teammateTabListKey } from '../../../../../bots/team-share/teammate-rules'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { createCanonicalOrcaSessionResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -201,11 +209,94 @@ async function materializeHandoverTarget(
   return { ...planned, createdChat: false }
 }
 
+const MAX_CACHED_HANDOVER_OPERATION_IDS = 256
+const handoverOperationIds = new Map<string, string>()
+
+function cacheHandoverOperationId(key: string, operationId: string): void {
+  if (handoverOperationIds.size >= MAX_CACHED_HANDOVER_OPERATION_IDS) {
+    const oldest = handoverOperationIds.keys().next().value
+    if (oldest !== undefined) {
+      handoverOperationIds.delete(oldest)
+    }
+  }
+  handoverOperationIds.set(key, operationId)
+}
+
+function readCheckpointedHandoverOperationId(receipt: string | null | undefined): string | null {
+  if (!receipt) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(receipt)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'handoverOperationId' in parsed &&
+      typeof parsed.handoverOperationId === 'string' &&
+      parseAgentSessionOperationTimestamp(parsed.handoverOperationId) !== null
+    ) {
+      return parsed.handoverOperationId
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+function parseSqliteUtcTimestampMs(raw: string | undefined): number | null {
+  if (!raw) {
+    return null
+  }
+  const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`
+  const ms = Date.parse(iso)
+  return Number.isSafeInteger(ms) && ms >= 1_000_000_000_000 ? ms : null
+}
+
+/** Mints a valid host-shaped `<13-digit-ms>-<32-hex>` operation ID once per handover mutation key
+ *  so real structured-session admission accepts it and retries reuse the exact same ID. */
+function resolveHandoverOperationId(context: RpcContext): {
+  operationId: string
+  cacheKey?: string
+} {
+  const mutation = context.orchestrationMutation
+  if (!mutation) {
+    return { operationId: mintAgentSessionOperationId(Date.now()) }
+  }
+  const cacheKey = `${mutation.callerFingerprint}:${mutation.requestId}`
+  const cached = handoverOperationIds.get(cacheKey)
+  if (cached) {
+    return { operationId: cached, cacheKey }
+  }
+  const row = context.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .mutationReceipts.getMutationReceipt(mutation.callerFingerprint, mutation.requestId)
+  const checkpointed = readCheckpointedHandoverOperationId(row?.receipt)
+  if (checkpointed) {
+    cacheHandoverOperationId(cacheKey, checkpointed)
+    return { operationId: checkpointed, cacheKey }
+  }
+  const now = Date.now()
+  const rowMs = parseSqliteUtcTimestampMs(row?.created_at)
+  const timestamp =
+    rowMs !== null && Math.abs(now - rowMs) < AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS / 2
+      ? rowMs
+      : now
+  const entropy = canonicalAgentSessionDigest({
+    domain: 'orchestration:bot-chat-handover',
+    callerFingerprint: mutation.callerFingerprint,
+    requestId: mutation.requestId
+  }).slice(0, 32)
+  const operationId = `${String(timestamp).padStart(13, '0')}-${entropy}`
+  cacheHandoverOperationId(cacheKey, operationId)
+  return { operationId, cacheKey }
+}
+
 async function deliverHandoverTurn(
   context: RpcContext,
   source: AuthorizedHandoverSource,
   target: ResolvedHandoverTarget,
-  text: string
+  text: string,
+  operationId: string
 ) {
   const senderSource = botChatHandoverSenderSource({
     sourceSessionId: source.sessionId,
@@ -213,9 +304,6 @@ async function deliverHandoverTurn(
     botName: source.bot.name,
     agent: source.bot.agent
   })
-  const messageId = context.orchestrationMutation?.requestId
-    ? `handover:${context.orchestrationMutation.requestId}`
-    : mintAgentSessionOperationId(Date.now())
   const cleanupNewChat = async () => {
     if (target.createdChat) {
       await closeBotSession(context.runtime, target.sessionId, 'bot-handover-failed').catch(
@@ -223,6 +311,7 @@ async function deliverHandoverTurn(
       )
     }
   }
+  context.checkpointMutationReceipt?.({ handoverOperationId: operationId })
   context.markMutationEffectPossible?.()
   let delivered: Awaited<ReturnType<ReturnType<typeof runtimeBotChats>['sendToSession']>>
   try {
@@ -230,7 +319,7 @@ async function deliverHandoverTurn(
       source.bot.id,
       target.sessionId,
       text,
-      { messageId },
+      { messageId: operationId },
       senderSource
     )
   } catch (error) {
@@ -264,6 +353,49 @@ async function deliverHandoverTurn(
   return { sessionId: delivered.sessionId, outcome }
 }
 
+async function settleHandoverItemTransfer(
+  context: RpcContext,
+  source: AuthorizedHandoverSource,
+  validatedItem: NonNullable<Awaited<ReturnType<typeof validateHandoverItem>>>,
+  target: ResolvedHandoverTarget,
+  subject: string,
+  pending: boolean
+): Promise<{
+  transferredItem?: OrchestrationHandoverTransferredItem
+  itemNotTransferred?: OrchestrationHandoverItemTransferFailure
+}> {
+  if (pending) {
+    return {
+      itemNotTransferred: {
+        number: validatedItem.record.number,
+        uid: validatedItem.record.uid,
+        code: 'delivery_pending',
+        reason:
+          'Turn acceptance in the target chat is still pending, so item ownership remained on the sending chat.'
+      }
+    }
+  }
+  try {
+    const transferredItem = await transferHandoverItemAfterDelivery(
+      context,
+      source,
+      validatedItem,
+      target,
+      subject
+    )
+    return { transferredItem }
+  } catch (error) {
+    return {
+      itemNotTransferred: {
+        number: validatedItem.record.number,
+        uid: validatedItem.record.uid,
+        code: error instanceof BotItemError ? error.code : 'item_transfer_failed',
+        reason: errorMessage(error)
+      }
+    }
+  }
+}
+
 export async function deliverBotChatHandover(
   context: RpcContext,
   params: HandoverParams
@@ -280,24 +412,28 @@ export async function deliverBotChatHandover(
     priority: params.priority,
     transferredItem: validatedItem?.summary
   })
-  const delivered = await deliverHandoverTurn(context, source, target, text)
+  const { operationId, cacheKey } = resolveHandoverOperationId(context)
+  const delivered = await deliverHandoverTurn(context, source, target, text, operationId)
   if (target.createdChat) {
     await showBotSessionTab(context.runtime.parts.chats, source.bot, target.sessionId).catch(
       (error: unknown) => console.warn('[bots] could not show new handover chat tab', error)
     )
   }
-  const transferredItem = validatedItem
-    ? await transferHandoverItemAfterDelivery(
+  const queued = delivered.outcome.kind === 'queued'
+  const pending =
+    delivered.outcome.kind === 'sent' && delivered.outcome.submission?.dispatchState !== 'accepted'
+  const itemOutcome = validatedItem
+    ? await settleHandoverItemTransfer(
         context,
         source,
         validatedItem,
         target,
-        params.subject
+        params.subject,
+        pending
       )
-    : undefined
-  const queued = delivered.outcome.kind === 'queued'
+    : {}
   const handover: OrchestrationHandoverReceipt = {
-    delivered: true,
+    delivered: !pending,
     botId: source.bot.id,
     botName: source.bot.name,
     fromChatId: source.chatId,
@@ -306,8 +442,12 @@ export async function deliverBotChatHandover(
     targetChatTitle: target.title,
     clientMessageId: delivered.outcome.clientMessageId,
     ...(queued ? { queued: true as const } : {}),
+    ...(pending ? { pending: true as const } : {}),
     ...(target.createdChat ? { createdChat: true as const } : {}),
-    ...(transferredItem ? { transferredItem } : {})
+    ...(itemOutcome.transferredItem ? { transferredItem: itemOutcome.transferredItem } : {}),
+    ...(itemOutcome.itemNotTransferred
+      ? { itemNotTransferred: itemOutcome.itemNotTransferred }
+      : {})
   }
   const receipt: OrchestrationSendResult = {
     handover,
@@ -315,9 +455,14 @@ export async function deliverBotChatHandover(
       targetChatId: target.chatId,
       targetChatTitle: target.title,
       queued,
-      transferredItemNumber: transferredItem?.number
+      pending,
+      transferredItemNumber: itemOutcome.transferredItem?.number,
+      itemNotTransferred: itemOutcome.itemNotTransferred
     })
   }
   context.recordMutationReceipt?.(receipt)
+  if (cacheKey) {
+    handoverOperationIds.delete(cacheKey)
+  }
   return receipt
 }

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   botAnswerView,
@@ -6,9 +8,9 @@ import {
   botRequestView,
   type BotRequestRecord
 } from '../../../../../bots/requests/bot-request-view'
-import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { admitCommandReceiptMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-command-admission'
 import { botChat } from '../federation/sending-bot-turn.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
@@ -701,8 +703,311 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     expect(sendToSessionMock).toHaveBeenCalledTimes(1)
   })
 
-  it('describes headless bot-request reply rendering accurately (folded in sending chat, not rendered in receiving chat)', () => {
-    const record: BotRequestRecord = {
+  it('mints a valid structured-session operation ID accepted by real command admission for CLI mutation UUIDs and reuses it on retry', async () => {
+    const cliMutation = {
+      callerFingerprint: 'fp-cli-local',
+      requestId: '11111111-2222-4333-8444-555555555555',
+      method: 'orchestration.send',
+      payloadHash: 'hash-cli-local'
+    }
+
+    // Attempt 1 fails transiently after attempting delivery; capture the operationId it sent.
+    sendToSessionMock.mockRejectedValueOnce(new Error('transient transport drop'))
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: `orca_session_id:${RANGER_THREAD}`,
+          to: 'bot:Ranger',
+          chat: RANGER_CHAT,
+          type: 'handover',
+          subject: 'CLI handover operation ID',
+          body: 'Deliver cleanly.'
+        },
+        {
+          runtime: mail.runtime,
+          orchestrationCaller: caller(RANGER_THREAD),
+          orchestrationMutation: cliMutation
+        }
+      )
+    ).rejects.toMatchObject({ code: 'delivery_failed' })
+
+    // Attempt 2 retries with the same CLI mutation request ID and succeeds.
+    await harness.call(
+      'orchestration.send',
+      {
+        from: `orca_session_id:${RANGER_THREAD}`,
+        to: 'bot:Ranger',
+        chat: RANGER_CHAT,
+        type: 'handover',
+        subject: 'CLI handover operation ID',
+        body: 'Deliver cleanly.'
+      },
+      {
+        runtime: mail.runtime,
+        orchestrationCaller: caller(RANGER_THREAD),
+        orchestrationMutation: cliMutation
+      }
+    )
+
+    expect(sendToSessionMock).toHaveBeenCalledTimes(2)
+    const readMessageId = (value: unknown): string | undefined =>
+      value &&
+      typeof value === 'object' &&
+      'messageId' in value &&
+      typeof value.messageId === 'string'
+        ? value.messageId
+        : undefined
+    const firstOpId = readMessageId(sendToSessionMock.mock.calls[0]?.[3])
+    const secondOpId = readMessageId(sendToSessionMock.mock.calls[1]?.[3])
+    expect(typeof firstOpId).toBe('string')
+    expect(firstOpId).toBe(secondOpId)
+    expect(parseAgentSessionOperationTimestamp(firstOpId!)).not.toBeNull()
+
+    // Verify against real structured-session command admission: old `handover:<uuid>` format is
+    // refused as invalid, whereas our emitted operation ID passes format admission cleanly.
+    const probeAdmission = (clientOperationId: string) =>
+      admitCommandReceiptMutation(
+        {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission only reads selectWritableRecord before returning missing.
+          store: { selectWritableRecord: () => ({ kind: 'missing' as const }) } as never,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adapter is not reached after missing session refusal.
+          adapter: {} as never,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agents registry is not reached after missing session refusal.
+          agents: {} as never,
+          journal: () => undefined,
+          publish: () => {},
+          wakeDelivery: () => {},
+          now: () => Date.now(),
+          logger: { warn: () => {}, error: () => {} },
+          callerKey: 'bot-chat:ranger',
+          envelope: {
+            sessionId: RANGER_CHAT,
+            clientOperationId,
+            expectedRuntimeFence: null,
+            payloadFingerprint: 'fp-test'
+          },
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: plan is not reached after missing session refusal.
+          plan: {} as never
+        },
+        'fp-test',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: commandReceipt is not reached after missing session refusal.
+        {} as never
+      )
+
+    const invalidProbe = await probeAdmission(`handover:${cliMutation.requestId}`)
+    expect(invalidProbe.ok).toBe(false)
+    if (!invalidProbe.ok) {
+      expect(invalidProbe.refusal.code).toBe('agent_session_operation_invalid')
+    }
+
+    const validProbe = await probeAdmission(firstOpId!)
+    expect(validProbe.ok).toBe(false)
+    if (!validProbe.ok) {
+      expect(validProbe.refusal.code).toBe('agent_session_ownership_unknown')
+    }
+  })
+
+  it('does not transfer item ownership when target turn acceptance is still pending or unknown', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Pending acceptance item',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const itemNumber = items.get(uid)!.number
+
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_CHAT,
+      outcome: {
+        kind: 'sent',
+        clientMessageId: 'msg_pending_1',
+        commandFingerprint: 'fp_pending_1',
+        submission: {
+          clientMessageId: 'msg_pending_1',
+          dispatchState: 'pending',
+          reason: null
+        }
+      },
+      fingerprint: 'fp_pending_1'
+    })
+
+    const receipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(itemNumber),
+      type: 'handover',
+      subject: 'Slow target start',
+      body: 'Continue when ready.'
+    })
+
+    expect(receipt.handover).toMatchObject({
+      delivered: false,
+      pending: true,
+      targetChatId: RANGER_CHAT,
+      itemNotTransferred: {
+        number: itemNumber,
+        uid,
+        code: 'delivery_pending'
+      }
+    })
+    expect(receipt.handover.transferredItem).toBeUndefined()
+    expect(receipt.next).toMatch(/pending/i)
+    expect(items.get(uid)?.chatId).toBe(RANGER_THREAD)
+    expect(items.events(uid, 0, 20).map((e) => e.kind)).toEqual(['made'])
+
+    // Unknown settlement on --chat new also leaves item untouched and keeps the new chat open.
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_NEW_CHAT,
+      outcome: {
+        kind: 'sent',
+        clientMessageId: 'msg_unknown_1',
+        commandFingerprint: 'fp_unknown_1',
+        submission: {
+          clientMessageId: 'msg_unknown_1',
+          dispatchState: 'unknown',
+          reason: 'Timed out waiting for ack'
+        }
+      },
+      fingerprint: 'fp_unknown_1'
+    })
+    const newChatPending = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: 'new',
+      item: String(itemNumber),
+      type: 'handover',
+      subject: 'Slow new chat'
+    })
+    expect(newChatPending.handover).toMatchObject({
+      delivered: false,
+      pending: true,
+      createdChat: true,
+      targetChatId: RANGER_NEW_CHAT,
+      itemNotTransferred: { number: itemNumber, code: 'delivery_pending' }
+    })
+    expect(closeBotSession).not.toHaveBeenCalled()
+    expect(items.get(uid)?.chatId).toBe(RANGER_THREAD)
+  })
+
+  it('preserves the delivery receipt and avoids overwriting when item is concurrently moved or closed during delivery', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const concurrentChat = '99999999-9999-4999-8999-999999999999'
+
+    // (a) Item moved concurrently to another sibling chat while sendToSession is awaiting.
+    const moved = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Concurrently moved item',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const movedNumber = items.get(moved.uid)!.number
+    sendToSessionMock.mockImplementationOnce(async (_botId: string, sessionId: string) => {
+      items.reassign(
+        moved.uid,
+        { kind: 'bot', botId: 'ranger', name: 'Ranger', chatId: concurrentChat },
+        rangerActor,
+        {},
+        2_000
+      )
+      return {
+        sessionId,
+        outcome: {
+          kind: 'sent',
+          clientMessageId: 'msg_concurrent_move',
+          commandFingerprint: 'fp_cm',
+          submission: { clientMessageId: 'msg_concurrent_move', dispatchState: 'accepted' }
+        },
+        fingerprint: 'fp_cm'
+      }
+    })
+
+    const moveReceipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(movedNumber),
+      type: 'handover',
+      subject: 'Concurrent move race'
+    })
+    expect(moveReceipt.handover).toMatchObject({
+      delivered: true,
+      targetChatId: RANGER_CHAT,
+      clientMessageId: 'msg_concurrent_move',
+      itemNotTransferred: {
+        number: movedNumber,
+        uid: moved.uid,
+        code: 'item_changed'
+      }
+    })
+    expect(moveReceipt.handover.transferredItem).toBeUndefined()
+    // Committed move to concurrentChat MUST be preserved (never overwritten to RANGER_CHAT).
+    expect(items.get(moved.uid)?.chatId).toBe(concurrentChat)
+
+    // (b) Item closed concurrently during --chat new delivery preserves delivered new chat & receipt.
+    const closedMidFlight = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Closed mid-handover item',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      3_000
+    )
+    const closedNumber = items.get(closedMidFlight.uid)!.number
+    sendToSessionMock.mockImplementationOnce(async (_botId: string, sessionId: string) => {
+      items.close(closedMidFlight.uid, 'done', 'Finished already', rangerActor, undefined, 4_000)
+      return {
+        sessionId,
+        outcome: {
+          kind: 'sent',
+          clientMessageId: 'msg_closed_race',
+          commandFingerprint: 'fp_cr',
+          submission: { clientMessageId: 'msg_closed_race', dispatchState: 'accepted' }
+        },
+        fingerprint: 'fp_cr'
+      }
+    })
+
+    const closeReceipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: 'new',
+      item: String(closedNumber),
+      type: 'handover',
+      subject: 'Closed during new chat handover'
+    })
+    expect(closeReceipt.handover).toMatchObject({
+      delivered: true,
+      createdChat: true,
+      targetChatId: RANGER_NEW_CHAT,
+      clientMessageId: 'msg_closed_race',
+      itemNotTransferred: {
+        number: closedNumber,
+        uid: closedMidFlight.uid,
+        code: 'item_closed'
+      }
+    })
+    expect(closeReceipt.next).toMatch(/do not resend/i)
+    expect(closeBotSession).not.toHaveBeenCalled()
+    expect(items.get(closedMidFlight.uid)?.status).toBe('done')
+  })
+
+  it('describes headless bot-request reply rendering accurately across bot chats, project chats, terminals, and group rooms', () => {
+    const baseRecord: BotRequestRecord = {
       fromBotId: 'ranger',
       fromBotName: 'Ranger',
       toBotId: 'ranger',
@@ -714,16 +1019,73 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
       request: 'Move this topic',
       conversation: null
     }
-    const view = botRequestView(record, 'msg_1', `orca_session_id:${RANGER_THREAD}`)
-    const sentNext = botRequestSentNext(record)
-    const answerView = botAnswerView(record, false)
 
-    for (const copy of [view.answerAppears, sentNext, answerView.next]) {
+    // 1. Bot chat sender: folded on sending bot chat's request card, not rendered in receiving chat
+    const botView = botRequestView(baseRecord, 'msg_1', `orca_session_id:${RANGER_THREAD}`)
+    const botSentNext = botRequestSentNext(baseRecord)
+    const botAnswer = botAnswerView(baseRecord, false)
+    for (const copy of [botView.answerAppears, botSentNext, botAnswer.next]) {
       expect(copy).not.toContain('your owner sees this answer on its card')
     }
-    expect(view.answerAppears).toMatch(/not rendered in this chat/i)
-    expect(sentNext).toMatch(/sending Orca chat/i)
-    expect(sentNext).toMatch(/receiving chat/i)
-    expect(answerView.next).toMatch(/sending Orca chat/i)
+    expect(botView.answerAppears).toMatch(/folded/i)
+    expect(botView.answerAppears).toMatch(/not rendered in this chat/i)
+    expect(botSentNext).toMatch(/sending bot chat/i)
+    expect(botSentNext).toMatch(/receiving chat/i)
+    expect(botAnswer.next).toMatch(/sending bot chat/i)
+
+    // 2. Group room request: reply renders on the member's room turn (must NOT say not rendered)
+    const groupRecord: BotRequestRecord = {
+      ...baseRecord,
+      group: {
+        id: 'grp-1',
+        rootRequestId: 'req-1',
+        rootSequence: 1,
+        sourceSessionId: RANGER_THREAD,
+        targetSessionId: RANGER_CHAT
+      }
+    }
+    const groupHandoffView = botRequestView(
+      groupRecord,
+      'msg_2',
+      `orca_session_id:${RANGER_THREAD}`
+    )
+    const groupQuestionView = botRequestView(
+      { ...groupRecord, purpose: 'question' },
+      'msg_3',
+      `orca_session_id:${RANGER_THREAD}`
+    )
+    expect(groupHandoffView.answerAppears).toMatch(/group room/i)
+    expect(groupHandoffView.answerAppears).not.toMatch(/not rendered/i)
+    expect(groupQuestionView.answerAppears).toMatch(/group room/i)
+    expect(groupQuestionView.answerAppears).not.toMatch(/not rendered/i)
+
+    // 3. Project chat sender: reply appears separately (not folded into a bot-chat card)
+    const nonBotRecord: BotRequestRecord = {
+      ...baseRecord,
+      fromBotId: null,
+      fromBotName: null
+    }
+    const projectView = botRequestView(
+      nonBotRecord,
+      'msg_4',
+      'orca_session_id:55555555-5555-4555-8555-555555555555'
+    )
+    expect(projectView.answerAppears).toMatch(/project chat/i)
+    expect(projectView.answerAppears).toMatch(/separately/i)
+    expect(projectView.answerAppears).not.toMatch(/folded/i)
+    expect(projectView.answerAppears).toMatch(/not rendered in this chat/i)
+
+    // 4. Terminal sender: no chat card at all
+    const terminalView = botRequestView(nonBotRecord, 'msg_5', 'term_build_1')
+    expect(terminalView.answerAppears).toMatch(/terminal/i)
+    expect(terminalView.answerAppears).not.toMatch(/folded/i)
+    expect(terminalView.answerAppears).toMatch(/not rendered in this chat/i)
+
+    const nonBotSentNext = botRequestSentNext(nonBotRecord)
+    const nonBotAnswer = botAnswerView(nonBotRecord, false)
+    expect(nonBotSentNext).toMatch(/project chat/i)
+    expect(nonBotSentNext).toMatch(/terminal/i)
+    expect(nonBotAnswer.next).toMatch(/project chat/i)
+    expect(nonBotAnswer.next).toMatch(/terminal/i)
   })
 })

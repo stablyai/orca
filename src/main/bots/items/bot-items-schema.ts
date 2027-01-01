@@ -342,6 +342,8 @@ export type BotItemReassignTarget =
 export type BotItemReassignOptions = {
   note?: string
   expectedVersion?: number
+  /** Require the item to still be owned by this chat (and not assigned to the owner) inside the write transaction. */
+  expectedChatId?: string
   fromBotId?: string
   fromBotName?: string | null
   fromBotFolder?: string

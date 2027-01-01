@@ -305,9 +305,11 @@ type SendFields = {
   duplicate?: true
   handedOverTo?: string
   targetSessionId?: string
-  delivery?: 'delivered' | 'queued'
+  delivery?: 'delivered' | 'queued' | 'pending'
   createdChat?: true
   transferredItem?: number
+  itemNotTransferred?: number
+  itemNotTransferredReason?: string
   recordedOnItem?: number
   recordedOnTask?: string
   messageIds?: string[]
@@ -328,10 +330,16 @@ function formatFullHandoverReceipt(
   const label = handover.targetChatTitle
     ? `${handover.botName} chat "${handover.targetChatTitle}" (${handover.targetChatId})`
     : `${handover.botName} chat ${handover.targetChatId}`
-  const status = handover.queued ? 'queued, one-way' : 'one-way, no reply expected'
+  const status = handover.queued
+    ? 'queued, one-way'
+    : handover.pending
+      ? 'pending acceptance, one-way'
+      : 'one-way, no reply expected'
   const itemNote = handover.transferredItem
     ? `; transferred item #${handover.transferredItem.number}`
-    : ''
+    : handover.itemNotTransferred
+      ? `; item #${handover.itemNotTransferred.number} not transferred: ${handover.itemNotTransferred.reason}`
+      : ''
   return `Handed over to ${label} (${status}${itemNote})`
 }
 
@@ -367,10 +375,16 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     return {
       handedOverTo: value.handover.targetChatId,
       targetSessionId: value.handover.targetSessionId,
-      delivery: value.handover.queued ? 'queued' : 'delivered',
+      delivery: value.handover.queued ? 'queued' : value.handover.pending ? 'pending' : 'delivered',
       ...(value.handover.createdChat ? { createdChat: true } : {}),
       ...(value.handover.transferredItem
         ? { transferredItem: value.handover.transferredItem.number }
+        : {}),
+      ...(value.handover.itemNotTransferred
+        ? {
+            itemNotTransferred: value.handover.itemNotTransferred.number,
+            itemNotTransferredReason: value.handover.itemNotTransferred.reason
+          }
         : {}),
       ...common
     }

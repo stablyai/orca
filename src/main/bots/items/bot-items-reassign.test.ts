@@ -206,4 +206,54 @@ describe('bot item reassignment', () => {
       data: { note: 'Handed over from Home Chat to Architecture.' }
     })
   })
+
+  it('refuses to overwrite when expectedChatId no longer matches after a concurrent move', () => {
+    const { store } = openStore()
+    const uid = seedItem(store)
+    const chatB = '55555555-5555-4555-8555-555555555555'
+    const chatC = '66666666-6666-4666-8666-666666666666'
+
+    // Another actor moves the item to chat C before the handover finishes.
+    store.reassign(
+      uid,
+      { kind: 'bot', botId: BOT_A.id, name: BOT_A.name, chatId: chatC },
+      ACTOR_A,
+      {},
+      3_000
+    )
+    expect(store.get(uid)?.chatId).toBe(chatC)
+
+    // Handover's guarded reassign must fail with item_changed and preserve chat C.
+    expect(() =>
+      store.reassign(
+        uid,
+        { kind: 'bot', botId: BOT_A.id, name: BOT_A.name, chatId: chatB },
+        ACTOR_A,
+        {
+          expectedChatId: BOT_A.chatSessionId,
+          fromBotId: BOT_A.id,
+          suppressMail: true
+        },
+        4_000
+      )
+    ).toThrow(/moved to another chat or owner/i)
+    expect(store.get(uid)?.chatId).toBe(chatC)
+
+    // Moving the item to the owner also blocks a guarded chat transfer.
+    store.reassign(uid, { kind: 'owner' }, OWNER, {}, 5_000)
+    expect(() =>
+      store.reassign(
+        uid,
+        { kind: 'bot', botId: BOT_A.id, name: BOT_A.name, chatId: chatB },
+        ACTOR_A,
+        {
+          expectedChatId: chatC,
+          fromBotId: BOT_A.id,
+          suppressMail: true
+        },
+        6_000
+      )
+    ).toThrow(/moved to another chat or owner/i)
+    expect(store.get(uid)?.assigneeKind).toBe('owner')
+  })
 })

@@ -233,6 +233,13 @@ export async function validateHandoverItem(
   try {
     const record = await resolveItem(store, itemRef)
     assertBotItemOwnerWrite(record, source.actor)
+    if (record.assigneeKind === 'owner') {
+      throw new OrchestrationError(
+        'not_owner',
+        `Item ${record.number} is currently assigned to your owner, so it cannot be handed over between chats. Nothing was sent.`,
+        HANDOVER_NOTHING_SENT
+      )
+    }
     if (
       source.homeOf !== 'owner' &&
       (record.actsForAccounts === null || !record.actsForAccounts.includes(source.homeOf.accountId))
@@ -297,6 +304,7 @@ export async function transferHandoverItemAfterDelivery(
     source.actor,
     {
       note,
+      expectedChatId: validated.record.chatId,
       fromBotId: source.bot.id,
       fromBotName: source.bot.name,
       suppressMail: true

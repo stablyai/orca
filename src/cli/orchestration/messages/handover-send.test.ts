@@ -179,6 +179,63 @@ describe('orchestration send --type handover CLI', () => {
     expect(formatted).toContain('item #7')
   })
 
+  it('formats pending acceptance and post-delivery item transfer failure receipts in default and --full output', async () => {
+    const pendingReceipt = {
+      handover: {
+        delivered: false,
+        pending: true as const,
+        botId: 'ranger',
+        botName: 'Ranger',
+        fromChatId: '11111111-1111-4111-8111-111111111111',
+        targetChatId: '44444444-4444-4444-8444-444444444444',
+        targetSessionId: '44444444-4444-4444-8444-444444444444',
+        targetChatTitle: 'Systems Architecture',
+        clientMessageId: 'msg_pending_1',
+        itemNotTransferred: {
+          number: 7,
+          uid: 'item-uid-7',
+          code: 'delivery_pending',
+          reason: 'Turn acceptance in the target chat is still pending.'
+        }
+      },
+      next: 'Handover to Systems Architecture is still pending acceptance.'
+    }
+    const { client } = mockClient(
+      [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY, ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY],
+      pendingReceipt
+    )
+
+    await runSend(client, [
+      ['from', 'orca_session_id:11111111-1111-4111-8111-111111111111'],
+      ['to', 'bot:Ranger'],
+      ['chat', '44444444-4444-4444-8444-444444444444'],
+      ['item', '7'],
+      ['type', 'handover'],
+      ['subject', 'Pending handover']
+    ])
+    const view = printOrchestrationResultMock.mock.calls[0]![2]
+    expect(view.fields(pendingReceipt)).toMatchObject({
+      handedOverTo: '44444444-4444-4444-8444-444444444444',
+      delivery: 'pending',
+      itemNotTransferred: 7,
+      itemNotTransferredReason: 'Turn acceptance in the target chat is still pending.'
+    })
+
+    await runSend(client, [
+      ['from', 'orca_session_id:11111111-1111-4111-8111-111111111111'],
+      ['to', 'bot:Ranger'],
+      ['chat', '44444444-4444-4444-8444-444444444444'],
+      ['item', '7'],
+      ['type', 'handover'],
+      ['subject', 'Pending handover'],
+      ['full', true]
+    ])
+    const formatter = printResultMock.mock.calls[0]![2]
+    const formatted = formatter(pendingReceipt)
+    expect(formatted).toContain('pending acceptance')
+    expect(formatted).toContain('item #7 not transferred')
+  })
+
   it('documents --type handover in CLI spec notes and flag help', () => {
     const help = ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP['orchestration send']!
     expect(help.type).toContain('handover')

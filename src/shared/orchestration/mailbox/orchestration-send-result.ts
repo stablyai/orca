@@ -29,8 +29,15 @@ export type OrchestrationHandoverTransferredItem = {
   unchanged?: true
 }
 
+export type OrchestrationHandoverItemTransferFailure = {
+  number: number
+  uid: string
+  code: string
+  reason: string
+}
+
 export type OrchestrationHandoverReceipt = {
-  delivered: true
+  delivered: boolean
   botId: string
   botName: string
   fromChatId: string
@@ -39,8 +46,12 @@ export type OrchestrationHandoverReceipt = {
   targetChatTitle?: string | null
   clientMessageId: string
   queued?: true
+  /** True when the turn was submitted to the target chat but acceptance is still pending/unconfirmed. */
+  pending?: true
   createdChat?: true
   transferredItem?: OrchestrationHandoverTransferredItem
+  /** Present when the turn was delivered or submitted, but the requested --item was not moved. */
+  itemNotTransferred?: OrchestrationHandoverItemTransferFailure
 }
 
 export type OrchestrationSendResult = {

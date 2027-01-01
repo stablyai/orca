@@ -166,6 +166,15 @@ export class BotItemsWrites {
         )
       }
       assertBotItemVersion(item, options.expectedVersion)
+      if (
+        options.expectedChatId !== undefined &&
+        (item.chatId !== options.expectedChatId || item.assigneeKind !== null)
+      ) {
+        throw new BotItemError(
+          'item_changed',
+          `Item ${item.number} moved to another chat or owner since you checked it, so its ownership was not overwritten. Read it with \`orca bot item show ${item.number}\`.`
+        )
+      }
       const bot = target.kind === 'bot' ? target : null
       const nextChat = bot?.chatId ?? item.chatId
       const same = bot
