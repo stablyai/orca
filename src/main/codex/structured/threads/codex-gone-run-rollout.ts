@@ -123,11 +123,11 @@ export async function physicalLocalCodexGoneRunPath(
   return physical
 }
 
-export async function readCodexGoneRunRolloutTail(
+export async function readCodexGoneRunRolloutTailWithSize(
   home: string,
   suffix: string,
-  signal: AbortSignal
-): Promise<string | null> {
+  signal?: AbortSignal
+): Promise<{ tail: string; size: number } | null> {
   try {
     const root = await physicalLocalCodexGoneRunPath(join(home, 'sessions'), signal)
     const file = await physicalLocalCodexGoneRunPath(join(root, ...suffix.split('/')), signal, root)
@@ -161,10 +161,13 @@ export async function readCodexGoneRunRolloutTail(
         throw new Error('Codex rollout changed during recovery')
       }
       if (length <= MAX_TAIL_BYTES) {
-        return buffer.toString('utf8')
+        return { tail: buffer.toString('utf8'), size: info.size }
       }
       const firstNewline = buffer.indexOf(0x0a)
-      return firstNewline === -1 ? '' : buffer.toString('utf8', firstNewline + 1)
+      return {
+        tail: firstNewline === -1 ? '' : buffer.toString('utf8', firstNewline + 1),
+        size: info.size
+      }
     } finally {
       await handle.close()
     }
@@ -174,4 +177,12 @@ export async function readCodexGoneRunRolloutTail(
     }
     throw error
   }
+}
+
+export async function readCodexGoneRunRolloutTail(
+  home: string,
+  suffix: string,
+  signal: AbortSignal
+): Promise<string | null> {
+  return (await readCodexGoneRunRolloutTailWithSize(home, suffix, signal))?.tail ?? null
 }

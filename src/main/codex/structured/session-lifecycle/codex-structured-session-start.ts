@@ -26,6 +26,7 @@ import type { CodexSubagentExecutions } from '../background-work/codex-subagent-
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
+import { unsavedCodexCopy } from '../threads/codex-external-lock-fork'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
 import { prepareCodexThreadLaunch } from '../launch/codex-background-compaction'
@@ -43,6 +44,7 @@ import {
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
 import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import * as sessionState from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 
@@ -64,6 +66,91 @@ type CodexOpenContext = {
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
   unbindReadingControl?: () => void
+}
+
+function codexSessionHeldByOther(
+  sessions: Map<string, sessionState.CodexSession>,
+  acquisitions: sessionState.CodexAcquisitionRegistry,
+  attempt: sessionState.CodexAcquisitionAttempt,
+  resumeThreadId: string | null
+): boolean {
+  if (resumeThreadId === null) {
+    return false
+  }
+  for (const s of sessions.values()) {
+    if (!s.ended && s.threadId === resumeThreadId) {
+      return true
+    }
+  }
+  return acquisitions.holdsThread?.(resumeThreadId, attempt) === true
+}
+
+function codexSessionRolloutHome(launch: sessionState.CodexStructuredLaunch): string {
+  return launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+}
+
+function codexSessionLineageIds(
+  threadId: string,
+  priorThreadIds: readonly string[] | undefined,
+  forkedFromThreadId: string | undefined
+): string[] | undefined {
+  const ids = [
+    ...new Set([
+      threadId,
+      ...(priorThreadIds ?? []),
+      ...(forkedFromThreadId ? [forkedFromThreadId] : [])
+    ])
+  ]
+  return ids.length > 1 ? ids : undefined
+}
+
+function codexOpenedLinkOrigin(
+  opened: { supersededThreadId?: string; forkedFromThreadId?: string },
+  resumeThreadId: string | null
+) {
+  if (opened.supersededThreadId) {
+    return { resumed: false as const, supersedesThreadId: opened.supersededThreadId }
+  }
+  if (opened.forkedFromThreadId) {
+    return { resumed: false as const, forkedFromThreadId: opened.forkedFromThreadId }
+  }
+  return { resumed: resumeThreadId !== null }
+}
+
+/** When this start may go on in a copy of a thread another app holds, and who cleans one up. */
+function codexCopyPolicy(
+  { launch, sessions, acquisitions, attempt, sharedServer, deps }: CodexOpenContext,
+  sessionId: string
+): Partial<Parameters<typeof codexBotTools.openCodexThreadFitted>[1]> {
+  return {
+    heldByOtherSession: () =>
+      codexSessionHeldByOther(sessions, acquisitions, attempt, launch.resumeThreadId),
+    // A shared server's late reply can't be cleaned up without racing its other chats.
+    copyBlocked: launch.copyBlocked === true || sharedServer,
+    rolloutHome: codexSessionRolloutHome(launch),
+    onForkSent: (discard) => {
+      attempt.discardFork = discard
+    },
+    onForkLeft: (forkThreadId, error) =>
+      deps.logger?.warn('deleting an unused copy of a Codex thread failed', {
+        scope: 'codex-lock-fork',
+        sessionId,
+        threadId: forkThreadId,
+        error
+      })
+  }
+}
+
+/** The session deletes its copy on close until the host starts saving it as the chat's own. */
+function handCopyToSession(
+  attempt: sessionState.CodexAcquisitionAttempt,
+  session: sessionState.CodexSession
+): Pick<StructuredAgentSessionProviderOpenResult, 'linkNotice' | 'unsavedCopy'> {
+  const discardFork = attempt.discardFork
+  const { claim, discard, discardOnClose } = unsavedCodexCopy(async () => discardFork?.())
+  attempt.discardFork = undefined
+  session.discardCopy = discardOnClose
+  return { linkNotice: 'continued-in-copy', unsavedCopy: { claim, discard } }
 }
 
 /** The host owns the open promise and closes the spawned child if this rejects. */
@@ -110,7 +197,11 @@ export async function openCodexStructuredSession(
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
       connection,
-      { ...prepared.launch, commandEnv },
+      {
+        ...prepared.launch,
+        commandEnv,
+        ...codexCopyPolicy(start, sessionId)
+      },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
       log
     )
@@ -131,9 +222,17 @@ export async function openCodexStructuredSession(
     assertCurrent: current,
     ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {})
   })
+  const lineageThreadIds = codexSessionLineageIds(
+    threadId,
+    launch.priorThreadIds,
+    opened.forkedFromThreadId
+  )
   if (!keptRunning && translator && input.events && (returnedTurns.length > 0 || resumed)) {
     await waitForPromiseWithSignal(
-      catchUp(input.events, threadId, {
+      // A copy can still be given up, so what it inherited is saved as its source's.
+      catchUp(input.events, opened.forkedFromThreadId ?? threadId, {
+        ...(opened.forkedFromThreadId ? { readThreadId: threadId } : {}),
+        ...(lineageThreadIds ? { lineageThreadIds } : {}),
         returnedTurns,
         paginate: opened.historyMode === 'paginated' || returnedTurns.length === 0,
         liveTurns: rebuilt,
@@ -261,6 +360,7 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
+  const copy = opened.forkedFromThreadId ? handCopyToSession(attempt, session) : {}
   for (const event of attempt.window.drain()) {
     event()
   }
@@ -296,13 +396,12 @@ export async function openCodexStructuredSession(
     link: codexProviderHandleLink({
       threadId,
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),
-      ...(opened.supersededThreadId
-        ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed }),
+      ...codexOpenedLinkOrigin(opened, launch.resumeThreadId),
       fence: input.fence,
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()
     }),
+    ...copy,
     reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session),
     // A compaction restores this launch's instructions, but a thread already loaded keeps older ones.
     ...(!resumed || !(keptRunning || rebuilt || start.sharedServer)

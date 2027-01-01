@@ -73,9 +73,11 @@ type CodexProviderHandleLinkInput = {
   observedAt: number
   codexRolloutSuffix?: string
 } & (
-  | { origin?: 'adopted'; resumed: boolean; supersedesThreadId?: never }
+  | { origin?: 'adopted'; resumed: boolean; supersedesThreadId?: never; forkedFromThreadId?: never }
   /** Only a newly created thread can supersede an unsaved predecessor. */
-  | { origin?: never; resumed: false; supersedesThreadId: string }
+  | { origin?: never; resumed: false; supersedesThreadId: string; forkedFromThreadId?: never }
+  /** A fork continuing an externally writer-locked conversation. */
+  | { origin?: never; resumed: false; forkedFromThreadId: string; supersedesThreadId?: never }
 )
 
 export function codexProviderHandleLink(
@@ -84,10 +86,18 @@ export function codexProviderHandleLink(
   return {
     linkId: input.linkId ?? `codex-${input.fence}-${input.threadId}`.slice(0, 128),
     handle: codexProviderHandle(input.threadId),
-    origin: input.origin ?? (input.resumed ? 'resumed' : 'created'),
+    origin:
+      input.origin ?? (input.forkedFromThreadId ? 'forked' : input.resumed ? 'resumed' : 'created'),
     mintedAtFence: input.fence,
     observedAt: input.observedAt,
     ...(input.codexRolloutSuffix ? { codexRolloutSuffix: input.codexRolloutSuffix } : {}),
+    ...(input.forkedFromThreadId
+      ? {
+          forkedFromKey: agentSessionProviderHandleKey(
+            codexProviderHandle(input.forkedFromThreadId)
+          )
+        }
+      : {}),
     ...(input.supersedesThreadId
       ? {
           supersedesKey: agentSessionProviderHandleKey(

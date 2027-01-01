@@ -3,7 +3,11 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import {
+  tryForkIdleExternallyLockedCodexThread,
+  type CodexForkCleanup
+} from './codex-external-lock-fork'
 import {
   isCodexAppServerRequestError,
   type CodexAppServerRequestError
@@ -34,6 +38,7 @@ export type CodexOpenedThread = {
   threadId: string
   reportedPermissionMode?: string | null
   supersededThreadId?: string
+  forkedFromThreadId?: string
   thread?: Record<string, unknown>
   historyMode?: 'legacy' | 'paginated'
   model?: string
@@ -155,26 +160,78 @@ function shellEnvironmentSetConfig(
   )
 }
 
+type CodexThreadOpenLaunch = CodexForkCleanup & {
+  cwd: string
+  /** null is the user's own home. */
+  codexHome?: string | null
+  resumeThreadId: string | null
+  supersedeIfUnsaved?: boolean
+  heldByOtherSession?: () => boolean
+  /** This chat must not go on in a copy now: a rewind is pending, or its server is shared. */
+  copyBlocked?: boolean
+  rolloutHome?: string | null
+  permissionPolicy?: CodexStructuredPermissionPolicy
+  /** Avoid a duplicate base prompt caused by switching models on the first turn. */
+  model?: string
+  threadConfig?: Record<string, unknown>
+  commandEnv?: Record<string, string>
+  developerInstructions?: string
+  ephemeral?: boolean
+  resumeEvidence?: CodexResumeEvidence
+}
+
+/** The chat goes on in its own copy when only another app's idle hold stops it; otherwise refuses. */
+async function continueLockedThread(input: {
+  connection: Pick<CodexAppServerConnection, 'request'>
+  launch: CodexThreadOpenLaunch
+  error: CodexAppServerRequestError
+  stuckWriter: boolean
+  resumeThreadId: string
+  threadSettings: Record<string, unknown>
+  config: Record<string, unknown>
+  timeoutMs: number | null | undefined
+  signal?: AbortSignal
+}): Promise<Record<string, unknown>> {
+  const { launch, error, stuckWriter, resumeThreadId } = input
+  const heldByOrca = stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
+  const forked =
+    heldByOrca || launch.copyBlocked || launch.ephemeral
+      ? null
+      : await tryForkIdleExternallyLockedCodexThread({
+          connection: input.connection,
+          sourceThreadId: resumeThreadId,
+          rolloutHome: launch.rolloutHome,
+          isHeldByOtherSession: launch.heldByOtherSession,
+          threadSettings: input.threadSettings,
+          config: input.config,
+          threadConfig: launch.threadConfig,
+          model: launch.model,
+          timeoutMs: input.timeoutMs,
+          signal: input.signal,
+          onForkSent: launch.onForkSent,
+          onForkLeft: launch.onForkLeft
+        })
+  if (forked) {
+    return forked
+  }
+  throw withProviderDiagnostic(
+    Object.assign(
+      new AgentSessionAcquisitionRefusal(
+        error.message,
+        heldByOrca ? 'conversationHeldByOrcaServer' : 'conversationOpenElsewhere'
+      ),
+      { cause: error }
+    ),
+    providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
+  )
+}
+
 /** What the opens of one start learned about the saved thread they resume. */
 type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
-  launch: {
-    cwd: string
-    /** null is the user's own home. */
-    codexHome?: string | null
-    resumeThreadId: string | null
-    supersedeIfUnsaved?: boolean
-    permissionPolicy?: CodexStructuredPermissionPolicy
-    /** Avoid a duplicate base prompt caused by switching models on the first turn. */
-    model?: string
-    threadConfig?: Record<string, unknown>
-    commandEnv?: Record<string, string>
-    developerInstructions?: string
-    ephemeral?: boolean
-    resumeEvidence?: CodexResumeEvidence
-  },
+  launch: CodexThreadOpenLaunch,
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
   signal?: AbortSignal
@@ -203,6 +260,7 @@ export async function openCodexThread(
     )
   }
   let supersededThreadId: string | undefined
+  let forkedFromThreadId: string | undefined
   let opened: unknown
   if (!resumeThreadId) {
     opened = await startThread()
@@ -289,40 +347,43 @@ export async function openCodexThread(
         connection.markOutdated?.(resumeThreadId)
       }
       if (stuckWriter || isCodexActiveWriterError(error, resumeThreadId)) {
-        throw withProviderDiagnostic(
-          Object.assign(
-            new AgentSessionAcquisitionRefusal(
-              error.message,
-              stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
-                ? 'conversationHeldByOrcaServer'
-                : 'conversationOpenElsewhere'
+        opened = await continueLockedThread({
+          connection,
+          launch,
+          error,
+          stuckWriter,
+          resumeThreadId,
+          threadSettings,
+          config,
+          timeoutMs,
+          signal
+        })
+        forkedFromThreadId = resumeThreadId
+      } else {
+        if (!isCodexNoRolloutError(error, resumeThreadId)) {
+          throw error
+        }
+        if (!launch.supersedeIfUnsaved || evidence.archived) {
+          throw withProviderDiagnostic(
+            Object.assign(
+              new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),
+              { cause: error }
             ),
-            { cause: error }
-          ),
-          providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
-        )
+            providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
+          )
+        }
+        supersededThreadId = resumeThreadId
+        opened = await startThread()
       }
-      if (!isCodexNoRolloutError(error, resumeThreadId)) {
-        throw error
-      }
-      if (!launch.supersedeIfUnsaved || evidence.archived) {
-        throw withProviderDiagnostic(
-          Object.assign(
-            new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),
-            { cause: error }
-          ),
-          providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
-        )
-      }
-      supersededThreadId = resumeThreadId
-      opened = await startThread()
     }
   }
   const threadId = readCodexThreadId(opened)
   if (!threadId) {
     throw new Error('codex app-server did not name the thread it opened')
   }
-  if (supersededThreadId === undefined && resumeThreadId && threadId !== resumeThreadId) {
+  const threadChanged =
+    supersededThreadId === undefined && forkedFromThreadId === undefined && resumeThreadId
+  if (threadChanged && threadId !== resumeThreadId) {
     throw new Error(`codex app-server resumed ${threadId} instead of ${resumeThreadId}`)
   }
   const result = opened as Record<string, unknown>
@@ -347,6 +408,7 @@ export async function openCodexThread(
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),
+    ...(forkedFromThreadId === undefined ? {} : { forkedFromThreadId }),
     thread,
     ...(ephemeral ? { ephemeral: true as const } : {}),
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'

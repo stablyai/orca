@@ -23932,6 +23932,7 @@
         "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
         "continuedOutside": "Bu sohbetin dışında devam edildi.",
         "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+        "continuedInCopy": "Bu Codex konuşması başka bir uygulamada açık olduğundan Orca bir kopyada devam etti. Birindeki yeni mesajlar diğerinde görünmez.",
         "continuedInNewHome": "Yeni bir ana sohbette devam edildi.",
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",

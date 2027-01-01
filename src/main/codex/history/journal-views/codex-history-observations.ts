@@ -69,7 +69,8 @@ export function createCodexHistoryObservations(input: {
     async restore(
       turn: Record<string, unknown>,
       shifted?: ReadonlyMap<number, AgentJournalItemIdentity | null>,
-      continued = false
+      continued = false,
+      storageThreadId = input.threadId
     ) {
       input.check()
       const turnId = turn.id
@@ -79,7 +80,9 @@ export function createCodexHistoryObservations(input: {
       if (turn.threadId !== undefined && turn.threadId !== input.threadId) {
         throw new Error('invalid-thread')
       }
-      const turnKey = agentJournalItemKey(historyTurnIdentity(input, turnId))
+      const turnKey = agentJournalItemKey(
+        historyTurnIdentity({ ...input, threadId: storageThreadId }, turnId)
+      )
       const imported = input.unfinishedImport === turnId
       if (!group) {
         group = {
@@ -146,12 +149,12 @@ export function createCodexHistoryObservations(input: {
           continue
         }
         const identity: AgentJournalItemIdentity = imported
-          ? importedMessageIdentity(input.threadId, record.id)
+          ? importedMessageIdentity(storageThreadId, record.id)
           : message
-            ? { provider: 'codex', threadId: input.threadId, turnId, ordinal: slot }
+            ? { provider: 'codex', threadId: storageThreadId, turnId, ordinal: slot }
             : live
-              ? codexNonMessageIdentity(input.threadId, turnId, record.id)
-              : codexNonMessageIdentity(input.threadId, turnId, record.id, true)
+              ? codexNonMessageIdentity(storageThreadId, turnId, record.id)
+              : codexNonMessageIdentity(storageThreadId, turnId, record.id, true)
         const key = agentJournalItemKey(identity)
         const metadata =
           retainedSize(
@@ -186,7 +189,8 @@ export function createCodexHistoryObservations(input: {
           continue
         }
         const at = identity.provider === 'codex' ? shifted?.get(identity.ordinal) : undefined
-        const resolved = at === null ? null : address(at ?? identity, observed, target)
+        const resolved =
+          at === null ? null : address(at ?? identity, observed, target, storageThreadId)
         const previous = resolved ? target.items.get(resolved.key) : undefined
         const chosen = previous
           ? {
@@ -300,7 +304,7 @@ export function createCodexHistoryObservations(input: {
         source,
         refusedInvocations,
         charge,
-        savedParent: (id) => savedParent(id, target)
+        savedParent: (id) => savedParent(id, target, storageThreadId)
       })
       for (const [key, old] of prior) {
         if (old && target.items.get(key) !== old) {

@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleCheck } from 'lucide-react-native'
+import { AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
 import type { AgentCliUpdateRun } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
@@ -30,6 +30,17 @@ export function MobileNativeChatHostStatusRow({
         presentation={presentation}
         fontScale={fontScale}
         names={names}
+        onLongPress={onLongPress}
+      />
+    )
+  }
+  if (tone === 'notice') {
+    return (
+      <MobileNativeChatNoticeCard
+        icon={Info}
+        tone="neutral"
+        text={nativeChatHostStatusCopy(t)[presentation]}
+        fontScale={fontScale}
         onLongPress={onLongPress}
       />
     )

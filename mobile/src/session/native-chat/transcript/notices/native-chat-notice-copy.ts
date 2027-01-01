@@ -53,6 +53,10 @@ export function nativeChatHostStatusCopy(t: Translate) {
       'chat.hostStatus.continuedOutsideRewound',
       "Continued outside this chat. Earlier replies above are no longer in this conversation's history."
     ),
+    'continued-in-copy': t(
+      'chat.hostStatus.continuedInCopy',
+      "Another app has this Codex conversation open, so Orca continued in a copy. New messages in one won't appear in the other."
+    ),
     'continued-in-new-home': t(
       'chat.hostStatus.continuedInNewHome',
       'Continued in a new Home Chat.'

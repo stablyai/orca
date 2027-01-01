@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS,
+  agentSessionProviderHandleChainFitsFork,
   appendAgentSessionProviderHandleLink,
   decodePersistedAgentSessionProviderHandleChain,
   encodePersistedAgentSessionProviderHandleChain,
@@ -106,6 +107,33 @@ describe('provider handle chain at its cap', () => {
       'resumed-4'
     ])
     expect(isAgentSessionProviderHandleChain(next)).toBe(true)
+  })
+
+  it('allows forks only while the chat could still start after one', () => {
+    let chain: AgentSessionProviderHandleLink[] = [created(0)]
+    const restart = () => {
+      const { nativeId } = chain.at(-1)!.handle
+      const fence = chain.at(-1)!.mintedAtFence + 1
+      chain = appendAgentSessionProviderHandleLink(chain, {
+        ...resumed(fence),
+        handle: { ...chain.at(-1)!.handle, nativeId }
+      })
+    }
+    for (let copies = 0; agentSessionProviderHandleChainFitsFork(chain); copies += 1) {
+      expect(copies).toBeLessThan(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+      const head = chain.at(-1)!
+      chain = appendAgentSessionProviderHandleLink(
+        chain,
+        forked(head.mintedAtFence + 1, `copy-${copies}`, head)
+      )
+      restart()
+    }
+    expect(chain.length).toBeGreaterThanOrEqual(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1)
+    restart()
+    restart()
+    // Plain restarts alone never use the room up.
+    const restarted = restartedChain(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    expect(agentSessionProviderHandleChainFitsFork(restarted)).toBe(true)
   })
 
   it('never leaves two neighbours that read as one retried resume', () => {

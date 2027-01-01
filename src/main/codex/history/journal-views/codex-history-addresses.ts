@@ -22,7 +22,8 @@ export function codexHistoryAddresses(input: {
   const sameTurn = (
     saved: AgentJournalRenderItem,
     key: string,
-    turn: CodexHistoryObservedTurn
+    turn: CodexHistoryObservedTurn,
+    storageThreadId: string
   ): boolean => {
     if (input.helper && saved.agentId !== input.threadId) {
       return false
@@ -32,7 +33,7 @@ export function codexHistoryAddresses(input: {
     }
     const identity = parseAgentJournalItemKey(key)
     if (identity?.provider === 'codex') {
-      return identity.threadId === input.threadId && identity.turnId === turn.id
+      return identity.threadId === storageThreadId && identity.turnId === turn.id
     }
     if (
       identity?.provider === 'orca' &&
@@ -40,7 +41,7 @@ export function codexHistoryAddresses(input: {
     ) {
       const encoded = identity.clientMessageId.slice('codex-history-item:'.length)
       const parts: unknown = JSON.parse(encoded)
-      return Array.isArray(parts) && parts[1] === input.threadId && parts[2] === turn.id
+      return Array.isArray(parts) && parts[1] === storageThreadId && parts[2] === turn.id
     }
     // A live key names no turn; a helper's item ids are its own across turns.
     return input.helper === true && identity?.provider === 'orca'
@@ -48,7 +49,8 @@ export function codexHistoryAddresses(input: {
   const address = (
     identity: AgentJournalItemIdentity,
     item: CodexThreadItem,
-    turn: CodexHistoryObservedTurn
+    turn: CodexHistoryObservedTurn,
+    storageThreadId = input.threadId
   ) => {
     const key = agentJournalItemKey(identity)
     const resolved = (
@@ -66,26 +68,34 @@ export function codexHistoryAddresses(input: {
     }
     const history = row(key)
     if (history) {
-      return sameTurn(history, key, turn) ? resolved(identity, key, history) : null
+      return sameTurn(history, key, turn, storageThreadId) ? resolved(identity, key, history) : null
     }
     if (!isCodexMessageItemType(item.type)) {
-      const live = codexNonMessageIdentity(input.threadId, turn.id, item.id)
+      const live = codexNonMessageIdentity(storageThreadId, turn.id, item.id)
       const liveKey = agentJournalItemKey(live),
         saved = row(liveKey)
-      if (saved && sameTurn(saved, liveKey, turn)) {
+      if (saved && sameTurn(saved, liveKey, turn, storageThreadId)) {
         return resolved(live, liveKey, saved)
       }
     }
     return resolved(identity, key, null)
   }
-  const savedParent = (id: string, turn: CodexHistoryObservedTurn): HistoryAnchor | null => {
+  const savedParent = (
+    id: string,
+    turn: CodexHistoryObservedTurn,
+    storageThreadId = input.threadId
+  ): HistoryAnchor | null => {
     for (const identity of [
-      codexNonMessageIdentity(input.threadId, turn.id, id, true),
-      codexNonMessageIdentity(input.threadId, turn.id, id)
+      codexNonMessageIdentity(storageThreadId, turn.id, id, true),
+      codexNonMessageIdentity(storageThreadId, turn.id, id)
     ]) {
       const key = agentJournalItemKey(identity),
         saved = row(key)
-      if (saved && sameTurn(saved, key, turn) && !input.journal.presentationRemoved(key)) {
+      if (
+        saved &&
+        sameTurn(saved, key, turn, storageThreadId) &&
+        !input.journal.presentationRemoved(key)
+      ) {
         return { key, saved }
       }
     }

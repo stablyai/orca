@@ -40,6 +40,9 @@ import { spawnOf } from './codex-kept-spawns'
 export async function catchUpCodexThread(input: {
   connection: Pick<CodexAppServerConnection, 'request' | 'relay'>
   threadId: string
+  lineageThreadIds?: readonly string[]
+  /** The copy whose turns these are, while they are still saved as `threadId`'s. */
+  readThreadId?: string
   returnedTurns?: readonly unknown[]
   paginate?: boolean
   /** The server kept running since the chat last saw it: its running turns are still running. */
@@ -69,6 +72,17 @@ export async function catchUpCodexThread(input: {
   const relay = onHelperCards && connection.relay
   let limit: ReturnType<typeof helperLimit> | undefined
   let receiptsRead = false
+  const readHistoryView = (
+    history: Parameters<typeof viewOf>[0],
+    signal: AbortSignal,
+    withCards: boolean,
+    workingHelpers?: ReadonlyMap<string, string | null>,
+    withRelay?: CodexAppServerConnection['relay']
+  ) =>
+    viewOf(history, threadId, signal, !!helper, withCards, rebuild, workingHelpers, {
+      relay: withRelay,
+      lineageThreadIds: input.lineageThreadIds
+    })
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -79,7 +93,7 @@ export async function catchUpCodexThread(input: {
     timeoutMs: input.timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
     readView: (history, signal) =>
-      viewOf(history, threadId, signal, !!helper, !!onHelperCards, rebuild, undefined, relay),
+      readHistoryView(history, signal, !!onHelperCards, undefined, relay),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
       limit = undefined
       const view = await readView()
@@ -96,7 +110,7 @@ export async function catchUpCodexThread(input: {
       const read = readWindow(!!helper, {
         onSummary: limit?.onSummary,
         connection,
-        threadId,
+        threadId: input.readThreadId ?? threadId,
         signal,
         deadline,
         check,
@@ -182,8 +196,7 @@ export async function catchUpCodexThread(input: {
       receiptsRead ||= readReceipts
       const settled = unresolved.size !== view.unresolvedIds?.size
       if (!helper && (settled || history.cursor().sequence !== view.physicalCursor.sequence)) {
-        const old = view.workingHelpers
-        Object.assign(view, await viewOf(history, threadId, signal, false, false, rebuild, old))
+        Object.assign(view, await readHistoryView(history, signal, false, view.workingHelpers))
       }
       // A helper spawned with its parent's context lists the parent's turns too: they aren't its own.
       if (input.helper?.inherited?.size) {
@@ -213,6 +226,7 @@ export async function catchUpCodexThread(input: {
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
         threadId: input.threadId,
+        ...(view.turnThreads ? { turnThreads: view.turnThreads } : {}),
         epoch: history.cursor().epoch,
         signal,
         reads: history.reads,
@@ -241,15 +255,17 @@ export async function catchUpCodexThread(input: {
           )
           .sort((a, b) => rank(a) - rank(b))
         let next = 0
-        // A helper's settled turns are left as saved (only those discovery picked are restored),
-        // but the helpers they spawned still go under it.
-        const skipped = input.helper
-          ? (turn: Record<string, unknown>) => {
-              if (selectCodexHistoryTurn(turn, view)) {
-                announceCodexSpawns(turn, input.threadId, input.onSpawn)
+        // A helper's settled turns, and those a copied thread inherited, are left as saved (only
+        // those discovery picked are restored), but the helpers they spawned still go under them.
+        const skipped =
+          input.helper || view.turnThreads?.size
+            ? (turn: Record<string, unknown>) => {
+                if (selectCodexHistoryTurn(turn, view)) {
+                  const from = view.turnThreads?.get(String(turn.id)) ?? input.threadId
+                  announceCodexSpawns(turn, from, input.onSpawn)
+                }
               }
-            }
-          : undefined
+            : undefined
         const pages = loadCodexHistory(read, missing.pages, confirmReceipts, skipped)
         for await (const turn of pages) {
           check()

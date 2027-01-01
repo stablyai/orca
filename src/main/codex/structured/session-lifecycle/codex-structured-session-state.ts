@@ -46,6 +46,11 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   cwd: string
   codexHome: string | null
   resumeThreadId: string | null
+  /** Codex thread IDs in the active conversation lineage before this start. */
+  priorThreadIds?: readonly string[]
+  /** The chat must stay on its saved thread: a rewind of it is not settled, or the handle chain has
+   *  no room for a copy. */
+  copyBlocked?: boolean
   /** Replace an unsaved thread created by this session; never supersede a proven resume. */
   supersedeIfUnsaved?: boolean
   permissionPolicy?: CodexStructuredPermissionPolicy
@@ -231,6 +236,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** Ephemeral compatibility roster; durable child records own runtime state. */
   backgroundTasks: CodexBackgroundTaskTracker
   skillReport?: CodexSkillReport
+  /** Deletes the copy this session opened on, unless the host already started saving it. */
+  discardCopy?: () => Promise<void>
   unbindReadingControl?: () => void
   /** Terminates this exact child as an unexpected death and enters host recovery. */
   forceCloseUnexpected?: (reason: Error) => Promise<boolean>
@@ -279,6 +286,12 @@ export type CodexAcquisitionAttempt = {
   readonly freshness: CodexCliFreshnessSnapshot
   auth?: CodexSessionAuthState
   acquisitionGeneration?: string
+  /** The thread this start continues, known to other chats' starts from its first step. */
+  resumeThreadId?: string | null
+  /** Another chat's start found this one on the same thread, so neither may copy it. */
+  threadContested?: true
+  /** Deletes the copy this start made and hasn't handed over yet. */
+  discardFork?: () => Promise<void>
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
   cancelled: boolean
@@ -322,6 +335,28 @@ export class CodexAcquisitionRegistry {
 
   get(sessionId: string): CodexAcquisitionAttempt | undefined {
     return this.attempts.get(sessionId)
+  }
+
+  /** Two chats starting on one thread both learn of it, whichever registers first. */
+  setThread(attempt: CodexAcquisitionAttempt, threadId: string | null): void {
+    attempt.resumeThreadId = threadId
+    for (const other of this.othersOn(threadId, attempt)) {
+      other.threadContested = true
+      attempt.threadContested = true
+    }
+  }
+
+  holdsThread(threadId: string, except: CodexAcquisitionAttempt): boolean {
+    return except.threadContested === true || this.othersOn(threadId, except).length > 0
+  }
+
+  /** A stopped start still counts until its server is proven gone. */
+  private othersOn(threadId: string | null, except: CodexAcquisitionAttempt) {
+    return threadId === null
+      ? []
+      : [...this.attempts.values()].filter(
+          (other) => other !== except && !other.exitProven && other.resumeThreadId === threadId
+        )
   }
 
   deleteIfCurrent(sessionId: string, attempt: CodexAcquisitionAttempt): void {

@@ -21,6 +21,8 @@ export type CodexHistoryJournalView = {
   unresolvedIds?: ReadonlySet<string>
   /** Provider turns represented by saved rows or native receipts. */
   known: ReadonlySet<string>
+  /** Prior lineage thread that originally saved a turn, when it differs from the current head. */
+  turnThreads?: ReadonlyMap<string, string>
   terminal?: ReadonlySet<string>
   spawns?: ReadonlyMap<string, NonNullable<AgentJournalTurnLifecycle['codexSpawnedHelpers']>>
   assistants?: ReadonlySet<string>
@@ -60,9 +62,19 @@ export async function readCodexHistoryJournalView(
   helperCards = false,
   savedSpawns = false,
   workingHelpers?: ReadonlyMap<string, string | null>,
-  relay?: CodexAppServerConnection['relay']
+  {
+    relay,
+    lineageThreadIds
+  }: { relay?: CodexAppServerConnection['relay']; lineageThreadIds?: readonly string[] } = {}
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
-  const query = { threadId, helper, helperCards, savedSpawns, workingHelpers }
+  const query = {
+    threadId,
+    ...(lineageThreadIds?.length ? { lineageThreadIds } : {}),
+    helper,
+    helperCards,
+    savedSpawns,
+    workingHelpers
+  }
   return captureHistoryCatchUpView(
     journal,
     async () => {

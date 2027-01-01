@@ -38,6 +38,8 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
         'components.native-chat.notices.continuedOutsideRewound',
         HOST_STATUS_COPY[presentation]
       )
+    case 'continued-in-copy':
+      return t('components.native-chat.notices.continuedInCopy', HOST_STATUS_COPY[presentation])
     case 'continued-in-new-home':
       return t('components.native-chat.notices.continuedInNewHome', HOST_STATUS_COPY[presentation])
     case 'antigravity-outdated':

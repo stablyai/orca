@@ -23111,6 +23111,7 @@
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
         "continuedOutsideRewound": "このチャットの外で続けられました。これより上にある以前の返信は、この会話の履歴にはもう含まれていません。",
+        "continuedInCopy": "この Codex の会話は別のアプリで開かれているため、Orca はコピーで続行しました。一方の新しいメッセージは、もう一方には表示されません。",
         "continuedInNewHome": "新しいホームチャットで続けられました。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",

@@ -23113,6 +23113,7 @@
         "historyItemTooLarge": "채팅의 이 부분은 너무 커서 표시할 수 없습니다.",
         "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
         "continuedOutsideRewound": "이 채팅 밖에서 이어졌습니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
+        "continuedInCopy": "다른 앱에서 이 Codex 대화를 열어 두어 Orca가 사본에서 계속했습니다. 한쪽의 새 메시지는 다른 쪽에 표시되지 않습니다.",
         "continuedInNewHome": "새 홈 채팅에서 이어졌습니다.",
         "stoppedBeforeStart": "수동으로 중지됨",
         "dismiss": "닫기",

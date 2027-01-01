@@ -46,6 +46,7 @@ import {
 export function createCodexHistoryImportPlan(input: {
   sessionId: string
   threadId: string
+  turnThreads?: ReadonlyMap<string, string>
   unfinishedImport?: string
   epoch: string
   signal?: AbortSignal
@@ -76,12 +77,16 @@ export function createCodexHistoryImportPlan(input: {
     journal,
     retainedHelperBytes: () => helperBytes
   })
-  const refusedOpener = (turn: CodexHistoryObservedTurn): HistoryAnchor | null => {
+  const threadFor = (turnId: string): string => input.turnThreads?.get(turnId) ?? input.threadId
+  const refusedOpener = (
+    turn: CodexHistoryObservedTurn,
+    turnThreadId: string
+  ): HistoryAnchor | null => {
     const saved = turn.saved?.body
     if (turn.items.size || saved?.kind !== 'turn' || saved.state !== 'running') {
       return null
     }
-    const key = agentJournalItemKey(codexRefusedPromptIdentity(input.threadId, turn.id))
+    const key = agentJournalItemKey(codexRefusedPromptIdentity(turnThreadId, turn.id))
     const refusal = journal.item(key)
     return refusal?.body.kind === 'status' ? { key, saved: refusal } : null
   }
@@ -94,11 +99,12 @@ export function createCodexHistoryImportPlan(input: {
     if (!turn || turn.hidden) {
       return observations.release()
     }
-    const identity = historyTurnIdentity(input, turn.id)
+    const turnThreadId = threadFor(turn.id)
+    const identity = historyTurnIdentity({ ...input, threadId: turnThreadId }, turn.id)
     const helperScope = helper?.turnScope(turn.source.startedAt)
     const scope: AgentJournalTurnScope = helperScope ?? { kind: 'turn', turnItemId: turn.key }
     const live = input.liveTurns === true && turn.reported === 'inProgress'
-    const lifecycle = historicalTurnLifecycle(input.threadId, turn.source, live)
+    const lifecycle = historicalTurnLifecycle(turnThreadId, turn.source, live)
     if (!lifecycle) {
       return observations.release()
     }
@@ -164,7 +170,7 @@ export function createCodexHistoryImportPlan(input: {
       return true
     }
     for (const { item, anchors } of turn.items.values()) {
-      for (const announcement of readCodexSubagentAnnouncements(item, input.threadId)) {
+      for (const announcement of readCodexSubagentAnnouncements(item, turnThreadId)) {
         input.check()
         if (announcement.spawned) {
           input.onSpawn?.(announcement.agentThreadId, turn.id, item)
@@ -215,7 +221,7 @@ export function createCodexHistoryImportPlan(input: {
       }
       const body = codexTurnLifecycleBody(lifecycle)
       withSavedTurnTiming(body, turn.saved?.body)
-      const refusal = body.outcome === 'success' ? refusedOpener(turn) : null
+      const refusal = body.outcome === 'success' ? refusedOpener(turn, turnThreadId) : null
       if (refusal) {
         require(refusal)
         body.outcome = 'failure'
@@ -253,7 +259,7 @@ export function createCodexHistoryImportPlan(input: {
         compacted = true
         chosenIdentity = {
           provider: 'orca',
-          clientMessageId: `codex-compaction:${codexCompactionKey(input.threadId, turn.id)}`
+          clientMessageId: `codex-compaction:${codexCompactionKey(turnThreadId, turn.id)}`
         }
         saved = journal.item(agentJournalItemKey(chosenIdentity))
         translated = projectCodexHistoryItem(item, saved)
@@ -306,8 +312,13 @@ export function createCodexHistoryImportPlan(input: {
       if (observations.group && observations.group.id !== turn.id) {
         this.completeTurn()
       }
-      const shifted = await readCodexHistoryItems(input, turn, journal)
-      await observations.restore(turn, shifted, following?.id === turn.id)
+      const turnThreadId = threadFor(String(turn.id))
+      const shifted = await readCodexHistoryItems(
+        { ...input, threadId: turnThreadId },
+        turn,
+        journal
+      )
+      await observations.restore(turn, shifted, following?.id === turn.id, turnThreadId)
     },
     completeTurn: () => {
       completeTurn()

@@ -92,12 +92,16 @@ export async function cancelCodexAcquisitionAttempt(
   if (!attempt) {
     return true
   }
+  const cancel = () => {
+    attempt.historyCatchUp?.abort()
+    attempt.cancelled = true
+    attempt.requestedClose = requestedClose
+  }
+  cancel()
+  // Only this server can delete the copy it made; closing it first would leave the copy behind.
+  await attempt.discardFork?.()
   const closed = await cancelProcessAcquisition({
-    cancel: () => {
-      attempt.historyCatchUp?.abort()
-      attempt.cancelled = true
-      attempt.requestedClose = requestedClose
-    },
+    cancel,
     connection: () => attempt.window.connection,
     exitProven: () => attempt.exitProven,
     finished: attempt.finished

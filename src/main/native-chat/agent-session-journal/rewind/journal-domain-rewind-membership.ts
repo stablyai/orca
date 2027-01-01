@@ -6,12 +6,13 @@ export type JournalRewindMembership = {
   floor: number
   boundary: JournalRewindBoundary
   nativeId: string
+  lineageIds?: readonly string[]
   /** Turns are Orca's turn records (Claude's and portable rewinds), not the provider's turn ids. */
   byTurnRecord: boolean
 }
 
-export const JOURNAL_REWIND_CONTEXT = `WITH rewind_context(session_id,epoch,floor,sequence,sequence_index,ordinal,native_id)
-  AS (VALUES(?,?,?,?,?,?,?))`
+export const JOURNAL_REWIND_CONTEXT = `WITH rewind_context(session_id,epoch,floor,sequence,sequence_index,ordinal,native_id,lineage_json)
+  AS (VALUES(?,?,?,?,?,?,?,?))`
 
 export function rewindContextBindings(scope: JournalSqlScope, plan: JournalRewindMembership) {
   return [
@@ -20,7 +21,8 @@ export function rewindContextBindings(scope: JournalSqlScope, plan: JournalRewin
     plan.boundary.sequence,
     plan.boundary.sequenceIndex,
     plan.boundary.ordinal,
-    plan.nativeId
+    plan.nativeId,
+    JSON.stringify([...new Set([plan.nativeId, ...(plan.lineageIds ?? [])])])
   ] as const
 }
 
@@ -38,7 +40,7 @@ export const JOURNAL_REWIND_NATIVE_TURN = `CASE WHEN ${adopted} THEN send.codex_
 export function rewindMember(byTurnRecord: boolean): string {
   return byTurnRecord
     ? "CASE WHEN item.turn_scope_kind='turn' THEN item.turn_item_id END"
-    : `CASE WHEN (${JOURNAL_REWIND_THREAD})=context.native_id THEN (${JOURNAL_REWIND_NATIVE_TURN})
+    : `CASE WHEN (${JOURNAL_REWIND_THREAD}) IN (SELECT value FROM json_each(context.lineage_json)) THEN (${JOURNAL_REWIND_NATIVE_TURN})
     WHEN item.turn_scope_kind='turn' THEN owner.provider_turn_id ELSE item.provider_turn_id END`
 }
 

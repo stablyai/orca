@@ -2,7 +2,10 @@ import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../../sqlite/sync-database'
 import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-session/records/agent-session-store-row-rules'
 import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  activeCodexLineageThreadIds,
+  agentSessionProviderHandleChainHead
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   agentSessionJournalProviderHandle,
   claudeProviderHandle
@@ -27,6 +30,28 @@ import {
   sameJournalConversation,
   usableJournalHistoryOrigin
 } from '../context-epochs/journal-history-origin'
+
+function rewindHistoryOrigin(
+  previous: ReturnType<typeof readJournalDomainContextHead>['historyOrigin'],
+  providerHandle: ReturnType<typeof agentSessionJournalProviderHandle>,
+  lineageIds: readonly string[],
+  nativeOrigin: { providerHandle: typeof providerHandle; raw: unknown } | undefined
+) {
+  if (nativeOrigin) {
+    return nativeOrigin
+  }
+  if (!previous) {
+    return null
+  }
+  if (sameJournalConversation(previous.providerHandle, providerHandle)) {
+    return { ...previous, providerHandle }
+  }
+  return previous.providerHandle?.kind === 'codex' &&
+    providerHandle?.kind === 'codex' &&
+    lineageIds.includes(previous.providerHandle.threadId)
+    ? previous
+    : null
+}
 
 /** The cut, remapped boundary and completion receipt share this writer transaction. */
 export function applyJournalSqlRewindCommand(
@@ -91,12 +116,16 @@ export function applyJournalSqlRewindCommand(
     const handle = rewind.portable
       ? undefined
       : agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+    const lineageIds = rewind.portable
+      ? []
+      : activeCodexLineageThreadIds(record.providerHandleChain)
     const plan =
       (handle || rewind.portable) &&
       planJournalDomainRewindCut(new JournalSqlScope(db, target.sessionId, target.epoch), {
         itemId: rewind.itemId,
         provider: record.provider,
         nativeId: handle?.nativeId ?? '',
+        ...(lineageIds.length > 1 ? { lineageIds } : {}),
         portable: rewind.portable
       })
     if (!plan) {
@@ -167,12 +196,12 @@ export function applyJournalSqlRewindCommand(
     commit.removedTurnIds = removed.removedTurnIds
     commit.items = removed.items
     if (!local) {
-      const origin =
-        nativeOrigin ??
-        (head.historyOrigin &&
-        sameJournalConversation(head.historyOrigin.providerHandle, providerHandle)
-          ? { ...head.historyOrigin, providerHandle }
-          : null)
+      const origin = rewindHistoryOrigin(
+        head.historyOrigin,
+        providerHandle,
+        lineageIds,
+        nativeOrigin
+      )
       db.prepare(
         `UPDATE journal_chat_state SET context_boundary=?,history_origin_json=? WHERE session_id=? AND epoch=?`
       ).run(sequence, origin ? JSON.stringify(origin) : null, ...prefix)

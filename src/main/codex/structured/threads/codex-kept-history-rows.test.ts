@@ -5,6 +5,7 @@ import { readTestJournalItems } from '../../../native-chat/agent-session-journal
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { openKeptCodexState } from './codex-kept-snapshot'
+import { spawnOf } from './codex-kept-spawns'
 import {
   chat,
   SESSION,
@@ -507,4 +508,117 @@ it.each([
     reopenKept(c, [], request, { signal: abort.signal, keep, onError: () => {} })
   ).rejects.toThrow('stopped while starting')
   expect(kept).toBe(0)
+})
+
+it('catches up a forked thread without duplicating prior-thread turns, updates a running command in place, and rewinds pre-fork turns', async () => {
+  const clock = { now: STARTED_AT * 1000 + 125 }
+  const c = await chat(clock)
+  const FORK = 'thread-forked'
+  // Turn 0 saved under original THREAD with a running command and in-progress status.
+  const t0Base = turn(0)
+  const t0Items = Array.isArray(t0Base.items) ? t0Base.items : []
+  await c.open(
+    [
+      {
+        ...t0Base,
+        status: 'inProgress',
+        completedAt: undefined,
+        items: [...t0Items, { ...COMMAND, status: 'inProgress' }]
+      }
+    ],
+    { liveTurns: true }
+  )
+  expect(await toolRows(c)).toEqual([['{"command":"ls","cwd":"/w"}', 'running']])
+
+  const t0Settled: Record<string, unknown> = { ...t0Base, items: [...t0Items, COMMAND] }
+  const t1Outside = turn(1)
+  const { catchUpCodexThread } = await import('./codex-structured-thread-catch-up')
+  const connection = {
+    request: async (_method: string, params?: Record<string, unknown>) => ({
+      data:
+        params?.itemsView === 'summary'
+          ? [
+              {
+                id: t1Outside.id,
+                status: t1Outside.status,
+                startedAt: t1Outside.startedAt,
+                items: []
+              },
+              {
+                id: t0Settled.id,
+                status: t0Settled.status,
+                startedAt: t0Settled.startedAt,
+                items: []
+              }
+            ]
+          : [t1Outside, t0Settled],
+      nextCursor: null
+    })
+  }
+  await catchUpCodexThread({
+    connection,
+    threadId: FORK,
+    lineageThreadIds: [FORK, THREAD],
+    paginate: true,
+    sessionId: SESSION,
+    sink: c.deferred.sink
+  })
+  const items = await readTestJournalItems(c.journal)
+  const messages = items.flatMap((i) =>
+    i.body.kind === 'message'
+      ? [`${i.body.role}:${i.body.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('')}`]
+      : []
+  )
+  expect(messages).toEqual(['user:ask 0', 'assistant:answer 0', 'user:ask 1', 'assistant:answer 1'])
+  expect(await toolRows(c)).toEqual([['{"command":"ls","cwd":"/w"}', 'completed']])
+
+  // A rebuilt server reads settled inherited turns again for the helpers they spawned.
+  const spawn = spawnOf(THREAD, 'helper-1', null).item
+  const turns = [turn(2), t1Outside, { ...t0Settled, items: [...t0Items, COMMAND, spawn] }]
+  const spawned: string[] = []
+  await catchUpCodexThread({
+    connection: {
+      request: async (_method: string, params?: Record<string, unknown>) => ({
+        data: turns.map((t) => (params?.itemsView === 'summary' ? { ...t, items: [] } : t)),
+        nextCursor: null
+      })
+    },
+    threadId: FORK,
+    lineageThreadIds: [FORK, THREAD],
+    paginate: true,
+    sessionId: SESSION,
+    sink: c.deferred.sink,
+    onSpawn: (child, turnId) => spawned.push(`${turnId}:${child}`)
+  })
+  expect(spawned).toEqual(['turn-0:helper-1'])
+
+  // Rewind planner accepts both pre-fork (THREAD) and post-fork (FORK) messages and retains THREAD turn-0.
+  const firstPostForkUser = items.find(
+    (i) =>
+      i.body.kind === 'message' &&
+      i.body.role === 'user' &&
+      i.body.blocks.some((b) => b.type === 'text' && b.text === 'ask 1')
+  )
+  assert(firstPostForkUser)
+  const cut = await c.journal.reads.rewindCut({
+    itemId: firstPostForkUser.itemId,
+    provider: 'codex',
+    nativeId: FORK,
+    lineageIds: [FORK, THREAD]
+  })
+  expect(cut).toMatchObject({ beforeTurnId: 'turn-1', keptTurnId: 'turn-0' })
+  const preForkUser = items.find(
+    (i) =>
+      i.body.kind === 'message' &&
+      i.body.role === 'user' &&
+      i.body.blocks.some((b) => b.type === 'text' && b.text === 'ask 0')
+  )
+  assert(preForkUser)
+  const preForkCut = await c.journal.reads.rewindCut({
+    itemId: preForkUser.itemId,
+    provider: 'codex',
+    nativeId: FORK,
+    lineageIds: [FORK, THREAD]
+  })
+  expect(preForkCut).toMatchObject({ beforeTurnId: 'turn-0', keptTurnId: null })
 })
