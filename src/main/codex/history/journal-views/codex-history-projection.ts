@@ -103,6 +103,15 @@ export function preserveSavedHistoryPayload(
   if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
     translated = { ...translated, mcpApp: old.mcpApp }
   }
+  // The host saw this end live; Codex's history never names it.
+  if (
+    old?.kind === 'tool-call' &&
+    old.completedAt !== undefined &&
+    translated.kind === 'tool-call' &&
+    translated.state !== 'running'
+  ) {
+    translated = { ...translated, completedAt: old.completedAt }
+  }
   return translated
 }
 

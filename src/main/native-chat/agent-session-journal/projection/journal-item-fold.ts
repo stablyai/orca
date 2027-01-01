@@ -85,7 +85,7 @@ function toolCallRevisionBody(
 export function journalItemRevisionValue(
   existing: AgentJournalRenderItem,
   next: AgentJournalRenderItem,
-  /** Host time the revision was written; null when unknown (replay, fork, recovery) so nothing is stamped. */
+  /** Host time of a live or history catch-up write; null (replay, fork, context replacement, recovery) stamps nothing. */
   endedAt: number | null = null
 ): AgentJournalRenderItem {
   const submitted =

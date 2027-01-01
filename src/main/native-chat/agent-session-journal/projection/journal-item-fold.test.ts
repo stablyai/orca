@@ -105,7 +105,7 @@ describe('journalItemRevisionValue tool-call completion', () => {
   })
 
   it('stamps nothing when the writer passes no end time', () => {
-    // Why: replay, fork staging and context replacement cannot know when the call ended.
+    // Why: in-memory replay, fork staging and context replacement cannot know when the call ended.
     const running = toolCall({}, { revision: 1, observedAt: 1_000 })
     const ended = toolCall(
       { state: 'completed', output: payload('ok') },
