@@ -370,3 +370,43 @@ it('forgets a server released between bootstrap and the first lease attach', asy
     await sockets.dispose()
   }
 })
+
+it('refuses a hosted action if the page was replaced while the backend admitted it', async () => {
+  const { hostedAutomation } = await import('../backend-desktop/backend-hosted-browser')
+  const { hostedAutomationId } = await import('./backend-browser-commands')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserGet can reach this command host.
+  const { main, backend, proxy } = connect({
+    browserGet: async () => 'replacement'
+  } as never)
+  let current = true
+  const execute = hostedAutomation({
+    callRuntimeControl: async (_, call) => {
+      if (!call || typeof call !== 'object' || !('id' in call) || typeof call.id !== 'string') {
+        throw new Error('missing automation id')
+      }
+      current = false
+      const result = await hostedAutomationId.run(call.id, () =>
+        proxy.browserGet({ what: 'title' })
+      )
+      return { ok: true, result }
+    }
+  })
+  try {
+    await expect(
+      execute(
+        'browser.get',
+        { page: 'p', what: 'title' },
+        true,
+        new AbortController().signal,
+        () => {
+          if (!current) {
+            throw new Error('page replaced')
+          }
+        }
+      )
+    ).rejects.toThrow('page replaced')
+  } finally {
+    backend.close()
+    main.close()
+  }
+})

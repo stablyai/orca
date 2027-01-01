@@ -1,3 +1,5 @@
+import { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { hostedAutomationId, type HostedAutomation } from './backend-browser-commands'
 import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
@@ -100,6 +102,21 @@ export function createBackendRuntimeControl(args: {
   return {
     async invokeControl(method, params, signal, binding, ports) {
       if (method === HOSTED_BROWSER) {
+        if (params && typeof params === 'object' && 'op' in params && params.op === 'automation') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port submits the caller and page selected by the automation runtime.
+          const { id, method, args, caller } = params as HostedAutomation
+          return hostedAutomationId.run(id, () =>
+            dispatcher.dispatch(
+              {
+                id,
+                method: BrowserClientAutomationMethod.parse(method),
+                params: args,
+                authToken: 'local-browser-client-automation'
+              },
+              { signal, caller }
+            )
+          )
+        }
         return args.hostedBrowser.invoke(params, signal)
       }
       if (method === BACKEND_BROWSER_VIEWER) {

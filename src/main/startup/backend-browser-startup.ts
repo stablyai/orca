@@ -1,3 +1,5 @@
+import { hostedAutomation } from '../backend-desktop/backend-hosted-browser'
+import { configureBrowserAutomationWhenHubLoads } from './browser-hub-startup'
 import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -51,6 +53,7 @@ export function startBackendBrowserStartup(
   options: BackendBrowserStartupOptions
 ): BackendBrowserStartupHandle {
   const { orcaProfileId, profileDirectory, nativeSettings, backend } = options
+  configureBrowserAutomationWhenHubLoads(hostedAutomation(backend))
   const coreCalls = createBackendDesktopCoreCalls(backend)
   const savedBrowserTabs = createBackendSavedBrowserTabs(coreCalls)
   const routeMaintenance = hasBrowserRoutePartitionMaintenance(profileDirectory)
