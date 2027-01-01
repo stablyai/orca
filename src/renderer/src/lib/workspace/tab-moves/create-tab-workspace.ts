@@ -10,7 +10,12 @@ import { refreshGitBashBeforeCreate } from '../creation/setup/refresh-git-bash-b
 import { confirmWorkspaceSetupDecision } from '../creation/setup/workspace-setup-trust'
 import { getSuggestedCreatureName } from '../creation/worktree-name-suggestions'
 import { formatWorkspaceCreateError } from '../creation/workspace-create-error-format'
-import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { ensureWorktreeHasInitialTerminal } from '../activation/initial-surface/worktree-initial-terminal-seeding'
+import {
+  dispatchCreatedWorkspaceAgentLaunch,
+  resolveCreatedWorkspaceOtherOwner
+} from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { workspaceTabCanLeave, moveTabToWorkspace } from './move-tab-to-workspace'
 import { tabMoveProject } from './tab-move-targets'
 
@@ -30,7 +35,6 @@ export async function moveTabToNewWorkspace(
   }
   creating.add(tabId)
   let progress: string | number | undefined
-  let created
   try {
     refreshGitBashBeforeCreate()
     const setup = await confirmWorkspaceSetupDecision(
@@ -51,7 +55,7 @@ export async function moveTabToNewWorkspace(
         'Creating workspace…'
       )
     )
-    created = await appStoreActions.createWorktree({
+    const created = await appStoreActions.createWorktree({
       repoId,
       name: getSuggestedCreatureName(selectWorktreesByRepo(useAppStore.getState())),
       setupDecision: setup.setupDecision,
@@ -61,25 +65,54 @@ export async function moveTabToNewWorkspace(
         ...pickCheckedSetupApproval(setup)
       }
     })
+    const owner = resolveCreatedWorkspaceOtherOwner(created, from.hostId, { repoId })
+    if (created.setup && owner) {
+      const creationId = createNonSecureContextUuid()
+      await dispatchCreatedWorkspaceAgentLaunch({
+        requestId: creationId,
+        target: owner,
+        payload: {
+          kind: 'worktree-creation',
+          creationId,
+          repoId,
+          agent: null,
+          structuredLaunch: false,
+          setup: created.setup,
+          setupOnly: true,
+          quickPrompt: ''
+        }
+      })
+    } else if (created.setup) {
+      ensureWorktreeHasInitialTerminal(
+        useAppStore.getState(),
+        created.worktree.id,
+        undefined,
+        created.setup,
+        undefined,
+        undefined,
+        {
+          executionHostId: from.hostId,
+          callerProvidesSurface: true,
+          activateCreatedTabs: false
+        }
+      )
+    }
+    if (!cancelled()) {
+      await moveTabToWorkspace(
+        worktreeId,
+        tabId,
+        { hostId: from.hostId, workspaceKey: created.worktree.id },
+        owner !== null,
+        true
+      )
+    }
   } catch (error) {
     const { title, message } = formatWorkspaceCreateError(error)
     toast.error(title, { description: message })
-    return
   } finally {
     creating.delete(tabId)
     if (progress !== undefined) {
       toast.dismiss(progress)
     }
   }
-  if (cancelled()) {
-    return
-  }
-  const elsewhere = resolveCreatedWorkspaceOtherOwner(created, from.hostId, { repoId }) !== null
-  await moveTabToWorkspace(
-    worktreeId,
-    tabId,
-    { hostId: from.hostId, workspaceKey: created.worktree.id },
-    elsewhere,
-    true
-  )
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { FolderInput, FolderPlus, Folder, Search } from 'lucide-react'
+import { FolderInput, FolderPlus, Folder } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -8,9 +8,8 @@ import {
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { Input } from '@/components/ui/input'
+import { WorkspaceComboboxList } from '@/components/automations/authoring/WorkspaceCombobox'
 import {
-  filterWorkspaceComboboxOptions,
   sharedWorkspaceNames,
   shownWorkspaceBranch
 } from '@/components/automations/authoring/automation-picker-search'
@@ -29,6 +28,7 @@ import { moveTabToNewWorkspace } from '@/lib/workspace/tab-moves/create-tab-work
 type Props = { worktreeId: string; tabId: string }
 
 export function TabWorkspaceSubmenu(props: Props): React.JSX.Element {
+  const search = useRef<HTMLInputElement>(null)
   const t = useTranslate()
   return (
     <ContextMenuSub>
@@ -38,18 +38,34 @@ export function TabWorkspaceSubmenu(props: Props): React.JSX.Element {
       </ContextMenuSubTrigger>
       <ContextMenuSubContent
         animation="none"
+        onKeyDown={(event) => {
+          if (search.current && (event.key === 'ArrowDown' || event.key === 'Tab')) {
+            event.preventDefault()
+            event.stopPropagation()
+            search.current.focus()
+          }
+        }}
         className="max-h-(--radix-context-menu-content-available-height) max-w-[min(22rem,calc(100vw-1rem))] min-w-56 flex flex-col"
       >
-        <WorkspaceItems {...props} />
+        <WorkspaceItems
+          {...props}
+          setInputNode={(node) => {
+            search.current = node
+          }}
+        />
       </ContextMenuSubContent>
     </ContextMenuSub>
   )
 }
 
-function WorkspaceItems({ worktreeId, tabId }: Props): React.JSX.Element | null {
+function WorkspaceItems({
+  worktreeId,
+  tabId,
+  setInputNode
+}: Props & { setInputNode: (node: HTMLInputElement | null) => void }): React.JSX.Element | null {
   const t = useTranslate()
-  const firstTarget = useRef<HTMLDivElement>(null)
-  const [query, setQuery] = useState('')
+  const create = useRef<HTMLDivElement>(null)
+  const dismiss = useRef<HTMLDivElement>(null)
   const [{ from, targets, sharedNames }] = useState(() => {
     const targets = listTabMoveTargets(worktreeId, tabId)
     return {
@@ -63,7 +79,7 @@ function WorkspaceItems({ worktreeId, tabId }: Props): React.JSX.Element | null 
   }
   const project = tabMoveProject(from)
   const showProjects = targets.some((target) => target.repoId !== project?.id)
-  const filtered = filterWorkspaceComboboxOptions(targets, query, sharedNames)
+  const searchable = targets.length > 8
   const move = (workspaceKey: string): void => {
     const { hostId } = from
     const elsewhere = ownerWindowKeyOfWorkspace(workspaceKey, hostId) !== currentWindowKey()
@@ -74,6 +90,7 @@ function WorkspaceItems({ worktreeId, tabId }: Props): React.JSX.Element | null 
       {project && (
         <>
           <ContextMenuItem
+            ref={create}
             onSelect={() => {
               void moveTabToNewWorkspace(worktreeId, tabId, from, project.id)
             }}
@@ -89,44 +106,39 @@ function WorkspaceItems({ worktreeId, tabId }: Props): React.JSX.Element | null 
           {targets.length > 0 && <ContextMenuSeparator />}
         </>
       )}
-      {targets.length > 8 && (
-        <div className="flex w-80 max-w-full items-center gap-2 px-2 py-1 text-muted-foreground">
-          <Search className="size-3.5 shrink-0" />
-          <Input
-            surface="embedded"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t(
-              'auto.components.automations.WorkspaceCombobox.8e9c8cc6b5',
-              'Search workspaces...'
-            )}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' || e.key === 'Tab') {
-                return
-              }
-              e.stopPropagation()
-              if (isImeOwnedKeyboardEvent(e)) {
-                return
-              }
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                firstTarget.current?.click()
-              } else if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                firstTarget.current?.focus()
-              }
+      {searchable ? (
+        <div
+          className="w-80 max-w-full min-h-0"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              return
+            }
+            event.stopPropagation()
+            if (event.key === 'Tab' && !isImeOwnedKeyboardEvent(event)) {
+              event.preventDefault()
+              create.current?.focus()
+            }
+          }}
+        >
+          <WorkspaceComboboxList
+            worktrees={targets}
+            sharedNames={sharedNames}
+            setInputNode={setInputNode}
+            onSelect={(id) => {
+              dismiss.current?.click()
+              move(id)
             }}
           />
+          {/* Command options live outside Radix's item collection. Close the full menu on selection. */}
+          <ContextMenuItem className="hidden" ref={dismiss} />
         </div>
-      )}
-      {targets.length > 0 && (
+      ) : targets.length > 0 ? (
         <div className="min-h-0 max-h-72 overflow-y-auto scrollbar-sleek">
-          {filtered.map((target, index) => {
+          {targets.map((target) => {
             const branch = shownWorkspaceBranch(target, sharedNames)
             return (
               <ContextMenuItem
                 key={target.id}
-                ref={index === 0 ? firstTarget : undefined}
                 textValue={target.displayName}
                 title={`${target.displayName} · ${target.path}`}
                 onSelect={() => move(target.id)}
@@ -144,16 +156,8 @@ function WorkspaceItems({ worktreeId, tabId }: Props): React.JSX.Element | null 
               </ContextMenuItem>
             )
           })}
-          {!filtered.length && (
-            <ContextMenuItem disabled>
-              {t(
-                'auto.components.automations.WorkspaceCombobox.ee5b280eba',
-                'No workspaces found.'
-              )}
-            </ContextMenuItem>
-          )}
         </div>
-      )}
+      ) : null}
     </>
   )
 }
