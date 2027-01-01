@@ -281,6 +281,29 @@ function joinCmdCaretContinuations(lines: string[]): string[] {
     .split('\n')
 }
 
+const CMD_COMMENT_LINE_RE = /^(?:#|::|@?\s*rem(?:$|\s+[^\s&|]))/i
+// A condition, loop, comment or label reads the rest of the joined line as its own.
+const CMD_TAKES_REST_OF_LINE_RE = /(?:^|[&|(])[\s@;,=]*(?::|(?:if|for|rem)\b)/i
+
+/** Joins plain cmd.exe lines with `&`, or returns null when one line could run them differently. */
+function joinPlainCmdLines(rawLines: string[]): string | null {
+  const trimmed = rawLines.map((line) => line.trim())
+  const lines = trimmed.filter((line) => line && !CMD_COMMENT_LINE_RE.test(line))
+  const isPlain = lines.every((line, index) => {
+    const unquoted = line.replace(/\^.|"[^"]*"/g, '.')
+    return (
+      !CMD_TAKES_REST_OF_LINE_RE.test(unquoted) &&
+      !/^[&|]|[&|<>]$|"/.test(unquoted) &&
+      !/[()]/.test(unquoted.replace(/\([^()]*\)/g, '')) &&
+      // cmd expands every `%name%` before the first command runs, so a later line would see old values.
+      (index === 0 || !/%[^%]+%/.test(line))
+    )
+  })
+  return lines.length > 0 && isPlain && !trimmed.some((line) => line.endsWith('^'))
+    ? lines.join('& ')
+    : null
+}
+
 // Why: quick-command lines are independent shell commands; one shell command
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
@@ -288,7 +311,8 @@ export function flattenTerminalQuickCommand(
   hostPlatform?: NodeJS.Platform,
   shellFamily?: AgentStartupShell,
   keepQuotedLineBreaks = false,
-  keepsBacktickBreaks = false
+  keepsBacktickBreaks = false,
+  isNewShell = false
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
@@ -300,8 +324,14 @@ export function flattenTerminalQuickCommand(
       return { ...command, command: script }
     }
   }
+  const isCmd = hostPlatform === 'win32' && shellFamily === 'cmd'
+  // An open pane may run another shell inside cmd, where `&` starts a background job.
+  const plainCmdLine = isCmd && isNewShell ? joinPlainCmdLines(lines) : null
+  if (plainCmdLine !== null) {
+    return { ...command, command: plainCmdLine }
+  }
   const joined = joinShellLines(
-    hostPlatform === 'win32' && shellFamily === 'cmd' ? joinCmdCaretContinuations(lines) : lines,
+    isCmd ? joinCmdCaretContinuations(lines) : lines,
     hostPlatform,
     shellFamily,
     keepQuotedLineBreaks,
