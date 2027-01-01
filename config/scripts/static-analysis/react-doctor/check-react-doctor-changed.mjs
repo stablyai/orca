@@ -164,7 +164,9 @@ function readCompleteDiagnostics(stdout, root, comparisonBase) {
     const found = project.diagnostics.map((diagnostic) =>
       locateDiagnostic(diagnostic, root, packageRoot, analyzedFiles)
     )
-    located.push(...found)
+    for (const entry of found) {
+      located.push(entry)
+    }
     affectedFileCount += new Set(found.map(({ file }) => file)).size
   }
   const diagnostics = located.map(({ diagnostic }) => diagnostic)
