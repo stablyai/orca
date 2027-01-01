@@ -57,6 +57,7 @@ export type ClaudeSessionParseState = {
   generatedTitle: string | null
   firstUserTitle: string | null
   afterLocalCommandCaveat: boolean
+  forked: boolean
   pendingBucket: string | null
   // Usage already counted per recent response; one response spans several lines.
   responseUsage: Map<string, ClaudeUsageTokens>
@@ -77,6 +78,7 @@ export function createClaudeSessionParseState(
     generatedTitle: null,
     firstUserTitle: null,
     afterLocalCommandCaveat: false,
+    forked: false,
     pendingBucket: claudeTranscriptBucketName(file.path),
     responseUsage: new Map()
   }
@@ -107,6 +109,7 @@ const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
   'lastPrompt',
   'isMeta',
   'requestId',
+  'sessions',
   'message',
   ...CLAUDE_SYNTHETIC_METADATA_FIELDS
 ])
@@ -178,6 +181,14 @@ export function consumeClaudeSessionRecord(
     if (title) {
       state.generatedTitle = title
     }
+    return
+  }
+
+  // Claude Code's lineage record; /clear, launches and compaction add links that are not forks.
+  if (record.type === 'derived-from') {
+    state.forked =
+      Array.isArray(record.sessions) &&
+      record.sessions.some((source) => asRecord(source)?.via === 'fork')
     return
   }
 
@@ -276,7 +287,8 @@ export async function finalizeClaudeSessionParseState(
   }
   // A rename (custom-title) or Claude's generated name is the session's own; prompts and metadata are stand-ins.
   const titleKind = snapshot.accumulator.title || snapshot.generatedTitle ? 'named' : 'fallback'
-  return finalizeSession(snapshot.accumulator, platform, { ...options, titleKind })
+  const session = finalizeSession(snapshot.accumulator, platform, { ...options, titleKind })
+  return session && snapshot.forked ? { ...session, forkedTranscript: true } : session
 }
 
 export function createClaudeSessionResumeState(

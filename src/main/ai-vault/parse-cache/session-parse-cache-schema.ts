@@ -149,7 +149,9 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'claude_teammate_status_title_rows_version',
     `instr(rows.session, '"agent":"claude"') > 0 AND instr(rows.session, '"title":"{') > 0`
-  ]
+  ],
+  // Claude rows cached before forks were read from the transcript; no cached field reveals them.
+  ['claude_fork_rows_version', `instr(rows.session, '"agent":"claude"') > 0`]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

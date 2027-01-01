@@ -143,6 +143,8 @@ export type AiVaultSession = {
   cwdAliases?: string[]
   /** Claude only: the folder it last ran in, when that isn't `cwd`. */
   latestCwd?: string
+  /** Claude only: the transcript is a fork of another session. Chats Orca owns use their own fork record. */
+  forkedTranscript?: true
   /** Where the workspace that held `cwd` moved, as the host answered at a start or for a search hit; null when the chat can't simply go on there. Never in a listing. */
   movedTo?: AiVaultSessionMovedTo | null
   branch: string | null

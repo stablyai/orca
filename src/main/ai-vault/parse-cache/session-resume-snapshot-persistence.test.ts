@@ -110,6 +110,15 @@ it('resumes a grown Claude transcript after a scanner restart with the same sess
     record(0, { type: 'user', message: { role: 'user', content: 'fix the login bug' } }),
     record(1, { type: 'attachment', attachment: 'x'.repeat(1024 * 1024) }),
     record(2, { type: 'ai-title', aiTitle: 'Login fix' }),
+    {
+      type: 'derived-from',
+      v: 1,
+      sessionId,
+      sessions: [
+        { type: 'claude_code_session', id: 'source', via: 'fork' },
+        { type: 'claude_code_session', id: 'source', via: 'launch' }
+      ]
+    },
     response(3, 'first block', 5)
   ])
   await harness.scan()
@@ -129,6 +138,7 @@ it('resumes a grown Claude transcript after a scanner restart with the same sess
   expect(result.sessions.find((session) => session.agent === 'claude')).toMatchObject({
     sessionId,
     title: 'Login fix',
+    forkedTranscript: true,
     cwd: '/repo/app',
     messageCount: 4,
     totalTokens: 120

@@ -68,6 +68,7 @@ function withAiVaultHistoryPreviews(
           ...(row.latestCwd && hitSession.updatedAt === row.updatedAt
             ? { latestCwd: row.latestCwd }
             : {}),
+          forkedTranscript: row.forkedTranscript,
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
             : {})

@@ -74,6 +74,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     latestCwd: z.string().optional().catch(undefined),
+    forkedTranscript: z.literal(true).optional().catch(undefined),
     branch: z.string().nullable(),
     model: z.string().nullable(),
     filePath: z.string(),
