@@ -99,6 +99,26 @@ describe('bot share list', () => {
     ])
   })
 
+  it('reads one row for a person an older Orca gave a second one, the owner’s choice over the team’s', () => {
+    const bot = BotSchema.parse(OLD_BOT_FILE)
+    const account = { kind: 'account', accountId: 'acct-alice', email: 'a@example.com', addedAt: 1 }
+    const fromTeam = { ...account, shareId: 'team-key-alice' }
+    for (const shareId of ['team-key-alice', 'by-hand']) {
+      const member = { ...account, kind: 'member', shareId }
+      for (const shares of [
+        [fromTeam, member],
+        [member, fromTeam],
+        [{ ...account, shareId: 'again' }, member]
+      ]) {
+        const read = withStoredBotShares(bot, { 'bot-1': { shares } })
+        expect(read.shares).toEqual([{ ...account, shareId, level: 'member' }])
+        expect(splitBotShares([read], { 'bot-1': { shares } }).store).toEqual({
+          'bot-1': { shares: [member] }
+        })
+      }
+    }
+  })
+
   it('gives nothing by a level it doesn’t know, and keeps the row as it is', () => {
     const rows = [
       { ...invite, level: 'somebody-new' },
