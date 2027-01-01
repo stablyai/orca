@@ -859,6 +859,9 @@
       "permissionOverrideMore_many": "y {{count}} más",
       "permissionOverridesUse": "Usar {{mode}}",
       "approveForMe": "aprobar por mí",
+      "agentStatusHooks": {
+        "wslDescription": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo detiene los hooks de estado de Orca en este host WSL; las entradas de hooks compartidas con el puente de Windows permanecen."
+      },
       "codexHistorySharing": {
         "title": "Compartir el historial de Codex entre cuentas",
         "description": "Reanuda chats entre cuentas de Codex, incluido ~/.codex. Desactivarlo conserva el historial compartido.",
@@ -1364,7 +1367,10 @@
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
         "undoAction": "Deshacer",
         "nothingToUndo": "No queda nada que deshacer: esas líneas han cambiado desde entonces.",
-        "empty": "Aún no hay cambios."
+        "empty": "Aún no hay cambios.",
+        "approved": "Aprobado por {{name}}, solicitado por {{asker}}",
+        "theOwner": "el propietario",
+        "somebody": "alguien"
       },
       "muteNotifications": "Silenciar notificaciones",
       "muteNotificationsDescription": "Deja de enviar notificaciones del sistema. Los indicadores de no leídos siguen apareciendo.",
@@ -1406,6 +1412,7 @@
       },
       "noLinearBots": "Aún no hay bots en Linear",
       "githubStatus": {
+        "ipAllowList": "Bloqueado por la lista de IP permitidas",
         "checking": "Comprobando",
         "unknown": "No se puede comprobar",
         "unlinked": "Sin vincular",
@@ -3038,7 +3045,7 @@
           "5366d13eec": "Espacio de trabajo eliminado, rama conservada",
           "2e17f825d4": "Worktree eliminado, rama conservada",
           "runtimeScopeForbiddenTitle": "Esta conexión tiene acceso limitado (móvil)",
-          "runtimeScopeForbiddenDescription": "Los espacios de trabajo no están disponibles con un emparejamiento de acceso móvil. Vuelve a conectarte con el enlace del navegador desde Ajustes → Servidores remotos de Orca → Comparte este servidor Orca.",
+          "runtimeScopeForbiddenDescription": "Los espacios de trabajo no están disponibles con acceso móvil. En el equipo donde se ejecuta Orca, ve a Ajustes → Hosts remotos → Este equipo y crea un enlace. Úsalo para volver a conectarte aquí.",
           "createdWithoutParentNesting": "Creado sin anidarlo bajo \"{{value0}}\"",
           "createdWithoutParentNestingUnnamed": "Creado sin anidarlo bajo el worktree padre seleccionado",
           "createdWithoutParentNestingDetail": "El espacio de trabajo padre ya no estaba disponible. Puedes establecerlo desde el menú del espacio de trabajo.",
@@ -25051,6 +25058,7 @@
         "messageTrust": "No volver a preguntar por esta aplicación en este chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} h {{minutes}} min",
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
@@ -31600,7 +31608,7 @@
     "searchAllModelsAndAgents": "Buscar en todos los modelos y agentes",
     "moreModelsWithCount": "Más modelos ({{total}})",
     "select": "Seleccionar agente",
-    "launchPromptPlaceholder": "¿Qué debe hacer {{agent}}? / para skills, @ para archivos",
+    "launchPromptPlaceholder": "¿Qué debe hacer {{agent}}? / para habilidades, @ para archivos",
     "launchPromptPlaceholderFilesOnly": "¿Qué debe hacer {{agent}}? @ para archivos",
     "workspaceStartupFailed": "No se pudo iniciar {{agent}}. Comprueba los argumentos de esta configuración e inténtalo de nuevo.",
     "sameAsTextDefault": "Igual que el predeterminado · {{value0}}",
@@ -34579,7 +34587,6 @@
     "hover": {
       "asksQuestion": "Espera tu respuesta",
       "wantsApproval": "Solicita tu aprobación",
-      "signIn": "Necesita que inicies sesión",
       "access": "Ha solicitado acceso",
       "review": "Revisar",
       "openHome": "Abrir Home de {{name}}",
@@ -34666,15 +34673,12 @@
     "needs": {
       "access": "{{person}} pidió acceso",
       "chat": "Tu chat con {{name}}",
-      "connector": "{{name}} necesita que inicies sesión de nuevo o lo corrijas.",
       "fixConnector": "Abrir {{name}}",
       "open": "Abrir",
       "openRun": "Abrir ejecución",
       "permission": "Se necesita permiso",
       "runSignIn": "No se pudo ejecutar por falta de inicio de sesión.",
       "waiting": "Esperándote",
-      "signIn": "{{name}} necesita que inicies sesión.",
-      "signInAgain": "{{name}} necesita que inicies sesión de nuevo.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Permiso · {{tool}}",
