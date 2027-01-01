@@ -141,6 +141,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Orca'
   },
+  'host ssh': {
+    destination: '--destination <user@host[:port]>  Exact SSH destination enrolled on the phone',
+    'phone-login': '--phone-login <id>     Login ID copied from SSH logins on the iPhone',
+    requester: '--requester <name>     Unverified agent name shown on the phone',
+    purpose: '--purpose <text>       Unverified task description shown on the phone',
+    command: '--command <script>     Script sent to the remote shell after approval'
+  },
   'host name': {
     name: '--name <name>          Name reported to clients by the selected runtime'
   },

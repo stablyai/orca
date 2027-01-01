@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSFaceIDUsageDescription": "이 iPhone의 키로 컴퓨터에서의 SSH 로그인을 한 번만 승인합니다.",
     "NSCameraUsageDescription": "Orca가 QR 코드를 스캔할 수 있도록 카메라 사용을 허용하세요.",
     "NSLocalNetworkUsageDescription": "Orca는 LAN을 통해 데스크톱 앱에 연결합니다.",
     "NSMicrophoneUsageDescription": "음성 받아쓰기에 마이크를 사용하도록 Orca를 허용합니다. 받아쓰기는 이 휴대폰 또는 페어링된 컴퓨터에서 이루어집니다.",

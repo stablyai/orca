@@ -81,6 +81,31 @@ orca host rm --host ssh:<target-id> --json
 
 It removes the target the same way Settings does, so the passive `~/.ssh/config` import does not add the alias back on the next launch. It takes only the `ssh:<target-id>` form, not the bare name, because it deletes data. It refuses `--host local`, paired servers (use `orca environment rm`), and an id this Orca host does not have.
 
+## Approve an SSH login on iPhone
+
+On a Linux desktop, `orca host ssh` runs one noninteractive shell script through a fresh OpenSSH connection. Other SSH clients, existing sessions, saved targets and Remote Orca Server sign-in keep their own authentication. Use a current native iOS build with Face ID, a device-key pairing to the desktop, OpenSSH 8.9 or newer at `/usr/bin/ssh`, and Python 3 at `/usr/bin/python3`. Orca uses Python in isolated mode to check the SSH process ID on its private agent socket and to end the child if the desktop process dies.
+
+1. Keep a separate recovery login. Get the server's Ed25519 **public host key** through a trusted channel, such as the server console. Never accept a key from the requesting agent. Use a distinct host key per server.
+2. On the iPhone, open **Edit computer → SSH logins**. Enter the exact account and DNS name or IPv4 address, with an optional port, and paste the public host key. Create the dedicated Secure Enclave key. This version supports one destination per pairing and one concurrent login on the desktop.
+3. Copy the SSH **public** key to the intended account's authorized keys using your normal provisioning process. Limit privileges on the server. Copy the public login ID to the desktop. It pins the pairing, destination and both public keys.
+4. Run the command from the local desktop. Supply the copied ID with `--phone-login`, the enrolled address with `--destination`, the agent name with `--requester`, a short task description with `--purpose`, and the script with `--command`. Keep secrets out of these arguments and output. Arguments can be visible in process listings and shell history.
+
+```bash
+orca host ssh --help
+```
+
+Open **SSH logins** or tap **Check for login** within 90 seconds. The phone uses the existing encrypted connection, including over Relay on cellular. Keep it connected. This is a foreground check, with no background push or unattended approval. Compare the paired desktop, account and fingerprint before approving with Face ID. The agent and task are self-reported context. Approval permits arbitrary commands on the connection. Enforce command restrictions on the server.
+
+OpenSSH checks the pinned host key and supplies the signed initial exchange hash using [session-bind](https://github.com/openssh/openssh-portable/blob/V_8_9_P1/PROTOCOL.agent). The phone independently checks the server signature and constructs the SSH user authentication message for the enrolled account, key and session. A hostname or port alone proves no identity. Servers that share the same host key cannot be distinguished cryptographically. The desktop runtime and local OS must be trusted.
+
+The client bypasses local SSH configuration, other identities, forwarding and connection sharing. A rejected request, failed verification or missing signature sends no script. The server must support `sh -s`. Each approval lasts up to five minutes for this one connection. Use **End connection** to stop it early. Cancelling the CLI or losing the approving socket also stops it. Jobs already started on the server may survive.
+
+The CLI returns the original output bytes and OpenSSH exit status. With `--json`, read `result.stdoutBase64`, `result.stderrBase64` and `result.exitCode`. Status 255 can mean an SSH error or a script that exited with 255. Exceeding 256 KiB of combined output stops the client. Check the server state before retrying an interrupted script.
+
+The phone keeps only the last 12 decision times and outcomes in its local Keychain. No command, explanation, signature or session payload goes into that history. To retire a key, remove its public key on the server, end any running login, then remove the SSH key on the phone before unpairing. If the phone is lost, revoke its pairing and remove the public key using your recovery access. Reverting the app does not undo server authorization.
+
+Changing Face ID enrollment invalidates the key. If Face ID or the server host key changes, retire the existing key as described above to reopen the enrollment form. After retirement or re-pairing, independently verify the server identity, enroll again, provision the new public key on the server and replace the login ID on the desktop.
+
 ## Runtime commands
 
 ```bash

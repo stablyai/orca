@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSFaceIDUsageDescription": "使用此 iPhone 上的密鑰批准電腦發起的一次 SSH 登入。",
     "NSCameraUsageDescription": "允許 Orca 使用相機掃描 QR 碼。",
     "NSLocalNetworkUsageDescription": "Orca 會透過區域網路連線至桌面版應用程式。",
     "NSMicrophoneUsageDescription": "允許 Orca 使用麥克風進行語音聽寫，在此手機或已配對的電腦上轉寫。",

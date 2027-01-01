@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSFaceIDUsageDescription": "Approve a single desktop SSH login using the key on this iPhone.",
     "NSCameraUsageDescription": "Allow Orca to use the camera for QR code scanning.",
     "NSLocalNetworkUsageDescription": "Orca connects to the desktop app on your LAN.",
     "NSMicrophoneUsageDescription": "Allow Orca to use your microphone for voice dictation, transcribed on this phone or on your paired computer.",

@@ -1273,6 +1273,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'pairing.registerDeviceKey': CALLERS_29,
   'pairing.renewPhonePass': CALLERS_29,
   'pairing.revokeDevice': CALLERS_0,
+  'phoneSsh.control': CALLERS_2,
+  'phoneSsh.run': CALLERS_0,
   'plugins.catalogAdd': CALLERS_0,
   'plugins.catalogList': CALLERS_0,
   'plugins.catalogRemove': CALLERS_0,

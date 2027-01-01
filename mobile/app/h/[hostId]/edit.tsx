@@ -23,6 +23,7 @@ import {
 } from '../../../src/transport/connection/host-client-hooks'
 import { removeHostAndCloseClient } from '../../../src/host-catalog/host-removal-lifecycle'
 import { useHostDisplay } from '../../../src/host-descriptors/use-host-display'
+import { useHostDescriptor } from '../../../src/host-descriptors/host-descriptor-store'
 import { leaveHostRoute } from '../../../src/host-route-exit'
 import { useHoldScreen } from '../../../src/navigation/use-hold-screen'
 import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
@@ -42,6 +43,7 @@ import {
 import { HostUpdatesSection } from '../../../src/host-screen/identity/updates/HostUpdatesSection'
 import { TransientToast, useTransientToast } from '../../../src/components/feedback/TransientToast'
 import { WaitSpinner } from '../../../src/components/feedback/WaitSpinner'
+import { PhoneSshSection } from '../../../src/phone-ssh/PhoneSshSection'
 
 export default function EditHostScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -68,6 +70,8 @@ export default function EditHostScreen() {
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const hostTitle = useHostDisplay(host).title
+  const liveHost = useHostDescriptor(host?.id)
+  const platform = liveHost ? liveHost.platform : host?.lastKnownHostPlatform
   const removable = useCanRemove(host)
   // Ref blocks re-entry before async setSaving rerenders.
   const savingRef = useRef(false)
@@ -324,6 +328,14 @@ export default function EditHostScreen() {
               openUpdate={update === 'orca'}
             />
 
+            {hostOs() === 'ios' && platform === 'linux' ? (
+              <PhoneSshSection
+                key={host.id}
+                client={hostConnection.client}
+                desktopKey={host.publicKeyB64}
+                desktopName={hostTitle}
+              />
+            ) : null}
             {removable ? (
               <SettingsSection>
                 <ListRow
