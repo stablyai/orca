@@ -41,17 +41,19 @@ export function applyJournalDomainLifecycleDispatches(
   if (input.rejectsQueued && input.mutations.length === 0) {
     throw new Error('journal_lifecycle_batch_mutation_bound_exceeded')
   }
+  // Returned cards keep their own place: a later failed start lands behind the cards already
+  // returned, in the order their sends were accepted, never in front of them.
   let position =
-    Math.min(
+    Math.max(
       0,
       Number(
         db
           .prepare(
-            `SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?`
+            `SELECT COALESCE(MAX(position), 0) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?`
           )
           .get(target.sessionId, target.epoch)?.position ?? 0
       )
-    ) - dispatches.length
+    ) + 1
   for (let dispatch of dispatches) {
     if (input.keepFailedStart && dispatch.state === 'rejected') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)

@@ -239,7 +239,7 @@ it('requeues a proven-unrun linked attempt but never requeues an uncertain hando
   })
 })
 
-it('fronts current unlinked sends while preserving an explicit linked card and remains stable on reopen', () => {
+it('appends recovered sends behind the cards already queued and remains stable on reopen', () => {
   const f = fixture()
   f.seed('H')
   f.seed('C')
@@ -255,10 +255,10 @@ it('fronts current unlinked sends while preserving an explicit linked card and r
       .all()
       .map((row) => row.message_id)
   f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'hostRestarted' } }, f.head())
-  expect(order()).toEqual(['A', 'B', 'H', 'C'])
+  expect(order()).toEqual(['H', 'C', 'A', 'B'])
   f.restart()
   f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'hostRestarted' } }, f.head())
-  expect(order()).toEqual(['A', 'B', 'H', 'C'])
+  expect(order()).toEqual(['H', 'C', 'A', 'B'])
 })
 
 it('keeps only admitted personal input or commands and never defaults an unknown source to personal', () => {

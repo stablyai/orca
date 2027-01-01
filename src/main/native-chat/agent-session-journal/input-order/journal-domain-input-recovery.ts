@@ -182,10 +182,11 @@ function holdUnsent(
   }
   const first = db
     .prepare(
-      'SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?'
+      'SELECT COALESCE(MAX(position), 0) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?'
     )
     .get(target.sessionId, target.epoch)
-  let position = Math.min(0, Number(first?.position ?? 0)) - batch.length
+  // The batch is oldest send first, so a later recovery batch keeps landing behind this one.
+  let position = Math.max(0, Number(first?.position ?? 0)) + 1
   const returned = hold.cause === 'chatClosed' ? hold.returned : undefined
   const held =
     returned ??
