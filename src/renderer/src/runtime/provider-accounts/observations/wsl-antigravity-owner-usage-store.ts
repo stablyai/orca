@@ -1,17 +1,17 @@
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   antigravityAccountUnconfirmedUsage,
   isUnattributedAntigravityReading
-} from '../../../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+} from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import {
   isStoppedWslUsage,
   STOPPED_WSL_USAGE_KEPT_MS,
   usageKeptWhileStopped
 } from './wsl-stopped-usage-reading'
-import { patchAntigravityAccountDisplayNames } from '../../../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
+import { patchAntigravityAccountDisplayNames } from '#shared/agent-usage/rate-limits/antigravity-account-usage-name'
 
 /** One WSL distro's Antigravity reading, or why this desktop has none for it. */
 export type WslAntigravityUsage =

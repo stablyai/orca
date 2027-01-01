@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
@@ -43,16 +43,17 @@ export function useTabGroupActivationCommands({
         useAppStore.getState(),
         worktreeId
       )
+      const activeLeafId = worktreeState.terminalLayoutsByTabId[terminalId]?.activeLeafId ?? null
       if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
         void activateWebRuntimeSessionTab({
           worktreeId,
           tabId: terminalId,
-          environmentId: runtimeEnvironmentId
+          environmentId: runtimeEnvironmentId,
+          leafId: activeLeafId
         })
       }
       setActiveTab(terminalId)
       setActiveTabType('terminal', worktreeId)
-      const activeLeafId = worktreeState.terminalLayoutsByTabId[terminalId]?.activeLeafId ?? null
       // Why: restore xterm focus to the store-active leaf so keyboard input can't drift to a sibling pane.
       focusTerminalTabSurface(terminalId, activeLeafId)
     },

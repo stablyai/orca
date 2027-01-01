@@ -1,14 +1,14 @@
 import { app, session } from 'electron'
 import { join } from 'node:path'
-import { ORCA_BROWSER_PARTITION } from '../../../../shared/browser/browser-session-partition'
+import { ORCA_BROWSER_PARTITION } from '#shared/browser/browser-session-partition'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
   getOrcaProfileBrowserDefaultPartition
-} from '../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import type {
   BrowserSessionProfile,
   BrowserSessionProfileScope
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   BROWSER_SESSION_META_FILE_NAME,
   getCachedBrowserExtensionIds,

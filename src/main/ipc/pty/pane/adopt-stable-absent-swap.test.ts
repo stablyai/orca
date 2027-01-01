@@ -5,6 +5,7 @@ import {
   getDaemonRuntimeDir,
   getDaemonRuntimeDirPath
 } from '../../../daemon/launch/daemon-launch-paths'
+import { clearSilentDaemon, noteSilentDaemonKept } from '../../../daemon/launch/silent-daemon'
 import * as launcher from '../../../daemon/launch/daemon-out-of-process-launcher'
 import {
   getDaemonPidPath,
@@ -17,8 +18,8 @@ import { shutdownDaemon } from '../../../daemon/providers/lifecycle/daemon-provi
 import { createRecordingMockSubprocess } from '../../../daemon/providers/testing/daemon-pty-adapter-harness.test-fixture'
 import { DaemonServer } from '../../../daemon/server/daemon-server'
 import { DaemonClient } from '../../../daemon/transport/client/daemon-client'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -97,11 +98,11 @@ describe('a pane whose terminal the host no longer has', () => {
   const original = getLocalPtyProvider()
   afterEach(() => setLocalPtyProvider(original))
 
-  function hostWithoutTheTerminal(onProbe?: () => void): void {
+  function hostWithoutTheTerminal(onProbe?: () => void | Promise<void>): void {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach-only probe is the only call.
     setLocalPtyProvider({
       spawn: async () => {
-        onProbe?.()
+        await onProbe?.()
         throw new SessionNotFoundError(DEAD_PTY_ID)
       }
     } as unknown as IPtyProvider)
@@ -169,6 +170,7 @@ describe('a pane whose terminal the host no longer has', () => {
 
     afterEach(async () => {
       vi.restoreAllMocks()
+      clearSilentDaemon()
       clients.splice(0).forEach((client) => client.disconnect())
       await shutdownDaemon()
       await Promise.all(servers.splice(0).map((server) => server.shutdown()))
@@ -258,6 +260,16 @@ describe('a pane whose terminal the host no longer has', () => {
 
       rmSync(getDaemonPidPath(getDaemonRuntimeDir(), PROTOCOL_VERSION - 2))
       await expect(retry('missing-pty')).resolves.toBe('fresh copy')
+    })
+
+    // Held for good, the pane would ask for a restart that its live terminal doesn't need.
+    it('reattaches its terminal when a late start reaches it during the attach, with a silent daemon kept', async () => {
+      await serveOlderTerminal(PROTOCOL_VERSION - 1, 'older-pty')
+      hostWithoutTheTerminal(async () => {
+        await startCurrentDaemon()
+        noteSilentDaemonKept({ pid: process.pid, startedAtMs: 1, launchNonce: 'silent' })
+      })
+      await expect(retry('older-pty')).resolves.toMatchObject({ id: 'older-pty', isReattach: true })
     })
 
     it('keeps input going to a known older terminal when the new daemon cannot list its own', async () => {

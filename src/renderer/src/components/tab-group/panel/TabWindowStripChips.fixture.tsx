@@ -7,8 +7,8 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from '../TabGroupSplitLayout'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 
 const WT = 'repo-orca::/repo/orca/acme-api'
 const WS_IDENTITY = workspaceIdentityForRenderer(WT, LOCAL_EXECUTION_HOST_ID)

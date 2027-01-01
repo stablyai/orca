@@ -9,7 +9,7 @@ import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-
 import { terminalFileDropErrorMessage } from '@/components/terminal-pane/input/file-drop/terminal-native-file-drop-error'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { BROWSER_DROP_FILES_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_DROP_FILES_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import { stageRemoteBrowserFilesOnHost } from './remote-browser-host-file-staging'
 

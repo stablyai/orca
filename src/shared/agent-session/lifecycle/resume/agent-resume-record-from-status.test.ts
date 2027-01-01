@@ -1,8 +1,11 @@
+import { resolveResumeLaunchRecipe } from '../../../agent-launch/choices/resume-launch-recipe'
+import { repeatsSleptReport } from '../../../workspace-layout/commands/workspace-layout-process-commands'
 import { describe, expect, it } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../agent-session-resume'
 import {
   capturedResumeRecord,
   liveResumeRecordChange,
+  savedConversationAccount,
   type ResumeRecordStatus
 } from './agent-resume-record-from-status'
 
@@ -20,6 +23,62 @@ const slept: SleepingAgentSessionRecord = {
 }
 
 const doneClaude = { agentType: 'claude' as const, state: 'done' as const }
+
+describe('an ended launch', () => {
+  const record = {
+    ...slept,
+    agent: 'opencode' as const,
+    restoreOnTabOpenOnly: true,
+    launchConfig: {
+      agentCommand: 'custom',
+      agentArgs: '--model x',
+      agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a', HTTPS_PROXY: 'old', OTHER: 'private' }
+    }
+  }
+  const status = { agentType: record.agent, providerSession: record.providerSession }
+  const account = savedConversationAccount(record, status)
+
+  it('drops the late account-only copy of a stopped pane’s report', () => {
+    const copy = { ...record, origin: 'live' as const, launchConfig: account }
+    expect(repeatsSleptReport(record, 'pty', copy, () => false)).toBe(true)
+    expect(repeatsSleptReport(record, 'pty', copy, () => true)).toBe(false)
+  })
+
+  it('wakes with the same account and only current connection settings', () => {
+    const settings = {
+      agentDefaultEnv: {
+        opencode: {
+          HTTPS_PROXY: 'current',
+          NODE_EXTRA_CA_CERTS: '/ca',
+          OPENCODE_PERMISSION: 'allow'
+        }
+      }
+    }
+    expect(
+      resolveResumeLaunchRecipe(account, record.agent, record.providerSession, settings)
+    ).toEqual({
+      agentArgs: '',
+      agentEnv: {
+        ORCA_DATA_ACCOUNT_ID: 'account-a',
+        HTTPS_PROXY: 'current',
+        NODE_EXTRA_CA_CERTS: '/ca'
+      }
+    })
+  })
+
+  it('does not grant a hand-typed launch previous arguments or permissions', () => {
+    const settings = {
+      agentDefaultArgs: { opencode: '--model y' },
+      agentDefaultEnv: { opencode: { OPENCODE_PERMISSION: 'allow' } }
+    }
+    expect(
+      resolveResumeLaunchRecipe(account, record.agent, record.providerSession, settings)
+    ).toEqual({
+      agentArgs: '',
+      agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a' }
+    })
+  })
+})
 
 describe('liveResumeRecordChange', () => {
   it('keeps an Agent Sleep record when its finished turn is checkpointed again', () => {

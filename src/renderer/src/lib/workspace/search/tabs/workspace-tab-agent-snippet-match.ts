@@ -7,13 +7,13 @@ import {
   normalizePaletteText,
   type MatchRange,
   type NormalizedText
-} from '../../../../../../shared/palette-match/normalized-text'
+} from '#shared/palette-match/normalized-text'
 import {
   createPaletteFallbackRank,
   type PaletteDocumentRank
-} from '../../../../../../shared/palette-match/palette-document'
-import type { PaletteQueryToken } from '../../../../../../shared/palette-match/palette-query'
-import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/palette-match/palette-document'
+import type { PaletteQueryToken } from '#shared/palette-match/palette-query'
+import { NON_ASCII } from '#shared/quick-open/quick-open-path-search'
 import type { AgentMetadata } from './workspace-tab-agent-metadata'
 
 /** Keep agent-text fallback last and outside token coverage; it preserves snippet search until structured evidence/performance contracts exist. */
@@ -23,7 +23,7 @@ const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
 const NON_FINAL_I = /i./
 
-export type WorkspaceTabAgentSnippetMatch = {
+type WorkspaceTabAgentSnippetMatch = {
   text: string
   ranges: readonly MatchRange[]
   rank: PaletteDocumentRank

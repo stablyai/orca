@@ -4,28 +4,28 @@ import type {
   LinearIssueLease,
   LinearIssueView
 } from '@/store/slices/linear/linear-issue-read-lifecycle'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { LinearWorkspace } from '../../../../../../shared/linear/workspace-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getLinearOrganizationUrlKeyFromIssueUrl,
   isLinearIssueUrlResolutionMatch,
   parseLinearIssueInput,
   parseLinearIssueUrlIntent
-} from '../../../../../../shared/linear/links'
+} from '#shared/linear/links'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import { normalizeLinearIdentifier } from '../../../../lib/work-items/linear/linear-issue-workspace-attachment'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { linearIssueKey } from './task-page-linear-cache-selectors'
 
-export type LinkedLinearIssueRef = {
+type LinkedLinearIssueRef = {
   identifier: string
   workspaceId: string | null
   organizationUrlKey?: string

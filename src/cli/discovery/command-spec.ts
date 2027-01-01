@@ -16,6 +16,8 @@ export type CommandSpec = {
   allowedFlags: string[]
   // Flag repeatability varies by command, even for the same flag name.
   repeatableFlags?: string[]
+  // Refuse a second occurrence instead of letting it silently replace the first.
+  singleUseFlags?: string[]
   // Keep bare or empty values visible to validation even when a later occurrence has a value.
   preserveMissingValueFlags?: string[]
   // Per-command overrides of CLI_BOOLEAN_FLAGS, which stays the default: switches here, and flags

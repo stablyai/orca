@@ -6,22 +6,22 @@ import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
 import { readRegisteredAgentPermissionModes } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { isBotAgent } from '../../../../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../../../../shared/bots/chats/bot-launch'
+import { isBotAgent } from '#shared/bot-types'
+import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/work/workspace-agent-resolution'
+} from '#shared/bots/work/workspace-agent-resolution'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { useAppStore } from '../../../store/index'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   captureAgentTabLaunchContext,
   type AgentTabLaunchContext

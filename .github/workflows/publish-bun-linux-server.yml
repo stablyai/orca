@@ -18,6 +18,10 @@ on:
       - '.github/workflows/plan-daemon-jit-runtime.yml'
       - 'config/scripts/orcad-distribution/server-artifact/**'
       - 'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs'
+      - 'config/scripts/orcad-distribution/server-bundle/check-renewed-orcad.mjs'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-aot*'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-bun-build-config.mjs'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-private-server.mjs'
       - 'config/scripts/orcad-distribution/template/build-orcad-template.mjs'
 
 permissions: {}
@@ -102,15 +106,24 @@ jobs:
           "$browser" --version
           echo "BROWSER=$browser" >> "$GITHUB_ENV"
       - name: Start and pair on the runner
-        run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/$ARCHIVE" --browser "$BROWSER"
+        id: committed
+        env:
+          SERVER_DIR: out/orca-server
+        run: &start-and-pair |
+          set -euo pipefail
+          # Taken before the checks, so a file that changes during or after them is never published.
+          echo "digest=$(sha256sum < "$SERVER_DIR/$ARCHIVE" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "$SERVER_DIR/$ARCHIVE" --browser "$BROWSER"
       # Bare images with no Node, display, GTK or X11.
       - name: Start and pair on minimal images
-        run: |
+        env:
+          SERVER_DIR: out/orca-server
+        run: &start-and-pair-minimal |
           set -euo pipefail
           for image in ubuntu:24.04 debian:12-slim almalinux:8; do
             echo "::group::$image"
             docker run --rm --init \
-              -v "$PWD/out/orca-server:/artifacts:ro" \
+              -v "$PWD/$SERVER_DIR:/artifacts:ro" \
               -v "$PWD/config/scripts/orcad-distribution/server-artifact:/smoke:ro" \
               -e ARCHIVE "$image" sh -ec '
                 mkdir -p /tmp/runtime
@@ -120,11 +133,88 @@ jobs:
               '
             echo '::endgroup::'
           done
+      # The committed layout list ages with every commit, so record one for exactly this commit. The server
+      # above has passed its checks and is published if anything from here on fails or takes too long.
+      - name: Renew the layout list
+        id: renew
+        continue-on-error: true
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          bundle=config/scripts/orcad-distribution/server-bundle
+          # Without this file the tag has an older recorder, whose lists are worse than its committed one.
+          if [ ! -f "$bundle/check-renewed-orcad.mjs" ]; then
+            echo "::notice::This tag cannot renew its layout list."
+            echo "supported=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p out/renew/{committed,home}
+          tar -xzf "out/orca-server/$ARCHIVE" -C out/renew/committed --strip-components=1
+          # Starts a real server, so it gets none of the job's variables.
+          clean=(env -i "PATH=$PATH" "HOME=$PWD/out/renew/home" LANG=C.UTF-8 ORCA_BACKGROUND_LAUNCH=1
+            ORCA_ORCAD_STANDALONE_BUN=1 ORCAD_OMIT_AGENT_BROWSER=0 "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
+            "ORCAD_RECORD_ORDER_SLOT=$PWD/out/renew/committed/orcad")
+          limited() { local seconds=$1; shift; timeout --kill-after=30 "$seconds" "${clean[@]}" node "$@"; }
+          limited 240 "$bundle/build-orcad-bun.mjs" --aot --record-order
+          limited 240 config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets "$TARGET"
+          [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          limited 120 config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun --out-dir out/orca-server-renewed
+          limited 150 "$bundle/check-renewed-orcad.mjs" \
+            --committed "out/orca-server/$ARCHIVE" --renewed "out/orca-server-renewed/$ARCHIVE" | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$bundle/orcad-aot.order" "out/orca-server-renewed/"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Start and pair the renewed server on the runner
+        id: renewed
+        if: steps.renew.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          SERVER_DIR: out/orca-server-renewed
+        run: *start-and-pair
+      - name: Start and pair the renewed server on minimal images
+        id: renewed-minimal
+        if: steps.renewed.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          SERVER_DIR: out/orca-server-renewed
+        run: *start-and-pair-minimal
+      - name: Choose the server to publish
+        id: chosen
+        env:
+          COMMITTED_DIGEST: ${{ steps.committed.outputs.digest }}
+          RENEWED_DIGEST: ${{ steps.renewed.outputs.digest }}
+          RENEWED_PASSED: ${{ steps.renewed-minimal.outcome == 'success' }}
+          SUPPORTED: ${{ steps.renew.outputs.supported != 'false' }}
+        run: |
+          set -euo pipefail
+          chosen=committed digest="$COMMITTED_DIGEST"
+          if [ "$RENEWED_PASSED" = true ]; then
+            chosen=renewed digest="$RENEWED_DIGEST"
+            cp "out/orca-server-renewed/$ARCHIVE" "out/orca-server/$ARCHIVE"
+          elif [ "$SUPPORTED" = true ]; then
+            echo "::warning title=Layout list not renewed::$TARGET is published with the committed list, which uses more memory the older it is."
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Layout list: **$chosen**. Checked server: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+      # With this list the tag builds the same bytes again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.renewed-minimal.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: orcad-layout-list-${{ matrix.tag }}-${{ matrix.arch }}
+          path: out/orca-server-renewed/orcad-aot.order
+          retention-days: 90
       # The same tar that was just tested, compressed about a fifth smaller.
       - name: Pack the release asset
         working-directory: out/orca-server
+        env:
+          DIGEST: ${{ steps.chosen.outputs.digest }}
         run: |
           set -euo pipefail
+          echo "$DIGEST  $ARCHIVE" | sha256sum --check --strict
           gunzip -c "$ARCHIVE" > "${ASSET%.zst}"
           zstd -19 --check -T0 -q "${ASSET%.zst}" -o "$ASSET"
           # The app checks the first line after the download and the second after unpacking.

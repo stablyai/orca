@@ -592,7 +592,6 @@ export async function measureScenarioWindow({
   runDir,
   stub,
   renderer,
-  storeMeasured,
   resetMainProbe,
   snapshotMainProbe
 }) {
@@ -629,21 +628,13 @@ export async function measureScenarioWindow({
     await driven.cleanup?.()
   }
   const undriven = driven.undriven ?? null
-  const rendererForMetrics = storeMeasured
-    ? rendererSnapshot
-    : rendererSnapshot && {
-        ...rendererSnapshot,
-        pubs: Number.NaN,
-        noop: Number.NaN,
-        wakeups: Number.NaN
-      }
   return {
     driven: { ...driven, cleanup: undefined },
     undriven,
     elapsedMs: elapsed,
     metrics:
-      main && rendererForMetrics && elapsed > 0
-        ? { ...windowMetrics(main, rendererForMetrics, elapsed), actionMs: driven.actionMs }
+      main && rendererSnapshot && elapsed > 0
+        ? { ...windowMetrics(main, rendererSnapshot, elapsed), actionMs: driven.actionMs }
         : null,
     topOut: Object.entries(main?.outByChannel ?? {})
       .slice(0, 3)

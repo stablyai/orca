@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktree } from '#shared/worktree/types'
 import WorktreeVisibilityDialog from './WorktreeVisibilityDialog'
 
 const REPO_PATH = '/Users/me/orca/orca'

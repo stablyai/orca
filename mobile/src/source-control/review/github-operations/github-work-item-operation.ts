@@ -1,12 +1,12 @@
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../src/shared/github/repositories/repository-identity'
-import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   GITHUB_EXACT_OPERATION_UNSUPPORTED,
   matchesGitHubWorkItemTarget,
   type GitHubWorkItemTarget
-} from '../../../../../src/shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import {
   captureGitHubInvocation,
   GITHUB_DESKTOP_UPDATE_REQUIRED,
@@ -19,7 +19,7 @@ import { readGitHubWorkItemByNumber } from '../../../tasks/providers/mobile-task
 import {
   GITHUB_CANONICAL_DETAILS_RUNTIME_CAPABILITY,
   GITHUB_EXACT_DETAILS_READ_INTENT_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/work-items/task-source-runtime-capabilities'
+} from '#shared/work-items/task-source-runtime-capabilities'
 
 // Before this release an unaddressed issue write ignored the issue source its own number lookup honors.
 const ISSUE_WRITE_FOLLOWS_LOOKUP_VERSION = '1.4.221'

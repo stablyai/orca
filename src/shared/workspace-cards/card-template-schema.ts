@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { WORKSPACE_CARD_FACTS_VERSION } from './workspace-card-facts'
 
 /** Template format major; additive changes keep 1. */
-export const CARD_TEMPLATE_VERSION = 1
+const CARD_TEMPLATE_VERSION = 1
 
 export const CARD_TEMPLATE_LIMITS = {
   maxBytes: 64 * 1024,
@@ -19,7 +19,7 @@ export const CARD_TEMPLATE_LIMITS = {
 } as const
 
 /** A string starting with `=` is an expression over facts; anything else is a literal. */
-export const CARD_EXPRESSION_PREFIX = '='
+const CARD_EXPRESSION_PREFIX = '='
 
 const elementName = lazyZodSchema(() =>
   z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/, 'must be a PascalCase element name')
@@ -46,7 +46,7 @@ export type CardTemplateNode = {
   children?: CardTemplateNode[]
 }
 
-export const cardTemplateNodeSchema: z.ZodType<CardTemplateNode> = lazyZodSchema(() =>
+const cardTemplateNodeSchema: z.ZodType<CardTemplateNode> = lazyZodSchema(() =>
   z.lazy(() =>
     z
       .object({

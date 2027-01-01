@@ -1,12 +1,12 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
-import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import type { TerminalOutputCadence } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { e2eDisableRemoteTerminalStallRecovery } from '@/app-shell/startup/e2e-config'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { RemoteRuntimeTerminalBinaryController } from '../frames/remote-runtime-terminal-binary-controller'

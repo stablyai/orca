@@ -3,13 +3,13 @@ import { Plus } from 'lucide-react'
 import type {
   WslHostConnectIntent,
   WslHostPastLiveTerminals
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { toast } from 'sonner'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -33,6 +33,10 @@ import {
 import { Button } from '../../../ui/button'
 import { WslMoveUnfinishedNotice } from '../../../wsl-move/WslMoveUnfinishedNotice'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  dismissWslHostRefusal,
+  wslHostRefusalToast
+} from '@/runtime/hosts/wsl/wsl-host-refusal-toast'
 import { WslHostRow } from './WslHostRow'
 import { useWslHostConnectOnLaunch } from './use-wsl-host-connect-on-launch'
 import { WslHostsEnabledSetting } from './WslHostsEnabledSetting'
@@ -89,10 +93,14 @@ export function WslHostsSection({
         ...(intent ? { intent } : {}),
         ...(pastLiveTerminals ? { pastLiveTerminals } : {})
       })
+      dismissWslHostRefusal(environmentId)
       onChanged()
     } catch (error) {
       // The main process's message is for the user; Electron's wrapper and the class name aren't.
-      toast.error(readIpcErrorDetail(error) ?? String(error))
+      toast.error(
+        readIpcErrorDetail(error) ?? String(error),
+        intent === 'restart-as-wsl-host' ? wslHostRefusalToast(environmentId) : undefined
+      )
     } finally {
       setConnectingId(null)
     }

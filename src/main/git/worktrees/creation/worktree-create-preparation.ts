@@ -1,10 +1,11 @@
 import { dirname } from 'node:path'
 import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { performPreparedWorktreeFinalization } from './worktree-preparation-finalization-work'
+import { readPreparedCheckoutConfig } from './worktree-cow-config-fingerprint'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
 import { getReadyCowTemplate } from './worktree-cow-template'
-import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
+import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,
@@ -106,6 +107,8 @@ export async function prepareWorktreeCreateCheckout({
           materializationBase = stdout.trim()
           await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
         }
+        // Read before the files are written, so a change during the checkout also counts as one.
+        operation.checkoutConfig = await readPreparedCheckoutConfig(worktreePath, lockPath, options)
         const workers = await checkoutWorkersArgs
         options.signal?.throwIfAborted()
         // Prepared paths live under `<workspaceRoot>/.orca-preparing/<id>`.

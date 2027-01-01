@@ -1,10 +1,15 @@
 // Guards against losing a task whose create failed after the launcher closed, or sending it twice.
 import { beforeEach, expect, it, vi } from 'vitest'
+import {
+  launcherMessage,
+  readLauncherFiles,
+  sendableLauncherPhotoBytes
+} from './launcher-bot-photos'
 
 const storage = vi.hoisted(() => ({ readable: true, writable: true }))
 const store = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('../../drafts/host-draft-backend', () => ({
-  hostDraftBackend: (_hostId: string, key: string) => ({
+  hostDraftBackend: (key: string) => ({
     read: async () =>
       storage.readable ? { ok: true, value: store.get(key) ?? null } : { ok: false },
     write: async (value: unknown) => {
@@ -16,11 +21,27 @@ vi.mock('../../drafts/host-draft-backend', () => ({
     }
   })
 }))
+const asyncValues = vi.hoisted(() => new Map<string, string>())
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: async (key: string) => asyncValues.get(key) ?? null,
+    setItem: async (key: string, value: string) => {
+      asyncValues.set(key, value)
+    },
+    removeItem: async (key: string) => {
+      asyncValues.delete(key)
+    }
+  }
+}))
+vi.mock('react-native', () => ({
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
+  Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }
+}))
 vi.mock('../../terminal/history/terminal-input-history', () => ({
   recordTerminalInputHistory: () => {}
 }))
 
-const row = { key: 'draft:workspaceCreate::host', hostId: 'host' }
+const row = { key: 'host\0draft:workspaceCreate::host', hostId: 'host' }
 const text = { prompt: 'fix the bug', note: 'urgent', attachments: '' }
 const saved = () => store.get(row.key)
 
@@ -50,7 +71,10 @@ async function sendTask() {
   return { app, sent }
 }
 
-beforeEach(() => store.clear())
+beforeEach(() => {
+  store.clear()
+  asyncValues.clear()
+})
 
 it('puts a failed task back before what was typed since', async () => {
   const { app, sent } = await sendTask()
@@ -76,17 +100,32 @@ it('puts back a branch picked without text only along with its project', async (
     forkPushWarning: null
   }
   const app = await launchApp()
-  const { hasRestoredSource } = await import('./launcher-restored-source')
+  const { hasRestoredSource, holdLauncherSource } = await import('./launcher-restored-source')
   const blank = { prompt: '', note: '', attachments: '' }
+  const release = holdLauncherSource(row.key)
+  await app.sendLauncherDraft(row, blank, 'project A', source).finish({ restore: 'all' })
+  // The open form's branch was typed for another project.
+  expect(saved()).toBeUndefined()
+  expect(hasRestoredSource(row.key)).toBe(false)
+
+  // Without its project, the text would be saved under whichever one the open form shows.
+  const task = { prompt: 'fix the bug', note: '', attachments: '' }
+  await app.sendLauncherDraft(row, task, 'project A', source).finish({ restore: 'all' })
+  expect(saved()).toEqual({ project: 'project A', prompt: 'fix the bug' })
+  expect(hasRestoredSource(row.key)).toBe(false)
+  app.type('project', '')
+  app.type('prompt', '')
+  release()
+
   await app.sendLauncherDraft(row, blank, 'project A', source).finish({ restore: 'all' })
   expect(saved()).toEqual({ project: 'project A' })
   expect(hasRestoredSource(row.key)).toBe(true)
 
   app.type('prompt', 'task')
   await app.save()
-  store.set('draft:workspaceCreate::other', { prompt: 'moving' })
+  store.set('other\0draft:workspaceCreate::other', { prompt: 'moving' })
   const drafts = await import('../../drafts/durable-draft-fields')
-  await drafts.loadDurableDraftFields('draft:workspaceCreate::other', 'other')
+  await drafts.loadDurableDraftFields('other\0draft:workspaceCreate::other', 'other')
   await app.moveLauncherDraft('other', 'host', (id) => `files on ${id}`, 'project B')
   expect(saved()).toMatchObject({ project: 'project B' })
   expect(hasRestoredSource(row.key)).toBe(false)
@@ -101,7 +140,8 @@ it('keeps nothing of a task that was sent', async () => {
 it('brings a task back when the app was closed during its create', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: 0 })
   try {
-    await sendTask()
+    const { sent } = await sendTask()
+    await sent.ask()
     const app = await launchApp()
     app.recoverCutOffSends(row)
     await app.save()
@@ -114,6 +154,14 @@ it('brings a task back when the app was closed during its create', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('brings a task back at once when the app was closed before the computer was asked', async () => {
+  await sendTask()
+  const app = await launchApp()
+  app.recoverCutOffSends(row)
+  await app.save()
+  expect(saved()).toEqual({ prompt: 'fix the bug', note: 'urgent' })
 })
 
 it('merges a failed send with newer saved text after an unreadable row recovers', async () => {
@@ -134,7 +182,7 @@ it('merges a failed send with newer saved text after an unreadable row recovers'
 
 it('moves text once, keeps files on their host and preserves the destination warning', async () => {
   const app = await launchApp()
-  const target = 'draft:workspaceCreate::other'
+  const target = 'other\0draft:workspaceCreate::other'
   store.set(target, { prompt: 'existing', notice: 'check first', botChoice: 'old recipient' })
   app.type('prompt', 'task')
   app.type('attachments', 'files')
@@ -160,7 +208,7 @@ it('moves text once, keeps files on their host and preserves the destination war
 
 it('keeps the destination checkout when switching without text', async () => {
   const app = await launchApp()
-  const target = 'draft:workspaceCreate::other'
+  const target = 'other\0draft:workspaceCreate::other'
   const existing = { prompt: 'other task', project: 'other project', runHost: 'runtime:server' }
   store.set(target, existing)
   expect(await app.moveLauncherDraft('host', 'other', (id) => `files on ${id}`, 'source')).toEqual({
@@ -184,4 +232,261 @@ it('restores the original checkout when a later create finishes first', async ()
   await second.finish({})
   await first.finish({ restore: 'all' })
   expect(saved()).toEqual({ project: 'checkout:["runtime:server","first"]', prompt: 'fix the bug' })
+})
+
+const photo = (path: string, bytes = 1, bot = 'bot A') => ({
+  name: 'Image',
+  path,
+  target: 'host',
+  photo: { bot, bytes }
+})
+
+it('attaches only the chosen photo when the same path is also typed', () => {
+  const typed = 'compare @/store/a.jpg'
+  const { photos, prompt } = launcherMessage([photo('/store/a.jpg')], typed, 'host', 'bot A')
+  expect([photos.paths, photos.text()]).toEqual([['/store/a.jpg'], typed])
+  expect(prompt).toBe(`${typed}\n@"/store/a.jpg"`)
+})
+
+it.each(['bot B', null])('keeps a restored photo from recipient %s', async (recipient) => {
+  const app = await launchApp()
+  const attachments = JSON.stringify([photo('/store/a.jpg')])
+  app.type('attachments', attachments)
+  await app.sendLauncherDraft(row, { ...text, attachments }).finish({ restore: 'all' })
+  const { readDurableDraftFields } = await import('../../drafts/durable-draft-fields')
+  const files = readLauncherFiles(readDurableDraftFields(row.key).attachments ?? '')
+  expect(launcherMessage(files, 'hi', 'host', recipient)).toMatchObject({
+    prompt: 'hi',
+    photos: { paths: [] },
+    otherBotPhotos: true
+  })
+  expect(launcherMessage(files, 'hi', 'host', 'bot A').photos.paths).toEqual(['/store/a.jpg'])
+})
+
+// Agents refuse the whole message past either limit, or later once a chat holds many large images.
+it('holds photos to what one message can carry', () => {
+  const over = (count: number, bytes: number) =>
+    launcherMessage(Array(count).fill(photo('/a.png', bytes)), '', 'host', 'bot A').overLimit
+  const mib = 1024 * 1024
+  expect([over(20, 1), over(21, 1)]).toEqual([null, 'count'])
+  expect([over(16, 4 * mib), over(17, 4 * mib)]).toEqual([null, 'bytes'])
+
+  const png = (width: number) => {
+    const bytes = Buffer.from('89504e470d0a1a0a0000000d4948445200000000000000010806000000', 'hex')
+    bytes.writeUInt32BE(width, 16)
+    return bytes.toString('base64')
+  }
+  expect(sendableLauncherPhotoBytes(png(2000), [])).toBe(29)
+  expect(sendableLauncherPhotoBytes(png(2001), [])).toBeNull()
+  expect(sendableLauncherPhotoBytes(png(2000).slice(0, 24), [])).toBeNull()
+  expect(sendableLauncherPhotoBytes(png(2000), Array(20).fill(photo('/a.png')))).toBeNull()
+})
+
+it('starts a fresh bot chat instead of losing a long message when a retry hits a deleted or used chat', async () => {
+  const [{ QueryClient }, rpc, { startLauncherBotChat }, { chatPaneKey }, { triage }] =
+    await Promise.all([
+      import('@tanstack/react-query'),
+      import('../../mobile-web-shell/test-support/bridge-host-test-fakes'),
+      import('./use-launcher-bots'),
+      import('#shared/agent-session/view/chat-pane-address'),
+      import('../../bots/send-to-bot/task-bot.test-fixture')
+    ])
+  const { LOCAL_EXECUTION_HOST_ID } = await import('#shared/execution-host/execution-host')
+  type RpcResponse = Awaited<ReturnType<ReturnType<typeof rpc.createFakeRpcClient>['sendRequest']>>
+  const longText = 'x'.repeat(5000)
+  const bot: Parameters<typeof startLauncherBotChat>[0]['bot'] = {
+    key: 'bot-key',
+    name: triage.name,
+    bot: triage,
+    hostKey: 'host\nlocal',
+    executionHost: LOCAL_EXECUTION_HOST_ID,
+    computer: undefined
+  }
+  const photos = { paths: [], text: () => longText }
+  const field = (params: unknown, key: string): string | undefined =>
+    typeof params === 'object' && params !== null && key in params
+      ? typeof Reflect.get(params, key) === 'string'
+        ? String(Reflect.get(params, key))
+        : undefined
+      : undefined
+  const runCase = async (handler: (method: string, params: unknown) => RpcResponse) => {
+    const calls: { method: string; params: unknown }[] = []
+    const client = rpc.createFakeRpcClient()
+    client.sendRequest = async (method, params) => {
+      calls.push({ method, params })
+      return handler(method, params)
+    }
+    const updatedIds: string[] = []
+    const result = await startLauncherBotChat({
+      queryClient: new QueryClient(),
+      desktopClient: client,
+      hostId: 'host',
+      bot,
+      newChatId: 'retry-id-1',
+      onNewChatId: (id: string) => updatedIds.push(id),
+      text: longText,
+      photos
+    })
+    return { result, calls, updatedIds }
+  }
+  const emptyHistory = (sessionId: string) =>
+    rpc.rpcSuccess('1', {
+      ok: true,
+      page: {
+        sessionId,
+        epoch: 'e1',
+        fence: 1,
+        direction: 'tail',
+        items: [],
+        removedItemIds: [],
+        submissions: [],
+        window: {
+          oldest: null,
+          newest: null,
+          nextCursor: { epoch: 'e1', sequence: 0, sequenceIndex: 0, ordinal: 0 }
+        },
+        hasOlder: false,
+        hasNewer: false
+      }
+    })
+  const acceptedSend = () =>
+    rpc.rpcSuccess('1', {
+      ok: true,
+      value: { clientMessageId: 'm1', submission: { dispatchState: 'accepted' } }
+    })
+
+  // Case 1: older host returns a deleted chat for the reused newChatId; mobile recovers with a fresh chat.
+  const deleted = await runCase((method, params) => {
+    if (method === 'bots.session.start') {
+      return rpc.rpcSuccess('1', {
+        sessionId: field(params, 'newChatId') === 'retry-id-1' ? 'deleted-chat' : 'fresh-chat'
+      })
+    }
+    if (method === 'agentSession.history') {
+      const sessionId = field(params, 'sessionId') ?? ''
+      if (sessionId === 'deleted-chat') {
+        return {
+          id: '1',
+          ok: false,
+          error: {
+            code: 'runtime_error',
+            message: 'agent_session_identity_required',
+            data: {
+              refusal: {
+                code: 'agent_session_identity_required',
+                details: { reason: 'recordMissing' }
+              }
+            }
+          }
+        }
+      }
+      return emptyHistory(sessionId)
+    }
+    if (method === 'agentSession.send') {
+      return acceptedSend()
+    }
+    throw new Error(`unexpected ${method}`)
+  })
+  expect(deleted.result).toMatchObject({
+    kind: 'started',
+    promptSent: true,
+    thread: { paneKey: chatPaneKey('fresh-chat') }
+  })
+  expect(deleted.updatedIds).toHaveLength(1)
+  expect(deleted.updatedIds[0]).not.toBe('retry-id-1')
+  expect(deleted.calls.filter((c) => c.method === 'agentSession.send')).toHaveLength(1)
+  expect(asyncValues.size).toBe(0)
+
+  // Case 2: older host returns an already-used chat for the reused newChatId; mobile starts a fresh chat.
+  const used = await runCase((method, params) => {
+    if (method === 'bots.session.start') {
+      return rpc.rpcSuccess('1', {
+        sessionId: field(params, 'newChatId') === 'retry-id-1' ? 'used-chat' : 'clean-chat'
+      })
+    }
+    if (method === 'agentSession.history') {
+      const sessionId = field(params, 'sessionId') ?? ''
+      if (sessionId === 'used-chat') {
+        return rpc.rpcSuccess('1', {
+          ok: true,
+          page: {
+            sessionId: 'used-chat',
+            epoch: 'e1',
+            fence: 1,
+            direction: 'tail',
+            items: [
+              {
+                itemId: 'i1',
+                sequence: 1,
+                sequenceIndex: 0,
+                ordinal: 0,
+                revision: 1,
+                body: { kind: 'status', text: 'Conversation cleared' }
+              }
+            ],
+            removedItemIds: [],
+            submissions: [],
+            window: {
+              oldest: null,
+              newest: null,
+              nextCursor: { epoch: 'e1', sequence: 1, sequenceIndex: 0, ordinal: 0 }
+            },
+            hasOlder: true,
+            hasNewer: false
+          }
+        })
+      }
+      return emptyHistory(sessionId)
+    }
+    if (method === 'agentSession.send') {
+      return acceptedSend()
+    }
+    throw new Error(`unexpected ${method}`)
+  })
+  expect(used.result).toMatchObject({
+    kind: 'started',
+    promptSent: true,
+    thread: { paneKey: chatPaneKey('clean-chat') }
+  })
+  expect(used.updatedIds).toHaveLength(1)
+  expect(used.updatedIds[0]).not.toBe('retry-id-1')
+  expect(used.calls.filter((c) => c.method === 'agentSession.send')).toHaveLength(1)
+  expect(asyncValues.size).toBe(0)
+
+  // Case 3: if history cannot verify the chat (or send is rejected), keep launcher text instead of seeding a draft.
+  const rejected = await runCase((method) => {
+    if (method === 'bots.session.start') {
+      return rpc.rpcSuccess('1', { sessionId: 'gone-chat' })
+    }
+    if (method === 'agentSession.history') {
+      return {
+        id: '1',
+        ok: false,
+        error: { code: 'internal_error', message: 'offline' }
+      }
+    }
+    throw new Error(`unexpected ${method}`)
+  })
+  expect(rejected.result).toMatchObject({ kind: 'failed', uncertain: false })
+  expect(asyncValues.size).toBe(0)
+
+  // Case 4: an unconfirmed send to a verified live chat opens that chat with the draft seeded so it isn't sent twice.
+  const unconfirmed = await runCase((method, params) => {
+    if (method === 'bots.session.start') {
+      return rpc.rpcSuccess('1', { sessionId: 'live-chat' })
+    }
+    if (method === 'agentSession.history') {
+      return emptyHistory(field(params, 'sessionId') ?? '')
+    }
+    if (method === 'agentSession.send') {
+      return rpc.rpcSuccess('1', { ok: true, value: { clientMessageId: 'm1' } })
+    }
+    throw new Error(`unexpected ${method}`)
+  })
+  expect(unconfirmed.result).toMatchObject({
+    kind: 'started',
+    promptSent: true,
+    thread: { paneKey: chatPaneKey('live-chat') }
+  })
+  expect(asyncValues.size).toBe(1)
 })

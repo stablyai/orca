@@ -4,13 +4,13 @@ import {
   copyFileWithWindowsRetry,
   removeFileWithWindowsRetry,
   renameFileWithWindowsRetry
-} from '../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 
 export function writeRollingFileBackup(sourcePath: string, backupPath: string): void {
   stageRollingFileBackup(sourcePath, backupPath).commit()
 }
 
-export type StagedRollingFileBackup = {
+type StagedRollingFileBackup = {
   /** Replaces the previous backup with the staged copy. */
   commit: () => void
   /** Drops the staged copy and keeps the previous backup. */

@@ -5,7 +5,7 @@ import {
   BACKGROUND_WORKER_PAUSED_CHANNEL,
   BACKGROUND_WORKER_RESUMED_CHANNEL,
   BACKGROUND_WORKER_RETRY_CHANNEL
-} from '../../shared/background-worker/background-worker-pause-channels'
+} from '#shared/background-worker/background-worker-pause-channels'
 import { BackendHeavyWorkerRequestSchema } from '#shared/backend/backend-runtime-contract'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
 import type { HostedWorkerThread } from '../utility-worker-host/utility-worker-host-protocol'
@@ -59,6 +59,10 @@ export function createBackendHeavyWorkers(child: UtilityProcess) {
         return heavyHost.pauseMessage
       }
       const { id } = request
+      if (request.op === 'terminating') {
+        jobs.get(id)?.(request.unanswered ? 'unanswered' : 'terminating')
+        return null
+      }
       if (request.op === 'ended') {
         jobs.get(id)?.(request.reason)
         jobs.delete(id)
@@ -136,7 +140,9 @@ export function installElectronJournalReaderHost(): void {
     (workers) => journalReaderRequestData(readJournalReaderRequests(workers)),
     undefined,
     // Hosted replies past this wait in the reader process; in-process readers use shared credit.
-    JOURNAL_READER_REPLY_CREDIT_BYTES
+    JOURNAL_READER_REPLY_CREDIT_BYTES,
+    'chat_reader',
+    { keepThread: true, refusals: 0, replacesBusyHost: true }
   )
   setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) =>
     host.spawn({
@@ -174,7 +180,9 @@ export function installElectronHeavyWorkerHost(): void {
         }
         broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
       }
-    }
+    },
+    undefined,
+    'heavy_worker'
   )
   heavyHost = host
   app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)

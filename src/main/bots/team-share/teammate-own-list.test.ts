@@ -18,8 +18,14 @@ import {
   sessions,
   type Tabs
 } from './teammate-tabs.test-support'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  configureRemoteAiVaultSessionDelete,
+  removeAiVaultSessionPathPermanently
+} from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { botHomeFolder } from '../workspaces/bot-home'
+import { moveBotFolderToTrash } from '../workspaces/bot-home-removal'
 import type { TabListPerson } from './teammate-rules'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -416,11 +422,12 @@ describe('teammate browser tabs', () => {
 
     it('has no current page, never the owner’s, when their list cannot be found', async () => {
       const { r, answer, owners, before } = await homeWithEngine(1)
-      vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
+      const getBots = vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
       const current = await answer('mate-desk', 'browser.tabCurrent', {})
       expect(current).not.toContain('owner-engine')
       expect(current).toBe('browser_no_tab')
-      vi.restoreAllMocks()
+      // Only this one: the rig's own mocks keep its runtime off the agent programs on PATH.
+      getBots.mockRestore()
       expect(await owners()).toBe(before)
     })
   })
@@ -491,6 +498,42 @@ describe('teammate terminals', () => {
     await r.call('owner-desk', 'terminal.closeAll', { worktree })
     expect(live(r, owners.ptyId)).toBe(false)
     expect(live(r, matesLast.ptyId)).toBe(true)
+  })
+
+  it('ends every person’s terminals in a deleted bot’s folder that Windows holds, and changes nothing else', async () => {
+    const r = await rig({ home: 'other' })
+    startTerminalsOnTheHost(r)
+    const inHome = [
+      await openTerminal(r, 'owner-desk', r.home),
+      await openTerminal(r, 'mate-desk', r.home),
+      await openTerminal(r, 'other-desk', r.home)
+    ]
+    const elsewhere = await openTerminal(r, 'owner-desk', r.workspace)
+    await chatTabCommandsSettled()
+    const bot = r.profile.getBots()[0]!
+    await mkdir(botHomeFolder(bot), { recursive: true })
+    const runs = () => inHome.filter(({ ptyId }) => live(r, ptyId)).length
+    const tries: number[] = []
+    configureRemoteAiVaultSessionDelete({
+      removePath: async () => {
+        tries.push(runs())
+        throw new Error('EBUSY')
+      }
+    })
+    const notices = vi.spyOn(r.runtime.parts.workspaces, 'notifyWorkspaceSleep')
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      await expect(moveBotFolderToTrash(r.runtime, bot)).rejects.toThrow()
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      configureRemoteAiVaultSessionDelete({ removePath: removeAiVaultSessionPathPermanently })
+    }
+    expect(tries).toEqual([3, 0])
+    expect(live(r, elsewhere.ptyId)).toBe(true)
+    // Not asleep: its next message starts an agent, and a terminal opens there again.
+    expect(notices).not.toHaveBeenCalled()
+    expect(live(r, (await openTerminal(r, 'owner-desk', r.home)).ptyId)).toBe(true)
   })
 })
 

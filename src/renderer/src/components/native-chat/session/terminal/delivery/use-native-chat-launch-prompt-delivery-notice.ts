@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 
 /** Show refused launch prompts only while their row is visible; recovery belongs in the terminal, so offer no Retry. */

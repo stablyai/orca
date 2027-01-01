@@ -4,7 +4,7 @@ import type { BotItemsViewportBox } from './bot-items-viewport'
 
 /** A one-line row and its gap, and one that names its chat on a second line. Until a drawn row is
  *  read, their heights at the default font size; a larger font (Orca Web) makes them taller. */
-export type RowSizes = { row: number; placed: number }
+type RowSizes = { row: number; placed: number }
 export const DEFAULT_ROW_SIZES: RowSizes = { row: 30, placed: 46 }
 
 export type Geometry = {
@@ -50,7 +50,7 @@ export function mixedGeometry(tall: readonly boolean[], sizes: RowSizes): Geomet
 }
 
 /** Which row kinds' heights have been read from a drawn row. */
-export type RowSizesKnown = { row: boolean; placed: boolean }
+type RowSizesKnown = { row: boolean; placed: boolean }
 export const NO_ROW_SIZES_KNOWN: RowSizesKnown = { row: false, placed: false }
 
 /** Typography and scale key for cached row heights: changes only on font-size or DPI/zoom shifts. */

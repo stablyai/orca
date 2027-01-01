@@ -1,16 +1,20 @@
 import type { ILinkProvider, Terminal } from '@xterm/xterm'
 import '@/diagnostics/crash-reporting/crash-diagnostics'
+import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 import { recordRendererCrashBreadcrumb } from '../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Convert synchronous provideLinks errors to no-link results. Pathological wrapped lines can make web-links LinkComputer throw RangeError into window.onerror and kill the renderer; degrading one hover preserves retry on mouse movement. */
-export function guardLinkProvider(provider: ILinkProvider, label: string): ILinkProvider {
+function guardLinkProvider(provider: ILinkProvider, label: string): ILinkProvider {
   return {
     provideLinks(bufferLineNumber, callback) {
       let callbackInvoked = false
       const trackedCallback: typeof callback = (links) => {
         callbackInvoked = true
-        callback(links)
+        // Why: the web-links addon only takes a regex, so its URLs can run on into glued prose.
+        callback(
+          links?.filter(({ text }) => !/^https?:/i.test(text) || findProseUrlEnd(text) === -1)
+        )
       }
       try {
         provider.provideLinks(bufferLineNumber, trackedCallback)

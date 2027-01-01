@@ -9,7 +9,7 @@ export type ClaudeSettledRequest = {
 }
 
 // Why a small bound: only requests that ended while a receiver was away matter, and each replay carries the list.
-export const MAX_CLAUDE_SETTLED_REQUESTS = 16
+const MAX_CLAUDE_SETTLED_REQUESTS = 16
 const MAX_ID_LENGTH = 256
 
 function readId(value: unknown): string | undefined {

@@ -6,7 +6,7 @@ import {
 import type { CodexUsageSnapshot } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import type { CodexSessionParseState } from './session-scanner-codex-parser'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
 const CODEX_SNAPSHOT_VERSION = 2

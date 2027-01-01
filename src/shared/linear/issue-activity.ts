@@ -1,13 +1,13 @@
 import type { LinearNamedEntity, LinearUserSummary } from './agent-result-types'
 
-export type LinearIssueActivityActor = LinearUserSummary & {
+type LinearIssueActivityActor = LinearUserSummary & {
   kind: 'user' | 'bot' | 'system'
   name?: string | null
   type?: string | null
   subType?: string | null
 }
 
-export type LinearIssueActivityEntity = LinearNamedEntity & {
+type LinearIssueActivityEntity = LinearNamedEntity & {
   identifier?: string | null
   title?: string | null
   url?: string | null
@@ -21,7 +21,7 @@ export type LinearIssueActivityValue =
   | LinearIssueActivityEntity[]
   | null
 
-export type LinearIssueActivityChange = {
+type LinearIssueActivityChange = {
   field: string
   from?: LinearIssueActivityValue
   to?: LinearIssueActivityValue

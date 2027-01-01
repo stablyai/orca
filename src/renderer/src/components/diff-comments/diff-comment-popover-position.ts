@@ -28,7 +28,7 @@ export function getDiffCommentPopoverTop(
 
 const POPOVER_VIEWPORT_MARGIN_PX = 8
 
-export type ResolveDiffCommentPopoverTopArgs = {
+type ResolveDiffCommentPopoverTopArgs = {
   // Default position below the anchor, in offset-parent coordinates.
   belowTop: number
   lineHeight: number

@@ -1,22 +1,22 @@
 /** Each process scans the repos it owns: desktop main over IPC, every paired or SSH host's own server over RPC. */
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { AppState } from '../../types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupScanArgs,
   type WorkspaceCleanupScanProgress,
   type WorkspaceCleanupScanResult
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { createUnreachableHostCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup-unreachable-host-candidate'
-import { shortWorkspaceCleanupBranchName } from '../../../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { createUnreachableHostCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup-unreachable-host-candidate'
+import { shortWorkspaceCleanupBranchName } from '#shared/workspace-cleanup/workspace-cleanup-candidate-fields'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { getPairedWebClientEnvironmentId } from '../../../app-shell/platform/paired-web-client-host'
 import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'

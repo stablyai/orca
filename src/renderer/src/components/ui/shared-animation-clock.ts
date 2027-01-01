@@ -8,6 +8,8 @@ const BRAILLE_SPINNER_ANIMATION_NAME = 'agent-working-braille-step'
 const PULSE_ANIMATION_NAME = 'agent-working-pulse'
 // The stale-review shimmer (text-shimmer.css); unanchored rows each repaint on their own frames.
 const SHIMMER_ANIMATION_NAME = 'tw-shimmer'
+// The live chat label's band and words (text-shimmer.css); the words stand still only on one start time.
+const LIVE_SWEEP_ANIMATION_NAME = 'live-sweep'
 // The worker chip's dot grid (main.css); every chip's wave lands on the same beat.
 const DOT_WAVE_ANIMATION_NAME = 'worker-dock-dot-wave'
 
@@ -16,6 +18,7 @@ const SHARED_CLOCK_ANIMATION_NAMES = new Set([
   BRAILLE_SPINNER_ANIMATION_NAME,
   PULSE_ANIMATION_NAME,
   SHIMMER_ANIMATION_NAME,
+  LIVE_SWEEP_ANIMATION_NAME,
   DOT_WAVE_ANIMATION_NAME
 ])
 
@@ -127,6 +130,10 @@ export function handlePulseAnimationStart(event: React.AnimationEvent<HTMLElemen
 
 export function handleShimmerAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
   anchorToDocumentClock(event, SHIMMER_ANIMATION_NAME)
+}
+
+export function handleLiveSweepAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
+  anchorToDocumentClock(event, LIVE_SWEEP_ANIMATION_NAME)
 }
 
 // The first cell anchors the whole grid before the delayed cells start.

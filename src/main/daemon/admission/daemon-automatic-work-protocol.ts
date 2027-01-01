@@ -10,9 +10,7 @@ import type { DaemonAutomaticWorkGuard } from './daemon-automatic-work-guard'
 // Handle before session routing; older daemons reject these request types as unknown.
 export type AutomaticWorkRequestType = 'automaticWorkStatus' | 'resumeAutomaticWork'
 
-export function automaticWorkRequestType(request: {
-  type: string
-}): AutomaticWorkRequestType | null {
+function automaticWorkRequestType(request: { type: string }): AutomaticWorkRequestType | null {
   return request.type === 'automaticWorkStatus' || request.type === 'resumeAutomaticWork'
     ? request.type
     : null

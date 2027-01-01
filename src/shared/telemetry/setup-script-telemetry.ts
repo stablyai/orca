@@ -7,7 +7,7 @@ type SetupScriptPromptActionTelemetry = Omit<
   'nth_repo_added'
 >
 
-export type SetupScriptPromptAction = SetupScriptPromptActionTelemetry['action']
+type SetupScriptPromptAction = SetupScriptPromptActionTelemetry['action']
 
 export function buildSetupScriptPromptTelemetry({
   candidate,

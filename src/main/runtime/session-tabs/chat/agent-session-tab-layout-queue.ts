@@ -199,5 +199,9 @@ export function createChatTabLayoutQueue(deps: {
     noteRequestWrite(queue)
     return queue
   }
-  return Object.assign(enqueue, { pendingOpens: () => [...pending] })
+  return Object.assign(enqueue, {
+    pendingOpens: () => [...pending],
+    pendingOpenIn: (worktreeId: string) =>
+      pending.values().some((change) => change.worktreeId === worktreeId) ? queue : undefined
+  })
 }

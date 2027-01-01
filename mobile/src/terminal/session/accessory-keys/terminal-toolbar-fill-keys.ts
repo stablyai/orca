@@ -2,7 +2,7 @@ import { COMPOSER_CONTROL_SIZE } from '../../../components/composer-input/compos
 import { spacing } from '../../../theme/mobile-theme'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
 import type { TerminalToolbarItem } from '../../key-input/terminal-toolbar-items'
-import type { AgentSmartKeySet } from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import type { AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { smartKeyWord } from './MobileSessionSmartKeys'
 

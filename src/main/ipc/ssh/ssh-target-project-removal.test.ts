@@ -26,7 +26,7 @@ import { flushPendingWorktreeHistoryDeletions } from '../../pty/history/terminal
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
 import * as historyPaths from '../../pty/history/terminal-history-paths'
 import { withProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
-import { prepareSshProjectRemoval } from './ssh-target-project-removal'
+import { prepareSshProjectRemoval } from '../../workspaces/removal/ssh-target-project-removal'
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-claim-'))

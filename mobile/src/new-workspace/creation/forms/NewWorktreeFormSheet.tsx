@@ -1,37 +1,36 @@
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
-import { NO_PROJECT_NEEDS_NEWER_HOST } from '../thread-without-project'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileStateDetails,
+  MobileStateView
+} from '../../../components/feedback/MobileStateView'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
-import {
-  AddProjectView,
-  addProjectViewBusy,
-  addProjectViewFills
-} from '../../../project-admission/AddProjectView'
+import { AddProjectView, addProjectViewBusy } from '../../../project-admission/AddProjectView'
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
-import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
-import { THREAD_NEEDS_NEWER_HOST } from '../../launcher/start-launcher-thread'
+import { describeCreateError, newerHostFeature } from '../create-error-words'
 import { useLauncherFrame } from '../../launcher/launcher-frame'
 import { LauncherMachineLabel } from '../../launcher/LauncherWhereRow'
 import { useLauncherOpenHeight, WHERE_ROW_HEIGHT } from '../../launcher/use-launcher-text-lines'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import { useJustUncovered } from '../../../components/bottom-drawer/second-tap-guard'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
 
 export function NewWorktreeFormSheet(props: {
   visible: boolean
   interactive: boolean
-  draft: Pick<ReturnType<typeof useLauncherDraft>, 'status' | 'retry'>
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'status' | 'retry' | 'notice'>
   loading: boolean
+  /** Its computer is out, which the box says itself. */
+  away: boolean
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
@@ -60,10 +59,6 @@ export function NewWorktreeFormSheet(props: {
   children: (below: ReactNode) => ReactNode
 }) {
   const frame = useLauncherFrame()
-  const justUncovered = useJustUncovered(
-    props.menuOpen || !!frame?.machine?.open || !props.interactive
-  )
-  const fills = props.addFlow !== null && addProjectViewFills(props.addFlow.page)
   return (
     <BottomDrawer
       visible={props.visible}
@@ -74,13 +69,11 @@ export function NewWorktreeFormSheet(props: {
         !frame?.machine?.switching &&
         !props.sendingTask &&
         !props.listening &&
-        !justUncovered &&
+        !props.menuOpen &&
+        !frame?.machine?.open &&
+        props.interactive &&
         !(props.addFlow && addProjectViewBusy(props.addFlow))
       }
-      // The folder browser fills the drawer, as bot import's does.
-      fillAvailable={fills}
-      contentScrollable={!fills}
-      dragContentToDismiss={!fills}
     >
       {props.addFlow ? (
         <AddProjectView flow={props.addFlow} />
@@ -96,6 +89,9 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
   const t = useMobileTranslation()
   // The computer's label stands where the project row will.
   const openHeight = useLauncherOpenHeight() - (useLauncherFrame()?.machine ? WHERE_ROW_HEIGHT : 0)
+  // A notice has a line for each send it tells of.
+  const errors =
+    props.error === props.draft.notice ? new Set(props.error.split('\n')) : [props.error]
   const messageBot = props.onMessageBot ? (
     <ListGroup style={styles.field}>
       <ListRow
@@ -106,12 +102,9 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       />
     </ListGroup>
   ) : null
-  const loading = props.loading || props.draft.status === 'loading'
-  const formShown =
-    props.draft.status === 'loaded' && !loading && props.loadError === null && props.hasRepos
   return (
     <>
-      {formShown ? null : <LauncherMachineLabel />}
+      {props.draft.status === 'loaded' ? null : <LauncherMachineLabel />}
       {props.draft.status === 'failed' ? (
         <View style={styles.formPlaceholder}>
           <MobileStateView
@@ -119,39 +112,39 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             action={{ label: t('common.retry', 'Retry'), onPress: props.draft.retry }}
           />
         </View>
-      ) : loading ? (
+      ) : props.draft.status === 'loading' ? (
         <View style={{ minHeight: openHeight }}>
-          <MobileStateView
-            loading
-            title={
-              props.loading
-                ? t('components.newWorktreeFormSheet.loadingProjects', 'Loading projects…')
-                : t('common.loading', 'Loading…')
-            }
-          />
+          <MobileStateView loading title={t('common.loading', 'Loading…')} />
         </View>
+      ) : props.loading || (props.away && props.loadError !== null) ? (
+        // A read the outage failed runs again once it ends.
+        props.children(null)
       ) : props.loadError !== null ? (
-        <>
-          <View style={styles.formPlaceholder}>
-            <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
-          </View>
-          {messageBot}
-        </>
+        props.children(
+          <>
+            <View style={styles.formPlaceholder}>
+              <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
+            </View>
+            {messageBot}
+          </>
+        )
       ) : !props.hasRepos ? (
-        <>
-          <NoProjects onAddProject={props.onAddProject} />
-          {props.onWithoutProject ? (
-            <ListGroup style={styles.field}>
-              <ListRow
-                key="noProject"
-                title={t('newWorkspace.launcher.startWithoutProject', 'Start without a project')}
-                navigates
-                onPress={props.onWithoutProject}
-              />
-            </ListGroup>
-          ) : null}
-          {messageBot}
-        </>
+        props.children(
+          <>
+            <NoProjects onAddProject={props.onAddProject} />
+            {props.onWithoutProject ? (
+              <ListGroup style={styles.field}>
+                <ListRow
+                  key="noProject"
+                  title={t('newWorkspace.launcher.startWithoutProject', 'Start without a project')}
+                  navigates
+                  onPress={props.onWithoutProject}
+                />
+              </ListGroup>
+            ) : null}
+            {messageBot}
+          </>
+        )
       ) : (
         props.children(
           <>
@@ -165,44 +158,52 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             {props.notice ? (
               <Text style={[styles.notice, styles.underTask]}>{props.notice}</Text>
             ) : null}
-            {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ||
-            props.error === THREAD_NEEDS_NEWER_HOST ||
-            props.error === NO_PROJECT_NEEDS_NEWER_HOST ? (
-              <ListGroup style={styles.field}>
-                <HostUpdateNotice
-                  variant="row"
-                  {...(props.hostId ? { hostId: props.hostId } : {})}
-                  feature={
-                    props.error === THREAD_NEEDS_NEWER_HOST
-                      ? t(
-                          'newWorkspace.launcher.threadNeedsNewerOrca',
-                          'Starting an agent in an existing workspace needs a newer version.'
-                        )
-                      : props.error === NO_PROJECT_NEEDS_NEWER_HOST
-                        ? t(
-                            'newWorkspace.launcher.noProjectNeedsNewerOrca',
-                            'Starting without a project needs a newer version.'
-                          )
-                        : t(
-                            'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
-                            'Choosing a branch needs a newer version.'
-                          )
-                  }
-                  {...(props.runTarget &&
-                  parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'
-                    ? { serverName: props.runTarget.label }
-                    : {})}
-                />
-              </ListGroup>
-            ) : props.error ? (
-              <Text style={[styles.error, styles.underTask]} accessibilityRole="alert">
-                {props.error}
-              </Text>
-            ) : null}
+            {[...errors].filter(Boolean).map((error) => (
+              <StartError
+                key={error}
+                error={error}
+                hostId={props.hostId}
+                runTarget={props.runTarget}
+              />
+            ))}
           </>
         )
       )}
     </>
+  )
+}
+
+/** Why the last start failed; one an update would fix says so by the computer's name. */
+function StartError({
+  error,
+  hostId,
+  runTarget
+}: { error: string } & Pick<Parameters<typeof NewWorktreeFormSheet>[0], 'hostId' | 'runTarget'>) {
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
+  const t = useMobileTranslation()
+  const feature = newerHostFeature(error, t)
+  if (feature !== null) {
+    return (
+      <ListGroup style={styles.field}>
+        <HostUpdateNotice
+          variant="row"
+          {...(hostId ? { hostId } : {})}
+          feature={feature}
+          {...(runTarget && parseExecutionHostId(runTarget.hostId)?.kind === 'runtime'
+            ? { serverName: runTarget.label }
+            : {})}
+        />
+      </ListGroup>
+    )
+  }
+  const { message, details } = describeCreateError(error, t)
+  return (
+    <View style={[styles.startError, styles.underTask]}>
+      <Text style={styles.startErrorText} accessibilityRole="alert">
+        {message}
+      </Text>
+      {details ? <MobileStateDetails details={details} style={styles.startErrorDetails} /> : null}
+    </View>
   )
 }
 

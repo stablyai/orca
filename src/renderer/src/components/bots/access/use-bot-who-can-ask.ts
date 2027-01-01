@@ -13,17 +13,17 @@ import {
 } from '@/lib/bot-access-requests'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
-import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
 import { botMemberKey, type BotMemberChanges } from '#shared/bots/access/bot-member-ticks'
-import { readBotMembersFull } from '../../../../../shared/bots/access/bot-member-capacity'
+import { readBotMembersFull } from '#shared/bots/access/bot-member-capacity'
 import {
   accessRequestIdentity,
   accessRequestPerson,
   newBotMembers,
   grantAccessRequest
-} from '../../../../../shared/bots/access/bot-access-request'
+} from '#shared/bots/access/bot-access-request'
 import { useConfirmBotAccess } from './bot-access-confirm'
 import { botErrorMessage } from '../core/bot-presentation'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'

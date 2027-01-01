@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { Translate } from '@/i18n/use-translate'
 import {
   deriveWorktreeCardPrDisplay,

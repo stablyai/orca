@@ -1,6 +1,5 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { StyleSheet } from 'react-native'
-import { radii, spacing, concentricRadius } from '../../theme/mobile-theme'
+import { radii, spacing, concentricRadius, type } from '../../theme/mobile-theme'
 
 import { FIELD_ROW_HEIGHT } from '../../components/composer-input/composer-input-styles'
 
@@ -10,51 +9,38 @@ export const mobileTasksProjectPickerStylesSheet = themedStyleSheet((colors) => 
     padding: spacing.md
   },
   boardColumn: {
-    width: 280,
+    width: 300,
     maxHeight: '100%',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.bgPanel,
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill,
     overflow: 'hidden'
   },
   boardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs
   },
-  boardTitle: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
-  },
-  boardCount: {
-    color: colors.textMuted,
-    fontSize: 11
-  },
+  boardTitle: { ...type.sectionHeaderProminent, flex: 1, color: colors.textPrimary },
+  boardCount: { ...type.footnote, color: colors.textMuted },
   boardCard: {
     margin: spacing.sm,
     marginBottom: 0,
-    borderRadius: concentricRadius(radii.surface, spacing.sm),
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgBase,
+    borderRadius: concentricRadius(radii.group, spacing.sm),
+    backgroundColor: colors.sheetGroup,
     padding: spacing.md
   },
   repoPickerGroup: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden'
   },
   pagePickerList: {
     maxHeight: 420,
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface
+    borderRadius: radii.group
   },
   projectPickerControls: {
     gap: spacing.sm,
@@ -69,82 +55,27 @@ export const mobileTasksProjectPickerStylesSheet = themedStyleSheet((colors) => 
     marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: colors.statusAmber,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   projectWarningTextWrap: {
     flex: 1,
     minWidth: 0
   },
-  projectWarningTitle: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600'
-  },
-  projectWarningText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2
-  },
+  projectWarningTitle: { ...type.rowSubtitle, fontWeight: '600', color: colors.textPrimary },
+  projectWarningText: { ...type.footnote, color: colors.textSecondary, marginTop: 2 },
   projectDataNotice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
+    paddingVertical: spacing.md,
+    borderRadius: radii.group,
+    backgroundColor: colors.sheetGroup
   },
-  projectDataNoticeText: {
-    flex: 1,
-    color: colors.statusAmber,
-    fontSize: 13
-  },
-  projectGroupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgPanel
-  },
-  projectGroupChevronCollapsed: {
-    transform: [{ rotate: '-90deg' }]
-  },
-  projectGroupTitle: {
-    flex: 1,
-    minWidth: 0,
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600'
-  },
-  projectGroupMeta: {
-    color: colors.textMuted,
-    fontSize: 11
-  },
-  projectFieldPillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  projectFieldPill: {
-    maxWidth: '100%',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgPanel,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2
-  },
-  projectFieldPillText: {
-    color: colors.textSecondary,
-    fontSize: 11
-  },
-  projectFieldPillEmptyText: {
-    color: colors.textMuted
-  },
+  projectDataNoticeText: { ...type.rowSubtitle, flex: 1, color: colors.statusAmber },
   projectPasteRow: {
     flexDirection: 'row',
     alignItems: 'center',

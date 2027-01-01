@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import {
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_PATHS
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorToken, ConnectorTokenMint } from './connector-transport'
 import { isRecord } from '#shared/validation/record'

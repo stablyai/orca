@@ -26,7 +26,7 @@ export async function assertPreviewableRasterHeader(
 }
 
 /** A local file's first bytes for the check, read from the handle that serves it. */
-export function localPrefixReader(handle: FileHandle, size: number) {
+function localPrefixReader(handle: FileHandle, size: number) {
   return async (bytes: number): Promise<Uint8Array> => {
     const buffer = Buffer.alloc(Math.min(bytes, size))
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)

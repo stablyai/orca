@@ -1,6 +1,9 @@
 // @protected-copy scope=file
 import type { Translate } from '@/i18n/use-translate'
-import { ACCOUNT_SIGN_IN_HOST_COPY as COPY } from '#shared/host-copy/account-sign-in-host-copy'
+import {
+  ACCOUNT_SIGN_IN_HOST_COPY as COPY,
+  CODEX_PINNED_PROVIDER_MESSAGE
+} from '#shared/host-copy/account-sign-in-host-copy'
 
 // English from codex-app-server-session.ts: a copied Codex sign-in link nobody opened in time.
 const CODEX_APP_SERVER_TIMED_OUT = 'codex app-server session exceeded {{limit}}'
@@ -58,7 +61,6 @@ export function accountSignInMessageText(message: string, t: Translate): string 
   }
   const provider = slotText(message, COPY.codexCustomProviderPinned)
   return (
-    provider &&
-    t('hostCopy.codexCustomProviderPinned', COPY.codexCustomProviderPinned, { provider })
+    provider && t('hostCopy.codexCustomProviderPinned', CODEX_PINNED_PROVIDER_MESSAGE, { provider })
   )
 }

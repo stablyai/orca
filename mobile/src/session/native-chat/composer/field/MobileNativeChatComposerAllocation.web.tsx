@@ -14,7 +14,7 @@ import {
 } from '../../lower-region/mobile-native-chat-lower-region-context'
 import {
   composerFieldAllowance,
-  composerMenuReservation,
+  composerMenuRoom,
   type ComposerMenuIntrinsicSize
 } from '../menus/mobile-native-chat-composer-menu-size'
 import type {
@@ -84,10 +84,11 @@ export function MobileNativeChatComposerAllocation({
     return () => observer.disconnect()
   }, [anchorRef, fieldRef])
   const measured = lower && allocationHeight !== null
-  const reservation =
-    active && hasMenu && measured ? composerMenuReservation(intrinsic, allocationHeight, chrome) : 0
+  const menu =
+    active && hasMenu && measured ? composerMenuRoom(intrinsic, allocationHeight, chrome) : null
+  const reservation = menu?.laidOut ? menu.height : 0
   const fieldMaxHeight = measured
-    ? composerFieldAllowance(allocationHeight, chrome, reservation)
+    ? composerFieldAllowance(allocationHeight, chrome, menu?.height ?? 0)
     : undefined
   useLayoutEffect(() => {
     lower?.layoutChanged()

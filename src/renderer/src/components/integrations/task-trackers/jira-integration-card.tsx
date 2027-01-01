@@ -25,8 +25,8 @@ import {
 } from '../presentation/integration-card-shell'
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { RecheckButton } from '../source-control/cli-source-control-integration-cards'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { JiraConnectionStatus } from '#shared/jira/jira-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   isSameHost,

@@ -5,6 +5,7 @@ import type {
   AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
+import { unknownBotAgentRefusal } from '#shared/bots/core/bot-agents'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { assertHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -180,6 +181,23 @@ export function botAutomationAgent(
   return target ? botAutomationSetup(target, bot).agent : bot.agent
 }
 
+/** With an agent that is not on this host every run would fail. An edit that keeps the saved agent still
+ *  saves once that agent is removed. */
+export function assertBotAutomationAgentExists(
+  store: RuntimeStore | null,
+  target: AutomationBotTarget,
+  saved?: AutomationBotTarget
+): void {
+  const agent = target.agentSetup?.agent
+  if (!agent || agent === saved?.agentSetup?.agent) {
+    return
+  }
+  const refusal = unknownBotAgentRefusal(agent, store?.getSettings().customAcpAgents)
+  if (refusal) {
+    throw new Error(refusal)
+  }
+}
+
 /** The bot supplies the agent, session and place to run, so these would be saved but never used. */
 export function assertNoBotOwnedSettings(input: BotOwnedSettings, botAgent: string): void {
   if (
@@ -237,6 +255,7 @@ export function requireCreatableAutomationBot(
   }
   const bot = requireAutomationBot(store, input.bot, pendingOfferBotId)
   const agent = botAutomationAgent(input.bot, bot)
+  assertBotAutomationAgentExists(store, input.bot)
   assertNoBotOwnedSettings(input, agent)
   assertBotHearsEventTriggers(webhooks.hearing(bot), input.on)
   return bot

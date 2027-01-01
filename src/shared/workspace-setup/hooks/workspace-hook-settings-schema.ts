@@ -17,6 +17,15 @@ export const hookSettingsChangeFields = () => ({
   archiveScript: z.string().optional()
 })
 
+export const ImportedSetupSchema = lazyZodSchema(() =>
+  z.object({
+    setup: z.string(),
+    archive: z.string().optional(),
+    devcontainerCommands: z.array(z.string()).optional(),
+    hasSharedHooks: z.boolean()
+  })
+)
+
 export const WorkspaceHookSettingsSchema = lazyZodSchema(() =>
   z.object({
     mode: z.enum(['auto', 'override']),

@@ -34,9 +34,9 @@ export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
 
 export type AgentHookInstallState = 'installed' | 'not_installed' | 'partial' | 'error' | 'skipped'
 
-export type AgentHookInstallFailureKind = 'parse' | 'read' | 'write' | 'race' | 'version'
+type AgentHookInstallFailureKind = 'parse' | 'read' | 'write' | 'race' | 'version'
 
-export type AgentHookInstallSkipReason =
+type AgentHookInstallSkipReason =
   | 'agent_disabled'
   | 'cli_not_found'
   | 'cli_presence_unknown'
@@ -64,7 +64,7 @@ export function getAgentHookConfigPaths(
   return [status.configPath, ...(status.additionalConfigPaths ?? [])].filter(Boolean)
 }
 
-export type ManagedHostAgentHookState = 'available' | 'unavailable' | 'unsupported'
+type ManagedHostAgentHookState = 'available' | 'unavailable' | 'unsupported'
 
 /** Forward-compatible hook row from a remote server that may know newer agents, states, or skip reasons. */
 export type RemoteAgentHookInstallStatus = {

@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { PTY_SESSION_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { JournalSqlOwner } from '../../native-chat/agent-session-journal/journal-sql-owner'
 import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
@@ -23,9 +23,9 @@ import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
 import { errorMessage } from '#shared/errors/error-message'
 import { moveHistoryFolders, type HistoryFolderMove } from './history-folder-move'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WslDriveUncConversionStorePaths = {
+type WslDriveUncConversionStorePaths = {
   /** The daemon's `terminal-history`: one folder per terminal session, named by its id. */
   daemonHistoryDir: string
   /** Shell history folders keyed by the worktree id's hash, native and per distro. */

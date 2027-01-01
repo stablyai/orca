@@ -1,10 +1,3 @@
-import { useContext } from 'react'
-import { Button } from '@/components/ui/button'
-import { joinSentences } from '#shared/text/sentence-joining'
-import {
-  NativeChatForkContext,
-  NativeChatLockedForkContext
-} from '../actions/native-chat-fork-context'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '#shared/agent-accounts/antigravity/antigravity-account-verification'
 import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
@@ -67,46 +60,6 @@ export function NativeChatProblemNotice({
       recovery={recovery?.actions}
       details={nativeChatProviderDetails(block, report, t)}
       messageId={messageId}
-    />
-  )
-}
-
-export function NativeChatLockedConversationNotice({
-  rowId,
-  words,
-  ...props
-}: ProblemNoticeProps & { rowId: string | undefined; words: string }): React.JSX.Element {
-  const t = useTranslate()
-  const locked = useContext(NativeChatLockedForkContext)
-  const fork = useContext(NativeChatForkContext)
-  if (
-    !locked ||
-    rowId !== locked.noticeId ||
-    fork?.support.kind !== 'known' ||
-    !fork.forkableItemIds.has(locked.throughItemId)
-  ) {
-    return <NativeChatProblemNotice {...props} words={words} />
-  }
-  const hint = t(
-    'components.native-chat.fork.lockedHint',
-    'Or fork from the last reply and send your message in the new chat.'
-  )
-  return (
-    <NativeChatProblemNotice
-      {...props}
-      words={joinSentences([words, hint])}
-      action={
-        <Button
-          type="button"
-          size="toolbar"
-          disabled={fork.pendingItemId !== null}
-          onClick={() => void fork.request(locked.throughItemId)}
-        >
-          {fork.pendingItemId !== null
-            ? t('components.native-chat.fork.pending', 'Forking this chat…')
-            : t('components.native-chat.fork.lockedAction', 'Fork chat')}
-        </Button>
-      }
     />
   )
 }

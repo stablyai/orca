@@ -6,8 +6,8 @@ import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   type AutomationRun,
   type AutomationDispatchResult
-} from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/automations/history/automation-run'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   updateAutomationRun,
   type AutomationRunOperations

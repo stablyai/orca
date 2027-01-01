@@ -3,7 +3,7 @@ import {
   pluginUpdateNeedsApproval,
   type PluginUpdateAccessGrowth,
   type PluginVmRecipeIdentities
-} from '../../../shared/plugins/approval/plugin-update-access-growth'
+} from '#shared/plugins/approval/plugin-update-access-growth'
 import { readPluginVmRecipeIdentities } from '../contributions/plugin-vm-recipe-identities'
 import {
   livePluginActivationState,
@@ -91,6 +91,7 @@ type InstallingPluginService = {
   readonly options: PluginPolicySource
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
+  isBeingRemoved: PluginService['isBeingRemoved']
   replaceVersion: PluginService['replaceVersion']
 }
 
@@ -115,7 +116,7 @@ export async function installCatalogReleaseWithApproval(input: {
     ? await readPluginVmRecipeIdentities(predecessor.rootDir, predecessor.manifest)
     : null
   const result = await pluginService.replaceVersion(input.pluginKey, async () => {
-    if (predecessor && !readPredecessor()) {
+    if (predecessor && (!readPredecessor() || pluginService.isBeingRemoved(input.pluginKey))) {
       return { ok: false as const, error: 'the plugin was turned off or removed meanwhile' }
     }
     const installed = await input.install()

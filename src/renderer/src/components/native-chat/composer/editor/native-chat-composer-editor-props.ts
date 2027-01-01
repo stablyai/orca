@@ -3,7 +3,7 @@ import { mountedEditorView } from './native-chat-mounted-editor-view'
 
 type EditorPropsOption = Pick<Partial<EditorOptions>, 'editorProps'>
 
-export type ComposerEditorPropsTarget = {
+type ComposerEditorPropsTarget = {
   editor: Editor
   options: EditorPropsOption
   appliedEditorProps: EditorOptions['editorProps'] | undefined

@@ -13,7 +13,7 @@ import {
   dispatchTaskToWorker,
   listAvailableWorkerTerminals
 } from './dispatch/coordinator-task-dispatch'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export type CoordinatorOptions = {
   spec: string

@@ -4,23 +4,26 @@ import { useTranslate } from '@/i18n/use-translate'
 import { awaitGitHubChange, useGitHubAwait } from '@/lib/bot-github-state'
 import type { BotRef } from '@/lib/bot-hosts'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
 import {
   closeGitHubInstall,
   GITHUB_INSTALL_FOLLOW,
   type GitHubInstallRecord,
   minimizeGitHubInstall,
   tripToGitHubInstall
-} from '@/lib/bot-github-install-record'
-import { useConnectorConnect } from '@/lib/connector-connect-state'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { useConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import { ConnectWaiting } from '../connectors/connector-connect-parts'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { gitHubInstallationLabel, gitHubInstallationsSummary } from './bot-github-copy'
 import { GitHubRepositoryGroups } from './github-repository-groups'
 
 /** What a trip to GitHub added to installs the owner already had: new installs, and repositories. */
-export function addedFromGitHub(
+function addedFromGitHub(
   before: readonly ConnectorGitHubInstallation[],
   after: readonly ConnectorGitHubInstallation[]
 ): { newInstalls: Set<string>; names: string[] } {
@@ -64,7 +67,7 @@ export function addedOnGitHub(
   })
 }
 
-export type GitHubInstallTrip = {
+type GitHubInstallTrip = {
   bot: BotRef
   /** `before` undefined: the same trip again (Open again). */
   opened: (destination: ConnectorBrowser, before: ConnectorGitHubInstallation[] | undefined) => void

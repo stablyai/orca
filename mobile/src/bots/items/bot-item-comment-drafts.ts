@@ -1,66 +1,48 @@
-import { useCallback, useSyncExternalStore } from 'react'
+// Each item's unsent comment, kept and saved with chat's drafts, so leaving the item or closing the app
+// loses neither its words nor its photos. All of one bot's items share a row.
+import { useEffect } from 'react'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   insertDictationText,
   type MobileDictationAnchor
 } from '../../dictation/mobile-dictation-text-insertion'
+import { loadMobileNativeChatDrafts } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import {
+  readMobileNativeChatDraftText,
+  setMobileNativeChatDraftText
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { executionHostOfBotsKey, pairedHostIdOfBotsKey } from '../core/host-bots-read'
 
-// Each item's unsent comment text on the phone, for this app session.
-export const botItemCommentDrafts = new Map<string, string>()
-const listeners = new Map<string, Set<() => void>>()
-
-/** A late photo, a refused comment or dictation can reach the same item in more than one box. */
-export function writeBotItemCommentDraft(key: string, text: string): void {
-  if (text) {
-    botItemCommentDrafts.set(key, text)
-  } else {
-    botItemCommentDrafts.delete(key)
-  }
-  listeners.get(key)?.forEach((listener) => listener())
+/** The draft of the item a `botItemAskCardKey` names, a chat tab's scope so it is saved like one. */
+export function botItemCommentDraftKey(itemKey: string): string {
+  const [hostKey = '', botId, uid] = itemKey.split('\0')
+  const executionHost = executionHostOfBotsKey(hostKey)
+  const on = executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? `${executionHost}:` : ''
+  return `${pairedHostIdOfBotsKey(hostKey) ?? hostKey}\0bot-items:${on}${botId}\0${uid}`
 }
 
-function useDraftSubscription(key: string) {
-  return useCallback(
-    (listener: () => void) => {
-      const set = listeners.get(key) ?? new Set()
-      set.add(listener)
-      listeners.set(key, set)
-      return () => {
-        set.delete(listener)
-        if (set.size === 0) {
-          listeners.delete(key)
-        }
-      }
-    },
-    [key]
-  )
+export function useSavedBotItemCommentDrafts(draftKey: string): void {
+  useEffect(() => {
+    const [hostId = '', items = ''] = draftKey.split('\0')
+    void loadMobileNativeChatDrafts(hostId, items)
+  }, [draftKey])
 }
 
-export function useBotItemCommentDraftEmpty(key: string): boolean {
-  return useSyncExternalStore(
-    useDraftSubscription(key),
-    () => !botItemCommentDrafts.get(key)?.trim()
-  )
-}
-
-export function useBotItemCommentDraft(key: string): string {
-  return useSyncExternalStore(useDraftSubscription(key), () => botItemCommentDrafts.get(key) ?? '')
-}
-
-export function botItemCommentEditor(key: string) {
+export function botItemCommentEditor(draftKey: string) {
   let latest: string | undefined
   return {
     write(text: string) {
-      latest = text || undefined
-      writeBotItemCommentDraft(key, text)
+      latest = text
+      setMobileNativeChatDraftText(draftKey, text)
     },
     capture(anchor: MobileDictationAnchor | null) {
-      latest = botItemCommentDrafts.get(key)
+      latest = readMobileNativeChatDraftText(draftKey)
       return {
         insert(text: string): boolean {
-          if (botItemCommentDrafts.get(key) !== latest) {
+          if (readMobileNativeChatDraftText(draftKey) !== latest) {
             return false
           }
-          writeBotItemCommentDraft(key, insertDictationText(latest ?? '', text, anchor).text)
+          setMobileNativeChatDraftText(draftKey, insertDictationText(latest, text, anchor).text)
           return true
         }
       }
@@ -69,10 +51,10 @@ export function botItemCommentEditor(key: string) {
 }
 
 /** Puts a dropped comment's words back in the box, after anything the owner has typed since. */
-export function returnBotItemCommentDraft(key: string, text: string): void {
-  const draft = botItemCommentDrafts.get(key) ?? ''
+export function returnBotItemCommentDraft(draftKey: string, text: string): void {
+  const draft = readMobileNativeChatDraftText(draftKey)
   // Whole lines only: a typed "Not yet" doesn't hold a refused "No".
   if (text.trim() && !`\n${draft}\n`.includes(`\n${text}\n`)) {
-    writeBotItemCommentDraft(key, draft.trim() ? `${draft}\n${text}` : text)
+    setMobileNativeChatDraftText(draftKey, draft.trim() ? `${draft}\n${text}` : text)
   }
 }

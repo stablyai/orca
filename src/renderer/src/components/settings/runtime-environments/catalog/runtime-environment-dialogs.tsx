@@ -1,7 +1,8 @@
 import { Loader2, Trash2 } from 'lucide-react'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useTranslate } from '@/i18n/use-translate'
-import { ServerUnsavedTextsNotice } from '../../../sidebar/host-lifecycle/ServerUnsavedTextsNotice'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { RemovedHostTextsNotice } from '../../../sidebar/host-lifecycle/RemovedHostTextsNotice'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -136,7 +137,7 @@ export function RuntimeEnvironmentRemoveDialog({
                 </div>
               ) : null}
               {pendingRemove && (!removingActiveServer || clearDefault) ? (
-                <ServerUnsavedTextsNotice environmentId={pendingRemove.id} />
+                <RemovedHostTextsNotice hostId={toRuntimeExecutionHostId(pendingRemove.id)} />
               ) : null}
             </div>
           </DialogDescription>

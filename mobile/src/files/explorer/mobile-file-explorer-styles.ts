@@ -70,10 +70,6 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingRight: layout.screenInset
   },
-  inlineStatusText: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
   inlineStatusFill: {
     flex: 1,
     minWidth: 0,

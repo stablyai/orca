@@ -1,3 +1,4 @@
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-failures'
@@ -21,7 +22,7 @@ export type ActivePluginCommand = PluginHostListEntry['commands'][number] & {
 }
 
 export type PluginPanelsFetchStatus = 'idle' | 'loading' | 'ready' | 'error'
-export type PluginPanelHealth = 'healthy' | 'error'
+type PluginPanelHealth = 'healthy' | 'error'
 
 type PluginPanelsState = {
   plugins: PluginHostListEntry[]
@@ -32,6 +33,7 @@ type PluginPanelsState = {
   setPanelHealth: (tabKey: string, health: PluginPanelHealth) => void
 }
 
+let settledStatus: PluginPanelsFetchStatus = 'idle'
 let pluginListGeneration = 0
 let pluginListRetryAttempt = 0
 let pluginListRetryTimer: ReturnType<typeof setTimeout> | null = null
@@ -60,7 +62,7 @@ function schedulePluginListRetry(generation: number): void {
   }, delayMs)
 }
 
-export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
+export const usePluginPanelsStore = create<PluginPanelsState>()((set, get) => ({
   plugins: [],
   panelErrors: {},
   fetchStatus: 'idle',
@@ -76,6 +78,10 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
       }
       return
     }
+    const status = get().fetchStatus
+    if (status !== 'loading') {
+      settledStatus = status
+    }
     set({ fetchStatus: 'loading' })
     try {
       const plugins = await pluginsApi.list()
@@ -87,8 +93,12 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
           panelErrors: retainInstalledPanelErrors(state.panelErrors, plugins)
         }))
       }
-    } catch {
+    } catch (error) {
       if (generation === pluginListGeneration) {
+        if (pluginsApi.backendOwned && isBackendUnavailableError(error, true)) {
+          set({ fetchStatus: settledStatus })
+          return
+        }
         // Failed authority refresh must unmount stale panel documents; bounded retries recover startup races without endless polling.
         set({ plugins: [], panelErrors: {}, fetchStatus: 'error' })
         schedulePluginListRetry(generation)
@@ -283,7 +293,7 @@ export function collectActivePluginCommands(
     )
 }
 
-export function collectEditablePluginCommands(
+function collectEditablePluginCommands(
   plugins: readonly PluginHostListEntry[]
 ): ActivePluginCommand[] {
   return plugins

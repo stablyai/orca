@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
@@ -32,7 +31,7 @@ import type { AgentSessionUnavailable } from '#shared/agent-session/failures/age
 
 type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
 
-function createLaunchSeedSelector(agent: TuiAgent | null) {
+function createLaunchSeedSelector(agent: string | null) {
   let previous: LaunchSeedSettings
   let seed: ReturnType<typeof structuredLaunchSeedOptions>
   return (settings: LaunchSeedSettings) => {
@@ -45,7 +44,7 @@ function createLaunchSeedSelector(agent: TuiAgent | null) {
 }
 
 /** What a new chat shows. Its create replaces the saved selection once a pick names a model, so the picks alone count then. */
-export function newChatOptionDescriptors(
+function newChatOptionDescriptors(
   state: StructuredAgentSessionOptionState,
   seed: Readonly<Record<string, string>> | undefined,
   picks: Readonly<Record<string, string>> | undefined
@@ -69,7 +68,7 @@ export function useNewChatOptionSnapshot({
 }: {
   /** Names the chat to be, so another one starts its own read. */
   scope: string | undefined
-  agent: TuiAgent | null
+  agent: string | null
   /** What the user chose over the saved defaults. */
   picks: Readonly<Record<string, string>> | undefined
   executionHostId: string | undefined

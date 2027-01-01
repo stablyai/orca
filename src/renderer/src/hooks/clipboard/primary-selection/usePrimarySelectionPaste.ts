@@ -128,8 +128,22 @@ export function usePrimarySelectionPaste(enabled: boolean): void {
         pendingMiddleTarget = null
       }
       const onAuxClick = (event: MouseEvent): void => {
-        if (event.button === 1) {
-          // Why: match the mouseup preventer for browsers that surface auxclick.
+        if (event.button !== 1) {
+          return
+        }
+        const target = event.target
+        const anchor = target instanceof Element ? target.closest('a') : null
+        const href = (
+          anchor?.getAttribute('href') ??
+          (anchor instanceof SVGAElement ? anchor.getAttribute('xlink:href') : null) ??
+          ''
+        ).trim()
+        if (
+          !/^https?:\/\//i.test(href) ||
+          !URL.canParse(href) ||
+          isTerminalNativePasteTarget(target) ||
+          findEditablePrimarySelectionPasteTarget(target)
+        ) {
           event.preventDefault()
         }
       }

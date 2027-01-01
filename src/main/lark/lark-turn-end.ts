@@ -1,6 +1,6 @@
 // Settles what a Feishu/Lark turn's end leaves in the chat: its card, and a word when it paused.
-import { zonedResetTime } from '../../shared/connectors/connector-failure-copy'
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { zonedResetTime } from '#shared/connectors/connector-failure-copy'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { enqueueLocalPostRow } from '../external-conversations/local-connector-replies'

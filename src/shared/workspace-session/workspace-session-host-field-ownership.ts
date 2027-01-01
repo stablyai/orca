@@ -79,7 +79,7 @@ export const GLOBAL_WORKSPACE_SESSION_FIELDS = (
 
 /** These globals are read from local only; redundant non-local copies waste every save/load.
  * Keep focus/workspace references used to establish ownership and fields with main-side partition readers (activeTabId, activeConnectionIdsAtShutdown, activeRepoId). The partition tests verify both exclusions. */
-export const HOST_PARTITION_REDUNDANT_GLOBAL_FIELDS = [
+const HOST_PARTITION_REDUNDANT_GLOBAL_FIELDS = [
   'browserUrlHistory',
   'workspaceDocHistory'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]

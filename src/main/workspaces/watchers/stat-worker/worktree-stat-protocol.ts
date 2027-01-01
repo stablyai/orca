@@ -1,6 +1,5 @@
 import type { WorktreeBasePollEvent } from '../base-directory/worktree-base-directory-poller'
 
-export const WORKTREE_STAT_CAPACITY = 'Worktree stat worker capacity exhausted'
 type GitStatQuery = {
   owner: number
   commonDirPath: string
@@ -38,15 +37,3 @@ export type WorktreeStatResult =
   | { type: 'git-primary'; revision: number; reset: boolean; events: WorktreeBasePollEvent[] }
   | { type: 'directory'; exists: boolean }
   | { type: 'folder-markers'; signatures: [index: number, signature: string][] }
-
-export type WorktreeStatRequest = WorktreeStatQuery & { id: number }
-export type WorktreeStatMessage =
-  | WorktreeStatRequest
-  | { id: number; type: 'read-active' }
-  | { id: number; type: 'cancel' }
-  | { owner: number; type: 'forget' }
-export type WorktreeStatResponse = { id: number } & (
-  | { ok: true; result: WorktreeStatResult }
-  | { ok: false; error: string }
-)
-export type WorktreeStatReply = WorktreeStatResponse | { id: number; active: boolean }

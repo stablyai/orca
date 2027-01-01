@@ -6,7 +6,7 @@ import {
 
 type MonacoModule = typeof Monaco
 
-export const astroMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const astroMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.astro',
   ignoreCase: true,

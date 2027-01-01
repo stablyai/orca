@@ -1,5 +1,5 @@
-import { EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isTabOwnedByThisWindow,
   splitWindowsElsewhere,
