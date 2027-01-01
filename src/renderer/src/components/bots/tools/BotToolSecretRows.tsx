@@ -32,8 +32,8 @@ export function BotToolSecretRows({
   const t = useTranslate()
   const secretKind = kind === 'header' ? 'header' : 'env'
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
-  /** The start of a pasted value that had several lines, as a one-line input holds it. */
-  const [joinedPaste, setJoinedPaste] = useState('')
+  /** By row id, the start of a pasted value that had several lines, as a one-line input holds it. */
+  const [joinedPastes, setJoinedPastes] = useState<Record<string, string>>({})
   const update = (index: number, changes: Partial<SecretDraft>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)))
   const toggleReveal = (id: string) =>
@@ -54,6 +54,7 @@ export function BotToolSecretRows({
       {rows.map((row, index) => {
         const isRevealed = revealed.has(row.id)
         const saved = hasSavedValue(row, secretKind)
+        const joinedPaste = joinedPastes[row.id]
         const showLock = locked && saved && row.value === ''
         return (
           <div
@@ -107,7 +108,7 @@ export function BotToolSecretRows({
                   const text = event.clipboardData.getData('text').trim()
                   const joined = text.replace(/\r\n|\r|\n/g, ' ')
                   if (joined !== text) {
-                    setJoinedPaste(joined.slice(0, 64))
+                    setJoinedPastes((current) => ({ ...current, [row.id]: joined.slice(0, 64) }))
                   }
                 }}
                 placeholder={
