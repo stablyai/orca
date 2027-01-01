@@ -77,8 +77,28 @@ const UP_NEXT: BotUpNext = {
     )
   ]
 }
+const summaryWorker: BotSessionActivityRow = {
+  ...worker('d9', 'Draft perf notes for Q4', 'done'),
+  at: now - 2 * 60_000,
+  worker: {
+    dispatchId: 'd9',
+    taskId: 'task-d9',
+    runId: 'run-d9',
+    title: 'Draft perf notes for Q4',
+    agent: 'claude',
+    state: 'completed',
+    liveness: 'exited',
+    host: 'local',
+    worktreeId: null,
+    paneKey: null,
+    chatSessionId: null,
+    summary: 'Drafted the Q4 performance notes and linked the startup traces.',
+    startedAt: now - 32 * 60_000,
+    settledAt: now - 2 * 60_000
+  }
+}
 const RECENT: BotSessionActivityRow[] = [
-  { ...worker('d9', 'Draft perf notes for Q4', 'done'), at: now - 2 * 60_000 },
+  summaryWorker,
   {
     kind: 'run',
     key: 'run:r0',
@@ -116,6 +136,86 @@ const BUSY: BotActivity = {
   automations: [digest, prReview, releaseNotes],
   waits: [mergeWait],
   upNext: UP_NEXT
+}
+const HOUR = 3_600_000
+const settledWorker = (
+  id: string,
+  title: string,
+  state: 'completed' | 'failed',
+  startedAgo: number,
+  settledAgo: number,
+  summary: string | null = null
+): BotSessionActivityRow => ({
+  ...worker(id, title, state === 'completed' ? 'done' : 'failed'),
+  at: now - startedAgo,
+  worker: {
+    ...summaryWorker.worker!,
+    dispatchId: id,
+    title,
+    state,
+    summary,
+    startedAt: now - startedAgo,
+    settledAt: now - settledAgo
+  }
+})
+const withoutAgent = (row: BotSessionActivityRow): BotSessionActivityRow =>
+  row.kind === 'worker' ? { ...row, worker: { ...row.worker!, agent: null } } : row
+const dailyRun = (
+  id: string,
+  status: 'skipped_precheck' | 'dispatch_failed',
+  ago: number
+): BotSessionActivityRow => ({
+  kind: 'run',
+  key: `run:${id}`,
+  automationId: 'a-digest',
+  automationName: 'Morning standup digest',
+  runId: id,
+  status,
+  sessionId: null,
+  dot: status === 'dispatch_failed' ? 'failed' : 'idle',
+  at: now - ago
+})
+const DAILY_ROWS: BotSessionActivityRow[] = [
+  dailyRun('r-skipped', 'skipped_precheck', 5 * 60_000),
+  settledWorker(
+    'd-long',
+    'Migrate the search index',
+    'completed',
+    25 * HOUR,
+    HOUR,
+    'Moved 40k documents and verified the counts.'
+  ),
+  // No agent, result or workspace: nothing to hover.
+  withoutAgent(settledWorker('d-never', 'Export the launch metrics', 'failed', 2 * HOUR, 2 * HOUR)),
+  dailyRun('r-failed', 'dispatch_failed', 3 * HOUR),
+  ...Array.from({ length: 21 }, (_, index) =>
+    settledWorker(
+      `d-done${index}`,
+      `Check nightly report ${index + 1}`,
+      'completed',
+      5 * HOUR,
+      4 * HOUR
+    )
+  )
+]
+const DAILY: BotActivity = {
+  ...BUSY,
+  completed: DAILY_ROWS,
+  daily: { done: 22, failed: 2 }
+}
+/** An older host: no totals, and a Completed list full to its limit. */
+const DAILY_OLD_HOST: BotActivity = {
+  ...BUSY,
+  completed: DAILY_ROWS.slice(3, 23)
+}
+const DAILY_EMPTY: BotActivity = {
+  ...BUSY,
+  workers: [],
+  inProgress: [],
+  completed: [
+    settledWorker('d-old', 'Archive last month’s notes', 'completed', 27 * HOUR, 26 * HOUR)
+  ],
+  daily: { done: 0, failed: 0 }
 }
 const NEEDS_YOU: BotActivity = {
   workers: [
@@ -161,6 +261,41 @@ export const busy = defineFixture({
   width: 360,
   store: botPanelPage(true, 'working'),
   setup: stubBotPanel(BUSY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummary = defineFixture({
+  width: 360,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryNarrow = defineFixture({
+  width: 260,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryWide = defineFixture({
+  width: 440,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryOldHost = defineFixture({
+  width: 360,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY_OLD_HOST),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryEmpty = defineFixture({
+  width: 360,
+  store: botPanelPage(true, null),
+  setup: stubBotPanel(DAILY_EMPTY),
   render: () => <BotPanelFrame />
 })
 

@@ -3,6 +3,7 @@ import type { AgentDotState } from '../../agent-dot-state'
 import { agentRowDotState } from '../../agent-row-dot-state'
 import { getToneForAutomationRunStatus } from '../../automation-last-run'
 import { getAutomationRunLastRunAt } from '../../automations/history/automation-run'
+import { automationRunHistoryCutSince } from '../../automations/history/automation-run-retention'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
@@ -25,6 +26,14 @@ import { handedAgentRows, type BotHandedAgentObservation } from './bot-activity-
 import type { BotUpNext } from '../look-around/bot-look-around'
 import { pendingWaits, waitDueAt } from '../../automation-once'
 import { automationOriginsByPaneKey } from '../automations/bot-activity-automation-origins'
+import {
+  BOT_DAILY_WINDOW_MS,
+  botActivityEndedAt,
+  botActivitySkippedRun,
+  botDailyRows,
+  botDailyTotals,
+  type BotDailyTotals
+} from './bot-daily-activity'
 
 /** Completed work kept on screen; older rows live in the Automations page and Session History. */
 export const BOT_ACTIVITY_COMPLETED_LIMIT = 20
@@ -96,6 +105,8 @@ export type BotActivity = {
   waits: BotAutomationRow[]
   /** What the bot's looks found; absent while Look around is off. */
   upNext?: BotUpNext
+  /** Totals over every finished row before `completed` is cut; absent from older hosts. */
+  daily?: BotDailyTotals
 }
 
 /** A worker the host recorded, with the chat or pane whose Dispatch started it. */
@@ -138,6 +149,8 @@ export type BotActivityInput = {
   automationChats?: ReadonlyMap<string, string>
   /** A chat's status row, live or retained, read whether or not it has a tab. */
   sessionStatus: (sessionId: string) => BotActivityStatus | null
+  /** When the host read these, which ends the 24-hour window. */
+  now: number
 }
 
 function sessionOrigin(
@@ -216,6 +229,22 @@ export function automationRunDot(status: AutomationRunStatus): AgentDotState {
 /** Still going, or waiting on someone: everything else is finished. */
 function isLive(dot: AgentDotState): boolean {
   return dot === 'working' || dot === 'monitoring' || dot === 'blocked' || dot === 'waiting'
+}
+
+/** The host keeps only the newest workers: a cut inside the window makes the totals a floor. */
+function workersCutInWindow(input: BotActivityInput): boolean {
+  const started = (input.recordedWorkers ?? []).map(({ worker }) => worker.startedAt)
+  const oldestKept = started.sort((a, b) => b - a)[BOT_ACTIVITY_COMPLETED_LIMIT - 1]
+  return oldestKept !== undefined && oldestKept >= input.now - BOT_DAILY_WINDOW_MS
+}
+
+/** Newest end first. Skipped runs don't take the places of work that ran. */
+function cutCompleted(completed: BotSessionActivityRow[]): BotSessionActivityRow[] {
+  completed.sort((a, b) => botActivityEndedAt(b) - botActivityEndedAt(a))
+  const ran = new Set(
+    completed.filter((row) => !botActivitySkippedRun(row)).slice(0, BOT_ACTIVITY_COMPLETED_LIMIT)
+  )
+  return completed.filter((row, index) => index < BOT_ACTIVITY_COMPLETED_LIMIT || ran.has(row))
 }
 
 export function buildBotActivity(input: BotActivityInput): BotActivity {
@@ -337,7 +366,14 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
   return {
     workers: workers.sort(byNewest),
     inProgress: inProgress.sort(byNewest),
-    completed: completed.sort(byNewest).slice(0, BOT_ACTIVITY_COMPLETED_LIMIT),
+    daily: {
+      ...botDailyTotals(botDailyRows(completed, input.now)),
+      ...(workersCutInWindow(input) ||
+      automationRunHistoryCutSince(input.runs, input.now - BOT_DAILY_WINDOW_MS)
+        ? { partial: true }
+        : {})
+    },
+    completed: cutCompleted(completed),
     automations: botAutomationRows(
       input.automations.filter((automation) => !automation.once),
       input.runs
