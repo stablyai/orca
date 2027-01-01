@@ -30,6 +30,11 @@ import {
   environmentFlag,
   followUpServerFlag
 } from './hosts/remote-server-selection'
+import { isStaleTerminalHandleError } from './terminals/terminal-handle-recovery'
+import {
+  findTerminalHandleServer,
+  isLookupableTerminalHandle
+} from './terminals/terminal-handle-server-lookup'
 // Loaded up front: an app update can replace these files before a waiting command fails.
 import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
@@ -264,20 +269,37 @@ export async function runCliMain(
       )
       worktreeServerFlag = server ? environmentFlag(server.id) : '--environment <server-id>'
     }
+    const remoteServer = describeRemoteServerSelection(parsed.flags)
+    const remoteServerSelected = remoteServer !== undefined
+    const terminalHandleServer =
+      typeof terminal === 'string' &&
+      isLookupableTerminalHandle(terminal) &&
+      !(parsed.commandPath[0] === 'orchestration' && parsed.commandPath[1] === 'worker-start') &&
+      !localOnly &&
+      !onCallersOrca &&
+      isStaleTerminalHandleError(cliErrorCode(error), error, parsed.commandPath)
+        ? await findTerminalHandleServer({
+            handle: terminal,
+            error,
+            remoteServerSelected,
+            targetedEnvironmentId:
+              environmentId ??
+              (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')
+                ? hostFlag.slice('runtime:'.length)
+                : undefined),
+            loadRuntimeClient: loadRuntimeClientClass
+          })
+        : undefined
     reportCliError(error, json, {
       commandPath: parsed.commandPath,
       ...(typeof worktreeSelector === 'string' ? { worktreeSelector, worktreeServerFlag } : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:
         typeof terminal === 'string' ? { value: terminal, serverFlag, environmentId } : undefined,
+      ...(terminalHandleServer ? { terminalHandleServer } : {}),
       terminalWholeTab: parsed.flags.get('tab') === true,
-      remoteServerSelected:
-        !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
-        (parsed.flags.has('environment') ||
-          parsed.flags.has('pairing-code') ||
-          (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
-          Boolean(process.env.ORCA_ENVIRONMENT?.trim() || process.env.ORCA_PAIRING_CODE?.trim())),
-      remoteServer: describeRemoteServerSelection(parsed.flags),
+      remoteServerSelected,
+      remoteServer,
       conciseOrchestration: parsed.commandPath[0] === 'orchestration' && !parsed.flags.has('full')
     })
     process.exitCode = cliErrorExitCode(error, parsed.commandPath)
