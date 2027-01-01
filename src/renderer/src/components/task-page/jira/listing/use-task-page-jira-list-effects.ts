@@ -93,6 +93,10 @@ export function useTaskPageJiraListEffects(
     setTaskResumeState({ jiraQuery: appliedJiraSearch.trim() })
   }, [appliedJiraSearch, setTaskResumeState, taskResumeApplied, jiraSearchPersistReadyRef])
   const favourite = jiraHasWorkspace ? null : jiraFavouriteFilter
+  const savedJql = jiraHasWorkspace
+    ? undefined
+    : jiraSavedFilters.find((filter) => filter.id === jiraActiveSavedFilterId)?.jql
+  const waitingForSavedFilters = !jiraHasWorkspace && jiraSavedFiltersLoading
   const jiraRemoteSearch = jiraHasWorkspace ? '' : (favourite?.jql ?? appliedJiraSearch)
   // Why: only bare-number searches use the project list, so its reloads don't refetch other searches.
   const jiraKeyLookupProjects =
@@ -114,7 +118,7 @@ export function useTaskPageJiraListEffects(
     if (taskSource !== 'jira') {
       return
     }
-    if (!jiraConnected || jiraSavedFiltersLoading || jiraQuickFiltersLoading) {
+    if (!jiraConnected || waitingForSavedFilters || jiraQuickFiltersLoading) {
       return
     }
     setJiraLoading(true)
@@ -129,12 +133,11 @@ export function useTaskPageJiraListEffects(
     let cancelled = false
     let queryTooLong = false
     const trimmed = jiraRemoteSearch.trim()
-    const savedFilter = jiraSavedFilters.find((filter) => filter.id === jiraActiveSavedFilterId)
     void loadTaskPageJiraIssues({
       linkedRefs: jiraHasWorkspace ? linkedJiraIssueRefs : null,
       query: trimmed,
       favourite,
-      isSavedJql: savedFilter?.jql === trimmed,
+      isSavedJql: savedJql === trimmed,
       preset: activeJiraPreset,
       statuses: selectedJiraStatuses,
       currentSprint: jiraCurrentSprint,
@@ -224,9 +227,8 @@ export function useTaskPageJiraListEffects(
     jiraKeyLookupProjects,
     waitingForJiraProjects,
     jiraRefreshNonce,
-    jiraActiveSavedFilterId,
-    jiraSavedFilters,
-    jiraSavedFiltersLoading,
+    savedJql,
+    waitingForSavedFilters,
     selectedJiraStatuses,
     jiraQuickFiltersLoading,
     favourite,
