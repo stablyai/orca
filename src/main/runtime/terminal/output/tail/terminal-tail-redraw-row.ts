@@ -15,6 +15,8 @@ export type RetainedTerminalRow = {
   completed: boolean
   /** The size cap dropped the start of this line. */
   cut: boolean
+  /** Columns written anew from the row's start; a cut row with no older text left is whole again. */
+  rewritten: number
 }
 
 export function retainedRow(text: string, completed: boolean, cut = false): RetainedTerminalRow {
@@ -26,7 +28,8 @@ export function retainedRow(text: string, completed: boolean, cut = false): Reta
     blankPrefix: 0,
     backing: 2 * text.length,
     completed,
-    cut
+    cut,
+    rewritten: 0
   }
 }
 
@@ -44,6 +47,10 @@ export function writeRetainedRow(
 ): void {
   const text = row.text
   const runLength = end - start
+  if (row.cut && column <= row.rewritten) {
+    row.rewritten = Math.max(row.rewritten, column + runLength)
+    row.cut = row.rewritten < text.length
+  }
   const overlap = Math.max(0, Math.min(text.length - column, runLength))
   let offset = 0
   while (
@@ -138,7 +145,7 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
       return
     }
     row.text = keep === 0 ? '' : text.slice(0, keep)
-    row.cut = row.cut && keep > 0
+    row.cut = row.cut && keep > row.rewritten
     row.backing = keep === 0 ? 0 : Math.max(row.backing, text.length)
     ownShrunkText(row)
     row.snapshot = null

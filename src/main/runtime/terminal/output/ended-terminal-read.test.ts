@@ -140,6 +140,13 @@ it('marks only the cut line when a later chunk also redraws by moving the cursor
     tail: ['step 1', 'step 2', 'done'],
     truncated: false
   })
+
+  const redrawn = await terminalThatPrinted('')
+  redrawn.runtime.parts.ingestion.onPtyData('pty-1', 'a'.repeat(6_000), 2)
+  redrawn.runtime.parts.ingestion.onPtyData('pty-1', '\rwhole\x1b[K\x1b[1A\x1b[1B\n', 3)
+  expect(
+    await redrawn.runtime.parts.queries.readTerminal(redrawn.handle, { cursor: 0 })
+  ).toMatchObject({ tail: ['whole'], truncated: false })
 })
 
 it('keeps the end of an oversized completed line and marks it truncated after exit', async () => {
