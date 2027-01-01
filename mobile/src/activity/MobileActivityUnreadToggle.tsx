@@ -31,6 +31,7 @@ export function MobileActivityUnreadToggle(props: {
           icon={ListFilter}
           accessibilityLabel={t('activity.filter.unread', 'Unread')}
           active={props.on}
+          toggle
           onPress={() => props.onChange(!props.on)}
         />
       </NavRailSlot>
@@ -41,6 +42,8 @@ export function MobileActivityUnreadToggle(props: {
       <Pressable
         accessibilityRole="switch"
         accessibilityState={{ checked: props.on }}
+        // The page reads only the aria form.
+        aria-checked={props.on}
         accessibilityLabel={t('activity.filter.unread', 'Unread')}
         hitSlop={6}
         onPress={() => props.onChange(!props.on)}

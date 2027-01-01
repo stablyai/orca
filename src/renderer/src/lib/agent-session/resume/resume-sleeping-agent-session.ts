@@ -99,7 +99,7 @@ function resumeClaimDisposition(
     const tabId = getAgentStatusTabId(entry)
     const pane = parsePaneKey(entry.paneKey)
     if (
-      conversationAgentOf(entry.agentType) !== record.agent ||
+      conversationAgentOf(entry.agentType, entry.harness) !== record.agent ||
       !agentProviderSessionsEqual(record.agent, entry.providerSession, record.providerSession)
     ) {
       continue

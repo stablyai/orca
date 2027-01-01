@@ -59,11 +59,14 @@ export type MobileSessionContentRowController = Pick<
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   controller,
   columnRef,
+  margin,
   motion,
   connectionIssue
 }: {
   controller: MobileSessionContentRowController
   columnRef: RefObject<HostInstance | null>
+  /** Beside the tab, to keep a wide chat readable. */
+  margin: number
   motion: SessionPageMotion
   connectionIssue: boolean
 }) {
@@ -106,7 +109,10 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   )
   return (
     <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
-      <View ref={setColumn} style={styles.sessionContentMain}>
+      <View
+        ref={setColumn}
+        style={[styles.sessionContentMain, margin > 0 && { paddingHorizontal: margin }]}
+      >
         {createWarning.setupUpdate ? (
           <View style={styles.createWarningNotice}>
             <View style={styles.createWarningNoticeRow}>

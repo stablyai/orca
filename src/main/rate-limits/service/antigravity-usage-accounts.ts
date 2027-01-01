@@ -213,7 +213,8 @@ export class AntigravityUsageAccounts {
       snapshotGeneration === this.snapshotGeneration && this.ownsTarget(generation, targetKey)
     if (recorder) {
       const nameGen = this.displayNames.capture()
-      const opts = { recorder, target, outgoingId, previous, stillOwnsTarget }
+      const refusal = options?.refusal
+      const opts = { recorder, target, outgoingId, previous, refusal, stillOwnsTarget }
       const switched = await withOrigin(options?.origin, target, () =>
         readingFetch.seedAndReadAntigravitySwitchSnapshot(opts)
       )

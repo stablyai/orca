@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { View, StyleSheet } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated from 'react-native-reanimated'
@@ -12,6 +12,7 @@ import { NAV_BAR_HEIGHT } from '../components/nav-bar/NavBar'
 import { MotionView } from '../components/motion/css-transition'
 import { useMotionState } from '../components/motion/page-motion'
 import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../components/motion/sheet-motion-values'
+import { PaneHingeContext } from '../layout/pane-size'
 import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -82,9 +83,11 @@ function DockColumn({
   onRequestClose
 }: ColumnProps & { overlaid: boolean; entered: boolean }) {
   const mobilePrSidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
+  const hinge = useContext(PaneHingeContext)
   const { widthStyle, resizeGesture } = useMobileDockResize(
     availableWidth,
-    activePanel === 'items' ? ITEMS_DOCK_MIN_WIDTH : HOST_DOCK_MIN_WIDTH
+    activePanel === 'items' ? ITEMS_DOCK_MIN_WIDTH : HOST_DOCK_MIN_WIDTH,
+    hinge?.past
   )
   const slide = useMotionState(
     { translateX: entered ? 0 : HOST_DOCK_MAX_WIDTH },
@@ -93,7 +96,12 @@ function DockColumn({
   return (
     <Animated.View
       pointerEvents={entered ? 'auto' : 'none'}
-      style={[styles.column, widthStyle, overlaid && styles.overlaid]}
+      style={[
+        styles.column,
+        widthStyle,
+        hinge && { marginLeft: hinge.gap },
+        overlaid && styles.overlaid
+      ]}
     >
       <MotionView
         ref={slide.ref}

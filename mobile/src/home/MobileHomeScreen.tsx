@@ -32,6 +32,7 @@ import { mobileConnectionPathLabel } from '../transport/connection/mobile-connec
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { openPairingWithCode } from '../pairing/open-pairing-with-code'
 import { useMobileHomeData } from './use-mobile-home-data'
+import { useOfferNewTask } from './new-task-offer'
 import {
   usePhoneComputersState,
   useRemoveQuestion
@@ -223,6 +224,21 @@ export function MobileHomeScreen() {
         { resume: data.sortedHostCatalog.length > 1 }
       )
     )
+
+  useOfferNewTask(
+    data.connectedHosts.length > 0 ? newWorkspace : null,
+    // Only when every computer has said so.
+    !data.activePending &&
+      data.connectedHosts.every(({ id }) => data.answers.answering.has(id)) &&
+      !data.needsYou.loading &&
+      data.bots.firstListed &&
+      data.bots.unavailable.length === 0 &&
+      // A kept copy, of a computer away or still answering, says nothing of what waits.
+      !data.bots.awaiting &&
+      data.bots.computers.every(({ mode }) => mode === 'live') &&
+      !data.answers.refused &&
+      data.needsYou.asks.length + data.needsYou.awayAsks.length + data.needsYou.unfetchedAsks === 0
+  )
 
   if (atStart) {
     return <AccountStartScreen />

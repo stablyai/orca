@@ -71,10 +71,11 @@ const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 // rules that run after this one.
 // Digits are a port only before a character that ends an address in text (redis://c:6379,a@b.c);
 // 12.x or 2024!x is a password. An image tag before @sha256:<hex> stays; @sha256:5432 is a host.
-// The user is a [redacted:x] marker or has no bracket, so no IPv6 host is one; file:// has a drive.
+// The user is a [redacted:x] marker, or opens with no bracket and may hold markers (%20[redacted:x]),
+// so no IPv6 host is one; file:// has a drive.
 // A marker holds no /, which keeps a failed scan from running into the rest of the text.
 const URL_PASSWORD =
-  /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)(?:\[redacted[\w:-]*\]|[^\s/:?#"<>[\]]*):(?!\d{1,5}[,;'`)\]}|&?#\\])(?:(?:[^\s/?#"<>]*@)?[^\s/?#"<>@:=]*[?#][^\s/:="<>]*|[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:(?!\d{1,5}(?:[^0-9a-f]|$)))/gi
+  /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)(?:\[redacted[\w:-]*\]|(?!\[)[^\s/:?#"<>[\]]*(?:\[redacted[\w:-]*\][^\s/:?#"<>[\]]*)*):(?!\d{1,5}[,;'`)\]}|&?#\\])(?:(?:[^\s/?#"<>]*@)?[^\s/?#"<>@:=]*[?#][^\s/:="<>]*|[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:(?!\d{1,5}(?:[^0-9a-f]|$)))/gi
 
 // `--token value` has no = or : for the rules above. Precision first: only a token-shaped value is
 // hidden, and only when an argument can end right after it. Short, dotted or unusual ones stay.

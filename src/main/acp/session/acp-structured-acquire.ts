@@ -231,6 +231,7 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       attaching,
       reopening,
+      carriedChildIds: connection.kept?.openWork('subagent'),
       now,
       onChildNotification: () => session?.turns?.syncQueueBoundary(),
       onReplayOverflow: () =>

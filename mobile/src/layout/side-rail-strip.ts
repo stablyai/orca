@@ -98,7 +98,7 @@ export function sideRailStripAboveKeyboard(
 const SIDE_RAIL_BUTTON_SIZE = 48
 const EDGE_SHARE = 2 / 3
 /** The last button ends this far above the edge, over the home indicator's own space. */
-const RAIL_BOTTOM_GAP = 24
+export const RAIL_BOTTOM_GAP = 24
 /** On a closed iPhone Duo held sideways the rail is this short, so its buttons close up to keep them all. */
 const RAIL_ROOMY_HEIGHT = 440
 const DENSE_BUTTON_SIZE = 44

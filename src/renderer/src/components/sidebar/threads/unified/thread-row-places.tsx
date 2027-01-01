@@ -11,6 +11,7 @@ export function threadRowPlaces({
   title,
   project: projectLabel,
   workspace,
+  elsewhere,
   host,
   namesProject,
   view
@@ -19,6 +20,8 @@ export function threadRowPlaces({
   title: string
   project: string | undefined
   workspace: string | undefined
+  /** "in …", when its agent runs in another worktree. */
+  elsewhere: string | null
   host: string | null
   /** False under a project's heading, which already names it. */
   namesProject: boolean
@@ -38,8 +41,13 @@ export function threadRowPlaces({
         name={project}
       />
     ) : undefined,
-    below: place ? (
-      <ThreadPlace icon={host ? <Server className="size-3.5" /> : undefined} name={place} />
-    ) : undefined
+    below:
+      place || elsewhere ? (
+        <ThreadPlace
+          icon={host ? <Server className="size-3.5" /> : undefined}
+          name={place}
+          elsewhere={elsewhere}
+        />
+      ) : undefined
   }
 }

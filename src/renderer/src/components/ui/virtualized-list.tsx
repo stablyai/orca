@@ -148,6 +148,7 @@ export function VirtualizedList<TRow>({
   scrollElement,
   estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
   activeRowKey,
+  revealActiveRow = true,
   revealActiveRowOnKeyChangeOnly = false,
   revealActiveRowOnMount = true,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
@@ -170,6 +171,8 @@ export function VirtualizedList<TRow>({
   estimateRowHeightPx?: number | ((row: TRow) => number)
   // Why: keyboard-driven lists must mount and reveal selections outside the current window.
   activeRowKey?: string
+  // Off where the active row follows DOM focus: scrolling on pointer down would move the row from under the click.
+  revealActiveRow?: boolean
   // Lists whose active row follows focus: a reorder that only shifts that row must not scroll back to it.
   revealActiveRowOnKeyChangeOnly?: boolean
   // Off where the scroller opens at its top, with content above the rows that must stay in view.
@@ -247,7 +250,7 @@ export function VirtualizedList<TRow>({
   }, [scrollElement, scrollResetKey, virtualize, virtualizer])
 
   useLayoutEffect(() => {
-    if (!scrollElement || activeRowKey === undefined) {
+    if (!scrollElement || activeRowKey === undefined || !revealActiveRow) {
       revealedRef.current = null
       return
     }
@@ -276,6 +279,7 @@ export function VirtualizedList<TRow>({
   }, [
     activeIndex,
     activeRowKey,
+    revealActiveRow,
     revealActiveRowOnKeyChangeOnly,
     revealActiveRowOnMount,
     scrollElement,

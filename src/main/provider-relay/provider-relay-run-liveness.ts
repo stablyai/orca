@@ -232,18 +232,21 @@ async function decide(
   }
   // Its daemon start can't answer: only proven process exit ends the run. A daemon can lose its
   // endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
-  const proven = await processesProvenGone(
-    record,
-    ask === null
-      ? null
-      : {
-          chatKey: record.sessionId,
-          current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
-        },
-    placement,
-    waitMs,
-    requireTreeCloseProof
-  )
+  const proven =
+    placement.idleStopped && !requireTreeCloseProof
+      ? 'agent-gone'
+      : await processesProvenGone(
+          record,
+          ask === null
+            ? null
+            : {
+                chatKey: record.sessionId,
+                current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
+              },
+          placement,
+          waitMs,
+          requireTreeCloseProof
+        )
   if (
     proven !== 'unproven' &&
     (ask === null || providerRelayRunAskAwaitsProof(record.sessionId, ask))

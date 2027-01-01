@@ -116,7 +116,8 @@ export default function HostGroupLayout() {
   // One owner: the page only with its init fact; natively all but a host route its page is serving.
   const sidebarDrawnHere =
     Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === `/h/${hostId}` && hostAreaServing)
-  const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere
+  // Beside Home, Home is the list.
+  const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere && !openOverHome
   const detailHasContent = !!hostId && pathname !== `/h/${hostId}`
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
