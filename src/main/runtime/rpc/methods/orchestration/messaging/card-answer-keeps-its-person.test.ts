@@ -324,7 +324,12 @@ describe('a card’s answer', () => {
     ['into one that goes on with the owner’s', 'follow-up'],
     ['into one that goes on with the owner’s', 'question'],
     ['into one that goes on after a report for the owner', 'follow-up'],
-    ['into one that goes on after a report for the owner', 'question']
+    ['into one that goes on after a report for the owner', 'question'],
+    ['into one that goes on twice with the owner’s', 'follow-up'],
+    ['into one that goes on twice with the owner’s', 'question'],
+    ['into one that goes on twice after a report for the owner', 'question'],
+    ['into one that goes on after a report alone', 'question'],
+    ['into one that goes on after a report alone', 'follow-up']
   ])('never acts for the owner alone once a teammate’s mail came %s: %s', async (how, kind) => {
     mail.db.botConversationActsFor.recordBotConversationActsFor(DOCS_CHAT, { actsFor: [OWNER] })
     const askDocs = async (from: Record<string, unknown>, body: string) => {
@@ -353,9 +358,12 @@ describe('a card’s answer', () => {
     } else {
       const before = how.includes('request')
         ? [mailed(await askDocs(typed, 'For me?'))]
-        : [typed, ...(how.includes('report') ? [mailed(reportFor(OWNER, to))] : [])]
+        : [
+            ...(how.includes('alone') ? [] : [typed]),
+            ...(how.includes('report') ? [mailed(reportFor(OWNER, to))] : [])
+          ]
       const opened = how.includes('goes on') ? [...before, goesOn] : before
-      turns(DOCS_CHAT, ...opened)
+      turns(DOCS_CHAT, ...opened, ...(how.includes('twice') ? [goesOn] : []))
       journals[DOCS_CHAT]!.push({
         ...message('joined', mailed(danas)),
         turnScope: { kind: 'turn', turnItemId: `${DOCS_CHAT}-t${opened.length - 1}` }

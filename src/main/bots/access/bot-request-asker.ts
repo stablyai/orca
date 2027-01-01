@@ -16,7 +16,6 @@ import { isOrcasContinue } from '../turns/bot-orcas-continue'
 import { isOrcasOwnMessage, personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '#shared/bot-types'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
-import { requestJoined, withCarriedAskers } from './bot-request-askers-of'
 import {
   isPersonsMessage,
   readTurnWindow,
@@ -73,6 +72,10 @@ export type BotActingTurn = {
   wrote?: readonly BotRequestAsker[]
   /** People wrote every one of those messages themselves: none is mail, an automation's or another bot's. */
   onlyPeopleWrote?: boolean
+  /** Everyone but the owner whose mail joined a turn that goes on with an earlier one, however often: it
+   *  never acts for the owner alone. `joinedWork`: by mail that is no request, so its work is theirs too. */
+  joined?: readonly BotRequestAsker[]
+  joinedWork?: readonly BotRequestAsker[]
   /** Who asked the messages this turn's carried in, beside `askedBy`; for a turn Orca's own continue
    *  opened, whoever wrote in the one it goes on with too. */
   carried?: BotRequestAsker[]
@@ -208,8 +211,8 @@ export function readBotActingTurnWithin(
   const wrote: BotRequestAsker[] = []
   let onlyPeopleWrote = true
   let goesBack = true
-  // Whoever's mail joined the turns that only go on with an earlier one.
   const joined: BotRequestAsker[] = []
+  const joinedWork: BotRequestAsker[] = []
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
     const [opening] = window
     const wentOn = opening !== undefined && isOrcasContinue(opening, sends)
@@ -238,9 +241,9 @@ export function readBotActingTurnWithin(
           ...(continues
             ? {
                 goesOn: {
-                  ...withCarriedAskers(before, joined),
+                  ...before,
                   ...(reported ? { readBack: true as const } : {}),
-                  ...withJoined(reportFor, joined)
+                  ...reportFor
                 }
               }
             : {}),
@@ -249,10 +252,12 @@ export function readBotActingTurnWithin(
             : {}),
           ...(lookups.onTeam && turn.typedByUnnamed ? { typedByUnnamed: true as const } : {})
         }
-      : { ...turn, ...reportFor }
+      : { ...turn, ...reportFor, joined, joinedWork }
     continues &&= wentOn
     if (continues) {
-      joined.push(...window.flatMap((item) => teammatesIn(item, lookups)))
+      joinedWork.push(...window.flatMap((item) => teammatesIn(item, lookups)))
+      const asked = turn.requestIds.length > 0 ? turn.askers : []
+      joined.push(...joinedWork, ...asked.filter((one) => !actsForOwner([one])))
     }
     if (!continues && !mayGoOn) {
       return { ...newest, wrote, onlyPeopleWrote }
@@ -264,7 +269,7 @@ export function readBotActingTurnWithin(
   if (newest) {
     // Only Orca's own continues followed the mail, as after /clear.
     return continues && reportFor?.reportFor
-      ? { ...newest, wrote, onlyPeopleWrote, goesOn: undefined, ...withJoined(reportFor, joined) }
+      ? { ...newest, wrote, onlyPeopleWrote, goesOn: undefined, ...reportFor }
       : { ...newest, wrote, onlyPeopleWrote }
   }
   // No message has opened a turn: the turn acts for the conversation.
@@ -282,22 +287,21 @@ export function readBotActingTurnWithin(
   }
 }
 
-const withJoined = (
-  report: Pick<BotActingTurn, 'reportFor' | 'nobodysMail'> | undefined,
-  joined: readonly BotRequestAsker[]
-): typeof report =>
-  report?.reportFor ? { reportFor: distinctAskers([...report.reportFor, ...joined]) } : report
-
 /** Whether the turn acts for the owner: the owner typed it at the host's window, or everyone it acts
  *  for is the owner and no paired device Orca can't place as the owner typed in it. Every Slack
  *  action's turnFor and the "asked by" line on owner writes read this. */
 export function turnActsForOwner(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByOwner' | 'typedByAnother' | 'goesOn' | 'reportFor'> &
-    Partial<Pick<BotActingTurn, 'requestIds'>>
+  turn: Pick<
+    BotActingTurn,
+    'askers' | 'typedByOwner' | 'typedByAnother' | 'goesOn' | 'reportFor' | 'joined'
+  >
 ): boolean {
+  if (turn.joined?.length) {
+    return false
+  }
   const { reportFor } = turn.goesOn ?? turn
   if (reportFor) {
-    return actsForOwner(reportFor) && (!requestJoined(turn) || actsForOwner(turn.askers))
+    return actsForOwner(reportFor)
   }
   return (
     turn.typedByAnother !== true &&
