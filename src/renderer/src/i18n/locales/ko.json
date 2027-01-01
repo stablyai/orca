@@ -36205,6 +36205,10 @@
         "newCodeSoon": "잠시 후 새 코드가 여기에 표시됩니다.",
         "socketWaitingLine": "키 확인됨 · {{address}} 실시간 연결 대기 중"
       },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "{{service}}에 연결하지 못했습니다. 다시 시도하거나 수동으로 설정하세요.",
         "invalidCredentials": "{{service}}에서 해당 자격 증명을 수락하지 않았습니다. App ID, App Secret 및 리전을 확인하세요.",

@@ -37405,6 +37405,10 @@
         "newCodeSoon": "Новый код скоро появится здесь.",
         "socketWaitingLine": "Ключи приняты · ожидание постоянного соединения с {{address}}"
       },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "Не удалось подключиться к {{service}}. Повторите попытку или настройте вручную.",
         "invalidCredentials": "{{service}} отклонил эти учётные данные. Проверьте App ID, App Secret и регион.",

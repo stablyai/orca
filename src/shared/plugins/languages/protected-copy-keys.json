@@ -1242,6 +1242,8 @@
     "bots.lark.manualFinish.socketWaitingLine",
     "bots.lark.manualFinish.title",
     "bots.lark.manualFinish.waiting",
+    "bots.lark.region.feishu",
+    "bots.lark.region.lark",
     "bots.lark.service.combined",
     "bots.lark.service.feishu",
     "bots.lark.service.lark",

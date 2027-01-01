@@ -36773,6 +36773,10 @@
         "newCodeSoon": "Um novo código aparecerá aqui em breve.",
         "socketWaitingLine": "Chaves aceitas · aguardando a conexão ao vivo com {{address}}"
       },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "Não foi possível conectar ao {{service}}. Tente novamente ou configure manualmente.",
         "invalidCredentials": "Essas credenciais não foram aceitas pelo {{service}}. Verifique o App ID, o App Secret e a região.",

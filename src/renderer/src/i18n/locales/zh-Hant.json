@@ -36117,6 +36117,10 @@
         "newCodeSoon": "新的代碼很快就會顯示於此。",
         "socketWaitingLine": "金鑰已通過 · 正在等待與 {{address}} 的長連線"
       },
+      "region": {
+        "feishu": "Feishu（中國大陸）",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "無法連線至 {{service}}。請再試一次或改為手動設定。",
         "invalidCredentials": "{{service}} 未接受這些憑證。請檢查 App ID、App Secret 與區域。",

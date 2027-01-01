@@ -35955,6 +35955,10 @@
         "newCodeSoon": "Yeni bir kod kısa süre içinde burada görünecektir.",
         "socketWaitingLine": "Anahtarlar kabul edildi · {{address}} ile canlı bağlantı bekleniyor"
       },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin veya elle kurun.",
         "invalidCredentials": "Bu kimlik bilgileri {{service}} tarafından kabul edilmedi. App ID, App Secret ve bölgeyi kontrol edin.",

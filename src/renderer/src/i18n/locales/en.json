@@ -36229,6 +36229,10 @@
         "newCodeSoon": "A new code will appear here shortly.",
         "socketWaitingLine": "Keys accepted · waiting for the live connection to {{address}}"
       },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "Could not connect to {{service}}. Try again or set up manually.",
         "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",

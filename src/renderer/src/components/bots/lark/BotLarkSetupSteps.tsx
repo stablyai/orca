@@ -226,13 +226,13 @@ export function LarkRegionAndQrSteps(
       <div className="-mr-2.5 -ml-3">
         <SettingsInsetRow
           className="rounded-lg"
-          title={t('bots.lark.service.feishu', 'Feishu')}
+          title={t('bots.lark.region.feishu', 'Feishu (中国大陆)')}
           detail="feishu.cn"
           onOpen={() => p.onPickRegion('feishu')}
         />
         <SettingsInsetRow
           className="rounded-lg"
-          title={t('bots.lark.service.lark', 'Lark')}
+          title={t('bots.lark.region.lark', 'Lark')}
           detail="larksuite.com"
           onOpen={() => p.onPickRegion('lark')}
         />

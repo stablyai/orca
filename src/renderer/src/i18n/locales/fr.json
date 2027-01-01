@@ -36866,6 +36866,10 @@
         "newCodeSoon": "Un nouveau code apparaîtra ici sous peu.",
         "socketWaitingLine": "Clés acceptées · en attente de la connexion en direct à {{address}}"
       },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "Impossible de se connecter à {{service}}. Réessayez ou configurez manuellement.",
         "invalidCredentials": "Ces identifiants n’ont pas été acceptés par {{service}}. Vérifiez l’App ID, l’App Secret et la région.",

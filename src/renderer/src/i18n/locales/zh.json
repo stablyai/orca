@@ -36110,6 +36110,10 @@
         "newCodeSoon": "新的验证码很快会显示在这里。",
         "socketWaitingLine": "密钥已通过 · 正在等待与 {{address}} 的长连接"
       },
+      "region": {
+        "feishu": "飞书（中国大陆）",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "无法连接到 {{service}}。请重试或手动设置。",
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",

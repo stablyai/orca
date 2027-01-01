@@ -36064,6 +36064,10 @@
         "newCodeSoon": "Ein neuer Code erscheint hier in Kürze.",
         "socketWaitingLine": "Schlüssel akzeptiert · warten auf die Live-Verbindung zu {{address}}"
       },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut oder richte es manuell ein.",
         "invalidCredentials": "Diese Zugangsdaten wurden von {{service}} nicht akzeptiert. Prüfe App ID, App Secret und Region.",

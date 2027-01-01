@@ -36246,6 +36246,10 @@
         "newCodeSoon": "新しいコードがまもなくここに表示されます。",
         "socketWaitingLine": "キーを確認しました · {{address}} とのライブ接続を待機中"
       },
+      "region": {
+        "feishu": "Feishu（中国本土）",
+        "lark": "Lark"
+      },
       "error": {
         "generic": "{{service}} に接続できませんでした。もう一度お試しいただくか、手動で設定してください。",
         "invalidCredentials": "認証情報が {{service}} に拒否されました。App ID、App Secret、およびリージョンを確認してください。",
