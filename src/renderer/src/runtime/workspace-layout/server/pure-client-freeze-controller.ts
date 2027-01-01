@@ -22,7 +22,7 @@ import {
   sendsPureClientOverlaysAtOnce
 } from './pure-client-overlay-flush'
 import type { FramesStore } from './server-frames-store'
-import { noteServerStreamClosed } from './stored-texts-known-here'
+import { noteServerStreamClosed, pendingHandovers } from './stored-texts-known-here'
 
 /** Not one whose last tab closed on the server: its texts are recovered here already. */
 function goneWithTexts({
@@ -154,7 +154,7 @@ function subscribeOverlays(store: FramesStore): () => void {
 function startSaver(id: string, getState: () => AppState, connected: () => boolean): void {
   const backend = window.api?.ssh?.onBackendConnectionChanged
   const sync = createPureClientDesktopOverlaySync(id, {
-    leftTexts: backend ? new Map() : undefined,
+    leftTexts: backend ? pendingHandovers(id) : undefined,
     isLive: () => liveStreams.has(id),
     initialState: getState(),
     readStateForUnload: getState,

@@ -46,8 +46,8 @@ const overlayFields = (state: AppState) => ({
   ...selectionFields(state)
 })
 
-/** Texts of failed sends whose tab has left this window; outlives a sync the lost backend closed. */
-export type UnsentLeftTexts = Map<string, { readonly file: PureClientDraft; readonly sent: number }>
+/** A failed text whose tab left. Then null while awaiting handover, or the in-flight removal. */
+export type UnsentLeftTexts = Map<string, PureClientDraft | null | Promise<unknown>>
 let sends = 0
 
 export type PureClientDesktopOverlaySyncOptions = {
@@ -131,7 +131,7 @@ export function createPureClientDesktopOverlaySync(
       sentDrafts.delete(tabKey)
       // Failures can arrive out of order; the newest text stays.
       if (held && !held.has(tabKey) && newestSend.get(tabKey) === sent) {
-        options?.leftTexts?.set(tabKey, { file, sent })
+        options?.leftTexts?.set(tabKey, file)
       }
     }
     patch.draftsEnded?.forEach((key) => options?.leftTexts?.delete(key))
@@ -170,13 +170,29 @@ export function createPureClientDesktopOverlaySync(
     pendingState = null
     const left = options?.leftTexts
     if (left?.size) {
-      const draftsSet = Object.fromEntries(
-        [...left].map(([key, { file }]) => [key, { ...file, startedHere: true as const }])
-      )
-      left.clear()
-      send({ draftsSet })
-      if (isLive()) {
-        send({ draftsRemove: Object.keys(draftsSet) })
+      const { tabKeys } = heldDraftEntries(state, environmentId)
+      const draftsSet: Record<string, PureClientDraft> = {}
+      for (const [key, file] of left) {
+        if (tabKeys.has(key) || endedDrafts.has(key)) {
+          left.delete(key)
+        } else if (file && !(file instanceof Promise)) {
+          draftsSet[key] = { ...file, startedHere: true }
+          left.set(key, null)
+        }
+      }
+      if (Object.keys(draftsSet).length) {
+        send({ draftsSet })
+      }
+      const draftsRemove = [...left.keys()].filter((key) => left.get(key) === null)
+      if (isLive() && draftsRemove.length) {
+        const removal = send({ draftsRemove })
+        draftsRemove.forEach((key) => left.set(key, removal))
+        void removal
+          .catch(() => false)
+          .then((ok) => {
+            const pending = draftsRemove.filter((key) => left.get(key) === removal)
+            pending.forEach((key) => (ok === true ? left.delete(key) : left.set(key, null)))
+          })
       }
     }
     if (afterBackendLoss && !initializedSent) {
@@ -249,7 +265,7 @@ export function createPureClientDesktopOverlaySync(
   const send = (
     patch: PureClientDesktopOverlayPatch,
     removedAnnotationWorktrees = new Map<string, string>()
-  ): void => {
+  ): Promise<unknown> => {
     const earlier = arrivals
     const sent = options?.leftTexts ? ++sends : 0
     Object.keys(patch.draftsSet ?? {}).forEach((key) => newestSend.set(key, sent))
@@ -257,10 +273,9 @@ export function createPureClientDesktopOverlaySync(
       resendAfterFailure(patch, removedAnnotationWorktrees, sent),
       earlier.then(() => false)
     )
-    arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
-      (ok) => (ok === true ? earlier : fail()),
-      fail
-    )
+    const result = Promise.resolve(sendPatch(environmentId, patch))
+    arrivals = result.then((ok) => (ok === true ? earlier : fail()), fail)
+    return result
   }
 
   /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */

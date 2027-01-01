@@ -1,3 +1,6 @@
+import { pendingHandovers, forgetTextsHadOf } from './stored-texts-known-here'
+import { newOverlayEntry } from '../../../../../main/runtime/workspace-layout/remote-server-desktop-overlay-parse'
+import { applyOverlayPatchToEntry } from '../../../../../main/runtime/workspace-layout/remote-server-desktop-overlay-mutate'
 import { createStore } from 'zustand/vanilla'
 import {
   setPureClientPartitionFrozen,
@@ -611,6 +614,122 @@ describe('flushPureClientDesktopOverlays', () => {
         'replacement'
       )
     } finally {
+      stop()
+    }
+  })
+
+  it.each([
+    'discard',
+    'save newer',
+    'keep',
+    'unlisted',
+    'return',
+    'retry',
+    'late retry',
+    'twice',
+    'remove',
+    'failed removal'
+  ] as const)('finishes handing off a failed draft after backend loss (%s)', async (action) => {
+    const entry = newOverlayEntry()
+    const key = pureClientDraftTabKey(WORKTREE_ID, filePath)
+    const first = Promise.withResolvers<boolean>()
+    const retry = Promise.withResolvers<boolean>()
+    let failing = true
+    let failRemoval = action === 'failed removal'
+    let retrying = action === 'retry' || action === 'late retry'
+    let listed = true
+    const { store, backend, stop } = setup(withTypedDraft(makeBaseState()), {
+      listPureClientFrozen: async () => (listed ? [ENV_ID] : []),
+      savePureClientDesktopOverlay: async (_: string, patch: PureClientDesktopOverlayPatch) => {
+        if (failing) {
+          return first.promise
+        }
+        if (retrying && patch.draftsSet) {
+          return retry.promise
+        }
+        if (failRemoval && patch.draftsRemove) {
+          failRemoval = false
+          return false
+        }
+        applyOverlayPatchToEntry(entry, 'A', patch, () => true, { draft: () => true })
+        return true
+      }
+    })
+    const controller = createPureClientFreezeController(ENV_ID, store.getState)
+    try {
+      controller.setLive(true)
+      setPureClientPartitionFrozen(ENV_ID, true)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      store.setState({ openFiles: [], editorDrafts: {} })
+      backend(false)
+      controller.setLive(false)
+      first.resolve(false)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      failing = false
+      listed = action !== 'unlisted'
+      backend(true)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(pendingHandovers(ENV_ID).size).toBe(1)
+      if (action === 'twice') {
+        backend(false)
+        backend(true)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(pendingHandovers(ENV_ID).size).toBe(1)
+      }
+      if (action === 'return') {
+        store.setState({
+          ...withTypedDraft(makeBaseState()),
+          editorDrafts: { [filePath]: 'returned' }
+        })
+      }
+      if (action === 'remove') {
+        setPureClientPartitionFrozen(ENV_ID, false)
+        forgetTextsHadOf(ENV_ID)
+        entry.byWindow = {}
+        setPureClientPartitionFrozen(ENV_ID, true)
+      }
+      if (retrying) {
+        if (action === 'late retry') {
+          controller.setLive(true)
+        }
+        retrying = false
+        retry.resolve(false)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      if (!listed) {
+        expect(listFrozenPureClientEnvironments()).toEqual([])
+        setPureClientPartitionFrozen(ENV_ID, true)
+      }
+      controller.setLive(true)
+      await flushPureClientDesktopOverlays()
+      await flushPureClientDesktopOverlays()
+      expect(pendingHandovers(ENV_ID).size).toBe(0)
+      if (action === 'return' || action === 'remove') {
+        expect(entry.byWindow.A?.drafts[key]?.dirtyDraftContent).toBe(
+          action === 'return' ? 'returned' : undefined
+        )
+        return
+      }
+      const moved = Object.values(entry.byWindow).find((bucket) => bucket.drafts[key])?.drafts[key]
+      expect(entry.byWindow.A?.drafts[key]).toBeUndefined()
+      expect(moved?.dirtyDraftContent).toBe('typed')
+      const draft = { ...moved!, startedHere: undefined }
+      const receive = (patch: PureClientDesktopOverlayPatch) =>
+        applyOverlayPatchToEntry(entry, 'B', patch, () => true)
+      receive({ draftsSet: { [key]: draft } })
+      if (action === 'save newer') {
+        receive({ draftsSet: { [key]: { ...draft, dirtyDraftContent: 'newer' } } })
+      }
+      if (action === 'discard' || action === 'save newer') {
+        receive({ draftsRemove: [key], draftsEnded: [key] })
+      }
+      expect(
+        Object.values(entry.byWindow).flatMap(
+          (bucket) => bucket.drafts[key]?.dirtyDraftContent ?? []
+        )
+      ).toEqual(action === 'discard' || action === 'save newer' ? [] : ['typed'])
+    } finally {
+      controller.close()
       stop()
     }
   })
