@@ -9,6 +9,7 @@ import {
   savedBotShare,
   type BotShare
 } from './bot-team-shares'
+import { botShareOwnLevel } from './bot-share-role'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Fields an earlier preview kept on the agent record; they move here once, on load. */
@@ -26,26 +27,41 @@ type BotShareEntry = {
   rest: Record<string, unknown>
 }
 
+/** Lowest first: what the owner picked for a person counts over a share their team gives. */
+const rowRank = (share: BotShare): number =>
+  ({ member: 0, admin: 1, team: 2 })[botShareOwnLevel(share) ?? 'team']
+
+/** Somebody has two rows once an older Orca, which can't read a Member's, gave them another: one counts. */
+function countsForPerson(share: BotShare, shares: readonly BotShare[]): boolean {
+  const theirs = shares.filter(
+    (other) =>
+      other.kind === 'account' && share.kind === 'account' && other.accountId === share.accountId
+  )
+  return theirs.length < 2 || theirs.toSorted((a, b) => rowRank(a) - rowRank(b))[0] === share
+}
+
 /** Null for an entry this build can't read at all: it is left as it is and joined to no agent. */
 function readBotShareEntry(entry: unknown): BotShareEntry | null {
   if (!isPlainRecord(entry) || !Array.isArray(entry.shares)) {
     return null
   }
   const { shares: saved, ...rest } = entry
-  const shares: BotShare[] = []
+  const read: BotShare[] = []
   const unread: unknown[] = []
   for (const raw of saved) {
     const share = BotShareSchema.safeParse(raw)
     // Known fields as this build reads them, over the share's own: a newer build's fields stay.
-    if (share.success && isPlainRecord(raw) && shares.length < BOT_MAX_SHARES) {
+    if (share.success && isPlainRecord(raw)) {
       const { kind: _kind, ...fields } = raw
       const kept: BotShare = { ...fields, ...share.data }
-      shares.push(kept)
+      read.push(kept)
     } else {
       unread.push(raw)
     }
   }
-  return { shares, unread, rest }
+  const counted = read.filter((share) => countsForPerson(share, read))
+  const shares = counted.slice(0, BOT_MAX_SHARES)
+  return { shares, unread: [...unread, ...counted.slice(BOT_MAX_SHARES).map(savedBotShare)], rest }
 }
 
 /** Whether this build keeps `botId`'s shares in the store. Not when the store, or that agent's entry,
