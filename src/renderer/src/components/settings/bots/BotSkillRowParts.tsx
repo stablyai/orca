@@ -57,13 +57,13 @@ export function PlainRow(props: {
 export type ListedSkill = { id: string; name: string; description: string | null; label?: string }
 
 function skillFieldMatcher(query: string) {
-  const search = toComposedSearchQuery(foldSearchText(query))
-  // A second combining mark can change which dot follows I. Try composing first on a miss.
-  const composed = search.composed && foldSearchText(query.normalize('NFC'))
+  const folded = toComposedSearchQuery(foldSearchText(query))
+  // Folding can drop part of a combining sequence. Keep literal and canonically equivalent hits.
+  const literal = toComposedSearchQuery(query)
   return (text: string | null | undefined) =>
     text != null &&
-    (includesComposedSearchText(foldSearchText(text), search) ||
-      (composed !== null && foldSearchText(text.normalize('NFC')).includes(composed)))
+    (includesComposedSearchText(foldSearchText(text), folded) ||
+      (literal.composed !== null && includesComposedSearchText(text.toLowerCase(), literal)))
 }
 
 export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React.JSX.Element {
