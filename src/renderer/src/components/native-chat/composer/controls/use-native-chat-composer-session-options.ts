@@ -6,6 +6,7 @@ import type { NativeChatPtySessionOptionsSurface } from '../../../../../../share
 import { nativeChatCommandOpensTerminal } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useCallback } from 'react'
+import { buildModelSwitchConversationActions } from '../../session/options/controls/use-model-switch-cost-guard'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
@@ -49,6 +50,12 @@ export function useNativeChatComposerSessionOptions({
   }
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
+  fieldProps: {
+    sessionOptionsSurface: SessionOptionsSurface | null
+    sessionOptionsSnapshot: SessionOptionDescriptor[]
+    onCompactBeforeSwitch?: () => Promise<boolean>
+    onStartFreshBeforeSwitch?: () => Promise<boolean>
+  }
 } {
   const { dispatch, isDispatching } = useNativeChatSessionOptionCommand({
     agent,
@@ -89,13 +96,20 @@ export function useNativeChatComposerSessionOptions({
     },
     [recordSubmitted, targetPtyId]
   )
+  const surface = structuredTransport?.optionsSurface ?? pty.surface
+  const snapshot = structuredTransport?.optionSnapshot ?? pty.snapshot
   return {
     ptyCommandRouting: {
       isDispatchingSessionOption: isDispatching,
       sessionOptionsSurface: pty.surface,
       onCommandSent
     },
-    surface: structuredTransport?.optionsSurface ?? pty.surface,
-    snapshot: structuredTransport?.optionSnapshot ?? pty.snapshot
+    surface,
+    snapshot,
+    fieldProps: {
+      sessionOptionsSurface: surface,
+      sessionOptionsSnapshot: snapshot,
+      ...buildModelSwitchConversationActions(structuredTransport)
+    }
   }
 }

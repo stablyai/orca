@@ -5,6 +5,7 @@ import {
   MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
+  MAX_COST_CURRENCY_CHARS,
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
@@ -64,14 +65,37 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
         deferred: true as const
       })),
       capturedAt: number
+    },
+    sessionSpendGap: true,
+    sessionSpend: {
+      costUsd: number,
+      currency: text(MAX_COST_CURRENCY_CHARS),
+      requestCount: number,
+      cacheReadTokens: number,
+      cacheWriteTokens: number,
+      inputTokens: number,
+      outputTokens: number,
+      billingKind: 'subscription',
+      costUnavailable: true,
+      capturedAt: number
     }
   }
-  return { window: jsonBytes(worst.window), used: jsonBytes(worst.used) }
+  return {
+    window: jsonBytes(worst.window),
+    used: jsonBytes(worst.used),
+    sessionSpendGap: jsonBytes(worst.sessionSpendGap),
+    sessionSpend: jsonBytes(worst.sessionSpend)
+  }
 })()
 
 /** Bound retained parts conservatively; supplied parts use their actual size. */
 function contextBytesBound(write: AgentSessionContextUsage | undefined): number {
-  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used']
+  const parts: (keyof AgentSessionContextUsage)[] = [
+    'window',
+    'used',
+    'sessionSpend',
+    'sessionSpendGap'
+  ]
   return parts.reduce(
     (total, part) =>
       total + 32 + (write?.[part] ? jsonBytes(write[part]) : MAX_CONTEXT_PART_BYTES[part]),

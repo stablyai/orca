@@ -86,6 +86,7 @@ export type StructuredAgentSessionItemCommitted = (
 
 export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSink &
   Partial<ReturnType<typeof structuredAgentSessionEphemeralPublications>> & {
+    readSessionSpend?: () => Promise<AgentSessionContextUsage['sessionSpend'] | null>
     /** Reads the existing stream owner; no text is copied into the sink. */
     bindLiveText?(source: StructuredAgentSessionLiveTextSource): () => void
     publishLiveText?(): StructuredAgentSessionSinkAdmission

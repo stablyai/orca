@@ -24,6 +24,7 @@ export function useMobileStructuredContextUsage(
       state.epoch,
       state.liveContextUsage
     )
-    return usage ? summarizeContextUsage(usage) : null
+    // This mobile surface only renders context occupancy. Spend alone cannot establish headroom.
+    return usage && !usage.spendOnly ? summarizeContextUsage(usage) : null
   }, [state.items, support, state.epoch, state.liveContextUsage])
 }

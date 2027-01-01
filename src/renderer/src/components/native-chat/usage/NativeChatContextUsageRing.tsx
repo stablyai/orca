@@ -9,6 +9,10 @@ import {
   keyContextUsageRows,
   type NativeChatContextUsageSummary
 } from '#shared/native-chat/native-chat-context-usage-summary'
+import {
+  NativeChatSessionSpendSection,
+  compactSpendTriggerText
+} from './NativeChatSessionSpendSection'
 
 const RING_SIZE = 16
 const RING_STROKE = 2
@@ -325,15 +329,20 @@ export function NativeChatContextUsageRing({
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
   const percent = String(Math.round(usage.percentage * 10) / 10)
   const source = contextUsageSource(usage, t)
-  const label = tokens
-    ? t(
-        'components.native-chat.contextUsage.label',
-        'Context {{used}} of {{window}} tokens, {{percent}}% used',
-        { ...tokens, percent }
-      )
-    : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
-        percent
-      })
+  const liveSpend =
+    usage.sessionSpend && usage.sessionSpend.requestCount > 0 ? usage.sessionSpend : null
+  const spendOnly = usage.spendOnly === true && liveSpend !== null
+  const label = spendOnly
+    ? t('components.native-chat.contextUsage.sessionSpendTitle', 'Session spend')
+    : tokens
+      ? t(
+          'components.native-chat.contextUsage.label',
+          'Context {{used}} of {{window}} tokens, {{percent}}% used',
+          { ...tokens, percent }
+        )
+      : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
+          percent
+        })
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
   const cardScroller = useRef<HTMLDivElement>(null)
   return (
@@ -362,8 +371,9 @@ export function NativeChatContextUsageRing({
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
             className={cn(
-              'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
-              critical && 'text-destructive'
+              'flex h-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11',
+              liveSpend ? 'gap-1.5 px-1.5' : 'w-7 pointer-coarse:w-11',
+              !spendOnly && critical && 'text-destructive'
             )}
             // A read-only readout: clicking it must not pull focus out of the composer.
             onMouseDown={(event) => event.preventDefault()}
@@ -374,34 +384,44 @@ export function NativeChatContextUsageRing({
             }}
             onKeyDown={(event) => scrollCardByKey(event, cardScroller.current)}
           >
-            <svg
-              width={RING_SIZE}
-              height={RING_SIZE}
-              viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-              aria-hidden="true"
-              className="-rotate-90"
-            >
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                className="opacity-25"
-              />
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
-              />
-            </svg>
+            {!spendOnly ? (
+              <svg
+                width={RING_SIZE}
+                height={RING_SIZE}
+                viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+                aria-hidden="true"
+                className="-rotate-90"
+              >
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  className="opacity-25"
+                />
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
+                />
+              </svg>
+            ) : null}
+            {liveSpend ? (
+              <span
+                data-native-chat-live-spend=""
+                className="tabular-nums text-2xs text-muted-foreground"
+              >
+                {compactSpendTriggerText(liveSpend, t)}
+              </span>
+            ) : null}
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -416,13 +436,20 @@ export function NativeChatContextUsageRing({
           // Closing on pointer leave or Escape would otherwise focus the ring and strand typing.
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
-          <ContextUsageCard
-            usage={usage}
-            label={label}
-            source={source}
-            percent={percent}
-            scrollerRef={cardScroller}
-          />
+          {!spendOnly ? (
+            <ContextUsageCard
+              usage={usage}
+              label={label}
+              source={source}
+              percent={percent}
+              scrollerRef={cardScroller}
+            />
+          ) : null}
+          {liveSpend ? (
+            <div className="shrink-0 px-4 pb-4">
+              <NativeChatSessionSpendSection spend={liveSpend} standalone={spendOnly} />
+            </div>
+          ) : null}
         </PopoverContent>
       </Popover>
     </div>
