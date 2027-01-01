@@ -170,6 +170,15 @@ it("holds its workers to the same while their task is open, and leaves a person'
   const task = startWorker()
   // Whom it works for isn't on record here, so it is nobody the cloud may take for the owner.
   expect(await usedBy(WORKER)).toMatchObject({ workspaceId: 'org-1', turnFor: 'someone_else' })
+  const actsFor = (...people: object[]) =>
+    mail.db.db
+      .prepare('UPDATE dispatch_contexts SET acts_for = ? WHERE id = ?')
+      .run(JSON.stringify(people), task)
+  actsFor({ kind: 'owner' })
+  expect(await usedBy(WORKER)).toMatchObject({ turnFor: 'owner' })
+  // The owner asked, in a chat that is held to somebody who may only ask.
+  actsFor({ kind: 'owner' }, { kind: 'person', source: 'slack', userId: 'U_DANA', role: 'member' })
+  expect(await usedBy(WORKER)).toMatchObject({ turnFor: 'someone_else' })
   asked.mockClear()
   mail.db.dispatchCompletion.completeDispatch(task)
   expect(await usedBy(WORKER)).toBe("the computer's Linear")

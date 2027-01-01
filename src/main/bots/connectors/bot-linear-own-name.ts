@@ -27,7 +27,7 @@ import { botOfCaller } from '../access/bot-of-caller'
 import { workspaceOfConversation } from '../access/bot-stamped-askers'
 import { botOfWorkerChat } from '../github/bot-of-worker-chat'
 import { orcaSignInServer } from '../hosts/orca-sign-in-server'
-import { helperWorksFor, turnPersonOf, whomByAccess, whomReadIsFor } from '../turns/bot-read-for'
+import { turnPersonOf, whomByAccess, whomReadIsFor } from '../turns/bot-read-for'
 import { linearWorksAs } from './bot-linear-works-as'
 
 type Context = Pick<RpcContext, 'runtime' | 'signal'>
@@ -166,8 +166,9 @@ function callingBot({ runtime }: Context): Caller | null {
   return {
     ...caller,
     run: async () => {
-      const { asked = [], notOwner } = (await helperWorksFor(runtime, sessionId, undefined)) ?? {}
-      const isOwners = !notOwner && whomByAccess(runtime, bot.id, asked).kind === 'owner'
+      // Not by who asked alone: the turn that started it may have been held to somebody else too.
+      const { actsFor = [] } = botOfWorkerChat(bots, orchestration, sessionId) ?? {}
+      const isOwners = whomByAccess(runtime, bot.id, actsFor).kind === 'owner'
       return { turnFor: isOwners ? 'owner' : 'someone_else' }
     }
   }
