@@ -111,13 +111,29 @@ function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
   return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
 }
 
+function outOfBounds(property: Property): AcpRpcError {
+  return new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+}
+
+function withinLimits<T extends string | string[]>(property: Property, answer: T): T {
+  const list = property.type === 'array'
+  const min = (list ? property.minItems : property.minLength) ?? 0
+  const max = (list ? property.maxItems : property.maxLength) ?? Infinity
+  // Form schemas count characters rather than UTF-16 units.
+  const count = Array.from<string>(answer).length
+  if (count < min || count > max) {
+    throw outOfBounds(property)
+  }
+  return answer
+}
+
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
-    return text
+    return withinLimits(property, text)
   }
   const value = parseNumberField(property, text)
   if (value === undefined) {
-    throw new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+    throw outOfBounds(property)
   }
   return value
 }
@@ -344,7 +360,11 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
+          const text = answer.other ?? ''
+          // A blank optional field is left out when its minimum rules out an empty answer.
+          if (text || !question.skippable || !properties[key]!.minLength) {
+            content[key] = textFieldValue(properties[key]!, text)
+          }
           continue
         }
         const values = answer.optionIds.map(
@@ -357,12 +377,15 @@ export function acpFormElicitationPresentation(
           values.push(answer.other)
         }
         if (question.multiSelect) {
-          content[key] = values
+          // Companion text alone answers an optional list, which is left out when it can't be empty.
+          if (values.length > 0 || !properties[key]!.minItems) {
+            content[key] = withinLimits(properties[key]!, values)
+          }
         } else if (values[0] !== undefined) {
           content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
         if (otherKey && answer.other?.trim()) {
-          content[otherKey] = answer.other
+          content[otherKey] = textFieldValue(properties[otherKey]!, answer.other)
         }
       }
       for (const key of keys.slice(MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)) {
