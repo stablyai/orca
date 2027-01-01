@@ -14,7 +14,8 @@ import {
 } from '#shared/github/work-items/work-item-target'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { Repo } from '#shared/repository/repo-types'
-import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { useTranslate } from '@/i18n/use-translate'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -71,9 +72,12 @@ export function hasActivePullRequestSidebarDetailsSubscriber(cacheKey: string): 
   return (activeSidebarDetailsSubscribers.get(cacheKey) ?? 0) > 0
 }
 
-export function callSidebarGitHub<P extends Record<string, unknown>, T>(
+export function callSidebarGitHub<
+  P extends Record<string, unknown>,
+  Method extends TypedReplyMethod
+>(
   repo: Repo,
-  method: RpcMethodName,
+  method: Method,
   params: P,
   localFn: (
     args: {
@@ -83,14 +87,14 @@ export function callSidebarGitHub<P extends Record<string, unknown>, T>(
       ownerRepo?: GitHubRepositoryIdentity
       wakeWslDistro?: boolean
     } & P
-  ) => Promise<T>,
+  ) => Promise<RpcResultByMethod[Method]>,
   opts?: {
     ownerRepo?: GitHubRepositoryIdentity | null
     read?: boolean
     canonical?: boolean
     wakeWslDistro?: boolean
   }
-): Promise<T> {
+): Promise<RpcResultByMethod[Method]> {
   const hostId = getRepoExecutionHostId(repo)
   const host = parseRoutableExecutionHostId(hostId)
   if (!host) {
@@ -103,7 +107,7 @@ export function callSidebarGitHub<P extends Record<string, unknown>, T>(
     ...(opts?.wakeWslDistro ? { wakeWslDistro: true } : {}),
     ...params
   }
-  return callGitHubTargetOperation<T>({
+  return callGitHubTargetOperation<Method>({
     target: runtimeTargetForOwnerEnvironment(host.kind === 'runtime' ? host.environmentId : null),
     ownerRepo: opts?.ownerRepo ?? undefined,
     method,
