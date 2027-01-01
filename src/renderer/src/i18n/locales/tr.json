@@ -34372,6 +34372,7 @@
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "google": {
+      "cleanupUnconfirmed": "Bot silindi. Bazı Google kurulum bilgileri hâlâ ana bilgisayarda kayıtlı olabilir.",
       "signInRun": {
         "cancelled": "Google oturum açma işlemi iptal edildi.",
         "failed": "Google oturum açma başarısız oldu. Yeniden deneyin.",
@@ -36513,6 +36514,13 @@
       "wordsGo": "{{name}} tarafından eklenen “{{words}}” kaldırılır.",
       "today": "Bugünkü satır",
       "declines": "{{name}} tarafından iletilen istek reddedilir."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}} kullanan herkesle paylaşıldı",
+      "everyone": "{{name}} kullanan herkes",
+      "note": "Tamamını okuyabilir ve yazabilirler.",
+      "share": "Sohbeti paylaş",
+      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi"
     }
   },
   "plugins": {

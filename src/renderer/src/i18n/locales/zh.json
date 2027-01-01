@@ -33763,6 +33763,7 @@
       "homeTitle": "主聊天"
     },
     "google": {
+      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
       "turnOn": {
         "title": "要为 {{name}} 开启 Google 吗？",
         "confirm": "开启"
@@ -36662,6 +36663,13 @@
       "wordsGo": "{{name}} 的“{{words}}”将被移除",
       "today": "当前内容",
       "declines": "{{name}} 的愿望将被拒绝"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "已共享给所有拥有 {{name}} 的人",
+      "everyone": "所有拥有 {{name}} 的人",
+      "note": "他们可以阅读全部内容并在其中发言。",
+      "share": "共享聊天",
+      "failed": "无法更改此聊天的共享对象"
     }
   },
   "speechModelUpdate": {

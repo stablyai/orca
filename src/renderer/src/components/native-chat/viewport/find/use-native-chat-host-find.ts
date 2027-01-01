@@ -145,6 +145,7 @@ export function useNativeChatHostFind({
   'matchCount' | 'activeIndex' | 'step'
 > & {
   incomplete: boolean
+  searching: boolean
 } {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
   // A hidden window asks the host nothing, as a hidden pane doesn't.
@@ -363,6 +364,8 @@ export function useNativeChatHostFind({
     }
   }, [current, setHostAvailable])
   const incomplete = current?.result === null
+  // No answer yet for this query: the host count is still on its way.
+  const searching = active && current === null
   const result = host?.localFallback ? null : current?.result
   const hit = current?.landed
   const landed = hit && inRange(hit.sequence, range) ? hit : undefined
@@ -452,13 +455,14 @@ export function useNativeChatHostFind({
   )
 
   if (!merge) {
-    return { ...drawn, incomplete }
+    return { ...drawn, incomplete, searching }
   }
   // Drawn-only hits keep the preceding message number, unless they're the only matches.
   return {
     matchCount: hostCount || merge.total,
     activeIndex: hostCount ? nativeChatFindHostIndexAt(merge, activePlace + 1) - 1 : activePlace,
     step,
-    incomplete
+    incomplete,
+    searching
   }
 }

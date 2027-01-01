@@ -33653,6 +33653,7 @@
       "needsTwoBots": "A group needs at least two bots."
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "turnOn": {
         "title": "Turn on Google for {{name}}?",
         "confirm": "Turn on"
@@ -36728,6 +36729,13 @@
       "wordsGo": "{{name}}’s “{{words}}” goes away.",
       "today": "Today’s line",
       "declines": "{{name}}’s wish is declined."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Shared with everyone who has {{name}}",
+      "everyone": "Everyone who has {{name}}",
+      "note": "They can read all of it and write in it.",
+      "share": "Share chat",
+      "failed": "Couldn't change who this chat is shared with"
     }
   },
   "plugins": {

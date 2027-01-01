@@ -35420,6 +35420,7 @@
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
         "confirm": "啟用"
@@ -36616,6 +36617,13 @@
       "wordsGo": "{{name}} 的「{{words}}」會被移除。",
       "today": "目前這一行",
       "declines": "{{name}} 的請求會被拒絕。"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "已與所有擁有 {{name}} 的人分享",
+      "everyone": "所有擁有 {{name}} 的人",
+      "note": "他們可以閱讀全部內容並在其中發言。",
+      "share": "分享聊天",
+      "failed": "無法變更此聊天的分享對象"
     }
   },
   "plugins": {

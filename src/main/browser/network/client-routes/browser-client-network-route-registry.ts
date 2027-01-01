@@ -20,7 +20,7 @@ import { createRouteRetirement, waitForRoute } from './browser-client-network-ro
 import { resolveBrowserHostReconnectDelay } from '../../client-hosts/leases/browser-host-lease-reconnect-delay'
 import { parseBrowserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 
-type BrowserClientNetworkRoute = {
+export type BrowserClientNetworkRoute = {
   start(): Promise<BrowserClientNetworkRouteAddress>
   reconnect(): Promise<BrowserClientNetworkRouteAddress>
   suspend(error?: Error): void
