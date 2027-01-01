@@ -41,6 +41,10 @@ import { isDirectUserPairedRuntimeEnvironment } from '#shared/remote-runtime/hos
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import { whenOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
+import {
+  finishSetupBeforeChat,
+  keepsWorkspaceForChat
+} from '@/lib/workspace/creation/worktree-creation-setup-before-chat'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -165,7 +169,6 @@ export async function executeWorktreeCreation(
     }
     return
   }
-  // The workspace exists and owns its VM now; dismissing the pending card must not destroy it.
   appStoreActions.updatePendingWorktreeCreation(creationId, { workspaceCreated: true })
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
@@ -173,9 +176,9 @@ export async function executeWorktreeCreation(
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
   let claimedIntoThisWorkspaceWindow = false
+  const resolvedHostId =
+    normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
   if (isSecondarySidebarWindow() && result.ownerWindowKey !== currentWindowKey()) {
-    const resolvedHostId =
-      normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
     claimedIntoThisWorkspaceWindow = await claimCreatedWorkspaceInCurrentWindow({
       hostId: resolvedHostId,
       workspaceKey: worktree.id,
@@ -221,6 +224,12 @@ export async function executeWorktreeCreation(
     })
   }
   const structuredLaunch = launchRequest.agentLaunchRoute === 'structured-native-chat'
+  if (structuredLaunch) {
+    result = await finishSetupBeforeChat(result, creationHostId)
+    if (!(await keepsWorkspaceForChat(creationId, worktree.id, resolvedHostId))) {
+      return
+    }
+  }
   const otherOwner = claimedIntoThisWorkspaceWindow
     ? null
     : resolveCreatedWorkspaceOtherOwner(result, creationHostId, {
