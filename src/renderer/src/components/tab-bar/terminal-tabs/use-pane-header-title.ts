@@ -12,7 +12,7 @@ import {
 } from '../../sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { readAgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import { terminalTabActivityToAgentDotState } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
+import { terminalTabActivityToAgentDotState } from './terminal-tab-activity-status'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { isProgramStatusRow } from '#shared/program-status/program-status-row'

@@ -4496,8 +4496,7 @@
       "removeReviewer": "Eliminar a {{login}}",
       "requested": "Solicitado",
       "reviewed": "Revisado",
-      "title": "Revisores",
-      "loadFailed": "No se pudieron cargar los revisores. Toca Actualizar para reintentarlo."
+      "title": "Revisores"
     },
     "gitlabMergeState": {
       "mergedHint": "Este merge request ya está fusionado",
@@ -10604,7 +10603,30 @@
       "worksAs": {
         "account": "Trabaja como @{{name}}, con gh en {{host}}.",
         "app": "Trabaja como orca-bots. Ejecuta gh auth login en {{host}} para que trabaje como tú.",
-        "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests."
+        "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests.",
+        "connected": "Trabaja como @{{name}}.",
+        "stopped": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar.",
+        "appTeam": "Trabaja como orca-bots.",
+        "none": "{{bot}} todavía no puede trabajar en GitHub en {{host}}."
+      },
+      "connectAccount": {
+        "title": "Conectar una cuenta de GitHub",
+        "note": "Inicia sesión en GitHub con la cuenta que debe usar {{bot}} y luego introduce este código. Sirve cualquier navegador.",
+        "starting": "Obteniendo un código…",
+        "expired": "El código caducó.",
+        "denied": "Se canceló el inicio de sesión en GitHub.",
+        "failed": "No se pudo contactar con GitHub.",
+        "newCode": "Obtener un código nuevo",
+        "useTitle": "Sesión iniciada como @{{login}}",
+        "useNote": "¿Usar esta cuenta para {{bot}}?",
+        "someoneElse": "Iniciar sesión con otra cuenta",
+        "use": "Usar @{{login}}",
+        "menu": "Trabajar con otra cuenta…",
+        "again": "Conectar de nuevo",
+        "disconnectMenu": "Desconectar @{{login}}…",
+        "disconnectTitle": "¿Desconectar @{{login}}?",
+        "disconnectNote": "{{bot}} ya no trabajará en GitHub como @{{login}}.",
+        "disconnect": "Desconectar"
       }
     },
     "connect": {

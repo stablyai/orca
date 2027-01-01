@@ -69,16 +69,17 @@ export function automationEditorDraftKey(
   )
 }
 
-/** Lays saved edits over the form, except on fields the user has changed since it opened. */
-export function laySavedEdits(
+/** The saved edits to lay over the form: not those of fields the user has changed since it opened. */
+export function untouchedEdits(
   form: AutomationDraft,
   original: AutomationDraft,
   edits: AutomationDraftEdits
-): AutomationDraft {
+): AutomationDraftEdits {
   const before = new Map(Object.entries(original))
   const now = new Map(Object.entries(form))
-  const untouched = Object.entries(edits).filter(([key]) => now.get(key) === before.get(key))
-  return untouched.length ? { ...form, ...Object.fromEntries(untouched) } : form
+  return Object.fromEntries(
+    Object.entries(edits).filter(([key]) => now.get(key) === before.get(key))
+  )
 }
 
 function slotFor(key: string): Slot {
