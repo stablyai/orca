@@ -1,10 +1,12 @@
 import { useNavigation } from 'expo-router'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   HOST_SESSION_ROUTE,
   type HostStackPopAction,
   type HostStackSetParamsAction
 } from '../../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
+import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import {
   hostStackOf,
   showsSession,
@@ -23,12 +25,18 @@ export function useOpenOtherWorkspace(
   hostId: string,
   /** Asked before a workspace under this one is gone back to, which closes this one; it calls `leave` when that may go on. */
   beforeLeaving: (leave: () => void) => void = (leave) => leave()
-): (workspace: { worktreeId: string; name: string; paneKey: string | null }) => void {
+): (workspace: {
+  worktreeId: string
+  name: string
+  paneKey: string | null
+  /** The WSL host or server it runs on, when not the computer itself. */
+  executionHost?: ExecutionHostId
+}) => void {
   const router = useRouteHandoff()
   const navigation = useNavigation<
     StackNavigation & { dispatch: (action: HostStackPopAction | HostStackSetParamsAction) => void }
   >()
-  return ({ worktreeId, name, paneKey }) => {
+  return ({ worktreeId, name, paneKey, executionHost }) => {
     // A workspace already under this one is gone back to, as the shell does, so it is never mounted twice.
     const host = hostStackOf(navigation)
     const here = host.stack[host.current]
@@ -40,7 +48,7 @@ export function useOpenOtherWorkspace(
             (entry, index) =>
               index <= host.current &&
               entry.name === HOST_SESSION_ROUTE &&
-              showsSession(entry, { hostId: hostKey, worktreeId, executionHost: undefined })
+              showsSession(entry, { hostId: hostKey, worktreeId, executionHost })
           )
     const entry = host.stack[below]
     if (entry?.key && here?.key && host.key) {
@@ -82,7 +90,10 @@ export function useOpenOtherWorkspace(
     const pane = paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''
     // Pushed so Back returns here.
     router.push(
-      `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}?name=${encodeURIComponent(name)}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
+      workspaceRouteHref(
+        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}?name=${encodeURIComponent(name)}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`,
+        executionHost
+      )
     )
   }
 }

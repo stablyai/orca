@@ -9,6 +9,7 @@ export const waitKey = ({ key, entry }: AgentListRow): string =>
 
 // For as long as this page lives, so no session of it brings the same request up twice.
 const raised = new Set<string>()
+const NOWHERE: ReadonlySet<string | null> = new Set()
 
 /**
  * The thread that started waiting on the user while this chat was in front, one at a time. What already waited
@@ -16,13 +17,17 @@ const raised = new Set<string>()
  */
 export function useNewlyWaiting({
   threads,
+  servers,
   readAt,
-  openPaneKey,
+  isOpen,
   quiet
 }: {
   threads: readonly AgentListRow[]
+  /** The WSL hosts and servers whose threads are among them; each is read after the computer's own. */
+  servers: ReadonlySet<string>
   readAt: number | null
-  openPaneKey: string | undefined
+  /** The thread on screen. */
+  isOpen: (row: AgentListRow) => boolean
   quiet: boolean
 }): {
   asking: AgentListRow | null
@@ -42,23 +47,27 @@ export function useNewlyWaiting({
       setUp(null)
     }
   }, [shown])
-  const counted = useRef(false)
+  // The places read before, by server; null is the computer itself. What a place's first read finds waiting is only counted.
+  const counted = useRef<ReadonlySet<string | null>>(NOWHERE)
   const waiting = threads.filter((row) => rowNeedsYou(row))
   useEffect(() => {
     if (!shown) {
-      counted.current = false
+      counted.current = NOWHERE
     } else if (readAt !== null && readAt >= shownAt.current - HOST_LIST_POLL_MS) {
       // A read this recent is not made again.
       const fresh = waiting.filter((row) => !raised.has(waitKey(row)))
       fresh.forEach((row) => raised.add(waitKey(row)))
-      if (counted.current && fresh.length > 0) {
-        setQueue((before) => [...before, ...fresh.map(waitKey)])
+      const began = fresh.filter(({ entry }) =>
+        counted.current.has(entry.executionHost?.id ?? null)
+      )
+      if (began.length > 0) {
+        setQueue((before) => [...before, ...began.map(waitKey)])
       }
-      counted.current = true
+      counted.current = new Set([null, ...servers])
     }
-  }, [readAt, shown, threads])
+  }, [readAt, servers, shown, threads])
   const rowOf = (key: string | null | undefined): AgentListRow | null =>
-    waiting.find((row) => waitKey(row) === key && row.entry.agent.paneKey !== openPaneKey) ?? null
+    waiting.find((row) => waitKey(row) === key && !isOpen(row)) ?? null
   // Gone once it was answered elsewhere, its thread opened, or the user began to write: it has been seen. One
   // answered here can still come back, by Undo or a send that fails, and a computer out of reach says nothing.
   const isOver = (key: string) => readAt !== null && rowOf(key) === null
