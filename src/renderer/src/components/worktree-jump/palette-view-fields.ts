@@ -6,7 +6,7 @@ import type { WorktreeJumpPaletteOpenTabs } from './tabs/use-worktree-jump-palet
 import type { WorktreeJumpPaletteRecentTabs } from './tabs/use-worktree-jump-palette-recent-tabs'
 import type { WorktreeJumpPaletteProjectTargets } from './workspaces/use-worktree-jump-palette-project-targets'
 import type { WorktreeJumpPaletteQuickActions } from './workspaces/use-worktree-jump-palette-quick-actions'
-import type { WorktreeJumpPaletteExtraResults } from './results/use-worktree-jump-palette-extra-results'
+import type { WorktreeJumpPaletteChatHistory } from './results/use-worktree-jump-palette-chat-history'
 import type { WorktreeJumpPaletteSections } from './results/use-worktree-jump-palette-sections'
 import type { WorktreeJumpPaletteListEntries } from './results/use-worktree-jump-palette-list-entries'
 import type { WorktreeJumpPaletteSelectionLifecycle } from './selection/use-worktree-jump-palette-selection-lifecycle'
@@ -21,7 +21,7 @@ export function pickPaletteViewFields({
   recentTabs,
   projectTargets,
   quickActions,
-  extraResults,
+  chatHistory,
   sections,
   listEntries,
   selectionLifecycle
@@ -34,7 +34,7 @@ export function pickPaletteViewFields({
   recentTabs: WorktreeJumpPaletteRecentTabs
   projectTargets: WorktreeJumpPaletteProjectTargets
   quickActions: WorktreeJumpPaletteQuickActions
-  extraResults: WorktreeJumpPaletteExtraResults
+  chatHistory: WorktreeJumpPaletteChatHistory
   sections: WorktreeJumpPaletteSections
   listEntries: WorktreeJumpPaletteListEntries
   selectionLifecycle: WorktreeJumpPaletteSelectionLifecycle
@@ -72,13 +72,15 @@ export function pickPaletteViewFields({
     isLoading: worktrees.isLoading,
     resolveWorktree: worktrees.resolveWorktree,
     worktreeItems: openTabs.worktreeItems,
-    openTabItems: openTabs.openTabItems,
+    openTabItems: chatHistory.openTabItems,
+    chatHistory: chatHistory.chatHistory,
+    messageSearch: chatHistory.messageSearch,
     recentTabRowByItem: recentTabs.recentTabRowByItem,
     hasAnyProjectSearchCandidates: projectTargets.hasAnyProjectSearchCandidates,
     projectTargetItems: projectTargets.projectTargetItems,
     buildQuickActionContext: quickActions.buildQuickActionContext,
     middleItems: quickActions.middleItems,
-    extraSections: extraResults.extraSections,
+    extraSections: chatHistory.extraSections,
     recentTabShortcutIndexByItem: sections.recentTabShortcutIndexByItem,
     digitShortcutModifiers: sections.digitShortcutModifiers,
     createWorktreeName: sections.createWorktreeName,

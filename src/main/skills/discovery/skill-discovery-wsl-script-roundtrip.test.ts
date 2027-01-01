@@ -22,6 +22,41 @@ function root(id: string, path: string): SkillScanRoot {
 }
 
 describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-trip', () => {
+  it('skips leftover Codex plugin folders and keeps installed plugins with similar names', async () => {
+    const cache = join(
+      await mkdtemp(join(tmpdir(), 'orca-wsl-codex-')),
+      // A home whose own path looks like the cache and holds `find` pattern characters.
+      'plugins/cache/a [b]*/c',
+      '.codex',
+      'plugins',
+      'cache'
+    )
+    const skill = async (name: string, ...plugin: string[]) => {
+      const folder = join(cache, ...plugin, '1.0.0', 'skills', name)
+      await mkdir(folder, { recursive: true })
+      await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: Test.\n---\n`)
+    }
+    await skill('root-leftover', 'plugin-install-abc123', 'demo')
+    await skill('install-leftover', 'market', '.plugin-install-dEf456', 'demo')
+    await skill('backup-leftover', 'market', '.plugin-backup-Zk20Q1', 'demo')
+    await skill('remote-leftover', 'market', '.remote-plugin-install-staging', 'entry')
+    await skill('plugin-install-helper', 'market', 'demo')
+    await skill('guide', 'market', 'plugin-install-guide')
+    await skill('capital', 'market', 'Plugin-backup-abc123')
+    await skill('kelvin', 'market', 'plugin-backup-abc12\u212A')
+    for (const path of [cache, `${cache}/`]) {
+      const roots: SkillScanRoot[] = [{ ...root('codex', path), sourceKind: 'plugin' }]
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)])
+      const { skills } = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+      expect(skills.map((entry) => entry.name).sort()).toEqual([
+        'capital',
+        'guide',
+        'kelvin',
+        'plugin-install-helper'
+      ])
+    }
+  })
+
   it('parses back exactly what the generated script emits', async () => {
     const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-'))
     const presentRoot = join(base, 'skills')

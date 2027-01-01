@@ -109,7 +109,8 @@ export async function resolveItem(
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter
+  writer: BotItemWriter,
+  linkCommand = false
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.parts.bots.botItems.store()
@@ -128,7 +129,14 @@ export async function writeResult(
   const [view] = await runtime.parts.bots.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (eventId !== null) {
-    const write = await noteBotItemWrite(store, writer.sessionId, record, eventId, item!.links)
+    const write = await noteBotItemWrite(
+      store,
+      writer.sessionId,
+      record,
+      eventId,
+      item!.links,
+      linkCommand
+    )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, eventId, 16) : []
     if (!later.some((event) => event.kind === 'status')) {

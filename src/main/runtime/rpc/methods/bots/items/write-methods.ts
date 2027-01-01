@@ -290,7 +290,7 @@ const LINK = defineMethod({
       Date.now(),
       linkedAutomationFacts(context.runtime, links)
     )
-    return writeResult(context, outcome, writer)
+    return writeResult(context, outcome, writer, true)
   }
 })
 

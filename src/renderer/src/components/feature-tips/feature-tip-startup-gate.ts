@@ -15,7 +15,7 @@ import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import { isOrcaCliAvailableOnPath } from '@/lib/skills/installation/agent-skill-cli-prerequisite'
 import { shouldShowOnboarding } from '../onboarding/should-show-onboarding'
 
-export type FeatureTipsAppOpenDecision =
+type FeatureTipsAppOpenDecision =
   | { kind: 'open'; tipId: FeatureTipId }
   | { kind: 'skip' }
   // Everything is known and no tip is due: this launch is free for another one-time surface.
@@ -34,7 +34,7 @@ export type FeatureTipSettings = {
   telemetry?: GlobalSettings['telemetry']
 }
 
-export function isSessionSearchFeatureTipCompleted(
+function isSessionSearchFeatureTipCompleted(
   settings: FeatureTipSettings | null | undefined,
   webClient: boolean
 ): boolean {

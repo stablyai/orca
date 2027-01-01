@@ -121,7 +121,10 @@ function runRead(
     case 'dispatchesCreatedByAny':
       return listDispatchesCreatedByAny(connection, request.args.creators, request.args.recentLimit)
     case 'dispatchWorkerListing':
-      return readDispatchWorkerListing(connection, request.args)
+      // Stream large task results into the projection one worker at a time.
+      return readDispatchWorkerListing(connection, request.args, (statement, ...args) =>
+        statement.iterate(...args)
+      )
     case 'dispatchWorkerRows':
       return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
         structuredHandlesToFetch: request.args.structuredHandles,
