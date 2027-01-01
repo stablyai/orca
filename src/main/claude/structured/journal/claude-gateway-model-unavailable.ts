@@ -5,7 +5,7 @@ import {
 import { claudeRecord } from './claude-structured-item-translation'
 
 const UNSUPPORTED_MODEL =
-  /^API Error: 400 The supported API model names are [\w./:-]+(?:, [\w./:-]+)*, but you passed ([\w./:-]+)\.(?: \(request_id: [^()\s]+\))?$/
+  /^API Error: 400 The supported API model names are [\w./:@-]+(?:, [\w./:@-]+)*, but you passed ([\w./:@-]+)\.(?: \(request_id: [^()\s]+\))?$/
 
 const MODEL_NOT_EXIST = 'API Error: 400 Model not exist.'
 
@@ -51,7 +51,7 @@ export function claudeGatewayModelRefusal(frame: Record<string, unknown>) {
 
 /** The refusal in Claude's `set_model` error, with the model it names; null for any other error. */
 export function claudeModelSwitchRefusal(error: string): { model?: string } | null {
-  const notFound = /^Model '([^']+)' not found$/.exec(error)
+  const notFound = /^Model '([^']+)' not found(?:\. Try '[^']+' instead)?$/.exec(error)
   if (notFound) {
     return { model: notFound[1] }
   }

@@ -50,11 +50,19 @@ it('recognizes a provider refusing the model a chat switches back to', () => {
   }
   for (const error of [
     'API error: 400 The supported API model names are a-one, but you passed claude-opus-5-5 · model not changed',
-    "Model 'claude-opus-5-5' not found"
+    "Model 'claude-opus-5-5' not found",
+    "Model 'claude-opus-5-5' not found. Try 'claude-opus-4-5' instead"
   ]) {
     const named = new ClaudeAssistantFailures().refusedModel(error, 'opus')
     expect(named?.detail?.text, error).toBe('Opus 5.5')
   }
+  const dated = 'claude-opus-4-6@20260101'
+  expect(
+    new ClaudeAssistantFailures().refusedModel(
+      `API error: 400 The supported API model names are claude-sonnet-4-6@20260101, but you passed ${dated} · model not changed`,
+      'opus'
+    )?.detail?.text
+  ).toContain('20260101')
   const reply = new ClaudeAssistantFailures(undefined, () => 'opus').notice(
     refusalFrame(text.replace(model, 'claude-opus-5-5'))
   )
