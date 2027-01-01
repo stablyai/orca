@@ -504,7 +504,7 @@ it("starts a worker ordered without GitHub in no terminal, which has the server'
         'req_without',
         { withoutGitHub: true }
       )
-    ).rejects.toThrow('have to run as chats')
+    ).rejects.toThrow("apart from the computer's own GitHub sign-in")
     expect(create).not.toHaveBeenCalled()
     await paired.startOnServer({ spec: 'a person ordered this', agent: 'codex' }, 'req_plain')
     expect(create).toHaveBeenCalledOnce()

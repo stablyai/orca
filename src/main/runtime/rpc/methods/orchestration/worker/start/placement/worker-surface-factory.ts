@@ -7,7 +7,7 @@ import type { OrchestrationDb } from '../../../../../../orchestration/db/orchest
 import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import {
   dispatchWithoutGitHub,
-  needsChat
+  cannotKeepGitHubApart
 } from '../../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
@@ -89,7 +89,7 @@ export function workerSurfaceFactory(
     },
     createTerminalAgent: async ({ worktreeId }) => {
       if (dispatchWithoutGitHub(args.db, args.dispatchId)) {
-        throw needsChat(agent)
+        throw cannotKeepGitHubApart(agent)
       }
       recordSurfaceStage(args, worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)

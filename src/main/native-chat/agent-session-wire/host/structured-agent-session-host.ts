@@ -236,9 +236,6 @@ export class StructuredAgentSessionHost {
       keptRunningProviderRelayPid(sessionId) !== null
     )
   }
-  /** Also while it starts. */
-  isAgentRunning = (sessionId: string): boolean =>
-    Boolean(this.sessions.get(sessionId)?.child) || this.startingSessionIds().includes(sessionId)
   firstStartFellBackToAsk = (sessionId: string): boolean =>
     firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)
   loadedSessionIds = this.sessions.loadedSessionIds

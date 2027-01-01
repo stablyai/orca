@@ -1,3 +1,4 @@
+import { ACP_LAUNCH_SPECS } from '../../../../agent-acp/acp-launch-registry'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
@@ -14,18 +15,26 @@ export function dispatchWithoutGitHub(
   return worker !== undefined && workerStartOptions(worker.start_options).withoutGitHub === true
 }
 
-/** Only a chat asks for its worker's record each time its agent starts; a terminal would use the
- *  computer's sign-in. */
-export const needsChat = (agent: string | undefined): OrchestrationError =>
+/** Only a chat's agent is given its environment at each start, and one whose chats share one process for
+ *  their commands has one for all of them. */
+export const keepsGitHubApart = (
+  mode: 'structured' | 'terminal',
+  agent: string | undefined
+): boolean =>
+  mode === 'structured' &&
+  !ACP_LAUNCH_SPECS.some((spec) => spec.agent === agent && spec.sharedToolProcess)
+
+export const cannotKeepGitHubApart = (agent: string | undefined): OrchestrationError =>
   new OrchestrationError(
     'worker_agent_unavailable',
-    `This bot's workers have to run as chats there, and ${agent ?? 'this agent'} can't. Start the worker with another agent, such as claude or codex.`
+    `${agent ?? 'This agent'} can't keep this bot's work apart from the computer's own GitHub sign-in. Start the worker with another agent, such as claude or codex.`
   )
 
-// Such workers' chats whose agent last started after the task, as their person's.
-const personsChats = new Set<string>()
+// Such workers' chats whose agent last started without GitHub. Not known after a restart.
+const startedWithout = new Set<string>()
 
-export const isPersonsChat = (sessionId: string): boolean => personsChats.has(sessionId)
+export const chatStartedWithoutGitHub = (sessionId: string): boolean =>
+  startedWithout.has(sessionId)
 
 /** Whether the agent of a chat that starts now is such a worker's, whose task is still open; after that
  *  the chat is its person's. */
@@ -38,6 +47,6 @@ export function chatStartsWithoutGitHub(db: OrchestrationDb, sessionId: string):
     return false
   }
   const isPersons = !dispatchReadsMail(dispatch)
-  personsChats[isPersons ? 'add' : 'delete'](sessionId)
+  startedWithout[isPersons ? 'delete' : 'add'](sessionId)
   return !isPersons
 }

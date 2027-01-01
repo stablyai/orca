@@ -4,7 +4,8 @@ import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import {
   dispatchWithoutGitHub,
-  needsChat
+  cannotKeepGitHubApart,
+  keepsGitHubApart
 } from '../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { resolveDispatchCreator, startingDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
@@ -98,8 +99,8 @@ export function createLocalWorkerStartDispatch(
       resolveDispatchCreator(runtime, params.from, callerSession)
     )
   // What a follow-up continues is a chat already.
-  if (withoutGitHub && !followUp && (params.terminal || mode.mode !== 'structured')) {
-    throw needsChat(agent)
+  if (withoutGitHub && !followUp && (params.terminal || !keepsGitHubApart(mode.mode, agent))) {
+    throw cannotKeepGitHubApart(agent)
   }
   const startOptions = {
     itemWaitEvent,
