@@ -37310,6 +37310,7 @@
     },
     "wish": {
       "you": "vous",
+      "about": "{{what}}, demandé par {{name}}",
       "working": "{{name}} y travaille",
       "saving": "Orca ne peut pas encore dire si cela a été enregistré",
       "approvedBy": "Approuvé par {{name}}",

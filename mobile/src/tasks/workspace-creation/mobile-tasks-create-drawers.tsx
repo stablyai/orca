@@ -310,6 +310,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
     taskUiReady
   } = model
   const connecting = linearConnectState === 'connecting'
+  const dirty = linearApiKeyDraft.trim() !== ''
   const close = () => {
     if (!connecting) {
       linearAccountBindingRef.current = null
@@ -320,7 +321,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
     }
   }
   return (
-    <BottomDrawer visible={showLinearConnect} dismissible={!connecting} onClose={close}>
+    <BottomDrawer visible={showLinearConnect} dismissible={!connecting && !dirty} onClose={close}>
       <SheetHeader
         title={t('tasks.tasksCreateDrawers.connectLinear', 'Connect Linear')}
         leading={{
