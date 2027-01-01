@@ -1794,6 +1794,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.wishes.decide': BotWishesDecide,
   'bots.wishes.list': BotWishesList,
   'bots.wishes.show': BotWishesShow,
+  'bots.wishes.soulHistory': BotWishesList,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,
