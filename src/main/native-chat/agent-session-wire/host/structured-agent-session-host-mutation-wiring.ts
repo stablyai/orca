@@ -221,10 +221,22 @@ export function structuredAgentSessionMutationDelegates(
         agentStart.startStructuredAgentSessionAgentForOperation
       ),
     // Only in-process readers omit client identity.
-    readOptions: (
+    readOptions: async (
       sessionId: string,
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
-    ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
+    ) => {
+      const contextUsageDelivery = attachContext().subscribers.contextUsage
+      const revisionBeforeRead = contextUsageDelivery.persistedRevision(sessionId)
+      const result = await readStructuredAgentSessionOptions(context(), sessionId, reader)
+      if (result.contextUsage?.current) {
+        contextUsageDelivery.rememberPersisted(
+          sessionId,
+          result.contextUsage.current,
+          revisionBeforeRead
+        )
+      }
+      return result
+    },
     regenerateConversationName: (sessionId: string): boolean =>
       context().deps.conversationNaming?.regenerate(sessionId) ?? false,
     setUserConversationName,

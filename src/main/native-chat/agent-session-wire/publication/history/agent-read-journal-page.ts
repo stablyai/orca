@@ -1,4 +1,7 @@
-import type { AgentReadEntry } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import type {
+  AgentReadEntry,
+  AgentReadSessionInfo
+} from '#shared/agent-conversations/agent-conversation-contracts'
 import { agentChatEntryOf } from '../../../../../shared/agent-conversations/agent-chat-entries'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
@@ -26,6 +29,7 @@ export type AgentReadJournalPage = {
   entries: AgentReadEntry[]
   limited: boolean
   state?: AgentStatusState
+  session?: AgentReadSessionInfo
 }
 
 /** One bounded root-only history window, from one snapshot. Stop at its latest `/clear`

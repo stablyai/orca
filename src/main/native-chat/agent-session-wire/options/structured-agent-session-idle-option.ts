@@ -4,6 +4,10 @@ import type { AgentSessionTurnContext } from '../operations/structured-agent-ses
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import { notePickedSessionLaunchOption } from './structured-agent-session-launch-reset'
+import {
+  effectiveOptionsReportRevision,
+  noteStructuredAgentSessionAppliedOption
+} from './structured-agent-session-effective-options'
 
 /** Reserve under admission; provider work and its readback never hold that lane. */
 export async function confirmIdleStructuredAgentSessionOption(
@@ -88,7 +92,12 @@ export async function confirmIdleStructuredAgentSessionOption(
             const value = idleValue(key)
             if (value !== undefined) {
               const signal = operation.signal
-              return { written: adapter.setOption({ sessionId, fence, key, value, signal }) }
+              return {
+                key,
+                value,
+                reportRevisionBefore: effectiveOptionsReportRevision(child),
+                written: adapter.setOption({ sessionId, fence, key, value, signal })
+              }
             }
           }
           if (canRun && anyConfirmed) {
@@ -102,7 +111,13 @@ export async function confirmIdleStructuredAgentSessionOption(
           return
         }
         try {
-          await pending.written
+          const applied = await pending.written
+          noteStructuredAgentSessionAppliedOption(child, {
+            key: pending.key,
+            value: pending.value,
+            applied,
+            expectedReportRevision: pending.reportRevisionBefore
+          })
           anyConfirmed = true
         } catch (error) {
           if (!operation.signal.aborted) {

@@ -23,6 +23,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
   return new StructuredAgentSessionConversations({
     agents: () => input.deps().agents,
     observe: (id, journal, rows) => {
+      input.client().subscribers.contextUsage.observeJournalCommit(id, rows?.publication?.items)
       input.client().requestFailures.observe(id, journal, rows)
       input.client().turnCompletionFeed.replyEnds.noteCommit(id, rows)
       input.observeRows()?.(id, journal, rows)

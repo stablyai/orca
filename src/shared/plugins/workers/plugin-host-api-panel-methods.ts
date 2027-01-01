@@ -4,6 +4,11 @@ import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 import { ALL_SURFACES, FRAMES_ONLY, spec } from './plugin-host-method-spec'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
+import { AGENT_CONTEXT_USAGE_BASES } from '../../agent-session/conversation-context/structured-agent-session-context-usage'
+import {
+  AGENT_SESSION_EFFORT_MAX_LENGTH,
+  AGENT_SESSION_MODEL_ID_MAX_LENGTH
+} from '../../agent-session/options/protocol/agent-session-execution-options'
 import { hasUnsafeProviderSessionIdChars } from '../../agent-session/lifecycle/agent-session-resume'
 import {
   PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS,
@@ -34,6 +39,18 @@ const pluginRequestResult = lazyZodSchema(() => z.object({ output: z.json() }))
 
 export const PLUGIN_AGENT_LIST_LIMIT = 50
 export const PLUGIN_AGENT_TASK_TITLE_MAX = 512
+export const PLUGIN_AGENT_MODEL_ID_MAX = AGENT_SESSION_MODEL_ID_MAX_LENGTH
+export const PLUGIN_AGENT_REASONING_EFFORT_MAX = AGENT_SESSION_EFFORT_MAX_LENGTH
+
+const pluginAgentContextUsageSchema = lazyZodSchema(() =>
+  z.object({
+    usedTokens: z.number().finite().nonnegative().nullable(),
+    capacityTokens: z.number().finite().positive().nullable(),
+    percentage: z.number().finite().nonnegative().nullable(),
+    basis: z.enum(AGENT_CONTEXT_USAGE_BASES),
+    capturedAt: z.number().finite().nullable()
+  })
+)
 const agentsListParams = lazyZodSchema(() =>
   z
     .strictObject({
@@ -66,7 +83,13 @@ const agentsListResult = lazyZodSchema(() =>
           task: z
             .object({ title: z.string().max(PLUGIN_AGENT_TASK_TITLE_MAX) })
             .nullable()
-            .optional()
+            .optional(),
+          /** The agent's effective model id, when known; null when unknown. */
+          modelId: z.string().max(PLUGIN_AGENT_MODEL_ID_MAX).nullable().optional(),
+          /** The agent's effective reasoning effort, when known; null when unknown. */
+          reasoningEffort: z.string().max(PLUGIN_AGENT_REASONING_EFFORT_MAX).nullable().optional(),
+          /** Latest context window occupancy, or null when the chat has never reported usage. */
+          contextUsage: pluginAgentContextUsageSchema.nullable().optional()
         })
       )
       .max(PLUGIN_AGENT_LIST_LIMIT)
@@ -93,7 +116,7 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   }),
   'agents.list': spec({
     summary:
-      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
+      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session, dispatched task, effective model/effort and context usage. `agent.status.changed` reports status changes after; poll `agents.list` for model, reasoning effort and context usage updates. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
     since: 2,
     paramsSince: { workspaceId: 10 },
     scope: 'any-workspace',

@@ -1,11 +1,14 @@
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import * as z from 'zod'
 
+export const AGENT_SESSION_MODEL_ID_MAX_LENGTH = 256
+export const AGENT_SESSION_EFFORT_MAX_LENGTH = 64
+
 /** Freeze choices on acceptance; permission stays a launch setting. Strip unknown keys from free-form send/saved options. */
 export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
   z.object({
-    model: z.string().min(1).max(256).optional(),
-    effort: z.string().min(1).max(64).optional(),
+    model: z.string().min(1).max(AGENT_SESSION_MODEL_ID_MAX_LENGTH).optional(),
+    effort: z.string().min(1).max(AGENT_SESSION_EFFORT_MAX_LENGTH).optional(),
     personality: z.string().min(1).max(64).optional(),
     fastMode: z.enum(['true', 'false']).optional(),
     ultracode: z.enum(['true', 'false']).optional(),

@@ -16,6 +16,7 @@ export type StructuredAgentSessionHostContextSource = {
   clientDelivery: StructuredAgentSessionClientDelivery
   eventRecovery: StructuredAgentSessionEventRecovery
   serialize: StructuredAgentSessionTaskQueue['serialize']
+  whenPersistedContextUsageReady?: () => Promise<void>
   now: () => number
 }
 
@@ -60,6 +61,7 @@ export function createStructuredAgentSessionHostContexts(
       ...collaborators(),
       seal: (id: string) => read().runtimeState.sealEventSink(id),
       retireIdleChild: host.lifetime.idleSweep.retireIdleChild,
+      whenPersistedContextUsageReady: host.whenPersistedContextUsageReady,
       conversation: (sessionId: string) => read().lifetime.conversation(sessionId)
     }
   }

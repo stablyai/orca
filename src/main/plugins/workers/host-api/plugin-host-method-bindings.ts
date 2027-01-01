@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { AgentSessionInfoSummary } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import {
   isPluginHostMethodName,
   PLUGIN_HOST_API,
@@ -86,6 +87,8 @@ export type PluginHostServices = {
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
   listAgentTaskTitles?(): ReadonlyMap<string, string>
+  /** Read-only in-memory snapshot of a chat's effective model, effort, and context usage. */
+  readChatSessionInfo?(sessionId: string): AgentSessionInfoSummary | null
   sendTerminalText(
     terminalId: string,
     action: { text: string; enter: boolean }
@@ -203,7 +206,8 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
         terminals,
         services.listAgentStatuses(),
         // Only read when the workspace has agents: it reads the orchestration database.
-        () => services.listAgentTaskTitles?.() ?? new Map()
+        () => services.listAgentTaskTitles?.() ?? new Map(),
+        (sessionId) => services.readChatSessionInfo?.(sessionId) ?? null
       )
     }
   }),

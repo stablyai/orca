@@ -13,9 +13,14 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_AGENT_LIST_LIMIT,
+  PLUGIN_AGENT_MODEL_ID_MAX,
+  PLUGIN_AGENT_REASONING_EFFORT_MAX,
   PLUGIN_AGENT_TASK_TITLE_MAX,
   pluginAgentSessionIdSchema
 } from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
+import type { AgentSessionInfoSummary } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { normalizeOptionalField } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   pluginWorkspaceId
@@ -60,6 +65,7 @@ export type PluginAgentStatusRow = {
   terminalHandle?: string
   state: AgentStatusState
   agentType?: string
+  model?: string
   stateStartedAt: number
   providerSessionOnly?: boolean
   /** The SSH connection the pane runs on; null or absent on this machine. */
@@ -168,12 +174,22 @@ function soleRecordedClaimant(
   return claimants.length === 1 ? claimants[0] : undefined
 }
 
+function pluginModelId(value: string | null | undefined): string | null {
+  const normalized = normalizeOptionalField(value, PLUGIN_AGENT_MODEL_ID_MAX)
+  return normalized && normalized !== 'default' ? normalized : null
+}
+
+function pluginReasoningEffort(value: string | null | undefined): string | null {
+  return normalizeOptionalField(value, PLUGIN_AGENT_REASONING_EFFORT_MAX) ?? null
+}
+
 /** `agents.list`: the focused workspace's agents, newest state first. */
 export function projectPluginWorkspaceAgents(
   worktreeId: string,
   terminals: readonly PluginWorkspaceTerminal[],
   rows: readonly PluginAgentStatusRow[],
-  readTaskTitles: () => ReadonlyMap<string, string> = () => new Map()
+  readTaskTitles: () => ReadonlyMap<string, string> = () => new Map(),
+  readChatSessionInfo: (sessionId: string) => AgentSessionInfoSummary | null = () => null
 ) {
   const listed = rows
     .filter((row) => row.worktreeId === worktreeId && row.providerSessionOnly !== true)
@@ -183,6 +199,8 @@ export function projectPluginWorkspaceAgents(
   return listed.map((row) => {
     const terminal = terminalForPane(terminals, row)
     const taskTitle = taskTitles.get(row.paneKey)
+    const chatSessionId = chatPaneKeySessionId(row.paneKey)
+    const chatInfo = chatSessionId ? readChatSessionInfo(chatSessionId) : null
     return {
       terminalId: terminal?.id ?? null,
       title: terminal?.title ?? null,
@@ -194,7 +212,10 @@ export function projectPluginWorkspaceAgents(
       task:
         taskTitle === undefined
           ? null
-          : { title: sliceAtCodeUnitLimit(taskTitle, PLUGIN_AGENT_TASK_TITLE_MAX) }
+          : { title: sliceAtCodeUnitLimit(taskTitle, PLUGIN_AGENT_TASK_TITLE_MAX) },
+      modelId: pluginModelId(chatInfo?.modelId ?? row.model),
+      reasoningEffort: pluginReasoningEffort(chatInfo?.reasoningEffort),
+      contextUsage: chatInfo?.contextUsage ?? null
     }
   })
 }
