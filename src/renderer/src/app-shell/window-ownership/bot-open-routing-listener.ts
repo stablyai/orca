@@ -19,6 +19,7 @@ import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/opening/bot-item-file-open'
+import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
 import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -31,6 +32,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders } from '@/app-shell/ipc-events/bot-link-open'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { openBotHome, readHostBots, startBotSession } from '@/lib/bot-catalog'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
@@ -177,7 +179,17 @@ export async function applyBotOpenRequest(
     return runBotItemLinkOpen(
       [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        await openRequestedBotTarget(request, signal, openPage, moved)
+        let notified = false
+        const opened = await openRequestedBotTarget(
+          request,
+          signal,
+          (bot) => openPage(bot, () => void (notified = true)),
+          moved
+        )
+        const quiet = opened || notified || signal.aborted || moved()
+        if (!quiet && botWishIdOf(target.uid)) {
+          showOpenRequestFailedToast()
+        }
       },
       { ignoreAutomaticSelection: true, supersede: true }
     )

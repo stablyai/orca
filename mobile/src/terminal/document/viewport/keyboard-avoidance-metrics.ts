@@ -99,11 +99,14 @@ export function emitKeyboardAvoidanceMetrics(scope: TerminalDocumentScope) {
     alt =
       scope.term.buffer && scope.term.buffer.active && scope.term.buffer.active.type === 'alternate'
   } catch {}
-  const cursorY =
-    scope.term.buffer && scope.term.buffer.active ? scope.term.buffer.active.cursorY : 0
-  const contentBottomRow = alt ? 0 : computeContentBottomRow(scope)
-  const rows = scope.term.rows || 0
   const rowPitch = getMeasuredCellHeight(scope) * getTotalScale(scope)
+  // Rows panned off the top of the screen: the app places the keyboard by what is drawn.
+  const above = rowPitch > 0 ? -scope.panY / rowPitch : 0
+  const cursorRow =
+    scope.term.buffer && scope.term.buffer.active ? scope.term.buffer.active.cursorY : 0
+  const cursorY = cursorRow - above
+  const contentBottomRow = alt ? 0 : computeContentBottomRow(scope) - above
+  const rows = (scope.term.rows || 0) - above
   const tracker = trackerOf(scope)
   const prev = tracker.last
   if (

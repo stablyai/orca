@@ -39,3 +39,10 @@ describe('agentMessagePreviewLine single emphasis', () => {
     }
   })
 })
+
+describe('agentMessagePreviewLine clipping', () => {
+  it('cuts a long line on a grapheme boundary without splitting a ZWJ emoji or flag', () => {
+    expect(agentMessagePreviewLine(`${'a'.repeat(194)}👨‍👩‍👧‍👦 tail`).line).toBe(`${'a'.repeat(194)}…`)
+    expect(agentMessagePreviewLine(`${'a'.repeat(198)}🇹🇷 tail`).line).toBe(`${'a'.repeat(198)}…`)
+  })
+})

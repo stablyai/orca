@@ -9,7 +9,7 @@ export function getAgentCliUpdateCheckTitle(t: Translate = translate): string {
 export function getAgentCliUpdateCheckDescription(t: Translate = translate): string {
   return t(
     'settings.agents.cliUpdateCheck.description',
-    'Update supported local CLIs between sessions'
+    'Remind or auto-update supported CLIs (macOS, Linux); update others manually.'
   )
 }
 
@@ -19,6 +19,9 @@ export function getAgentCliUpdateCheckSearchKeywords(): string[] {
     ['settings.agents.cliUpdateCheck.keywordCheckForUpdates', 'Check for agent CLI updates'],
     ['agentCliUpdate.remind', 'Update reminder'],
     ['agentCliUpdate.auto', 'Auto-update'],
+    ['agentCliUpdate.claudeProduct', 'Claude Code', { englishOnly: true }],
+    ['agentCliUpdate.codexProduct', 'Codex CLI', { englishOnly: true, aliases: ['npm'] }],
+    ['agentCliUpdate.opencode2Product', 'OpenCode 2', { englishOnly: true }],
     ['settings.agents.cliUpdateCheck.keywordCli', 'cli'],
     ['settings.agents.cliUpdateCheck.keywordUpdate', 'update'],
     ['settings.agents.cliUpdateCheck.keywordUpdates', 'updates'],

@@ -191,7 +191,7 @@ export function readJournalDomainSubmissionBody(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
   messageId: string,
-  /** When no send has that id: the current send a queued card of that id was handed over as. */
+  /** The current send a queued card of that id was handed over as, also after its own send failed. */
   family?: true
 ): AgentJournalMessageItem | null {
   const select = (column: 'message_id' | 'admission_family_id') =>
@@ -202,7 +202,7 @@ export function readJournalDomainSubmissionBody(
     WHERE attempt.session_id=? AND attempt.epoch=? AND attempt.${column}=? AND attempt.current=1
     ORDER BY attempt.attempt_sequence DESC LIMIT 1`)
       .get(target.sessionId, target.epoch, messageId)
-  const row = select('message_id') ?? (family ? select('admission_family_id') : undefined)
+  const row = (family ? select('admission_family_id') : undefined) ?? select('message_id')
   if (row?.admission_body_json !== null && row?.admission_body_json !== undefined) {
     return JSON.parse(String(row.admission_body_json))
   }

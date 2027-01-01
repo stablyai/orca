@@ -53,6 +53,7 @@ import {
 import { isOrcaAccountSelfDeleteAvailable } from '#shared/orca-profiles/account-deletion'
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
@@ -181,10 +182,11 @@ export function useSettingsNavigationMetadata(
     )
   )
   const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
-  const showRemoteServerUpdates = useAppStoreKey(
-    'remoteServerUpdates',
-    (remoteServerUpdates) => remoteServerUpdates.size > 0
-  )
+  const {
+    includeUpdatesHeading: showUpdatesHeading,
+    includeRemoteServerUpdates: showRemoteServerUpdates,
+    selfUpdatingServerLabel
+  } = useUpdatesGroupSearchOptions(pickedHost ?? runtimeTarget)
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
@@ -235,6 +237,8 @@ export function useSettingsNavigationMetadata(
               showUpdateDelay,
               showSettingsFile,
               showRemoteServerUpdates,
+              showUpdatesHeading,
+              selfUpdatingServerLabel,
               repos,
               bots,
               projectGroups,
@@ -280,6 +284,8 @@ export function useSettingsNavigationMetadata(
       showUpdateDelay,
       showSettingsFile,
       showRemoteServerUpdates,
+      showUpdatesHeading,
+      selfUpdatingServerLabel,
       repos,
       bots,
       projectGroups,

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { HOSTED_PROVIDER_PIPE_FDS } from '../daemon/protocol/daemon-provider-process-protocol'
 
-export type ProviderOwnerPipes = ReadonlyMap<number, Socket>
+type ProviderOwnerPipes = ReadonlyMap<number, Socket>
 
 /** One private rendezvous where the host connects the native owner's pipes back to this app. */
 export class ProviderOwnerListener {

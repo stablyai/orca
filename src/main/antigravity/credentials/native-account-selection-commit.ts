@@ -7,7 +7,11 @@ import type {
 import type { AntigravityUsageReadDeps } from '../accounts/native-account-usage-reading'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import { antigravityOAuthGrant } from '../accounts/native-account-usage-schema'
-import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
+import {
+  ANTIGRAVITY_CREDENTIAL_CONFLICT,
+  AntigravityCredentialWriteRefused,
+  markPublishedError
+} from './native-file-credential-stage'
 import { AntigravityKeychainAccessError, withBriefKeychainAccess } from './native-macos-credentials'
 export type AntigravityAccountSwitchDetails = {
   /** Native saved account displaced by the write, or null when unsigned/unsaved. */
@@ -34,28 +38,29 @@ export class AntigravityAutomaticSelectionBlocked extends AntigravitySelectionSu
 /** Why an automatic selection can't run now: `busy` passes once other account work ends;
  *  `keychain` waits for a person. */
 export type AntigravityAutomaticSelectionBlock = 'busy' | 'keychain' | null
+export type AntigravitySelectionKind = 'chat' | 'terminal'
 
 export function antigravityAutomaticSelectionGate(
   state: () => {
     backend: AntigravityCredentialBackend
     briefAccessFailed: boolean
-    pending: number
+    pending: (kind?: AntigravitySelectionKind) => number
   }
 ) {
-  const now = (): AntigravityAutomaticSelectionBlock => {
+  const now = (kind?: AntigravitySelectionKind): AntigravityAutomaticSelectionBlock => {
     const { backend, briefAccessFailed, pending } = state()
     return !backend.automaticSelection || briefAccessFailed
       ? 'keychain'
-      : pending > 0
+      : pending(kind) > 0
         ? 'busy'
         : null
   }
   return {
     now,
     /** Also asks the backend; a check that didn't answer in time counts as busy. */
-    check: async (): Promise<AntigravityAutomaticSelectionBlock> =>
-      now() ??
-      ((ready) => (ready === 'timeout' ? 'busy' : ready ? now() : 'keychain'))(
+    check: async (kind?: AntigravitySelectionKind): Promise<AntigravityAutomaticSelectionBlock> =>
+      now(kind) ??
+      ((ready) => (ready === 'timeout' ? 'busy' : ready ? now(kind) : 'keychain'))(
         await state().backend.automaticSelection!()
       ),
     rejection: (block: 'busy' | 'keychain') =>
@@ -82,11 +87,13 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
     !(error instanceof Error && 'published' in error && error.published === true) &&
     (error instanceof AntigravitySelectionSuperseded ||
       error instanceof AntigravityKeychainAccessError ||
+      error instanceof AntigravityCredentialWriteRefused ||
       (error instanceof Error && error.message === ANTIGRAVITY_CREDENTIAL_CONFLICT))
   )
 }
 export type AntigravitySelectionGuard = {
   source: string
+  kind?: AntigravitySelectionKind
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {

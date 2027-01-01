@@ -29,6 +29,8 @@ export function selectFastAntigravityModelId(
     availableModelIds.find((id) => /helium.*low/i.test(id)) ??
     availableModelIds.find((id) => /carbon.*low/i.test(id)) ??
     availableModelIds.find((id) => /(?:^|[-_])low$/i.test(id)) ??
+    // A gateway's `:low` ranks after these, so a list with both keeps its pick.
+    availableModelIds.find((id) => id.endsWith(':low')) ??
     availableModelIds[0]
   )
 }

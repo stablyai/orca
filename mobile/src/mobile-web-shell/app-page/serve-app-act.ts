@@ -1,5 +1,6 @@
 import * as Linking from 'expo-linking'
 import type { QueryClient } from '@tanstack/react-query'
+import { endHomeTabRequest } from '../../navigation/home-tab-request'
 import { takeThreadPutAside } from '../../agents/threads/put-aside-notices'
 import { crashApp, crashNativeCode } from '../../diagnostics/crash/crash-test-parts'
 import { appUpdateChecker } from '../../app-update/app-update-runtime'
@@ -126,6 +127,8 @@ export async function serveAppAct(
       if (app.isWaiting()) {
         return { done: false }
       }
+      // A page from before `home-tab-shown` says only this, once the user picks a tab in it.
+      endHomeTabRequest()
       recordHomeTab(act.tab)
       return { done: true }
     case 'open-update': {
@@ -144,6 +147,9 @@ export async function serveAppAct(
       return { done: true, value: await appUpdateChecker.checkNow() }
     case 'put-aside-shown':
       return { done: takeThreadPutAside(act) }
+    case 'home-tab-shown':
+      endHomeTabRequest(act.at)
+      return { done: true }
     case 'dismiss-sent-workspace':
       dismissSentWorkspace(act.id)
       return { done: true }

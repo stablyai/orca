@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { artifactHref, type MobileArtifact } from './artifact-list'
 
 export function useOpenArtifact(): {
@@ -6,6 +6,6 @@ export function useOpenArtifact(): {
   /** False where a tap leaves for the browser. */
   opensHere: boolean
 } {
-  const router = useRouter()
+  const router = useRouteHandoff()
   return { open: (item) => router.push(artifactHref(item)), opensHere: true }
 }

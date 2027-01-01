@@ -15,6 +15,7 @@ import type {
   TabPerson,
   TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
+import type { RuntimeBots } from '../../agent-session/runtime-bots-contract'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeBrowser } from '../../browser/runtime-browser-contract'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -60,6 +61,8 @@ import type { MainLayoutTabMoves } from '../layout/main-layout-session-tab-move'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import type { PublishedHeadlessTabs } from '../layout/published-headless-tabs'
 import type { SavedHeadlessTabs } from '../layout/saved-headless-tabs'
+import type { ClientReadRuns } from '../person/client-read-runs'
+import type { ViewedHomeRow } from '../person/viewed-home-row'
 import type { ClientTabListReads } from '../person/client-tab-list-reads'
 import type { SessionTabListOwners } from '../person/session-tab-list-owners'
 import type { TeammateWorkspaceFrames } from '../person/teammate-workspace-frame'
@@ -79,6 +82,8 @@ export type SessionTabLists = {
   readonly mobileSessionTabsByWorktree: MobileSessionSnapshotsByWorktree
   readonly acceptedWindowSnapshots: Map<string, AcceptedRendererMobileSnapshot>
   readonly clientSessionTabSelections: ClientSessionTabSelectionStore
+  readonly readRuns: ClientReadRuns
+  readonly viewedHome: ViewedHomeRow
   readonly pendingTerminalCreates: Map<string, PendingMobileTerminalCreate>
   readonly agentStatusHeartbeat: MobileSessionTabsAgentStatusHeartbeat
   readonly teammateWorkspaceFrames: TeammateWorkspaceFrames
@@ -228,6 +233,7 @@ export type SessionTabListsDeps = {
   ptyHost: PtyHost
   sessions: SavedSessions
   agents: PaneAgents
+  bots: Pick<RuntimeBots, 'lookAround'>
   browser: RuntimeBrowser
   layout: WorkspaceLayouts
 

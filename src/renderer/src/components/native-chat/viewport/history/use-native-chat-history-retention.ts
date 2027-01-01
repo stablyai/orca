@@ -125,6 +125,7 @@ export function useNativeChatHistoryRetention({
     },
     [retainHistory, trimHistory, protectSelection, deferTrim, sourceKey, transition]
   )
+  const browsing = history.sourceKey === sourceKey && history.mode === 'browsing'
   return {
     leaveEnd,
     beginQuestion,
@@ -134,7 +135,8 @@ export function useNativeChatHistoryRetention({
     selecting,
     /** What automatic paging still waits for. */
     autoLoadCatchUp: askedSource === sourceKey ? null : catchUp,
-    reading: selecting || (history.sourceKey === sourceKey && history.mode === 'browsing'),
+    browsing,
+    reading: selecting || browsing,
     autoLoadHistory:
       history.sourceKey === sourceKey && history.mode !== 'initial'
         ? history.mode === 'browsing'

@@ -174,7 +174,7 @@ function sqlitePrimaryErrcode(error: unknown): number | null {
 }
 
 /** Classifies discard failures from error classes and codes only, never message text. */
-export function classifyDeletedChatsDiscardFailure(
+function classifyDeletedChatsDiscardFailure(
   stage: DeletedChatsDiscardStage,
   error: unknown
 ): DeletedChatsDiscardFailureReason {

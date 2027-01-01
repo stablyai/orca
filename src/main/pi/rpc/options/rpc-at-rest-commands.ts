@@ -29,7 +29,7 @@ import {
 } from './rpc-model-catalog-probe'
 import { readPiRpcCommands } from './rpc-options'
 
-export type PiAtRestCommandDeps = {
+type PiAtRestCommandDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>

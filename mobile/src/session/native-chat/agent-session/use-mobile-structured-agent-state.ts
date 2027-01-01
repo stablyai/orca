@@ -74,6 +74,7 @@ export function useMobileStructuredAgentState(
   queuePause: AgentSessionQueuePause | null
   olderPages: OlderPagePhase
   loadEarlier: (maxPages?: number) => void
+  retryRead: () => void
   /** When the transcript on screen was saved, while it is an earlier launch's copy no read has confirmed. */
   savedAt: number | null
   promptSuggestion: string | null
@@ -113,6 +114,7 @@ export function useMobileStructuredAgentState(
     stateRef.current = state
   }, [state])
 
+  const [retries, setRetries] = useState(0)
   const apply = useCallback(
     (action: StructuredAgentSessionAction) => {
       if (!sessionKey) {
@@ -231,12 +233,15 @@ export function useMobileStructuredAgentState(
     connected,
     enabled,
     readingStore,
+    retries,
     sessionId,
     sessionKey,
     showsPromptSuggestions,
     supersede,
     textPace
   ])
+
+  const retryRead = useCallback(() => setRetries((count) => count + 1), [])
 
   const loadEarlier = useCallback(
     (maxPages?: number) => {
@@ -329,6 +334,7 @@ export function useMobileStructuredAgentState(
     queuePause: state.queuePause ?? null,
     olderPages,
     loadEarlier,
+    retryRead,
     savedAt,
     promptSuggestion: liveStructuredPromptSuggestion(
       state,

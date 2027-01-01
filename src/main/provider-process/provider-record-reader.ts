@@ -19,7 +19,7 @@ type RecordReaderStream = Pick<Readable, 'on' | 'pause' | 'resume' | 'setEncodin
   relayRecords?: ProviderRelayRecordTaking
 }
 
-export type ProviderRecordReader = {
+type ProviderRecordReader = {
   pause: () => void
   resume: () => void
 }

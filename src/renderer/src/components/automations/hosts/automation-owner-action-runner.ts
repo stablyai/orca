@@ -258,3 +258,16 @@ export async function createAutomationAtDestination(
     return classify(error)
   }
 }
+
+export async function updateAutomationAtDestination(
+  owner: AutomationOwnerRef,
+  id: string,
+  updates: AutomationUpdateInput,
+  destination?: AutomationDestination
+): Promise<AutomationActionOutcome<Automation>> {
+  try {
+    return { status: 'ok', value: await updateAutomationForOwner(owner, id, updates, destination) }
+  } catch (error) {
+    return classify(error)
+  }
+}

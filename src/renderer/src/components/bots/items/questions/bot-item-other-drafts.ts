@@ -103,7 +103,11 @@ function updateBotItemLineDrafts(
 const droppedLine = (line: BotItemLineDraft): BotItemLineDraft =>
   line.words || line.checked ? { words: '' } : line
 
-function dropBotItemLineDraft(scopeKey: string, shape: BotItemQuestionShape, index: number): void {
+export function dropBotItemLineDraft(
+  scopeKey: string,
+  shape: BotItemQuestionShape,
+  index: number
+): void {
   updateBotItemLineDrafts(scopeKey, shape, (line, at) => (at === index ? droppedLine(line) : line))
 }
 
@@ -211,6 +215,28 @@ export function botItemLineDraftEdit(
   return decision.multi && checked
     ? botItemPicksText(decision.replies, checked, words) || null
     : botItemOtherDraftEdit(decision, pick, words)
+}
+
+/** A comment that answers a line, after what the line's card shows unsent: its checked options and
+ *  Other… words. Of a held line, only what was edited past its pick. */
+export function botItemCommentWithLineDraft(
+  scopeKey: string,
+  shape: BotItemQuestionShape,
+  index: number,
+  pick: BotItemHeldAnswer | null,
+  comment: string
+): string {
+  const decision = shape.decisions[index]
+  const line = readBotItemLineDrafts(shape, readNativeChatDraftCache(scopeKey))[index]
+  if (!decision || !line) {
+    return comment
+  }
+  const { words } = line
+  const checked = line.checked && new Set(line.checked)
+  const unsent = pick
+    ? botItemLineDraftEdit(decision, pick, words, checked)
+    : botItemPicksText(decision.replies, checked ?? new Set(), words)
+  return [unsent, comment].filter(Boolean).join(', ')
 }
 
 /** The picked line open to change: the one Change reopened. On mount or a new ask, a line whose

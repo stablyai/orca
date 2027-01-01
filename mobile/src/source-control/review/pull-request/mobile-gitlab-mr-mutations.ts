@@ -1,7 +1,9 @@
 import * as z from 'zod'
+import { GITLAB_MERGE_RPC_TIMEOUT_MS } from '#shared/gitlab/gitlab-merge-rpc-timeout'
 import type { GitLabMRUpdate, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
@@ -111,7 +113,10 @@ async function settleMutation(
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : fallback }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? (error instanceof Error ? error.message : fallback)
+    }
   }
   try {
     return interpret(reply)
@@ -133,18 +138,24 @@ export function fetchMergeGitLabMR(
   args: {
     iid: number
     method?: GitHubPRMergeMethod
+    methodChosen?: boolean
     projectRef?: GitLabProjectRef | null
     expectedHeadSha?: string | null
   }
 ): Promise<GitHubPrMutationOutcome> {
   return settleMutation(gitlabMergeMrWrite.operation.method, gitlabMergeMrWrite.interpret, () =>
-    gitlabMergeMrWrite.request(client, {
-      repo: mobileRepoSelectorFromWorktreeId(worktreeId),
-      iid: args.iid,
-      ...(args.method ? { method: args.method } : {}),
-      ...(args.projectRef ? { projectRef: args.projectRef } : {}),
-      ...(args.expectedHeadSha ? { expectedHeadSha: args.expectedHeadSha } : {})
-    })
+    gitlabMergeMrWrite.request(
+      client,
+      {
+        repo: mobileRepoSelectorFromWorktreeId(worktreeId),
+        iid: args.iid,
+        ...(args.method ? { method: args.method } : {}),
+        ...(args.methodChosen ? { methodChosen: true } : {}),
+        ...(args.projectRef ? { projectRef: args.projectRef } : {}),
+        ...(args.expectedHeadSha ? { expectedHeadSha: args.expectedHeadSha } : {})
+      },
+      { timeoutMs: GITLAB_MERGE_RPC_TIMEOUT_MS }
+    )
   )
 }
 
