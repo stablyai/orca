@@ -55,6 +55,7 @@ function lostWorker(presence: 'working' | 'resting' | 'prompt', index = 0): stri
 function owner(
   overrides: {
     reopen?: () => Promise<{ handle: string } | null>
+    startPane?: (worktreeId: string, paneKey: string) => Promise<boolean>
     handleForPane?: () => string | null
     sendPrompt?: () => Promise<boolean | { withheldFor: 'terminal-input' }>
     reportResting?: () => Promise<void>
@@ -77,7 +78,7 @@ function owner(
         ? overrides.resumeWorkOnRestart()
         : (overrides.resumeWorkOnRestart ?? true),
     reopen: overrides.reopen ?? (async () => ({ handle: 'term_resumed' })),
-    startPane: async () => true,
+    startPane: overrides.startPane ?? (async () => true),
     closeTerminal: overrides.closeTerminal ?? (async () => undefined),
     reportResting: overrides.reportResting ?? (async () => undefined),
     reportContinueWithheld: async () => undefined,
@@ -150,6 +151,33 @@ describe('TerminalWorkerRestartResume', () => {
       )
     )
     expect(reopen).not.toHaveBeenCalled()
+  })
+
+  it('starts the panes of a crashed terminal host three at a time, and none of a worker stopped in the queue', async () => {
+    const dispatchIds = [0, 1, 2, 3, 4].map((index) => lostWorker('resting', index))
+    const starts: string[] = []
+    const finish: (() => void)[] = []
+    const { resume } = owner({
+      startPane: (_worktreeId, paneKey) => {
+        starts.push(paneKey)
+        return new Promise((resolve) => finish.push(() => resolve(true)))
+      }
+    })
+    const fail = vi.fn()
+    dispatchIds.forEach((id, index) =>
+      resume.restartInPlace(id, `tab_lost:leaf_${index}`, 'pty-lost:old', fail)
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(starts).toEqual(['tab_lost:leaf_0', 'tab_lost:leaf_1', 'tab_lost:leaf_2'])
+
+    db!.db
+      .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
+      .run(dispatchIds[3])
+    finish[0]()
+    await vi.waitFor(() => expect(starts).toHaveLength(4))
+    expect(starts[3]).toBe('tab_lost:leaf_4')
+    expect(fail).toHaveBeenCalledOnce()
+    finish.forEach((done) => done())
   })
 
   it('answers a repeat Resume with the first one’s outcome while its conversation reopens', async () => {

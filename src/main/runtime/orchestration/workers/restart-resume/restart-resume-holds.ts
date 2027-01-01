@@ -190,11 +190,16 @@ export abstract class RestartResumeHolds {
       return false
     }
     this.reopening.add(dispatchId)
+    return this.inReopenSlot(() => this.reopenNow(dispatchId, worker)).finally(() =>
+      this.reopening.delete(dispatchId)
+    )
+  }
+
+  protected async inReopenSlot(start: () => Promise<boolean>): Promise<boolean> {
     await this.reopenSlot()
     try {
-      return await this.reopenNow(dispatchId, worker)
+      return await start()
     } finally {
-      this.reopening.delete(dispatchId)
       this.reopensRunning -= 1
       this.reopenQueue.shift()?.()
     }
