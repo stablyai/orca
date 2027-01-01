@@ -49,11 +49,15 @@ export const outageReasonScenario = (encodedWorktree) => ({
     // Quick failures warn of nothing for five seconds, and then once.
     const lostAt = Date.now()
     await post({ ...lost, reconnectAttempt: 4, relayHostReachability: 'unreachable' })
+    const warnings = page.getByText(/Can't reach Relay|Can't connect|Offline/i)
     while (Date.now() - lostAt < 4_500) {
-      for (const warning of ["Can't reach Relay", "Can't connect", 'Offline']) {
-        if (await page.getByText(warning).count()) {
-          throw new Error(`"${warning}" shows ${Date.now() - lostAt} ms after a drop`)
-        }
+      const count = await warnings.count()
+      const elapsed = Date.now() - lostAt
+      // A slow read can land after the five seconds, when the warning is due.
+      if (count > 0 && elapsed < 5_000) {
+        throw new Error(
+          `"${await warnings.first().textContent()}" shows ${elapsed} ms after a drop`
+        )
       }
       await page.waitForTimeout(100)
     }
