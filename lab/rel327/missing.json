@@ -1,61 +1,16 @@
 {
- "atOnce": 5,
- "rule": "rule-merged-on-main.txt",
+ "atOnce": 1,
+ "rule": "rule-node-repair.txt on main, second host of main",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
    "part": "K",
-   "cases": "1 2 6",
-   "host": "",
+   "cases": "29",
    "build": 53136901296,
    "version": "1.4.329-hourly.202701011000",
-   "n": "-one"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "3",
-   "cases": "",
-   "host": "",
-   "build": 53136901296,
-   "version": "1.4.329-hourly.202701011000",
-   "n": "-whole"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "11",
-   "host": "",
-   "build": 53136901296,
-   "version": "1.4.329-hourly.202701011000",
-   "n": "-full"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "32",
-   "host": "",
-   "build": 53136901296,
-   "version": "1.4.329-hourly.202701011000",
-   "n": "-killed"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "K",
-   "cases": "32 1",
-   "host": "ubuntu26",
-   "build": 53136901296,
-   "version": "1.4.329-hourly.202701011000",
-   "n": "-u2604"
+   "n": "-base2"
   }
  ]
 }
