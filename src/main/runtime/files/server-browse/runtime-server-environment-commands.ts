@@ -4,6 +4,7 @@ import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const trimmed = pathValue.trim() || '~'
@@ -20,6 +21,17 @@ function resolveServerBrowsePath(pathValue: string): string {
     return resolve(trimmed)
   }
   return resolve(homedir(), trimmed)
+}
+
+/** A listed folder's name may end in whitespace; only a typed path that names nothing is trimmed. */
+async function resolveListedOrTypedPath(pathValue: string): Promise<string> {
+  if (pathValue.trim() === pathValue || !isAbsolute(pathValue)) {
+    return resolveServerBrowsePath(pathValue)
+  }
+  return stat(pathValue).then(
+    () => resolve(pathValue),
+    (error) => (isENOENT(error) ? resolveServerBrowsePath(pathValue) : resolve(pathValue))
+  )
 }
 
 // Follow symlinked directories; Dirent alone reports false. Broken/looped links remain files (ENOENT/ELOOP).
@@ -51,7 +63,7 @@ export class RuntimeServerEnvironmentCommands {
     if (isServerDriveListRequest(pathValue)) {
       return listWindowsDrives()
     }
-    const dirPath = resolveServerBrowsePath(pathValue)
+    const dirPath = await resolveListedOrTypedPath(pathValue)
     const dirStat = await stat(dirPath)
     if (!dirStat.isDirectory()) {
       throw new Error(`${dirPath} is not a directory`)
