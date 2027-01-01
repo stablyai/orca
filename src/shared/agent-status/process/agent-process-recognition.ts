@@ -239,16 +239,20 @@ export function recognizeCustomCliAgentProcess(
 }
 
 const QODER_IDE_ARGUMENT_RE =
-  /^(?:ide|chat|serve-web|tunnel|(?:~|\.{1,2})(?:[\\/]\S*)?|[\\/](?:[^\s\\/]*[\\/]\S*)?|[A-Za-z]:[\\/]\S*)$/
+  /^(?:ide|chat|serve-web|tunnel|(?:~|\.{1,2})(?:[\\/]\S*)?|[\\/](?:[^\s\\/]*[\\/]\S*)?|[A-Za-z]:[\\/]\S*|(?![-@]|[A-Za-z][\w+.-]*:\/\/)[!-.0-[\]-~]+[\\/][!-~]*)$/
+const QODER_IDE_LONE_ARGUMENT_RE = /^[\w.$][\w.$-]*$/
 
-// Qoder's dispatcher opens the IDE for these subcommands and existing paths; any other positional argument is a CLI prompt.
+// Qoder's dispatcher opens the IDE for these subcommands and existing paths, else runs a CLI prompt; a lone bare word is ambiguous and read as a folder.
 function isQoderIdeLaunch(
   recognized: RecognizedAgentProcess | null,
-  firstArg: string | undefined
+  tokens: string[],
+  argIndex: number
 ): boolean {
+  const argument = tokens[argIndex] ?? ''
   return (
     /^(?:qoder|qodercn)$/.test(recognized?.processName ?? '') &&
-    QODER_IDE_ARGUMENT_RE.test(firstArg ?? '')
+    (QODER_IDE_ARGUMENT_RE.test(argument) ||
+      (tokens.length === argIndex + 1 && QODER_IDE_LONE_ARGUMENT_RE.test(argument)))
   )
 }
 
@@ -278,7 +282,7 @@ export function recognizeAgentProcessFromCommandLine(
   ) {
     direct = recognizedAgentForProcess('claude')
   }
-  if (isQoderIdeLaunch(direct, tokens[1])) {
+  if (isQoderIdeLaunch(direct, tokens, 1)) {
     return null
   }
   // Why: the generic Orca CLI is not an agent; only this subcommand launches its TUI mode.
@@ -302,7 +306,7 @@ export function recognizeAgentProcessFromCommandLine(
     ? recognizePythonEntrypoint(entrypoint)
     : (recognizeAgentProcess(entrypoint.token) ?? recognizeNodeScriptEntrypoint(entrypoint.token))
   const entrypointArg = tokens[entrypoint.index + 1]
-  if (isQoderIdeLaunch(viaEntrypoint, entrypointArg)) {
+  if (isQoderIdeLaunch(viaEntrypoint, tokens, entrypoint.index + 1)) {
     return null
   }
   // Node ZCode re-runs its entrypoint as `__zcode-plugin-host <server.js>` to serve plugin MCP; those children are not the TUI.

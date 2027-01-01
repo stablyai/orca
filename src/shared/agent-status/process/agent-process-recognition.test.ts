@@ -53,7 +53,12 @@ it.each([
   ['qodercn /help', 'qoder-cn'],
   ['qodercn ide', null],
   ['qodercn C:\\repo', null],
-  ['qodercn \\\\server\\share', null]
+  ['qodercn \\\\server\\share', null],
+  ['qoder packages/web', null],
+  ['qoder myproject', null],
+  ['qodercn --worktree=/a/b', 'qoder-cn'],
+  ['qodercn https://example.com/a/b', 'qoder-cn'],
+  ['qodercn 修复登录页面的错误', 'qoder-cn']
 ])('tells a Qoder IDE launch from a CLI prompt in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
