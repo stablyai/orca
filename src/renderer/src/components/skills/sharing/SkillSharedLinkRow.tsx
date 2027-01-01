@@ -37,14 +37,14 @@ function createdLabel(createdAt: string, t: Translate = translate, intlLocale?: 
 function useShareContents(share: SkillCloudOwnedShare): {
   names: string[] | null
   failed: boolean
-  load: (force?: boolean) => void
+  load: () => void
 } {
   const [names, setNames] = useState<string[] | null>(null)
   const [failed, setFailed] = useState(false)
   const loadingRef = useRef(false)
 
-  const load = (force = false): void => {
-    if (loadingRef.current || (!force && (names || failed))) {
+  const load = (): void => {
+    if (names || loadingRef.current) {
       return
     }
     loadingRef.current = true
@@ -54,7 +54,6 @@ function useShareContents(share: SkillCloudOwnedShare): {
         const operation = await window.api.skills.getPackage(share.packageId)
         if (operation.status !== 'ok') {
           setFailed(true)
-          loadingRef.current = false
           return
         }
         const version = operation.value.versions.at(0)
@@ -63,9 +62,9 @@ function useShareContents(share: SkillCloudOwnedShare): {
             ? version.manifest.skills.map((entry) => entry.name)
             : [share.name]
         )
-        loadingRef.current = false
       } catch {
         setFailed(true)
+      } finally {
         loadingRef.current = false
       }
     })()
@@ -222,17 +221,12 @@ export function SkillSharedLinkRow({
         </div>
         <CollapsibleContent className="collapsible-height-content px-3 pb-3">
           {failed ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.skills.SkillSharedLinkRow.contentsUnavailable',
-                  'Could not load what this link contains.'
-                )}
-              </p>
-              <Button type="button" variant="ghost" size="xs" onClick={() => load(true)}>
-                {t('auto.components.skills.SkillsPage.retry', 'Retry')}
-              </Button>
-            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.skills.SkillSharedLinkRow.contentsUnavailable',
+                'Could not load what this link contains.'
+              )}
+            </p>
           ) : names ? (
             <div className="rounded-md border border-border p-2">
               <p className="pb-1 text-[11px] text-muted-foreground">
