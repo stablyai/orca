@@ -7,6 +7,7 @@ import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -119,6 +120,9 @@ export function registerWorktreeForgetHandlers(
           args.hostId
         )
         const ownerHost = parseExecutionHostId(ownerHostId)
+        if (ownerHost?.id === LOCAL_EXECUTION_HOST_ID) {
+          runtime.parts.workspaces.assertNoLiveChildWorker(args.worktreeId, ownerHost.id)
+        }
         const externalHost = ownerHost?.kind === 'ssh' || ownerHost?.kind === 'runtime'
         // Off-host teardown must never include same-ID local inventory.
         await killAllProcessesForWorktree(args.worktreeId, {

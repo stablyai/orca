@@ -230,7 +230,22 @@ export function areRuntimePathsEqual(leftPath: string, rightPath: string): boole
   )
 }
 
-export function hasStrongOrcaMetadata(meta: WorktreeMeta | undefined): boolean {
+type StrongOrcaMetadataFields = Partial<
+  Pick<
+    WorktreeMeta,
+    | 'orcaCreatedAt'
+    | 'orcaCreationWorkspaceLayout'
+    | 'createdAt'
+    | 'createdWithAgent'
+    | 'pushTarget'
+    | 'sparseBaseRef'
+    | 'sparsePresetId'
+    | 'preserveBranchOnDelete'
+  >
+>
+
+/** Confirm-only provenance check: presence proves Orca created the worktree; absence only requires confirmation. */
+export function hasStrongOrcaMetadata(meta: StrongOrcaMetadataFields | undefined): boolean {
   return Boolean(
     meta?.orcaCreatedAt ||
     meta?.orcaCreationWorkspaceLayout ||
