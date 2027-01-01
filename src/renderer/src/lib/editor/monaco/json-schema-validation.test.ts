@@ -285,6 +285,7 @@ describe('JSON schema cache, SSRF guard, and fetch policy', () => {
     enabled = false
     await expect(cache.read('https://example.com/a')).rejects.toThrow('disabled')
     await expect(cache.read(`${REMOTE}/repo/schema.json`)).resolves.toBe('{}')
+    cache.clear()
 
     enabled = true
     const hanging = createJsonSchemaCache(
@@ -306,6 +307,7 @@ describe('JSON schema cache, SSRF guard, and fetch policy', () => {
     now.mockReturnValue(700_000)
     await lru.read('https://example.com/0')
     expect(lruLoad).toHaveBeenCalledTimes(35)
+    lru.clear()
     now.mockRestore()
 
     const deniedFetch = vi.fn().mockResolvedValue(new Response('denied', { status: 403 }))
@@ -336,6 +338,210 @@ describe('JSON schema cache, SSRF guard, and fetch policy', () => {
       fetchJsonSchema('https://example.com/big', AbortSignal.timeout(1_000))
     ).rejects.toThrow('2 MB')
     expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('json_schema_cache_actively_sweeps_expired_entries_without_reads', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(1_000)
+      const single = createJsonSchemaCache(vi.fn().mockResolvedValue('{}'), () => true)
+      await single.read('https://example.com/only')
+      expect(vi.getTimerCount()).toBe(1)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(vi.getTimerCount()).toBe(0)
+
+      let resolvePending!: (text: string) => void
+      let pendingSignal!: AbortSignal
+      const load = vi.fn((uri: string, signal: AbortSignal) => {
+        if (uri === 'https://example.com/pending') {
+          pendingSignal = signal
+          return new Promise<string>((resolve) => {
+            resolvePending = resolve
+          })
+        }
+        return Promise.resolve(`{"uri":${JSON.stringify(uri)}}`)
+      })
+      const cache = createJsonSchemaCache(load, () => true)
+
+      await cache.read('https://example.com/a')
+      expect(vi.getTimerCount()).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await cache.read('https://example.com/b')
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(vi.getTimerCount()).toBe(1)
+
+      // Start an in-flight read 1s before `a` expires so the sweep runs while it is unsettled.
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1_000)
+      const pending = cache.read('https://example.com/pending')
+      expect(load).toHaveBeenCalledTimes(3)
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(pendingSignal.aborted).toBe(false)
+      // Trailing sweep must already be rescheduled for `b` alongside `pending`'s fetch timeout.
+      expect(vi.getTimerCount()).toBe(2)
+
+      resolvePending('{"ok":true}')
+      await expect(pending).resolves.toBe('{"ok":true}')
+      expect(vi.getTimerCount()).toBe(1)
+
+      // Roll clock back before `a`'s original expiry (601_000) to prove sweep deleted `a` actively.
+      vi.setSystemTime(600_000)
+      // `b` is still unexpired and served from cache; `a` was swept and reloads.
+      expect(await cache.read('https://example.com/b')).toBe('{"uri":"https://example.com/b"}')
+      expect(load).toHaveBeenCalledTimes(3)
+      expect(await cache.read('https://example.com/a')).toBe('{"uri":"https://example.com/a"}')
+      expect(load).toHaveBeenCalledTimes(4)
+
+      cache.clear()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('json_schema_cache_clamps_sweep_timer_delay_after_large_backward_clock_jump', async () => {
+    vi.useFakeTimers()
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const thirtyDaysMs = 30 * 24 * 60 * 60_000
+      vi.setSystemTime(thirtyDaysMs)
+      const cache = createJsonSchemaCache(vi.fn().mockResolvedValue('{}'), () => true)
+      await cache.read('https://example.com/future')
+
+      setTimeoutSpy.mockClear()
+      // Jump backward past 2^31 - 1 ms (~24.85 days) while the sweep timer is pending.
+      vi.setSystemTime(0)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1)
+      expect(setTimeoutSpy.mock.calls[0]?.[1]).toBe(10 * 60_000)
+
+      await vi.advanceTimersByTimeAsync(10 * 60_000 - 1)
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1)
+
+      cache.clear()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      setTimeoutSpy.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('json_schema_cache_sweep_skips_inflight_entries_even_when_past_expires', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(1_000)
+      let resolvePending!: (text: string) => void
+      let pendingSignal!: AbortSignal
+      const load = vi.fn((uri: string, signal: AbortSignal) => {
+        if (uri === 'https://example.com/pending') {
+          pendingSignal = signal
+          return new Promise<string>((resolve) => {
+            resolvePending = resolve
+          })
+        }
+        return Promise.resolve('{"a":true}')
+      })
+      const cache = createJsonSchemaCache(load, () => true)
+      await cache.read('https://example.com/a')
+
+      // Advance to 1ms before `a`'s sweep fires, start `pending`, then jump clock past `pending.expires`.
+      await vi.advanceTimersByTimeAsync(10 * 60_000 - 1)
+      const pending = cache.read('https://example.com/pending')
+      expect(load).toHaveBeenCalledTimes(2)
+
+      vi.setSystemTime(1_201_000)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(pendingSignal.aborted).toBe(false)
+
+      // Roll clock back before `pending.expires` (1_200_999) so a surviving entry must coalesce.
+      vi.setSystemTime(1_200_000)
+      const coalesced = cache.read('https://example.com/pending')
+      expect(load).toHaveBeenCalledTimes(2)
+
+      resolvePending('{"ok":true}')
+      await expect(Promise.all([pending, coalesced])).resolves.toEqual([
+        '{"ok":true}',
+        '{"ok":true}'
+      ])
+
+      cache.clear()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('json_schema_cache_reschedules_sweep_on_settled_replacement_and_overflow_eviction', async () => {
+    vi.useFakeTimers()
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      // Settled-entry replacement: replacing an expired settled entry cancels its old sweep timer.
+      vi.setSystemTime(1_000)
+      let resolveReload!: (text: string) => void
+      const replaceLoad = vi
+        .fn()
+        .mockResolvedValueOnce('{"v":1}')
+        .mockImplementationOnce(
+          () =>
+            new Promise<string>((resolve) => {
+              resolveReload = resolve
+            })
+        )
+      const replacing = createJsonSchemaCache(replaceLoad, () => true)
+      await replacing.read('https://example.com/a')
+      expect(vi.getTimerCount()).toBe(1)
+
+      vi.setSystemTime(700_000)
+      const reload = replacing.read('https://example.com/a')
+      // Only the replacement read's fetch timeout may remain; old sweep timer must be cancelled.
+      expect(vi.getTimerCount()).toBe(1)
+
+      resolveReload('{"v":2}')
+      await expect(reload).resolves.toBe('{"v":2}')
+      replacing.clear()
+      expect(vi.getTimerCount()).toBe(0)
+
+      // Overflow eviction: evicting the earliest-expiring entry reschedules sweep to the next entry.
+      vi.setSystemTime(1_000)
+      let resolveOverflow!: (text: string) => void
+      const overflowLoad = vi.fn((uri: string) => {
+        if (uri === 'https://example.com/32') {
+          return new Promise<string>((resolve) => {
+            resolveOverflow = resolve
+          })
+        }
+        return Promise.resolve(`{"uri":${JSON.stringify(uri)}}`)
+      })
+      const overflow = createJsonSchemaCache(overflowLoad, () => true)
+      await overflow.read('https://example.com/0')
+      await vi.advanceTimersByTimeAsync(100_000)
+      for (let i = 1; i <= 31; i += 1) {
+        await overflow.read(`https://example.com/${i}`)
+      }
+
+      setTimeoutSpy.mockClear()
+      const p32 = overflow.read('https://example.com/32')
+      // Before entry 32 settles, evicting entry 0 must already reschedule sweep to t=701_000 (600_000ms away).
+      expect(setTimeoutSpy.mock.calls.map((call) => call[1])).toEqual([8_000, 10 * 60_000])
+
+      resolveOverflow('{"uri":"https://example.com/32"}')
+      await expect(p32).resolves.toBe('{"uri":"https://example.com/32"}')
+
+      // Advance to t=701_000, roll clock back to t=700_000, and confirm entry 1 was actively swept.
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      vi.setSystemTime(700_000)
+      const callsBefore = overflowLoad.mock.calls.length
+      await overflow.read('https://example.com/1')
+      expect(overflowLoad).toHaveBeenCalledTimes(callsBefore + 1)
+
+      overflow.clear()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      setTimeoutSpy.mockRestore()
+      vi.useRealTimers()
+    }
   })
 })
 

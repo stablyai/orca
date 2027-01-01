@@ -8,6 +8,13 @@ import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import {
+  seedCachedDiffContents,
+  seedCachedFileContents,
+  syncEditorPanelContentCache
+} from './editor-panel-content-cache'
+import type { DiffContent, FileContent } from './editor-panel-content-types'
 import { useEditorPanelContentState } from './useEditorPanelContentState'
 
 type Read = PromiseWithResolvers<{ content: string; isBinary: boolean }>
@@ -318,4 +325,95 @@ it('keeps Markdown typing one of two views still holds when a read lands', async
     isDirty: true,
     externalMutation: 'changed'
   })
+})
+
+it('preserves shared cache LRU order and ignores unchanged hook entries across split updates', async () => {
+  const makeTab = (id: string, mode: OpenFile['mode'] = 'edit'): OpenFile => ({
+    id,
+    filePath: `/srv/${id}.txt`,
+    relativePath: `${id}.txt`,
+    worktreeId: WS,
+    language: 'plaintext',
+    mode,
+    isDirty: false,
+    runtimeEnvironmentId: 'server'
+  })
+  const fileTabs = Array.from({ length: 9 }, (_, i) => makeTab(`cache-f${i + 1}`))
+  const diffTabs = Array.from({ length: 8 }, (_, i) => makeTab(`cache-d${i + 1}`, 'diff'))
+  const allTabs = [...fileTabs, ...diffTabs]
+  const initialFiles: Record<string, FileContent> = {}
+  for (let i = 0; i < 8; i++) {
+    initialFiles[fileTabs[i]!.id] = { content: 'a'.repeat(500_000), isBinary: false }
+  }
+  const initialDiffs: Record<string, DiffContent> = {}
+  for (const tab of diffTabs) {
+    initialDiffs[tab.id] = {
+      kind: 'text',
+      originalContent: 'b'.repeat(250_000),
+      modifiedContent: 'b'.repeat(250_000),
+      originalIsBinary: false,
+      modifiedIsBinary: false
+    }
+  }
+  try {
+    syncEditorPanelContentCache({}, {}, [])
+    // Seed files older than diffs so mount re-insertion would flip LRU order (f1..f8 after d1..d8).
+    syncEditorPanelContentCache(initialFiles, {}, allTabs)
+    syncEditorPanelContentCache({}, initialDiffs, allTabs)
+    useAppStore.setState({ openFiles: allTabs, editorDrafts: {} })
+
+    const initialProps: { activeFile: OpenFile | null; isVisible: boolean } = {
+      activeFile: null,
+      isVisible: true
+    }
+    const view = renderHook(
+      ({ activeFile, isVisible }: { activeFile: OpenFile | null; isVisible: boolean }) =>
+        useEditorPanelContentState({
+          activeFile,
+          isVisible,
+          isChangesMode: false,
+          openFiles: allTabs,
+          gitStatusEntries: undefined,
+          editorViewMode: {}
+        }),
+      { initialProps }
+    )
+
+    // Loading f9 (500k) must evict oldest f1, not d1.
+    await act(async () => view.rerender({ activeFile: fileTabs[8]!, isVisible: true }))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(reads).toHaveLength(1)
+    await answer(0, 'x'.repeat(500_000))
+    expect(Object.keys(seedCachedFileContents(fileTabs))).toEqual([
+      'cache-f2',
+      'cache-f3',
+      'cache-f4',
+      'cache-f5',
+      'cache-f6',
+      'cache-f7',
+      'cache-f8',
+      'cache-f9'
+    ])
+    expect(Object.keys(seedCachedDiffContents(diffTabs))).toEqual(diffTabs.map((tab) => tab.id))
+
+    // Another panel updating f9 and d1 must not be overwritten when this panel toggles visibility.
+    syncEditorPanelContentCache(
+      { 'cache-f9': { content: 'u'.repeat(500_000), isBinary: false } },
+      {
+        'cache-d1': {
+          kind: 'text',
+          originalContent: 'w'.repeat(250_000),
+          modifiedContent: 'w'.repeat(250_000),
+          originalIsBinary: false,
+          modifiedIsBinary: false
+        }
+      },
+      allTabs
+    )
+    await act(async () => view.rerender({ activeFile: fileTabs[8]!, isVisible: false }))
+    expect(seedCachedFileContents(fileTabs)['cache-f9']?.content[0]).toBe('u')
+    expect(seedCachedDiffContents(diffTabs)['cache-d1']?.originalContent?.[0]).toBe('w')
+  } finally {
+    syncEditorPanelContentCache({}, {}, [])
+  }
 })

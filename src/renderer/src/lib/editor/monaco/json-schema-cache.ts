@@ -1,3 +1,5 @@
+import { unrefTimer } from '#shared/timers/unref-timer'
+
 export const MAX_JSON_SCHEMA_BYTES = 2 * 1024 * 1024
 const CACHE_TTL_MS = 10 * 60_000
 const MAX_CACHED_SCHEMAS = 32
@@ -105,8 +107,45 @@ export function createJsonSchemaCache(
     { expires: number; settled: boolean; content: Promise<string>; controller: AbortController }
   >()
   let inFlightRemote = 0
+  let sweepTimer: ReturnType<typeof setTimeout> | undefined
 
-  const evictOverflow = (): void => {
+  const cancelSweepTimer = (): void => {
+    if (sweepTimer !== undefined) {
+      clearTimeout(sweepTimer)
+      sweepTimer = undefined
+    }
+  }
+
+  const scheduleSweep = (): void => {
+    cancelSweepTimer()
+    let earliestExpires = Number.POSITIVE_INFINITY
+    for (const entry of cache.values()) {
+      if (entry.settled && entry.expires < earliestExpires) {
+        earliestExpires = entry.expires
+      }
+    }
+    if (!Number.isFinite(earliestExpires)) {
+      return
+    }
+    sweepTimer = setTimeout(
+      () => {
+        sweepTimer = undefined
+        const now = Date.now()
+        for (const [key, entry] of cache) {
+          if (entry.settled && entry.expires <= now) {
+            cache.delete(key)
+          }
+        }
+        scheduleSweep()
+      },
+      // Clamp after large backward clock jumps so setTimeout never overflows 32-bit signed int.
+      Math.min(CACHE_TTL_MS, Math.max(0, earliestExpires - Date.now()))
+    )
+    unrefTimer(sweepTimer)
+  }
+
+  const evictOverflow = (): boolean => {
+    let evicted = false
     while (cache.size > MAX_CACHED_SCHEMAS) {
       let victim: string | undefined
       for (const [key, entry] of cache) {
@@ -121,7 +160,9 @@ export function createJsonSchemaCache(
       }
       cache.get(victim)?.controller.abort()
       cache.delete(victim)
+      evicted = true
     }
+    return evicted
   }
 
   return {
@@ -173,13 +214,19 @@ export function createJsonSchemaCache(
         controller
       }
       if (remote) {
+        const replacedSettled = cache.get(targetUri)?.settled === true
         cache.delete(targetUri)
         cache.set(targetUri, entry)
-        evictOverflow()
+        if (evictOverflow() || replacedSettled) {
+          scheduleSweep()
+        }
       }
       try {
         const result = await content
         entry.settled = true
+        if (cache.get(targetUri) === entry) {
+          scheduleSweep()
+        }
         return result
       } catch (error) {
         if (cache.get(targetUri)?.content === content) {
@@ -189,6 +236,7 @@ export function createJsonSchemaCache(
       }
     },
     clear() {
+      cancelSweepTimer()
       for (const entry of cache.values()) {
         entry.controller.abort()
       }

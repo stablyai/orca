@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
 import type {
@@ -22,6 +23,7 @@ import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoad
 import { useEditorPanelActiveTabContentLoad } from './useEditorPanelActiveTabContentLoad'
 import { useEditorPanelContentReloadTriggers } from './useEditorPanelContentReloadTriggers'
 import {
+  collectChangedContentEntries,
   seedCachedDiffContents,
   seedCachedFileContents,
   syncEditorPanelContentCache
@@ -61,6 +63,9 @@ export function useEditorPanelContentState({
   )
   const diffContentsRef = useRef(diffContents)
   const fileContentsRef = useRef(fileContents)
+  // Track last synced records per panel so mount seeds emit {} and split panels never clobber each other.
+  const prevSyncedFileContentsRef = useRef(fileContents)
+  const prevSyncedDiffContentsRef = useRef(diffContents)
   const fileLoadRetryAttemptsRef = useRef<Record<string, number>>({})
   // Generation fences keep slow superseded reads from overwriting newer content.
   const fileReadGenerationRef = useRef<Record<string, number>>({})
@@ -87,7 +92,20 @@ export function useEditorPanelContentState({
     editorViewModeRef.current = editorViewMode
     isVisibleRef.current = isVisible
     activeContentFileIdRef.current = activeContentFileId
-    syncEditorPanelContentCache(fileContents, diffContents, openFiles)
+    const openIds = openFileIndex(openFiles)
+    const fileDelta = collectChangedContentEntries(
+      fileContents,
+      prevSyncedFileContentsRef.current,
+      openIds
+    )
+    const diffDelta = collectChangedContentEntries(
+      diffContents,
+      prevSyncedDiffContentsRef.current,
+      openIds
+    )
+    syncEditorPanelContentCache(fileDelta.changed, diffDelta.changed, openFiles)
+    prevSyncedFileContentsRef.current = fileDelta.nextPrev
+    prevSyncedDiffContentsRef.current = diffDelta.nextPrev
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
 
   const invalidateFileContent = useCallback((fileIds: string[]): void => {
