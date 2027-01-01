@@ -43,10 +43,12 @@ function compactionSizesText(
 /** A finished compaction with the sizes its provider reported, or the one that failed and why. */
 export function NativeChatCompactionNotice({
   look,
+  disclosure,
   agentName
 }: {
   look: Extract<NativeChatNoticeLook, { kind: 'compaction' }>
   agentName?: string
+  disclosure?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return look.failure ? (
@@ -70,6 +72,7 @@ export function NativeChatCompactionNotice({
             )
           : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
       }
+      disclosure={disclosure}
       sizes={compactionSizesText(look, t)}
     />
   )

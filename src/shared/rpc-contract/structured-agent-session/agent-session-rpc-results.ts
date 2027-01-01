@@ -90,6 +90,7 @@ export type AgentSessionRpcResults = {
   'agentSession.cancelUsageLimitContinue': { ok: true }
   'agentSession.close': { ok: true }
   'agentSession.commands': AgentSessionCommandsResult
+  'agentSession.compactionRecap': { text: string }
   'agentSession.continuationContext': AgentSessionContinuationContext
   'agentSession.continueInterrupted': {
     sessionId: string

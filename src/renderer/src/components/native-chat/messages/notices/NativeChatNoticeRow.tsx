@@ -1,4 +1,5 @@
 import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { planMarkdown } from './native-chat-plan-markdown'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -21,10 +22,8 @@ import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -49,6 +48,7 @@ import {
   type BotContextChange
 } from '../../../../../../shared/bots/turns/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
+import { CodexCompactionRecap } from './CodexCompactionRecap'
 import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine, NativeChatModelCliTooOldCard } from './NativeChatHostStatusLine'
 import { ownCliTooOld } from '#shared/agent-session/failures/agent-session-model-failure-words'
@@ -81,19 +81,6 @@ function toneClass(tone: NativeChatNoticeTone): string {
     : tone === 'error'
       ? 'text-destructive'
       : 'text-chat-foreground-faint'
-}
-
-function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
-  return (
-    <NativeChatMarkdown
-      rowKey={rowKey}
-      content={content}
-      variant="document"
-      renderCodeBlock={NativeChatCodeBlock}
-      className="text-sm text-chat-foreground"
-      linkifyFilePaths
-    />
-  )
 }
 
 export function NativeChatNoticeRow({
@@ -158,7 +145,14 @@ export function NativeChatNoticeRow({
     )
   }
   if (look.kind === 'compaction') {
-    return <NativeChatCompactionNotice look={look} agentName={agentName} />
+    const divider = (disclosure: boolean) => (
+      <NativeChatCompactionNotice look={look} agentName={agentName} disclosure={disclosure} />
+    )
+    return look.failure ? (
+      divider(false)
+    ) : (
+      <CodexCompactionRecap messageId={messageId}>{divider}</CodexCompactionRecap>
+    )
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.

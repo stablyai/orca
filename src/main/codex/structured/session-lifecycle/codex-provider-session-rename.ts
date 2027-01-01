@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -10,7 +11,7 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { runAsWslMovedChat } from '../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
-import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
+import { resolveHiddenProbeCwdAsync } from '../../../lib/hidden-probe-cwd'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
@@ -54,7 +55,7 @@ export async function codexProviderProbeCwd(
       throw error
     }
   }
-  return resolveHiddenProbeCwd()
+  return resolveHiddenProbeCwdAsync()
 }
 
 const RENAME_TIMEOUT_MS = 15_000
@@ -131,6 +132,7 @@ export async function runCodexProviderAppServer<T>(
     timeoutMs: number
     signal?: AbortSignal
     experimentalApi?: boolean
+    onNotificationFrame?: (frame: unknown) => void
     /** Another home than the chat's, e.g. the source of a mirrored home's config. */
     codexHome?: string
     /** A read nobody asked for: runs outside the chat's folder rather than boot its distro. */
@@ -143,13 +145,23 @@ export async function runCodexProviderAppServer<T>(
     passive,
     ...session
   } = options
-  const cwd = await codexProviderProbeCwd(record, invocation, passive)
-  const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
-    ...invocation,
-    ...(options.signal ? { signal: options.signal } : {}),
-    resolveWorkingDirectory: () => cwd
-  })
-  const args = codexStructuredLaunchArgs(await invocation.resolveLaunchArgs())
+  options.signal?.throwIfAborted()
+  const cwd = await waitForPromiseWithSignal(
+    codexProviderProbeCwd(record, invocation, passive),
+    options.signal
+  )
+  const { command, prefixArgs, environment } = await waitForPromiseWithSignal(
+    resolveCodexStructuredInvocation({
+      ...invocation,
+      ...(options.signal ? { signal: options.signal } : {}),
+      resolveWorkingDirectory: () => cwd
+    }),
+    options.signal
+  )
+  const args = codexStructuredLaunchArgs(
+    await waitForPromiseWithSignal(Promise.resolve(invocation.resolveLaunchArgs()), options.signal)
+  )
+  options.signal?.throwIfAborted()
   const env = Object.fromEntries(
     Object.entries(environment ?? {}).filter(
       (entry): entry is [string, string] => entry[1] !== undefined

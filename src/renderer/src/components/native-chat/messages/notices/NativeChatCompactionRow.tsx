@@ -1,4 +1,4 @@
-import { AlertCircle, Minimize2 } from 'lucide-react'
+import { AlertCircle, ChevronRight, Minimize2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 
 type NativeChatCompactionRowState = 'running' | 'compacted' | 'failed'
@@ -10,6 +10,7 @@ export function NativeChatCompactionRow({
   label,
   sizes,
   detail,
+  disclosure = false,
   state = 'compacted'
 }: {
   label: string
@@ -17,6 +18,7 @@ export function NativeChatCompactionRow({
   sizes?: string
   /** A failure's whole provider detail, which the sentence may cut. */
   detail?: string
+  disclosure?: boolean
   state?: NativeChatCompactionRowState
 }): React.JSX.Element {
   const failed = state === 'failed'
@@ -25,10 +27,10 @@ export function NativeChatCompactionRow({
     'h-px w-7 bg-size-[clamp(0px,(100%-12px)*999,100%)_100%] bg-no-repeat from-transparent',
     failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
   )
-  const Icon = failed ? AlertCircle : Minimize2
+  const Icon = failed ? AlertCircle : disclosure ? ChevronRight : Minimize2
   return (
-    <div
-      role="separator"
+    <span
+      role={disclosure ? undefined : 'separator'}
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
@@ -44,7 +46,14 @@ export function NativeChatCompactionRow({
         )}
       >
         <span className="inline-block max-w-full">
-          <Icon aria-hidden className="me-1.5 inline size-3.5 align-[-0.125em]" />
+          <Icon
+            aria-hidden
+            className={cn(
+              'me-1.5 inline size-3.5 align-[-0.125em]',
+              disclosure &&
+                'transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none'
+            )}
+          />
           {label}
           {sizes ? '\u00a0·' : null}
         </span>
@@ -56,6 +65,6 @@ export function NativeChatCompactionRow({
         ) : null}
       </span>
       <span aria-hidden className={cn('bg-linear-to-l rtl:bg-linear-to-r', rule)} />
-    </div>
+    </span>
   )
 }
