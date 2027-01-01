@@ -507,6 +507,53 @@ describe('a shared agent’s chat, by who typed the turn’s message', () => {
   })
 })
 
+describe('the asked-by line', () => {
+  const lineFor = (name: string) =>
+    askedByLine({
+      bot: { name: 'Scout' },
+      turn: {
+        rootItemId: null,
+        askers: [
+          {
+            kind: 'person',
+            source: 'orca',
+            userId: 'U1',
+            name,
+            workspaceId: null,
+            role: 'member'
+          }
+        ],
+        askedBy: [],
+        request: null,
+        actingOnRequestId: null,
+        requestIds: [],
+        wokenAt: null
+      },
+      inConversation: true
+    })
+
+  it('cuts a long asker name between grapheme clusters', () => {
+    expect(lineFor('Carol')).toBe('asked by Carol via Scout')
+    expect(
+      lineFor(`${'a'.repeat(112)}\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466} tail`)
+    ).toBe(`asked by ${'a'.repeat(112)}\u2026 via Scout`)
+    for (const cluster of ['\u{1F1FA}\u{1F1F8}', '\u{1F44D}\u{1F3FD}']) {
+      expect(lineFor(`${'a'.repeat(118)}${cluster} tail`)).toBe(
+        `asked by ${'a'.repeat(118)}\u2026 via Scout`
+      )
+    }
+    expect(lineFor(`${'a'.repeat(119)}e\u0301 tail`)).toBe(
+      `asked by ${'a'.repeat(119)}\u2026 via Scout`
+    )
+    // A lone high surrogate is kept: the cut only sees grapheme boundaries.
+    expect(lineFor(`${'a'.repeat(119)}\uD83Dzz`)).toBe(
+      `asked by ${'a'.repeat(119)}\uD83D\u2026 via Scout`
+    )
+    expect(lineFor('a'.repeat(121))).toBe(`asked by ${'a'.repeat(121)} via Scout`)
+    expect(lineFor('a'.repeat(122))).toBe(`asked by ${'a'.repeat(120)}\u2026 via Scout`)
+  })
+})
+
 describe('a handoff many people in a chat app on a paired computer asked for', () => {
   it('sends an answer view that computer accepts, or it would drop the answer', () => {
     const people = Array.from({ length: 100 }, (_, index): BotRequestAsker => ({
