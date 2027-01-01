@@ -47,7 +47,8 @@ export function isValidEventDeliveryRule(value: unknown): value is EventDelivery
 export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> = {
   slow_process_start: { mode: 'single', maxPerDay: 4 },
   appimage_copy_missing: { mode: 'single', maxPerDay: 1 },
-  model_catalog_relist: { mode: 'single', maxPerDay: 20 }
+  model_catalog_relist: { mode: 'single', maxPerDay: 20 },
+  account_program_result: { mode: 'single', maxPerDay: 10 }
 }
 
 export function getEventDeliveryRule(

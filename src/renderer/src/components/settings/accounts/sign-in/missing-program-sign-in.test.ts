@@ -3,7 +3,7 @@ import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/
 import { signInGettingProgram, type MissingProgramRun } from './missing-program-sign-in'
 
 const host = vi.hoisted(() => ({
-  operation: null as ManagedRuntimeOperation | null,
+  published: new Map<'operation', ManagedRuntimeOperation>(),
   listeners: new Set<() => void>(),
   install: vi.fn<() => Promise<void>>(),
   cancel: vi.fn<(subject: unknown, id: string) => Promise<void>>(async () => {})
@@ -12,7 +12,10 @@ vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
   installManagedRuntime: host.install,
   cancelManagedRuntimeInstall: host.cancel,
   observeManagedRuntimeInstall: () => () => {},
-  readManagedRuntimeInstall: () => ({ kind: 'known', state: { operation: host.operation } }),
+  readManagedRuntimeInstall: () => ({
+    kind: 'known',
+    state: { operation: host.published.get('operation') ?? null }
+  }),
   subscribeManagedRuntimeInstalls: (listener: () => void) => {
     host.listeners.add(listener)
     return () => host.listeners.delete(listener)
@@ -28,7 +31,14 @@ const publish = (
   phase: ManagedRuntimeOperation['phase'],
   failure?: ManagedRuntimeOperation['failure']
 ) => {
-  host.operation = { id, kind: 'install', phase, downloadedBytes: 0, totalBytes: null, failure }
+  host.published.set('operation', {
+    id,
+    kind: 'install',
+    phase,
+    downloadedBytes: 0,
+    totalBytes: null,
+    failure
+  })
   host.listeners.forEach((listener) => listener())
 }
 
@@ -54,7 +64,7 @@ function start(answers: ('missing' | 'ok')[]) {
 }
 
 beforeEach(() => {
-  host.operation = null
+  host.published.clear()
   host.install.mockReset().mockImplementation(async () => {
     publish('run', 'downloading')
   })

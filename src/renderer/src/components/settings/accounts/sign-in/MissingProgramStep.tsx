@@ -111,9 +111,8 @@ export function missingProgramParts(
         : undefined
   return {
     line: <span title={reason}>{failed}</span>,
-    // As wide as the sign-in's button, so nothing jumps from step to step.
     button: (
-      <Button size="sm" className="w-full min-w-43" onClick={proceed}>
+      <Button size="sm" className="w-full" onClick={proceed}>
         {t('components.managed-runtime.tryAgain', 'Try again')}
       </Button>
     ),
