@@ -1,25 +1,13 @@
-import { vi } from 'vitest'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticSwitchAdapter,
-  AutomaticSwitchProvider,
-  AutomaticSwitchTerminalPane
-} from '../../../providers/accounts/automatic-switch-adapter'
+import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
-import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
+import { makeOnwardTestAdapter, type AccountPane } from './terminal-usage-limit-gate.test-fixture'
+import { makePty, makeRow, movedToDone, NOW, PANE_KEY } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import {
-  makeMockRuntime,
-  makePty,
-  makeRow,
-  NOW,
-  PANE_KEY,
-  PTY_ID
-} from './terminal-usage-limit.test-fixture'
 
 export const coldCases = [
   ['no file', 'ordinary'],
@@ -147,167 +135,129 @@ export const activePatch = (p: 'claude' | 'codex', id: string): Partial<GlobalSe
         activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
       }
 
-export function makeClaudeHarness(options?: {
-  now?: () => number
-  row?: AgentStatusIpcPayload | null
-  switchingEnabled?: boolean
-  continuesAfterLimit?: boolean
-  after?: number
-  hostAccount?: string | null
-  paneAccount?: string | null | undefined
-  cooldowns?: Record<string, number>
-  cannotFollow?: boolean
-  followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
+export type LostMoveCaseOpts = {
+  ok?: true
+  off?: true
+  picked?: string
+  replacing?: true
+  isWorkspaceAsleep?: (id: string) => boolean
   replacementRow?: () => AgentStatusIpcPayload | null
-  laterPaneRestart?: Promise<void>
-  dispatchId?: string | null
-  isWorkspaceAsleep?: (worktreeId: string) => boolean
-  tellMoveFailed?: (row: AgentStatusIpcPayload) => void
-  switchImpl?: (
-    cuts: readonly AutomaticAccountSwitchCut[]
-  ) => Promise<AutomaticAccountSwitchResult | undefined>
-}) {
-  let hostAccount = options?.hostAccount !== undefined ? options.hostAccount : 'acc-a'
-  const paneAccount = options && 'paneAccount' in options ? options.paneAccount : 'acc-a'
-  const pty = makePty()
-  const row = options && 'row' in options ? options.row : makeRow()
-  const pane: AutomaticSwitchTerminalPane = {
-    agent: 'claude',
-    pty,
-    paneKey: PANE_KEY,
-    session: { key: 'session_id', id: 'sess-1', transcriptPath: '/tmp/a/projects/x/sess-1.jsonl' },
-    ...(options?.cannotFollow ? { cannotFollow: true } : {})
-  }
-  let currentPane = pane
-  let currentPaneAccount = paneAccount
-  const laterPane = { ...pane, paneKey: 'tab-2:leaf-2', pty: makePty('pty-2'), session: null }
-  const snapshotReads = vi.fn(() => ({
-    accounts: [],
-    activeAccountId: hostAccount,
-    systemDefaultDir: '/tmp/sys',
-    accountDirs: { 'acc-a': '/tmp/a', 'acc-b': '/tmp/b' }
-  }))
-  let cooldowns = options?.cooldowns
-  const realClaude = createClaudeAutomaticTerminalAdapter(
-    makeMockRuntime(pty, {
-      accounts: {
-        getClaudeAccountsSnapshot: () => snapshotReads()
-      },
-      store: () => ({
-        getSettings: () => ({
-          activeClaudeManagedAccountId: hostAccount,
-          accountCooldowns: { claude: cooldowns }
-        }),
-        updateSettings: (patch) => {
-          cooldowns = patch.accountCooldowns?.claude
-        }
-      }),
-      listClaudePanes: () => [{ pty, session: pane.session }],
-      claudePaneOf: () => ({ pty, session: pane.session }),
-      getAgentStatusRowsForPane: () => (row ? [row] : [])
-    })
-  )
+  dispatchId?: string
+}
 
-  const restarted: { ptyId: string; followupPrompt?: string }[] = []
-  const paneMover = new AutomaticPaneMover({
-    paneRestartDispatchId:
-      options && 'dispatchId' in options ? () => options.dispatchId : undefined,
-    isSwitchingEnabled: () => options?.switchingEnabled ?? true,
-    continuesAfterUsageLimit: () => options?.continuesAfterLimit ?? true,
-    phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId, s) => {
-      if (ptyId === laterPane.pty.ptyId && options?.laterPaneRestart) {
-        await options.laterPaneRestart
-        return { ok: false, reason: 'busy' }
-      }
-      restarted.push({ ptyId, followupPrompt: s.followupPrompt })
-      const nextPtyId = `${ptyId}-next`
-      currentPane = { ...currentPane, pty: makePty(nextPtyId) }
-      const followup = s.followupPrompt ? Promise.withResolvers<boolean>() : undefined
-      if (followup && s.followupPrompt) {
-        const startupFollowup = {
-          agent: s.agent,
-          prompt: s.followupPrompt,
-          onSettled: followup.resolve
-        }
-        Reflect.apply(
-          AgentTerminalLaunches.prototype.deliverFollowup,
-          {
-            host: {
-              deliverStartupFollowup: async (handle: string) => {
-                await s.followupBeforePaste?.(handle)
-                return options?.followup?.deliver(handle) ?? true
-              }
-            }
-          },
-          [{ handle: nextPtyId }, { startupFollowup }, options?.followup?.adopted ?? false]
-        )
-      }
-      return { ok: true, ptyId: nextPtyId, followupAccepted: followup?.promise }
-    }
+const doneSuccess = () =>
+  makeRow({
+    stateStartedAt: NOW + 10,
+    mainAgent: { state: 'done', outcome: 'success', stateStartedAt: NOW + 10 }
   })
-  const paneAccountSpy = vi.fn((candidate: AutomaticSwitchTerminalPane) =>
-    candidate.pty.ptyId === currentPane.pty.ptyId ? currentPaneAccount : paneAccount
+
+export const LOST_MOVE_CASES: readonly [number, LostMoveCaseOpts][] = [
+  [1, {}],
+  [1, { replacementRow: () => makeRow({ sessionBoundary: true }) }],
+  [0, { ok: true }],
+  [0, { off: true }],
+  [0, { picked: 'acc-c', replacing: true }],
+  [1, { picked: 'acc-c' }],
+  [0, { isWorkspaceAsleep: (id) => id === 'wt-1' }],
+  [0, { replacementRow: () => makeRow({ state: 'working', stateStartedAt: NOW + 10 }) }],
+  [0, { replacementRow: doneSuccess }],
+  [0, { dispatchId: 'disp-1' }]
+]
+
+export async function withRealTellMoveFailed(
+  replacing: boolean,
+  run: (tell: (r: AgentStatusIpcPayload) => void, claim: () => void) => Promise<void>
+): Promise<AgentStatusIpcPayload[]> {
+  const runtime = new OrcaRuntimeService()
+  const told: AgentStatusIpcPayload[] = []
+  let release: ((id?: string) => void) | undefined
+  runtime.parts.window.setNotifier(
+    quietRuntimeNotifier({ terminalMoveFailed: ({ row }) => told.push(row) })
   )
-  const hostAccountSpy = vi.fn(() => hostAccount)
-  const terminalAdapter = {
-    ...realClaude,
-    panes: async () => (options?.laterPaneRestart ? [currentPane, laterPane] : [currentPane]),
-    paneForKey: (key: string) => (key === row?.paneKey ? { ...currentPane, paneKey: key } : null),
-    paneAccount: paneAccountSpy,
-    hostAccount: hostAccountSpy,
-    paneStillMoves: () => true,
-    noteRestarted: (_ptyId: string, nextAccount: string | null | undefined) => {
-      currentPaneAccount = nextAccount
-    }
-  }
-  const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
-    if (options?.switchImpl) {
-      return options.switchImpl(req.cuts)
-    }
-    hostAccount = 'acc-b'
-    return { ...req.cuts[0], movedTo: 'Account B' }
-  })
-  const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-    [
-      'claude',
-      {
-        provider: 'claude',
-        label: 'Claude',
-        after: () => options?.after ?? 0,
-        idle: () => true,
-        stateKey: () => 'k',
-        terminal: terminalAdapter,
-        switch: switchSpy
+  try {
+    const pane = { worktreeId: 'wt-1', ...parsePaneKey(PANE_KEY)! }
+    const claim = () => {
+      if (replacing) {
+        release = runtime.parts.restoredPanes.paneStarter().claimReplacement(pane, 'pty-1-next')
       }
-    ]
-  ])
-  const trigger = new TerminalUsageLimit({
-    isSwitchingEnabled: () => options?.switchingEnabled ?? true,
-    adapters: () => adapters,
-    paneMover: () => paneMover,
-    hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: () =>
-      currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
-    phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
-    readCooldowns: () => cooldowns,
-    isWorkspaceAsleep: options?.isWorkspaceAsleep,
-    tellMoveFailed: options?.tellMoveFailed,
-    now: options?.now ?? (() => NOW)
-  })
-  return {
-    trigger,
-    paneMover,
-    cooldowns: () => cooldowns,
-    currentPtyId: () => currentPane.pty.ptyId,
-    switchSpy,
-    restarted,
-    snapshotReads,
-    paneAccountSpy,
-    hostAccountSpy,
-    setHostAccount: (next: string | null) => {
-      hostAccount = next
     }
+    await run(runtime.parts.usageLimits.terminalUsageLimit['deps'].tellMoveFailed!, claim)
+    return told
+  } finally {
+    release?.()
+    runtime.parts.window.setNotifier(null)
   }
 }
+
+export async function runProviderLostMove(
+  mode: 'codex-picked' | 'agy-continued' | 'agy-stopped'
+): Promise<number> {
+  let host = 'acc-a'
+  const told: AgentStatusIpcPayload[] = []
+  const codex = mode === 'codex-picked'
+  const provider = codex ? 'codex' : 'antigravity'
+  const session = codex
+    ? { key: 'session_id' as const, id: 'sess-1' }
+    : { key: 'conversation_id' as const, id: 'conv-1' }
+  let pane: AccountPane = {
+    agent: provider,
+    paneKey: PANE_KEY,
+    session,
+    pty: { ...makePty(), incarnationId: 'inc-a' },
+    account: 'acc-a'
+  }
+  const fail = { error: 'usage_limit_exceeded', message: 'limit' }
+  const row = makeRow({
+    agentType: provider,
+    worktreeId: 'wt-1',
+    providerSession: session,
+    ...(codex && {
+      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000, failure: fail }
+    })
+  })
+  const adapter = makeOnwardTestAdapter({
+    provider,
+    panes: () => [pane],
+    paneForKey: (k) => (k === PANE_KEY ? pane : null),
+    host: () => host,
+    limit: () => ({ resetsAt: NOW + 60_000 }),
+    onSwitch: (cut) => ({ ...cut, movedTo: (host = 'acc-b') })
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticPaneMover double for unit tests
+  const mover = {
+    movePane: async () => {
+      if (codex) {
+        host = 'acc-c'
+        return { moved: false as const, reason: 'create_failed' as const }
+      }
+      pane = {
+        ...pane,
+        session: null,
+        pty: { ...makePty('pty-b'), incarnationId: 'inc-b' },
+        account: 'acc-b'
+      }
+      return {
+        moved: true as const,
+        ptyId: 'pty-b',
+        followupAccepted: Promise.resolve(mode === 'agy-continued')
+      }
+    }
+  } as unknown as AutomaticPaneMover
+  const t = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([[provider, adapter]]),
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({ variable: codex ? 'CODEX_HOME' : 'HOME', path: '/tmp/a' }),
+    readHookRow: () => (pane.pty.ptyId === 'pty-1' ? row : null),
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    tellMoveFailed: (r) => told.push(r),
+    now: () => NOW
+  })
+  t.observe(movedToDone())
+  await t.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+  return told.length
+}
+
+export const runProviderLostMoves = () =>
+  Promise.all((['codex-picked', 'agy-continued', 'agy-stopped'] as const).map(runProviderLostMove))

@@ -49,10 +49,15 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
         this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
       isWorkspaceAsleep: (worktreeId) => deps.ptyHost.terminalLeases.isSleepHeld(worktreeId),
       tellMoveFailed: (row) => {
-        const tabId = row.tabId ?? parsePaneKey(row.paneKey)?.tabId
+        const pane = parsePaneKey(row.paneKey)
+        const tabId = row.tabId ?? pane?.tabId
         const worktreeId =
           row.worktreeId ?? deps.records.getTerminalWorktreeIdForPaneKey(row.paneKey)
-        if (worktreeId && tabId && !deps.ptyHost.terminalLeases.isSleepHeld(worktreeId)) {
+        if (
+          worktreeId &&
+          tabId &&
+          !(pane && deps.restarts.isPaneReplacing(worktreeId, tabId, pane.leafId))
+        ) {
           deps.window.notifier?.terminalMoveFailed({ worktreeId, tabId, row })
         }
       },

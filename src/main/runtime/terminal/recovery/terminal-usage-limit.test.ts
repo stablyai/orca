@@ -12,13 +12,9 @@ import { validate } from '../../../telemetry/validator'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
-import {
-  createClaudeHookGate,
-  LOST_MOVE_CASES,
-  runAgyMissingSuccessorMove,
-  startOnwardMove
-} from './terminal-usage-limit-gate.test-fixture'
-import { makeClaudeHarness } from './terminal-usage-limit-restart-cases.test-fixture'
+import { makeClaudeHarness } from './terminal-usage-limit-claude.test-fixture'
+import { createClaudeHookGate, startOnwardMove } from './terminal-usage-limit-gate.test-fixture'
+import * as lostCases from './terminal-usage-limit-restart-cases.test-fixture'
 import {
   observeLimitAlerts,
   endHeldCommand,
@@ -304,27 +300,31 @@ describe('TerminalUsageLimit', () => {
     expect(manualFloor.restarted).toEqual([])
   })
 
-  it('tells once on lost moves and stays quiet on success, disable, pick, sleep, newer turn, worker and agy', async () => {
-    for (const [want, opts] of LOST_MOVE_CASES) {
-      const told: AgentStatusIpcPayload[] = []
-      const deliver = async () => (
-        opts.off && h.trigger.clearPendingOnward('claude'),
-        opts.picked && h.setHostAccount(opts.picked),
-        Boolean(opts.ok)
+  it('tells once on lost moves and stays quiet on success, disable, replacing restart, sleep, newer turn, worker and agy', async () => {
+    for (const [want, opts] of lostCases.LOST_MOVE_CASES) {
+      const told = await lostCases.withRealTellMoveFailed(
+        Boolean(opts.replacing),
+        async (tell, claim) => {
+          const h = makeClaudeHarness({
+            ...opts,
+            row: makeRow({ worktreeId: 'wt-1' }),
+            tellMoveFailed: tell,
+            followup: {
+              deliver: async () => (
+                opts.off && h.trigger.clearPendingOnward('claude'),
+                opts.picked && h.setHostAccount(opts.picked),
+                claim(),
+                Boolean(opts.ok)
+              )
+            }
+          })
+          h.trigger.observe(movedToDone())
+          await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+        }
       )
-      const h = makeClaudeHarness({
-        ...opts,
-        tellMoveFailed: (r) => told.push(r),
-        followup: { deliver }
-      })
-      h.trigger.observe(movedToDone())
-      await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
       expect(told.map((r) => !!r.mainAgent?.limitSwitchRegistered)).toEqual(want ? [true] : [])
     }
-    expect([
-      await runAgyMissingSuccessorMove(true),
-      await runAgyMissingSuccessorMove(false)
-    ]).toEqual([0, 1])
+    expect(await lostCases.runProviderLostMoves()).toEqual([1, 0, 1])
   })
 })
 
