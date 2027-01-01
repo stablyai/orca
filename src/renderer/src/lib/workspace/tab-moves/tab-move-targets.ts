@@ -1,3 +1,5 @@
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -67,13 +69,22 @@ function* targetsFrom(
   }
 }
 
+export function tabMoveProject(from: WindowWorkspaceRef): Repo | null {
+  const state = useAppStore.getState()
+  const source = state.getKnownWorktreeById(from.workspaceKey, from.hostId)
+  return source ? (findRepoOfTwinSafeWorktree(state.repos, source) ?? null) : null
+}
+
 /** Stops at the first one, so a menu can ask without listing every workspace. */
 export function canMoveTabToAnotherWorkspace(worktreeId: string, tabId: string): boolean {
   const from = workspaceTabCanLeave(worktreeId, tabId)
-  return from !== null && !targetsFrom(useAppStore.getState(), from, tabId).next().done
+  return (
+    from !== null &&
+    (tabMoveProject(from) !== null || !targetsFrom(useAppStore.getState(), from, tabId).next().done)
+  )
 }
 
-/** The workspaces on its host a tab can go to, last visited first. */
+/** The workspaces on its host a tab can go to, last visited first, then most recently active. */
 export function listTabMoveTargets(worktreeId: string, tabId: string): TabMoveTarget[] {
   const from = workspaceTabCanLeave(worktreeId, tabId)
   if (!from) {
@@ -98,6 +109,9 @@ export function listTabMoveTargets(worktreeId: string, tabId: string): TabMoveTa
     })
   )
   return [...targets.values()].sort(
-    (a, b) => visitedAt(b) - visitedAt(a) || compareDisplayName(a.displayName, b.displayName)
+    (a, b) =>
+      visitedAt(b) - visitedAt(a) ||
+      b.lastActivityAt - a.lastActivityAt ||
+      compareDisplayName(a.displayName, b.displayName)
   )
 }
