@@ -99,38 +99,46 @@ it('opens the closed turn that hides a linked message instead of reporting it go
   expect(loadEarlier).not.toHaveBeenCalled()
 })
 
-// It answered `not_found` for a tool call that is in the chat: it is drawn by the row before it.
-it('goes to the row that holds a linked tool call instead of reporting it gone', async () => {
-  const call = (n: number): AgentJournalRenderItem => ({
-    itemId: `tool-${n}`,
-    revision: 1,
-    sequence: n,
-    observedAt: n,
-    body: {
-      kind: 'tool-call',
-      name: 'Read',
-      input: { file_path: `${n}.md` },
-      callId: `call-${n}`,
-      state: 'completed'
-    }
-  })
-  const journalItems = [call(1), call(2), call(3)]
+/** One tool call of a turn, with the id its provider gave it. */
+const call = (n: number, turn: string, callId: string): AgentJournalRenderItem => ({
+  itemId: `tool-${n}`,
+  revision: 1,
+  sequence: n,
+  observedAt: n,
+  turnScope: { kind: 'turn', turnItemId: turn },
+  body: {
+    kind: 'tool-call',
+    name: 'Read',
+    input: { file_path: `${n}.md` },
+    callId,
+    state: 'completed'
+  }
+})
+
+const prompt = (n: number): AgentJournalRenderItem => ({
+  itemId: `prompt-${n}`,
+  revision: 1,
+  sequence: n,
+  observedAt: n,
+  body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Again' }] }
+})
+
+async function openLink(itemId: string, journalItems: AgentJournalRenderItem[], drawn = true) {
   const { messages } = desktopStructuredTranscript.transcript(journalItems)
   const { conversation } = createNativeChatMessageListProjection()(messages, {
     items: journalItems,
     submissions: []
   })
-  expect(conversation.map(({ id }) => id)).toEqual(['tool-1'])
-  const loadEarlier = vi.fn(async () => 'exhausted' as const)
-  const slots = slotsOf(conversation)
+  const slots = drawn ? slotsOf(conversation) : []
   const scrollRef = { current: document.createElement('div') }
+  const loadEarlier = async () => 'exhausted' as const
   const view = renderHook(() => {
     const request = useNativeChatNavigationRequest(slots, 'transcript', true)
     useNativeChatNavigation({
       ...CHAT,
       request,
       slots,
-      conversation,
+      conversation: drawn ? conversation : [],
       journalItems,
       loadEarlier,
       scrollRef
@@ -138,8 +146,31 @@ it('goes to the row that holds a linked tool call instead of reporting it gone',
     return request.railJump?.messageId
   })
   const told = vi.fn()
-  await act(async () => targetBotLinkItemAndTell('chat', 'tool-2', told))
-  expect(told).not.toHaveBeenCalledWith('not_found')
-  expect(view.result.current).toBe('tool-1')
-  expect(loadEarlier).not.toHaveBeenCalled()
+  await act(async () => targetBotLinkItemAndTell('chat', itemId, told))
+  const row = view.result.current
+  view.unmount()
+  return { row, told: told.mock.calls.flat() }
+}
+
+// A tool call that is in the chat was reported gone: the row before it draws it.
+it('goes to the row that holds a linked tool call, also when a later turn reuses its id', async () => {
+  const items = [
+    call(1, 'turn-1', 'call_0'),
+    call(2, 'turn-1', 'call_1'),
+    prompt(3),
+    call(4, 'turn-2', 'call_0'),
+    call(5, 'turn-2', 'call_1')
+  ]
+  expect(await openLink('tool-2', items)).toEqual({ row: 'tool-1', told: [] })
+  expect(await openLink('tool-5', items)).toEqual({ row: 'tool-4', told: [] })
+  // Imported history saves several turns in one batch, where only the index tells them apart.
+  const batch = items.map((item, sequenceIndex) => ({ ...item, sequence: 1, sequenceIndex }))
+  expect(await openLink('tool-2', batch)).toEqual({ row: 'tool-1', told: [] })
+  expect(await openLink('tool-5', batch)).toEqual({ row: 'tool-4', told: [] })
+})
+
+it('never reports a loaded item gone because this view draws no row for it', async () => {
+  const items = [call(1, 'turn-1', 'call_0')]
+  expect((await openLink('tool-1', items, false)).told).toEqual(['unknown'])
+  expect((await openLink('tool-9', items, false)).told).toEqual(['not_found'])
 })

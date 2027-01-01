@@ -110,6 +110,8 @@ export function useNativeChatNavigation({
     },
     [issue, nextRequestId]
   )
+  const isLoaded = (itemId: string): boolean =>
+    journalItems?.some((item) => item.itemId === itemId) === true
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
@@ -155,7 +157,8 @@ export function useNativeChatNavigation({
           return 'stop'
         }
         if (index < 0) {
-          return 'page'
+          // Older history can't add a row for an item that is loaded and has none, as a subagent's.
+          return target.highlight && isLoaded(target.id) ? 'stop' : 'page'
         }
         const slot = slots[index]
         // A run of work is one row, named by its first message, and the ring goes around that row.
@@ -278,6 +281,7 @@ export function useNativeChatNavigation({
     isVisible,
     ready: readPhase === 'ready',
     sessionId,
+    isLoaded,
     startHistoryJump,
     beginNavigation,
     cancelRailJump,

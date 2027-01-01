@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -14,6 +14,7 @@ export function useNativeChatBotLinkJump({
   isVisible,
   ready,
   sessionId,
+  isLoaded,
   startHistoryJump,
   beginNavigation,
   cancelRailJump,
@@ -23,6 +24,8 @@ export function useNativeChatBotLinkJump({
   isVisible: boolean
   ready: boolean
   sessionId: string | null
+  /** Whether the chat has the item, drawn here or not. */
+  isLoaded: (itemId: string) => boolean
   startHistoryJump: (
     target: NativeChatHistoryJumpTarget,
     settled?: (result: HistoryJumpResult) => void
@@ -41,6 +44,7 @@ export function useNativeChatBotLinkJump({
       cancelRailJump()
     }
   }, [cancelRailJump, linkTarget])
+  const chatHas = useEffectEvent((itemId: string) => isLoaded(itemId))
   useEffect(() => {
     if (linkTarget) {
       beginNavigation()
@@ -55,7 +59,10 @@ export function useNativeChatBotLinkJump({
       startHistoryJump(target, (result) => {
         // Found is not shown yet: a folded row still has to mount, and the person may scroll away first.
         if (result !== 'landed') {
-          tellBotLinkItem(linkTarget, result === 'missing' ? 'not_found' : 'unknown')
+          tellBotLinkItem(
+            linkTarget,
+            result === 'missing' && !chatHas(itemId) ? 'not_found' : 'unknown'
+          )
         }
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
           return

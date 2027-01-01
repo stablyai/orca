@@ -189,6 +189,7 @@ export function useBotGroupTurnMessageLink({
   )
   const folded = itemId !== undefined && isFolded(itemId)
   const rowKey = itemId === undefined || folded ? null : rowKeyOf(itemId)
+  const marked = useRef<Element | null>(null)
   useEffect(() => {
     const row =
       itemId === undefined || rowKey === null
@@ -197,8 +198,10 @@ export function useBotGroupTurnMessageLink({
     if (itemId === undefined || !row) {
       return
     }
+    // Kept after the link is used: the list still aligns to this row once its rows are measured.
+    marked.current?.removeAttribute(LINKED_ITEM)
+    marked.current = row
     row.setAttribute(LINKED_ITEM, itemId)
-    return () => row.removeAttribute(LINKED_ITEM)
   }, [itemId, rowKey, rootRef])
   const opened = useRef<string | undefined>(undefined)
   const onFolded = useEffectEvent(() => open())
