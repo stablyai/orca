@@ -88,3 +88,44 @@ it('posts no OpenCode 2 reply text while the session waits for the user', async 
 
   expect(received).toEqual(['PermissionRequest'])
 })
+
+// Shared-server mode routes SessionIdle by root sessionID; sending the child sessionID drops Idle and pins Working.
+it('attributes unknown-lineage busy child idle to its stored root sessionID', async () => {
+  const received: Array<{ event: string; sessionID: string }> = []
+  const orcaPort = await listen((_request, body) => {
+    const payload = JSON.parse(body).payload
+    received.push({ event: payload.hook_event_name, sessionID: payload.sessionID })
+  })
+  const childIdleAfterCacheEvictionAndSdkOutage = `
+    let sdkAvailable = true
+    const get = async ({ path }) => {
+      if (!sdkAvailable) throw new Error('sdk offline')
+      if (path.id === 'child-1') return { data: { id: 'child-1', parentID: 'root-1' } }
+      return { data: { id: path.id } }
+    }
+    const { event } = await OrcaOpenCodeStatusPlugin({ client: { session: { get } } })
+    await event({
+      event: { type: 'session.status', properties: { sessionID: 'child-1', status: { type: 'busy' } } }
+    })
+    for (let i = 0; i < 130; i += 1) {
+      await event({
+        event: {
+          type: 'session.status',
+          properties: { sessionID: 'other-' + i, status: { type: 'idle' } }
+        }
+      })
+    }
+    sdkAvailable = false
+    await event({ event: { type: 'session.idle', properties: { sessionID: 'child-1' } } })
+  `
+
+  await runPlugin(
+    `${getOpenCodePluginSource()}\n${childIdleAfterCacheEvictionAndSdkOutage}`,
+    orcaPort
+  )
+
+  expect(received).toEqual([
+    { event: 'SessionBusy', sessionID: 'root-1' },
+    { event: 'SessionIdle', sessionID: 'root-1' }
+  ])
+})
