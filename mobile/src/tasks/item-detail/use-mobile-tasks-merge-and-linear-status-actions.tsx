@@ -90,6 +90,7 @@ export function useMobileTasksMergeAndLinearStatusActions<
                     repo: `id:${item.source.repoId}`,
                     iid: item.source.number,
                     method,
+                    methodChosen: true,
                     projectRef: item.source.projectRef,
                     expectedHeadSha
                   },

@@ -24979,7 +24979,6 @@
       "noContext": "没有可用于在新会话中继续的上下文",
       "agentDisabled": "{{agent}} 已在智能体设置中停用。",
       "agentUnavailable": "未在此工作区主机上检测到 {{agent}}",
-      "sent": "已将会话上下文发送到新的 {{agent}} 会话",
       "deliveryFailed": "新的 {{agent}} 会话已启动，但无法发送上下文",
       "launchFailed": "无法启动新的 {{agent}} 会话",
       "deliveryUnconfirmed": "Orca 无法确认 {{agent}} 已收到会话上下文，请检查新会话，如果其输入为空，请自行粘贴",
@@ -24990,7 +24989,10 @@
       "modeLatestStatus": "最新状态（推荐）",
       "modeFullTranscript": "完整记录",
       "modeFullCost": "速度较慢，并会消耗更多套餐额度或 API 额度",
-      "startSessionSentence": "开始会话"
+      "startSessionSentence": "开始会话",
+      "sentShort": "已将上下文发送给 {{agent}}",
+      "openWorkspaceNamed": "打开 {{workspace}}",
+      "openWorkspace": "打开"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -29829,6 +29831,12 @@
     "attachments": {
       "updateRuntime": "更新远程运行时以更改工作区关联",
       "updateRuntimeSafely": "更新远程运行时以安全地更改工作区关联"
+    },
+    "githubNumberChoice": {
+      "unchecked": "无法在 {{repos}} 中检查 #{{number}}。",
+      "more": "另外 {{count}} 个",
+      "pickOne": "#{{number}} 存在于 {{repos}} 中。请选择一个。",
+      "pickFound": "请选择找到的结果以使用它。"
     },
     "activity": {
       "active": "当前",
@@ -35632,7 +35640,7 @@
       "deleteWorkerRunning": "它的文件夹中仍有一个不是由它启动的工作者在运行。请先停止它，再删除 bot",
       "deleteSharedWorkspace": "另一个 bot 正在使用这个 bot 的工作区，因此无法删除",
       "deleteTrashFailed": "无法将它的文件移到废纸篓，因此未删除任何内容",
-      "deleteRecycleBinFailed": "无法将它的文件移到回收站，因此未删除任何内容",
+      "deleteRecycleBinFailed": "可能仍有程序打开着它的某个文件，因此未删除任何内容。请关闭该程序，然后重试",
       "deleteUnfinished": "这个 bot 的一个聊天无法删除。请再次删除 bot 以完成操作"
     },
     "notices": {
@@ -36862,6 +36870,15 @@
     "loading": "加载中…",
     "choose": "选择…",
     "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticDefaultHelp": "会更新 Claude Code。再次选择可添加更多。",
+    "autoHelpLabel": "关于智能体 CLI 自动更新",
+    "autoHelpTitle": "“自动更新”的适用范围",
+    "autoHelpScope": "在 macOS 和 Linux 上于会话间隙运行，包括已配对的服务器",
+    "autoHelpDefaultLabel": "默认",
+    "autoHelpDefaultBody": "原生安装的 Claude Code",
+    "autoHelpExplicitLabel": "选择“自动更新”后",
+    "autoHelpExplicitBody": "还包括经过验证的 OpenCode 2 安装、macOS 上的 Claude Code 应用包，以及在搭载 Apple 芯片的 Mac 上通过 npm 安装到 ~/.local 下的 Codex",
+    "autoHelpManualNote": "其他 CLI、通过包管理器进行的其他安装，以及 Windows 上的安装需要手动更新",
     "automaticOnceChosen": "在设置中重新选择“{{mode}}”即可自动更新：{{clis}}",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
