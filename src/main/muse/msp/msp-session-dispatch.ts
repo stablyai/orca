@@ -11,8 +11,9 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionInputAdmission
+  type InputDecision
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import {
   assertLiveInputTurn,
@@ -32,7 +33,10 @@ import {
   mspTurnSteerResultSchema,
   type MspTurnInputPart
 } from './msp-protocol'
-import type { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
+import {
+  awaitApprovalSettledOrReplace,
+  type MuseMspSessionApprovalMode
+} from './msp-session-approval-mode'
 import type { MuseMspTimeline } from './msp-timeline'
 import { attachmentRejectionOutcome, buildMspTurnInputParts } from './msp-turn-input'
 
@@ -56,25 +60,6 @@ const activeJournalTurn = (
   const mspTurnId = timeline.activeTurnId
   const expected = mspTurnId ? journalTurnKey(mspSessionId, mspTurnId) : null
   return expected && lane.openTurnId === expected ? expected : null
-}
-
-async function awaitApprovalSettledOrReplace(
-  approval: MuseMspSessionApprovalMode,
-  signal: AbortSignal | undefined,
-  liveSteer: boolean
-): Promise<void> {
-  try {
-    await approval.settled(signal)
-  } catch (error) {
-    if (isAbortSignalReason(signal, error)) {
-      throw error
-    }
-    if (liveSteer) {
-      refuseLiveInput()
-    }
-    // Muse may still run a wider mode, so a fresh process takes this message.
-    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
-  }
 }
 
 async function prepareApprovalOutsideLock(ctx: {
@@ -143,7 +128,7 @@ async function admitAndStartMuseTurn(ctx: {
     const trySend = (
       desiredMode: AgentChatPermissionChoice,
       preparedBody?: AgentJournalMessageItem
-    ): StructuredAgentSessionInputAdmission => {
+    ): InputDecision => {
       if (connection.closed || (input.isCurrent && !input.isCurrent())) {
         throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
       }
@@ -164,19 +149,26 @@ async function admitAndStartMuseTurn(ctx: {
         prepareSeq = approval.sequence
         return { kind: 'prepare' }
       }
-      pendingCommand = connection.command(
-        'turn/start',
-        {
-          sessionId: mspSessionId,
-          input: currentParts,
-          ifBusy: 'queue',
-          ...(input.executionOptions?.effort
-            ? { reasoningEffort: input.executionOptions.effort }
-            : {})
-        },
-        { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal, onWrite: ctx.onTurnStartSent }
-      )
-      return { kind: 'sent', response: pendingCommand }
+      const sequence = approval.sequence
+      return {
+        kind: 'write',
+        canWrite: () => !connection.closed && approval.sequence === sequence,
+        send: () => {
+          pendingCommand = connection.command(
+            'turn/start',
+            {
+              sessionId: mspSessionId,
+              input: currentParts,
+              ifBusy: 'queue',
+              ...(input.executionOptions?.effort
+                ? { reasoningEffort: input.executionOptions.effort }
+                : {})
+            },
+            { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal, onWrite: ctx.onTurnStartSent }
+          )
+          return pendingCommand
+        }
+      }
     }
 
     const admission = input.admitFreshInput
@@ -185,7 +177,7 @@ async function admitAndStartMuseTurn(ctx: {
           input.signal,
           'fresh'
         )
-      : trySend(approval.desiredChoice)
+      : commitInputDecision(trySend(approval.desiredChoice))
 
     if (admission.kind === 'sent' && pendingCommand) {
       return await pendingCommand
@@ -256,9 +248,7 @@ async function trySteerMuseTurn(ctx: {
     let targetMspTurnId: string | null = null
     let targetTurnIdentity: typeof lane.openTurnIdentity = null
 
-    const trySend = (
-      desiredMode: AgentChatPermissionChoice
-    ): StructuredAgentSessionInputAdmission => {
+    const trySend = (desiredMode: AgentChatPermissionChoice): InputDecision => {
       if (connection.closed || (input.isCurrent && !input.isCurrent())) {
         refuseLiveInput()
       }
@@ -283,28 +273,38 @@ async function trySteerMuseTurn(ctx: {
         lane.openTurnId === journalTurnKey(mspSessionId, targetMspTurnId)
           ? lane.openTurnIdentity
           : null
-      pendingCommand = connection.command(
-        'turn/steer',
-        {
-          sessionId: mspSessionId,
-          expectedTurnId: targetMspTurnId,
-          input: ctx.parts,
-          ...(input.executionOptions?.effort
-            ? { reasoningEffort: input.executionOptions.effort }
-            : {})
-        },
-        {
-          timeoutMs: TURN_TIMEOUT_MS,
-          signal: input.signal,
-          onWrite: () => ctx.onRequestWritten(true)
+      const sequence = approval.sequence
+      return {
+        kind: 'write',
+        canWrite: () =>
+          !connection.closed &&
+          approval.sequence === sequence &&
+          timeline.activeTurnId === mspTurnId,
+        send: () => {
+          pendingCommand = connection.command(
+            'turn/steer',
+            {
+              sessionId: mspSessionId,
+              expectedTurnId: mspTurnId,
+              input: ctx.parts,
+              ...(input.executionOptions?.effort
+                ? { reasoningEffort: input.executionOptions.effort }
+                : {})
+            },
+            {
+              timeoutMs: TURN_TIMEOUT_MS,
+              signal: input.signal,
+              onWrite: () => ctx.onRequestWritten(true)
+            }
+          )
+          return pendingCommand
         }
-      )
-      return { kind: 'sent', response: pendingCommand }
+      }
     }
 
     const admission = input.admitFreshInput
       ? await input.admitFreshInput((mode) => trySend(mode), input.signal, 'steer')
-      : trySend(approval.desiredChoice)
+      : commitInputDecision(trySend(approval.desiredChoice))
 
     if (admission.kind === 'sent' && pendingCommand) {
       try {

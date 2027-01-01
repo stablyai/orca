@@ -1,5 +1,6 @@
 import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -43,25 +44,30 @@ export async function steerCodexTurn(
       ) {
         refuseLiveInput()
       }
-      host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
-        kind: 'sent' as const,
-        response: requestCodexTurn(
-          host,
-          'turn/steer',
-          input,
-          {
-            threadId: host.threadId,
-            expectedTurnId,
-            clientUserMessageId: input.clientMessageId
-          },
-          { timeoutMs: input.timeoutMs, onReply: input.onReply }
-        )
+        kind: 'write' as const,
+        send: () => {
+          checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+          host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
+          return requestCodexTurn(
+            host,
+            'turn/steer',
+            input,
+            {
+              threadId: host.threadId,
+              expectedTurnId,
+              clientUserMessageId: input.clientMessageId
+            },
+            { timeoutMs: input.timeoutMs, onReply: input.onReply }
+          )
+        }
       }
     }
     const admission = input.admitFreshInput
       ? await input.admitFreshInput(enqueue, input.signal, 'steer')
-      : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+      : commitInputDecision(
+          enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+        )
     if (admission.kind !== 'sent') {
       host.dispatchEchoes.disarm(input.clientMessageId)
       throw new StructuredAgentSessionInputNotAdmitted(

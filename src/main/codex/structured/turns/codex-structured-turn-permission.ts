@@ -3,9 +3,9 @@ import { codexStopTarget } from './codex-structured-turn-open-wait'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionAdmitFreshInput,
-  type StructuredAgentSessionInputAdmission
+  type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
@@ -84,7 +84,7 @@ export async function admitCodexTurnPermission(
     permission: ReturnType<typeof codexTurnPermission>,
     body?: AgentJournalMessageItem,
     mode?: AgentChatPermissionChoice
-  ) => Extract<StructuredAgentSessionInputAdmission, { kind: 'sent' }>,
+  ) => { response: Promise<unknown> },
   signal?: AbortSignal
 ): Promise<unknown> {
   let prepared = false
@@ -108,12 +108,15 @@ export async function admitCodexTurnPermission(
     if (codexPermissionRequiresAcquisition(session, mode)) {
       return { kind: 'acquire', reason: 'auto' }
     }
-    return write(codexTurnPermission(session, mode), body, mode)
+    return {
+      kind: 'write',
+      send: () => write(codexTurnPermission(session, mode), body, mode).response
+    }
   }
   for (;;) {
     const admission = admit
       ? await admit(enqueue)
-      : enqueue(session.permissions?.acquiredMode ?? 'ask', false)
+      : commitInputDecision(enqueue(session.permissions?.acquiredMode ?? 'ask', false))
     if (admission.kind === 'prepare') {
       await prepareCodexTurnPermission(session, 'auto', signal)
       prepared = true
