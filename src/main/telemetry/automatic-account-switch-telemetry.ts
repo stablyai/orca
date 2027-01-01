@@ -1,3 +1,4 @@
+import type { AccountSessionMoveProps } from '#shared/telemetry/schemas/telemetry-account-session-move'
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
@@ -60,6 +61,14 @@ export function bucketAutomaticSwitchRecoverMs(
     return '5-30m'
   }
   return '>30m'
+}
+
+export function trackAccountSessionMove(props: AccountSessionMoveProps): void {
+  try {
+    track('account_session_move', props)
+  } catch {
+    // Telemetry must never affect a move.
+  }
 }
 
 export function trackIdleAccountReplacement(

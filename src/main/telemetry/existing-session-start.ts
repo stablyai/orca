@@ -14,7 +14,10 @@ import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
-import { provenAccountId } from '../runtime/agent-session/records/agent-session-account-move'
+import {
+  chatAccountId,
+  provenAccountId
+} from '../runtime/agent-session/records/agent-session-account-move'
 import { manualAccountMovesEnabled } from '../runtime/agent-session/launch/structured-agent-account-route'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isTelemetryEnabled, sessionStartStore, track } from './client'
@@ -26,7 +29,7 @@ type Turn = Event['first_turn']
 function observe(
   provider: string | undefined,
   surface: Event['surface'],
-  readOwner: () => Owner,
+  readOwner: (kept: boolean) => Owner,
   key: string,
   fence?: number,
   conversation = key
@@ -43,7 +46,6 @@ function observe(
   if (!accounts || accounts.length < 2) {
     return
   }
-  const owner = readOwner()
   const selection =
     provider === 'claude'
       ? settings.activeClaudeManagedAccountIdsByRuntime
@@ -52,6 +54,7 @@ function observe(
   const pick = normalizeHostAccountPick(selection?.hostPick, selected)
   const last_pick = pick?.by ?? 'none'
   const enabled = manualAccountMovesEnabled(provider)
+  const owner = readOwner(enabled && !!pick?.keep)
   const keep = last_pick === 'person' && (!enabled || pick?.keep)
   const wanted = keep && owner !== undefined ? 'own' : 'current'
   const saved = accounts.find((a) => a.id === owner)
@@ -122,7 +125,7 @@ function observe(
   return observation
 }
 
-export function chatStart(record: AgentSessionRecord) {
+export function chatStart(record: AgentSessionRecord, target?: { accountId: string | null }) {
   if (
     record.lease.claimStatus === 'live' ||
     !record.providerHandleChain.length ||
@@ -133,7 +136,8 @@ export function chatStart(record: AgentSessionRecord) {
   return observe(
     record.provider,
     'chat',
-    () => provenAccountId(record),
+    // Under Keep, a chat's own account is the one a person last moved it to.
+    (kept) => (!kept ? provenAccountId(record) : target ? target.accountId : chatAccountId(record)),
     record.sessionId,
     record.lease.runtimeFence
   )

@@ -1,3 +1,4 @@
+import { accountSessionMoveSchema } from './telemetry-account-session-move'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { NATIVE_CHAT_AGENTS } from '../../agent-launch/permissions/agent-chat-permission-support'
@@ -444,6 +445,7 @@ export const automaticAccountSwitchEventSchemas = {
       })
       .strict()
   ),
+  account_session_move: accountSessionMoveSchema,
   existing_session_started: lazyZodSchema(() =>
     z.strictObject({
       provider: z.enum(['claude', 'codex']),

@@ -48,7 +48,8 @@ export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliver
   slow_process_start: { mode: 'single', maxPerDay: 4 },
   appimage_copy_missing: { mode: 'single', maxPerDay: 1 },
   model_catalog_relist: { mode: 'single', maxPerDay: 20 },
-  existing_session_started: { mode: 'single', maxPerDay: 20 }
+  existing_session_started: { mode: 'single', maxPerDay: 20 },
+  account_session_move: { mode: 'single', maxPerDay: 30 }
 }
 
 export function getEventDeliveryRule(
