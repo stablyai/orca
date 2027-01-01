@@ -75,9 +75,9 @@ function defaultWindowsTempRoots(env: NodeJS.ProcessEnv = process.env): string[]
   return roots.filter((root): root is string => Boolean(root))
 }
 
-function isUninstallerStagingDirectory(
+export function isUninstallerStagingDirectory(
   installDirectory: string,
-  tempRoots: readonly string[]
+  tempRoots: readonly string[] = defaultWindowsTempRoots()
 ): boolean {
   if (!UNINSTALLER_STAGING_DIRECTORY.test(installDirectory)) {
     return false

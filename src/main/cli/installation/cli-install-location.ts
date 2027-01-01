@@ -1,6 +1,8 @@
+import { realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
   isExecutableFile,
+  isPathInsideOrEqual,
   samePathEntry,
   splitPathEntries,
   uniquePathEntries
@@ -99,6 +101,36 @@ export class CliInstallLocation {
         // Match shell PATH precedence, including conflicts that shadow Orca.
         return commandPath
       }
+    }
+    return null
+  }
+
+  /** The deb/rpm links its own command into /usr/bin, which works without the user-scoped registration. */
+  async findPackagedLinuxCommand(launcherPath: string): Promise<string | null> {
+    const defaultCommandPath = this.resolveCommandPath()
+    if (
+      this.environment.platform !== 'linux' ||
+      !this.environment.isPackaged ||
+      this.environment.commandPathOverride ||
+      !defaultCommandPath
+    ) {
+      return null
+    }
+    for (const commandPath of this.getPathCommandCandidates(defaultCommandPath)) {
+      // Only the first command found runs, except Orca's own terminal shim and launcher folder.
+      if (
+        !(await isExecutableFile(commandPath)) ||
+        isPathInsideOrEqual(this.environment.userDataPath, commandPath) ||
+        (await isSameDirectoryEntry(commandPath, launcherPath))
+      ) {
+        continue
+      }
+      // Resolve fully: /opt or the link itself can go through another symlink.
+      const [command, launcher] = await Promise.all([
+        realpath(commandPath).catch(() => null),
+        realpath(launcherPath).catch(() => null)
+      ])
+      return command !== null && command === launcher ? commandPath : null
     }
     return null
   }

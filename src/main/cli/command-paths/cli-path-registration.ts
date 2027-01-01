@@ -1,4 +1,6 @@
+import { win32 } from 'node:path'
 import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import { isUninstallerStagingDirectory } from '../../updater/lifecycle/windows-update-install-directory'
 import {
   isWindowsPackagedBundledCommand,
   type CliInstallEnvironment
@@ -6,7 +8,7 @@ import {
 import { isWindowsUserPathPermissionError } from '../installation/cli-install-errors'
 import type { CliInstallerOptions } from '../installation/cli-installer-contracts'
 import { writeWindowsUserPath } from '../installation/cli-privileged-processes'
-import { samePathEntry, splitPathEntries } from './cli-install-path-format'
+import { normalizeWindowsPath, samePathEntry, splitPathEntries } from './cli-install-path-format'
 import {
   invalidateWindowsUserPathRegistryCache,
   readFreshWindowsUserPathRegistry,
@@ -121,20 +123,33 @@ export class CliPathRegistration {
 
   async ensureWindowsPathEntry(pathDirectory: string): Promise<void> {
     const current = await this.readWindowsUserPathForMutation()
-    const entries = splitPathEntries('win32', current.value)
+    const previousEntries = splitPathEntries('win32', current.value)
+    // Older builds could register a failed update's temporary copy, which would still run first.
+    const entries = previousEntries.filter((entry) => !this.isFailedUpdateCommandDirectory(entry))
     if (
-      entries.some((entry) =>
+      !entries.some((entry) =>
         samePathEntry('win32', entry, pathDirectory, this.windowsEnvironment, current.expandable)
       )
     ) {
+      entries.push(pathDirectory)
+    } else if (entries.length === previousEntries.length) {
       return
     }
-    entries.push(pathDirectory)
     await this.writeWindowsUserPathEntry(
       entries.join(';'),
       current.expandable,
       pathDirectory,
       'add'
+    )
+  }
+
+  // A %VAR% can hold several folders, and Orca only ever wrote literal paths.
+  private isFailedUpdateCommandDirectory(entry: string): boolean {
+    const directory = normalizeWindowsPath(entry)
+    return (
+      !entry.includes('%') &&
+      directory.endsWith('\\resources\\bin') &&
+      isUninstallerStagingDirectory(win32.resolve(directory, '..', '..'))
     )
   }
 
