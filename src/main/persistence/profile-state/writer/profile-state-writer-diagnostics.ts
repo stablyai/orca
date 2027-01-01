@@ -4,7 +4,11 @@ import {
   recordDurableCrashBreadcrumb
 } from '../../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { getSystemPowerState } from '../../../power/system-power-lifecycle'
-import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
+import { knownProfileStateSection } from '../recovery/profile-state-section-labels'
+import {
+  encodeProfileStateWriterError,
+  profileStateWriterFailureOutcome
+} from './profile-state-writer-errors'
 
 export type ProfileStateWriterDiagnosticRequest = {
   command: string
@@ -36,6 +40,26 @@ export function recordProfileStateWriterSlow(
     data: request,
     coalesceKey: 'profile_state_writer_slow',
     minIntervalMs: 60_000
+  })
+}
+
+export function recordProfileStateWriteRefusal(error: unknown): void {
+  const data = encodeProfileStateWriterError(error)
+  const domain = knownProfileStateSection(data.domain)
+  const name = 'profile_state_write_refused'
+  recordCoalescedDurableCrashBreadcrumb({
+    name,
+    coalesceKey: `${name}:${data.code}:${domain}`,
+    minIntervalMs: 10 * 60_000,
+    data: {
+      errorCode: data.code,
+      outcome: data.outcome,
+      domain,
+      expectedRevision: data.expectedRevision ?? null,
+      actualRevision: data.actualRevision ?? null,
+      rowRevision: data.rowRevision ?? null,
+      sqliteCode: data.sqliteCode ?? data.cause?.errcode ?? null
+    }
   })
 }
 

@@ -13,6 +13,9 @@ import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 
+import { createLocalFileSink } from '../../../observability/local-file-sink'
+import { setActiveSink } from '../../../observability/tracer'
+import { getCrashBreadcrumbSnapshot } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import Database from '../../../sqlite/sync-database'
 import {
   openProfileStateDatabase,
@@ -95,6 +98,59 @@ function script(root: string, source: string): string {
 }
 
 describe('persistent profile state write worker', () => {
+  it('records the first refused save without leaking payloads or corruption messages', async () => {
+    const f = fixture()
+    const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
+    await authority.assertCurrentRevision()
+    const store = new Store({
+      dataFile: join(f.root, 'orca-state.json'),
+      profileStateAuthority: authority,
+      initialAuthorityState: { authority, serializedState: '{"settings":{"theme":"dark"}}' }
+    })
+    const db = openProfileStateDatabase(f.path, f.profileId)
+    const marker = 'private-marker'
+    const sink = createLocalFileSink({ filePath: join(f.root, 'trace.ndjson') })
+    setActiveSink(sink)
+    try {
+      db.db.exec("UPDATE profile_state_documents SET revision = 7 WHERE domain = 'settings'")
+      store.updateSettings({ terminalFontFamily: marker })
+      const save = () => store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      db.db.exec("UPDATE profile_state_documents SET revision = 1 WHERE domain = 'settings'")
+      await save()
+      db.db
+        .prepare(
+          "UPDATE profile_state_documents SET domain = ?, payload = 'null' WHERE domain = 'settings'"
+        )
+        .run(marker)
+      store.updateSettings({ terminalFontFamily: `${marker}2` })
+      await expect(save()).rejects.toThrow(marker)
+      await sink.flushAsync()
+      const trace = readFileSync(sink.filePath, 'utf8')
+      const records = getCrashBreadcrumbSnapshot().filter(
+        (b) => b.name === 'profile_state_write_refused'
+      )
+      expect(records.map((b) => b.data)).toEqual([
+        expect.objectContaining({
+          errorCode: 'corrupt-document',
+          domain: 'settings',
+          outcome: 'known-failure',
+          actualRevision: 1,
+          rowRevision: 7
+        }),
+        expect.objectContaining({ domain: 'unknown' })
+      ])
+      expect(trace.match(/profile_state_write_refused/g)).toHaveLength(2)
+      expect(trace + JSON.stringify(records)).not.toContain(marker)
+    } finally {
+      setActiveSink(null)
+      sink.close()
+      db.db.close()
+      await store.freezeWritesAsync().catch(() => {})
+    }
+  })
+
   it('commits full, selective, automation and byte payloads and releases the database', async () => {
     const f = fixture()
     const client = clientFor(f.initialization)
