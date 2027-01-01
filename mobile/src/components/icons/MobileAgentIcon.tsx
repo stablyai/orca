@@ -6,6 +6,7 @@ import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
 import { radii } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
+import { useRegisteredAgentMark } from '../../agents/registered-agent-marks'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { MOBILE_AGENT_ICON_ASSETS } from './mobile-agent-icon-assets'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from './AgentIcons'
@@ -193,19 +194,45 @@ export function MobileAgentIcon({
   if (agent?.faviconDomain) {
     return <FaviconIcon domain={agent.faviconDomain} size={size} />
   }
-  const label = explicitLabel ?? agent?.label ?? formatAgentTypeLabel(agentId)
-  const fallbackLetter = label.charAt(0).toUpperCase()
-  if (iconUrl) {
-    return (
-      <CustomAgentUrlIcon
-        iconUrl={iconUrl}
-        iconMonochrome={iconMonochrome}
-        fallbackLetter={fallbackLetter}
-        size={size}
-      />
-    )
-  }
-  return <AgentLetterIcon letter={fallbackLetter} size={size} />
+  return (
+    <RegisteredAgentIcon
+      agentId={agentId}
+      label={explicitLabel ?? agent?.label}
+      iconUrl={iconUrl}
+      iconMonochrome={iconMonochrome}
+      size={size}
+    />
+  )
+}
+
+/** An agent this build has no mark for: the logo its computer gave, else its first letter. */
+function RegisteredAgentIcon({
+  agentId,
+  label,
+  iconUrl,
+  iconMonochrome,
+  size
+}: {
+  agentId: string
+  label?: string
+  iconUrl?: string
+  iconMonochrome?: boolean
+  size: number
+}) {
+  const registered = useRegisteredAgentMark(agentId)
+  const mark = iconUrl ? { iconUrl, iconMonochrome } : registered
+  const name = label ?? registered?.displayName ?? formatAgentTypeLabel(agentId)
+  const fallbackLetter = name.charAt(0).toUpperCase()
+  return mark?.iconUrl ? (
+    <CustomAgentUrlIcon
+      iconUrl={mark.iconUrl}
+      iconMonochrome={mark.iconMonochrome}
+      fallbackLetter={fallbackLetter}
+      size={size}
+    />
+  ) : (
+    <AgentLetterIcon letter={fallbackLetter} size={size} />
+  )
 }
 
 const styles = StyleSheet.create({

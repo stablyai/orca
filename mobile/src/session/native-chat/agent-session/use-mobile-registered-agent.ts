@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { rememberRegisteredAgentMarks } from '../../../agents/registered-agent-marks'
 import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult,
@@ -12,10 +13,12 @@ const AGENTS_READ_RETRIES_MS = [2_000, 8_000, 30_000]
 export function readMobileRegisteredAgents(
   client: RpcClient
 ): Promise<AgentSessionRegisteredAgent[] | null> {
-  return client
+  const read = client
     .sendRequest(AGENT_SESSION_AGENTS_METHOD, {})
     .then((response) => (response.ok ? decodeAgentSessionAgentsResult(response.result) : null))
     .catch(() => null)
+  void read.then(rememberRegisteredAgentMarks)
+  return read
 }
 
 /** One stretch of discovery: a client, its generation, and one supported, unlearned spell. Its
