@@ -166,17 +166,6 @@ export function applyJournalDomainControlCommand(
             : 'queue_resumed_sequence'
           db.prepare(`UPDATE journal_chat_state SET ${mark}=?
           WHERE session_id=? AND epoch=?`).run(sequence, target.sessionId, target.epoch)
-          if (operation.resumeInterrupted) {
-            return db
-              .prepare(`UPDATE journal_queue_cards INDEXED BY journal_queue_order
-                SET payload_json=json_set(payload_json,'$.returnedReason',NULL,'$.returnedRejection',NULL)
-                WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'
-                  AND json_extract(payload_json,'$.returnedRejection.kind')='hostRestarted'
-                RETURNING message_id`)
-              .all(target.sessionId, target.epoch)
-              .map((row) => String(row.message_id))
-          }
-          return []
         }
       })
       return result

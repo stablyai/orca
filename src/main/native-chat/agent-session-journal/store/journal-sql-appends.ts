@@ -14,6 +14,7 @@ import type {
   JournalShutdownCutInput,
   JournalCommandSettlementInput,
   JournalCommandOpenInput,
+  JournalHandoverClaimInput,
   JournalHandoverInput,
   JournalItemAppendInput,
   JournalItemAppendOptions,
@@ -34,10 +35,7 @@ import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import type { JournalSqlReads } from '../journal-sql-reads'
 import type { JournalSqlStoreOperation, JournalSqlStorePrepare } from './journal-sql-store'
 import type { JournalWriterCommit } from '../writing/journal-writer-changes'
-import {
-  isAssistantOutputWrite,
-  type JournalHandoverClaimInput
-} from '../writing/journal-writer-command'
+import { isAssistantOutputWrite } from '../writing/journal-writer-command'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from '../writing/journal-writer-step'
 import type { StoppedHistoryDelivery } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -307,9 +305,7 @@ export abstract class SqlJournalAppends {
   }
 
   appendQueueResume(fence: number, receipt?: JournalOperationReceipt): Promise<AgentJournalCursor> {
-    return this.answerOf(
-      this.write({ kind: 'queue-resume', fence, resumeInterrupted: true }, receipted(receipt))
-    )
+    return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
   }
 
   appendQueueReopen(

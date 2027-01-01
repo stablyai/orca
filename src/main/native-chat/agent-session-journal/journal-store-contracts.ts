@@ -228,6 +228,16 @@ export type JournalHandoverInput = Pick<
   'clientMessageId' | 'fence' | 'turnScope'
 > & { body: AgentJournalMessageItem }
 
+export type JournalHandoverClaimInput = Pick<
+  Required<Extract<ResolveDispatchInput, { state: 'pending' }>>,
+  'clientMessageId' | 'fence' | 'turnScope' | 'carries' | 'handedOverAt'
+> & {
+  /** Names the attempt: a later one can reuse the message id. */
+  acceptedSequence: number | undefined
+  /** The same owner's claim, moved to its new agent process. */
+  renew: boolean
+}
+
 export type JournalCommandSettlementInput = {
   dispatch: Extract<ResolveDispatchInput, { state: 'rejected' | 'unknown' }>
   failureBody?: Extract<AgentJournalItemBody, { kind: 'status' }>
