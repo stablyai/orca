@@ -197,6 +197,8 @@ export type ActingMail = {
   /** Sent by a teammate's Orca over the share of the bot it reaches: it is their ask, never the
    *  owner's, and lands in their Home. */
   teammate?: { accountId: string }
+  /** Pulled from the host of an agent shared with this account: its owner's ask, never this one's. */
+  sharedBy?: ReturnType<typeof botShareAskerOf>
 }
 
 /** Who the sender acts for; null for a bot's own worker, or its background job, mailing its own chat:
@@ -209,9 +211,11 @@ export async function readActingSender(
   /** Null for a bot on another computer: its mail is never a bot's own chat here. */
   receiving: ReceivingBot | null
 ): Promise<ActingSender | null> {
-  if (mail.teammate && receiving) {
+  const asker =
+    mail.sharedBy ??
+    (mail.teammate && receiving && botShareAskerOf(receiving.bot, mail.teammate.accountId))
+  if (asker) {
     // Their computer's owner is the teammate, so the owner it carries is them, never this one.
-    const asker = botShareAskerOf(receiving.bot, mail.teammate.accountId)
     const asTeammate = (entry: BotRequestAsker) => (entry.kind === 'owner' ? asker : entry)
     const carried = mail.carriedAskers?.map(asTeammate)
     const isFor = mail.carriedIsFor?.map(asTeammate)

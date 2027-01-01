@@ -6,6 +6,7 @@ import { sentPostMark, type SentPostMark } from '../../../automations/automation
 import { agentMessagePrimarySender } from '../../../agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../agent-session/view/messages/agent-message-preview-line'
+import { automationResultWords } from '../../../bots/automations/bot-automation-result-note'
 import { isBotItemMailSource } from '../../../bots/items/bot-item-owner'
 import { botItemQuestionLine } from '../../../bots/items/bot-item-ask'
 import { BOT_CONTEXT_NOTE_COPY, type BotContextChange } from '../../../bots/turns/bot-context-note'
@@ -183,7 +184,7 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
   if (notice?.automationResult) {
     return {
       sender: notice.automationResult.automationName,
-      line: firstLine(notice.automationResult.result),
+      line: firstLine(automationResultWords(notice.automationResult)),
       mark: sentPostMark(notice.automationResult) ?? 'automation'
     }
   }

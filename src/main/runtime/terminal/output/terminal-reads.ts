@@ -91,6 +91,7 @@ export class TerminalReads {
       partialLine: leaf.tailPartialLine,
       completedLineCount: leaf.tailLinesTotal,
       bufferTruncated: leaf.tailTruncated,
+      cutLineNumbers: leaf.tailCutLineNumbers,
       cursor: opts.cursor,
       limit: opts.limit
     })

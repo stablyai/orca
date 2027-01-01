@@ -111,7 +111,8 @@ async function runCodexLoginProcess(
       (hostCodexCommand === 'codex' || isWindowsOnlyAgentCommand(hostCodexCommand)) &&
       dependencies.resolveBaseEnvironment
     ) {
-      const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+      const { recoverAccountCommand, startFindsAccountCommand } =
+        await import('../../providers/accounts/account-cli-command')
       const recovered = await waitForPromiseWithSignal(
         recoverAccountCommand(
           'codex',
@@ -126,6 +127,13 @@ async function runCodexLoginProcess(
         hostCodexCommand = recovered.command
         chatBase = recovered.env
         networkKeys = [...CODEX_NETWORK_KEYS, 'PATH']
+      } else if (
+        !(await waitForPromiseWithSignal(
+          startFindsAccountCommand('codex', hostCodexCommand, controller.signal),
+          controller.signal
+        ))
+      ) {
+        throw codexLoginSpawnError(hostCodexCommand)
       }
     }
   }
