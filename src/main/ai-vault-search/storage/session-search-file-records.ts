@@ -322,14 +322,15 @@ export class SessionSearchFileRecords {
       if (this.closed) {
         return []
       }
-      const page =
+      const page: SqliteRow[] =
         afterPath === null
           ? firstStmt.all(FILES_PAGE_SIZE)
           : nextStmt.all(afterPath, FILES_PAGE_SIZE)
       for (const row of page) {
         rows.push(mapFileRow(row))
       }
-      const last = page.length === FILES_PAGE_SIZE ? rows.at(-1) : undefined
+      const last: SessionSearchFileRow | undefined =
+        page.length === FILES_PAGE_SIZE ? rows.at(-1) : undefined
       if (!last) {
         return rows
       }
@@ -360,7 +361,7 @@ export class SessionSearchFileRecords {
       if (this.closed || signal?.aborted) {
         return []
       }
-      const page =
+      const page: SqliteRow[] =
         cursor === null
           ? firstStmt.all(pageSize)
           : tieStmt.all(cursor.mtimeMs, cursor.rowId, pageSize)
@@ -376,9 +377,9 @@ export class SessionSearchFileRecords {
           }
         }
       }
-      const last = page.length === pageSize ? page.at(-1) : undefined
-      const mtimeMs = Number(last?.mtime_ms)
-      const rowId = Number(last?.row_id)
+      const last: SqliteRow | undefined = page.length === pageSize ? page.at(-1) : undefined
+      const mtimeMs: number = Number(last?.mtime_ms)
+      const rowId: number = Number(last?.row_id)
       if (!last || !Number.isFinite(mtimeMs) || !Number.isSafeInteger(rowId)) {
         return result
       }

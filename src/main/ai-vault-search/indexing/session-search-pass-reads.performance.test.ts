@@ -77,7 +77,8 @@ function seedHistoricalFiles(
 it('uses targeted lookups and mtime-indexed retirement on recent passes', async () => {
   const harness = await openSessionSearchIndexerHarness('orca-search-pass-reads-recent')
   const dbPath = join(harness.root, 'search.sqlite')
-  const otherRoot = join(harness.root, 'other-claude')
+  // Keep historical rows outside harness.root (the isolated orcaJournalDbPath directory).
+  const otherRoot = `${harness.root}-other-claude`
   const deletedPath = join(harness.claudeProjectDir, 'deleted-recent.jsonl')
   const errors: unknown[] = []
   let store = new SessionSearchDirectStore(dbPath, (error) => errors.push(error))
@@ -148,7 +149,7 @@ it('uses targeted lookups and mtime-indexed retirement on recent passes', async 
 it('yields across pages on full sweeps without N+1 indexedFile queries', async () => {
   const harness = await openSessionSearchIndexerHarness('orca-search-pass-reads-full')
   const dbPath = join(harness.root, 'search.sqlite')
-  const otherRoot = join(harness.root, 'other-claude')
+  const otherRoot = `${harness.root}-other-claude`
   const partialPath = join(otherRoot, 'partial-row.jsonl')
   const errors: unknown[] = []
   let store = new SessionSearchDirectStore(dbPath, (error) => errors.push(error))
