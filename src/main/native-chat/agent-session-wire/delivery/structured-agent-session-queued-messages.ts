@@ -23,7 +23,6 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
 import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
-import { endQueueLook, startQueueLook } from './structured-agent-session-arriving-mail'
 import {
   admitQueuedMessage,
   hasQueuedAgentMail,
@@ -45,8 +44,8 @@ type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
-  /** Publish again: mail left out until the drain looked at it waits after all. */
-  publishWaiting?: (sessionId: string, journal: SqlAgentSessionJournal) => void
+  /** A check ended: mail left out of the published queue while it ran is due. */
+  publishLeftOut?: (sessionId: string) => void
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
@@ -64,6 +63,8 @@ type QueuedMessageDrainDeps = {
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
+  /** Chats whose queue is being checked now. Every check's end clears its chat, failed ones too. */
+  readonly checking = new Set<string>()
   private readonly retries = new WeakMap<
     StructuredAgentSessionHostSession,
     { delay: number; timer: NodeJS.Timeout }
@@ -85,7 +86,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
-    startQueueLook(journal)
+    this.checking.add(sessionId)
     if (this.scheduled.has(sessionId)) {
       return
     }
@@ -95,7 +96,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
         this.scheduled.delete(sessionId)
         return this.step(sessionId)
       })
-      // After a claim the next look is already scheduled, and takes the next card.
+      // After a claim the check already scheduled goes on to the next card.
       .then((claimed) => claimed && this.scheduled.has(sessionId))
       .catch((error: unknown) => {
         this.scheduled.delete(sessionId)
@@ -105,16 +106,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
           error
         })
       })
-      .then((looksAgain) => {
-        if (looksAgain || !endQueueLook(journal)) {
-          return
-        }
-        // Publishing wakes the drain, which has just looked; a failed look waits for its own retry.
-        const due = this.scheduled.has(sessionId)
-        this.scheduled.add(sessionId)
-        this.deps.publishWaiting?.(sessionId, journal)
-        if (!due) {
-          this.scheduled.delete(sessionId)
+      .then((checksNext) => {
+        if (!checksNext) {
+          this.checking.delete(sessionId)
+          this.deps.publishLeftOut?.(sessionId)
         }
       })
   }

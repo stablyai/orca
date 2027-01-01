@@ -167,18 +167,14 @@ it('neither loses nor repeats a message when an update closes partway through a 
   }
 })
 
-it('shows mail to current and older readers when the look that should hand it over fails', async () => {
-  let broken = false
-  const looked = vi.fn((): 'owed' => {
-    if (broken) {
-      throw new Error('mailbox unreadable')
-    }
-    return 'owed'
-  })
-  const current = await turnWithUnread('mail', { hostDeps: { queuedAgentMessageOwed: looked } })
+/** The queued message ids a current and an older reader were last sent. */
+async function shownTo(current: QueuedMessageTestRig): Promise<Record<string, string[]>> {
   const shown: Record<string, string[]> = {}
-  const subscribe = (id: string, reader: { projectJournalEvent?: typeof queuedImageReaderEvent }) =>
-    current.host.subscribe({
+  for (const [id, reader] of Object.entries({
+    current: {},
+    older: { projectJournalEvent: queuedImageReaderEvent }
+  })) {
+    await current.host.subscribe({
       id,
       sessionId: SESSION,
       ...reader,
@@ -190,16 +186,67 @@ it('shows mail to current and older readers when the look that should hand it ov
         }
       }
     })
-  await subscribe('current', {})
-  await subscribe('older', { projectJournalEvent: queuedImageReaderEvent })
+  }
+  return shown
+}
+
+it('shows mail to current and older readers when the check that should hand it over fails', async () => {
+  let broken = false
+  const checked = vi.fn((): 'owed' => {
+    if (broken) {
+      throw new Error('mailbox unreadable')
+    }
+    return 'owed'
+  })
+  const current = await turnWithUnread('mail', { hostDeps: { queuedAgentMessageOwed: checked } })
+  const shown = await shownTo(current)
   await eventually(() => expect(shown).toEqual({ current: [], older: [] }))
 
   broken = true
-  looked.mockClear()
+  checked.mockClear()
   const { id, result } = current.send('late', 'queue-if-active', { internal: true, from: MAIL })
   await result
   await eventually(() => expect(shown).toEqual({ current: [id], older: [id] }))
-  // Showing it starts no further look.
-  expect(looked).toHaveBeenCalledTimes(1)
+  // Showing it starts no further check.
+  expect(checked).toHaveBeenCalledTimes(1)
   expect(texts(current)).toEqual(['work on this', 'unread'])
+})
+
+it('shows mail that arrived on a journal opened while a check of the one before it was due', async () => {
+  const current = await turnWithUnread('mail')
+  const ordinary = await queue(current, 'ordinary')
+  const shown = await shownTo(current)
+  await eventually(() => expect(shown).toEqual({ current: [ordinary], older: [ordinary] }))
+
+  const lane = Promise.withResolvers<void>()
+  const held = current.host.serialize(SESSION, () => lane.promise)
+  current.host.queued.drain.schedule(SESSION)
+  const { sessions } = current.host.collaboratorsForTests()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: another handle on the same journal, as a reopen gives.
+  const reopened = Object.create(current.journal()) as ReturnType<typeof current.journal>
+  sessions.set(SESSION, { ...sessions.get(SESSION)!, journal: reopened })
+  current.host.queued.drain.schedule(SESSION)
+  await eventually(async () => expect(await current.drafts()).toHaveLength(1))
+  // A Task joins no running turn, so the check leaves it waiting.
+  await reopened.queuedMessages.insert({
+    messageId: 'task',
+    body: {
+      ...hostTestMessage('task'),
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: { message: 'task', runId: 'run-1', taskId: 'task-1', dispatchId: 'd-1' }
+      }
+    },
+    unattended: true,
+    deliveryMode: 'queue'
+  })
+  // Left out while the check is due.
+  await eventually(async () => expect(await current.drafts()).toHaveLength(1))
+
+  lane.resolve()
+  await held
+  await eventually(() =>
+    expect(shown).toEqual({ current: [ordinary, 'task'], older: [ordinary, 'task'] })
+  )
 })
