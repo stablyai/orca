@@ -70,12 +70,12 @@ it('does not rebase and merge commits pushed after the review', async () => {
 
 it('keeps every commit when the user chose merge or rebase and the merge request has squash on', async () => {
   for (const method of ['merge', 'rebase'] as const) {
-    server.squash = true
+    Object.assign(server, { squash: true, merged: null, landed: null })
     expect(await mergeWith(method)).toEqual({ ok: true })
     expect(server.landed).toBe('every commit')
   }
 
-  server.squash = true
+  Object.assign(server, { squash: true, merged: null, landed: null })
   expect(await mergeWith(undefined)).toEqual({ ok: true })
   expect(server.landed).toBe('one squashed commit')
 })
