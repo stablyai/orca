@@ -30,8 +30,8 @@ import { requireInstalledStructuredHost } from './structured-sessions/creation/s
 
 /** By bot, the home this computer packed last. Lost by a restart, then the next copy is a whole one. */
 const lastHomes = new Map<string, PackedHome & { moveId: string; sessionIds: string[] }>()
-/** By bot, the packing that began last. An earlier one that hung may still end after it. */
-const packings = new Map<string, Promise<unknown>>()
+/** By bot, the packing that began last. One whose try is over may still hang, and end after it. */
+const packings = new Map<string, object>()
 const lastHomeOf = ({ botId, moveId }: Pick<BotMoveIdentity, 'moveId' | 'botId'>) => {
   const last = lastHomes.get(botId)
   return last?.moveId === moveId ? last : undefined
@@ -44,6 +44,9 @@ export async function packBot(
   files: Set<string>
 ): Promise<ChatMoveTransferReply> {
   const { records } = ctx.runtime.parts.bots
+  // Before anything is waited for.
+  const packing = {}
+  packings.set(botId, packing)
   const stores = movedRecordStores(ctx.runtime)
   const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')
@@ -55,7 +58,7 @@ export async function packBot(
   const home = botHomeFolder(bot)
   const uploads = agentSessionAttachmentStoreRoot(root)
   const last = lastHomeOf({ botId, moveId })
-  const packing = holdTransfer(path, async () =>
+  const work = holdTransfer(path, async () =>
     packBotFolder(
       home,
       path,
@@ -63,8 +66,7 @@ export async function packBot(
       last?.copy === since ? last : undefined
     )
   )
-  packings.set(botId, packing)
-  const { leftOut, packed, ...file } = await packing.catch(async (error: unknown) => {
+  const { leftOut, packed, ...file } = await work.catch(async (error: unknown) => {
     await discardChatFile(root, { id })
     throw error
   })
