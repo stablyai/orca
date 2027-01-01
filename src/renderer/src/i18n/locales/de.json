@@ -26445,7 +26445,10 @@
       "modeLatestStatus": "Letzter Stand (empfohlen)",
       "modeFullTranscript": "Vollständiges Transkript",
       "modeFullCost": "Langsamer und verbraucht mehr von deinem Plan oder API-Guthaben.",
-      "startSessionSentence": "Sitzung starten"
+      "startSessionSentence": "Sitzung starten",
+      "sentShort": "Kontext an {{agent}} gesendet",
+      "openWorkspaceNamed": "{{workspace}} öffnen",
+      "openWorkspace": "Öffnen"
     },
     "status": {
       "bar": {
@@ -28431,6 +28434,11 @@
       "loading": "Submodul-Änderungen werden geladen…",
       "empty": "Keine Änderungen im Submodul",
       "loadFailed": "Submodul-Änderungen konnten nicht geladen werden"
+    },
+    "detachedHead": {
+      "sidebarLabel": "Losgelöster HEAD @ {{head}}",
+      "label": "Losgelöster HEAD · {{head}}",
+      "tooltip": "Losgelöster HEAD bei {{head}}"
     },
     "branchPicker": {
       "switch": "Branch wechseln: {{branch}}",
@@ -36868,6 +36876,15 @@
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
     "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticDefaultHelp": "Aktualisiert Claude Code. Erneut auswählen, um weitere hinzuzufügen.",
+    "autoHelpLabel": "Über automatische Aktualisierungen der Agenten-CLIs",
+    "autoHelpTitle": "Was „Auto-Update“ umfasst",
+    "autoHelpScope": "Läuft zwischen Sitzungen unter macOS und Linux, auch auf gekoppelten Servern.",
+    "autoHelpDefaultLabel": "Standardmäßig",
+    "autoHelpDefaultBody": "Native Claude-Code-Installationen.",
+    "autoHelpExplicitLabel": "Nach Auswahl von „Auto-Update“",
+    "autoHelpExplicitBody": "Umfasst auch verifizierte Installationen von OpenCode 2, App-Bundles von Claude Code unter macOS sowie Codex, das auf Macs mit Apple Chip mit npm unter ~/.local installiert wurde.",
+    "autoHelpManualNote": "Andere CLIs, andere Installationen über Paketmanager und Installationen unter Windows werden manuell aktualisiert.",
     "automaticOnceChosen": "Wähle „{{mode}}“ in den Einstellungen erneut aus, um automatisch zu aktualisieren: {{clis}}",
     "veto": "Automatische Updates auf {{host}} nicht verfügbar",
     "saved": "Gespeichert",
