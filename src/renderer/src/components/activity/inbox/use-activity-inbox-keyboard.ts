@@ -41,7 +41,8 @@ function useOpenedRowFocusHandoff({
     const lastOrderedKeys = lastOrderedKeysRef.current
     lastOrderedKeysRef.current = orderedKeys
     // The list can render into the Activity window, whose document is not this one.
-    const doc = listRef.current?.ownerDocument ?? document
+    const doc =
+      listRef.current?.ownerDocument ?? fallbackFocusRef.current?.ownerDocument ?? document
     if (
       openedKey === null ||
       focusedRowKeyRef.current !== openedKey ||
