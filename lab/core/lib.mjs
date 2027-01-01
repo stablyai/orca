@@ -11,7 +11,9 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const must = (c, m) => { if (!c) throw new Error(m) }
 export const sh = (c) => { const r = spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 28 }); must(r.status === 0, `${c.slice(0, 90)}: ${r.stderr.slice(-300)}`); return r.stdout.trim() }
 export const until = async (what, f, ms, every = 50) => { const end = Date.now() + ms; let last; for (;;) { try { const v = await f(); if (v) return v; last = v } catch (e) { last = e.message } if (Date.now() > end) throw new Error(`timed out: ${what}: ${String(last).slice(0, 200)}`); await sleep(every) } }
-const SHIPPED = `${ROOT}/out/shipped/orca-runtime`, CORE = `${ROOT}/out/desktop-bun-aot-core/orca-runtime-core`
+const SHIPPED = `${ROOT}/out/shipped/orca-runtime`, CORES = { bun: `${ROOT}/out/desktop-bun-aot-core/orca-runtime-core`, list: `${ROOT}/out/desktop-bun-aot-core-list/orca-runtime-core`, rec: `${ROOT}/out/desktop-bun-aot-core-rec/orca-runtime-core` }
+// 'bun-one' is 'bun' with the kernel mapping one page per fault; 'list' is the program with the new start order, 'rec' the one that records it.
+export const coreOf = (side) => CORES[side.split('-')[0]]
 // Packaged apps keep the terminal daemon on Node; the development override alone would put it on Bun. exec leaves no extra process.
 const helperLauncher = (program) => {
   const file = `${LAB}/launch-${path.basename(program)}`
@@ -27,9 +29,10 @@ exec '${program}' "$@"
 export const sideEnv = (side) => ({
   ORCA_DESKTOP_CORE_OWNER: side.startsWith('main') ? 'main' : 'backend',
   // One Bun program per side: what ships today, or the one that also holds the core.
-  ORCA_DESKTOP_BUN_AOT_RUNTIME: helperLauncher(side.startsWith('bun') ? CORE : SHIPPED),
+  ORCA_DESKTOP_BUN_AOT_RUNTIME: helperLauncher(coreOf(side) ?? SHIPPED),
   // Read only by the line the workflow adds: a core on Bun otherwise always starts the daemon from its own program.
-  ...(side.startsWith('bun') ? { ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: CORE, ORCA_LAB_DAEMON: helperLauncher(CORE) } : {})
+  ...(coreOf(side) ? { ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: coreOf(side), ORCA_LAB_DAEMON: helperLauncher(coreOf(side)) } : {}),
+  ...(side === 'rec' ? { BUN_AOT_ORDER_OUT: `${LAB}/orders/p-%p.order` } : {})
 })
 export async function launch(side, log) {
   for (const d of ['.config', '.cache', '.local/share', '.claude', '.codex', 'tmp']) fs.mkdirSync(`${HOME}/${d}`, { recursive: true })
@@ -53,7 +56,7 @@ export async function launch(side, log) {
   page.on('console', (m) => { if (m.type() === 'error') { errors.push(`window: ${m.text().slice(0, 260)}`); out.write(`window: ${m.text()}\n`) } })
   const windowMs = Date.now() - at
   await until('the core answers', () => page.evaluate(async () => (await window.api.runtime.call({ method: 'worktree.list', params: { limit: 5 } })).ok), 120000, 20)
-  return { app, page, child, errors, at, windowMs, coreMs: Date.now() - at, close: async () => { await Promise.race([app.close().catch(() => {}), sleep(40000)]); if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); errors.push('the app had to be killed at quit') } out.end(); spawnSync('bash', ['-c', 'pkill -9 -f daemon-entry; pkill -9 -f orca-terminal-host; pkill -9 -f terminal-streamer; pkill -9 -f orca-runtime; sleep 1']) } }
+  return { app, page, child, errors, at, windowMs, coreMs: Date.now() - at, close: async () => { await Promise.race([app.close().catch(() => {}), sleep(40000)]); if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); errors.push('the app had to be killed at quit') } out.end(); if (side === 'rec') spawnSync('bash', ['-c', 'for i in $(seq 60); do pgrep -f [o]rca-runtime-core.--orca >/dev/null || break; sleep .5; done']); spawnSync('bash', ['-c', 'pkill -9 -f daemon-entry; pkill -9 -f orca-terminal-host; pkill -9 -f terminal-streamer; pkill -9 -f orca-runtime; sleep 1']) } }
 }
 export const rpc = (page, method, params = {}) => page.evaluate(async (a) => { const r = await window.api.runtime.call(a); if (!r.ok) throw new Error(`${a.method}: ${JSON.stringify(r.error).slice(0, 300)}`); return r.result }, { method, params })
 export const worktrees = async (page) => (await rpc(page, 'worktree.list', { limit: 5000 })).worktrees.filter((w) => /\/wt\/wt-\d{4}$/.test(w.path)).sort((a, b) => (a.path < b.path ? -1 : 1))

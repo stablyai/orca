@@ -20,6 +20,8 @@ const read = async () => {
   const be = await backendPid(), all = JSON.parse(spawnSync('sudo', ['python3', '-I', `${import.meta.dirname}/smaps.py`, `${ROOT}/`], { encoding: 'utf8', maxBuffer: 1 << 28 }).stdout)
   const orca = all.filter((p) => p.exe.startsWith(`${ROOT}/`)), by = {}, tot = { total: 0, own: 0, file: 0, swap: 0, n: orca.length }
   for (const p of orca) { const k = kind(p, be), b = (by[k] ??= { n: 0, total: 0, own: 0, file: 0 }); b.n++; for (const s of ['own', 'program', 'files']) { const v = p[s], f = s === 'own' ? 0 : v.Pss - v.Pss_Dirty; for (const q of [b, tot]) { q.total += v.Pss + v.SwapPss; q.file += f; q.own += v.Pss + v.SwapPss - f } tot.swap += v.SwapPss } }
+  const core = orca.find((p) => kind(p, be) === 'core')
+  if (core && l.coreOf(SIDE)) tot.coreMaps = core.maps
   for (const q of [tot, ...Object.values(by)]) for (const k of ['total', 'own', 'file', 'swap']) if (k in q) q[k] = MB(q[k])
   return { ...tot, by }
 }
@@ -28,8 +30,10 @@ const strictSide = (m) => {
   must(m.by.daemon?.n === 1, `daemon: ${JSON.stringify(Object.keys(m.by))}`)
   const d = sh(`readlink /proc/$(pgrep -f [d]aemon-entry | head -1)/exe`); must(/electron$/.test(d), `daemon is ${d}`)
   must(SIDE.startsWith('main') ? !m.by.core : m.by.core?.n === 1, `core process: ${JSON.stringify(m.by.core)}`)
-  if (!SIDE.startsWith('main')) { const c = sh('pgrep -fa "[o]rca-runtime-core --orca-internal-child backend-entry" || true'); must(Boolean(c) === SIDE.startsWith('bun'), `core program: ${c || 'electron'}`) }
+  if (!SIDE.startsWith('main')) { const c = sh('pgrep -fa "[o]rca-runtime-core --orca-internal-child backend-entry" || true'); must((c.includes(l.coreOf(SIDE) ?? 'none')) === Boolean(l.coreOf(SIDE)) && (l.coreOf(SIDE) ? true : !c), `core program: ${c || 'electron'}`) }
 }
+// Which parts of the program file the core has mapped.
+const sections = (label) => { if (!l.coreOf(SIDE)) return; const r = spawnSync('bash', ['-c', `sudo python3 -I '${import.meta.dirname}/pages.py' $(pgrep -f '^${l.coreOf(SIDE)} --orca-internal-child backend-entry' | head -1) '${l.coreOf(SIDE)}'`], { encoding: 'utf8', maxBuffer: 1 << 28 }); fs.writeFileSync(`${OUT}/sections-${label}.txt`, r.stdout + r.stderr) }
 // CPU of every Orca process, kept after one ends.
 const ticks = new Map()
 const cpuScan = () => { for (const p of fs.readdirSync('/proc')) if (/^\d+$/.test(p)) try { if (!fs.readlinkSync(`/proc/${p}/exe`).startsWith(`${ROOT}/`)) continue; const s = fs.readFileSync(`/proc/${p}/stat`, 'utf8'), f = s.slice(s.lastIndexOf(')') + 2).split(' '); ticks.set(`${p}:${f[19]}`, +f[11] + +f[12]) } catch {} return new Map(ticks) }
@@ -45,15 +49,17 @@ const key = async () => {
   const w = o.page.evaluate(() => new Promise((done) => { const rows = [...document.querySelectorAll('.xterm-rows')].find((r) => r.checkVisibility() && r.offsetParent); if (!rows) return done(-2); let t = 0; const k = () => (t = performance.now()), end = (v) => { m.disconnect(); removeEventListener('keydown', k, true); done(v) }, m = new MutationObserver(() => t && end(performance.now() - t)); addEventListener('keydown', k, true); m.observe(rows, { childList: true, subtree: true, characterData: true }); setTimeout(() => end(-1), 5000) }))
   await sleep(25); await o.page.keyboard.press('x'); const v = Math.round((await w) * 10) / 10; await sleep(60); return v
 }
-fs.rmSync(`${LAB}/cur`, { recursive: true, force: true }); sh(`cp -a ${LAB}/seed-${PROFILE} ${LAB}/cur; git -C ${REPOS}/wt-0001 status --short | wc -l; cat ${ROOT}/out/main/*.js ${ROOT}/out/shipped/* ${ROOT}/out/desktop-bun-aot-core/* ${ROOT}/node_modules/electron/dist/* >/dev/null 2>&1 || true`)
+fs.rmSync(`${LAB}/cur`, { recursive: true, force: true }); sh(`cp -a ${LAB}/seed-${PROFILE} ${LAB}/cur; git -C ${REPOS}/wt-0001 status --short | wc -l; cat ${ROOT}/out/main/*.js ${ROOT}/out/shipped/* ${ROOT}/out/desktop-bun-aot-core*/* ${ROOT}/node_modules/electron/dist/* >/dev/null 2>&1 || true`)
 let home, all
+const around = /-one$/.test(SIDE) ? 4096 : 65536
 const go = await step('start', async (n) => {
+  n.around = +sh(`sudo bash -c 'mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug; echo ${around} > /sys/kernel/debug/fault_around_bytes; cat /sys/kernel/debug/fault_around_bytes'`); must(n.around === around, `fault around ${n.around}`)
   o = await l.launch(SIDE, `${OUT}/app.log`); n.windowMs = o.windowMs; n.coreMs = o.coreMs
   await until('a prompt', async () => /\$/.test(await l.text(o.page)), 60000, 20); n.usableMs = Date.now() - o.at
   n.owner = (await o.page.evaluate(() => window.api.app.desktopCoreOwner.getStatus())).appliedOwner; must(n.owner === l.sideEnv(SIDE).ORCA_DESKTOP_CORE_OWNER, `owner ${n.owner}`)
   n.visible = await o.page.evaluate(() => document.visibilityState); must(n.visible === 'visible', 'the window is hidden'); n.dialog = await l.dialogs(o.page); all = await l.worktrees(o.page); home = all.at(-1); n.projects = all.length; must(n.projects === (PROFILE === 'new' ? 1 : 20), `projects ${n.projects}`)
 })
-if (go && (await step('rest', async (n) => { await sleep(REST); Object.assign(n, await read()); checkSide(n) }))) {
+if (go && (await step('rest', async (n) => { await sleep(REST); Object.assign(n, await read()); checkSide(n); sections('rest') }))) {
   await step('work', async (n) => {
     if (PROFILE === 'new') for (let i = 2; i <= 6; i++) await l.addRepo(o.page, i)
     all = await l.worktrees(o.page); const busy = all.filter((w) => w.id !== home.id).slice(0, 5); must(busy.length === 5, 'five busy projects')
@@ -74,7 +80,7 @@ if (go && (await step('rest', async (n) => { await sleep(REST); Object.assign(n,
     n.by = n.reads.at(-1).by; n.undrawn = n.keys.filter((k) => k < 0).length
     await until('work finished', () => Date.now() > began + STREAM + 5000, STREAM, 500)
   })
-  await step('rest after work', async (n) => { await sleep(AFTER); Object.assign(n, await read()); checkSide(n); n.agents = +sh(`pgrep -fc '${STUB}/stub.cjs' || true`) })
+  await step('rest after work', async (n) => { await sleep(AFTER); Object.assign(n, await read()); checkSide(n); sections('after'); n.agents = +sh(`pgrep -fc '${STUB}/stub.cjs' || true`) })
 }
 await o?.page.screenshot({ path: `${OUT}/end.png` }).catch(() => {})
 await step('quit', async (n) => { const t = Date.now(); await o.close(); n.ms = Date.now() - t })

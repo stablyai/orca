@@ -1,0 +1,89 @@
+# SCRATCH, never merged: lab/core/RULE-order.md
+name: scratch core order probe
+on:
+  push:
+    branches: [nwparker/scratch-core-three-way]
+    paths: [lab/core/probe.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  prep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs: { j: '${{ steps.m.outputs.j }}', app: '${{ steps.m.outputs.app }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - id: m
+        run: |
+          echo "j=$(jq -c .jobs lab/core/probe.json)" >> "$GITHUB_OUTPUT"; echo "app=$(jq -r .app lab/core/probe.json)" >> "$GITHUB_OUTPUT"
+      - run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential python3 ripgrep xvfb openbox
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: electron, persist-native-cache: 'false' }
+      - uses: actions/download-artifact@v8
+        with: { name: app, path: /home/runner/dl, run-id: '${{ steps.m.outputs.app }}', github-token: '${{ github.token }}' }
+      - name: Build the program that records, and today's program again
+        run: |
+          set -euo pipefail
+          tar -I zstd -xf ~/dl/app.tzst; tar -I zstd -C /home/runner -xf ~/dl/lab.tzst; rm -rf ~/dl
+          # The same one-line change as in the build being compared with, and a switch for recording; both only in this build.
+          f=src/main/daemon/launch/daemon-launched-child-spawn.ts; test "$(grep -cF 'command: desktopAotRuntime ?? relocatedExecPath ??' $f)" = 1
+          sed -i "s/command: desktopAotRuntime ?? relocatedExecPath ??/command: desktopAotRuntime ?? process.env.ORCA_LAB_DAEMON ?? relocatedExecPath ??/" $f
+          b=config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs; test "$(grep -cF '...(recordOrder ? { aotRecordOrder' $b)" = 1
+          sed -i 's/\.\.\.(recordOrder ? { aotRecordOrder/...(recordOrder || process.env.ORCA_LAB_RECORD ? { aotRecordOrder/' $b; git diff
+          ORCA_LAB_RECORD=1 pnpm run build:desktop:bun-aot-core --no-aot-order --out-dir out/desktop-bun-aot-core-rec
+          pnpm run build:desktop:bun-aot-core --out-dir ~/again
+          ls -l out/desktop-bun-aot-core*/ ~/again; sha256sum out/desktop-bun-aot-core/orca-runtime-core ~/again/orca-runtime-core
+      - name: Record one session with work
+        run: |
+          set -euo pipefail
+          pnpm run ensure:electron-runtime; echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts >/dev/null
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; export DISPLAY=:99; (openbox >/dev/null 2>&1 &)
+          mkdir -p ~/out/rec /home/runner/lab/orders; SIDE=rec PROFILE=large TRIAL=1 OUT=$HOME/out/rec timeout 2700 node lab/core/core.mjs </dev/null 2>&1 | tee ~/out/rec/driver.log
+          jq -e '[.steps[].ok] | length == 5 and all' ~/out/rec/results.json
+          cp -r /home/runner/lab/orders ~/out/orders; ls -l ~/out/orders
+          node lab/core/merge-order.mjs /home/runner/lab/orders ~/out/core.order
+      - name: Build the program with the list
+        run: |
+          set -euo pipefail
+          pnpm run build:desktop:bun-aot-core --aot-order ~/out/core.order --out-dir out/desktop-bun-aot-core-list
+          ls -l out/desktop-bun-aot-core*/; sha256sum out/desktop-bun-aot-core*/orca-runtime-core; rm -rf out/desktop-bun-aot-core-rec /home/runner/lab/orders
+      - name: Short session with each new setting, to see that the rig works
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99; pgrep Xvfb || { (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; }
+          for side in list bun-one; do export SIDE=$side PROFILE=large TRIAL=1 OUT=$HOME/out/trial-$side; mkdir -p $OUT; timeout 2700 node lab/core/core.mjs </dev/null 2>&1 | tee $OUT/driver.log
+          jq -e '([.steps[].ok] | length == 5 and all) and .check == null' $OUT/results.json; grep -q '^total' $OUT/sections-after.txt; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: probe-prep, path: ~/out, retention-days: 14 }
+      - run: tar -I 'zstd -3 -T0' -cf ~/list.tzst out/desktop-bun-aot-core-list
+      - uses: actions/upload-artifact@v7
+        with: { name: list, path: ~/list.tzst, retention-days: 14, compression-level: 0 }
+  run:
+    needs: [prep]
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { job: '${{ fromJSON(needs.prep.outputs.j) }}' } }
+    name: probe ${{ matrix.job.round }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential python3 ripgrep xvfb openbox
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: electron, persist-native-cache: 'false' }
+      - uses: actions/download-artifact@v8
+        with: { name: app, path: /home/runner/dl, run-id: '${{ needs.prep.outputs.app }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: list, path: /home/runner/dl }
+      - name: Run
+        env: { PROFILE: large, ORDER: '${{ matrix.job.order }}' }
+        run: |
+          tar -I zstd -xf ~/dl/app.tzst; tar -I zstd -xf ~/dl/list.tzst; tar -I zstd -C /home/runner -xf ~/dl/lab.tzst; rm -rf ~/dl; pnpm run ensure:electron-runtime
+          mkdir -p ~/out; { lscpu | head -20; free -m; uname -r; sha256sum out/shipped/* out/desktop-bun-aot-core*/orca-runtime-core; } > ~/out/host.txt
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts >/dev/null
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; export DISPLAY=:99; (openbox >/dev/null 2>&1 &)
+          i=0; for side in $ORDER; do i=$((i+1)); export SIDE=$side OUT=$HOME/out/$i-$side; mkdir -p $OUT; echo "=== $i $side"; timeout 2700 node lab/core/core.mjs </dev/null 2>&1 | tee $OUT/driver.log; pkill -9 -f "$PWD/node_modules" || true; pkill -9 -f daemon-entry || true; sleep 2; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'probe-${{ matrix.job.round }}', path: ~/out, retention-days: 14 }
