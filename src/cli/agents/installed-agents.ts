@@ -11,7 +11,7 @@ import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc
 import type { InstalledCustomCliAgent } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-type InstalledAgent = { id: string; name: string; default: boolean; custom?: true }
+type InstalledAgent = { id: string; name: string; default: boolean; custom?: true; acp?: true }
 type InstalledAgentsResult = { agents: InstalledAgent[] }
 
 export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
@@ -45,8 +45,13 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
         default: false,
         custom: true as const
       }))
+    const terminalAgents = [...builtInAgents, ...customCliAgents]
+    const terminalIds = new Set(terminalAgents.map((agent) => agent.id))
+    const customAcpAgents: InstalledAgent[] = (response.result.customAcpAgents ?? [])
+      .filter((entry) => !terminalIds.has(entry.id))
+      .map(({ id, name }) => ({ id, name, default: false, custom: true, acp: true }))
     printResult<InstalledAgentsResult>(
-      { ...response, result: { agents: [...builtInAgents, ...customCliAgents] } },
+      { ...response, result: { agents: [...terminalAgents, ...customAcpAgents] } },
       json,
       formatInstalled
     )
@@ -85,6 +90,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
       result: {
         agents: response.result,
         customCliAgents: undefined,
+        customAcpAgents: undefined,
         settings
       }
     }
@@ -106,7 +112,8 @@ function formatInstalled({ agents }: InstalledAgentsResult): string {
   }
   return agents
     .map((agent) => {
-      const suffix = agent.default ? ' (default)' : agent.custom ? ' (custom CLI)' : ''
+      const custom = agent.acp ? ' (custom ACP)' : ' (custom CLI)'
+      const suffix = agent.default ? ' (default)' : agent.custom ? custom : ''
       return `${agent.id.padEnd(20)} ${agent.name}${suffix}`
     })
     .join('\n')

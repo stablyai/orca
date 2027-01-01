@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
 // Store per-device visibility locally without modifying GitHub’s field definition or syncing cosmetic settings.
+import { TYPE_FIELD_DATA_TYPE } from '#shared/github/projects/project-group-sort'
 import type { GitHubProjectField, GitHubProjectView } from '#shared/github/projects/project-types'
 
 const TYPE_FIELD_ID = '__type__'
-export const TYPE_FIELD_DATA_TYPE = '__TYPE__'
 
 // Inject Type after TITLE because row.itemType has no corresponding ProjectV2 field.
 const TYPE_FIELD: GitHubProjectField = {

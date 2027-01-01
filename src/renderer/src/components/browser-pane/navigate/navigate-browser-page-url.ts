@@ -24,6 +24,7 @@ import type {
   BrowserPageUrlSetter,
   BrowserTabPageState
 } from '../describe-page/browser-page-types'
+import { setWebviewAddress } from './set-webview-address'
 import type { MutableRefObject } from 'react'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
@@ -92,9 +93,7 @@ export function navigateBrowserPageToUrl({
         webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
       }
     }
-    issueBrowserGuestNavigation(webview, () => {
-      webview.src = targetUrl
-    })
+    issueBrowserGuestNavigation(webview, () => setWebviewAddress(webview, targetUrl))
     if (targetUrl !== ORCA_BROWSER_BLANK_URL) {
       focusWebviewNow()
     }
