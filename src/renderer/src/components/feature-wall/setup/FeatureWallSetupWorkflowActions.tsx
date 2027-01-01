@@ -14,6 +14,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import {
+  getExecutionHostLabel,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
@@ -192,11 +193,14 @@ export function SetupScriptAction(): React.JSX.Element {
     <div className="space-y-4">
       {hostLabel ? (
         <p className="max-w-2xl break-words text-sm text-muted-foreground">
-          {t(
-            'auto.components.sidebar.ImportedWorktreesVisibilityLine.repoOnHost',
-            '{{repo}} on {{host}}',
-            { repo: repo.displayName, host: hostLabel }
-          )}
+          {/* An unread host's label is its internal id. */}
+          {hostId !== LOCAL_EXECUTION_HOST_ID && hostLabel === getExecutionHostLabel(hostId)
+            ? repo.displayName
+            : t(
+                'auto.components.sidebar.ImportedWorktreesVisibilityLine.repoOnHost',
+                '{{repo}} on {{host}}',
+                { repo: repo.displayName, host: hostLabel }
+              )}
         </p>
       ) : null}
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
