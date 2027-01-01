@@ -34145,6 +34145,7 @@
         "view": "查看邀请",
         "sharedWithYou": "{{owner}} 与你共享了它",
         "uses": "使用",
+        "ownChats": "你会在 {{owner}} 的电脑上拥有自己的聊天，并使用 {{owner}} 的账号。",
         "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
         "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
         "pausesThere": "那台电脑关机时它会暂停。"
@@ -35687,6 +35688,8 @@
       "noMatch": "没有与“{{query}}”匹配的结果",
       "owner": "所有者",
       "peopleWithAccess": "有访问权限的成员",
+      "accessWarningTeam": "你分享的对象可能对{{host}}和你的账户拥有与你相同的访问权限。",
+      "fullAccess": "完全访问",
       "remove": "移除",
       "removePerson": "移除 {{name}}",
       "resendInvite": "重新发送邀请",
@@ -35706,6 +35709,7 @@
       "discardTitleOne": "要放弃邀请吗？",
       "discardTitleMany": "要放弃 {{count}} 个邀请吗？",
       "removeAccess": {
+        "stillTeam": "{{firstName}} 仍可通过团队再次获得 {{agent}}。",
         "title": "要移除 {{name}} 的访问权限吗？",
         "body": "{{firstName}} 将失去对 {{agent}} 的访问权限，其设备也会与该智能体断开连接。对方在你电脑上的工作区及其中的终端将关闭，为对方创建的自动化将暂停。对方的聊天会保留。",
         "confirm": "移除访问权限"
@@ -35725,7 +35729,17 @@
         "confirm": "授予访问权限",
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
-      "teammate": "队友"
+      "teammate": "队友",
+      "everyone": {
+        "title": "团队所有人",
+        "tooMany": "{{team}} 的人数过多。一个机器人最多可与 {{max}} 人共享。",
+        "paused": "已暂停，因为 Orca 目前无法确认 {{team}} 中有哪些人。",
+        "unreadable": "Orca 目前无法读取哪些人通过团队拥有 {{agent}}。",
+        "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
+        "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
+        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用{{host}}。"
+      },
+      "member": "成员"
     },
     "sharingPage": {
       "teammates": "队友",

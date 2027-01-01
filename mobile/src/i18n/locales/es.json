@@ -10039,6 +10039,7 @@
         "invitedYou": "{{owner}} te invitó",
         "view": "Ver invitación",
         "sharedWithYou": "{{owner}} lo compartió contigo",
+        "ownChats": "Tienes tus propios chats en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en el ordenador de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "pausesThere": "Se pausa mientras ese ordenador está apagado.",

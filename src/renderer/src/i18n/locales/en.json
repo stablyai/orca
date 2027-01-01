@@ -34661,6 +34661,7 @@
         "view": "View invite",
         "sharedWithYou": "{{owner}} shared it with you",
         "uses": "Uses",
+        "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
         "pausesThere": "It pauses while that computer is off."
@@ -35756,6 +35757,8 @@
       "noMatch": "No match for {{query}}",
       "owner": "Owner",
       "peopleWithAccess": "People with access",
+      "accessWarningTeam": "People you share with can have the same access to {{host}} and your accounts as you.",
+      "fullAccess": "Full access",
       "remove": "Remove",
       "removePerson": "Remove {{name}}",
       "resendInvite": "Resend invite",
@@ -35776,6 +35779,7 @@
       "discardTitleMany": "Discard {{count}} invites?",
       "shareWithTeammates": "Share with teammates…",
       "removeAccess": {
+        "stillTeam": "{{firstName}} can get {{agent}} again through the team.",
         "title": "Remove {{name}}’s access?",
         "body": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.",
         "confirm": "Remove access"
@@ -35795,7 +35799,17 @@
         "confirm": "Give access",
         "warning": "They’ll have the same access you have on this computer."
       },
-      "teammate": "Teammate"
+      "teammate": "Teammate",
+      "everyone": {
+        "title": "Everyone on the team",
+        "tooMany": "{{team}} has too many people. A bot can be shared with up to {{max}}.",
+        "paused": "Paused, because Orca can’t check who is on {{team}} right now.",
+        "unreadable": "Orca can’t read who has {{agent}} through the team right now.",
+        "leftOutOne": "1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
+        "leftOutMany": "{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
+        "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}."
+      },
+      "member": "Member"
     },
     "sharingPage": {
       "teammates": "Teammates",
