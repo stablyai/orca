@@ -91,6 +91,9 @@ export function buildCombinedDiffSections({
     const unsaved = unsavedSections.get(key)
     if (unsaved) {
       unsavedSections.delete(key)
+      if (retained && combinedDiffSectionMatchesEntryMetadata(unsaved, entry, treeMode)) {
+        return unsaved
+      }
       // Git changed under the edit (a stage, say), so its old side is stale once the edit is gone.
       return { ...unsaved, ...metadata, baselineStale: true }
     }

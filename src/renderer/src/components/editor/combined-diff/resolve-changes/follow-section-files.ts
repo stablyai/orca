@@ -1,10 +1,15 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import { getRetainedResolvedSnapshotEntries } from './combined-diff-git-status-signature'
 
 /** A row the tab already lists, and whether removing it would lose a loaded diff or typed text. */
-export type ListedSnapshotRow = { entry: GitStatusEntry; holdsReview: boolean }
+export type ListedSnapshotRow = {
+  entry: GitStatusEntry
+  holdsReview: boolean
+  isUnsaved: boolean
+}
 
 export function getListedSnapshotRows(
   sections: readonly DiffSection[],
@@ -13,7 +18,8 @@ export function getListedSnapshotRows(
   return sections.flatMap((section) =>
     getRetainedResolvedSnapshotEntries([section]).map((entry) => ({
       entry,
-      holdsReview: holdsReview(section)
+      holdsReview: holdsReview(section),
+      isUnsaved: hasUnsavedEdit(section)
     }))
   )
 }
@@ -88,10 +94,10 @@ export function followSectionFiles(
         !isStatusComplete ||
         livePaths.has(entry.path)
     )
-    .map(({ entry }) => {
+    .map(({ entry, isUnsaved }) => {
       const live = pendingByPath.get(entry.path)
       pendingByPath.delete(entry.path)
-      if (!live) {
+      if (!live || isUnsaved) {
         return entry
       }
       // Like the files the tab was opened with, a row keeps its counts until its area changes.

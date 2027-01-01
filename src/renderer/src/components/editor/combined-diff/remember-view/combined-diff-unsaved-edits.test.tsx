@@ -57,6 +57,19 @@ const reviewFile = makeOpenFile({
   uncommittedEntriesSnapshot: [edited, other]
 })
 
+const changesFile = {
+  ...reviewFile,
+  combinedAreaFilter: 'unstaged',
+  sourceControlOwnerHostId: 'local' as const
+}
+const created: GitStatusEntry = {
+  path: 'new.ts',
+  status: 'untracked',
+  area: 'untracked',
+  added: 1,
+  removed: 0
+}
+
 function publishStatus(entries: GitStatusEntry[]): void {
   useAppStore
     .getState()
@@ -149,13 +162,27 @@ async function openReview(file = reviewFile) {
   return view
 }
 
+type ReviewResult = Awaited<ReturnType<typeof openReview>>['result']
+
 /** What typing in a section's editor records. */
-function typeInEditedSection({ current }: Awaited<ReturnType<typeof openReview>>['result']): void {
+function typeInEditedSection({ current }: ReviewResult): void {
   act(() =>
     current.setSections((sections) =>
       sections.map((section) =>
         section.path === edited.path
           ? { ...section, modifiedContent: 'typed, not saved\n', dirty: true }
+          : section
+      )
+    )
+  )
+}
+
+function undoEditedSection({ current }: ReviewResult): void {
+  act(() =>
+    current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === edited.path
+          ? { ...section, modifiedContent: 'on disk\n', dirty: false }
           : section
       )
     )
@@ -178,6 +205,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   clearCombinedDiffViewMemory()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -203,15 +231,7 @@ async function stageThenUndoEdit(diff: () => Promise<unknown>) {
   act(() => view.result.current.requestSectionReload(0))
   const gitDiff = vi.fn(diff)
   vi.stubGlobal('api', { git: { diff: gitDiff } })
-  act(() =>
-    view.result.current.setSections((sections) =>
-      sections.map((section) =>
-        section.path === edited.path
-          ? { ...section, modifiedContent: 'on disk\n', dirty: false }
-          : section
-      )
-    )
-  )
+  undoEditedSection(view.result)
   return { ...view, gitDiff }
 }
 
@@ -335,21 +355,9 @@ it('keeps the review of a file committed after its tab was reopened and before i
 
 // Data loss: a committed file has no diff left to read, so a rebuilt list would empty its review.
 it('keeps a committed review while a new file is created, staged and committed', async () => {
-  const changesFile = {
-    ...reviewFile,
-    combinedAreaFilter: 'unstaged',
-    sourceControlOwnerHostId: 'local' as const
-  }
   const { result, unmount } = await openReview(changesFile)
   const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'on disk\n' }))
   vi.stubGlobal('api', { git: { diff: gitDiff } })
-  const created: GitStatusEntry = {
-    path: 'new.ts',
-    status: 'untracked',
-    area: 'untracked',
-    added: 1,
-    removed: 0
-  }
   const [editedSection, otherSection] = result.current.sections
   const { generation } = result.current
 
@@ -376,4 +384,53 @@ it('keeps a committed review while a new file is created, staged and committed',
     path: edited.path,
     originalContent: 'base\n'
   })
+})
+
+// Data loss: rereading the committed file once its draft is undone would empty its review.
+it('keeps a committed review when a file is created while the review has a draft', async () => {
+  const { result } = await openReview(changesFile)
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus([other]))
+  typeInEditedSection(result)
+  vi.useFakeTimers()
+  await act(async () => publishStatus([other, created]))
+  undoEditedSection(result)
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+
+  expect(result.current.sections).toMatchObject([
+    { path: edited.path, originalContent: 'base\n' },
+    { path: other.path },
+    { path: created.path, loading: false }
+  ])
+})
+
+// Data loss: listing the drafted row twice would rebuild the list and empty the committed review.
+it('keeps a committed review when a listed file with a draft moves to another area', async () => {
+  const { result } = await openReview(changesFile)
+  const added: GitStatusEntry = { ...created, status: 'added', area: 'unstaged' }
+  await act(async () => publishStatus([other, added]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  act(() =>
+    result.current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === created.path
+          ? { ...section, modifiedContent: 'draft\n', dirty: true }
+          : section
+      )
+    )
+  )
+  vi.useFakeTimers()
+  await act(async () => publishStatus([other, created]))
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+
+  expect(result.current.sections).toMatchObject([
+    { path: edited.path, originalContent: 'base\n' },
+    { path: other.path },
+    { path: created.path, modifiedContent: 'draft\n', dirty: true }
+  ])
 })
