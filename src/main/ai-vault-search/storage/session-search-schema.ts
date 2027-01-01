@@ -105,11 +105,12 @@ const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
 // Not anchored: other notes of Orca, or an automation's instructions, can come first.
+// The tokenizer keeps a word's full stop, so no phrase ends where Orca may write one.
 const OTHER_CHATS_MATCH = `user_text: (${[
   '[Orca: your other chats active in the last',
   '[Orca: your live work now',
-  '[Orca: you have no live work now',
-  '[Orca: Worker status is unavailable',
+  '[Orca: you have no live work',
+  '[Orca: Worker status is',
   'You are responding in the shared group',
   'You are answering in the shared group'
 ]

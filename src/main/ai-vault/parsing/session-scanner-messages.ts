@@ -65,7 +65,7 @@ export function addSessionText(
   addSessionContent(accumulator, args.role, args.text, args.timestamp, args)
 }
 
-function withPersonsWordsOnly(message: DecodedSessionMessage): DecodedSessionMessage {
+export function withPersonsWordsOnly(message: DecodedSessionMessage): DecodedSessionMessage {
   if (message.role !== 'user') {
     return message
   }
