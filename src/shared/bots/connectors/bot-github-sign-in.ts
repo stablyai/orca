@@ -22,11 +22,13 @@ export const ConnectorGitHubBotSignIn = lazyZodSchema(() =>
   ])
 )
 
-/** What a bot's git and gh work with in a repository. `computer`: whatever is signed in there. */
+/** What a bot's git and gh work with in a repository. `computer`: whatever is signed in there; `account`:
+ *  the one connected to the bot, in every repository. `never`: not the computer's own sign-in either. */
 export type BotGitHubSignIn =
   | { as: 'computer' }
   | { as: 'app'; login: string; token: string }
-  | { as: 'nobody'; message: string }
+  | { as: 'account'; login: string; token: string }
+  | { as: 'nobody'; message: string; never?: true }
 
 export function gitHubAppUserAddress({ login, userId }: GitHubAppUser): string {
   return `${userId}+${login}@users.noreply.github.com`
