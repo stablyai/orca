@@ -68,9 +68,14 @@ export function runVirtualizedScrollAnchorRestore<
   // Preserve within-row offset only for the same/rekeyed row; a fallback names a different row.
   const followedRow = resolvedKey === followedKey
   const offset = hasExactKey || followedRow ? anchor.offset : 0
-  // A rekey can shrink the row, such as a dissolved lineage group, and a held row can still be loading; clamp the offset.
-  const offsetWithinRow = (rowHeight: number): number =>
-    followedRow || holdAnchor ? Math.min(rowHeight, offset) : offset
+  const offsetWithinRow = (rowHeight: number): number => {
+    if (holdAnchor) {
+      // Keep a sliver of the held row in view; scrolled past, it would unmount and remount in a loop.
+      return Math.min(rowHeight - 2, offset)
+    }
+    // A rekey can shrink the row, such as a dissolved lineage group; clamp the offset.
+    return followedRow ? Math.min(rowHeight, offset) : offset
+  }
   const canConfirmFromDom = Boolean(itemElementSelector && getItemElementKey)
   const writeScrollTop = (scrollTop: number): void => {
     if (holdAnchor) {
