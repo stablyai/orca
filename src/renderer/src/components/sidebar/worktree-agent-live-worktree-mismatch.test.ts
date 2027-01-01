@@ -45,5 +45,8 @@ describe('findAgentLiveWorktree', () => {
       row('\\\\wsl.localhost\\Ubuntu\\home\\me\\acme\\.claude\\worktrees\\login')
     ]
     expect(find('/home/me/acme/.claude/worktrees/login', wsl[0], wsl)).toBe(wsl[1].path)
+    expect(find('//wsl.localhost/Ubuntu/home/me/acme/.claude/worktrees/login', wsl[0], wsl)).toBe(
+      wsl[1].path
+    )
   })
 })

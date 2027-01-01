@@ -63,7 +63,7 @@ export function useAgentElsewhereLabel(
         (copy) => worktreeCopyOwnerKey(copy) === worktreeCopyOwnerKey(copies[0])
       )
         ? copies[0]
-        : copies.find((copy) => copy.hostId === hostId)
+        : copies.find((copy) => (copy.hostId ?? 'local') === (hostId ?? 'local'))
       const live = own && findAgentLiveWorktree(cwd, own, known)
       if (!live) {
         return null

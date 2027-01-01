@@ -54,7 +54,8 @@ export function ThreadHoverCard({
       thread={thread}
       facts={{
         title: forked ? <ForkMarkedName name={title} /> : title,
-        workspace: [workspace, elsewhere].filter(Boolean).join(' · '),
+        workspace,
+        elsewhere,
         agent,
         agentIcon: <ThreadAgentIcon thread={thread} />,
         status,

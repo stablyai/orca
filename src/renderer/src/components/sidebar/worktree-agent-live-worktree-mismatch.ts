@@ -1,6 +1,7 @@
 import { worktreeCopyOwnerKey } from '@/store/slices/worktrees/metadata/worktree-copy-review-clear'
 import {
   isPathInsideOrEqual,
+  isPosixAbsolutePath,
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
@@ -15,7 +16,7 @@ type KnownWorktree = Pick<
 
 /** The path as an agent started at `cwd` spells it; one inside WSL reports Linux paths. */
 function asAgentSpells(path: string, cwd: string): string {
-  return cwd.startsWith('/')
+  return isPosixAbsolutePath(cwd)
     ? (parseWslUncPath(path)?.linuxPath ?? windowsDrivePathToLinux(path) ?? path)
     : path
 }
