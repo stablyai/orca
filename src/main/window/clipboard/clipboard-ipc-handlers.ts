@@ -3,7 +3,7 @@ import {
   writeClipboardBuffer,
   writeClipboardPng
 } from './clipboard-formats'
-import { app, clipboard, ipcMain, nativeImage } from 'electron'
+import { app, clipboard, ipcMain, nativeImage, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
@@ -48,7 +48,6 @@ import {
 } from './clipboard-remote-file-copy'
 import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upload'
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
-import { isHostWindowDocument } from '../../ipc/runtime-environments/host-window-document'
 import { translateMain } from '../../i18n/main-i18n'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
@@ -75,6 +74,8 @@ export type LocalChatAttachmentFileStore = {
 }
 
 export type ClipboardHandlerOptions = {
+  /** Whether an invoke came from a window's own document; without it, no teammate view takes a paste. */
+  isHostWindowDocument?: (event: IpcMainInvokeEvent) => boolean
   /** This machine's chat attachment store, after starting its chat host; null when it can't. */
   localChatAttachmentStore?: () => Promise<LocalChatAttachmentFileStore | null>
 }
@@ -205,7 +206,7 @@ export function registerClipboardHandlers(
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
       const { eventImageBytes: _eventImageBytes, png: _png, ...target } = args ?? {}
-      const fromWindow = isHostWindowDocument(event)
+      const fromWindow = handlerOptions.isHostWindowDocument?.(event) ?? false
       return saveRequestedClipboardImage(args, (png) =>
         saveClipboardImageBufferForTarget(png, target, handlerOptions, fromWindow)
       )
@@ -215,7 +216,7 @@ export function registerClipboardHandlers(
     assertTrustedClipboardSender(event)
     return savePastedTextAsFile(
       args,
-      isHostWindowDocument(event),
+      handlerOptions.isHostWindowDocument?.(event) ?? false,
       handlerOptions.localChatAttachmentStore
     )
   })
