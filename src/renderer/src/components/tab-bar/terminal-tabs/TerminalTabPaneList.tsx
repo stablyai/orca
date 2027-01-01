@@ -7,6 +7,9 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { usePaneHeaderTabSources, usePaneHeaderTitle } from './use-pane-header-title'
 import { focusPaneAfterActivation } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { parkedPaneTitleSlots } from '@/components/terminal/workspace-mounting/terminal-pane-title-slots'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
@@ -34,6 +37,7 @@ export function TerminalTabPaneList({
     return null
   }
   const manager = findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()
+  const slots = manager ? null : parkedPaneTitleSlots(tabId, worktreeId, layout.ptyIdsByLeafId)
   const current = manager?.getActivePane()?.leafId ?? layout.activeLeafId
   return (
     <div className="-mx-1.5 -mb-1.5 max-h-[min(50vh,20rem,calc(var(--radix-tooltip-content-available-height)-5rem))] overflow-y-auto overscroll-contain border-t border-border pt-1.5 scrollbar-sleek">
@@ -45,13 +49,25 @@ export function TerminalTabPaneList({
           titleInputs={{
             tabId,
             leafId,
-            paneId: manager?.getNumericIdForLeaf(leafId) ?? -(index + 1),
+            paneId: manager?.getNumericIdForLeaf(leafId) ?? slots?.get(leafId) ?? -(index + 1),
             folderPath,
             userTitle: layout.titlesByLeafId?.[leafId],
             tabSources
           }}
           onSelect={() => {
             dismiss()
+            // Scrollback hydration reads the saved layout before a manager can accept focus events.
+            if (!findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()) {
+              const saved = useAppStore.getState().terminalLayoutsByTabId[tabId]
+              if (!saved || !collectLeafIds(saved.root).includes(leafId)) {
+                return
+              }
+              appStoreActions.setTabLayout(tabId, {
+                ...saved,
+                activeLeafId: leafId,
+                expandedLeafId: saved.expandedLeafId ? leafId : null
+              })
+            }
             onActivate(tabId, leafId)
             focusPaneAfterActivation(tabId, leafId, { followExpansion: true })
           }}

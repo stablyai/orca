@@ -1,4 +1,11 @@
-import { useLayoutEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'
+import {
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent
+} from 'react'
 import { flushSync } from 'react-dom'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTabPreviewSelection } from './TabStripTooltipProvider'
@@ -34,6 +41,8 @@ export function TabHoverCard({
   programNameIsProse?: boolean
 }): React.JSX.Element {
   const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const [selected, select] = useTabPreviewSelection()
   const open = selected === id
   const setOpen = (next: boolean) =>
@@ -78,6 +87,19 @@ export function TabHoverCard({
       <TooltipTrigger
         asChild
         data-tab-preview-id={id}
+        ref={trigger}
+        onBlur={(event) => {
+          if (panes && content.current?.contains(event.relatedTarget)) {
+            event.preventDefault()
+          }
+        }}
+        onKeyDown={(event) => {
+          if (panes && open && event.target === event.currentTarget && event.key === 'ArrowDown') {
+            event.preventDefault()
+            event.stopPropagation()
+            content.current?.querySelector<HTMLElement>('[data-tab-pane-id]')?.focus()
+          }
+        }}
         onPointerOut={(event) => {
           // Leaving an open child hint for its own tab does not re-enter the tab trigger.
           if (
@@ -118,7 +140,29 @@ export function TabHoverCard({
         sideOffset={4}
         data-tab-hover-card="true"
         aria-label={interactive ? title : undefined}
-        onEscapeKeyDown={() => setGap(null)}
+        ref={content}
+        onBlur={(event) => {
+          if (panes && !event.currentTarget.contains(event.relatedTarget)) {
+            setGap(null)
+            setOpen(false)
+          }
+        }}
+        onKeyDown={(event) => {
+          if (!panes) {
+            return
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            trigger.current?.focus()
+            dismiss()
+          }
+        }}
+        onEscapeKeyDown={() => {
+          if (panes && content.current?.contains(document.activeElement)) {
+            trigger.current?.focus()
+          }
+          setGap(null)
+        }}
         // Why: React bubbles portal events to the tab strip, whose handlers would act on the tab.
         onContextMenu={stopTabStripEvent}
         onPointerDown={stopTabStripEvent}

@@ -55,8 +55,9 @@ export function browserTabPreview(
     !title ||
     title === url ||
     isBlankBrowserUrl(title) ||
-    /^https?:\/\//i.test(title) ||
-    (parsed?.host && label.startsWith(`${parsed.host}/`))
+    label === formatBrowserTabUrlLabel(url, t) ||
+    (parsed && label === `${parsed.host}${parsed.pathname}`) ||
+    (!/\s/.test(title) && /^https?:\/\//i.test(title) && URL.canParse(title))
   return {
     title: urlTitle ? domain || fallback : label,
     program: urlTitle ? fallback : domain || fallback
