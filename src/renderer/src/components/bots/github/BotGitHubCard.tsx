@@ -4,7 +4,11 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
-import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
+import {
+  type BotGitHubView,
+  readBotGitHub,
+  useBotGitHub
+} from '@/lib/bots/connectors/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
 import { botMemberKey, botMembersFrom, type Bot } from '#shared/bot-types'

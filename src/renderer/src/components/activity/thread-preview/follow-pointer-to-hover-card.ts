@@ -1,4 +1,7 @@
-import { inHoverCardGraceArea, type Point } from './hover-card-grace-area'
+import {
+  inHoverCardGraceArea,
+  type Point
+} from '../../../lib/overlay-interaction/hover-card-grace-area'
 import { clamp } from '#shared/numbers/clamp'
 
 // A pointer that stalls outside the gap isn't on its way to the card.
