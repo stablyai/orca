@@ -170,7 +170,8 @@ export async function requestClaudeOAuth(
     } catch (error) {
       const skip =
         error instanceof ClaudeAdmissionHeldError || error instanceof ClaudeDispatchCancelledError
-      if (!skip && !signal?.aborted) {
+      // Only usage pauses the proxy: the optional profile lookup must not hold usage back.
+      if (!skip && !signal?.aborted && url === OAUTH_USAGE_URL) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error

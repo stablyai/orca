@@ -6,8 +6,7 @@ import { requestClaudeOAuth, type ClaudeUsageAccount } from './claude-oauth-usag
 
 const OAUTH_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile'
 const PROFILE_TIMEOUT_MS = 5_000
-const PROFILE_TTL_MS = 24 * 60 * 60 * 1000
-const PROFILE_RETRY_MS = 10 * 60 * 1000
+const PROFILE_INTERVAL_MS = 30 * 60 * 1000
 const MAX_LOGINS = 64
 const KNOWN_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
 
@@ -19,7 +18,6 @@ async function fetchProfilePlan(
   account: ClaudeUsageAccount | undefined,
   signal: AbortSignal | undefined
 ): Promise<string | undefined> {
-  // Timing out through the signal keeps a slow profile from pausing the account's proxy for usage.
   const response = await requestClaudeOAuth(
     OAUTH_PROFILE_URL,
     token,
@@ -38,8 +36,8 @@ async function fetchProfilePlan(
   return plan && KNOWN_PLAN.test(plan) ? plan : undefined
 }
 
-/** The credential's plan is only written at sign-in, so a daily background lookup corrects it for later reads. */
-export function currentClaudePlan(
+/** The credential's plan is only written at sign-in, so a background lookup every half hour corrects it for later reads. */
+export function readClaudePlanAndRefresh(
   loginKey: string,
   credentialPlan: string | undefined,
   token: string,
@@ -57,11 +55,10 @@ export function currentClaudePlan(
   }
   if (login.nextLookupAt <= Date.now()) {
     const entry = login
-    entry.nextLookupAt = Date.now() + PROFILE_RETRY_MS
+    entry.nextLookupAt = Date.now() + PROFILE_INTERVAL_MS
     void fetchProfilePlan(token, account, signal).then(
       (plan) => {
         entry.profilePlan = plan
-        entry.nextLookupAt = Date.now() + PROFILE_TTL_MS
       },
       () => undefined
     )

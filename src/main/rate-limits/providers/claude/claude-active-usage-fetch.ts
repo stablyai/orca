@@ -8,7 +8,7 @@ import {
   type ClaudeOAuthCredentialReadResult,
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
-import { currentClaudePlan } from './claude-oauth-profile-plan'
+import { readClaudePlanAndRefresh } from './claude-oauth-profile-plan'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
@@ -204,7 +204,7 @@ async function readActiveClaudeRateLimits(
     return usage
   }
   const loginKey = credentials.refreshTokenHash ?? dig
-  const planType = currentClaudePlan(loginKey, credentials.planType, tok, proxy, sig)
+  const planType = readClaudePlanAndRefresh(loginKey, credentials.planType, tok, proxy, sig)
   return {
     ...usage,
     ...(planType ? { planType } : {}),
