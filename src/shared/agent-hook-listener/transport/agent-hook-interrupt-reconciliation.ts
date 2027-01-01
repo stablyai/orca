@@ -1,3 +1,4 @@
+import type { AgentInterruptInputIntent } from '../../agent-status/lifecycle/agent-interrupt-intent'
 import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
 
 export const AGENT_HOOK_INFER_INTERRUPT_METHOD = 'agent_hook.inferInterrupt' as const
@@ -7,7 +8,7 @@ type RemoteAgentInterruptRequest = {
   hostTurnRevision: string
   launchToken?: string
   providerSession: AgentProviderSessionMetadata
-  intent: 'ctrl-c' | 'plain-escape'
+  intent: AgentInterruptInputIntent
 }
 
 export type RemoteAgentInterruptDispatch = {

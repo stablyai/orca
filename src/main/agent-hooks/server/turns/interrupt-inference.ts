@@ -16,6 +16,7 @@ import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-typ
 import {
   type AgentInterruptInferenceRequest,
   isAgentInterruptInputIntent,
+  isHookOnlyClaudeProgram,
   isNavigationEscapeIntent,
   requiresDoubleEscapeInterrupt,
   shouldIgnoreInterruptIntent
@@ -49,7 +50,6 @@ export class InterruptInference {
       isStopping: (paneKey: string) => boolean | undefined
       inferQuestionAnswered: (request: AgentQuestionAnsweredInferenceRequest) => boolean
       claimedRunRestedWithoutResult: (paneKey: string) => boolean
-      hasProgramStatus: (paneKey: string) => boolean
       landHeldStop: (paneKey: string) => boolean
       restate: AgentStatusApplier['restate']
     }
@@ -194,9 +194,7 @@ export class InterruptInference {
     if (
       isNavigationEscapeIntent(harness, request.intent) &&
       !(harness === 'claude' && claudeNativeTitleConfirmed) &&
-      (payload.harness !== 'claude' ||
-        this.host.hasProgramStatus(existing.paneKey) ||
-        this.terminalInterrupts.hasActivity(existing))
+      !isHookOnlyClaudeProgram(payload.harness, existing.providerSession)
     ) {
       return false
     }
@@ -219,6 +217,7 @@ export class InterruptInference {
     }
     if (
       harness === 'claude' &&
+      !claudeNativeTitleConfirmed &&
       existing.connectionId &&
       existing.hostTurnRevision &&
       existing.providerSession

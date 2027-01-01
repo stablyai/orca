@@ -92,6 +92,18 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
   const previousBinding =
     previous && owner !== recorded ? { ...previous, agentPresence: owner } : previous
   let event = context.event
+  // Partial hooks can omit the transcript even while Claude is still working.
+  if (
+    fromHook &&
+    event.payload.harness === 'claude' &&
+    previous?.providerSession?.transcriptPath &&
+    previous.payload.agentType === event.payload.agentType &&
+    event.providerSession?.id === previous.providerSession.id &&
+    !event.providerSession.transcriptPath
+  ) {
+    const { transcriptPath } = previous.providerSession
+    event = { ...event, providerSession: { ...event.providerSession, transcriptPath } }
+  }
   if (acquired && event.agentPresence) {
     const { fallback: _fallback, ...proved } = event.agentPresence
     event = { ...event, agentPresence: rootBinding ? { ...proved, paneRoot: rootBinding } : proved }

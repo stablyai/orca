@@ -1,4 +1,4 @@
-import type { AgentType } from '../contracts/agent-status-types'
+import type { AgentStatusEntry, AgentType } from '../contracts/agent-status-types'
 
 export type AgentInterruptInputIntent = 'plain-escape' | 'ctrl-c'
 
@@ -39,6 +39,14 @@ const ESCAPE_ALSO_NAVIGATES_AGENT_TYPES: ReadonlySet<AgentType> = new Set([
   'prime-agent',
   'trae'
 ])
+
+// A terminal report without a session cannot establish that the hooks omitted the transcript.
+export function isHookOnlyClaudeProgram(
+  harness: AgentStatusEntry['harness'],
+  session: AgentStatusEntry['providerSession']
+): boolean {
+  return harness === 'claude' && session !== undefined && !session.transcriptPath
+}
 
 export function isNavigationEscapeIntent(
   agentType: AgentType | undefined,

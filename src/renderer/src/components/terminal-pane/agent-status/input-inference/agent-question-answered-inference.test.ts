@@ -4,7 +4,10 @@ import {
   type AgentStatusEntry
 } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import { normalizeAgentStatusEvent } from '@/app-shell/ipc-events/agent-status/normalize-agent-status-event'
+import {
+  normalizeAgentStatusEvent,
+  normalizeAgentStatusMetadata
+} from '@/app-shell/ipc-events/agent-status/normalize-agent-status-event'
 import { useAppStore } from '@/store'
 import { createAgentInterruptInference } from './agent-interrupt-inference'
 import { createAgentQuestionAnsweredInference } from './agent-question-answered-inference'
@@ -88,7 +91,8 @@ describe('custom Claude harness across window normalization, live row, and input
       state: 'working',
       prompt: 'ship fix',
       agentType: 'work-claude',
-      harness: 'claude'
+      harness: 'claude',
+      providerSession: { key: 'session_id', id: 'session', transcriptPath: '/session.jsonl' }
     }
 
     const normalized = normalizeAgentStatusEvent(ipcPayload)
@@ -104,7 +108,14 @@ describe('custom Claude harness across window normalization, live row, and input
 
     useAppStore
       .getState()
-      .setAgentStatus(paneKey, normalized, undefined, { updatedAt: NOW, stateStartedAt: NOW })
+      .setAgentStatus(
+        paneKey,
+        normalized,
+        undefined,
+        { updatedAt: NOW, stateStartedAt: NOW },
+        undefined,
+        normalizeAgentStatusMetadata(ipcPayload)
+      )
     const workingEntry = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
     expect(workingEntry?.agentType).toBe('work-claude')
     expect(workingEntry?.harness).toBe('claude')

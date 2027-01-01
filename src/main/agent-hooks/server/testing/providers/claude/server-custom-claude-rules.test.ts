@@ -50,9 +50,13 @@ async function postHook(
   payload: Record<string, unknown>,
   path: string
 ): Promise<void> {
+  const transcript =
+    path === CUSTOM_CLAUDE_PATH || path === BUILTIN_CLAUDE_PATH
+      ? { transcript_path: join(root, 'session.jsonl') }
+      : {}
   const response = await postHookEvent(
     receiver,
-    buildBody({ session_id: SESSION, ...payload }),
+    buildBody({ session_id: SESSION, ...transcript, ...payload }),
     path
   )
   expect(response.status).toBe(204)
@@ -124,6 +128,35 @@ it.each(['local', 'relay'])('settles a hook-only custom program on one Esc (%s)'
     expect(forwarded.at(-1)?.payload.state).toBe('done')
     expect(currentRow()?.state).toBe('done')
   }
+})
+
+it('keeps titleless custom Claude working on menu Esc across restart and a partial tool hook', async () => {
+  const escape = () => server.inferInterrupt({ ...baselineForCurrentRow(), intent: 'plain-escape' })
+  await postHook(
+    server,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'work' },
+    CUSTOM_CLAUDE_PATH
+  )
+  expect(escape()).toBe(false)
+  server.stop()
+  server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath: join(root, 'orca') })
+  expect(currentRow()?.providerSession?.transcriptPath).toBe(join(root, 'session.jsonl'))
+  await postHook(
+    server,
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: COMMAND,
+      tool_use_id: 'toolu_restart',
+      transcript_path: undefined
+    },
+    CUSTOM_CLAUDE_PATH
+  )
+  expect(currentRow()?.toolName).toBe('Bash')
+  expect(currentRow()?.providerSession?.transcriptPath).toBe(join(root, 'session.jsonl'))
+  expect(escape()).toBe(false)
+  expect(currentRow()?.state).toBe('working')
 })
 
 it('applies Claude Code rules to a custom Claude agent while keeping its custom agentType', async () => {
@@ -609,7 +642,8 @@ it('clears a relayed custom Claude permission approved while the link is down on
       hook_event_name: 'PreToolUse',
       tool_name: 'Read',
       tool_input: { file_path: 'a.ts' },
-      tool_use_id: 'toolu_after_perm'
+      tool_use_id: 'toolu_after_perm',
+      transcript_path: undefined
     },
     CUSTOM_CLAUDE_PATH
   )
@@ -620,6 +654,8 @@ it('clears a relayed custom Claude permission approved while the link is down on
   expect(currentRow()?.state).toBe('working')
   expect(currentRow()?.agentType).toBe('work-claude')
   expect(currentRow()?.harness).toBe('claude')
+  expect(currentRow()?.providerSession?.transcriptPath).toBe(join(root, 'session.jsonl'))
+  expect(server.inferInterrupt({ ...baselineForCurrentRow(), intent: 'plain-escape' })).toBe(false)
   expect(currentRow()?.toolName).toBe('Read')
 })
 

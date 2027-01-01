@@ -89,11 +89,6 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
     private readonly permission?: ClaudeTerminalPermissionApproval<Row>
   ) {}
 
-  hasActivity(row: Row): boolean {
-    const observed = this.observations.get(row.paneKey)
-    return observed?.programReports === true || isSameLeadTurn(observed?.workingRow, row)
-  }
-
   observe(paneKey: string, evidence: ClaudeTerminalEvidence, now = Date.now()): void {
     if (evidence.kind === 'reset') {
       this.observations.delete(paneKey)
