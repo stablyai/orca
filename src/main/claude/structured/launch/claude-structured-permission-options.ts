@@ -14,6 +14,7 @@ const FULL_ACCESS_FLAG = 'dangerously-skip-permissions'
 
 const CLAUDE_PERMISSION_MODES = {
   // Override settings defaultMode so the chat runs with its selected permission mode.
+  'dont-ask': 'dontAsk',
   ask: 'default',
   'accept-edits': 'acceptEdits',
   auto: 'auto'

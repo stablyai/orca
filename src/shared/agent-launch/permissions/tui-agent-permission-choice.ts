@@ -13,6 +13,7 @@ export type AgentPermissionChoice = 'own' | AgentChatPermissionMode
 
 export const AGENT_PERMISSION_CHOICES = [
   'own',
+  'dont-ask',
   'ask',
   'accept-edits',
   'auto',
@@ -44,7 +45,13 @@ const ACCEPT_EDITS_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   'claude-agent-teams': '--permission-mode acceptEdits'
 }
 
+const DONT_ASK_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
+  claude: '--permission-mode dontAsk',
+  'claude-agent-teams': '--permission-mode dontAsk'
+}
+
 const ARGS_BY_CHOICE: Record<AgentChatPermissionMode, Partial<Record<TuiAgent, string>>> = {
+  'dont-ask': DONT_ASK_TUI_AGENT_ARGS,
   ask: ASK_TUI_AGENT_ARGS,
   'accept-edits': ACCEPT_EDITS_TUI_AGENT_ARGS,
   auto: AUTO_TUI_AGENT_ARGS,

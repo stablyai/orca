@@ -9,21 +9,25 @@ import { isTuiAgent } from '../catalog/tui-agent-config'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   isAgentChatPermissionMode,
+  isLegacyAgentChatPermissionMode,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from './agent-chat-permission-values'
 
 export {
   AGENT_CHAT_PERMISSION_MODES,
+  LEGACY_AGENT_CHAT_PERMISSION_MODES,
   accessRank,
   isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
+  isLegacyAgentChatPermissionMode,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from './agent-chat-permission-values'
 
 /** Desktop/mobile resolve these lucide names through their own icon packages. */
 export const AGENT_CHAT_PERMISSION_MODE_ICON_NAMES = {
+  'dont-ask': 'ShieldBan',
   ask: 'Hand',
   'accept-edits': 'FilePenLine',
   auto: 'ShieldCheck',
@@ -64,14 +68,14 @@ export function newChatPermissionMode(
 export type NewChatPermissionSettings = AgentPermissionSettings &
   Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'customAcpAgents'>>
 
-/** The four-mode value shipped clients understand; delegation has no legacy representation. */
+/** Newer modes publish as Ask so older clients never grant more access than this host allows. */
 export function publishedLegacyChatPermissionMode(
   settings: NewChatPermissionSettings
 ): AgentChatPermissionMode {
   const choice = hasTypedAgentPermission(settings)
     ? settings.agentPermissionDefault
     : settings.nativeChatPermissionMode
-  return isAgentChatPermissionMode(choice) ? choice : 'ask'
+  return isLegacyAgentChatPermissionMode(choice) ? choice : 'ask'
 }
 
 export type ResolvedNewChatPermission = {

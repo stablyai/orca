@@ -4,6 +4,7 @@ import {
   savedChatPermissionMode
 } from './agent-chat-permission-support'
 import {
+  AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode,
   accessRank,
   isAgentChatPermissionChoice,
@@ -13,7 +14,8 @@ import {
 export type ConfiguredChatPermission = { mode: string | null; agentOverride: boolean }
 
 // Own can be unrestricted, so only Full access can inherit a target's Own override.
-const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
+const PERMISSION_BREADTH: readonly string[] = [...AGENT_CHAT_PERMISSION_MODES, 'own']
+const ASK_BREADTH = PERMISSION_BREADTH.indexOf('ask')
 
 /** Target overrides cap a switch; an all-agents default never replaces a chat's own choice. */
 export function switchedChatPermissionMode(
@@ -54,8 +56,7 @@ export function switchedChatPermissionMode(
       configured.mode === 'own' &&
       pickedMode === 'full-access'
     )
-  return acceptsPick &&
-    PERMISSION_BREADTH.indexOf(pickedMode) <= Math.max(PERMISSION_BREADTH.indexOf(bound ?? ''), 0)
-    ? pickedMode
-    : compatible
+  const boundBreadth = PERMISSION_BREADTH.indexOf(bound ?? '')
+  const ceiling = boundBreadth === -1 ? ASK_BREADTH : boundBreadth
+  return acceptsPick && PERMISSION_BREADTH.indexOf(pickedMode) <= ceiling ? pickedMode : compatible
 }

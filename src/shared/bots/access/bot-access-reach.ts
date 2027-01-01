@@ -61,7 +61,8 @@ function botPermissionNotes(
     )
   }
   // Approvals are answered in the thread by whoever asked, except apps and group-only askers (owner only).
-  if (mode !== 'full-access') {
+  // Full access and Don't ask never prompt, so there is no approval to answer.
+  if (mode !== 'full-access' && mode !== 'dont-ask') {
     notes.push(
       approvers === 'owner'
         ? 'onlyYouApprove'
@@ -173,6 +174,8 @@ export type BotAccessConfirmRow =
   | { kind: 'computer' }
   /** Full access: nothing waits for an approval. */
   | { kind: 'no-approvals' }
+  /** Don't ask: acts within its allowed tools; everything else is denied without prompting. */
+  | { kind: 'allow-list-only' }
   /** A starting mode this side can't read: it may never ask. */
   | { kind: 'may-skip-approvals' }
   /** Ask or Auto: whoever asked answers its prompts. */
@@ -199,9 +202,11 @@ export function botAccessConfirm(input: {
         kind:
           mode === 'full-access'
             ? 'no-approvals'
-            : mode === null
-              ? 'may-skip-approvals'
-              : 'approves'
+            : mode === 'dont-ask'
+              ? 'allow-list-only'
+              : mode === null
+                ? 'may-skip-approvals'
+                : 'approves'
       },
       ...(input.google ? [{ kind: 'google' as const }] : []),
       ...(input.connector ? [{ kind: 'connector' as const, connector: input.connector }] : [])

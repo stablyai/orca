@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toTerminalSessionOptionValues } from './agent-launch-preferences'
+import { toAgentLaunchPreferences, toTerminalSessionOptionValues } from './agent-launch-preferences'
 import {
   agentLaunchSettingsMutationUpdates,
   type AgentLaunchSettingsMutation,
@@ -36,6 +36,17 @@ describe('toTerminalSessionOptionValues', () => {
     expect(toTerminalSessionOptionValues({ permissionMode: 'auto' }, 'copilot')).toBeUndefined()
     // OpenCode refuses a launch that carries an option it does not know.
     expect(toTerminalSessionOptionValues({ permissionMode: 'ask' }, 'opencode')).toBeUndefined()
+  })
+
+  it("sends Don't ask to a Claude terminal, and drops it for agents without the flag", () => {
+    expect(toTerminalSessionOptionValues({ permissionMode: 'dont-ask' }, 'claude')).toEqual({
+      permissionMode: 'dont-ask'
+    })
+    expect(toAgentLaunchPreferences({ permissionMode: 'dont-ask' }, 'claude')).toEqual({
+      mode: 'dont-ask'
+    })
+    expect(toTerminalSessionOptionValues({ permissionMode: 'dont-ask' }, 'codex')).toBeUndefined()
+    expect(toAgentLaunchPreferences({ permissionMode: 'dont-ask' }, 'codex')).toBeUndefined()
   })
 })
 

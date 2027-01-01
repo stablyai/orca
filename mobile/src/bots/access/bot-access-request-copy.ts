@@ -178,6 +178,8 @@ export function accessDecisionCopy(
           return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmComputer') }
         case 'no-approvals':
           return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmNoApprovals'), warn: true }
+        case 'allow-list-only':
+          return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmAllowListOnly') }
         case 'may-skip-approvals':
           return {
             kind: row.kind,

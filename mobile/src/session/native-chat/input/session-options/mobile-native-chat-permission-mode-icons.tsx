@@ -1,4 +1,11 @@
-import { FilePenLine, Hand, ShieldAlert, ShieldCheck, type LucideIcon } from 'lucide-react-native'
+import {
+  FilePenLine,
+  Hand,
+  ShieldAlert,
+  ShieldBan,
+  ShieldCheck,
+  type LucideIcon
+} from 'lucide-react-native'
 import {
   AGENT_CHAT_PERMISSION_MODE_ICON_NAMES,
   isAgentChatPermissionMode
@@ -25,6 +32,8 @@ export function permissionModeIcon(value: string): LucideIcon | undefined {
       return ShieldCheck
     case 'ShieldAlert':
       return ShieldAlert
+    case 'ShieldBan':
+      return ShieldBan
   }
 }
 

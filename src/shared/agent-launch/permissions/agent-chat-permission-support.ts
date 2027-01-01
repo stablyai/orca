@@ -12,6 +12,11 @@ const CLAUDE_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
   modes: ['ask', 'accept-edits', 'auto', 'full-access']
 }
 
+// Claude Code's own `dontAsk`: deny anything not explicitly allowed instead of prompting.
+const CLAUDE_CODE_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
+  modes: ['dont-ask', 'ask', 'accept-edits', 'auto', 'full-access']
+}
+
 const CODEX_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
   modes: ['ask', 'auto', 'full-access']
 }
@@ -69,7 +74,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   NativeChatAgent,
   AgentChatPermissionModeSupport | null
 > = {
-  claude: CLAUDE_CHAT_PERMISSION_MODES,
+  claude: CLAUDE_CODE_CHAT_PERMISSION_MODES,
   codex: CODEX_CHAT_PERMISSION_MODES,
   grok: ACP_CHAT_PERMISSION_MODES,
   opencode: ACP_CHAT_PERMISSION_MODES,

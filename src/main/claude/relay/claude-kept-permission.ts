@@ -248,6 +248,7 @@ const CHOICE_OF_MODE: Readonly<Record<string, AgentChatPermissionChoice>> = {
   default: 'ask',
   acceptEdits: 'accept-edits',
   auto: 'auto',
+  dontAsk: 'dont-ask',
   bypassPermissions: 'full-access'
 }
 

@@ -27,6 +27,7 @@ it.each(['auto', 'full-access', 'own'] as const)(
 )
 
 it.each([
+  ['claude', 'dont-ask'],
   ['claude', 'full-access'],
   ['codex', 'auto'],
   ['codex', 'full-access']
@@ -34,4 +35,10 @@ it.each([
   const record = { sessionId: 'chat-1', provider, permissionMode }
   await expect(structuredAgentSessionLaunchPermission(deps, record)).resolves.toBe(permissionMode)
   expect(structuredAgentSessionImmediatePermission(deps, record)).toBe(permissionMode)
+})
+
+it("runs a non-Claude chat configured with Don't ask as Ask, never as an unsupported mode", async () => {
+  const record = { sessionId: 'chat-1', provider: 'codex', permissionMode: 'dont-ask' }
+  await expect(structuredAgentSessionLaunchPermission(deps, record)).resolves.toBe('ask')
+  expect(structuredAgentSessionImmediatePermission(deps, record)).toBe('ask')
 })

@@ -134,6 +134,7 @@
       "codexAsk": "Codex sandbox: read-only until a request is approved.",
       "codexNoSandbox": "No Codex sandbox.",
       "codexOwnSandbox": "Codex uses its configured sandbox.",
+      "confirmAllowListOnly": "Acts only within its allowed tools; denies the rest",
       "confirmApproveMany": "They can approve its prompts",
       "confirmApproveOne": "{{person}} can approve its prompts",
       "confirmApproveOnlyInvited": "Only you and invited people can approve its prompts",

@@ -1,7 +1,7 @@
 import { useChatPermissionSettings } from './use-chat-permission-settings'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
-  AGENT_CHAT_PERMISSION_MODES,
+  LEGACY_AGENT_CHAT_PERMISSION_MODES,
   newChatPermissionModeForSettings
 } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
@@ -60,7 +60,7 @@ export function ChatPermissionSetting({
           ) : (
             <NativeChatPermissionModePicker
               current={settings.nativeChatPermissionMode}
-              modes={AGENT_CHAT_PERMISSION_MODES}
+              modes={LEGACY_AGENT_CHAT_PERMISSION_MODES}
               onSelect={(mode) => updateSettings({ nativeChatPermissionMode: mode })}
             />
           )

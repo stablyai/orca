@@ -5,6 +5,7 @@ import {
   Mail,
   MessageSquare,
   ShieldAlert,
+  ShieldCheck,
   ShieldOff,
   SquarePen,
   Users
@@ -211,6 +212,11 @@ function rowWords(
         text: t('bots.access.confirmNoApprovals', BOT_ACCESS_COPY.confirmNoApprovals),
         Icon: ShieldOff,
         warn: true
+      }
+    case 'allow-list-only':
+      return {
+        text: t('bots.access.confirmAllowListOnly', BOT_ACCESS_COPY.confirmAllowListOnly),
+        Icon: ShieldCheck
       }
     case 'may-skip-approvals':
       return {

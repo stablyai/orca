@@ -70,6 +70,27 @@ it('resumes the transcript a chat wrote before its first turn committed a handle
   }
 })
 
+it("launches Claude in dontAsk for a Don't ask chat, never bypassing permissions", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-dont-ask-'))
+  roots.push(root)
+  const accountHome = join(root, 'claude-home')
+  const repo = join(root, 'repo')
+  const record = {
+    ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'sess-dont-ask' })),
+    provider: 'claude',
+    providerHandleChain: [],
+    permissionMode: 'dont-ask' as const,
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR' as const, path: accountHome }
+  }
+  const { launch } = await resolveClaudeLaunchPartFixture(record, {
+    cwd: repo,
+    providerHandle: null,
+    permissionMode: 'dont-ask'
+  })
+  expect(launch.options.permissionMode).toBe('dontAsk')
+  expect(launch.options.extraArgs).not.toHaveProperty('dangerously-skip-permissions')
+})
+
 it('never starts a taken-over conversation fresh before its first turn', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-adopted-resume-'))
   roots.push(root)

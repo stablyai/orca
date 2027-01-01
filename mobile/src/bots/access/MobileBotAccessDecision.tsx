@@ -3,7 +3,14 @@
 // request waiting.
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Laptop, Mail, ShieldAlert, ShieldOff, type LucideIcon } from 'lucide-react-native'
+import {
+  Laptop,
+  Mail,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
+  type LucideIcon
+} from 'lucide-react-native'
 import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import { usePageSurface } from '../../components/bottom-drawer/use-page-surface'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -40,6 +47,7 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 const ROW_ICONS: Partial<Record<AccessDecisionRow['kind'], LucideIcon>> = {
   computer: Laptop,
   'no-approvals': ShieldOff,
+  'allow-list-only': ShieldCheck,
   'may-skip-approvals': ShieldAlert,
   approves: ShieldAlert,
   google: Mail

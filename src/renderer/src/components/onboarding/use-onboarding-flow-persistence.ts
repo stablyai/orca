@@ -46,7 +46,7 @@ export function onboardingChatPermissionSetting(
   yolo: boolean,
   chosen: boolean
 ): Partial<Pick<GlobalSettings, 'nativeChatPermissionMode'>> {
-  return !chosen || current === 'accept-edits' || current === 'auto'
+  return !chosen || current === 'dont-ask' || current === 'accept-edits' || current === 'auto'
     ? {}
     : { nativeChatPermissionMode: yolo ? 'full-access' : 'ask' }
 }

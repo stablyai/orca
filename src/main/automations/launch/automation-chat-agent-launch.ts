@@ -106,7 +106,9 @@ function terminalFallbackOptions(
       accessRank(asked) <= accessRank(configured))
   // Permission flags in the user's Arguments replace the Settings choice.
   const argumentsDecide = agentArgsSetPermission(agent, settings.agentDefaultArgs?.[agent])
-  return asked === 'ask' || (withinSettings && !argumentsDecide) ? { permissionMode: asked } : {}
+  return asked === 'ask' || asked === 'dont-ask' || (withinSettings && !argumentsDecide)
+    ? { permissionMode: asked }
+    : {}
 }
 
 async function launchChat(
