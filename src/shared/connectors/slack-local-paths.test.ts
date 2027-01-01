@@ -212,7 +212,7 @@ describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
 
   it('keeps URLs that hold such text, and whole link destinations', () => {
     const text =
-      'https://ja.wikipedia.org/wiki/ジョン・スミス https://zh.wikipedia.org/wiki/北京（城市） https://example.com/wiki/北京/home/ada https://example.com/…/home/ada https://example.com/L’été/home/ada https://example.com/a，[my docs](https://example.com/图，一/home/ada)'
+      'https://ja.wikipedia.org/wiki/ジョン・スミス https://zh.wikipedia.org/wiki/北京（城市） https://example.com/wiki/北京/home/ada https://example.com/…/home/ada https://example.com/L’été/home/ada https://example.com/a，[my docs](https://example.com/图，一/home/ada) https://example.com/a[my docs](         https://example.com/图，一/home/ada)'
     expect(redactLocalPaths(text)).toBe(text)
   })
 })
