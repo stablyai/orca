@@ -250,10 +250,8 @@ async function cacheRootIsUnchanged({ commonDirectory, cacheRoot }) {
   return (await descendDirectory(commonDirectory, CACHE_ROOT_SEGMENTS)) === cacheRoot
 }
 
-async function isSameOldDirectory(entryPath, info, cutoffMs) {
-  const current = await lstat(entryPath, { bigint: true })
-  return sameDirectoryIdentity(current, info) && !(Number(current.mtimeMs) > cutoffMs)
-}
+const isSameOldDirectory = (current, info, cutoffMs) =>
+  sameDirectoryIdentity(current, info) && !(Number(current.mtimeMs) > cutoffMs)
 
 /** A half-built or half-removed copy whose process is gone. */
 async function pruneStagingEntry(sweep, entryPath, info, [, , , , kind, pid]) {
@@ -267,7 +265,7 @@ async function pruneStagingEntry(sweep, entryPath, info, [, , , , kind, pid]) {
     `abandoned ${kind}`,
     async () =>
       (await cacheRootIsUnchanged(sweep)) &&
-      (await isSameOldDirectory(entryPath, info, stagingCutoffMs)) &&
+      isSameOldDirectory(await lstat(entryPath, { bigint: true }), info, stagingCutoffMs) &&
       (await removeCacheTree(entryPath, platform))
   )
 }
@@ -292,7 +290,7 @@ async function pruneCacheEntry(sweep, references, entryPath, info, [entryName, v
       (await cacheRootIsUnchanged(sweep)) &&
       !(sweep.platform === 'win32' && (await hasMultipleHardlinks(entryPath))) &&
       (await isStillUnreferenced(sweep, entryName, version)) &&
-      (await isSameOldDirectory(entryPath, info, sweep.cutoffMs)) &&
+      isSameOldDirectory(await lstat(entryPath, { bigint: true }), info, sweep.cutoffMs) &&
       (await quarantineAndRemove(sweep, entryPath, info))
   )
 }
