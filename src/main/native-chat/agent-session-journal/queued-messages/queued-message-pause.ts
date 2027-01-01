@@ -233,7 +233,11 @@ function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseF
   const accepted =
     pause.lostConversation || card.unattended === false
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
-      : input.latestAcceptedTurnSequence
+      : // What Orca queued itself goes on in the fresh chat a clear leaves, past an earlier restart.
+        Math.max(
+          input.latestAcceptedTurnSequence,
+          card.unattended && pause.reason === 'restarted' ? (input.marks.cleared?.sequence ?? 0) : 0
+        )
   return pause.since!.sequence > Math.max(accepted, input.marks.resumedSequence)
 }
 

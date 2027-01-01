@@ -23,6 +23,7 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as OLD_HOME,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -30,12 +31,16 @@ import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { manualPickChat } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
+import {
+  mailNotice,
+  manualPickChat
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { reading } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import {
   appendRunningTurn,
   appendUsageLimitedTurn
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { withTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -83,11 +88,8 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
     onTestFinished(() => rig.dispose())
     await rig.store.setSessionTabVisibility(OLD_HOME, true)
     const work = await rig.workingSend()
-    await appendRunningTurn(rig.journal(), {
-      fence: 1,
-      name: 'work',
-      userItemId: agentJournalSubmissionKey(work)
-    })
+    const userItemId = agentJournalSubmissionKey(work)
+    await appendRunningTurn(rig.journal(), { fence: 1, name: 'work', userItemId })
     await rig.settleAccepted(work, 'work')
   }
   setStructuredAgentSessionHost(rig.host)
@@ -101,6 +103,11 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
   const show = (id: string) => rig.host.tabs.setSessionTabVisibility(id, true)
   const closeChat = (id: string) =>
     closeStructuredAgentSessionChild(id, { evictedBy: 'bot-chat-replaced', skipBotHandover: true })
+  const guardOpen = () => {
+    if (!homeCanOpen) {
+      throw new Error('start failed')
+    }
+  }
   const chats = botChatSessions({
     bots: {
       list: () => [bot],
@@ -108,29 +115,20 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
     },
     host: async () => rig.host,
     createChat: async (_bot, sessionId) => {
-      if (!homeCanOpen) {
-        throw new Error('start failed')
+      guardOpen()
+      const envelope = {
+        sessionId,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
       }
-      expect(
-        await rig.host.attach(
-          QUEUED_RIG_CALLER,
-          hostTestAttachParams(null, {
-            envelope: {
-              sessionId,
-              clientOperationId: hostTestOperationId(),
-              expectedRuntimeFence: null,
-              payloadFingerprint: ''
-            },
-            providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` }
-          })
-        )
-      ).toMatchObject({ ok: true })
+      const providerHandle = { kind: 'codex' as const, threadId: `thread-${sessionId}` }
+      const params = hostTestAttachParams(null, { envelope, providerHandle })
+      expect(await rig.host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
       await show(sessionId)
     },
     showTab: async (_bot, sessionId) => {
-      if (!homeCanOpen) {
-        throw new Error('start failed')
-      }
+      guardOpen()
       await show(sessionId)
     },
     closeChat,
@@ -165,14 +163,11 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
         resolveRunTerminal: (run) => run.chatSessionId,
         observeCompletion: async (sessionId, { signal, run }) => {
           await sendRunPromptKeptAtRestart(runtime, run!, signal)
+          const opId = automationRunOperationId(run!, 'run-message')
+          const send = (await rebuildBotRunSend(rig.host, sessionId, opId, signal))!
           return watchAndDeliverBotRun({
             turns: await results.watch(),
-            send: (await rebuildBotRunSend(
-              rig.host,
-              sessionId,
-              automationRunOperationId(run!, 'run-message'),
-              signal
-            ))!,
+            send,
             results,
             sessions: { release: async () => {} },
             automation,
@@ -204,17 +199,15 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
     const userItemId = agentJournalSubmissionKey(clientMessageId)
     const threadId = activeProviderContext(record).head!.handle.nativeId
     await appendRunningTurn(journal, { fence, name, userItemId })
-    await rig.host.mutations.settleLateDispatch({
-      sessionId,
-      clientMessageId,
-      providerIdentity: { provider: 'codex', threadId, turnId: name, ordinal: 0 }
-    })
+    const providerIdentity = { provider: 'codex' as const, threadId, turnId: name, ordinal: 0 }
+    await rig.host.mutations.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
     if (typeof result === 'string') {
       const identity = { provider: 'orca', clientMessageId: name } as const
+      const turnItemId = agentJournalItemKey(identity)
       await journal.appendItem(
         { provider: 'orca', clientMessageId: `${name}-text` },
         { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: result }] },
-        { fence, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(identity) } }
+        { fence, turnScope: { kind: 'turn', turnItemId } }
       )
       await journal.appendItem(
         identity,
@@ -239,26 +232,28 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
   }
   const answerPrompts = async () => {
     for (const [{ body, clientMessageId, sessionId }] of rig.dispatch.mock.calls) {
-      if (body.origin !== 'automation-run' || answered.has(clientMessageId)) {
+      const auto = body.origin === 'automation-run' || body.from?.kind === 'agent'
+      if (!auto || answered.has(clientMessageId)) {
         continue
       }
       answered.add(clientMessageId)
-      const text = `${body.automationRun?.runId} in ${sessionId === OLD_HOME ? 'old' : 'new'} Home`
+      const who = body.automationRun?.runId ?? 'mail'
+      const text = `${who} in ${sessionId === OLD_HOME ? 'old' : 'new'} Home`
       await finishTurn(sessionId, clientMessageId, `answer-${answered.size}`, text)
     }
   }
   const statusOf = (id: string) =>
     store.listAutomationRuns(automation.id).find((run) => run.id === id)?.status
+  const oldJournal = () => rig.host.conversation(OLD_HOME).then((c) => c.journal)
+  const oldEnvelope = (method: string, fields: Record<string, unknown>) => ({
+    ...rig.envelope(fields, method, hostTestOperationId()),
+    expectedRuntimeFence: rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
+  })
   const clearChat = async () => {
     const fields = { command: 'clear' as const }
+    const envelope = oldEnvelope('agentSession.conversationCommand', fields)
     expect(
-      await rig.host.conversationCommand(QUEUED_RIG_CALLER, {
-        envelope: {
-          ...rig.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId()),
-          expectedRuntimeFence: rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
-        },
-        ...fields
-      })
+      await rig.host.conversationCommand(QUEUED_RIG_CALLER, { envelope, ...fields })
     ).toMatchObject({ ok: true })
   }
 
@@ -268,6 +263,8 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
     chats,
     closeChat,
     show,
+    oldJournal,
+    oldEnvelope,
     clearChat,
     finishTurn,
     answerPrompts,
@@ -364,7 +361,8 @@ it.each([
     continueOn: false,
     action: 'failed-reset'
   },
-  { case: 'restarted then rewound', waitsAt: 'limit', continueOn: true, action: 'restart-rewind' }
+  { case: 'restarted then rewound', waitsAt: 'limit', continueOn: true, action: 'restart-rewind' },
+  { case: 'cleared by an older version', waitsAt: 'limit', continueOn: true, action: 'old-clear' }
 ] as const)('an event $case swallows no later event', async ({ waitsAt, continueOn, action }) => {
   const home = await eventBot(waitsAt, continueOn, action === 'restart-rewind' ? true : undefined)
   const first = await home.comment()
@@ -376,23 +374,26 @@ it.each([
     home.failNextHome()
     await expect(home.chats.reset(savedBot.id, 'owner')).rejects.toThrow('start failed')
     await home.restart()
+  } else if (action === 'old-clear') {
+    const id = automationRunOperationId(first, 'run-message')
+    const sql = `UPDATE journal_queue_cards SET payload_json=json_set(payload_json,'$.unattended',json(?)) WHERE session_id=? AND message_id=?`
+    const flip = (v: string) =>
+      withTestAgentSessionDatabase(home.rig.root, (db) => db.prepare(sql).run(v, OLD_HOME, id))
+    await flip('false')
+    await home.clearChat()
+    await flip('true')
   } else {
     await home.restart()
     await home.show(OLD_HOME)
-    const { journal } = await home.rig.host.conversation(OLD_HOME)
+    const journal = await home.oldJournal()
     const [person] = (await readTestJournalSnapshot(journal)).submissions
     const fields = {
       itemId: agentJournalSubmissionKey(person!.clientMessageId),
       expectedEpoch: journal.cursor().epoch
     }
+    const envelope = home.oldEnvelope('agentSession.rewind', fields)
     expect(
-      await home.rig.host.mutations.rewind(QUEUED_RIG_CALLER, {
-        envelope: {
-          ...home.rig.envelope(fields, 'agentSession.rewind', hostTestOperationId()),
-          expectedRuntimeFence: home.rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
-        },
-        ...fields
-      })
+      await home.rig.host.mutations.rewind(QUEUED_RIG_CALLER, { envelope, ...fields })
     ).toMatchObject({ ok: true })
   }
   const second = await home.comment()
@@ -410,7 +411,8 @@ it.each([
 
 it.each([
   { case: 'fresh chat', restart: false, stillLimited: false, continueOn: true },
-  { case: 'restart right after clear', restart: true, stillLimited: false, continueOn: true },
+  { case: 'quit before the clear', restart: 'before', stillLimited: false, continueOn: true },
+  { case: 'restart right after clear', restart: 'after', stillLimited: false, continueOn: true },
   { case: 'still limited, auto-continue on', restart: false, stillLimited: true, continueOn: true },
   {
     case: 'still limited, auto-continue off',
@@ -423,34 +425,59 @@ it.each([
   async ({ restart, stillLimited, continueOn }) => {
     const home = await eventBot('limit', continueOn)
     const first = await home.comment()
+    let second: AutomationRun | undefined
+    let draftId: string | undefined
+    const cardState = async (id: string) =>
+      (await (await home.oldJournal()).queuedMessages.get(id))?.state
+    if (restart === 'before') {
+      await home.limited!.queueAgent('agent mail', mailNotice())
+      second = await home.comment()
+      draftId = hostTestOperationId()
+      const { queuedMessages } = await home.oldJournal()
+      await queuedMessages.insert({
+        messageId: draftId,
+        body: hostTestMessage('typed'),
+        unattended: false,
+        deliveryMode: 'queue'
+      })
+      await home.limited!.rest()
+      await home.restart()
+      await home.show(OLD_HOME)
+    }
     const cardId = automationRunOperationId(first, 'run-message')
     const before = home.rig.dispatch.mock.calls.length
-    const releaseStart = restart ? home.rig.holdNextStart() : null
+    const releaseStart = restart === 'after' ? home.rig.holdNextStart() : null
     await home.clearChat()
     const clearSeq = (await (await home.rig.host.journalReads(OLD_HOME)).contextFloor())!.sequence
-    if (restart) {
-      await eventually(async () =>
-        expect(
-          await (await home.rig.host.conversation(OLD_HOME)).journal.queuedMessages.get(cardId)
-        ).toMatchObject({ state: 'dispatched' })
-      )
+    if (restart === 'after') {
+      await eventually(async () => expect(await cardState(cardId)).toBe('dispatched'))
       await home.restart()
       releaseStart?.()
       await home.show(OLD_HOME)
     }
-    const eventCalls = () =>
-      home.rig.dispatch.mock.calls.slice(before).filter(([c]) => c.body.origin === 'automation-run')
+    const dispatches = () => home.rig.dispatch.mock.calls.slice(before)
+    const eventCalls = () => dispatches().filter(([c]) => c.body.origin === 'automation-run')
     await eventually(() => expect(eventCalls()).toHaveLength(1))
     const sentId = eventCalls()[0]![0].clientMessageId
     const sentSub = await (await home.rig.host.journalReads(OLD_HOME)).submission(sentId)
     expect(sentSub!.submittedSequence!).toBeGreaterThan(clearSeq)
     if (!stillLimited) {
-      await home.finish(first)
-      expect(home.delivered()).toEqual([[first.id, `${first.id} in old Home`]])
+      await home.finish(second ?? first)
+      const ran = dispatches()
+      expect(ran.map(([c]) => c.body.automationRun?.runId ?? 'mail')).toEqual(
+        second ? [first.id, 'mail', second.id] : [first.id]
+      )
+      expect(home.delivered()).toEqual([
+        [first.id, `${first.id} in old Home`],
+        ...(second ? [[second.id, `${second.id} in old Home`]] : [])
+      ])
+      if (draftId) {
+        expect(await cardState(draftId)).toBe('waiting')
+      }
       for (const minute of [1, 2, 3, 4]) {
         expect(await home.passTo(3_600_000 + minute * 60_000)).toEqual([])
       }
-      expect(home.rig.dispatch.mock.calls.slice(before)).toHaveLength(1)
+      expect(dispatches()).toHaveLength(ran.length)
       return
     }
     await home.finishTurn(OLD_HOME, sentId, 'fresh-limit', { resetsAt: NOW + 2 * 3_600_000 })
@@ -468,14 +495,13 @@ it.each([
     let offset = 2 * 3_600_000
     await eventually(async () => {
       await home.passTo((offset += 60_000))
-      if (
-        home.rig.host.collaboratorsForTests().sessions.get(OLD_HOME)?.child?.phase === 'starting'
-      ) {
+      const child = home.rig.host.collaboratorsForTests().sessions.get(OLD_HOME)?.child
+      if (child?.phase === 'starting') {
         home.rig.proveOpen()
       }
-      expect(home.rig.dispatch.mock.calls.slice(before)).toHaveLength(2)
+      expect(dispatches()).toHaveLength(2)
     })
-    const contId = home.rig.dispatch.mock.calls.at(-1)![0].clientMessageId
+    const contId = dispatches().at(-1)![0].clientMessageId
     const contSub = await (await home.rig.host.journalReads(OLD_HOME)).submission(contId)
     expect(contSub?.continuesTurnItemId).toBe(
       agentJournalItemKey({ provider: 'orca', clientMessageId: 'fresh-limit' })
