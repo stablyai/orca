@@ -17,7 +17,11 @@ import {
   onWslHostsNewWorkChanged,
   wslHostsAcceptNewWork
 } from '../../wsl/host-lifecycle/wsl-host-gate'
-import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
+import {
+  forwardWslDistroStarts,
+  receiveWslDistroStart,
+  recheckDeferredWslWork
+} from '../../wsl/discovery/wsl-distro-start-relay'
 
 /** Forwards window focus and Windows-only WSL launch signals to the backend. */
 export function forwardFocusAndWslSignalsToBackend(
@@ -68,14 +72,19 @@ export function forwardFocusAndWslSignalsToBackend(
     }
   })
   const stopPolicy = onWslHostsNewWorkChanged(sync)
-  const stopConnection = backend.onConnectionStateChanged(sync)
+  const stopConnection = backend.onConnectionStateChanged(({ connected }) => {
+    if (connected && !isQuitting()) {
+      recheckDeferredWslWork()
+    }
+    sync()
+  })
   sync()
   runAfterFirstAppWindowPaint(() => {
     painted = true
     sync()
   }, 15_000)
-  const stopLaunch = onWslDistroLaunchSignal((distro) =>
-    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
+  const stopLaunch = forwardWslDistroStarts((distro, kind) =>
+    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro, kind])
   )
   return () => {
     app.off('browser-window-focus', onFocus)
@@ -94,6 +103,10 @@ const notifyAccountNotApplied = oncePerDistro((distro) =>
 export function routeWslHostSend(
   parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
 ): boolean {
+  if (parsed.channel === BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL) {
+    receiveWslDistroStart(parsed.args[0], parsed.args[1])
+    return true
+  }
   if (parsed.channel === WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL) {
     const event = parsed.args[0]
     if (

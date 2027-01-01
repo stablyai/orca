@@ -27,7 +27,12 @@ import {
   appendRunningTurn,
   appendUsageLimitedTurn
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  deliverBotRunResult,
+  type BotRunDeliveryDependencies
+} from '../../bots/runs/bot-run-results'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
+import { makeDeliveryDeps } from '../../bots/runs/bot-run-background-work.test-fixture'
 import { runWaitsAtLimit } from '../dispatch/earlier-run-waits'
 import {
   clearChat,
@@ -149,7 +154,12 @@ async function setup(
     clientMessageId: id,
     fingerprint: (await journal.reads.submission(id))!.payloadFingerprint
   }
-  const turn = async (msg: string, name: string, kind: 'limit' | 'ok' | 'out', at: number) => {
+  const turn = async (
+    msg: string,
+    name: string,
+    kind: 'running' | 'limit' | 'ok' | 'failed' | 'out',
+    at: number
+  ) => {
     journal = (await rig.host.conversation(SESSION)).journal
     await rig.settleAccepted(msg, name)
     await appendRunningTurn(journal, {
@@ -172,7 +182,7 @@ async function setup(
         { fence: fence(), name, at, userItemId: agentJournalSubmissionKey(msg) },
         agentSessionFailureFact('notSignedIn', {})
       )
-    } else {
+    } else if (kind !== 'running') {
       const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: name })
       await journal.appendItem(
         { provider: 'orca', clientMessageId: `${name}-r` },
@@ -186,7 +196,7 @@ async function setup(
           turnId: name,
           providerTurnId: name,
           state: 'completed',
-          outcome: 'success',
+          outcome: kind === 'ok' ? 'success' : 'failure',
           startedAt: at,
           completedAt: at,
           userItemId: agentJournalSubmissionKey(msg)
@@ -207,6 +217,18 @@ async function setup(
     })
     return rig.dispatch.mock.calls.at(-1)![0].clientMessageId
   }
+  /** The background work of `after` wakes a turn that the usage limit cuts. */
+  const cutFollowUp = async (after: string, name: string, at: number) => {
+    await appendUsageLimitedTurn(journal, {
+      fence: fence(),
+      name,
+      at,
+      originTurnItemId: agentJournalItemKey({ provider: 'orca', clientMessageId: after }),
+      resetsAt: NOW + 3_600_000
+    })
+    host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
+    await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+  }
   return {
     rig,
     host,
@@ -214,6 +236,7 @@ async function setup(
     id,
     home,
     turn,
+    cutFollowUp,
     continued,
     send,
     fence,
@@ -240,6 +263,35 @@ it('keeps a scheduled bot post open for the answer after switching', async () =>
     await t.rig.dispose()
   }
 })
+it.each([
+  { joined: false, status: 'completed', posts: ['answer b'] },
+  { joined: true, status: 'dispatch_failed', posts: [] }
+])(
+  'ends a run whose follow-up turn the limit cuts as $status (another message joined: $joined)',
+  async ({ joined, status, posts }) => {
+    const t = await setup(1)
+    const { posted, deliver } = makeDeliveryDeps()
+    try {
+      await t.turn(t.id, 'a', 'ok', NOW + 400)
+      if (joined) {
+        await t.rig.host.mutations.settleLateDispatch({
+          sessionId: SESSION,
+          clientMessageId: await t.rig.workingSend(),
+          providerIdentity: { provider: 'orca', clientMessageId: 'joined' },
+          answeredInTurn: { turn: { provider: 'orca', clientMessageId: 'wake' }, via: 'steer' }
+        })
+      }
+      await t.cutFollowUp('a', 'wake', NOW + 500)
+      const run = t.bot().then(deliver)
+      const next = await t.continued(joined ? 3 : 2)
+      await t.turn(next, 'b', 'ok', NOW + 2000)
+      expect(await run).toMatchObject({ status })
+      expect(posted).toEqual(posts)
+    } finally {
+      await t.rig.dispose()
+    }
+  }
+)
 it.each(['before the switch', 'after the switch', 'after a refusal'])(
   'starts nothing and keeps the run and handoff open for a pause %s, then goes on',
   async (when) => {
@@ -350,6 +402,46 @@ it('stops watching immediately during a switch and settles a held run when the h
     expect(await end).toMatchObject({ outcome: 'failure' })
   } finally {
     blocked.resolve('stays')
+    await t.rig.dispose()
+  }
+})
+it('leaves the reply out of the note when a run another message joined fails after a switch', async () => {
+  const t = await setup(1)
+  const notes: unknown[] = []
+  try {
+    const end = t.bot()
+    await t.turn(t.id, 'a', 'running', NOW + 400)
+    const joined = t.rig.send('another question')
+    await joined.result
+    expect(await t.rig.sendNow(joined.id)).toMatchObject({ ok: true })
+    await eventually(() => expect(t.rig.dispatch.mock.calls.length).toBe(2))
+    await t.host.mutations.settleLateDispatch({
+      sessionId: SESSION,
+      clientMessageId: t.rig.dispatch.mock.calls[1]![0].clientMessageId,
+      providerIdentity: { provider: 'orca', clientMessageId: 'joined' },
+      answeredInTurn: { turn: { provider: 'orca', clientMessageId: 'a' }, via: 'steer' }
+    })
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.turn(await t.continued(3), 'b', 'failed', NOW + 2000)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failed run only leaves a note and an alert
+    const deps = {
+      homeOf: () => 'owner',
+      noteToChat: async (_bot: unknown, _home: unknown, note: unknown) => void notes.push(note),
+      notify: () => {}
+    } as unknown as BotRunDeliveryDependencies
+    const run = await deliverBotRunResult(deps, {
+      automation: { id: 'auto-1', name: 'Weekly check', dtstart: NOW },
+      run: { id: 'run-1', trigger: 'scheduled', createdAt: NOW },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failed run reads only these fields
+      bot: { id: 'bot-1', name: 'Helper', agent: 'claude', notifications: {} } as never,
+      target: { runsIn: 'new', resultsTo: 'chat', letBotReact: false },
+      sessionId: SESSION,
+      ended: await end
+    })
+    expect(run.status).toBe('dispatch_failed')
+    expect(notes).toMatchObject([{ outcome: 'couldNotFinish' }])
+    expect(JSON.stringify([run, notes])).not.toContain('answer b')
+  } finally {
     await t.rig.dispose()
   }
 })

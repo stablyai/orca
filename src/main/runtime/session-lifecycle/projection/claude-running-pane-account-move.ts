@@ -336,7 +336,7 @@ export class ClaudeRunningPaneMoves {
         }
       )
       if (!result.ok) {
-        if (heldForUnsentText) {
+        if (heldForUnsentText || result.reason === 'unsent_input') {
           this.host.tellWindowPaneHeld(restarting, pane.pty.worktreeId)
         }
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.

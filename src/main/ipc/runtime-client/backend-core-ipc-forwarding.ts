@@ -29,8 +29,18 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { coreIpcError } from '#shared/backend/backend-document-ipc'
-import { isRepeatableRead } from './backend-repeatable-reads'
+import {
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+  coreIpcError,
+  lostAnswerReply
+} from '#shared/backend/backend-document-ipc'
+import {
+  answersLossAsValue,
+  canSendAgain,
+  isPersonsAct,
+  isRepeatableRead,
+  mayHaveBeenDone
+} from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -241,11 +251,7 @@ export function createBackendCoreIpcForwarder(
       runtimeStatusOwner = options.getBackendIncarnation()
     }
     options.trackSender(event.sender)
-    const provision: BackendRpcDispatch | undefined =
-      channel === 'ephemeralVm:provision' ? {} : undefined
-    const localSave =
-      (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
-      options.getBackendIncarnation() !== null
+    const dispatch: BackendRpcDispatch = {}
     const controller = new AbortController()
     activeControllers.add(controller)
     const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
@@ -271,7 +277,11 @@ export function createBackendCoreIpcForwarder(
           ...(senderWindow && { senderWindow })
         },
         controller.signal,
-        provision && { dispatch: provision }
+        {
+          dispatch,
+          holdUntilBack: isPersonsAct(channel),
+          sendAgain: canSendAgain(channel)
+        }
       )
       if (
         channel === 'session:set' ||
@@ -293,7 +303,8 @@ export function createBackendCoreIpcForwarder(
         return null
       }
       if (
-        localSave &&
+        dispatch.sent &&
+        (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
         isBackendUnavailable(error) &&
         !('code' in error) &&
         !controller.signal.aborted &&
@@ -304,8 +315,19 @@ export function createBackendCoreIpcForwarder(
           return { ok: true }
         }
       }
+      if (
+        dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        mayHaveBeenDone(channel, args[0])
+      ) {
+        if (answersLossAsValue(channel)) {
+          return lostAnswerReply
+        }
+        throw new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE)
+      }
       // Only a provision posted to the core may have allocated provider resources.
-      throw provision && !provision.sent ? error : coreIpcError(error)
+      throw channel === 'ephemeralVm:provision' && !dispatch.sent ? error : coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)

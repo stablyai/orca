@@ -66,6 +66,7 @@ export type WorktreeCreationRequest = {
     sourceRepoId: string
     recipeId: string
     projectId: string
+    preferChat?: boolean
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
     approvedRecipeHash?: string
   }
@@ -208,6 +209,8 @@ export type PendingWorktreeCreation = {
   error?: string
   /** What the user can do about `error`, shown under it in the creation panel. */
   errorHelp?: string
+  /** The workspace may exist: `error` says so and Retry is not offered. */
+  outcomeUnknown?: true
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck

@@ -41,6 +41,11 @@ export function buildConnectConfig(
     tryKeyboard: true
   }
 
+  // Opt-in only: ssh2 deflates on the main thread, which costs more than it saves on a fast link.
+  if (resolved?.compression) {
+    config.algorithms = { compress: ['zlib@openssh.com', 'none'] }
+  }
+
   const shouldIncludeAgent = !options.keyboardInteractiveOnly && (options.includeAgent ?? true)
   const agentSocket = shouldIncludeAgent ? resolveAgentSocket(target, resolved) : undefined
   const agent = agentSocket ? resolveAgentConfigValue(agentSocket, target, resolved) : undefined

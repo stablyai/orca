@@ -1,3 +1,4 @@
+export { assertShownCheckout } from '../../../workspaces/removal/shown-checkout'
 export { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 export { tryRemoveRuntimeStaleWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
 export {
@@ -15,6 +16,7 @@ export {
 export { listWorktreesOnRemovalRoute } from './worktree-removal-route-listing'
 export { authorizeUnregisteredWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 export { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
+export { assertNoOtherProjectInsideWorktree } from '../../../workspaces/removal/other-project-inside-worktree'
 export { removeRuntimeUnregisteredWorktree } from './runtime-unregistered-worktree-removal'
 export { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 export {
