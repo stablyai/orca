@@ -71,6 +71,11 @@ export function isWslMoveUnsavedTextSaved(): boolean {
   return held && (!rewritten || typing)
 }
 
+/** The lock limit gave input back, so an open window may hold text newer than its last locked save. */
+export function isWslMoveWindowInputBack(): boolean {
+  return typing && openWindows().length > 0
+}
+
 function openWindows(): WslMoveReloadableWindow[] {
   return getWindows().filter((window) => !window.isDestroyed())
 }
