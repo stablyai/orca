@@ -53,12 +53,14 @@ export function BotItemSnoozeDialog({
   picker,
   onChange,
   onSnooze,
+  onCloseAutoFocus,
   onClose
 }: {
   open: boolean
   picker: SnoozePicker
   onChange: (picker: SnoozePicker) => void
   onSnooze: (until: number) => void
+  onCloseAutoFocus?: (event: Event) => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -85,6 +87,7 @@ export function BotItemSnoozeDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         density="responsive"
         size="confirm"
         showCloseButton

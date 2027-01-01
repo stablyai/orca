@@ -6,10 +6,11 @@
 // order; Tab past its last control (Shift+Tab before its first) and the arrows, Home and End move between
 // rows, drawing the next one first (at the group's first or last row the keys go on). The row holding focus, the
 // group's Tab stop, and Back's row stay drawn wherever the panel scrolls. A short group draws every row
-// and leaves Tab and the keys to the panel, as a plain list does.
+// and leaves Tab to the browser.
 import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { BotItem } from '#shared/bots/items/bot-items'
+import type { BotItemGroupId } from '#shared/bots/bot-item-groups'
 import { botItemsDocumentHidden, type BotItemsViewport } from './bot-items-viewport'
 import {
   DEFAULT_ROW_SIZES,
@@ -54,6 +55,7 @@ type Range = { start: number; end: number }
 const NO_INDEXES: readonly number[] = []
 
 export function BotItemRowsWindow({
+  groupId,
   items,
   placed,
   viewport,
@@ -61,10 +63,9 @@ export function BotItemRowsWindow({
   renderRow,
   backUid,
   onBackFocused,
-  disabled = false,
-  recoverFocus = false,
-  searchArrows = false
+  disabled = false
 }: {
+  groupId: BotItemGroupId
   /** The group's shown rows, in order. */
   items: readonly BotItem[]
   /** Which rows name their chat on a second line; null when none can. */
@@ -80,10 +81,6 @@ export function BotItemRowsWindow({
   /** The rows' controls are off (the host is offline): rows themselves take focus, so the keys still
    *  reach every row and a screen reader reads each one. */
   disabled?: boolean
-  /** Recovers keyboard focus on removal or live reorder in plain-list mode (active Needs you search). */
-  recoverFocus?: boolean
-  /** Enables cross-group ArrowUp/ArrowDown navigation across search results. */
-  searchArrows?: boolean
 }): React.JSX.Element {
   const container = useRef<HTMLDivElement | null>(null)
   const count = items.length
@@ -273,7 +270,7 @@ export function BotItemRowsWindow({
   // The row an arrow moved to: drawn, then focused as it mounts (scrolled to, unless `quiet`).
   // Focus somewhere in the group: the end's Shift+Tab entry steps aside.
   const [focusWithin, setFocusWithin] = useState(false)
-  const focusRecovery = useBotItemRowFocusRecovery(container, items, recoverFocus && all, disabled)
+  const focusRecovery = useBotItemRowFocusRecovery(container, items, all, disabled)
   const [target, setTarget] = useState<
     (RowPick & { quiet?: boolean; edge?: BotItemRowEdge }) | null
   >(null)
@@ -327,7 +324,6 @@ export function BotItemRowsWindow({
     itemsBefore.current = items
   }, [items])
   const tabStop = Math.max(0, stopIndex)
-  const rowsTakeFocus = disabled && (!all || searchArrows)
   const pinned = useMemo(
     () =>
       [tabStop, focusedIndex, targetIndex, backIndex].filter(
@@ -348,20 +344,20 @@ export function BotItemRowsWindow({
   const focusTarget = useCallback(
     (node: HTMLElement | null) => {
       if (node) {
-        focusBotItemRow(node, edge, rowsTakeFocus, quiet, searchArrows)
+        focusBotItemRow(node, edge, disabled, quiet)
         setTarget(null)
       }
     },
-    [quiet, edge, rowsTakeFocus, searchArrows]
+    [quiet, edge, disabled]
   )
   const focusBack = useCallback(
     (node: HTMLElement | null) => {
       if (node) {
-        focusBotItemBackRow(node, rowsTakeFocus)
+        focusBotItemBackRow(node, disabled)
         onBackFocused()
       }
     },
-    [onBackFocused, rowsTakeFocus]
+    [onBackFocused, disabled]
   )
 
   const focusEdge = useLatestHandler((edge: 'first' | 'last'): boolean => {
@@ -375,11 +371,11 @@ export function BotItemRowsWindow({
   })
   useLayoutEffect(() => {
     const el = container.current
-    return searchArrows && el ? registerBotItemGroupFocus(el, focusEdge) : undefined
-  }, [searchArrows, focusEdge])
+    return el ? registerBotItemGroupFocus(el, focusEdge) : undefined
+  }, [focusEdge])
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void =>
-    handleBotItemRowsKeyDown(event, { all, disabled, searchArrows, items, setTarget })
+    handleBotItemRowsKeyDown(event, { groupId, all, disabled, items, setTarget })
 
   // A long group is a grid, the role assistive tech knows may be partly drawn: it says how many rows
   // there are and which one this is, and moves between rows with the arrows.
@@ -387,7 +383,7 @@ export function BotItemRowsWindow({
     <>
       <div
         ref={container}
-        data-bot-item-group=""
+        data-bot-item-group={groupId}
         role={all ? 'list' : 'grid'}
         aria-label={label}
         aria-rowcount={all ? undefined : count}
@@ -419,7 +415,7 @@ export function BotItemRowsWindow({
                 data-bot-item-index={index}
                 data-bot-item-row={item.uid}
                 data-bot-item-tall={tallKey[index] === '1' ? '' : undefined}
-                tabIndex={rowsTakeFocus ? (!all && index === tabStop ? 0 : -1) : undefined}
+                tabIndex={disabled ? (!all && index === tabStop ? 0 : -1) : undefined}
                 className="pb-0.5"
                 ref={
                   index === targetIndex ? focusTarget : index === backIndex ? focusBack : undefined

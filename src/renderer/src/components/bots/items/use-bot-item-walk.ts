@@ -46,7 +46,7 @@ type Open = {
 // refused localStorage remove cannot resurrect a stale entry on remount.
 const openByBot = new Map<string, Open | null>()
 
-export type BotItemWalkOptions = { skipColdRestore?: boolean }
+export type BotItemWalkOptions = { skipColdRestore?: boolean; startAtList?: boolean }
 
 export type BotItemWalkState = {
   uid: string | null
@@ -131,7 +131,9 @@ export function useBotItemWalk(
   options?: BotItemWalkOptions
 ): BotItemWalkController {
   const isGroup = isGroupWalkKey(botKey)
-  const [current, setCurrent] = useState(() => restore(botKey, options?.skipColdRestore))
+  const [current, setCurrent] = useState(() =>
+    options?.startAtList ? null : restore(botKey, options?.skipColdRestore)
+  )
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<1 | -1 | null>(null)
   // A page read that lands after Back or another open is dropped.
@@ -139,7 +141,7 @@ export function useBotItemWalk(
   // Not kept in `openByBot`: a remounted panel reads its list again.
   const heldList = useRef<BotItemWalkList | null>(null)
   const liveRef = useRef(current)
-  const skippedRestore = useRef(options?.skipColdRestore)
+  const skippedRestore = useRef(options?.startAtList || options?.skipColdRestore)
   const cancelStep = useCallback(() => {
     generation.current++
   }, [])

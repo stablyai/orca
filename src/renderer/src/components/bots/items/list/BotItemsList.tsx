@@ -34,7 +34,8 @@ import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { BotItemStaleCancelConfirm } from '../status/BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
 import { BotItemGroupPaging, useBotItemGroupPaging } from './BotItemGroupPaging'
-import { useEmptySearchGroupFocus } from './use-bot-item-row-focus-recovery'
+import { useEmptyGroupFocus } from './use-bot-item-row-focus-recovery'
+import { handleBotNeedsKeyDown } from './bot-item-row-tab-stops'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
   useBotItemsViewport,
@@ -314,7 +315,7 @@ function BotItemGroup({
     }
   }, [useNeedsYouSection, shownByGroup, id, open, shownItems])
   const section = useRef<HTMLElement | null>(null)
-  useEmptySearchGroupFocus(section, listRef, searching, present)
+  useEmptyGroupFocus(section, listRef, searching, count > 0, id)
   const unfold = useLatestHandler(() => setOpen(true))
   const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
     items,
@@ -399,7 +400,11 @@ function BotItemGroup({
       <Collapse open={open}>
         <div className="flex flex-col gap-0.5 pt-0.5">
           {useNeedsYouSection ? (
-            <div className="flex flex-col gap-0.5">
+            <div
+              data-bot-item-group={id}
+              className="flex flex-col gap-0.5"
+              onKeyDown={handleBotNeedsKeyDown}
+            >
               <BotNeedsYouSection
                 backRow={backItem ? { uid: backItem.uid, ref: backRowRef } : null}
                 bot={owner.needBot}
@@ -416,6 +421,7 @@ function BotItemGroup({
           ) : (
             <>
               <BotItemRowsWindow
+                groupId={id}
                 items={shownItems}
                 placed={owner.placed ?? null}
                 viewport={viewport}
@@ -424,8 +430,6 @@ function BotItemGroup({
                 backUid={backItem?.uid ?? null}
                 onBackFocused={backFocused}
                 disabled={offline}
-                recoverFocus={searching}
-                searchArrows={searching}
               />
               {!searching ? (
                 <BotItemGroupPaging

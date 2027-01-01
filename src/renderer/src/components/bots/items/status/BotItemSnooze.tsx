@@ -1,7 +1,7 @@
 // Snoozing items from a menu: a Snooze submenu with In 1 hour, Later today, Tomorrow, Monday and
 // Pick a time…, Unsnooze while snoozed, and the Snooze until dialog. The item keeps its status; the
 // bot isn't mailed.
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { AlarmClock, AlarmClockOff, CalendarDays } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -29,7 +29,7 @@ import { BotItemSnoozeDialog, initialSnoozePicker, type SnoozePicker } from './B
 export type BotItemSnoozing = {
   snooze: (items: readonly BotItem[], until: number | null) => void
   /** Opens the Snooze until dialog for these items. */
-  pick: (items: readonly BotItem[]) => void
+  pick: (items: readonly BotItem[], returnFocus?: () => void) => void
   /** The Snooze until dialog, mounted once beside the menus that open it. */
   dialog: React.ReactNode
 }
@@ -54,6 +54,7 @@ export function useBotItemSnoozing(
   done?: () => void
 ): BotItemSnoozing {
   const local = useState(initialDraft)
+  const restoreFocus = useRef<(() => void) | undefined>(undefined)
   const [{ items, picker }, setDraft] = useContext(Draft) ?? local
   // Stable across renders, so the rows it's handed to stay memoized.
   const snooze = useLatestHandler((items: readonly BotItem[], until: number | null): void => {
@@ -66,10 +67,21 @@ export function useBotItemSnoozing(
   return useMemo(
     () => ({
       snooze,
-      pick: (items: readonly BotItem[]) => setDraft({ items, picker: initialSnoozePicker() }),
+      pick: (items: readonly BotItem[], returnFocus?: () => void) => {
+        restoreFocus.current = returnFocus
+        setDraft({ items, picker: initialSnoozePicker() })
+      },
       dialog: (
         <BotItemSnoozeDialog
           open={items !== null}
+          onCloseAutoFocus={(event) => {
+            const restore = restoreFocus.current
+            restoreFocus.current = undefined
+            if (restore && document.activeElement === document.body) {
+              event.preventDefault()
+              restore()
+            }
+          }}
           picker={picker}
           onChange={(picker) => setDraft({ items, picker })}
           onSnooze={(until) => {
@@ -89,11 +101,13 @@ export function useBotItemSnoozing(
 export function BotItemSnoozeMenuItems({
   items,
   snoozing,
+  captureFocus,
   inSubmenu = true,
   disabled = false
 }: {
   items: readonly BotItem[]
   snoozing: BotItemSnoozing
+  captureFocus?: () => () => void
   inSubmenu?: boolean
   disabled?: boolean
 }): React.JSX.Element {
@@ -124,7 +138,7 @@ export function BotItemSnoozeMenuItems({
         disabled={disabled}
         onSelect={() => {
           if (!disabled) {
-            snoozing.pick(items)
+            snoozing.pick(items, captureFocus?.())
           }
         }}
       >

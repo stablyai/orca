@@ -159,6 +159,13 @@ const STATIC_TITLE_COPY = {
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),
+  'botItem.nextNeedsYou': () =>
+    translate('keybindings.title.botItemNextNeedsYou', 'Open next Needs you item'),
+  'botItem.focusChat': () =>
+    translate('keybindings.title.botItemFocusChat', 'Return to chat input'),
+  'botItem.done': () => translate('keybindings.title.botItemDone', 'Mark focused item done'),
+  'botItem.snooze': () => translate('keybindings.title.botItemSnooze', 'Snooze focused item'),
+  'botItem.cancel': () => translate('keybindings.title.botItemCancel', 'Cancel focused item'),
   'terminal.toggleNativeChat': () =>
     translate('keybindings.title.terminalToggleNativeChat', 'Switch between Chat UI and terminal'),
   'sidebar.childWorkspaces.toggle': () =>

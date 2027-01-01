@@ -17,7 +17,7 @@ import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '#shared/bots/bot-item-gr
 import type { BotItem } from '#shared/bots/items/bot-items'
 import { createBotItemsSearchIndex } from '#shared/bots/items/bot-items-search'
 import { isPlainSearchKey } from './bot-item-search-keys'
-import { stepAcrossSearchGroups } from './bot-item-row-tab-stops'
+import { stepAcrossBotItemGroups } from './bot-item-row-tab-stops'
 
 const SEARCH_INPUT_ATTR = 'data-bot-items-search-input'
 
@@ -55,8 +55,8 @@ export function useBotItemsSearch({
       inputRef.current.select()
     } else {
       requestAnimationFrame(() => {
+        // Auto-focus can already have accepted typing before this frame.
         inputRef.current?.focus({ preventScroll: true })
-        inputRef.current?.select()
       })
     }
   }
@@ -118,12 +118,12 @@ export function useBotItemsSearch({
   }
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (!searching || !isPlainSearchKey(event)) {
+    if (!isPlainSearchKey(event)) {
       return
     }
-    if (event.key === 'ArrowDown' && stepAcrossSearchGroups(panelRef.current, null, 1)) {
+    if (event.key === 'ArrowDown' && stepAcrossBotItemGroups(panelRef.current, null, 1)) {
       event.preventDefault()
-    } else if (event.key === 'Enter') {
+    } else if (searching && event.key === 'Enter') {
       event.preventDefault()
       if (firstMatch) {
         onOpen?.(firstMatch)

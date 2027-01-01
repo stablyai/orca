@@ -259,6 +259,52 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
   },
   {
+    id: 'botItem.nextNeedsYou',
+    title: 'Open next Needs you item',
+    group: 'Bots',
+    scope: 'global',
+    conflictGroups: ['global', 'tabs', 'botItem'],
+    runsInChatPrompt: true,
+    searchKeywords: ['shortcut', 'bot', 'items', 'needs you'],
+    defaultBindings: platformBindings(['Mod+Alt+J'])
+  },
+  {
+    id: 'botItem.focusChat',
+    title: 'Return to chat input',
+    group: 'Bots',
+    scope: 'botItem',
+    conflictGroups: ['global', 'tabs', 'botItem'],
+    searchKeywords: ['shortcut', 'bot', 'items', 'composer'],
+    defaultBindings: platformBindings(['Mod+Alt+K'])
+  },
+  {
+    id: 'botItem.done',
+    title: 'Mark focused item done',
+    group: 'Bots',
+    scope: 'botItem',
+    conflictGroups: ['global', 'tabs', 'botItem'],
+    searchKeywords: ['shortcut', 'bot', 'items', 'complete'],
+    defaultBindings: platformBindings(['Mod+Alt+Enter'])
+  },
+  {
+    id: 'botItem.snooze',
+    title: 'Snooze focused item',
+    group: 'Bots',
+    scope: 'botItem',
+    conflictGroups: ['global', 'tabs', 'botItem'],
+    searchKeywords: ['shortcut', 'bot', 'items', 'later'],
+    defaultBindings: platformBindings(['Mod+Alt+S'])
+  },
+  {
+    id: 'botItem.cancel',
+    title: 'Cancel focused item',
+    group: 'Bots',
+    scope: 'botItem',
+    conflictGroups: ['global', 'tabs', 'botItem'],
+    searchKeywords: ['shortcut', 'bot', 'items', 'close'],
+    defaultBindings: platformBindings(['Mod+Alt+Backspace'])
+  },
+  {
     id: 'editor.navigateBack',
     title: 'Navigate Back',
     group: 'Editors',

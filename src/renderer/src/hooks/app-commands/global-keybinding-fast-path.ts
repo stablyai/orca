@@ -11,6 +11,8 @@ import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '#shared/plugins/contributions/p
 import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 
 export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
+  'botItem.nextNeedsYou',
+  'botItem.focusChat',
   'sidebar.childWorkspaces.toggle',
   'view.plugins',
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
