@@ -370,8 +370,12 @@ export function HtmlDocPreview({
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
   const currentDocument = useMemo(
-    () => resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl),
-    [previewDocument, grant, committedUrl]
+    () =>
+      // A failed entry load is never committed, so committedUrl still names the page before it.
+      needsFreshGrant
+        ? previewDocument
+        : resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl),
+    [needsFreshGrant, previewDocument, grant, committedUrl]
   )
   const handleOpenSource = (): void => openDocPreviewSource(currentDocument)
   const handleOpenExternally = (): void => openDocPreviewExternally(currentDocument)
