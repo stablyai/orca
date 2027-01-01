@@ -16,7 +16,10 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { notifyEditorExternalFileChange } from '@/lib/editor/autosave/editor-autosave'
-import { editorModelSiblingTabs } from '../../save/queue/editor-save-disk-precondition'
+import {
+  editorModelSiblingTabs,
+  isEditorModelDirty
+} from '../../save/queue/editor-save-disk-precondition'
 
 // Tab identity, routing and disk-read helpers shared by the reload entry point and its dirty-model path.
 
@@ -135,7 +138,10 @@ export function reloadEditorFileThroughWatcherPath(
 export function reloadOtherViewsAfterSave(file: OpenFile, savedViewIds: readonly string[]): void {
   const views = viewsOfFile(file)
   const others = (openFiles: OpenFile[]): OpenFile[] =>
-    views(openFiles).filter((tab) => !savedViewIds.includes(tab.id))
+    views(openFiles).filter(
+      // Unsaved text stays, and an unchanged save must not flag it as changed on disk.
+      (tab) => !savedViewIds.includes(tab.id) && !isEditorModelDirty(useAppStore.getState(), tab)
+    )
   if (others(useAppStore.getState().openFiles).length > 0) {
     reloadEditorFileThroughWatcherPath(file, others)
   }
