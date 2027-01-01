@@ -1,6 +1,7 @@
 import { RELAY_DEFAULT_REGION, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import { integer, text } from '../assignment/assignment-rows.js'
 import type { AssignmentStoreContext } from '../assignment/assignment-store-context.js'
+import type { RelayDatabase } from '../database/database.js'
 import { cellRegion } from '../assignment/placement/cell-liveness.js'
 import {
   lockCellConnectionLimit,
@@ -32,6 +33,117 @@ export type CellRegionalRehomeStatus = {
   cellIncarnation: string
   regionalRehomeProtocol: number
   safety: RegionalRehomeSafetySnapshot
+}
+
+// A cell with a connection limit must report counts that add up; one without must report none.
+async function checkConnectionTelemetry(
+  transaction: RelayDatabase,
+  connectionLimit: Awaited<ReturnType<typeof lockCellConnectionLimit>>,
+  input: CellHeartbeat
+): Promise<void> {
+  if (connectionLimit) {
+    const reportedHardCap = reportedHardCapWithinLimit(connectionLimit, input)
+    if (
+      input.totalConnections === undefined ||
+      input.inFlightConnections === undefined ||
+      input.reservedConnectionUnits === undefined ||
+      input.enforcedConnectionUnits === undefined ||
+      input.enforcedConnectionUnits !==
+        input.totalConnections + input.inFlightConnections + input.reservedConnectionUnits ||
+      reportedHardCap === undefined
+    ) {
+      throw new Error('cell_connection_telemetry_mismatch')
+    }
+    await recordReportedHardCap(transaction, connectionLimit, input.cellId, reportedHardCap)
+  } else if (
+    input.totalConnections !== undefined ||
+    input.inFlightConnections !== undefined ||
+    input.reservedConnectionUnits !== undefined ||
+    input.enforcedConnectionUnits !== undefined ||
+    input.connectionInclusionWatermark !== undefined ||
+    input.connectionHardCap !== undefined ||
+    input.connectionUnobservedBound !== undefined
+  ) {
+    throw new Error('cell_connection_limit_not_configured')
+  }
+}
+
+async function nextInclusionWatermark(
+  transaction: RelayDatabase,
+  input: CellHeartbeat
+): Promise<number> {
+  const currentSnapshot = (
+    await transaction.queryLocked(
+      `SELECT * FROM relay_cell_connection_snapshots WHERE cell_id = ?`,
+      [input.cellId]
+    )
+  )[0]
+  const previousWatermark =
+    currentSnapshot && text(currentSnapshot, 'cell_incarnation') === input.cellIncarnation
+      ? integer(currentSnapshot, 'inclusion_watermark')
+      : -1
+  const inclusionWatermark = input.connectionInclusionWatermark ?? previousWatermark + 1
+  if (input.connectionInclusionWatermark !== undefined && inclusionWatermark <= previousWatermark) {
+    throw new Error('stale_connection_snapshot')
+  }
+  return inclusionWatermark
+}
+
+async function writeConnectionCounts(
+  transaction: RelayDatabase,
+  input: CellHeartbeat,
+  inclusionWatermark: number,
+  now: number
+): Promise<void> {
+  await transaction.query(
+    `INSERT INTO relay_cell_connection_runtime
+       (cell_id, cell_incarnation, total_connections, in_flight_connections,
+        reserved_connection_units, enforced_connection_units, last_heartbeat_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (cell_id) DO UPDATE SET
+         cell_incarnation = excluded.cell_incarnation,
+         total_connections = excluded.total_connections,
+         in_flight_connections = excluded.in_flight_connections,
+         reserved_connection_units = excluded.reserved_connection_units,
+         enforced_connection_units = excluded.enforced_connection_units,
+         last_heartbeat_at = excluded.last_heartbeat_at,
+         updated_at = excluded.updated_at`,
+    [
+      input.cellId,
+      input.cellIncarnation,
+      input.totalConnections,
+      input.inFlightConnections,
+      input.reservedConnectionUnits,
+      input.enforcedConnectionUnits,
+      now,
+      now
+    ]
+  )
+  await transaction.query(
+    `INSERT INTO relay_cell_connection_snapshots
+       (cell_id, cell_incarnation, inclusion_watermark, total_connections,
+        in_flight_connections, reserved_connection_units,
+        enforced_connection_units, snapshot_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (cell_id) DO UPDATE SET
+         cell_incarnation = excluded.cell_incarnation,
+         inclusion_watermark = excluded.inclusion_watermark,
+         total_connections = excluded.total_connections,
+         in_flight_connections = excluded.in_flight_connections,
+         reserved_connection_units = excluded.reserved_connection_units,
+         enforced_connection_units = excluded.enforced_connection_units,
+         snapshot_at = excluded.snapshot_at`,
+    [
+      input.cellId,
+      input.cellIncarnation,
+      inclusionWatermark,
+      input.totalConnections,
+      input.inFlightConnections,
+      input.reservedConnectionUnits,
+      input.enforcedConnectionUnits,
+      now
+    ]
+  )
 }
 
 export async function recordCellHeartbeat(
@@ -68,31 +180,7 @@ export async function recordCellHeartbeat(
       throw new Error('stale_cell_incarnation')
     }
     const connectionLimit = await lockCellConnectionLimit(transaction, input.cellId)
-    if (connectionLimit) {
-      const reportedHardCap = reportedHardCapWithinLimit(connectionLimit, input)
-      if (
-        input.totalConnections === undefined ||
-        input.inFlightConnections === undefined ||
-        input.reservedConnectionUnits === undefined ||
-        input.enforcedConnectionUnits === undefined ||
-        input.enforcedConnectionUnits !==
-          input.totalConnections + input.inFlightConnections + input.reservedConnectionUnits ||
-        reportedHardCap === undefined
-      ) {
-        throw new Error('cell_connection_telemetry_mismatch')
-      }
-      await recordReportedHardCap(transaction, connectionLimit, input.cellId, reportedHardCap)
-    } else if (
-      input.totalConnections !== undefined ||
-      input.inFlightConnections !== undefined ||
-      input.reservedConnectionUnits !== undefined ||
-      input.enforcedConnectionUnits !== undefined ||
-      input.connectionInclusionWatermark !== undefined ||
-      input.connectionHardCap !== undefined ||
-      input.connectionUnobservedBound !== undefined
-    ) {
-      throw new Error('cell_connection_limit_not_configured')
-    }
+    await checkConnectionTelemetry(transaction, connectionLimit, input)
     await transaction.query(
       `INSERT INTO relay_cell_runtime
          (cell_id, cell_url, cell_incarnation, started_at, ready,
@@ -126,72 +214,8 @@ export async function recordCellHeartbeat(
       )
     }
     if (connectionLimit) {
-      const currentSnapshot = (
-        await transaction.queryLocked(
-          `SELECT * FROM relay_cell_connection_snapshots WHERE cell_id = ?`,
-          [input.cellId]
-        )
-      )[0]
-      const previousWatermark =
-        currentSnapshot && text(currentSnapshot, 'cell_incarnation') === input.cellIncarnation
-          ? integer(currentSnapshot, 'inclusion_watermark')
-          : -1
-      inclusionWatermark = input.connectionInclusionWatermark ?? previousWatermark + 1
-      if (
-        input.connectionInclusionWatermark !== undefined &&
-        inclusionWatermark <= previousWatermark
-      ) {
-        throw new Error('stale_connection_snapshot')
-      }
-      await transaction.query(
-        `INSERT INTO relay_cell_connection_runtime
-           (cell_id, cell_incarnation, total_connections, in_flight_connections,
-            reserved_connection_units, enforced_connection_units, last_heartbeat_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (cell_id) DO UPDATE SET
-             cell_incarnation = excluded.cell_incarnation,
-             total_connections = excluded.total_connections,
-             in_flight_connections = excluded.in_flight_connections,
-             reserved_connection_units = excluded.reserved_connection_units,
-             enforced_connection_units = excluded.enforced_connection_units,
-             last_heartbeat_at = excluded.last_heartbeat_at,
-             updated_at = excluded.updated_at`,
-        [
-          input.cellId,
-          input.cellIncarnation,
-          input.totalConnections,
-          input.inFlightConnections,
-          input.reservedConnectionUnits,
-          input.enforcedConnectionUnits,
-          now,
-          now
-        ]
-      )
-      await transaction.query(
-        `INSERT INTO relay_cell_connection_snapshots
-           (cell_id, cell_incarnation, inclusion_watermark, total_connections,
-            in_flight_connections, reserved_connection_units,
-            enforced_connection_units, snapshot_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (cell_id) DO UPDATE SET
-             cell_incarnation = excluded.cell_incarnation,
-             inclusion_watermark = excluded.inclusion_watermark,
-             total_connections = excluded.total_connections,
-             in_flight_connections = excluded.in_flight_connections,
-             reserved_connection_units = excluded.reserved_connection_units,
-             enforced_connection_units = excluded.enforced_connection_units,
-             snapshot_at = excluded.snapshot_at`,
-        [
-          input.cellId,
-          input.cellIncarnation,
-          inclusionWatermark,
-          input.totalConnections,
-          input.inFlightConnections,
-          input.reservedConnectionUnits,
-          input.enforcedConnectionUnits,
-          now
-        ]
-      )
+      inclusionWatermark = await nextInclusionWatermark(transaction, input)
+      await writeConnectionCounts(transaction, input, inclusionWatermark, now)
     }
     await transaction.query(`DELETE FROM relay_cell_fences WHERE cell_id = ?`, [input.cellId])
     await transaction.query(`DELETE FROM relay_cell_committed_fences WHERE cell_id = ?`, [

@@ -92,7 +92,7 @@ export function CustomAcpAgentsSetting({
         initial={editing}
         existingIds={controller.agents.map((item) => item.id)}
         target={controller.target}
-        onSave={controller.saveAgent}
+        onSave={(saved) => controller.saveAgent(saved, editing)}
       />
     </>
   )

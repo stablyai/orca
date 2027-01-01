@@ -3,7 +3,7 @@ import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fix
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
-import { stopAwaitingGitHub } from '@/lib/bot-github-state'
+import { stopAwaitingGitHub } from '@/lib/bots/connectors/bot-github-state'
 import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeRepo } from '../../worktree-jump/worktree-jump-palette-test-fixtures'

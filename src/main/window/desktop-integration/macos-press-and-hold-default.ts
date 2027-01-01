@@ -7,9 +7,9 @@ import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 // Opt out of the accent picker once so terminal keys repeat (#14746); later user choices win.
 // The separate defaults process may affect only the next launch. Reverting this also requires deleting the key.
 
-export const PRESS_AND_HOLD_KEY = 'ApplePressAndHoldEnabled'
-export const PRESS_AND_HOLD_RECORD_FILE = 'macos-press-and-hold-default.json'
-export const PRESS_AND_HOLD_RECORD_VERSION = 1
+const PRESS_AND_HOLD_KEY = 'ApplePressAndHoldEnabled'
+const PRESS_AND_HOLD_RECORD_FILE = 'macos-press-and-hold-default.json'
+const PRESS_AND_HOLD_RECORD_VERSION = 1
 
 // defaults read distinguishes an absent key from explicit false; systemPreferences.getUserDefault cannot.
 const DEFAULTS_BINARY = '/usr/bin/defaults'
@@ -20,7 +20,7 @@ const DEFAULTS_MISSING_STATUS = 1
 
 const ORCA_BUNDLE_ID = 'com.stablyai.orca'
 
-export type PressAndHoldDecision =
+type PressAndHoldDecision =
   | 'not-macos'
   | 'already-decided'
   | 'foreign-bundle'
@@ -32,14 +32,14 @@ export type PressAndHoldDecision =
 // Transient failures are retried on later launches; completed decisions preserve user changes.
 const TERMINAL_DECISIONS = new Set<PressAndHoldDecision>(['applied', 'kept-user-preference'])
 
-export type PressAndHoldRecord = {
+type PressAndHoldRecord = {
   version: number
   decision: PressAndHoldDecision
   domain: string | null
   decidedAt: string
 }
 
-export type PressAndHoldHost = {
+type PressAndHoldHost = {
   platform: NodeJS.Platform
   resolveBundleIdentifier: () => string | null
   readRecord: () => PressAndHoldRecord | null
@@ -54,7 +54,7 @@ export function isOrcaPreferencesDomain(domain: string): boolean {
   return domain === ORCA_BUNDLE_ID || domain.startsWith(`${ORCA_BUNDLE_ID}.`)
 }
 
-export function readBundleIdentifierFromExecutablePath(execPath: string): string | null {
+function readBundleIdentifierFromExecutablePath(execPath: string): string | null {
   try {
     const plist = readFileSync(join(dirname(dirname(execPath)), 'Info.plist'), 'utf8')
     const match = /<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)<\/string>/.exec(plist)
@@ -66,7 +66,7 @@ export function readBundleIdentifierFromExecutablePath(execPath: string): string
 }
 
 /** Failed probes cannot establish absence and must never authorize overwriting a preference. */
-export function interpretDefaultsRead(probe: () => ProcessResult): 'set' | 'unset' | 'unknown' {
+function interpretDefaultsRead(probe: () => ProcessResult): 'set' | 'unset' | 'unknown' {
   let result: ProcessResult
   try {
     result = probe()
@@ -83,7 +83,7 @@ export function interpretDefaultsRead(probe: () => ProcessResult): 'set' | 'unse
   return result.code === DEFAULTS_MISSING_STATUS ? 'unset' : 'unknown'
 }
 
-export function readDomainPressAndHoldPreference(domain: string): 'set' | 'unset' | 'unknown' {
+function readDomainPressAndHoldPreference(domain: string): 'set' | 'unset' | 'unknown' {
   // Presence alone preserves both explicit true and explicit false as user choices.
   return interpretDefaultsRead(() =>
     runProcessSync({
@@ -95,7 +95,7 @@ export function readDomainPressAndHoldPreference(domain: string): 'set' | 'unset
   )
 }
 
-export function writeDomainPressAndHoldPreference(domain: string, value: boolean): boolean {
+function writeDomainPressAndHoldPreference(domain: string, value: boolean): boolean {
   try {
     return (
       runProcessSync({
@@ -110,7 +110,7 @@ export function writeDomainPressAndHoldPreference(domain: string, value: boolean
   }
 }
 
-export function pressAndHoldRecordPath(userDataPath: string): string {
+function pressAndHoldRecordPath(userDataPath: string): string {
   return join(userDataPath, PRESS_AND_HOLD_RECORD_FILE)
 }
 
@@ -127,7 +127,7 @@ function parseRecord(raw: string): PressAndHoldRecord | null {
   }
 }
 
-export function ensureMacPressAndHoldDefault(host: PressAndHoldHost): PressAndHoldDecision {
+function ensureMacPressAndHoldDefault(host: PressAndHoldHost): PressAndHoldDecision {
   if (host.platform !== 'darwin') {
     return 'not-macos'
   }
