@@ -1,4 +1,5 @@
 import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { planMarkdown } from './native-chat-plan-markdown'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -14,6 +15,8 @@ import { NativeChatPastLimitNotice, NativeChatProblemNotice } from './NativeChat
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { Globe, Notebook, Play } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
+import { PluginContextNotice } from '../../PluginChatActivity'
+import { pluginContextNotice } from '#shared/plugins/contributions/plugin-context-marker'
 import { NativeChatHookRow } from './NativeChatHookRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
@@ -21,10 +24,8 @@ import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -83,19 +84,6 @@ function toneClass(tone: NativeChatNoticeTone): string {
       : 'text-chat-foreground-faint'
 }
 
-function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
-  return (
-    <NativeChatMarkdown
-      rowKey={rowKey}
-      content={content}
-      variant="document"
-      renderCodeBlock={NativeChatCodeBlock}
-      className="text-sm text-chat-foreground"
-      linkifyFilePaths
-    />
-  )
-}
-
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -135,6 +123,19 @@ export function NativeChatNoticeRow({
   if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
+    )
+  }
+  const notice = !block.tone && pluginContextNotice(block.presentation)
+  if (notice) {
+    return (
+      <PluginContextNotice
+        {...notice}
+        text={t('components.native-chat.notices.pluginContext', 'Context added · {{source}}', {
+          source: notice.source
+        })}
+        messageId={messageId}
+        timestamp={timestamp}
+      />
     )
   }
   const look = nativeChatNoticeLook(block, messageId)

@@ -1,16 +1,13 @@
+import { installedPluginChatActivity } from '../contributions/plugin-chat-activity'
 import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
-import {
-  PLUGIN_CONTENT_HASH_PATTERN,
-  type PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { PLUGIN_CONTENT_HASH_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import {
   PLUGIN_MANIFEST_FILENAME,
   parseHostPluginManifest,
   parsePluginManifest,
-  qualifiedPluginKey,
-  type PluginManifest
+  qualifiedPluginKey
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import { satisfiesOrcaEngineRange } from '../../../shared/plugins/manifest/plugin-manifest-engine-range'
@@ -40,46 +37,18 @@ import {
   teamAllowsMemberPluginSource
 } from '../installation/plugin-team-install-policy'
 import { logPluginManifestWarnings } from './plugin-manifest-warning-log'
+import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from './plugin-discovery-types'
+
+export {
+  isInvalidDiscoveredPlugin,
+  type DiscoveredPlugin,
+  type InvalidDiscoveredPlugin,
+  type ValidDiscoveredPlugin
+} from './plugin-discovery-types'
 
 const INSTALLED_PLUGIN_DISCOVERY_CONCURRENCY = 8
 
 // Discovery reads manifests/declared paths only; immutable tree hashing stays lazy to bound startup cost.
-
-export type ValidDiscoveredPlugin = {
-  pluginKey: string
-  rootDir: string
-  /** `publisher` is always the derived one (the install directory's or the dev folder's). */
-  manifest: PluginManifest
-  /** Fingerprint of the capabilities and trusted-worker execution tier. */
-  consentFingerprint: string
-  /** Content identity included in consent for declarative packs (see hashDeclarativePluginContent). */
-  consentContentHash?: string | null
-  /** Null for mutable dev trees. */
-  contentHash: string | null
-  /** Present for team requirements only and bound to the installed bytes. */
-  teamPolicyInstall?: Pick<PluginLockEntry, 'pluginKey' | 'version' | 'source'>
-  /** Dev worker plugins: hash of the working tree, so a save restarts the worker. */
-  devRevision?: string | null
-  /** Dev folders: the watcher's change count when this discovery read the folder. */
-  devChangeCount?: number
-  isDev: boolean
-}
-
-export type InvalidDiscoveredPlugin = {
-  pluginKey?: string
-  rootDir: string
-  error: string
-  devChangeCount?: number
-  isDev: boolean
-}
-
-export type DiscoveredPlugin = ValidDiscoveredPlugin | InvalidDiscoveredPlugin
-
-export function isInvalidDiscoveredPlugin(
-  plugin: DiscoveredPlugin
-): plugin is InvalidDiscoveredPlugin {
-  return 'error' in plugin
-}
 
 export function getUserPluginsDir(userDataPath: string): string {
   return join(userDataPath, 'plugins')
@@ -153,6 +122,7 @@ async function readManifestDir(
     return { pluginKey, rootDir, error: `invalid declared artifact: ${fonts.error}`, isDev }
   }
   let consentContentIdentity: string | undefined
+  let chatActivity
   if (installedContentHash && requiresPluginContentApproval(manifest)) {
     consentContentIdentity = installedContentHash
   }
@@ -162,6 +132,9 @@ async function readManifestDir(
       return { pluginKey, rootDir, error: reviewed.error, isDev }
     }
     consentContentIdentity = reviewed.hash
+    chatActivity = reviewed.chatActivity
+  } else if (!isDev && installedContentHash) {
+    chatActivity = await installedPluginChatActivity(rootDir, manifest, installedContentHash)
   }
   let devRevision: string | null = null
   if (isDev && manifest.main) {
@@ -173,6 +146,7 @@ async function readManifestDir(
     pluginKey,
     rootDir,
     manifest,
+    ...(chatActivity ? { chatActivity } : {}),
     consentFingerprint: fingerprintPluginConsent(
       manifest,
       isDev

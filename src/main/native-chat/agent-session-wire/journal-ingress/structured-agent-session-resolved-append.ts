@@ -1,3 +1,6 @@
+import { deliveredPluginServer } from '../../../mcp-servers/session-host-mcp-delivery'
+import { rawMcpToolIdentity } from '#shared/native-chat/tools/native-chat-tool-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from '../../agent-session-journal/output/journal-tool-output-cap'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -11,9 +14,19 @@ import type { StructuredAgentSessionSinkQueue } from './structured-agent-session
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
 
+function withDeliveredPlugin(sessionId: string, body: AgentJournalItemBody) {
+  if (body.kind !== 'tool-call') {
+    return body
+  }
+  const identity = rawMcpToolIdentity(body.name, body.mcpIdentity)
+  const plugin = identity && deliveredPluginServer(sessionId, identity.server)
+  return identity && plugin ? { ...body, mcpIdentity: { ...identity, plugin } } : body
+}
+
 /** The writer resolves each item at its queue position, seeing prior writes and no later ones. */
 export function createStructuredAgentSessionResolvedAppend(
-  queue: StructuredAgentSessionSinkQueue
+  queue: StructuredAgentSessionSinkQueue,
+  sessionId: string
 ): Required<
   Pick<
     StructuredAgentSessionEventSink,
@@ -31,6 +44,22 @@ export function createStructuredAgentSessionResolvedAppend(
     publish: boolean,
     onOutcome?: (outcome: JournalStepOutcome) => void
   ) => {
+    if (
+      !options.agentId &&
+      (resolution.kind === 'guarded-item' ||
+        resolution.kind === 'literal' ||
+        resolution.kind === 'literal-if-present') &&
+      resolution.identity.provider !== 'legacy'
+    ) {
+      const body = withDeliveredPlugin(sessionId, resolution.body)
+      if (body !== resolution.body) {
+        resolution = { ...resolution, body }
+        reservedBytes = Math.max(
+          reservedBytes,
+          estimateStructuredAgentSessionItemBytes(resolution.identity, body)
+        )
+      }
+    }
     // Only the SQL writer needs space for retained text. This can give the request its own transaction.
     const retained =
       resolution.kind === 'codex-kept-tool' &&
@@ -105,9 +134,13 @@ function committedRow(items: readonly AgentJournalRenderItem[], itemId: string) 
 
 /** One provider item; `onCommitted` receives the row as written. */
 export function createStructuredAgentSessionItemAppend(
-  queue: StructuredAgentSessionSinkQueue
+  queue: StructuredAgentSessionSinkQueue,
+  sessionId: string
 ): NonNullable<StructuredAgentSessionEventSink['tryAppendItem']> {
   return (identity, body, options, onCommitted) => {
+    if (!options.agentId && identity.provider !== 'legacy') {
+      body = withDeliveredPlugin(sessionId, body)
+    }
     const reservedBytes = estimateStructuredAgentSessionItemBytes(identity, body)
     const itemId = onCommitted && agentJournalItemKey(identity)
     return queue.submit({

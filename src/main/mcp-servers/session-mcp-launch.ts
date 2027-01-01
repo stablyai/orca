@@ -53,7 +53,7 @@ async function hostServersFor(
   // Read before the list: a write in between makes this launch look stale, never current.
   const epoch = botToolsEpoch(folder)
   try {
-    const { servers, sharedProcesses, digests, configFileMissing } =
+    const { servers, sharedProcesses, digests, configFileMissing, pluginServers } =
       await mcpServersWithDigestsForLaunch(
         agent,
         workspace,
@@ -61,7 +61,7 @@ async function hostServersFor(
         read ? (listFolder) => read(listFolder, epoch) : undefined
       )
     return {
-      host: { folder, servers, sharedProcesses },
+      host: { folder, servers, sharedProcesses, pluginServers },
       launched: { folder, agent, workspace, digests, epoch },
       configFileMissing
     }

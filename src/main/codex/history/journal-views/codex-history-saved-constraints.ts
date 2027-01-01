@@ -192,7 +192,11 @@ function rebuildsSavedInvocation(item: CodexThreadItem, body: AgentJournalToolCa
     id: item.id
   })
   const rebuilt = invocation?.kind === 'tool-call' ? invocation : undefined
-  if (body.mcpIdentity && !isDeepStrictEqual(rebuilt?.mcpIdentity, body.mcpIdentity)) {
+  if (
+    body.mcpIdentity &&
+    (rebuilt?.mcpIdentity?.server !== body.mcpIdentity.server ||
+      rebuilt.mcpIdentity.tool !== body.mcpIdentity.tool)
+  ) {
     return false
   }
   const fields = readRecord(body.input)

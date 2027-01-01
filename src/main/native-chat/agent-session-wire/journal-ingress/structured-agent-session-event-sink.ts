@@ -275,7 +275,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       run: (bound) => bound.publish(undefined, o.queueOnly ? 'queue-only' : o.activity !== false)
     })
 
-  const appendItem = createStructuredAgentSessionItemAppend(queue)
+  const appendItem = createStructuredAgentSessionItemAppend(queue, deps.sessionId)
 
   const appendTombstone = (
     identity: AgentJournalItemIdentity
@@ -297,7 +297,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       appendItem: (identity, body, options, onCommitted) =>
         void appendItem(identity, body, options, onCommitted),
       tryAppendItem: appendItem,
-      ...createStructuredAgentSessionResolvedAppend(queue),
+      ...createStructuredAgentSessionResolvedAppend(queue, deps.sessionId),
       ...createStructuredAgentSessionTransitionMembers(queue),
       journalEpoch: queue.journalEpoch,
       observeSettledTurns: queue.observeSettledTurns,

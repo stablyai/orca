@@ -20,6 +20,7 @@ import {
   type BotToolsSnapshot
 } from '../bots/tools/bot-tools-file'
 import type { BotToolEntry } from '../bots/tools/bot-tool-entry-extras'
+import { pluginMarkOf } from './mcp-plugin-server-mark'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
 import { isFileMissing } from '../../shared/errors/errno-code'
@@ -110,7 +111,13 @@ export async function mcpServersWithDigestsForLaunch(
   workspace: LaunchWorkspace,
   folder = mcpHostListFolder(),
   read: McpHostListRead = readBotToolsSnapshot
-): Promise<McpLaunchServers & { digests: Record<string, string>; configFileMissing: boolean }> {
+): Promise<
+  McpLaunchServers & {
+    digests: Record<string, string>
+    configFileMissing: boolean
+    pluginServers: ReadonlyMap<string, { key: string; server: string }>
+  }
+> {
   const entries = await launchEntries(agent, workspace, folder, read)
   const { servers, sharedProcesses } = launchServersIn(entries)
   const digests = Object.fromEntries(
@@ -123,6 +130,14 @@ export async function mcpServersWithDigestsForLaunch(
     servers,
     sharedProcesses,
     digests,
+    pluginServers: new Map(
+      entries.on.flatMap(({ server, extras }) => {
+        const mark = pluginMarkOf(extras)
+        return mark && !mark.unsorted
+          ? [[server.name, { key: mark.key, server: mark.server }] as const]
+          : []
+      })
+    ),
     configFileMissing: entries.snapshot.text === null
   }
 }

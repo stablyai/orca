@@ -11,7 +11,10 @@ import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import { SIGN_IN_NEEDED } from '../bots/tool-relay/bot-tool-relay-sign-in-answer'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 
-const delivered = new BoundedMap<string, ReadonlySet<string>>({ maxEntries: 2_000 })
+const delivered = new BoundedMap<
+  string,
+  { names: ReadonlySet<string>; plugins?: SessionMcpTools['pluginServers'] }
+>({ maxEntries: 2_000 })
 /** Chats whose agent ignores a session's servers: no host-list edit is theirs. */
 const ignoring = new BoundedMap<string, true>({ maxEntries: 2_000 })
 
@@ -23,7 +26,7 @@ const ignoring = new BoundedMap<string, true>({ maxEntries: 2_000 })
 export function sessionHostMcpDelivered(
   sessionId: string
 ): ReadonlySet<string> | 'ignored' | undefined {
-  const names = delivered.get(sessionId)
+  const names = delivered.get(sessionId)?.names
   return ignoring.get(sessionId) ? 'ignored' : names
 }
 
@@ -52,7 +55,7 @@ export async function deliverHostMcpServers(
   >
 ): Promise<SessionMcpTools> {
   if (tools.hostNames.size === 0) {
-    delivered.set(sessionId, tools.hostNames)
+    delivered.set(sessionId, { names: tools.hostNames })
     return tools
   }
   const read = await ownNames()
@@ -75,13 +78,23 @@ export async function deliverHostMcpServers(
       `[mcp-servers] ${agent}'s own settings already have ${shadowed.join(', ')}; this session uses those instead of Orca's`
     )
   }
-  delivered.set(sessionId, new Set([...kept.hostNames, ...bridged]))
+  delivered.set(sessionId, {
+    names: new Set([...kept.hostNames, ...bridged]),
+    plugins: tools.pluginServers
+  })
   return kept
+}
+
+export function deliveredPluginServer(sessionId: string, server: string) {
+  const launch = delivered.peek(sessionId)
+  return !ignoring.peek(sessionId) && launch?.names.has(server)
+    ? launch.plugins?.get(server)
+    : undefined
 }
 
 /** The delivered host server names for `sessionId` without refreshing LRU order. */
 export function peekSessionHostMcpDelivered(sessionId: string): ReadonlySet<string> | undefined {
-  return delivered.peek(sessionId)
+  return delivered.peek(sessionId)?.names
 }
 
 /** The agent's answer with the servers this session got from the host's list under Orca's group. */
@@ -90,7 +103,7 @@ export function withOrcaMcpSource(
   result: AgentSessionMcpResult,
   orcaByName?: ReadonlyMap<string, AgentSessionMcpOrcaServer>
 ): AgentSessionMcpResult {
-  const names = delivered.peek(sessionId)
+  const names = delivered.peek(sessionId)?.names
   if (result.status !== 'ok' || !names) {
     return result
   }
@@ -142,7 +155,7 @@ export function refuseRemovedOrcaReconnect(
   server: string,
   changes: ReadonlyMap<string, 'removed' | 'changed'>
 ): AgentSessionMcpResult | null {
-  return changes.get(server) === 'removed' && delivered.peek(sessionId)?.has(server)
+  return changes.get(server) === 'removed' && delivered.peek(sessionId)?.names?.has(server)
     ? {
         status: 'failed',
         message: HOST_COPY.mcpServerRemoved
