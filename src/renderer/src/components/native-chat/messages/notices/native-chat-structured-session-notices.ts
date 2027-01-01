@@ -118,7 +118,7 @@ function nativeChatLaunchNotice(
         setup
       ),
       signIn,
-      ...(signInDetails ? { signInDetails } : {})
+      ...(signInDetails ? { details: signInDetails } : {})
     }
   }
   const cause = failure
