@@ -1,11 +1,11 @@
 // A chat one person shared with others who have the bot: who it is shared with, and setting that. Only
 // a Member sees more by it, as anyone else sees every chat (teammate-rules.ts, rule 1); for everyone it
 // is shared with, it then counts as their own in lists, search and news.
+import { isDeepStrictEqual } from 'node:util'
 import type { Bot } from '#shared/bot-types'
 import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { BotChatSharedWith } from '#shared/bots/chat-tree/bot-chat-tree'
 import { botChatPerson } from '#shared/bots/chats/bot-chat-people'
-import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore
@@ -93,11 +93,48 @@ export function isInChatSharedWith(
   return false
 }
 
-/** Everyone the bot is shared with now, by account. */
-export const teammatesOf = (bot: Pick<Bot, 'shares'>): string[] =>
-  (bot.shares ?? []).flatMap((share) =>
-    share.kind === 'account' && botShareUsable(share) ? [share.accountId] : []
+type SharedBot = Pick<Bot, 'id' | 'shares'>
+
+/** Everyone who has the bot now; whoever waits for their team's next read still has it. */
+function peopleOf(runtime: OrcaRuntimeService, { id: botId, shares = [] }: SharedBot): string[] {
+  const { shareRoles } = runtime.parts.bots.records
+  return shares.flatMap((share) =>
+    share.kind === 'account' &&
+    shareRoles.accessOf({ botId, accountId: share.accountId }) !== 'none'
+      ? [share.accountId]
+      : []
   )
+}
+
+/** Who may be in a chat now, shared like this (`people`; `others` without its own person), and what of
+ *  the sharing still counts: nobody without the bot, and nobody else once its own person lost it. */
+function whoIsIn(
+  runtime: OrcaRuntimeService,
+  bot: SharedBot,
+  chatId: string,
+  share: BotChatShare
+): { people: string[]; others: string[]; share: BotChatShare } {
+  const have = peopleOf(runtime, bot)
+  // Its stamp itself: `workPersonOfSession` calls every chat the owner's once no teammate is left.
+  const person = chatWorkPerson(readBotConversationActsFor(runtime, chatId))
+  const whose = person === 'owner' ? null : person.accountId
+  if (whose !== null && !have.includes(whose)) {
+    return { people: [], others: [], share: NOT_SHARED }
+  }
+  const others = have.filter((id) => id !== whose && chatSharedWith(share, id))
+  return {
+    people: whose === null ? others : [whose, ...others],
+    others,
+    share: { ...share, accountIds: share.accountIds.filter((id) => have.includes(id)) }
+  }
+}
+
+/** Whom a chat's person may share it with. */
+export const chatShareablePeople = (
+  runtime: OrcaRuntimeService,
+  bot: SharedBot,
+  chatId: string
+): string[] => whoIsIn(runtime, bot, chatId, { everyone: true, accountIds: [] }).others
 
 /** Whether nobody new would get the chat. */
 export function narrowsChatShare(
@@ -113,75 +150,65 @@ export function narrowsChatShare(
   return (now.everyone || !next.everyone) && next.accountIds.every((id) => chatSharedWith(now, id))
 }
 
-/** Shares a chat with exactly these people. Whoever loses it loses it at once: what they have open of it
- *  closes, and their messages still waiting in it go. */
+/** Saves whom a chat is shared with, as far as it still counts. Whoever is in it no more, whatever the
+ *  reason, loses it at once: what they have open of it closes, and their messages waiting in it go. */
 export async function setBotChatShare(
   runtime: OrcaRuntimeService,
-  bot: Pick<Bot, 'id' | 'shares'>,
+  bot: SharedBot,
   chatId: string,
   share: BotChatShare
 ): Promise<void> {
-  const botId = bot.id
   const { botChatShares } = runtime.parts.orchestration.getOrchestrationDb()
   const before = botChatShares.listBotChatShares([chatId]).get(chatId) ?? NOT_SHARED
-  botChatShares.setBotChatShare(botId, chatId, share)
-  const people = new Set([...teammatesOf(bot), ...before.accountIds])
-  // "Everyone" counts its own person in too, who keeps the chat whatever the sharing says.
-  const person = chatWorkPerson(readBotConversationActsFor(runtime, chatId))
-  if (person !== 'owner') {
-    people.delete(person.accountId)
+  const now = whoIsIn(runtime, bot, chatId, share)
+  if (!isDeepStrictEqual(now.share, before)) {
+    botChatShares.setBotChatShare(bot.id, chatId, now.share)
+    const had = peopleOf(runtime, bot).filter((id) => chatSharedWith(before, id))
+    runtime.parts.bots.chatSharesChanged({
+      botId: bot.id,
+      gained: now.others.filter((id) => !had.includes(id)),
+      lost: had.filter((id) => !now.people.includes(id))
+    })
   }
-  const had = [...people].filter((accountId) => chatSharedWith(before, accountId))
-  const has = [...people].filter((accountId) => chatSharedWith(share, accountId))
-  const lost = had.filter((accountId) => !has.includes(accountId))
-  const gained = has.filter((accountId) => !had.includes(accountId))
-  runtime.parts.bots.chatSharesChanged({ botId, gained, lost })
-  await withdrawMessagesOf(runtime, botId, chatId, lost)
+  await withdrawMessagesOfOthers(runtime, bot.id, chatId, now.people)
 }
 
-/** An Admin who loses the sharing still sees the chat, so theirs stay. */
-async function withdrawMessagesOf(
+/** Takes back what waits in a chat from a teammate who isn't in it. An Admin sees every chat, so theirs
+ *  stay, and the owner's own devices never carry the teammate's mark. */
+async function withdrawMessagesOfOthers(
   runtime: OrcaRuntimeService,
   botId: string,
   chatId: string,
-  lost: readonly string[]
+  people: readonly string[]
 ): Promise<void> {
-  const { shareRoles } = runtime.parts.bots.records
-  const gone = lost.filter((accountId) => shareRoles.accessOf({ botId, accountId }) !== 'full')
   const host = getStructuredAgentSessionHost()
-  if (gone.length === 0 || !host) {
+  if (!host) {
     return
   }
+  const { shareRoles } = runtime.parts.bots.records
   const store = readAgentSessionRecordStore()
   const live = (store && lineageLiveSession(store, chatId)?.sessionId) ?? chatId
   await withdrawUnsettledQueuedMessages(host, live, {
     matches: ({ body: { typedBy } }) =>
       typedBy?.by === 'device' &&
+      typedBy.share === true &&
       typedBy.accountId !== undefined &&
-      gone.includes(typedBy.accountId)
+      !people.includes(typedBy.accountId) &&
+      shareRoles.accessOf({ botId, accountId: typedBy.accountId }) !== 'full'
   })
 }
 
-/** After the bots' people changed: nobody without the bot keeps a chat shared with them, and a chat
- *  whose own person lost the bot is shared with nobody, so neither comes back with it. A bot missing
- *  from the list may only be switched off; a deleted one's go in `cleanupDeletedBotOrchestration`. */
+/** After a bot or its team changed: saves every sharing again as far as it still counts, so whoever lost
+ *  the bot loses the chats too, and none comes back with a new invite. A bot missing from the list may
+ *  only be switched off; a deleted one's shares go in `cleanupDeletedBotOrchestration`. */
 export async function endChatSharesOfFormerTeammates(runtime: OrcaRuntimeService): Promise<void> {
-  const store = runtime.parts.orchestration.getExistingOrchestrationDb()?.botChatShares
-  for (const { botId, sessionId } of store?.listEveryBotChatShare() ?? []) {
-    // Read again: somebody may have taken it back while an earlier one was being ended.
-    const share = store?.listBotChatShares([sessionId]).get(sessionId)
-    const bot = runtime.parts.bots.records.list().find(({ id }) => id === botId)
-    if (!bot || !share) {
-      continue
-    }
-    const whose = chatWorkPerson(readBotConversationActsFor(runtime, sessionId))
-    const people = new Set(teammatesOf(bot))
-    const next =
-      whose !== 'owner' && !people.has(whose.accountId)
-        ? NOT_SHARED
-        : { ...share, accountIds: share.accountIds.filter((id) => people.has(id)) }
-    if (next.everyone !== share.everyone || next.accountIds.length !== share.accountIds.length) {
-      await setBotChatShare(runtime, bot, sessionId, next)
-    }
-  }
+  const shares = runtime.parts.orchestration.getExistingOrchestrationDb()?.botChatShares
+  const bots = runtime.parts.bots.records.list()
+  // Each is saved before its first wait, so no chat stays open behind another's.
+  await Promise.all(
+    (shares?.listEveryBotChatShare() ?? []).flatMap(({ botId, sessionId, share }) => {
+      const bot = bots.find(({ id }) => id === botId)
+      return bot ? [setBotChatShare(runtime, bot, sessionId, share)] : []
+    })
+  )
 }

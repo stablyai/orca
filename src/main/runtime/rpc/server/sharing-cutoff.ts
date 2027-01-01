@@ -26,18 +26,23 @@ export class SharingCutoff {
 
   follow(): void {
     const { sockets, phoneCredentials, runtime } = this.host
+    const endChats = () =>
+      void endChatSharesOfFormerTeammates(runtime).catch((error: unknown) =>
+        console.warn('[bots] could not end the sharing of a former teammate’s chats', error)
+      )
     // A teammate's view of another's workspace ends with that share, as the owner's view does.
     runtime.parts.bots.onBotsWritten(() => {
       const bots = runtime.parts.bots.records.list()
       sockets.close((socket) => peerViewEnded(socket.device, bots))
       runtime.parts.bots.records.shareRoles.endSignIns()
-      void endChatSharesOfFormerTeammates(runtime).catch((error: unknown) =>
-        console.warn('[bots] could not end the sharing of a former teammate’s chats', error)
-      )
+      endChats()
     })
     // A role that gives more or less: their devices, phones too, connect again and read it afresh.
     const { shareRoles } = runtime.parts.bots.records
-    this.stopFollowingRoles = shareRoles.onAccessChanged((people) => this.readAfresh(people))
+    this.stopFollowingRoles = shareRoles.onAccessChanged((people) => {
+      this.readAfresh(people)
+      endChats()
+    })
     // Only a Member sees more or less by it. One who lost a chat connects again, which ends its streams.
     this.stopFollowingChats = runtime.parts.bots.onChatSharesChanged(({ botId, gained, lost }) => {
       const members = (accountIds: readonly string[]) =>

@@ -1,6 +1,7 @@
 // A chat shared with a Member opens that chat to them and nothing else, and closes again when it is taken
 // back. What this catches is somebody reading a chat nobody shared with them, or no longer does.
 import { afterEach, expect, it, vi } from 'vitest'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import {
   matesComputer,
@@ -39,6 +40,34 @@ async function seenByMate(r: Rig) {
   const opened = await mate.call('agentSession.history', { sessionId: O, direction: 'tail' })
   return { listed: answers.map((answer) => JSON.stringify(answer).includes(O)), opened: opened.ok }
 }
+/** Leaves a message of each waiting in a chat, `owner` typing at the host; answers whose still wait. */
+async function messagesWaiting(r: Rig, chatId: string, from: readonly string[]) {
+  const { queuedMessages } = (await r.host.conversation(chatId)).journal
+  for (const id of from) {
+    await queuedMessages.insert({
+      messageId: id,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Later' }],
+        typedBy:
+          id === 'owner'
+            ? { by: 'host' }
+            : { by: 'device', deviceId: `device-${id}`, accountId: id, share: true }
+      }
+    })
+  }
+  return async () =>
+    (await queuedMessages.list())
+      .filter(({ state }) => state === 'waiting')
+      .map(({ messageId }) => messageId)
+}
+const envelope = (sessionId: string, clientOperationId: string) => ({
+  sessionId,
+  clientOperationId,
+  expectedRuntimeFence: 1,
+  payloadFingerprint: 'a'.repeat(64)
+})
 const everywhere = { listed: [true, true, true], opened: true }
 const nowhere = { listed: [false, false, false], opened: false }
 
@@ -61,18 +90,16 @@ it('opens the chat to a Member while it is shared, and ends what they have open 
   }
   expect(
     await mate.call('bots.chats.share', { botId, chatId: O, everyone: true, accountIds: [] })
-  ).toMatchObject({ ok: false, error: { message: 'Only who started this chat can share it.' } })
+  ).toMatchObject({
+    ok: false,
+    error: { message: 'Only the person who started this chat can share it.' }
+  })
 
   // Every message names the chat's agent; naming another one would change the chat.
   const { provider } = r.host.deps.store.getRecord(O)!
   const send = (agent: string) =>
     mate.call('agentSession.send', {
-      envelope: {
-        sessionId: O,
-        clientOperationId: `op-${agent}`,
-        expectedRuntimeFence: 1,
-        payloadFingerprint: 'a'.repeat(64)
-      },
+      envelope: envelope(O, `op-${agent}`),
       body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Hi' }] },
       targetSelection: { agent }
     })
@@ -141,7 +168,9 @@ it('opens the workers of a shared chat with it', async () => {
 
 it('takes back the waiting messages of who loses the chat, never those of who shared it', async () => {
   const r = await rig()
-  await saveTeam(r, team('member'))
+  const acme = team('member')
+  const other = { accountId: OTHER.accountId, email: 'other@example.com', role: 'member' as const }
+  await saveTeam(r, { ...acme, people: [...acme.people, other] })
   // B is Mate's. Other has the bot through the team too, so is a Member.
   const { records } = r.runtime.parts.bots
   await records.update(botId, ({ shares = [] }) => ({
@@ -151,26 +180,87 @@ it('takes back the waiting messages of who loses the chat, never those of who sh
         : one
     )
   }))
-  const { queuedMessages } = (await r.host.conversation(B)).journal
-  for (const id of [accountId, OTHER.accountId]) {
-    await queuedMessages.insert({
-      messageId: id,
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'Later' }],
-        typedBy: { by: 'device', deviceId: `device-${id}`, accountId: id }
-      }
-    })
-  }
+  const waiting = await messagesWaiting(r, B, [accountId, OTHER.accountId])
   const share = async (everyone: boolean, accountIds: string[]) => {
     expect(await shareAs(r, 'mate-desk', B, accountIds, everyone)).toMatchObject({ ok: true })
-    return (await queuedMessages.list())
-      .filter(({ state }) => state === 'waiting')
-      .map(({ messageId }) => messageId)
+    return waiting()
   }
   expect(await share(true, [])).toEqual([accountId, OTHER.accountId])
   expect(await share(false, [OTHER.accountId])).toEqual([accountId, OTHER.accountId])
   expect(await share(true, [])).toEqual([accountId, OTHER.accountId])
   expect(await share(false, [])).toEqual([accountId])
+})
+
+it.each([
+  [
+    'the bot',
+    async (r: Rig) => {
+      await r.runtime.parts.bots.records.update(botId, ({ shares = [] }) => ({
+        shares: shares.filter((one) => one.kind !== 'account' || one.accountId !== accountId)
+      }))
+    }
+  ],
+  ['their place on the team', (r: Rig) => saveTeam(r, team(null))]
+])('ends at once what somebody who loses %s has of shared chats', async (_what, lose) => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  await matesComputer(r)
+  await shareAs(r, 'owner-desk', O, [], true)
+  await shareAs(r, 'mate-desk', B, [OTHER.accountId])
+  const waiting = await messagesWaiting(r, O, ['owner', accountId, OTHER.accountId])
+  const lost: string[] = []
+  r.runtime.parts.bots.onChatSharesChanged((change) => lost.push(...change.lost))
+  await lose(r)
+  // O stays shared with everyone who still has the bot; B was theirs, so Other's goes with it.
+  expect(lost).toEqual([OTHER.accountId])
+  expect(savedShares(r).map(({ sessionId }) => sessionId)).toEqual([O])
+  await vi.waitFor(async () => expect(await waiting()).toEqual(['owner', OTHER.accountId]))
+  expect(await shareAs(r, 'owner-desk', O, [accountId])).toMatchObject({ ok: false })
+})
+
+it('never lets a Member send the messages others have waiting by lifting a pause', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  await shareAs(r, 'owner-desk', O, [accountId])
+  const mate = await matesComputer(r)
+  const { journal } = await r.host.conversation(O)
+  await messagesWaiting(r, O, ['owner', accountId])
+  await journal.markQueueReopen(1, 'close')
+  const resume = (op: string) =>
+    mate.call('agentSession.queuedMessagesResume', { envelope: envelope(O, op) })
+  expect(await resume('op-1')).toMatchObject(refusedAsMember)
+  expect(await journal.queuedMessages.pauses()).toHaveLength(1)
+  await journal.queuedMessages.withdraw(['owner'], undefined, true)
+  expect(await resume('op-2')).not.toMatchObject(refusedAsMember)
+})
+
+it('opens the chats after a restart before it asks what a Member may do in one', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  await shareAs(r, 'owner-desk', O, [accountId])
+  const mate = await matesComputer(r)
+  await messagesWaiting(r, O, [accountId])
+  const { provider } = r.host.deps.store.getRecord(O)!
+  const calls: [string, object][] = [
+    ['queuedMessageDelete', { messageId: accountId }],
+    [
+      'send',
+      {
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Hi' }] },
+        targetSelection: { agent: provider }
+      }
+    ]
+  ]
+  vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementation(
+    async () => {
+      setStructuredAgentSessionHost(r.host)
+    }
+  )
+  for (const [method, params] of calls) {
+    setStructuredAgentSessionHost(null)
+    expect(
+      await mate.call(`agentSession.${method}`, { envelope: envelope(O, method), ...params }),
+      method
+    ).not.toMatchObject(refusedAsMember)
+  }
 })
