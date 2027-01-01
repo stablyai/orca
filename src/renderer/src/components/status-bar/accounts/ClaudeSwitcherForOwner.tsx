@@ -1,3 +1,4 @@
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useClaudeSwitcherState } from './use-claude-switcher-state'
 import type { ClaudeSwitcherMenuProps } from './ClaudeSwitcherMenu'
@@ -37,9 +38,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account-moves'
 import { askAboutClaudeSessionsLazily } from '@/lib/provider-accounts/claude-account-move-prompt'
-import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
@@ -125,10 +124,32 @@ export function ClaudeSwitcherForOwner({
     activeRuntimeEnvironmentId
   )
   const nativeChatPreview = chatAction !== undefined
+  const limited = chatOnHost ? chatAction?.limitedChat?.sessionId : undefined
+  const [chatAccount, setChatAccount] = useState<string | null>()
+  React.useEffect(() => {
+    if (!open || !limited) {
+      return
+    }
+    let current = true
+    void callStructuredAgentSession(runtimeTarget, 'agentSession.options', {
+      sessionId: limited
+    }).then(
+      (result) => {
+        if (current) {
+          setChatAccount(result.limitedClaudeAccountId)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      current = false
+    }
+  }, [open, limited, runtimeTarget])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       setOpen(nextOpen)
+      setChatAccount(undefined)
       if (nextOpen) {
         if (!hasActiveRuntimeEnvironment) {
           void fetchInactiveClaudeAccountUsage(nativeChatPreview)
@@ -165,7 +186,8 @@ export function ClaudeSwitcherForOwner({
           }
           const { runningSessions, manualSwitchId, ...next } = await selectClaudeProviderAccount(
             runtimeTarget,
-            { accountId, runtime: target.runtime, wslDistro: target.wslDistro }
+            { accountId, runtime: target.runtime, wslDistro: target.wslDistro },
+            chatAction?.limitedChat
           )
           recordFeatureInteraction('claude-account-switching')
           if (mountedRef.current) {
@@ -176,20 +198,19 @@ export function ClaudeSwitcherForOwner({
             await fetchSettings()
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
-          const switched = !chatAction && previousActiveAccountId !== nextActiveAccountId
-          const pick = {
-            owner: runtimeTarget,
-            target,
-            before: { state: accountState, accountId: previousActiveAccountId ?? null },
-            after: { state: next, accountId: nextActiveAccountId ?? null },
-            ...(runningSessions ? { hostMove: runningSessions } : {})
-          }
-          if (manualAccountMovesEnabled('claude')) {
-            if (runningSessions || manualSwitchId || (switched && target.runtime === 'wsl')) {
-              askAboutClaudeSessionsLazily({ ...pick, manualSwitchId })
-            }
-          } else if (runningSessions || switched) {
-            handleRunningClaudeSessionsAfterSwitchLazily(pick)
+          const switchedWsl =
+            target.runtime === 'wsl' &&
+            !chatAction &&
+            previousActiveAccountId !== nextActiveAccountId
+          if (runningSessions || manualSwitchId || switchedWsl) {
+            askAboutClaudeSessionsLazily({
+              owner: runtimeTarget,
+              target,
+              before: { state: accountState, accountId: previousActiveAccountId ?? null },
+              after: { state: next, accountId: nextActiveAccountId ?? null },
+              manualSwitchId,
+              hostMove: runningSessions
+            })
           }
         } catch (error) {
           console.error('Failed to switch Claude account from status bar:', error)
@@ -244,7 +265,16 @@ export function ClaudeSwitcherForOwner({
   const selectedGroup = chatOnHost
     ? switchGroups.find((group) => group.runtimeTarget.runtime === 'host')
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
-  const targets = selectedGroup?.targets ?? []
+  const targets = (selectedGroup?.targets ?? []).map((target) =>
+    limited
+      ? {
+          ...target,
+          active:
+            target.id === chatAccount ||
+            (!!chatAccount && !!target.identityIds?.includes(chatAccount))
+        }
+      : target
+  )
   const activeTarget = targets.find((target) => target.active)
   const live = claude && !chatAction ? findLiveUsage(rosterKnown ? targets : [], claude) : undefined
 
@@ -355,10 +385,7 @@ export function ClaudeSwitcherForOwner({
         event.preventDefault()
         if (
           !target.active ||
-          (manualAccountMovesEnabled('claude') &&
-            !chatAction &&
-            !target.needsSignIn &&
-            target.runtimeTarget.runtime === 'host')
+          (!chatAction && !target.needsSignIn && target.runtimeTarget.runtime === 'host')
         ) {
           void (signInId
             ? handleSignIn(signInId)

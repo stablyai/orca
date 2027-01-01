@@ -3,6 +3,7 @@ import {
   createRenewalRig,
   HOUR
 } from '../../../../providers/accounts/automatic-switch-renewal.test-fixture'
+import * as routes from '../../../../runtime/agent-session/launch/structured-agent-account-route'
 import * as telemetry from '../../../../telemetry/client'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
@@ -479,6 +480,8 @@ async function limitedChatMovingToB(hasOpenDispatch?: () => boolean) {
 }
 
 it('holds automatic continuation on the limited account while its agent has open work', async () => {
+  // Targeted Claude starts need a real profile router; this covers the untargeted route.
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(false)
   const { chat, open, advance, hostSends } = await limitedChatMovingToB()
   const { host } = chat.rig
   const conversation = chat.conversation()

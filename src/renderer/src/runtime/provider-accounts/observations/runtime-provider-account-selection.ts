@@ -3,10 +3,8 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account-moves'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
-import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import {
   readFreshProviderAccountsSnapshot,
   REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS
@@ -27,9 +25,10 @@ export function claudeRemoteWslDefaultUnavailableMessage(): string {
 
 export async function selectClaudeProviderAccount(
   target: RuntimeClientTarget,
-  selection: ProviderAccountSelection
+  selection: ProviderAccountSelection,
+  limitedChat?: { sessionId: string; turnItemId: string }
 ): Promise<ClaudeAccountSelectResult> {
-  if (target.kind === 'environment') {
+  if (target.kind === 'environment' || (limitedChat && selection.runtime === 'host')) {
     // No targeted Claude select RPC: a null ID would clear the host's own slot, not its WSL lane.
     if (selection.runtime === 'wsl' && selection.accountId === null) {
       throw new Error(claudeRemoteWslDefaultUnavailableMessage())
@@ -37,11 +36,13 @@ export async function selectClaudeProviderAccount(
     return callRuntimeRpc(
       target,
       'accounts.selectClaude',
-      manualAccountMovesEnabled('claude')
-        ? // An older server ignores asksToMove; 'ask' has it leave sessions running and report them.
-          { accountId: selection.accountId, asksToMove: true, runningSessions: 'ask' }
-        : // Why the policy: the server's own setting is not the one this app's Settings edits.
-          { accountId: selection.accountId, runningSessions: readClaudeRunningSessionsPolicy() },
+      // An older server ignores asksToMove; 'ask' has it leave sessions running and report them.
+      {
+        accountId: selection.accountId,
+        asksToMove: true,
+        runningSessions: 'ask',
+        ...(limitedChat && { limitedChat })
+      },
       { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
     )
   }

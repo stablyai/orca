@@ -1,10 +1,8 @@
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 import { registerAntigravityAccountSwitchIpcBridge } from './antigravity-account-switch-ipc-bridge'
-import { registerClaudeAccountSwitchIpcBridge } from './claude-account-switch-ipc-bridge'
 
 /** What main reports about account switches the window did not make itself. */
 export function registerAccountSwitchIpcBridges(unsubs: (() => void)[]): void {
-  registerClaudeAccountSwitchIpcBridge(unsubs)
   registerAntigravityAccountSwitchIpcBridge(unsubs)
   registerAgentHeldForUnsentTextIpcBridge(unsubs)
 }

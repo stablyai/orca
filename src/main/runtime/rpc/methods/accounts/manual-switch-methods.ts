@@ -6,8 +6,7 @@ export function desktop({ caller, callerScope, clientKind, plugin }: RpcContext)
     plugin ||
     clientKind === 'mobile' ||
     callerScope?.kind === 'mobile' ||
-    callerScope?.kind === 'bot-share' ||
-    (callerScope?.kind === 'runtime-paired' && callerScope.browser)
+    callerScope?.kind === 'bot-share'
   ) {
     return
   }

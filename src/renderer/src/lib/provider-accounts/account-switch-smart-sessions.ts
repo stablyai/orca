@@ -17,9 +17,7 @@ import type { AccountSwitchCopy } from './account-switch-copy'
 import {
   announceAccountRestart,
   announceHeldAccountSessions,
-  heldBusyOrFreshNote,
-  heldUnsentNote,
-  switchedElsewhereNote
+  heldBusyOrFreshNote
 } from './account-switch-toasts'
 import type { AccountSwitchSessionCandidate } from './account-switch-prompt'
 
@@ -126,28 +124,7 @@ type SwitchSessionsArgs = {
   review?: () => void
   toastId: string
   isCurrent: () => boolean
-  queueRestarts: (ptyIds: string[], promptsReadAt?: number) => void
-}
-
-/** Restarts every session of a switch made on the CLI or a phone except those that may have unsent text. */
-export function restartSessionsWithoutUnsentText(
-  args: SwitchSessionsArgs & {
-    sessions: readonly AccountSwitchSessionCandidate[]
-    unsentPtyIds: readonly string[]
-    promptsReadAt?: number
-    previousAccountLabel: string
-  }
-): void {
-  const unsent = new Set(args.unsentPtyIds)
-  const held = args.sessions.filter((session) => unsent.has(session.ptyId))
-  restartAndAnnounce(
-    args,
-    args.sessions.filter((session) => !unsent.has(session.ptyId)),
-    held,
-    heldUnsentNote(held.length, args.previousAccountLabel),
-    switchedElsewhereNote(args.previousAccountLabel, args.nextAccountLabel),
-    args.promptsReadAt
-  )
+  queueRestarts: (ptyIds: string[]) => void
 }
 
 function commitSmartSwitchSessions<T extends AccountSwitchSessionCandidate & { reason?: string }>(
@@ -169,15 +146,10 @@ function restartAndAnnounce(
   args: SwitchSessionsArgs,
   safe: readonly AccountSwitchSessionCandidate[],
   held: readonly (AccountSwitchSessionCandidate & { reason?: string })[],
-  heldNote: string,
-  switchNote?: string,
-  promptsReadAt?: number
+  heldNote: string
 ): void {
   if (safe.length > 0) {
-    args.queueRestarts(
-      safe.map((session) => session.ptyId),
-      promptsReadAt
-    )
+    args.queueRestarts(safe.map((session) => session.ptyId))
   }
   const restartedCount = safe.length + (args.extraRestarting ?? 0)
   if (held.length === 0) {
@@ -187,9 +159,7 @@ function restartAndAnnounce(
         restartedCount,
         args.nextAccountLabel,
         args.otherNotMoved,
-        args.review,
-        0,
-        switchNote
+        args.review
       )
     }
     return
@@ -197,7 +167,6 @@ function restartAndAnnounce(
   announceHeldAccountSessions({
     copy: args.copy,
     nextAccountLabel: args.nextAccountLabel,
-    switchNote,
     restartedCount,
     heldCount: held.length,
     heldNote,

@@ -21,6 +21,7 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
 type Offer = {
   id: string
   keys: Map<string, string>
+  left: number
   turns: Map<string, string>
   warned: boolean
   sleeping: Awaited<ReturnType<typeof sleepingPanes>>
@@ -219,12 +220,16 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     const keys = new Map<string, string>()
     const turns = new Map<string, string>()
     let [liveCount, workingCount] = [0, 0]
+    let left = previous?.left ?? batch.unavailable ?? 0
     let unread = 0
     for (const [id, check] of batch.rows) {
       pick.signal.throwIfAborted()
       const read = await withTimeoutResult(check(), 30_000)
       const row = read.ok && read.value
       unread += Number(!read.ok)
+      if (!previous && !row && pick.provider === 'claude' && batch.stayed?.(id)) {
+        left++
+      }
       if (row && (!previous || previous.keys.get(id) === row.key)) {
         keys.set(id, row.key)
         if (row.turn) {
@@ -244,10 +249,11 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     trackAccountSessionMove({
       provider: pick.provider,
       stage: 'asked',
-      offered: keys.size + sleeping.size
+      offered: keys.size + sleeping.size + left
     })
     const offerId = randomUUID()
     receipt.offer = {
+      left,
       sleeping,
       id: offerId,
       keys,
@@ -331,8 +337,11 @@ export async function manualSwitch(
     owner,
     params,
     offer.id,
-    offer.keys.size + offer.sleeping.size
+    offer.keys.size + offer.sleeping.size + offer.left
   )
+  for (let i = 0; i < offer.left; i++) {
+    tracking.checked('not-moved')
+  }
   for (const save of offer.sleeping.values()) {
     tracking.checked(save() ? 'moved' : 'changed')
   }

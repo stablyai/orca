@@ -8,7 +8,6 @@ import {
   selectReadyAccountRestartPtyIds
 } from './pane-account-restart-readiness'
 import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
-import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
 import { isCodexRestartHostAway } from './codex-restart-availability'
 import { recheckLateCodexRestart } from './codex-restart-foreground-check'
@@ -89,9 +88,6 @@ export function useReadyPaneAccountRestarts({
         }
         // The user may have moved on while the host answered.
         focusOnRestart = verification.focusOnRestart && isFocusInsideOrUnclaimed(pane.container)
-      }
-      if (callOffRestartTypedIn(ptyId, { worktreeId, tabId, leafId: pane.leafId })) {
-        return
       }
       const agent = consumePendingPaneAccountRestart(ptyId)
       const startup = agent ? buildAccountRestartStartup(agent, pane.leafId) : null

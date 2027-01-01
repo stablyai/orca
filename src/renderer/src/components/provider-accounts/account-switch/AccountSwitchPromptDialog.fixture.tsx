@@ -1,8 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import {
-  antigravityAccountSwitchCopy,
-  claudeAccountSwitchCopy
-} from '@/lib/provider-accounts/account-switch-copy'
+import { antigravityAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import type { AccountSwitchPrompt } from '@/lib/provider-accounts/account-switch-prompt'
 import AccountSwitchPromptDialog from './AccountSwitchPromptDialog'
 
@@ -111,13 +108,5 @@ export const antigravityReview = defineFixture({
       copy={antigravityAccountSwitchCopy()}
       onAnswer={() => {}}
     />
-  )
-})
-
-// Claude's dialog, now drawn by the same component.
-export const claudeOne = defineFixture({
-  store,
-  render: () => (
-    <AccountSwitchPromptDialog prompt={one} copy={claudeAccountSwitchCopy()} onAnswer={() => {}} />
   )
 })

@@ -65,7 +65,12 @@ function* claudePanes(state: AppState, target: CodexAccountSelectionTarget): Gen
         }
         const paneKey = makePaneKey(tab.id, leafId)
         const entry = state.agentStatusByPaneKey.get(paneKey)
-        if (entry && (entry.agentType !== 'claude' || entry.structuredHostOwned)) {
+        if (
+          entry &&
+          (entry.agentType !== 'claude' ||
+            entry.structuredHostOwned ||
+            entry.executionHost === 'shared')
+        ) {
           continue
         }
         // A dismissed row leaves the saved session the restart itself resumes.

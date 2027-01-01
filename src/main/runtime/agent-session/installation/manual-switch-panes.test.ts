@@ -377,6 +377,127 @@ it('interrupts only the terminal turns the question counted and moves later ones
   expect(listeners.size).toBe(0)
 })
 
+it.each([true, false, 'Claude hooks off'])(
+  'excludes shared Claude viewers from offers and moves (private panes: %s)',
+  async (mixed) => {
+    const { runtime, panes, terminal, settings, sent } = setup(false, 'claude')
+    const provider = 'claude'
+    const selection = { provider, accountId: 'b' } as const
+    settings.activeClaudeManagedAccountIdsByRuntime = { host: 'b', wsl: {} }
+    settings.activeClaudeManagedAccountId = 'b'
+    settings.claudeManagedAccounts = [
+      {
+        id: 'b',
+        email: 'b@example.test',
+        managedAuthPath: home,
+        authMethod: 'subscription-oauth',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      }
+    ]
+    Object.assign(settings.automaticAccountSwitchFloors, { claude: Date.now() })
+    panes.length = 0
+    for (const id of mixed ? ['shared', 'own', 'unresolved'] : ['shared']) {
+      panes.push({
+        agent: provider,
+        paneKey: id,
+        pty: makePty(id),
+        session: { key: 'session_id', id }
+      })
+    }
+    terminal.hostAccount = () => 'b'
+    terminal.paneAccount = (pane) => (pane.paneKey === 'unresolved' ? undefined : 'a')
+    vi.mocked(runtime.parts.agents.agentTransitions.latestRow).mockImplementation((paneKey) =>
+      makeRow({ paneKey, executionHost: paneKey === 'shared' ? 'shared' : undefined })
+    )
+    const list = await usageLimitedAgents(runtime, selection)
+    expect.soft(list.agents.map(({ id, eligible }) => [id, eligible])).toEqual(
+      mixed
+        ? [
+            ['own', true],
+            ['unresolved', false]
+          ]
+        : []
+    )
+    if (mixed) {
+      panes.push(
+        { agent: provider, paneKey: 'unused', pty: makePty('unused'), session: null },
+        {
+          agent: provider,
+          paneKey: 'quit',
+          pty: makePty('quit'),
+          session: { key: 'session_id', id: 'quit' }
+        }
+      )
+      settings.agentStatusHooksEnabled = mixed === 'Claude hooks off'
+      if (settings.agentStatusHooksEnabled) {
+        settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+      }
+      runtime.parts.ptyHost.setPtyController({
+        write: () => true,
+        kill: () => true,
+        getForegroundProcess: async (id) => (id === 'exited' ? 'bash' : 'claude')
+      })
+      for (const id of ['untracked', 'draft', 'exited', 'target']) {
+        const pty = makePty(id)
+        pty.launchAgent = provider
+        const launched = { ...pty, incarnationId: id }
+        panes.push({
+          agent: provider,
+          paneKey: id,
+          pty: launched,
+          session: null,
+          cannotFollowReason: 'missing_session'
+        })
+        const facts = runtime.parts.records.terminalRunFacts
+        facts.recordSpawnCommit({ id, incarnationId: id })
+        facts.recordInput(id, 'driving', 'first')
+        if (id !== 'draft') {
+          facts.recordInput(id, 'driving', '\r')
+          facts.recordInput(id, 'driving', 'unsent')
+        }
+      }
+      terminal.paneAccount = ({ paneKey }) =>
+        paneKey === 'target' ? 'b' : paneKey === 'unresolved' ? undefined : 'a'
+      terminal.paneStillMoves = (pane) => pane.paneKey !== 'quit'
+      vi.mocked(runtime.parts.agents.agentTransitions.latestRow).mockImplementation((paneKey) =>
+        makeRow({
+          paneKey,
+          executionHost: paneKey === 'shared' ? 'shared' : undefined,
+          ...(['unused', 'quit'].includes(paneKey) ? { mainAgent: undefined } : {})
+        })
+      )
+    }
+    const result = {}
+    const queue = new HostAccountMutationQueue(provider, {
+      getSettings: () => settings,
+      updateSettings: (patch) => Object.assign(settings, patch)
+    })
+    selectionCommits.get(runtime.parts.host.requireStore())!(queue, 'b', false, result)
+    const pick = await desktopSelection(Promise.resolve(result), 'b', 'desktop')
+    const params = { ...selection, version: 1 } as const
+    const offer = await manualSwitch(runtime, 'desktop', {
+      ...params,
+      manualSwitchId: pick.manualSwitchId!
+    })
+    expect
+      .soft(offer)
+      .toMatchObject(mixed ? { action: 'offer', count: 1, terminalCount: 1 } : { action: 'none' })
+    if (offer.action === 'offer') {
+      expect(await manualSwitch(runtime, 'desktop', { ...params, offerId: offer.offerId })).toEqual(
+        { action: 'admitted' }
+      )
+      await vi.waitFor(async () =>
+        expect(
+          await manualSwitch(runtime, 'desktop', { ...params, statusId: offer.offerId })
+        ).toMatchObject({ done: true, skipped: { 'not-moved': 2 } })
+      )
+    }
+    expect(sent).toEqual(mixed ? ['own/own/Continue'] : [])
+  }
+)
+
 it('offers limited terminals without a usage reading but sends nothing without proof of room', async () => {
   const fixture = setup(false)
   vi.mocked(fixture.runtime.parts.host.accounts.usageRateLimits).mockReturnValue(null)

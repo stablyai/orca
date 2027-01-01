@@ -22,7 +22,7 @@ import {
 import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/automatic-switch-providers'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
-import { hasUsableWslAccounts, showsClaudeTerminalsSetting } from './accounts-claude-search'
+import { hasUsableWslAccounts } from './accounts-claude-search'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
 
@@ -61,10 +61,7 @@ export function ProviderSettings({
   const onHost = accountRuntime.runtime === 'host'
   const claude = provider === 'claude' && !isRemoteAccountScope
   const claudeTerminals =
-    claude &&
-    showsClaudeTerminalsSetting(
-      hasUsableWslAccounts({ ...model, shownWslDistro: accountRuntime.wslDistro })
-    )
+    claude && hasUsableWslAccounts({ ...model, shownWslDistro: accountRuntime.wslDistro })
   const agy = provider === 'antigravity' && !isRemoteAccountScope && onHost
   const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
   const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))

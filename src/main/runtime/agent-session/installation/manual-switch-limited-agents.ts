@@ -49,6 +49,8 @@ export function stoppedTerminals(
     if (
       !row ||
       row.agentType !== provider ||
+      (provider === 'claude' &&
+        (row.executionHost === 'shared' || pane.cannotFollowReason === 'shared_session')) ||
       row.structuredHost ||
       row.providerSessionOnly ||
       row.mainAgent?.outcome !== 'failure' ||

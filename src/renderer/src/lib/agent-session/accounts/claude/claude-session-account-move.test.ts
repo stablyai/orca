@@ -1,10 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import type {
-  ClaudeManagedAccount,
-  ClaudeRateLimitAccountsState
-} from '#shared/agent-accounts/managed-account-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
@@ -15,12 +12,6 @@ import { savedLaunchConfigOf } from '#shared/agent-session/lifecycle/resume/cust
 import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { classifyPaneLocalIdleState } from '@/lib/provider-accounts/account-switch-smart-sessions'
 import { buildPaneAccountRestartStartup } from '../agent-account-restart-startup'
-import { findClaudeSwitchSessions } from './claude-session-account-move'
-
-vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection', () => ({
-  inspectRuntimeTerminalProcess: async () => ({ foregroundProcess: 'claude' })
-}))
-
 function makeManagedAccount(
   id: string,
   email: string,
@@ -41,19 +32,6 @@ const managed: ClaudeManagedAccount[] = [
   makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
   makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
 ]
-const host: ClaudeRateLimitAccountsState = {
-  accounts: managed.map((m) => ({
-    id: m.id,
-    email: m.email,
-    authMethod: m.authMethod,
-    createdAt: m.createdAt,
-    updatedAt: m.updatedAt,
-    lastAuthenticatedAt: m.lastAuthenticatedAt,
-    home: m.managedAuthPath
-  })),
-  activeAccountId: 'acct-b',
-  activeAccountIdsByRuntime: { host: 'acct-b', wsl: {} }
-}
 const leaf = (n: string) => `11111111-1111-4111-8111-1111111111${n}`
 const sess = (id: string, onA = false): AgentProviderSessionMetadata => ({
   key: 'session_id',
@@ -61,7 +39,7 @@ const sess = (id: string, onA = false): AgentProviderSessionMetadata => ({
   ...(onA ? { transcriptPath: `/tmp/claude-acct-a/projects/repo/${id}.jsonl` } : {})
 })
 
-it('excludes shared Claude viewers from switch moves and stranded notices while keeping saved-fallback refusal and shared Codex resume', async () => {
+it('refuses shared Claude viewer restarts even with saved history and allows shared Codex resume', () => {
   const specs = [
     { n: '01', ptyId: 'pty-shared', shared: true, session: sess('s-shared', true) },
     { n: '02', ptyId: 'pty-shared-no-path', shared: true, session: sess('s-np') },
@@ -121,24 +99,6 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
   expect(startup('claude', '01')).toBeNull()
   expect(startup('codex', '06')?.resumeProviderSession?.id).toBe('s-codex')
 
-  const stranded: string[] = []
-  const found = await findClaudeSwitchSessions({
-    owner: { kind: 'local' },
-    target: { runtime: 'host' },
-    fromAccountId: 'acct-a',
-    toAccountId: 'acct-b',
-    host,
-    onStranded: (rows) => stranded.push(...rows.map((r) => r.ptyId))
-  })
-  expect(found.onAccount.map((r) => r.ptyId)).toEqual(['pty-own'])
-  expect(found.cantMove.map(({ ptyId, reason }) => [ptyId, reason])).toEqual([
-    ['pty-shared', 'no-session'],
-    ['pty-shared-no-path', 'unknown-account'],
-    ['pty-shared-empty', 'no-session'],
-    ['pty-unresolved', 'unknown-account']
-  ])
-  expect(stranded).toEqual(['pty-unresolved'])
-
   const savedPaneKey = makePaneKey('t1', leaf('03'))
   useAppStore.setState({
     sleepingAgentSessionsByPaneKey: {
@@ -157,26 +117,16 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
   expect(startup('claude', '03')).toBeNull()
 })
 
-it('moves a custom agent as itself and never one that was started with its own login', async () => {
-  const agent = (
-    id: string,
-    env: Record<string, string> = {},
-    command = 'claude'
-  ): CustomCliAgentConfig => ({
+it('restarts a custom agent as itself', () => {
+  const agent = (id: string): CustomCliAgentConfig => ({
     id,
     name: id,
-    command,
+    command: 'claude',
     args: ['--verbose'],
-    env,
+    env: {},
     hookPreset: 'claude-hooks'
   })
-  const started = [
-    agent('claude-opus'),
-    agent('claude-key', { ANTHROPIC_API_KEY: 'key' }),
-    agent('claude-wrapper', {}, 'claude-glm'),
-    agent('claude-windows', { anthropic_api_key: 'key' }),
-    agent('claude-dismissed', { ANTHROPIC_API_KEY: 'key' })
-  ]
+  const started = [agent('claude-opus')]
   const paneKeyOf = (index: number) => makePaneKey('t1', leaf(`0${index}`))
   useAppStore.setState(useAppStore.getInitialState(), true)
   syncCustomCliProcessConfigs(started)
@@ -230,7 +180,7 @@ it('moves a custom agent as itself and never one that was started with its own l
         ])
       )
     })
-    for (const [i, { id }] of started.slice(0, -1).entries()) {
+    for (const [i, { id }] of started.entries()) {
       useAppStore
         .getState()
         .setAgentStatus(
@@ -242,17 +192,6 @@ it('moves a custom agent as itself and never one that was started with its own l
           { providerSession: sess(id, true) }
         )
     }
-    // Their logins left Settings, but the running agents still use them.
-    syncCustomCliProcessConfigs(started.map(({ id }) => agent(id)))
-    const found = await findClaudeSwitchSessions({
-      owner: { kind: 'local' },
-      target: { runtime: 'host' },
-      fromAccountId: 'acct-a',
-      toAccountId: 'acct-b',
-      host
-    })
-    expect(found.onAccount.map(({ ptyId }) => ptyId)).toEqual(['claude-opus'])
-    expect(found.cantMove).toEqual([])
     expect(classifyPaneLocalIdleState(useAppStore.getState(), 'claude', paneKeyOf(0))).toBe('idle')
     const startup = buildPaneAccountRestartStartup('claude', {
       tabId: 't1',

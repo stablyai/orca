@@ -1,3 +1,6 @@
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { readAgentPaneForeground } from '../../session-lifecycle/projection/agent-pane-foreground-read'
+import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { paneMoveFailure } from './manual-switch-progress'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
@@ -62,13 +65,24 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     return !!row && !!terminal.limit?.(row, Date.now())
   }
   batch.running = (ids) => keys.some((key) => ids.has(prefix + key) && !limited(key))
+  const conversations = new Set<string>()
   const chatStayed = batch.stayed
   batch.stayed = (id) => {
     if (!isPane(id)) {
-      return chatStayed?.(id) !== false
+      return isWaitingPane(id) ? !!counted : chatStayed?.(id) === true
     }
-    const pane = terminal.paneForKey?.(id.slice(prefix.length))
-    return !!pane?.session && terminal.paneAccount(pane) !== target
+    const paneKey = id.slice(prefix.length)
+    const pane = terminal.paneForKey?.(paneKey)
+    const row = runtime.parts.agents.agentTransitions.latestRow(paneKey)
+    return (
+      (counted !== undefined || conversations.has(paneKey)) &&
+      pane?.agent === provider &&
+      pane.cannotFollowReason !== 'shared_session' &&
+      !row?.structuredHost &&
+      !row?.providerSessionOnly &&
+      row?.executionHost !== 'shared' &&
+      terminal.paneAccount(pane) !== target
+    )
   }
   let room: ReturnType<typeof quotaCheck> | undefined
   const inspect = async (paneKey: string, starting?: boolean) => {
@@ -78,11 +92,51 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     }
     const pane = terminal.paneForKey?.(paneKey)
     const row = runtime.parts.agents.agentTransitions.latestRow(paneKey)
-    const excluded = row?.structuredHost || row?.providerSessionOnly
-    if (!pane?.session || pane.agent !== provider || excluded) {
+    const excluded =
+      row?.structuredHost ||
+      row?.providerSessionOnly ||
+      (provider === 'claude' && row?.executionHost === 'shared')
+    if (!pane || pane.agent !== provider || excluded) {
+      return
+    }
+    if (!pane.session) {
+      const { pty } = pane
+      // Without hooks we can report a submitted conversation, but cannot safely resume it.
+      if (
+        !counted &&
+        provider === 'claude' &&
+        pty.launchAgent === 'claude' &&
+        isLocalLivePty(pty) &&
+        !isAgentStatusHooksEnabledForAgent(
+          runtime.parts.host.requireStore().getSettings(),
+          'claude'
+        ) &&
+        runtime.parts.records.terminalRunFacts.hasSubmittedText(pty.ptyId, pty.incarnationId) &&
+        (await readAgentPaneForeground(
+          runtime.parts.ptyHost.ptyController,
+          pty.ptyId,
+          'claude'
+        )) === true &&
+        terminal.paneForKey?.(paneKey)?.pty.incarnationId === pty.incarnationId
+      ) {
+        conversations.add(paneKey)
+      }
       return
     }
     const { session, pty } = pane
+    const remember = async () => {
+      if (
+        !counted &&
+        provider === 'claude' &&
+        session.id &&
+        !pty.isWsl &&
+        !pty.wslDistro &&
+        terminal.paneAccount(pane) !== target &&
+        (await terminal.paneStillMoves?.(pane)) === true
+      ) {
+        conversations.add(paneKey)
+      }
+    }
     const identity = (source: string | null, dispatchId: string | null) => {
       const db = runtime.parts.orchestration.openedDb
       const generation =
@@ -101,6 +155,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
         snapshot: holders
       })
       if (!cut?.eligible) {
+        await remember()
         return
       }
       const key = identity(cut.source, cut.dispatchId)
@@ -150,9 +205,17 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       isCurrent: () => (starting ? pick.running() : current()) && !limited(paneKey)
     })
     if ('reason' in move) {
-      return starting && move.reason === 'turn_started'
-        ? { key: '', live: true, wait: () => turnEnded(runtime, mover, paneKey) }
-        : undefined
+      if (starting && move.reason === 'turn_started') {
+        return { key: '', live: true, wait: () => turnEnded(runtime, mover, paneKey) }
+      }
+      if (
+        !['unknown_session', 'foreground_unverified', 'not_local', 'shared_session'].includes(
+          move.reason
+        )
+      ) {
+        await remember()
+      }
+      return
     }
     const run = async () => paneMoveFailure(await move.move())
     const key = identity(move.source, move.dispatchId)
