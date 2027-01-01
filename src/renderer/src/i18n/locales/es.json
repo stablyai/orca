@@ -7027,7 +7027,11 @@
                 "label": "Inicio de sesión caducado",
                 "message": "Ejecuta cursor-agent login en una terminal del equipo donde se ejecuta Orca y vuelve a consultar el uso."
               },
-              "plan": "Plan"
+              "plan": "Plan",
+              "permission": {
+                "label": "Aún sin leer",
+                "message": "Actualiza el uso de Cursor en Orca en el Mac para leerlo. Es posible que macOS pregunte por la entrada de Cursor en el llavero. Elige Permitir siempre para que solo pregunte una vez."
+              }
             },
             "zcode": {
               "mcp": "MCP"
@@ -7132,7 +7136,8 @@
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clave de API · est.",
-            "apiSpendToday": "hoy {{value}}"
+            "apiSpendToday": "hoy {{value}}",
+            "clickToRead": "Haz clic para leer el uso"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Actualizando {{value0}}/{{value1}}",
@@ -14867,6 +14872,8 @@
             "keyring": "Llavero de Linux (cursor-agent)"
           },
           "staleUsage": "Último uso conocido — falló la actualización más reciente: {{reason}}",
+          "permissionNeeded": "Haz clic en Actualizar uso para leer tu uso de Cursor",
+          "permissionNeededHelp": "Es posible que macOS pregunte por la entrada de Cursor en el llavero. Elige Permitir siempre para que solo pregunte una vez.",
           "subtitle": "Orca lee el uso del plan desde tu inicio de sesión local de Cursor sin modificarlo.",
           "title": "Cursor",
           "usageDescription": "Cursor factura dos cuotas que se restablecen con tu ciclo de facturación, más gasto bajo demanda cuando se agotan.",
@@ -16253,7 +16260,8 @@
           "cursorSignedOut": "No se encontró sesión de Cursor en {{server}}",
           "cursorSignedOutHelp": "Inicia sesión con Cursor IDE o ejecuta cursor-agent login en {{server}}, y luego haz clic en Actualizar uso aquí.",
           "copilotSignedOut": "No se encontró sesión de GitHub Copilot CLI en {{server}}",
-          "copilotSignedOutHelp": "Ejecuta copilot login en {{server}} y luego haz clic en Actualizar uso aquí."
+          "copilotSignedOutHelp": "Ejecuta copilot login en {{server}} y luego haz clic en Actualizar uso aquí.",
+          "permissionNeededHelp": "Es posible que macOS pregunte en {{server}} por la entrada de Cursor en el llavero. Responde allí y elige Permitir siempre para que solo pregunte una vez."
         },
         "TerminalConfigImport": {
           "applyFailed": "Error al aplicar la configuración"

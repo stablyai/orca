@@ -7398,6 +7398,10 @@
               "expired": {
                 "label": "サインインの有効期限切れ",
                 "message": "Orca を実行しているコンピュータのターミナルで cursor-agent login を実行し、使用状況の取得を再試行してください。"
+              },
+              "permission": {
+                "label": "未取得",
+                "message": "Mac の Orca で Cursor の使用状況を更新すると読み取れます。macOS が Cursor のキーチェーン項目について確認することがあります。「常に許可」を選ぶと、確認は一度だけになります。"
               }
             },
             "copilot": {

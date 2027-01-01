@@ -7170,7 +7170,11 @@
                 "label": "Login expirado",
                 "message": "Execute cursor-agent login em um terminal no computador que executa o Orca e tente consultar o uso novamente."
               },
-              "plan": "Plano"
+              "plan": "Plano",
+              "permission": {
+                "label": "Ainda não lido",
+                "message": "Atualize o uso do Cursor no Orca no Mac para lê-lo. O macOS pode perguntar sobre o item do Cursor nas Chaves. Escolha Sempre Permitir para que ele pergunte só uma vez."
+              }
             },
             "claude": {
               "waiting": {
@@ -7245,7 +7249,8 @@
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Chave de API · est.",
-            "apiSpendToday": "hoje {{value}}"
+            "apiSpendToday": "hoje {{value}}",
+            "clickToRead": "Clique para ler o uso"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Atualizando {{value0}}/{{value1}}",
@@ -12667,7 +12672,9 @@
           "resets": "Redefinição: {{when}}",
           "usageLabel": "Uso",
           "noAllowance": "O Cursor não informou uma franquia de uso para esta conta.",
-          "staleUsage": "Último uso conhecido — a atualização mais recente falhou: {{reason}}"
+          "staleUsage": "Último uso conhecido — a atualização mais recente falhou: {{reason}}",
+          "permissionNeeded": "Clique em Atualizar uso para ler seu uso do Cursor",
+          "permissionNeededHelp": "O macOS pode perguntar sobre o item do Cursor nas Chaves. Escolha Sempre Permitir para que ele pergunte só uma vez."
         },
         "UnsealedCredentialNotice": {
           "body": "{{credential}} está em armazenamento sem criptografia — este sistema não tem um chaveiro do sistema operacional que o Orca possa usar. Qualquer pessoa que consiga ler seu disco ou um backup dele pode ler a credencial. Instale e desbloqueie o gnome-keyring ou kwallet e salve a credencial novamente para protegê-la."
@@ -13847,7 +13854,8 @@
           "cursorSignedOut": "Nenhum login do Cursor encontrado em {{server}}",
           "cursorSignedOutHelp": "Entre com o Cursor IDE ou execute cursor-agent login em {{server}} e clique em Atualizar uso aqui.",
           "copilotSignedOut": "Nenhum login da GitHub Copilot CLI encontrado em {{server}}",
-          "copilotSignedOutHelp": "Execute copilot login em {{server}} e clique em Atualizar uso aqui."
+          "copilotSignedOutHelp": "Execute copilot login em {{server}} e clique em Atualizar uso aqui.",
+          "permissionNeededHelp": "O macOS pode perguntar em {{server}} sobre o item do Cursor nas Chaves. Responda lá e escolha Sempre Permitir para que ele pergunte só uma vez."
         },
         "TerminalConfigImport": {
           "applyFailed": "Falha ao aplicar configurações"

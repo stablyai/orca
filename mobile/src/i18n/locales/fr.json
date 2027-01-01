@@ -7575,6 +7575,10 @@
               "expired": {
                 "label": "Connexion expirée",
                 "message": "Exécutez cursor-agent login dans un terminal sur l'ordinateur qui exécute Orca, puis réessayez."
+              },
+              "permission": {
+                "label": "Pas encore lu",
+                "message": "Actualisez l'utilisation de Cursor dans Orca sur le Mac pour la lire. macOS peut demander l'accès à l'entrée de Cursor dans le trousseau. Choisissez Toujours autoriser pour que la question ne soit posée qu'une fois."
               }
             },
             "copilot": {

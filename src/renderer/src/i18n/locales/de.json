@@ -8268,7 +8268,11 @@
                 "label": "Anmeldung abgelaufen",
                 "message": "cursor-agent login in einem Terminal auf dem Computer ausführen, auf dem Orca läuft, und anschließend den Abruf der Nutzung erneut versuchen."
               },
-              "plan": "Tarif"
+              "plan": "Tarif",
+              "permission": {
+                "label": "Noch nicht gelesen",
+                "message": "Aktualisiere die Cursor-Nutzung in Orca auf dem Mac, um sie zu lesen. macOS fragt eventuell nach dem Schlüsselbundeintrag von Cursor. Mit „Immer erlauben“ wirst du nur einmal gefragt."
+              }
             },
             "claude": {
               "waiting": {
@@ -8351,7 +8355,8 @@
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
             "apiKeyEstimate": "API-Schlüssel · geschätzt",
-            "apiSpendToday": "heute {{value}}"
+            "apiSpendToday": "heute {{value}}",
+            "clickToRead": "Klicken, um die Nutzung zu lesen"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Wird aktualisiert {{value0}}/{{value1}}",
@@ -16198,7 +16203,9 @@
           "resets": "Zurücksetzung: {{when}}",
           "usageLabel": "Nutzung",
           "noAllowance": "Cursor hat für dieses Konto kein Nutzungskontingent gemeldet.",
-          "staleUsage": "Letzte bekannte Nutzung – die letzte Aktualisierung ist fehlgeschlagen: {{reason}}"
+          "staleUsage": "Letzte bekannte Nutzung – die letzte Aktualisierung ist fehlgeschlagen: {{reason}}",
+          "permissionNeeded": "Klicke auf „Nutzung aktualisieren“, um deine Cursor-Nutzung zu lesen",
+          "permissionNeededHelp": "macOS fragt eventuell nach dem Schlüsselbundeintrag von Cursor. Mit „Immer erlauben“ wirst du nur einmal gefragt."
         },
         "UnsealedCredentialNotice": {
           "body": "Unverschlüsselt gespeichert: {{credential}} – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
@@ -17359,7 +17366,8 @@
           "cursorSignedOut": "Keine Cursor-Anmeldung auf {{server}} gefunden",
           "cursorSignedOutHelp": "Melde dich in der Cursor IDE an oder führe cursor-agent login auf {{server}} aus und klicke hier auf „Nutzung aktualisieren“.",
           "copilotSignedOut": "Keine GitHub-Copilot-CLI-Anmeldung auf {{server}} gefunden",
-          "copilotSignedOutHelp": "Führe copilot login auf {{server}} aus und klicke hier auf „Nutzung aktualisieren“."
+          "copilotSignedOutHelp": "Führe copilot login auf {{server}} aus und klicke hier auf „Nutzung aktualisieren“.",
+          "permissionNeededHelp": "macOS fragt eventuell auf {{server}} nach dem Schlüsselbundeintrag von Cursor. Antworte dort und wähle „Immer erlauben“, damit du nur einmal gefragt wirst."
         },
         "TerminalConfigImport": {
           "applyFailed": "Einstellungen konnten nicht angewendet werden"
