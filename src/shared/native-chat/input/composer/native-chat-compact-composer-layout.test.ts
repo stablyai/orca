@@ -5,6 +5,7 @@ import {
   DEFAULT_INLINE_CHROME_WIDTH_PX,
   INITIAL_COMPACT_COMPOSER_STATE,
   MIN_COMPACT_INLINE_TEXT_WIDTH_PX,
+  resolveEditorContentHeightPx,
   resolveNativeChatCompactComposerState,
   type NativeChatCompactComposerInput,
   type NativeChatCompactComposerMeasurements
@@ -402,5 +403,148 @@ describe('nativeChatCompactComposerLayout', () => {
     )
     expect(belowCap.mode).toBe('expanded')
     expect(belowCap.scrollsInternally).toBe(false)
+  })
+
+  it('excludes CSS min-height from wrap detection on coarse pointers and small terminal fonts', () => {
+    // Coarse pointer: pointer-coarse:min-h-11 (44px) with default 20px line height + 12px padding -> single line limit 40px.
+    const coarseSingleLineHeight = resolveEditorContentHeightPx({
+      childrenSpanHeightPx: 20,
+      verticalPaddingPx: 12,
+      offsetHeightPx: 44,
+      scrollHeightPx: 44,
+      minHeightPx: 44
+    })
+    expect(coarseSingleLineHeight).toBe(32)
+
+    const coarseCompact = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: 'a',
+        measurements: makeMeasurements({
+          contentHeightPx: coarseSingleLineHeight,
+          scrollHeightPx: 44,
+          singleLineMaxHeightPx: computeSingleLineMaxHeightPx(20, 12),
+          singleLineContentWidthPx: 24
+        })
+      })
+    )
+    expect(coarseCompact.mode).toBe('compact')
+    expect(coarseCompact.wrapLatched).toBe(false)
+
+    // Wrapping onto 2 lines inside the 44px coarse box (children span 40px + 12px padding = 52px > 40px) still expands.
+    const coarseWrappedHeight = resolveEditorContentHeightPx({
+      childrenSpanHeightPx: 40,
+      verticalPaddingPx: 12,
+      offsetHeightPx: 52,
+      scrollHeightPx: 52,
+      minHeightPx: 44
+    })
+    expect(coarseWrappedHeight).toBe(52)
+
+    const coarseExpanded = resolveNativeChatCompactComposerState(
+      coarseCompact,
+      makeInput({
+        draft: 'Wrapped text across two lines on a touch device',
+        measurements: makeMeasurements({
+          contentHeightPx: coarseWrappedHeight,
+          scrollHeightPx: 52,
+          singleLineMaxHeightPx: computeSingleLineMaxHeightPx(20, 12),
+          singleLineContentWidthPx: null
+        })
+      })
+    )
+    expect(coarseExpanded.mode).toBe('expanded')
+    expect(coarseExpanded.wrapLatched).toBe(true)
+
+    // Small terminal font (10px -> 15px line height) in min-h-8 (32px) expanded box (paddingY 8px -> single-line limit 29px).
+    const smallFontLimit = computeSingleLineMaxHeightPx(15, 8)
+    expect(smallFontLimit).toBe(29)
+
+    const smallFontSingleLineHeight = resolveEditorContentHeightPx({
+      childrenSpanHeightPx: 15,
+      verticalPaddingPx: 8,
+      offsetHeightPx: 32,
+      scrollHeightPx: 32,
+      minHeightPx: 32
+    })
+    expect(smallFontSingleLineHeight).toBe(23)
+
+    const smallFontShrunk = resolveNativeChatCompactComposerState(
+      {
+        mode: 'expanded',
+        wrapLatched: true,
+        inlineAvailableWidthPx: 430,
+        scrollsInternally: false
+      },
+      makeInput({
+        draft: 'short',
+        measurements: makeMeasurements({
+          contentHeightPx: smallFontSingleLineHeight,
+          scrollHeightPx: 32,
+          singleLineMaxHeightPx: smallFontLimit,
+          singleLineContentWidthPx: 48
+        })
+      })
+    )
+    expect(smallFontShrunk.mode).toBe('compact')
+    expect(smallFontShrunk.wrapLatched).toBe(false)
+
+    // Two wrapped lines at 10px font (children span 30px + 8px padding = 38px > 29px) expand cleanly.
+    const smallFontTwoLinesHeight = resolveEditorContentHeightPx({
+      childrenSpanHeightPx: 30,
+      verticalPaddingPx: 8,
+      offsetHeightPx: 38,
+      scrollHeightPx: 38,
+      minHeightPx: 32
+    })
+    expect(smallFontTwoLinesHeight).toBe(38)
+
+    const smallFontWrapped = resolveNativeChatCompactComposerState(
+      smallFontShrunk,
+      makeInput({
+        draft: 'Long small font text that wraps onto two visual lines',
+        measurements: makeMeasurements({
+          contentHeightPx: smallFontTwoLinesHeight,
+          scrollHeightPx: 38,
+          singleLineMaxHeightPx: smallFontLimit,
+          singleLineContentWidthPx: null
+        })
+      })
+    )
+    expect(smallFontWrapped.mode).toBe('expanded')
+    expect(smallFontWrapped.wrapLatched).toBe(true)
+
+    // Fallback without measurable children: box at min-height does not false-wrap, overflow past min-height still wraps, and scrollHeight still drives maxHeight scroll detection.
+    expect(
+      resolveEditorContentHeightPx({
+        childrenSpanHeightPx: null,
+        verticalPaddingPx: 12,
+        offsetHeightPx: 44,
+        scrollHeightPx: 44,
+        minHeightPx: 44
+      })
+    ).toBeNull()
+    expect(
+      resolveEditorContentHeightPx({
+        childrenSpanHeightPx: null,
+        verticalPaddingPx: 12,
+        offsetHeightPx: 44,
+        scrollHeightPx: 56,
+        minHeightPx: 44
+      })
+    ).toBe(56)
+
+    const scrollViaScrollHeight = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: 'line 1\nline 2\nline 3\nline 4\nline 5',
+        measurements: makeMeasurements({
+          contentHeightPx: 120,
+          scrollHeightPx: 210,
+          maxHeightPx: 168
+        })
+      })
+    )
+    expect(scrollViaScrollHeight.scrollsInternally).toBe(true)
   })
 })

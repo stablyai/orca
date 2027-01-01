@@ -13,6 +13,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
 import { useNativeChatShownChat } from '../../pane/ownership/use-native-chat-shown-chat'
+import {
+  composerToolbarMenuScope,
+  reconcileComposerToolbarMenu,
+  type ComposerToolbarMenuState
+} from './native-chat-composer-toolbar-menu'
 
 export type NativeChatComposerControl = {
   id: string
@@ -115,9 +120,12 @@ export function NativeChatComposerToolbar({
   const moreRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<Layout>({ compact: false, hidden: [], terminal: false })
   const shownChat = useNativeChatShownChat()
-  const menuScope = `${shownChat ?? ''}:${compactInline ? 'inline' : 'bar'}`
-  const [menu, setMenu] = useState({ open: false, scope: menuScope })
-  const open = menu.open && menu.scope === menuScope
+  const menuScope = composerToolbarMenuScope(shownChat, compactInline)
+  const [menu, setMenu] = useState<ComposerToolbarMenuState>({ open: false, scope: menuScope })
+  const { open, resetState } = reconcileComposerToolbarMenu(menu, menuScope)
+  if (resetState) {
+    setMenu(resetState)
+  }
   const menuControls = useRef<string[]>([])
   const focusReturn = useNativeChatPickerFocusReturn(focusComposer, true)
   const controls = [...left, ...right]

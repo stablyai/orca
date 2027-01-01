@@ -2,6 +2,7 @@ import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from '
 import {
   computeSingleLineMaxHeightPx,
   INITIAL_COMPACT_COMPOSER_STATE,
+  resolveEditorContentHeightPx,
   resolveNativeChatCompactComposerState,
   type NativeChatCompactComposerMeasurements,
   type NativeChatCompactComposerMode,
@@ -16,6 +17,7 @@ const NO_MEASUREMENTS: NativeChatCompactComposerMeasurements = {
   containerWidthPx: null,
   inlineChromeWidthPx: null,
   contentHeightPx: null,
+  scrollHeightPx: null,
   singleLineMaxHeightPx: null,
   singleLineContentWidthPx: null,
   maxHeightPx: null
@@ -37,6 +39,17 @@ function sameCompactState(
     left.inlineAvailableWidthPx === right.inlineAvailableWidthPx &&
     left.scrollsInternally === right.scrollsInternally
   )
+}
+
+function measureEditorChildrenSpanHeightPx(editorEl: HTMLElement): number | null {
+  const { firstElementChild, lastElementChild } = editorEl
+  if (!firstElementChild || !lastElementChild) {
+    return null
+  }
+  const firstRect = firstElementChild.getBoundingClientRect()
+  const lastRect = lastElementChild.getBoundingClientRect()
+  const span = lastRect.bottom - firstRect.top
+  return Number.isFinite(span) && span > 0 ? span : null
 }
 
 function measureSingleLineContentWidthPx(
@@ -100,9 +113,18 @@ function measureCompactComposerDom(
   const paddingY =
     (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
   const singleLineMaxHeightPx = computeSingleLineMaxHeightPx(lineHeight, paddingY)
-  const contentHeightPx = Math.max(editorEl.offsetHeight, editorEl.scrollHeight)
+  const parsedMinHeight = Number.parseFloat(style.minHeight)
+  const minHeightPx =
+    Number.isFinite(parsedMinHeight) && parsedMinHeight > 0 ? parsedMinHeight : null
+  const contentHeightPx = resolveEditorContentHeightPx({
+    childrenSpanHeightPx: measureEditorChildrenSpanHeightPx(editorEl),
+    verticalPaddingPx: paddingY,
+    offsetHeightPx: editorEl.offsetHeight,
+    scrollHeightPx: editorEl.scrollHeight,
+    minHeightPx
+  })
   const singleLineContentWidthPx =
-    contentHeightPx > singleLineMaxHeightPx
+    contentHeightPx !== null && contentHeightPx > singleLineMaxHeightPx
       ? null
       : measureSingleLineContentWidthPx(editorEl, style)
   const parsedMaxHeight = Number.parseFloat(style.maxHeight)
@@ -114,6 +136,7 @@ function measureCompactComposerDom(
       containerWidthPx,
       inlineChromeWidthPx: measuredChromeWidthPx,
       contentHeightPx,
+      scrollHeightPx: editorEl.scrollHeight > 0 ? editorEl.scrollHeight : null,
       singleLineMaxHeightPx,
       singleLineContentWidthPx,
       maxHeightPx

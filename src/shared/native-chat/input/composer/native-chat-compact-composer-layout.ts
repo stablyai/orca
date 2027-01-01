@@ -5,8 +5,10 @@ export type NativeChatCompactComposerMeasurements = {
   readonly containerWidthPx: number | null
   /** Combined width of inline leading/trailing controls and gaps in px; null before measurement. */
   readonly inlineChromeWidthPx: number | null
-  /** Measured editor height (max of offsetHeight and scrollHeight) in px; null before measurement. */
+  /** Measured natural text/content height excluding CSS min-height in px; null before measurement. */
   readonly contentHeightPx: number | null
+  /** Measured DOM scrollHeight of the editor element in px for max-height overflow detection. */
+  readonly scrollHeightPx?: number | null
   /** Height ceiling for a single visual line (line height + vertical padding + tolerance). */
   readonly singleLineMaxHeightPx: number | null
   /** Measured width of single-paragraph content plus horizontal padding in px; null when multiline or unmeasured. */
@@ -66,6 +68,40 @@ export function computeSingleLineMaxHeightPx(
   return lineHeightPx + padding + lineHeightPx * SINGLE_LINE_HEIGHT_TOLERANCE_RATIO
 }
 
+/** Excludes CSS min-height so tall touch targets or small terminal fonts never false-wrap single lines. */
+export function resolveEditorContentHeightPx(input: {
+  readonly childrenSpanHeightPx: number | null
+  readonly verticalPaddingPx: number
+  readonly offsetHeightPx: number
+  readonly scrollHeightPx: number
+  readonly minHeightPx: number | null
+}): number | null {
+  const padding =
+    Number.isFinite(input.verticalPaddingPx) && input.verticalPaddingPx >= 0
+      ? input.verticalPaddingPx
+      : 0
+  if (
+    input.childrenSpanHeightPx !== null &&
+    Number.isFinite(input.childrenSpanHeightPx) &&
+    input.childrenSpanHeightPx > 0
+  ) {
+    return input.childrenSpanHeightPx + padding
+  }
+  const boxHeight = Math.max(input.offsetHeightPx, input.scrollHeightPx)
+  if (!Number.isFinite(boxHeight) || boxHeight <= 0) {
+    return null
+  }
+  if (
+    input.minHeightPx !== null &&
+    Number.isFinite(input.minHeightPx) &&
+    input.minHeightPx > 0 &&
+    boxHeight <= input.minHeightPx
+  ) {
+    return null
+  }
+  return boxHeight
+}
+
 function resolveInlineAvailableWidthPx(
   measurements: NativeChatCompactComposerMeasurements,
   previousInlineWidthPx: number | null
@@ -82,16 +118,19 @@ function resolveInlineAvailableWidthPx(
 }
 
 function isScrollingInternally(measurements: NativeChatCompactComposerMeasurements): boolean {
-  const { contentHeightPx, maxHeightPx } = measurements
-  return (
-    contentHeightPx !== null &&
-    maxHeightPx !== null &&
-    maxHeightPx !== undefined &&
-    Number.isFinite(contentHeightPx) &&
-    Number.isFinite(maxHeightPx) &&
-    maxHeightPx > 0 &&
-    contentHeightPx > maxHeightPx
+  const { contentHeightPx, scrollHeightPx, maxHeightPx } = measurements
+  if (
+    maxHeightPx === null ||
+    maxHeightPx === undefined ||
+    !Number.isFinite(maxHeightPx) ||
+    maxHeightPx <= 0
+  ) {
+    return false
+  }
+  const candidates = [contentHeightPx, scrollHeightPx].filter(
+    (value): value is number => value !== null && value !== undefined && Number.isFinite(value)
   )
+  return candidates.some((height) => height > maxHeightPx)
 }
 
 function hasHardExpansionTrigger(
