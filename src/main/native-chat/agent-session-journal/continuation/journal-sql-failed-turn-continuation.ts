@@ -8,6 +8,10 @@ import { isStructuredAgentSessionNonRequestRow } from '#shared/agent-session/req
 import { agentJournalSubmissionReturnedToCard } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import { hasPendingJournalSubmission } from '../status/journal-sql-usage-limit-lookup'
+import {
+  unsentContinueTag,
+  usageLimitContinueTag
+} from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 
 const FAILED: ReadonlySet<string> = new Set(['failure'])
 const FAILED_OR_STOPPED: ReadonlySet<string> = new Set(['failure', 'interruption', 'cancellation'])
@@ -101,7 +105,12 @@ export function isJournalSqlLatestFailedTurn(
         ? state.inputForItem(item.itemId)
         : undefined
     const returned = send !== undefined && agentJournalSubmissionReturnedToCard(send)
-    if (!isStructuredAgentSessionNonRequestRow(item, commands) && !returned) {
+    // A fallback move of this turn whose agent never started leaves the turn the latest.
+    const unsentMove =
+      stopped &&
+      send !== undefined &&
+      unsentContinueTag(send) === usageLimitContinueTag({ turnItemId, resetsAt: undefined })
+    if (!isStructuredAgentSessionNonRequestRow(item, commands) && !returned && !unsentMove) {
       return false
     }
   }

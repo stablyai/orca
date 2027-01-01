@@ -53,7 +53,7 @@ export function readJournalSqlUnresponsiveCut(
     return readJournalSqlRefusedSendCut(state, target.refusedSend)
   }
   const hung = target?.hungTurn
-  const latest = latestRequestBoundary(state, floor)
+  const latest = latestRequestBoundary(state, floor, undefined, undefined, false, true)
   if (
     latest.kind !== 'turn' ||
     (hung !== undefined && latest.item.itemId !== hung) ||

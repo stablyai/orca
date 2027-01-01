@@ -328,13 +328,17 @@ export class UsageLimitProviderFallbackRunner {
     const read = deps.readUnresponsiveCut
       ? (next: string) => deps.readUnresponsiveCut!(next, target)
       : undefined
-    const sentMove = attempts.get(id)?.sentMove
-    // This cut's own move lost its switch: the pending retry tries the next entry.
+    const ownMove =
+      target && 'refusedSend' in target
+        ? [attempts, this.attempts]
+            .map((kept) => kept.get(id)?.sentMove)
+            .find((move) => move?.clientMessageId === target.refusedSend)
+        : undefined
+    // This cut's own move lost its switch or its start: that cut's retry or sweep tries the next entry.
     if (
-      target &&
-      'refusedSend' in target &&
-      target.refusedSend === sentMove?.clientMessageId &&
-      deps.host.store.getRecord(id)?.provider !== sentMove.agent
+      ownMove &&
+      (deps.host.store.getRecord(id)?.provider !== ownMove.agent ||
+        (ownMove.sameAgent && (await deps.moveRefused?.(id, ownMove.clientMessageId))))
     ) {
       return 'waiting'
     }

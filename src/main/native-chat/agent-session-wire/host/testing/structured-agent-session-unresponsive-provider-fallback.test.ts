@@ -27,6 +27,8 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { AgentSessionStartFailure } from '../../startup/structured-agent-session-start-failure'
 import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-usage-limit-fallback-move-of'
 import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
 import { ChatWorkerMoves } from '../../../../runtime/orchestration/workers/turn-stops/chat-worker-move'
@@ -208,6 +210,84 @@ it('rechecks a move whose send was taken, and tries the next agent once its swit
   )
   await eventually(() => expect(store.getRecord(SESSION)?.options).toEqual({ model: 'sonnet' }))
 })
+
+it.each([
+  ['crashed', ['sonnet', 'haiku']],
+  ['hit its limit', ['sonnet']]
+])(
+  'moves a chat whose turn %s on past its own agent’s other models when that agent cannot start',
+  async (why, models) => {
+    let now = NOW
+    const retries = holdRetries()
+    const { host, store, journal, events, fence } = await botChat(
+      (failure) => void moveBotChatOffUnresponsiveAgent(failure, rig!.host),
+      {
+        now: () => now,
+        candidates: () => [
+          ...models.map((model) => ({ agent: 'claude' as const, model })),
+          { agent: 'codex' }
+        ]
+      }
+    )
+    const { usageLimitContinue: limits } = host
+    await host.serialize(SESSION, () =>
+      host.collaboratorsForTests().lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+    // Each start is its own agent process, as in the app.
+    const acquire = rig!.adapter.acquire.bind(rig!.adapter)
+    vi.spyOn(rig!.adapter, 'acquire').mockImplementation(async (input) => ({
+      ...(await acquire(input)),
+      acquisitionGeneration: `generation-${input.fence}`
+    }))
+    const open = vi
+      .spyOn(rig!.adapter, 'open')
+      .mockRejectedValue(
+        new AgentSessionStartFailure(
+          new Error('exited'),
+          'never',
+          agentSessionFailureFact('providerStartFailed')
+        )
+      )
+    const crashed = why === 'crashed'
+    await (crashed
+      ? appendTurn(journal, fence(), {
+          name: 'cut',
+          failure: agentSessionFailureFact('providerExited')
+        })
+      : appendUsageLimitedTurn(journal, {
+          fence: fence(),
+          name: 'cut',
+          resetsAt: NOW + 6 * 3_600_000
+        }))
+    const cut = agentJournalItemKey({ provider: 'orca', clientMessageId: 'cut' })
+    const moveOn = () => {
+      const retry = retries.at(-1)
+      return !crashed ? limits.tick() : retry ? retry() : limits.fallback.moveUnresponsive(SESSION)
+    }
+    for (const [at] of models.entries()) {
+      await moveOn()
+      await eventually(() => expect(open).toHaveBeenCalledTimes(at + 1))
+      await eventually(async () => expect(await journal.reads.pendingSubmissions()).toEqual([]))
+      // The failed-request hook reads the refused move before the next try.
+      await host.serialize(SESSION, async () => {})
+      expect(await limits.fallback.moveOf(SESSION, cut)).toEqual({ kind: 'due' })
+      now += FALLBACK_RETRY_MS + 1_000
+    }
+    open.mockRestore()
+    await moveOn()
+    await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect(events).toEqual([
+      ...models.map(() => `begin ${SESSION} claude`),
+      `begin ${SESSION} codex`
+    ])
+    // A run on the first turn follows its chat there.
+    const [moved] = await journal.reads.pendingSubmissions()
+    expect(await limits.fallback.moveOf(SESSION, cut)).toEqual({
+      kind: 'moved',
+      clientMessageId: moved?.clientMessageId
+    })
+  }
+)
 
 it('only moves forward: an agent at the end of the order stays put', async () => {
   const { store, journal, events, fence, moveUnresponsive } = await botChat()

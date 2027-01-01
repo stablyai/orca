@@ -45,7 +45,9 @@ export function latestRequestBoundary(
   floor: number,
   budget?: JournalCutRowBudget,
   switchingFrom?: string,
-  includeReports = false
+  includeReports = false,
+  /** Also reopens a failed turn without a limit whose fallback moves never started. */
+  reopensFailed = false
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -85,10 +87,12 @@ export function latestRequestBoundary(
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
   const maxRows = budget?.remaining
-  // Only one refused host Continue may separate the latest request from its limit.
+  // Only one refused host Continue may separate the latest request from its limit; a failed turn's
+  // moves may be several.
   let retry: AgentJournalSubmission | undefined
   const skipUnsent = (send: AgentJournalSubmission) => {
-    if (retry || !unsentContinueTag(send)) {
+    const tag = unsentContinueTag(send)
+    if (!tag || (retry && !(reopensFailed && unsentContinueTag(retry) === tag))) {
       return false
     }
     retry = send
@@ -128,7 +132,7 @@ export function latestRequestBoundary(
       return { kind: 'bounded' }
     }
     const limit = readJournalSqlTurnUsageLimit(state, item.itemId, floor)
-    if (!limit || !matchesLimit(retry, item.itemId, limit)) {
+    if ((!limit && !reopensFailed) || !matchesLimit(retry, item.itemId, limit ?? {})) {
       return { kind: 'none' }
     }
   }
