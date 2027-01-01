@@ -128,6 +128,14 @@ export class SessionDiscoveryStatCache {
     if (!this.reuse || this.unchanged.size === 0 || !this.unchanged.has(dirname(path))) {
       return undefined
     }
+    return this.reusableInVerifiedDirectory(path, allowDev0)
+  }
+
+  /** Reuse a quiet committed stat when the caller already verified parent directory identity and mtime. */
+  reusableInVerifiedDirectory(path: string, allowDev0 = false): SessionDiscoveredFile | undefined {
+    if (!this.reuse) {
+      return undefined
+    }
     const row = this.quietRow(path, allowDev0)
     if (!row) {
       return undefined

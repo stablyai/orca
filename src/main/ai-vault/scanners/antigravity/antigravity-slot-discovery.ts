@@ -9,9 +9,11 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 import {
   wslGatedLstat,
-  wslGatedReaddir
+  wslGatedReaddir,
+  wslGatedStat
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import type { SessionDiscoveryStatCache } from '../../discovery/session-discovery-stat-cache'
 import { observeSessionFile } from '../../discovery/session-file-observation'
 import { SessionNewestFiles } from '../../discovery/session-newest-files'
 import { withNativeDiscoverySlot } from '../../discovery/session-scanner-discovery'
@@ -29,14 +31,112 @@ import type {
 } from '../../session-scanner-types'
 import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
 import {
+  pruneCachedSlotsForRoot,
   resolveCachedConversationLogs,
   resolveCachedSlotBrain,
   resolveCachedSlotConversation,
+  type CachedSlotBrain,
   type SlotDirFs
 } from './antigravity-slot-layout-cache'
 import { appendChunkedAntigravityTranscripts } from './antigravity-transcript-candidates'
+import { ANTIGRAVITY_FULL_TRANSCRIPT_FILE } from './session-scanner-antigravity-paths'
 
 const SLOT_DISCOVERY_CONCURRENCY = 8
+
+type BrainWalkContext = {
+  dirFs: SlotDirFs
+  files: SessionNewestFiles
+  scopeFiles?: FileWithMtime[]
+  pairedSiblings: Map<string, FileWithMtime>
+  antigravityArtifactPaths: Map<string, string>
+  observeTranscript: (
+    filePath: string,
+    dirVerifiedUnchanged: boolean
+  ) => Promise<{ file: FileWithMtime; reused: boolean } | null>
+  statCache?: SessionDiscoveryStatCache
+  signal?: AbortSignal
+}
+
+async function observeConversationInBrain(
+  ctx: BrainWalkContext,
+  brain: CachedSlotBrain,
+  brainDir: string,
+  convId: string,
+  onChunkOnlyLogsDir: (logsDir: string) => void,
+  onObserved?: () => void
+): Promise<void> {
+  throwIfAiVaultScanCancelled(ctx.signal)
+  const resolvedConv = await resolveCachedSlotConversation(
+    brain,
+    brainDir,
+    convId,
+    ctx.dirFs,
+    ctx.statCache
+  )
+  if (!resolvedConv) {
+    return
+  }
+  if (resolvedConv.conversation.artifactFileName !== null) {
+    ctx.antigravityArtifactPaths.set(
+      resolvedConv.convDir,
+      join(resolvedConv.convDir, resolvedConv.conversation.artifactFileName)
+    )
+  }
+  if (!resolvedConv.conversation.hasSystemDir) {
+    return
+  }
+  const resolvedLogs = await resolveCachedConversationLogs(
+    brain,
+    brainDir,
+    convId,
+    ctx.dirFs,
+    ctx.statCache
+  )
+  if (!resolvedLogs) {
+    return
+  }
+  const { logsDir, logs, reusedCache } = resolvedLogs
+  if (!logs.hasChunksOnly && logs.fileNames.length === 0) {
+    return
+  }
+  if (logs.hasChunksOnly) {
+    onChunkOnlyLogsDir(logsDir)
+    return
+  }
+  const observedPair: FileWithMtime[] = []
+  for (const fileName of logs.fileNames) {
+    const observed = await ctx.observeTranscript(join(logsDir, fileName), reusedCache)
+    if (observed) {
+      observedPair.push(observed.file)
+      // On a verified-unchanged reuse pass, a quiet committed non-empty full transcript outranks
+      // its unindexed compact sibling, so skip statting the fallback copy.
+      if (
+        fileName === ANTIGRAVITY_FULL_TRANSCRIPT_FILE &&
+        observed.reused &&
+        (observed.file.sizeBytes ?? 0) > 0
+      ) {
+        break
+      }
+    }
+  }
+  if (observedPair.length === 0) {
+    return
+  }
+  onObserved?.()
+  if (observedPair.length === 2) {
+    ctx.pairedSiblings.set(observedPair[0]!.path, observedPair[1]!)
+    ctx.pairedSiblings.set(observedPair[1]!.path, observedPair[0]!)
+  }
+  for (const file of observedPair) {
+    if (Number.isNaN(file.mtimeMs) || ctx.files.wouldRetain(file.mtimeMs) || ctx.scopeFiles) {
+      const overflowed = ctx.files.add(file)
+      if (overflowed && ctx.scopeFiles) {
+        ctx.scopeFiles.push(overflowed)
+      }
+    }
+  }
+  noteAiVaultScanWorkChanged(ctx.signal)
+}
 
 function buildActiveJournalSlotCwds(
   prepared: PreparedOrcaJournalDiscovery | null
@@ -70,6 +170,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
   issues: AiVaultScanIssue[]
   options: AiVaultScanOptions
   preparedJournal?: Promise<PreparedOrcaJournalDiscovery | null>
+  standaloneBrain?: boolean
 }): Promise<SessionFileDiscovery> {
   const { slotsRoot, limit, keepScopeFiles, issues, options } = args
   const signal = options.signal
@@ -132,11 +233,22 @@ export async function discoverAntigravitySessionSlotRoot(args: {
         ? { dev: stats.dev, ino: stats.ino, mtimeMs: stats.mtimeMs }
         : null
     },
+    statDirIdentity: async (dirPath) => {
+      const stats = await safeFs(() => wslGatedStat(dirPath, 'scan', signal))
+      return stats && stats.isDirectory()
+        ? { dev: stats.dev, ino: stats.ino, mtimeMs: stats.mtimeMs }
+        : null
+    },
     readDirSafe: (dirPath) => safeFs(() => wslGatedReaddir(dirPath, 'scan', signal))
   }
 
-  const observeTranscript = async (filePath: string): Promise<FileWithMtime | null> => {
-    const reused = statCache?.reusable(filePath)
+  const observeTranscript = async (
+    filePath: string,
+    dirVerifiedUnchanged: boolean
+  ): Promise<{ file: FileWithMtime; reused: boolean } | null> => {
+    const reused = dirVerifiedUnchanged
+      ? statCache?.reusableInVerifiedDirectory(filePath, true)
+      : undefined
     const observation =
       reused ?? (await gate(() => observeSessionFile(filePath, undefined, signal)))
     throwIfAiVaultScanCancelled(signal)
@@ -149,7 +261,10 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     }
     noteAiVaultScanFileFound(signal, 'antigravity', observation.file)
     try {
-      return { ...observation.file, modifiedAt: new Date(observation.file.mtimeMs).toISOString() }
+      return {
+        file: { ...observation.file, modifiedAt: new Date(observation.file.mtimeMs).toISOString() },
+        reused: reused !== undefined
+      }
     } catch (err) {
       recordSessionScanIssue(issues, {
         agent: 'antigravity',
@@ -160,101 +275,79 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     }
   }
 
+  const ctx: BrainWalkContext = {
+    dirFs,
+    files,
+    scopeFiles,
+    pairedSiblings,
+    antigravityArtifactPaths,
+    observeTranscript,
+    statCache,
+    signal
+  }
+
   try {
     throwIfAiVaultScanCancelled(signal)
-    const [rootEntries, preparedJournal] = await Promise.all([
-      dirFs.readDirSafe(slotsRoot),
-      args.preparedJournal ? args.preparedJournal.catch(() => null) : Promise.resolve(null)
-    ])
-    throwIfAiVaultScanCancelled(signal)
-    if (!rootEntries) {
-      return emptyDiscovery()
-    }
-    source.close = openAiVaultScanSource(signal, 'antigravity')
-    const slotNames = rootEntries
-      .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
-      .map((entry) => entry.name)
-    const activeSlotCwds = native ? buildActiveJournalSlotCwds(preparedJournal) : null
+    if (args.standaloneBrain) {
+      const brain = await resolveCachedSlotBrain(slotsRoot, slotsRoot, dirFs, statCache, true)
+      throwIfAiVaultScanCancelled(signal)
+      if (!brain) {
+        return emptyDiscovery()
+      }
+      source.close = openAiVaultScanSource(signal, 'antigravity')
+      for (const convId of brain.conversationIds) {
+        antigravityConversationIds.add(convId)
+      }
+      await mapWithConcurrencyUntilFailure(
+        brain.conversationIds,
+        SLOT_DISCOVERY_CONCURRENCY,
+        (convId) =>
+          observeConversationInBrain(ctx, brain, slotsRoot, convId, (logsDir) => {
+            chunkOnlyMeta.set(logsDir, { slotDir: slotsRoot, convId })
+          })
+      )
+    } else {
+      const [rootEntries, preparedJournal] = await Promise.all([
+        dirFs.readDirSafe(slotsRoot),
+        args.preparedJournal ? args.preparedJournal.catch(() => null) : Promise.resolve(null)
+      ])
+      throwIfAiVaultScanCancelled(signal)
+      if (!rootEntries) {
+        return emptyDiscovery()
+      }
+      source.close = openAiVaultScanSource(signal, 'antigravity')
+      const slotNames = rootEntries
+        .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
+        .map((entry) => entry.name)
+      pruneCachedSlotsForRoot(slotsRoot, new Set(slotNames))
+      const activeSlotCwds = native ? buildActiveJournalSlotCwds(preparedJournal) : null
 
-    await mapWithConcurrencyUntilFailure(
-      slotNames,
-      SLOT_DISCOVERY_CONCURRENCY,
-      async (slotName) => {
-        throwIfAiVaultScanCancelled(signal)
-        const slotDir = join(slotsRoot, slotName)
-        const brainDir = join(slotDir, 'brain')
-        const brain = await resolveCachedSlotBrain(slotDir, brainDir, dirFs, statCache)
-        if (!brain || brain.conversationIds.length === 0) {
-          return
-        }
-        const slotCwds = activeSlotCwds?.get(slotName)
-        for (const convId of brain.conversationIds) {
+      await mapWithConcurrencyUntilFailure(
+        slotNames,
+        SLOT_DISCOVERY_CONCURRENCY,
+        async (slotName) => {
           throwIfAiVaultScanCancelled(signal)
-          const resolvedConv = await resolveCachedSlotConversation(
-            brain,
-            brainDir,
-            convId,
-            dirFs,
-            statCache
-          )
-          if (!resolvedConv) {
-            continue
+          const slotDir = join(slotsRoot, slotName)
+          const brainDir = join(slotDir, 'brain')
+          const brain = await resolveCachedSlotBrain(slotDir, brainDir, dirFs, statCache)
+          if (!brain || brain.conversationIds.length === 0) {
+            return
           }
-          if (resolvedConv.conversation.artifactFileName !== null) {
-            antigravityArtifactPaths.set(
-              resolvedConv.convDir,
-              join(resolvedConv.convDir, resolvedConv.conversation.artifactFileName)
+          const slotCwds = activeSlotCwds?.get(slotName)
+          for (const convId of brain.conversationIds) {
+            const journalCwd = slotCwds?.get(convId)
+            await observeConversationInBrain(
+              ctx,
+              brain,
+              brainDir,
+              convId,
+              (logsDir) => chunkOnlyMeta.set(logsDir, { slotDir, convId, journalCwd }),
+              () => recordObservedConversation(slotDir, convId, journalCwd)
             )
           }
-          if (!resolvedConv.conversation.hasSystemDir) {
-            continue
-          }
-          const resolvedLogs = await resolveCachedConversationLogs(
-            brain,
-            brainDir,
-            convId,
-            dirFs,
-            statCache
-          )
-          if (!resolvedLogs) {
-            continue
-          }
-          const { logsDir, logs } = resolvedLogs
-          if (!logs.hasChunksOnly && logs.fileNames.length === 0) {
-            continue
-          }
-          const journalCwd = slotCwds?.get(convId)
-          if (logs.hasChunksOnly) {
-            chunkOnlyMeta.set(logsDir, { slotDir, convId, journalCwd })
-            continue
-          }
-          const observedPair: FileWithMtime[] = []
-          for (const fileName of logs.fileNames) {
-            const observed = await observeTranscript(join(logsDir, fileName))
-            if (observed) {
-              observedPair.push(observed)
-            }
-          }
-          if (observedPair.length === 0) {
-            continue
-          }
-          recordObservedConversation(slotDir, convId, journalCwd)
-          if (observedPair.length === 2) {
-            pairedSiblings.set(observedPair[0]!.path, observedPair[1]!)
-            pairedSiblings.set(observedPair[1]!.path, observedPair[0]!)
-          }
-          for (const file of observedPair) {
-            if (Number.isNaN(file.mtimeMs) || files.wouldRetain(file.mtimeMs) || scopeFiles) {
-              const overflowed = files.add(file)
-              if (overflowed && scopeFiles) {
-                scopeFiles.push(overflowed)
-              }
-            }
-          }
-          noteAiVaultScanWorkChanged(signal)
         }
-      }
-    )
+      )
+    }
   } catch (err) {
     throwIfAiVaultScanCancelled(signal)
     if (!(err instanceof WslTranscriptFsError)) {

@@ -3,7 +3,7 @@
 // all 5 directory levels per slot or re-query every slot's `conversation_summaries.db` on warm
 // uncached scans and active journal-backed slots.
 
-import { mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,9 +13,11 @@ import type * as OrcaJournalWorker from '../orca-journal/session-scanner-orca-jo
 
 const counts = vi.hoisted(() => ({
   slotReaddirs: 0,
+  transcriptStats: 0,
   summaryWorkspaceQueries: 0,
   summaryTitleQueries: 0,
-  slotsRootPrefix: ''
+  slotsRootPrefix: '',
+  transcriptStatPrefix: ''
 }))
 
 vi.mock('../../../native-chat/transcript-filesystem/wsl-transcript-fs-access', async (orig) => {
@@ -26,7 +28,17 @@ vi.mock('../../../native-chat/transcript-filesystem/wsl-transcript-fs-access', a
     }
     return actual.wslGatedReaddir(path, ...rest)
   }
-  return { ...actual, wslGatedReaddir }
+  const wslGatedStat: typeof actual.wslGatedStat = (path, ...rest) => {
+    if (
+      counts.transcriptStatPrefix &&
+      path.startsWith(counts.transcriptStatPrefix) &&
+      path.endsWith('.jsonl')
+    ) {
+      counts.transcriptStats += 1
+    }
+    return actual.wslGatedStat(path, ...rest)
+  }
+  return { ...actual, wslGatedReaddir, wslGatedStat }
 })
 
 vi.mock('../orca-journal/session-scanner-orca-journal-worker', async (importOriginal) => {
@@ -72,10 +84,13 @@ import Database from '../../../sqlite/sync-database'
 import { antigravitySessionSlotRoots } from '../../../antigravity/sessions/antigravity-session-slot-lookup'
 import { antigravitySessionSlotDir } from '../../../antigravity/sessions/antigravity-session-store'
 import { closeCachedAntigravitySummaryDb } from './session-scanner-antigravity-summaries-db-cache'
+import { antigravityDiscoveries } from './session-scanner-antigravity-sources'
+import { SessionDiscoveryStatCache } from '../../discovery/session-discovery-stat-cache'
 import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
 import {
   isolatedScanRoots,
-  writeAntigravityTranscript
+  writeAntigravityTranscript,
+  writeJsonlFile
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../../session-scanner'
 import {
@@ -87,12 +102,15 @@ import {
 // Fixed quiet timestamps far in the past so directory/DB mtime granularity guards pass without wall-clock calls.
 const BASE_TIME = 1_750_000_000_000
 const NEW_CONV_TIME = 1_750_010_000_000
+const QUIET_CUTOFF_TIME = BASE_TIME + 86_400_000
 
-function resetCounts(prefix: string): void {
+function resetCounts(prefix: string, transcriptPrefix = ''): void {
   counts.slotReaddirs = 0
+  counts.transcriptStats = 0
   counts.summaryWorkspaceQueries = 0
   counts.summaryTitleQueries = 0
   counts.slotsRootPrefix = prefix
+  counts.transcriptStatPrefix = transcriptPrefix
 }
 
 function writeSummaryDb(dbPath: string, rows: { id: string; cwd: string; title: string }[]): void {
@@ -293,5 +311,121 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       limitPerAgent: 50
     })
     expect(afterNewConv.sessions.some((s) => s.sessionId === 'conv-newly-cleared-10')).toBe(true)
+  })
+
+  it('reuses verified layout and quiet full-transcript stats across standalone brain and slot roots without statting compact siblings', async () => {
+    const brainRoot = join(root, 'standalone-brain')
+    const slotUserData = join(root, 'ud-stat-cache')
+    const slotsRoot = join(slotUserData, 'agy-sessions')
+    const quietDate = new Date(BASE_TIME)
+
+    const seedPairedConv = async (targetBrain: string, convId: string): Promise<string> => {
+      const logsDir = join(targetBrain, convId, '.system_generated', 'logs')
+      const compactPath = join(logsDir, 'transcript.jsonl')
+      const fullPath = join(logsDir, 'transcript_full.jsonl')
+      const records = [
+        {
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          created_at: quietDate.toISOString(),
+          content: `<USER_REQUEST>quiet ${convId}</USER_REQUEST>`
+        }
+      ]
+      await writeJsonlFile(compactPath, records)
+      await writeJsonlFile(fullPath, records)
+      await utimes(compactPath, quietDate, quietDate)
+      await utimes(fullPath, quietDate, quietDate)
+      await utimes(logsDir, quietDate, quietDate)
+      await utimes(join(targetBrain, convId, '.system_generated'), quietDate, quietDate)
+      await utimes(join(targetBrain, convId), quietDate, quietDate)
+      return fullPath
+    }
+
+    const brainFull0 = await seedPairedConv(brainRoot, 'brain-conv-0')
+    const brainFull1 = await seedPairedConv(brainRoot, 'brain-conv-1')
+    await utimes(brainRoot, quietDate, quietDate)
+
+    const slot0Brain = join(
+      antigravitySessionSlotDir(slotUserData, '832199e5-dead-4eef-b002-000000000000'),
+      'brain'
+    )
+    const slot1Brain = join(
+      antigravitySessionSlotDir(slotUserData, '832199e5-dead-4eef-b002-000000000001'),
+      'brain'
+    )
+    const slotFull0 = await seedPairedConv(slot0Brain, 'slot-conv-0')
+    const slotFull1 = await seedPairedConv(slot1Brain, 'slot-conv-1')
+    await utimes(slot0Brain, quietDate, quietDate)
+    await utimes(slot1Brain, quietDate, quietDate)
+
+    // Mirror session-search.sqlite: only preferred transcript_full.jsonl rows stay committed.
+    const committed = new Map<
+      string,
+      { mtimeMs: number; sizeBytes: number; identity: { dev: number; ino: number } }
+    >()
+    for (const fullPath of [brainFull0, brainFull1, slotFull0, slotFull1]) {
+      const info = await stat(fullPath)
+      committed.set(fullPath, {
+        mtimeMs: info.mtimeMs,
+        sizeBytes: info.size,
+        identity: { dev: info.dev, ino: info.ino }
+      })
+    }
+    const statCache = new SessionDiscoveryStatCache((path) => committed.get(path))
+    const runDiscover = () =>
+      Promise.all(
+        antigravityDiscoveries(
+          {
+            antigravityAppHome: root,
+            antigravityBrainDir: brainRoot,
+            antigravitySessionSlotsDirs: [slotsRoot],
+            includeAntigravityIdeSessions: false,
+            statCache
+          },
+          [],
+          50,
+          []
+        )
+      )
+
+    // Pass 1 (full restat): warms layout caches for standalone brain and slot roots.
+    statCache.beginPass(QUIET_CUTOFF_TIME, false)
+    await runDiscover()
+    statCache.endPass()
+
+    // Pass 2 (reuse): 0 standalone brain readdirs, 1 slots root readdir, 0 transcript stats.
+    resetCounts(root, root)
+    statCache.beginPass(QUIET_CUTOFF_TIME, true)
+    const [brainDiscovery, slotDiscovery] = await runDiscover()
+    statCache.endPass()
+    expect(counts.slotReaddirs).toBe(1)
+    expect(counts.transcriptStats).toBe(0)
+    expect(brainDiscovery?.files.map((file) => file.path).sort()).toEqual(
+      [brainFull0, brainFull1].sort()
+    )
+    expect(slotDiscovery?.files.map((file) => file.path).sort()).toEqual(
+      [slotFull0, slotFull1].sort()
+    )
+
+    // Live mutation: a new conversation added under standalone brainRoot invalidates its cache.
+    const addedFull = join(
+      brainRoot,
+      'brain-conv-2',
+      '.system_generated',
+      'logs',
+      'transcript_full.jsonl'
+    )
+    await writeJsonlFile(addedFull, [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        created_at: new Date(NEW_CONV_TIME).toISOString(),
+        content: '<USER_REQUEST>added conversation</USER_REQUEST>'
+      }
+    ])
+    statCache.beginPass(QUIET_CUTOFF_TIME, true)
+    const [afterAdd] = await runDiscover()
+    statCache.endPass()
+    expect(afterAdd?.files.some((file) => file.path === addedFull)).toBe(true)
   })
 })
