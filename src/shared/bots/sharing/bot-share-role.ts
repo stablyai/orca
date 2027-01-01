@@ -27,6 +27,9 @@ export const BotTeamSchema = lazyZodSchema(() =>
         /** Absent when it is none a share could hold. */
         email: z.string().optional(),
         name: z.string().optional(),
+        /** Makes the id they are offered the bot under: new each time they come to the team, or lose a
+         *  share by hand, so an answer to an earlier offer never counts for a later one. */
+        offer: z.string().optional(),
         // A role this Orca doesn't know allows the least.
         role: z.enum(TEAM_ROLES).catch('member')
       })

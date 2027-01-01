@@ -3797,6 +3797,7 @@
       "workspaceKept": "« {{name}} » conservé"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Vérifications : annulées",
       "checksFailing": "Vérifications : en échec",
       "checksPassing": "Vérifications : réussies",
       "checksPending": "Vérifications : en attente",
@@ -4274,6 +4275,10 @@
       "reopenMr": "Rouvrir la merge request"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Un seul commit",
+      "rebaseDetailNoBase": "Rejoue chaque commit",
+      "subtitleNoBase": "Dans la branche cible de la pull request",
+      "subtitleMrNoBase": "Dans la branche cible de la merge request",
       "squashDetail": "Un seul commit sur {{base}}",
       "mergeDetail": "Conserve tous les commits",
       "rebaseDetail": "Rejoue chaque commit sur {{base}}",
@@ -5559,6 +5564,7 @@
       "selectAll": "Tout sélectionner"
     },
     "terminalInput": {
+      "notSentAsking": "Non envoyé, l'agent a une question",
       "notSentReconnecting": "Non envoyé, reconnexion en cours"
     }
   },
@@ -7453,7 +7459,29 @@
       "nextRun": "S’exécute sur événements"
     },
     "eventsWontFire": "S’exécute uniquement selon sa planification : nécessite le connecteur {{connectors}}",
-    "wontFire": "Ne s’exécutera pas : nécessite le connecteur {{connectors}}"
+    "wontFire": "Ne s’exécutera pas : nécessite le connecteur {{connectors}}",
+    "results": {
+      "ownerDm": "Vos messages privés",
+      "linearIssueAsk": "Issue Linear…",
+      "useTyped": "Utiliser « {{place}} »",
+      "connectChatApp": "Connectez {{name}} à une application de chat pour envoyer les résultats dans un canal.",
+      "loading": "Chargement des canaux…",
+      "searching": "Recherche…",
+      "typeChannel": "Saisissez un canal ou collez un lien.",
+      "more": "Tous les canaux ne sont pas affichés. Saisissez un nom ou collez un lien pour les autres.",
+      "noMatch": "Aucun canal ne correspond à votre recherche.",
+      "noChannels": "{{name}} n’est encore dans aucun canal ni groupe. Ajoutez-le dans l’application de chat, puis rouvrez cette liste.",
+      "issueHelp": "Saisissez une clé comme ENG-123 ou collez un lien.",
+      "channels": "Canaux",
+      "joins": "{{name}} rejoint le canal en publiant",
+      "gone": "{{name}} ne peut plus publier dans ce canal. Choisissez-en un autre.",
+      "noLinear": "{{name}} n’est plus connecté à Linear.",
+      "threadNeeds": "Cela ne fonctionne que lorsqu’un événement le déclenche, dans une nouvelle conversation à chaque fois.",
+      "threadNeedsCloud": "Orca Cloud ne le prend pas encore en charge.",
+      "issueSearch": "Clé d’issue ou lien",
+      "search": "Rechercher ou coller un lien",
+      "failed": "Impossible de charger les canaux de {{app}}"
+    }
   },
   "auto": {
     "components": {
@@ -7569,6 +7597,10 @@
               "expired": {
                 "label": "Connexion expirée",
                 "message": "Exécutez cursor-agent login dans un terminal sur l'ordinateur qui exécute Orca, puis réessayez."
+              },
+              "permission": {
+                "label": "Pas encore lu",
+                "message": "Actualisez l'utilisation de Cursor dans Orca sur le Mac pour la lire. macOS peut demander l'accès à l'entrée de Cursor dans le trousseau. Choisissez Toujours autoriser pour que la question ne soit posée qu'une fois."
               }
             },
             "copilot": {
@@ -10689,6 +10721,20 @@
         "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams.",
         "noMatchDetail": "Seules les personnes d’une équipe que vous partagez avec {{name}} peuvent être ajoutées. Les autres reçoivent un message privé les invitant à s’adresser à vous."
       }
+    },
+    "delete": {
+      "chats": "{{name}} et toutes ses discussions seront supprimés définitivement.",
+      "chatsShared": "{{name}} et les discussions de tout le monde avec lui seront supprimés définitivement.",
+      "trash": "Ses fichiers sont déplacés vers la Corbeille.",
+      "recycleBin": "Ses fichiers sont déplacés vers la Corbeille.",
+      "noTrash": "Ses fichiers restent sur cet ordinateur.",
+      "inUse": "Son dossier reste, car il contient un projet ou un espace de travail.",
+      "notItsOwn": "Son dossier reste, car autre chose l'utilise peut-être.",
+      "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
+      "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
+      "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
+      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
     }
   },
   "hostMutation": {

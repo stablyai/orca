@@ -3634,6 +3634,7 @@
       "rename": "重新命名"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "檢查：已取消",
       "checksFailing": "檢查：未通過",
       "checksPassing": "檢查：已通過",
       "checksPending": "檢查：待處理",
@@ -4092,6 +4093,10 @@
       "reopenMr": "重新開啟合併請求"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "產生一個提交",
+      "rebaseDetailNoBase": "重新套用每個提交",
+      "subtitleNoBase": "併入 PR 的目標分支",
+      "subtitleMrNoBase": "併入合併請求的目標分支",
       "squashDetail": "在 {{base}} 上產生一個提交",
       "mergeDetail": "保留每個提交",
       "rebaseDetail": "將每個提交重新套用到 {{base}} 上",
@@ -5353,6 +5358,7 @@
       "inputLabel": "終端機輸入"
     },
     "terminalInput": {
+      "notSentAsking": "未傳送，代理程式有問題要問你",
       "notSentReconnecting": "未傳送，正在重新連線"
     }
   },
@@ -7207,7 +7213,29 @@
       "nextRun": "依事件執行"
     },
     "eventsWontFire": "只會依排程執行：需要 {{connectors}} 連接器",
-    "wontFire": "不會執行：需要 {{connectors}} 連接器"
+    "wontFire": "不會執行：需要 {{connectors}} 連接器",
+    "results": {
+      "ownerDm": "你的私訊",
+      "linearIssueAsk": "Linear 議題…",
+      "useTyped": "使用「{{place}}」",
+      "connectChatApp": "將 {{name}} 連線到聊天應用程式後，才能把結果傳送到頻道。",
+      "loading": "正在載入頻道…",
+      "searching": "正在搜尋…",
+      "typeChannel": "輸入頻道名稱或貼上連結。",
+      "more": "未顯示所有頻道。其他頻道請輸入名稱或貼上連結。",
+      "noMatch": "沒有符合搜尋的頻道。",
+      "noChannels": "{{name}} 還不在任何頻道或群組中。請先在聊天應用程式中加入它，再重新開啟此清單。",
+      "issueHelp": "輸入 ENG-123 這類編號，或貼上連結。",
+      "channels": "頻道",
+      "joins": "{{name}} 傳送時會加入",
+      "gone": "{{name}} 已無法在此頻道傳送訊息。請選擇其他頻道。",
+      "noLinear": "{{name}} 已不再連線 Linear。",
+      "threadNeeds": "僅在由事件觸發且每次使用新對話時有效。",
+      "threadNeedsCloud": "Orca Cloud 尚不支援。",
+      "issueSearch": "議題編號或連結",
+      "search": "搜尋或貼上連結",
+      "failed": "無法載入 {{app}} 的頻道"
+    }
   },
   "auto": {
     "components": {
@@ -7323,6 +7351,10 @@
               "expired": {
                 "label": "登入已過期",
                 "message": "請在執行 Orca 的電腦上的終端機中執行 cursor-agent login，然後重新整理用量。"
+              },
+              "permission": {
+                "label": "尚未讀取",
+                "message": "請在 Mac 上的 Orca 中重新整理 Cursor 用量以讀取。macOS 可能會詢問是否允許存取 Cursor 的鑰匙圈項目。選擇「永遠允許」後只會詢問一次。"
               }
             },
             "usage": {
@@ -10404,6 +10436,19 @@
         "notYet": "請先完成設定，再選擇誰可以在 Teams 中向 {{name}} 提問。",
         "noMatchDetail": "只能新增與你和 {{name}} 同在一個團隊的人。其他人會收到一則私人訊息，提示他們來找你。"
       }
+    },
+    "delete": {
+      "chats": "這會永久刪除 {{name}} 及其所有聊天。",
+      "chatsShared": "這會永久刪除 {{name}} 以及所有人與它的聊天。",
+      "trash": "它的檔案會移至垃圾桶。",
+      "recycleBin": "它的檔案會移至資源回收筒。",
+      "noTrash": "它的檔案會留在那台電腦上。",
+      "inUse": "它的資料夾會保留，因為裡面有專案或工作區。",
+      "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
+      "changed": "情況有變，因此 {{name}} 尚未刪除。",
+      "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
     }
   },
   "hostMutation": {
