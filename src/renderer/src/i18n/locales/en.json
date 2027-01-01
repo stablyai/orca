@@ -33565,6 +33565,7 @@
       "manageMembersMenu": "Manage members…",
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",
       "unavailableBot": "Unavailable bot",
+      "removeFromGroup": "Remove from group",
       "allBotsCount": "All bots · {{count}}",
       "mentionedCount": "{{count}} mentioned",
       "correctMention": "Correct mention",

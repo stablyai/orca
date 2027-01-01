@@ -76,6 +76,8 @@ type BotRowProps = {
   elsewhere?: BotWorkspaceLiveCounts
   /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
   onReview?: (bot: Bot) => void
+  /** Extra context-menu actions supplied by a host surface such as group management. */
+  menuFooterExtra?: React.ReactNode
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
@@ -94,7 +96,8 @@ export function BotRow({
   selection,
   asks,
   elsewhere,
-  onReview
+  onReview,
+  menuFooterExtra = null
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
@@ -257,11 +260,14 @@ export function BotRow({
           )
         }
         menuFooter={
-          shared ? (
-            <SharedBotRowMenuFooter bot={bot} />
-          ) : (
-            <BotRowMenuFooter bot={bot} offline={offline} />
-          )
+          <>
+            {menuFooterExtra}
+            {shared ? (
+              <SharedBotRowMenuFooter bot={bot} />
+            ) : (
+              <BotRowMenuFooter bot={bot} offline={offline} />
+            )}
+          </>
         }
         selection={selection}
       />

@@ -1,12 +1,13 @@
-import { ExternalLink, Settings, Trash2, UserMinus, Users } from 'lucide-react'
+import { Trash2, UserMinus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
+import { useBots } from '@/lib/bot-catalog'
+import { BotRow } from '../sidebar/rows/BotRow'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
-import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import {
   botGroupMemberBots,
@@ -14,11 +15,9 @@ import {
 } from '#shared/bots/groups/bot-group-roster'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { useBotHostDown } from '@/lib/bot-host-views'
-import { useBotNow } from '../needs-you/use-bot-now'
-import { BotAvatar } from '../avatars/BotAvatar'
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { botErrorText } from '../core/bot-presentation'
+import { useAppStore } from '@/store'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 async function removeGroupMember(
   group: BotGroup,
@@ -49,7 +48,6 @@ export function BotGroupManagementTab({
   const t = useTranslate()
   const bots = useBots()
   const members = useMemo(() => botGroupMemberBots(group, bots), [group, bots])
-  const listedKeys = useMemo(() => new Set(bots.map(botRefKey)), [bots])
   const deleteGroup = useBotGroupDelete()
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -82,7 +80,7 @@ export function BotGroupManagementTab({
             <BotGroupManagementRow
               key={botRefKey(bot)}
               bot={bot}
-              listed={listedKeys.has(botRefKey(bot))}
+              group={group}
               canRemove={!(bot.hostId === group.hostId && group.members.length === 1)}
               removing={removing === botRefKey(bot)}
               onRemove={() => void remove(bot)}
@@ -112,85 +110,45 @@ export function BotGroupManagementTab({
 
 function BotGroupManagementRow({
   bot,
-  listed,
+  group,
   canRemove,
   removing,
   onRemove
 }: {
   bot: Bot
-  listed: boolean
+  group: BotGroup
   canRemove: boolean
   removing: boolean
   onRemove: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const now = useBotNow(bot)
-  const down = useBotHostDown(bot.hostId)
-  const unavailable = !listed || down !== null
-  const status = bot.paused
-    ? t('bots.row.paused', 'Paused')
-    : unavailable
-      ? t('bots.groups.unavailableBot', 'Unavailable bot')
-      : now.needsYou > 0
-        ? t('bots.row.permissionNeeded', 'Permission needed')
-        : now.working > 0
-          ? t('sidebar.cardSlot.working', 'Working')
-          : t('bots.row.idle', 'Idle')
-  const indicator =
-    bot.paused || unavailable ? null : now.needsYou > 0 ? (
-      <AgentStateDot state="waiting" title={null} />
-    ) : now.working > 0 ? (
-      <AgentStateDot state="working" title={null} />
-    ) : (
-      <AgentStateDot state="idle" title={null} />
-    )
+  const home = useAppStore((state) =>
+    selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId) ??
+      selectFolderWorkspaceOnHost(state, group.folderWorkspaceId, group.hostId)
+  )
+  if (!home) {
+    return null
+  }
   return (
-    <div
-      role="listitem"
-      className="flex items-center gap-3 rounded-lg border border-border/70 bg-card/40 px-3 py-2"
-    >
-      <BotAvatar bot={bot} className="size-9 shrink-0 rounded-full text-base" />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium text-foreground">{bot.name}</div>
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          {indicator}
-          <span>{status}</span>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          aria-label={t('sidebar.unified.view', 'View')}
-          title={t('sidebar.unified.view', 'View')}
-          onClick={() => void openBotHomeTab(bot)}
-        >
-          <ExternalLink className="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          aria-label={t('bots.row.settings', 'Bot settings…')}
-          title={t('bots.row.settings', 'Bot settings…')}
-          onClick={() => openBotSettings(bot)}
-        >
-          <Settings className="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost-destructive"
-          size="icon"
-          className="size-8"
-          aria-label={t('bots.teamShare.remove', 'Remove')}
-          title={t('bots.teamShare.remove', 'Remove')}
-          disabled={!canRemove || removing}
-          onClick={onRemove}
-        >
-          <UserMinus className="size-3.5" />
-        </Button>
-      </div>
-    </div>
+    <BotRow
+      bot={bot}
+      home={home}
+      isActive={false}
+      onOpen={() => undefined}
+      menuFooterExtra={
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            variant="destructive"
+            disabled={!canRemove || removing}
+            onSelect={onRemove}
+          >
+            <UserMinus className="size-3.5" />
+            {t('bots.groups.removeFromGroup', 'Remove from group')}
+          </ContextMenuItem>
+        </>
+      }
+    />
   )
 }
 
