@@ -637,3 +637,13 @@ REOPEN  Added before its run, asked for by the coordinator. Does a live terminal
           Blocks the release if A or D holds on v1.4.329 in all 6 rounds and fails on a hourly in any. Fails on v1.4.329 too: old, doesn't block by this rule, reported.
           If A and D hold everywhere and the lookup of KEEP took the old tab in every round but the first, the 90 s were the script's fault. What the old tab answers is then compared alone.
           If Linux doesn't show terminal_not_writable at all, one Mac runs the same. A round that couldn't run is unanswered, never passed.
+          Run 53163777972 (b6492b5d7642): all three red, and it doesn't answer the question. Script fault, found by the coordinator: a fallback by title marked round 0's tab as the live one.
+          A and D therefore went to another tab from round 1 on. Recorded, the same on all three versions: an old tab whose shell ended refused every send with terminal_not_writable
+          (10 s in rounds 2 to 4, 180 s in round 5). Opened in the window it had a new shell, took typing, and then took sends from the CLI.
+
+REOPEN 2  Added before its run, asked for by the coordinator. Same versions, steps, A, D and blocking rule, on Linux x64 and on macOS 15 arm64 (there on Node, as in KEEP), 6 rounds each.
+          Each terminal has its own title, never used to find it. The shell prints its pid and its parent's; the service's own "session-created" line with that pid gives the terminal id, and
+          exactly one listed terminal must have it, before the quit and again after. Otherwise the round is unanswered. Checked on the recorded data of 53163777972: one row in 18 of 18 rounds.
+          A terminal "first" is made before round 0, so that every round has an older tab. Old tab = the terminal of the round before, found by its tab id, its shell ended with its service.
+          Recorded on every version: what it answers to sends for 10 s, whether it takes typing once opened in the window, and what a send answers after that.
+          Blocks the release: v1.4.329 passes A and D in all rounds and a hourly fails any. Also new, and reported as such: the old tab takes commands on v1.4.329 but not on a hourly.

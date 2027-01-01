@@ -16,18 +16,22 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { build } from 'esbuild'
 
-if (process.platform !== 'linux' || process.env.GITHUB_ACTIONS !== 'true') {
+const MAC = process.platform === 'darwin'
+if (process.env.GITHUB_ACTIONS !== 'true') {
   throw new Error('CI only')
 }
 const { LAB, VERSION } = process.env
 const ROUNDS = 6
 const HOME = homedir()
-const UD = join(HOME, '.config/orca')
+const UD = join(HOME, MAC ? 'Library/Application Support/orca' : '.config/orca')
+const m = MAC ? await import('./mac-app.mjs') : null
 const WORK = join(HOME, 'lab-project')
 const SHELLS = join(LAB, 'shell')
 mkdirSync(SHELLS, { recursive: true })
 const sh = (c) => spawnSync('/bin/bash', ['-c', c], { encoding: 'utf8' }).stdout.trim()
-const CLI = sh("dpkg -L orca-ide | grep -m1 '/resources/bin/orca-ide$'")
+const CLI = MAC
+  ? '/Applications/Orca.app/Contents/Resources/bin/orca'
+  : sh("dpkg -L orca-ide | grep -m1 '/resources/bin/orca-ide$'")
 const EXE = join(CLI, '../../../orca-ide')
 const env = { ...process.env, ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1' }
 delete env.GITHUB_TOKEN
@@ -82,9 +86,17 @@ const ps = (needle) =>
 const appPid = () =>
   ps((l) => l.includes(EXE) && l.includes('--remote-debugging-port') && !l.includes('--type='))[0]
 const services = () =>
-  ps((l) => l.includes('daemon-entry') && l.includes('.sock') && !l.includes('daemon-relay-entry'))
+  MAC
+    ? m.daemons().map((d) => d.pid)
+    : ps(
+        (l) =>
+          l.includes('daemon-entry') && l.includes('.sock') && !l.includes('daemon-relay-entry')
+      )
 
 async function open() {
+  if (MAC) {
+    return m.open()
+  }
   const log = openSync(join(LAB, 'app-log.txt'), 'a')
   spawn(EXE, ['--remote-debugging-port=9333', '--password-store=basic'], {
     detached: true,
@@ -98,6 +110,9 @@ async function open() {
   }
 }
 async function quit() {
+  if (MAC) {
+    return m.quit()
+  }
   const pid = appPid()
   process.kill(pid, 'SIGTERM')
   if (!(await until(() => !alive(pid), 40_000))) {
@@ -106,9 +121,10 @@ async function quit() {
   await delay(1500)
 }
 
+const words = (name) => readFileSync(join(SHELLS, name), 'utf8').trim().split(' ').map(Number)
 const answer = (name) => {
   try {
-    return Number(readFileSync(join(SHELLS, name), 'utf8').trim()) || 0
+    return words(name)[0] || 0
   } catch {
     return 0
   }
@@ -116,7 +132,7 @@ const answer = (name) => {
 let count = 0
 const probe = () => {
   const name = `a${++count}`
-  return { name, text: `echo $$ > ${join(SHELLS, name)}` }
+  return { name, text: `echo $$ $PPID > ${join(SHELLS, name)}` }
 }
 const code = (r) => (r.ok ? `ok accepted=${r.result?.send?.accepted}` : (r.error?.code ?? r.raw))
 
@@ -130,7 +146,13 @@ async function sendUntil(handle, ms) {
     codes.push(code(r))
     const pid = r.ok ? await until(() => answer(p.name), 5000) : 0
     if (pid || Date.now() - from > ms) {
-      return { pid, ms: Date.now() - from, sends: codes.length, codes: [...new Set(codes)] }
+      return {
+        pid,
+        name: p.name,
+        ms: Date.now() - from,
+        sends: codes.length,
+        codes: [...new Set(codes)]
+      }
     }
     await delay(1000)
   }
@@ -160,6 +182,7 @@ async function page(steps) {
   let id = 0
   const call = (method, params = {}) =>
     new Promise((ok) => {
+      setTimeout(ok, 20_000, { error: 'no answer' }).unref()
       waiting.set(++id, ok)
       ws.send(JSON.stringify({ id, method, params }))
     })
@@ -210,36 +233,49 @@ async function typeInWindow(row, ms) {
   return { pid, ms: Date.now() - from, navigated: shown.result?.focus?.navigated, pane }
 }
 
-const short = (row, now) =>
+const tail = (id) => id?.split('@@').at(-1)
+const short = (row) =>
   row && {
     handle: row.handle.slice(0, 13),
-    pty: row.ptyId?.slice(-8),
+    pty: tail(row.ptyId),
+    tab: row.tabId?.slice(0, 8),
     title: row.title,
     connected: row.connected,
     writable: row.writable,
-    verdict: row.verdict,
-    live: row.ptyId === now
+    verdict: row.verdict
   }
+/** The service logs the process it started for a terminal: the shell, or on a Mac its login parent. */
+const ptyOfShell = (pids) =>
+  readFileSync(join(UD, 'logs', 'daemon.log'), 'utf8')
+    .split('\n')
+    .filter((l) => l.includes('"session-created"'))
+    .map((l) => JSON.parse(l))
+    .findLast((e) => pids.includes(e.pid))?.sessionId
+const rowsOf = (rows, pty) => rows.filter((r) => pty && tail(r.ptyId) === tail(pty))
 
-async function create() {
+/** No fallback: a shell that can't be matched to exactly one listed terminal leaves the round unanswered. */
+async function create(title) {
   const made = await until(
     () => {
-      const r = cli('terminal', 'create', '--worktree', `path:${WORK}`, '--title', 'live')
+      const r = cli('terminal', 'create', '--worktree', `path:${WORK}`, '--title', title)
       return r.ok ? r.result.terminal.handle : null
     },
     60_000,
     3000
   )
   const first = await sendUntil(made, 30_000)
-  const row = list().find((t) => t.handle === made || (t.title === 'live' && t.connected))
-  if (!first.pid || !row?.ptyId) {
-    throw new Error(`no terminal: ${JSON.stringify({ first, row })}`)
+  const pids = first.pid ? words(first.name) : []
+  const pty = ptyOfShell(pids)
+  const hits = rowsOf(list(), pty)
+  say('CREATED', title, JSON.stringify({ pids, pty: tail(pty), rows: hits.map(short) }))
+  if (!first.pid || hits.length !== 1) {
+    throw new Error(`UNANSWERED: ${title} is not matched to one terminal`)
   }
-  return { ...row, shell: first.pid }
+  return { title, pty, tabId: hits[0].tabId, shell: first.pid }
 }
 
+const made = []
 async function round(n) {
-  const last = n === ROUNDS - 1
   await quit()
   for (const pid of services()) {
     process.kill(pid, 'SIGTERM')
@@ -249,86 +285,110 @@ async function round(n) {
   await delay(3000)
   await quit()
   await open()
-  const live = await create()
-  const [service] = services()
+  const live = await create(`live-${n}`)
+  const before = services()
   await delay(2000)
   await quit()
   await delay(4000)
   await open()
   const rows = await until(() => {
     const all = list()
-    return all.some((t) => t.ptyId === live.ptyId) ? all : null
+    return rowsOf(all, live.pty).length ? all : null
   }, 30_000)
-  const now = rows?.find((t) => t.ptyId === live.ptyId)
-  say('ROWS', n, JSON.stringify((rows ?? list()).map((r) => short(r, live.ptyId))))
-  const keptService = services()[0] === service && alive(live.shell)
-  // What keep.mjs did: the first tab of that name.
-  const byName = rows?.find((t) => t.title === 'live')
-  say('OLD LOOKUP', n, JSON.stringify(short(byName, live.ptyId)))
-  const sent = now ? await sendUntil(now.handle, 90_000) : { pid: 0, codes: ['not listed'] }
-  verdict(
-    keptService && sent.pid === live.shell,
-    `A ${n}: the CLI types into the live shell`,
-    JSON.stringify({ shell: live.shell, keptService, ...sent })
-  )
-  const typed = now ? await typeInWindow(now, 30_000) : { pid: 0 }
-  verdict(
-    typed.pid === live.shell,
-    `D ${n}: a person types into the live shell in the window`,
-    JSON.stringify(typed)
-  )
-  const stale = list().find((t) => t.title === 'live' && t.ptyId !== live.ptyId)
-  if (!stale) {
-    verdict(n === 0, `UNANSWERED unless round 0: there is an old tab of that name`)
+  say('ROWS', n, JSON.stringify((rows ?? list()).map(short)))
+  const hits = rowsOf(rows ?? [], live.pty)
+  const kept = before.length === 1 && services().join() === before.join() && alive(live.shell)
+  if (hits.length !== 1) {
+    verdict(
+      false,
+      `A and D ${n}: UNANSWERED, ${hits.length} rows with the terminal id`,
+      JSON.stringify({ kept })
+    )
     return
   }
-  const old = await sendUntil(stale.handle, last ? 180_000 : 10_000)
-  say('STALE', n, JSON.stringify({ row: short(stale, live.ptyId), ...old }))
-  if (last) {
-    const person = await typeInWindow(stale, 30_000)
-    say('STALE IN WINDOW', JSON.stringify(person))
-    const same = list().find((t) => t.tabId === stale.tabId)
-    say('STALE ROW AFTER', JSON.stringify(short(same, live.ptyId)))
+  const sent = await sendUntil(hits[0].handle, 90_000)
+  verdict(
+    kept && sent.pid === live.shell,
+    `A ${n}: the CLI types into the live shell`,
+    JSON.stringify({ shell: live.shell, kept, ...sent })
+  )
+  const typed = await typeInWindow(hits[0], 30_000)
+  verdict(
+    typed.pid === live.shell,
+    `D ${n}: ${typed.pane?.focused ? '' : 'UNANSWERED, no input to type into: '}a person types into the live shell in the window`,
+    JSON.stringify(typed)
+  )
+  const old = made.at(-1)
+  made.push(live)
+  const oldRow = () => list().find((t) => t.tabId === old.tabId)
+  const row = oldRow()
+  say('OLD TAB', n, old.title, JSON.stringify({ shellAlive: alive(old.shell), row: short(row) }))
+  if (row) {
+    say('OLD TAB BY CLI', n, JSON.stringify(await sendUntil(row.handle, 10_000)))
+    say('OLD TAB OPENED', n, JSON.stringify(await typeInWindow(row, 30_000)))
+    const after = oldRow()
     say(
-      'STALE BY CLI AFTER',
-      JSON.stringify(same ? await sendUntil(same.handle, 20_000) : 'not listed')
+      'OLD TAB BY CLI AFTER',
+      n,
+      JSON.stringify(
+        after ? { row: short(after), ...(await sendUntil(after.handle, 10_000)) } : 'not listed'
+      )
     )
   }
 }
 
-mkdirSync(UD, { recursive: true, mode: 0o700 })
-const profile = join(LAB, 'onboarding.mjs')
-await build({
-  entryPoints: ['tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts'],
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  outfile: profile,
-  logLevel: 'error'
-})
-const p = (await import(profile)).getE2ECompletedOnboardingProfile()
-writeFileSync(
-  join(UD, 'orca-data.json'),
-  JSON.stringify({
-    ...p,
-    settings: {
-      telemetry: { ...p.settings.telemetry, optedIn: false },
-      automaticUpdateMode: 'notify',
-      automaticUpdates: false
-    }
+async function linuxProfile() {
+  mkdirSync(UD, { recursive: true, mode: 0o700 })
+  const profile = join(LAB, 'onboarding.mjs')
+  await build({
+    entryPoints: ['tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts'],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    outfile: profile,
+    logLevel: 'error'
   })
-)
-if (!existsSync(WORK)) {
-  mkdirSync(WORK)
-  sh(
-    `cd ${WORK} && git init -q && git -c user.name=lab -c user.email=lab@example.invalid commit -q --allow-empty -m x`
+  const p = (await import(profile)).getE2ECompletedOnboardingProfile()
+  writeFileSync(
+    join(UD, 'orca-data.json'),
+    JSON.stringify({
+      ...p,
+      settings: {
+        telemetry: { ...p.settings.telemetry, optedIn: false },
+        automaticUpdateMode: 'notify',
+        automaticUpdates: false
+      }
+    })
   )
+  if (!existsSync(WORK)) {
+    mkdirSync(WORK)
+    sh(
+      `cd ${WORK} && git init -q && git -c user.name=lab -c user.email=lab@example.invalid commit -q --allow-empty -m x`
+    )
+  }
 }
-say('########', VERSION, 'installed', sh("dpkg-query -W -f '${Version}' orca-ide"))
+if (MAC) {
+  // Node only, so the Bun helper must never be fetched.
+  m.serveHelper('http://127.0.0.1:9/none')
+  m.install(VERSION)
+  await m.profile()
+  m.policy(1000, true)
+} else {
+  await linuxProfile()
+}
+say(
+  '########',
+  VERSION,
+  'installed',
+  MAC
+    ? m.sh('defaults read /Applications/Orca.app/Contents/Info CFBundleShortVersionString')
+    : sh("dpkg-query -W -f '${Version}' orca-ide")
+)
 let done = 0
 try {
   await open()
   say('repo', JSON.stringify(cli('repo', 'add', '--path', WORK).ok))
+  made.push(await create('first'))
   for (; done < ROUNDS; done++) {
     await round(done)
   }
@@ -340,7 +400,8 @@ rmSync(join(LAB, 'logs'), { recursive: true, force: true })
 if (existsSync(join(UD, 'logs'))) {
   cpSync(join(UD, 'logs'), join(LAB, 'logs'), { recursive: true })
 }
-for (const pid of [appPid(), ...services()].filter(Boolean)) {
+await m?.stopEverything()
+for (const pid of MAC ? [] : [appPid(), ...services()].filter(Boolean)) {
   process.kill(pid, 'SIGKILL')
 }
-process.exit(bad ? 1 : 0)
+process.exit(bad || m?.failures() ? 1 : 0)

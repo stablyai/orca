@@ -1,6 +1,10 @@
 {
   "adhoc": "1.4.330-adhoc.20270101145906",
   "helper_run": "",
-  "check": [],
+  "check": [
+    { "os": "macos-15", "part": "reopen", "new": "1.4.329", "smoke": true },
+    { "os": "macos-15", "part": "reopen", "new": "1.4.330-hourly.202701011401", "smoke": true },
+    { "os": "macos-15", "part": "reopen", "new": "1.4.330-hourly.202701011501", "smoke": true }
+  ],
   "linux": ["1.4.329", "1.4.330-hourly.202701011401", "1.4.330-hourly.202701011501"]
 }

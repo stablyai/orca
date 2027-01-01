@@ -21,10 +21,10 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 1,
+        max-parallel: 3,
         matrix: { job: '${{ fromJSON(needs.plan.outputs.j).check }}' }
       }
-    name: ${{ matrix.job.os }} ${{ matrix.job.part }}
+    name: ${{ matrix.job.os }} ${{ matrix.job.part }} ${{ matrix.job.new }}
     runs-on: ${{ matrix.job.os }}
     timeout-minutes: 350
     env:
@@ -67,6 +67,7 @@ jobs:
           real-update) node lab/macd/real-update.mjs updater || red=1 ;;
           ends) node lab/macd/ends.mjs || red=1 ;;
           keep) node lab/macd/keep.mjs || red=1 ;;
+          reopen) VERSION=$NEW node lab/macd/reopen.mjs || red=1 ;;
           ends-build) node lab/macd/ends-build.mjs || red=1 ;;
           ends-more) node lab/macd/ends-more.mjs || red=1 ;;
           hourly-*) node lab/macd/hourly.mjs ${p#hourly-} || red=1 ;;
@@ -104,7 +105,7 @@ jobs:
           sha256sum "$RUNNER_TEMP"/deb/*.deb | tee "$RUNNER_TEMP/lab/sums.txt"
           sudo apt-get update -q; sudo apt-get install -y -q "$RUNNER_TEMP"/deb/*.deb
       - name: Check
-        run: xvfb-run --auto-servernum dbus-run-session -- node lab/macd/reopen-linux.mjs
+        run: xvfb-run --auto-servernum dbus-run-session -- node lab/macd/reopen.mjs
       - if: always()
         uses: actions/upload-artifact@v7
         with:
