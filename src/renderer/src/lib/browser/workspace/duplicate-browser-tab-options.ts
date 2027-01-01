@@ -8,7 +8,10 @@ import { useAppStore } from '@/store/index'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
-import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import {
+  normalizeBrowserNavigationUrl,
+  redactKagiSessionToken
+} from '#shared/browser/navigation/browser-url'
 import { BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 
@@ -65,10 +68,12 @@ export async function duplicateRemoteBrowserTab(
         tabs.find((tab) => tab.browserPageId === (handle?.remotePageId ?? pageId))
       )
       .catch(() => undefined)
+    const openable = listed?.url ? normalizeBrowserNavigationUrl(listed.url) : null
     if (
-      listed?.url &&
-      listed.profileId &&
-      !listed.url.startsWith('blob:') &&
+      listed?.profileId &&
+      openable &&
+      // Servers refuse to open a file for a paired computer.
+      !openable.startsWith('file:') &&
       canOpenProfile(environmentId, listed.profileId)
     ) {
       page = { url: redactKagiSessionToken(listed.url), profileId: listed.profileId }
