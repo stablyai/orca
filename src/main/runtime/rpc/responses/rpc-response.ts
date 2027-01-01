@@ -63,6 +63,7 @@ import {
   WORKTREE_CREATE_COLLISION_CODE,
   WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE
 } from '../../../../shared/new-workspace/worktree-create-collision'
+import { WORKTREE_CREATE_PARTIAL_CODE } from '#shared/new-workspace/worktree-create-partial'
 import {
   parseTerminalSpawnDeferral,
   TERMINAL_SPAWN_DEFERRED_CODE
@@ -103,6 +104,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   ...RECIPE_VM_REFUSAL_CODES,
   WORKTREE_CREATE_COLLISION_CODE,
   WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE,
+  WORKTREE_CREATE_PARTIAL_CODE,
   AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE,
   ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   'worktree_id_requires_full_path',

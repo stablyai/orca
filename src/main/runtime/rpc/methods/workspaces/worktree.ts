@@ -53,6 +53,8 @@ import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { WorktreeCreatePartialError } from '#shared/new-workspace/worktree-create-partial'
 
 function removalSelector(
   worktree: string | { selector: string; runtimeId: string },
@@ -165,10 +167,10 @@ export const WORKTREE_METHODS = [
               provenance: params.clientAutomationProvenance
             })
           // Reserve provenance before create for recovery, but release failed reservations so retry is safe.
+          let unregisteredWorktreeId: string | undefined
           try {
-            const result = await createWorktreeWithStartupAgent(
-              runtime,
-              buildManagedWorktreeCreateArgs(
+            const result = await createWorktreeWithStartupAgent(runtime, {
+              ...buildManagedWorktreeCreateArgs(
                 params,
                 {
                   automationProvenance,
@@ -179,8 +181,11 @@ export const WORKTREE_METHODS = [
                   creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
                 },
                 context
-              )
-            )
+              ),
+              onUnregisteredCheckoutLeft: (worktreeId) => {
+                unregisteredWorktreeId = worktreeId
+              }
+            })
             finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             // Create notification already bumped generation; stamp the catalog containing the new worktree.
             const stamped = { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }
@@ -190,6 +195,11 @@ export const WORKTREE_METHODS = [
               : stamped
           } catch (error) {
             releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
+            if (unregisteredWorktreeId && error instanceof GitCommandTimeoutError) {
+              throw new WorktreeCreatePartialError(unregisteredWorktreeId, error.timeoutMs, {
+                cause: error
+              })
+            }
             throw error
           }
         },

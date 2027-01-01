@@ -22,6 +22,10 @@ import {
   FILE_WRITE_REFUSED_CODE,
   FileWriteRefusedError
 } from '../../../../shared/file-write/file-write-disk-precondition'
+import {
+  findWorktreeCreatePartialError,
+  WORKTREE_CREATE_PARTIAL_CODE
+} from '#shared/new-workspace/worktree-create-partial'
 
 export function invalidArgumentResponse(
   request: RpcRequest,
@@ -43,7 +47,11 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
-  const reply = withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  const partial = findWorktreeCreatePartialError(error)
+  const mapped = partial
+    ? errorResponse(request.id, meta, WORKTREE_CREATE_PARTIAL_CODE, partial.message, partial.data)
+    : mapErrorByKind(request, meta, error)
+  const reply = withEffectFreeRefusal(request, error, mapped)
   if (
     !reply.ok &&
     request.method === 'worktree.rm' &&

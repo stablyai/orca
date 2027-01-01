@@ -178,3 +178,97 @@ it('preserves a confirmed agent workspace when canonical identity lookup fails',
       'the agent was launched and the workspace was created: runtime:wsl%3Aorca-lab|project::/worktrees/agent; Orca could not confirm its canonical workspace id. Do not repeat the operation; ask the operator to inspect the selected host directly'
   })
 })
+
+it('preserves partial create identities without catalogue recovery or a duplicate mutation', async () => {
+  const project = {
+    id: 'project',
+    kind: 'git',
+    displayName: 'project',
+    path: '/project',
+    gitRemoteIdentity: {
+      canonicalKey: 'forge.example/acme/project',
+      remoteName: 'origin',
+      remoteUrl: 'https://forge.example/acme/project.git'
+    }
+  }
+  const run = async (method: 'worktree.create' | 'agent.launch', worktreeId: string) => {
+    let catalogueWasRead = false
+    let mutationWasSent = false
+    const paired: PluginPairedRuntimeHosts = {
+      list: async () => [{ environmentId: 'slow', offline: false }],
+      call: async () => ({ repos: [] }),
+      effect: async (_environmentId, called, _params, options) => {
+        options.beforeEffect()
+        if (called === 'repo.list') {
+          return { repos: [project] }
+        }
+        if (called === 'worktree.list') {
+          if (catalogueWasRead) {
+            throw new Error('the partial result must not be reconstructed from the catalogue')
+          }
+          catalogueWasRead = true
+          return { worktrees: [] }
+        }
+        if (called === method) {
+          if (mutationWasSent) {
+            throw new Error('the mutation must not be sent twice')
+          }
+          mutationWasSent = true
+          throw Object.assign(new Error('git timed out after 180000ms.'), {
+            code: 'worktree_create_partial',
+            data: { reason: 'git_timeout', worktreeId, timeoutMs: 180_000 }
+          })
+        }
+        throw new Error(`unexpected ${called}`)
+      }
+    }
+    return executePluginHostCall({
+      pluginId: 'acme.issues',
+      method: 'workspace.create',
+      params: {
+        projectId: 'project',
+        hostId: 'runtime:slow',
+        name: method === 'agent.launch' ? 'agent' : 'issue',
+        ...(method === 'agent.launch' ? { agent: 'claude' } : {})
+      },
+      surface: 'worker',
+      grantedCapabilities:
+        method === 'agent.launch' ? ['workspace:create', 'agent:launch'] : ['workspace:create'],
+      services: {
+        pairedRuntimes: paired,
+        resolveActiveWorktreeContext: async () => null,
+        listWorktreeTerminals: async () => [],
+        listAgentStatuses: () => [],
+        sendTerminalText: async () => ({ accepted: false }),
+        dispatchPluginNotification: async () => ({ delivered: false }),
+        storage: {
+          get: () => undefined,
+          set: () => ({ ok: true }),
+          delete: () => {},
+          keys: () => []
+        },
+        secrets: {
+          get: () => ({ ok: true, value: null }),
+          set: () => ({ ok: true }),
+          delete: () => {},
+          protection: () => 'unavailable'
+        },
+        settings: { getAll: () => ({}), set: () => ({ ok: true }) }
+      },
+      audit: { record: async () => {} }
+    })
+  }
+
+  await expect(run('worktree.create', 'project::/worktrees/issue')).resolves.toEqual({
+    ok: false,
+    code: 'action_failed',
+    error:
+      'Git timed out while creating the workspace; the selected host may contain a partial workspace or branch at runtime:slow|project::/worktrees/issue. Do not repeat the operation; ask the operator to inspect the selected host directly'
+  })
+  await expect(run('agent.launch', 'project::/worktrees/agent')).resolves.toEqual({
+    ok: false,
+    code: 'action_failed',
+    error:
+      'Git timed out while creating the workspace; the selected host may contain a partial workspace or branch at runtime:slow|project::/worktrees/agent. Do not repeat the operation; ask the operator to inspect the selected host directly'
+  })
+})

@@ -13,6 +13,7 @@ import {
   pluginHostEffect as effect,
   pluginHostRpc as rpc,
   pluginRuntimeErrorIs,
+  PluginRuntimeWorktreeCreatePartialError,
   type PluginRuntimeRpc
 } from './plugin-host-runtime-call'
 import { resolvePluginProject, type PluginProjectTarget } from './plugin-host-project-target'
@@ -157,8 +158,11 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
     if (!params.agent) {
       const { worktree } = worktreeCreateAnswer.parse(
         await projectEffect(ctx, call, project, 'worktree.create', create).catch(
-          (error: unknown) => {
-            throw setupRefusal(error)
+          async (error: unknown) => {
+            const refusal = setupRefusal(error)
+            throw refusal instanceof PluginRuntimeWorktreeCreatePartialError
+              ? await withCreatedWorkspace(call, project, existing, name, error)
+              : refusal
           }
         )
       )
@@ -275,6 +279,19 @@ async function withCreatedWorkspace(
   name: string,
   error: unknown
 ): Promise<unknown> {
+  if (error instanceof PluginRuntimeWorktreeCreatePartialError) {
+    const locator =
+      'environmentId' in project
+        ? composeWorktreeHostIdentity(project.hostId, error.partial.worktreeId)
+        : error.partial.worktreeId
+    return new PluginHostCallError(
+      error.code,
+      `${error.message}; the selected host may contain a partial workspace or branch at ${locator}. Do not repeat the operation; ask the operator to inspect the selected host directly`,
+      error.retryAfterMs,
+      error.detail,
+      { cause: error }
+    )
+  }
   // A lost reply cannot be reconstructed from a catalogue: WSL may have only disk state, and
   // another paired desktop does not list the worktree. Leave the operation non-repeatable and
   // let the operator inspect the selected host directly.
