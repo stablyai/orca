@@ -127,7 +127,8 @@ export async function waitForWorkerStartComposer(
   handle: string,
   agent: TuiAgent,
   timeoutMs: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireComposerMarker = true
 ): Promise<RuntimeTerminalWait> {
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
     return runtime.parts.startupPrompts.waitForFreshWorkerComposer(
@@ -151,7 +152,7 @@ export async function waitForWorkerStartComposer(
         signal: lanes
       }),
       runtime.parts.startupPrompts.waitForFreshWorkerComposer(handle, agent, timeoutMs, {
-        requireComposerMarker: true,
+        requireComposerMarker,
         signal: lanes
       })
     )
@@ -278,7 +279,7 @@ async function waitForLaunchedAgentComposerImpl(
     )
   }
   if (TUI_AGENT_CONFIG[agent].workerStartReadsComposerMarker) {
-    return waitForWorkerStartComposer(runtime, handle, agent, timeoutMs, signal)
+    return waitForWorkerStartComposer(runtime, handle, agent, timeoutMs, signal, false)
   }
   const startedAt = Date.now()
   try {

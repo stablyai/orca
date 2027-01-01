@@ -39,8 +39,8 @@ export class StartupPromptsPart implements StartupPrompts {
   readonly getNativeChatLaunchDraftResolutionClientEventSnapshot: StartupPrompts['getNativeChatLaunchDraftResolutionClientEventSnapshot']
   readonly startupPlans: WorktreeStartupPlans
 
-  /** Submits to a fresh launch await its watch until that ends. */
-  private readonly launchComposerWatches = new Map<string, LaunchComposerWatch>()
+  /** Submits to a fresh launch await its watch, which is dropped once it settles. */
+  private readonly launchComposerReadyByPtyId = new Map<string, LaunchComposerWatch>()
 
   constructor(private readonly deps: StartupPromptsDeps) {
     this.nativeChatDraftResolutions = createDraftResolutions(deps)
@@ -199,35 +199,28 @@ export class StartupPromptsPart implements StartupPrompts {
   }
 
   watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void {
-    const watch = watchLaunchComposer(this.freshComposerHost(), ptyId, agent)
-    if (watch) {
-      this.forgetLaunchComposer(ptyId)
-      this.launchComposerWatches.set(ptyId, watch)
-    }
+    watchLaunchComposer(this.launchComposerReadyByPtyId, this.freshComposerHost(), ptyId, agent)
   }
 
   launchComposerReady(ptyId: string, isKey = false): Promise<unknown> | undefined {
-    const watch = this.launchComposerWatches.get(ptyId)
-    if (watch && !watch.ended.signal.aborted) {
-      return isKey ? watch.keysReady : watch.admit()
-    }
-    return undefined
+    return this.launchComposerReadyByPtyId.get(ptyId)?.admit(isKey)
   }
 
   forgetLaunchComposer(ptyId: string): void {
-    this.launchComposerWatches.get(ptyId)?.ended.abort()
-    this.launchComposerWatches.delete(ptyId)
+    this.launchComposerReadyByPtyId.get(ptyId)?.cancel()
+    this.launchComposerReadyByPtyId.delete(ptyId)
   }
 
   private freshComposerHost(): FreshComposerPtyHost {
-    const { host, records, screens, agents, ptyHost } = this.deps
+    const { records, screens, agents, ptyHost } = this.deps
     return {
       readiness: this.readinessHost(),
       readForeground: (ptyId, agent) => agents.readLaunchedAgentForeground(ptyId, agent),
       readHold: (ptyId) =>
         readPtyFreshComposerHold(
           records.ptysById.get(ptyId),
-          screens.terminalScreens.readLines(ptyId)
+          () => screens.terminalScreens.readLines(ptyId),
+          screens.headlessTerminals.get(ptyId)?.writeChain
         ),
       // An SSH owner serves no fresh-name read.
       readNamedForeground: (ptyId, agent) =>
@@ -236,10 +229,11 @@ export class StartupPromptsPart implements StartupPrompts {
           : readNamedAgentForeground(ptyHost.ptyController, ptyId, agent),
       showsReadySign: (ptyId) => {
         const pty = records.ptysById.get(ptyId)
-        const box = screens.readCaughtUpComposerTypedText(ptyId) !== null
-        return pty !== undefined && (box || hasExplicitIdleTitle(pty))
-      },
-      runtime: host.service
+        return (
+          !!pty &&
+          (screens.readCaughtUpComposerTypedText(ptyId) !== null || hasExplicitIdleTitle(pty))
+        )
+      }
     }
   }
 

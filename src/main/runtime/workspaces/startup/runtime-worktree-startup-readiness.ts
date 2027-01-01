@@ -57,9 +57,6 @@ export async function deliverStartupFollowupPrompt(
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
   const { signal, assertContinuation, manualContinuation } = options
-  const automatic = !options.agentLaunch && !manualContinuation
-  // Claude's box and rest title prove its launch where the host can't, so its prompt waits for them.
-  const claude = automatic && TUI_AGENT_CONFIG[agent].workerStartReadsComposerMarker
   try {
     assertAgentPromptRequestActive(signal)
     const write = (id: string, data: string) => {
@@ -76,7 +73,7 @@ export async function deliverStartupFollowupPrompt(
         return false
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
-      const typed = automatic && !claude
+      const typed = !options.agentLaunch && !manualContinuation
       if (typed && runtime.parts.agents.launchedAgentHostProvesShellAlone(ptyId) !== true) {
         await writePrePastePrefix({
           beforePaste,
@@ -98,7 +95,7 @@ export async function deliverStartupFollowupPrompt(
       agent,
       freshLaunch: true,
       text: prompt,
-      unprovableHost: claude ? 'write-unless-shell' : 'write-if-shell-provable',
+      unprovableHost: 'write-if-shell-provable',
       beforePaste,
       writeBeforePaste: write
     })
@@ -320,7 +317,7 @@ export function waitForWorktreeStartupDraft(
     const armDeadline = (
       ms = options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent ?? undefined)
     ): void => {
-      hardTimer = ms === Infinity ? null : setTimeout(onDeadline, ms)
+      hardTimer = setTimeout(onDeadline, ms)
     }
     /** Output before Setup ended was the wrapper's, so its scan and timers start over. */
     function restartForSetupPhase(phase: SetupWaitPhase): void {

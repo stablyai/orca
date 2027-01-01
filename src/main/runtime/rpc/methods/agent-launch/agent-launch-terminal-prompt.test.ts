@@ -10,21 +10,16 @@ import {
 } from './agent-launch-terminal-prompt'
 
 const nextRealTick = setImmediate
-
-/** Runs the fake clock until `work` settles; the runtime loads its wait code lazily, in real time. */
 async function settle<T>(work: Promise<T>): Promise<T> {
-  let settled = false
-  void work.finally(() => (settled = true)).catch(() => {})
-  while (!settled) {
+  let done = false
+  void work.finally(() => (done = true)).catch(() => {})
+  while (!done) {
     await vi.advanceTimersByTimeAsync(50)
-    await new Promise((resolve) => nextRealTick(resolve))
+    await new Promise((r) => nextRealTick(r))
   }
   return work
 }
-
-afterEach(() => {
-  vi.useRealTimers()
-})
+afterEach(() => vi.useRealTimers())
 
 function refusePermission(source: 'title' | 'hook' | 'screen' | 'cleared'): void {
   const lifecycles = new AgentPromptLifecycles({
@@ -168,15 +163,12 @@ async function expectHold(reason: string, fail: () => void, entered = false): Pr
   expect(holds).toEqual([reason])
 }
 
-function openFreshClaudeLaunch() {
+function openFreshClaudeLaunch(isWsl = false) {
   const runtime = new OrcaRuntimeService()
-  const writes: string[] = []
+  const writes: { data: string; at: number }[] = []
   const { records } = runtime.parts
   runtime.parts.ptyHost.setPtyController({
-    write: (_ptyId: string, data: string) => {
-      writes.push(data)
-      return true
-    },
+    write: (_ptyId: string, data: string) => (writes.push({ data, at: Date.now() }), true),
     kill: () => true,
     getForegroundProcess: async () => 'claude',
     supportsForegroundObservation: () => true,
@@ -198,83 +190,72 @@ function openFreshClaudeLaunch() {
     }),
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  runtime.parts.registry.registerPty('pty-claude', 'wt-claude')
+  runtime.parts.registry.registerPty('pty-claude', 'wt-claude', null, undefined, isWsl)
   const pty = records.ptysById.get('pty-claude')!
   pty.launchAgent = 'claude'
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
   records.issuePtyHandle(pty)
   const [handle = ''] = records.handles.keys()
-  return {
-    runtime,
-    handle,
-    writes,
-    feed: (chunk: string) => runtime.parts.ingestion.onPtyData('pty-claude', chunk, Date.now()),
-    close: () => runtime.parts.exits.onPtyExit('pty-claude', 0)
-  }
+  const launch = () =>
+    deliverTerminalAgentLaunchPrompt({
+      runtime,
+      handle,
+      agent: 'claude',
+      freshLaunch: true,
+      text: 'fix the bug'
+    })
+  const feed = (chunk: string) => runtime.parts.ingestion.onPtyData('pty-claude', chunk, Date.now())
+  const close = () => runtime.parts.exits.onPtyExit('pty-claude', 0)
+  return { runtime, handle, writes, launch, feed, close }
 }
 
-const UNKNOWN_QUESTION = 'Select workspace profile:\r\n  1. Standard\r\n  2. Compact\r\n'
+const MCP_QUESTION =
+  'New MCP server found in this project: demo\r\n  ❯ Continue without using this MCP server\r\n  enter to confirm · esc to reject\r\n'
+const CLEAR_TO_COMPOSER = `\x1b[2J\x1b[H${'Claude Code\r\n'.repeat(12)}\x1b[?2031h❯\u00a0`
 
-// Catches a lost launch prompt typed into an unrecognised startup question after 1.5 s of silence.
-it('holds a fresh Claude launch prompt during an unknown quiet question until the box appears', async () => {
+// Catches a launch prompt typed into a Claude 2.1.358 startup menu (`esc to reject`) before the user answers.
+it('holds a fresh Claude launch prompt during a recognised startup question until answered', async () => {
   vi.useFakeTimers()
   const pane = openFreshClaudeLaunch()
   try {
-    const delivered = deliverTerminalAgentLaunchPrompt({
-      runtime: pane.runtime,
-      handle: pane.handle,
-      agent: 'claude',
-      freshLaunch: true,
-      text: 'fix the bug'
-    })
-    pane.feed(`\x1b[?2004h${UNKNOWN_QUESTION}`)
+    const delivered = pane.launch()
+    pane.feed(`\x1b[?2004h${MCP_QUESTION}`)
     await vi.advanceTimersByTimeAsync(5_000)
     expect(pane.writes).toEqual([])
-
-    pane.feed('\x1b[?2031h❯\u00a0')
+    pane.feed(CLEAR_TO_COMPOSER)
     expect(await settle(delivered)).toBe(true)
-    expect(pane.writes.filter((chunk) => chunk.includes('fix the bug'))).toHaveLength(1)
+    expect(pane.writes.filter((w) => w.data.includes('fix the bug'))).toHaveLength(1)
   } finally {
     await pane.close()
   }
 })
 
-// Guards screen reader mode, where Claude sets its rest title without drawing an input box.
-it('sends a fresh Claude launch prompt when Claude sets its rest title without an input box', async () => {
+// Guards fast delivery on rest title, and fallback delivery when neither sign shows (including WSL).
+it('delivers at once on rest title, and via fallback when neither sign shows or on WSL', async () => {
   vi.useFakeTimers()
-  const pane = openFreshClaudeLaunch()
-  try {
-    const delivered = deliverTerminalAgentLaunchPrompt({
-      runtime: pane.runtime,
-      handle: pane.handle,
-      agent: 'claude',
-      freshLaunch: true,
-      text: 'fix the bug'
-    })
-    pane.feed('\x1b[?2004h\x1b]0;✳ Claude Code\x07$ ')
-    expect(await settle(delivered)).toBe(true)
-    expect(pane.writes.filter((chunk) => chunk.includes('fix the bug'))).toHaveLength(1)
-  } finally {
-    await pane.close()
-  }
-})
-
-// Catches a shell-written "claude" title without command marks settling a launch wait over a question.
-it('keeps a Claude launch tui-idle wait pending on a name-only shell title without command marks', async () => {
-  vi.useFakeTimers()
-  const pane = openFreshClaudeLaunch()
-  try {
-    pane.feed(`\x1b]0;claude\x07${UNKNOWN_QUESTION}`)
-    const outcome = pane.runtime.parts.input
-      .waitForTerminal(pane.handle, {
-        condition: 'tui-idle',
-        launchReadiness: true,
-        timeoutMs: 8_000
-      })
-      .then((result) => result.satisfied)
-      .catch((error: Error) => error.message)
-    expect(await settle(outcome)).toBe('timeout')
-  } finally {
-    await pane.close()
+  for (const [isWsl, chunk, maxMs] of [
+    [false, '\x1b[?2004h\x1b]0;✳ Claude Code\x07$ ', 1_000],
+    [false, '\x1b[?2004h$ ', 2_000],
+    [true, '$ ', 1_000]
+  ] as const) {
+    const pane = openFreshClaudeLaunch(isWsl)
+    const platformSpy = isWsl ? vi.spyOn(process, 'platform', 'get').mockReturnValue('win32') : null
+    try {
+      const startedAt = Date.now()
+      const delivered = isWsl
+        ? pane.runtime.parts.startupPrompts.deliverStartupFollowup(pane.handle, {
+            agent: 'claude',
+            prompt: 'fix the bug'
+          })
+        : pane.launch()
+      pane.feed(chunk)
+      expect(await settle(delivered)).toBe(true)
+      const promptWrites = pane.writes.filter((w) => w.data.includes('fix the bug'))
+      expect(promptWrites).toHaveLength(1)
+      expect(promptWrites[0]!.at - startedAt).toBeLessThan(maxMs)
+    } finally {
+      platformSpy?.mockRestore()
+      await pane.close()
+    }
   }
 })

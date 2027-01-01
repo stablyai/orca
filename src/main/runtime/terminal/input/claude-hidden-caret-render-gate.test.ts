@@ -27,6 +27,16 @@ const CHIP_EMPTY = readFixture('claude-2-1-346-long-paste-empty.txt')
 const CHIP_FRAME = readFixture('claude-2-1-346-long-paste-chip.txt')
 const FIVE_LINES = 'one\ntwo\nthree\nfour\nfive'
 const chipFrame = (lines: number): string => CHIP_FRAME.replace('#1]', `#1 +${lines} lines]`)
+const nextRealTick = setImmediate
+async function settle<T>(work: Promise<T>): Promise<T> {
+  let done = false
+  void work.finally(() => (done = true)).catch(() => {})
+  while (!done) {
+    await vi.advanceTimersByTimeAsync(50)
+    await new Promise((r) => nextRealTick(r))
+  }
+  return work
+}
 
 type ClaudePaneIdentity = 'launchAgent' | 'launchCommandAgent'
 
@@ -63,9 +73,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     runtime,
     writes,
     feed,
-    setForeground: (name: string) => {
-      foreground = name
-    },
+    setForeground: (name: string) => (foreground = name),
     submit: (text?: string) =>
       runtime.parts.input.sendTerminal(
         handle,
@@ -177,52 +185,68 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     expect(submit).toMatchObject({ renderWait: 'cap' })
   })
 
-  // Catches a send typed into an unanswered Claude startup question, and a terminal shut for good after Claude quits there.
-  it('refuses text at a startup question, then lets it in once Claude has quit', async () => {
-    vi.useFakeTimers()
+  async function withWatchedPane(run: (pane: ReturnType<typeof openClaudePane>) => Promise<void>) {
     const pane = openClaudePane([], 'launchCommandAgent')
     pane.runtime.parts.startupPrompts.watchLaunchComposer('pty-claude', 'claude')
     try {
-      pane.feed('\x1b[?2004hSelect workspace profile:\r\n  1. Standard\r\n  2. Compact\r\n')
-      const refusals = Promise.allSettled([pane.send(PROMPT), pane.submit('fix the bug')])
-      await vi.advanceTimersByTimeAsync(9_000)
-      expect(pane.writes).toEqual([])
-      const blocked = { status: 'rejected', reason: { message: 'agent_prompt_blocked' } }
-      expect(await refusals).toMatchObject([blocked, blocked])
-
-      expect(await pane.submit()).toMatchObject({ accepted: true })
-      expect(pane.writes.map((write) => write.data)).toEqual(['\r'])
-
-      pane.setForeground('bash')
-      pane.feed('\r\n$ ')
-      const command = pane.submit('ls -la')
-      await vi.advanceTimersByTimeAsync(9_000)
-      expect(await command).toMatchObject({ accepted: true })
-      expect(pane.writes.map((write) => write.data).join('')).toBe('\rls -la\r')
+      await run(pane)
     } finally {
       await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
+    }
+  }
+
+  // Catches sends typed into a recognised startup question, and a shell locked out after Claude quits there.
+  it('refuses text at a recognised startup question, lets keys and post-quit input through at once', async () => {
+    vi.useFakeTimers()
+    await withWatchedPane(async (pane) => {
+      pane.feed(
+        '\x1b[?2004hAllow external CLAUDE.md file imports?\r\n  ❯ No, disable external imports\r\n  enter to confirm · esc to disable\r\n'
+      )
+      const blocked = { status: 'rejected', reason: { message: 'agent_prompt_blocked' } }
+      expect(
+        await settle(Promise.allSettled([pane.send(PROMPT), pane.submit('fix the bug')]))
+      ).toMatchObject([blocked, blocked])
+      expect(pane.writes).toEqual([])
+      expect(await settle(pane.submit())).toMatchObject({ accepted: true })
+      expect(await settle(pane.submit('1'))).toMatchObject({ accepted: true })
+      pane.setForeground('bash')
+      pane.feed('\r\n$ ')
+      const startedAt = Date.now()
+      expect(await settle(pane.submit('ls -la'))).toMatchObject({ accepted: true })
+      expect(pane.writes.find((w) => w.data === 'ls -la')!.at - startedAt).toBeLessThan(100)
+      expect(pane.writes.map((w) => w.data).join('')).toBe('\r1\rls -la\r')
+    })
+  })
+
+  // Catches phone, CLI and post-wake sends being refused when neither sign nor a recognised question shows.
+  it('admits phone and CLI sends when neither ready sign nor a recognised question shows', async () => {
+    vi.useFakeTimers()
+    for (const [chunk, send, maxWait] of [
+      ['\x1b[?2004h$ ', (p: ReturnType<typeof openClaudePane>) => p.submit('fix the bug'), 2_000],
+      ['$ ', (p: ReturnType<typeof openClaudePane>) => p.send(PROMPT), 12_000]
+    ] as const) {
+      await withWatchedPane(async (pane) => {
+        const startedAt = Date.now()
+        const sent = send(pane)
+        pane.feed(chunk)
+        expect(await settle(sent)).toMatchObject({ accepted: true })
+        expect(pane.writes[0]!.at - startedAt).toBeLessThan(maxWait)
+      })
     }
   })
 
   // Catches an Enter sent apart from its text being lost while Claude boots (#34580).
   it('holds a lone Enter until a booting Claude draws its input box', async () => {
-    const pane = openClaudePane([], 'launchCommandAgent')
-    // Loads the lazy writer first, so an Enter let through early is seen early.
-    await pane.submit()
     vi.useFakeTimers()
-    pane.runtime.parts.startupPrompts.watchLaunchComposer('pty-claude', 'claude')
-    try {
+    await withWatchedPane(async (pane) => {
       pane.feed('\x1b[?25h')
       const enter = pane.submit()
       await vi.advanceTimersByTimeAsync(5_000)
-      expect(pane.writes).toHaveLength(1)
+      expect(pane.writes).toEqual([])
       pane.feed(EMPTY)
-      await vi.advanceTimersByTimeAsync(1_000)
-      expect(await enter).toMatchObject({ accepted: true })
-      expect(pane.writes.map((write) => write.data)).toEqual(['\r', '\r'])
-    } finally {
-      await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
-    }
+      expect(await settle(enter)).toMatchObject({ accepted: true })
+      expect(pane.writes.map((w) => w.data)).toEqual(['\r'])
+    })
   })
 })
 
