@@ -755,7 +755,7 @@ it.each([false, true])(
           kind: 'turn',
           turnId: 'tip',
           state: 'interrupted',
-          outcome: 'interrupted',
+          outcome: 'cancellation',
           userItemId: 'orca:ask'
         },
         at
