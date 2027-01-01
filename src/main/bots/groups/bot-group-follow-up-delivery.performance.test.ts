@@ -1,4 +1,3 @@
-import { standInDispatch } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 // Guards STA-28898 (#101063, from #69833): sending to warm-idle and cold-idle bot-group members
 // skips running-request journal point reads at N and 10N; fails if mayHaveRunningTurn is reverted.
 import { afterEach, expect, it, vi } from 'vitest'
@@ -17,7 +16,10 @@ import {
   hostTestMessage,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  standInDispatch,
+  eventually
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { BotGroupRuntime } from './bot-group-runtime'
 

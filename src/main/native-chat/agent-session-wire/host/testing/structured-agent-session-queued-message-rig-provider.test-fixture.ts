@@ -2,7 +2,6 @@ import {
   withInputOffer,
   admitStructuredAgentSessionInput
 } from '../../delivery/structured-agent-session-input-admission'
-import type { AgentSessionDispatchOutcome } from '../../providers/structured-agent-session-adapter'
 import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
@@ -20,7 +19,10 @@ import {
   codexProviderHandle
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
-import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
+import type {
+  AgentSessionDispatchOutcome,
+  StructuredAgentSessionAdapter
+} from '../../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
@@ -370,7 +372,10 @@ export function standInDispatch(dispatch: Parameters<typeof withInputOffer>[0]) 
         return decision
       }
     })
-    if (!offered && (outcome.state === 'admitted' || outcome.state === 'accepted')) {
+    if (
+      !offered &&
+      (outcome.state === 'unknown' || outcome.state === 'admitted' || outcome.state === 'accepted')
+    ) {
       await admitStructuredAgentSessionInput(admit, () => {})
     }
     return outcome
