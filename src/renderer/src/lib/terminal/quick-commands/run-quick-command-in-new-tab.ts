@@ -91,19 +91,15 @@ export function runQuickCommandInNewTab({
   }
   const store = useAppStore.getState()
   const hostTarget = quickCommandHostTarget(worktreeId)
-  const flattenCommand = hostTarget.isReportedDefaultShell
-    ? flattenTerminalQuickCommandForReportedShell
-    : flattenTerminalQuickCommand
+  // The new tab always runs the command, so comment lines must stay out of it.
+  const commandToRun = { ...command, appendEnter: true }
+  const { hostPlatform, shellFamily } = hostTarget
+  const flattened = hostTarget.isReportedDefaultShell
+    ? flattenTerminalQuickCommandForReportedShell(commandToRun, hostPlatform, shellFamily)
+    : flattenTerminalQuickCommand(commandToRun, hostPlatform, shellFamily, false, false, true)
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: {
-      // The new tab always runs the command, so comment lines must stay out of it.
-      command: flattenCommand(
-        { ...command, appendEnter: true },
-        hostTarget.hostPlatform,
-        hostTarget.shellFamily
-      ).command
-    }
+    pendingStartup: { command: flattened.command }
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.
