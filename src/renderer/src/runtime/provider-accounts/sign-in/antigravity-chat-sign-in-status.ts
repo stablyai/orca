@@ -57,7 +57,10 @@ type Local = {
   /** In-flight Start tickets waiting for the host to reply. */
   inFlightStarts: Set<number>
   /** Flows from aborted Starts held until concurrent Starts settle. */
-  abandonedFlows: Map<string, { runtimeId: string | undefined; ticket: number }>
+  abandonedFlows: Map<
+    string,
+    { runtimeId: string | undefined; previousRuntime: string | undefined; ticket: number }
+  >
   /** Latest non-aborted Start accepted by the host. */
   claimedFlow: { flowId: string; runtimeId: string | undefined; ticket: number } | null
   /** Settled sign-in and catalog-refresh counters per host. */
@@ -219,10 +222,23 @@ function supersededByClaim(local: Local, runtimeId: string | undefined, ticket: 
   )
 }
 
+function isRuntimeDisplaced(
+  current: HostStatus | null,
+  previousRuntime: string | undefined,
+  runtimeId: string | undefined
+): boolean {
+  return (
+    current?.runtimeId !== undefined &&
+    current.runtimeId !== previousRuntime &&
+    current.runtimeId !== runtimeId
+  )
+}
+
 function recordAbandonedFlow(
   local: Local,
   flowId: string,
   runtimeId: string | undefined,
+  previousRuntime: string | undefined,
   ticket: number
 ): void {
   if (supersededByClaim(local, runtimeId, ticket)) {
@@ -230,7 +246,7 @@ function recordAbandonedFlow(
   }
   const existing = local.abandonedFlows.get(flowId)
   if (!existing || existing.ticket < ticket) {
-    local.abandonedFlows.set(flowId, { runtimeId, ticket })
+    local.abandonedFlows.set(flowId, { runtimeId, previousRuntime, ticket })
   }
 }
 
@@ -241,12 +257,10 @@ async function flushAbandonedFlows(local: Local): Promise<void> {
   const pending = [...local.abandonedFlows.entries()]
   local.abandonedFlows.clear()
   const current = observed(local.owner)
-  for (const [flowId, { runtimeId, ticket }] of pending) {
+  for (const [flowId, { runtimeId, previousRuntime, ticket }] of pending) {
     if (
       supersededByClaim(local, runtimeId, ticket) ||
-      (runtimeId !== undefined &&
-        current?.runtimeId !== undefined &&
-        current.runtimeId !== runtimeId)
+      isRuntimeDisplaced(current, previousRuntime, runtimeId)
     ) {
       continue
     }
@@ -325,11 +339,7 @@ export async function startAntigravityChatSignIn(
       return null
     }
     const current = observed(owner)
-    const displaced =
-      current?.runtimeId !== undefined &&
-      current.runtimeId !== attempt.previousRuntime &&
-      current.runtimeId !== _meta.runtimeId
-    if (displaced) {
+    if (isRuntimeDisplaced(current, attempt.previousRuntime, _meta.runtimeId)) {
       if (ticket === local.starts) {
         note(local, { attempt: null })
       }
@@ -348,7 +358,7 @@ export async function startAntigravityChatSignIn(
         })
       }
       // Wait for any concurrent Start so a rejoined flow stays active and a rejected one does not.
-      recordAbandonedFlow(local, result.flowId, _meta.runtimeId, ticket)
+      recordAbandonedFlow(local, result.flowId, _meta.runtimeId, attempt.previousRuntime, ticket)
       return null
     }
     if (ticket === local.starts) {
@@ -373,7 +383,13 @@ export async function startAntigravityChatSignIn(
     if (options.signal?.aborted) {
       const matchedFlowId = observedStartedFlowId(attempt, current)
       if (matchedFlowId) {
-        recordAbandonedFlow(local, matchedFlowId, current?.runtimeId, ticket)
+        recordAbandonedFlow(
+          local,
+          matchedFlowId,
+          current?.runtimeId,
+          attempt.previousRuntime,
+          ticket
+        )
       }
       if (ticket === local.starts) {
         note(local, { attempt: null })
