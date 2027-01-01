@@ -267,6 +267,25 @@ export function gateDesktopUpdaterCall(
   })
 }
 
+/** The status already held for this server; null unless verified on the pairing and runtime asked for. */
+function readVerifiedHostStatus(expected: {
+  environmentId: string
+  expectedPairingRevision?: number
+  expectedRuntimeId?: string
+}): RuntimeStatus | null {
+  const snapshot = getRuntimeEnvironmentStatusSnapshot(expected.environmentId)
+  return snapshot &&
+    !snapshot.retired &&
+    snapshot.verification === 'verified' &&
+    snapshot.transport === 'ready' &&
+    (expected.expectedPairingRevision === undefined ||
+      snapshot.pairingRevision === expected.expectedPairingRevision) &&
+    (expected.expectedRuntimeId === undefined ||
+      snapshot.status?.runtimeId === expected.expectedRuntimeId)
+    ? snapshot.status
+    : null
+}
+
 export async function dispatchRemoteServerUpdaterPolicy(options: {
   userDataPath: string
   environmentId: string
@@ -290,18 +309,7 @@ export async function dispatchRemoteServerUpdaterPolicy(options: {
         : readTeamRemoteServerPolicyContext(options.settingsReader),
     getHostStatus: async () => {
       if (options.method !== 'updater.install') {
-        const snapshot = getRuntimeEnvironmentStatusSnapshot(options.environmentId)
-        const cached =
-          snapshot &&
-          !snapshot.retired &&
-          snapshot.verification === 'verified' &&
-          snapshot.transport === 'ready' &&
-          (options.expectedPairingRevision === undefined ||
-            snapshot.pairingRevision === options.expectedPairingRevision) &&
-          (options.expectedRuntimeId === undefined ||
-            snapshot.status?.runtimeId === options.expectedRuntimeId)
-            ? snapshot.status
-            : null
+        const cached = readVerifiedHostStatus(options)
         if (cached?.appVersion) {
           return cached
         }
