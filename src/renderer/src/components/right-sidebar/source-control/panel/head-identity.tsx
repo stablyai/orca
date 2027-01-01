@@ -2,7 +2,7 @@ import React from 'react'
 import { GitCommitHorizontal } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 
 export function HeadIdentity({
   display
@@ -18,7 +18,7 @@ export function HeadIdentity({
         <TooltipTrigger asChild>
           <span
             className="flex min-w-0 max-w-full items-center gap-1 rounded-sm text-3xs leading-none font-medium text-[color:var(--git-decoration-modified)] outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            // Why: the tooltip carries the full detached explanation; keep it keyboard-reachable.
+            // Why: keeps the tooltip keyboard-reachable.
             tabIndex={0}
             data-testid="source-control-head-identity"
           >

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import type { CommitMessageAiSettings } from '../../../../../shared/source-control/ai/generation/commit-message-ai-types'
+import type { CommitMessageAiSettings } from '#shared/source-control/ai/generation/commit-message-ai-types'
 import {
   CUSTOM_AGENT_ID,
   getCommitMessageAgentCapability,
@@ -7,19 +7,22 @@ import {
   isNamingOnlyTextAgent,
   listCommitMessageAgentCapabilities,
   resolveCommitMessageAgentChoice
-} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { getTextGenerationModels } from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
+import { getDefaultSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import {
+  getTextGenerationModels,
+  withSavedPlainModel
+} from '#shared/source-control/ai/settings/source-control-ai-model-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { aiCommitPrPickerEntry } from './ai-commit-pr-picker'
 import {
   EMPTY_COMMIT_MESSAGE_AI_SETTINGS,
@@ -30,7 +33,7 @@ import {
 } from './commit-message-settings-selection'
 import { appStoreActions } from '@/store/actions'
 
-export type AiCommitPrSettingsViewModel = {
+type AiCommitPrSettingsViewModel = {
   config: CommitMessageAiSettings
   selectPortalRoot: HTMLElement | null
   setSelectPortalHost: (node: HTMLDivElement | null) => void
@@ -65,6 +68,7 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     settings?.sourceControlAi?.discoveredModelsByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
   const legacyModels = config.discoveredModelsByAgent
   const legacyHostModels = config.discoveredModelsByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
+  const savedModels = settings?.commitMessageAi?.selectedModelByAgent
   const capabilities = useMemo(() => {
     const source = {
       ...EMPTY_SOURCE_CONTROL_AI,
@@ -79,15 +83,19 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     // This legacy agent choice runs both commit messages and PR details.
     return listCommitMessageAgentCapabilities('commitMessage').map((capability) => ({
       ...capability,
-      models: getTextGenerationModels(
-        capability.models,
-        source,
-        legacy,
-        LOCAL_COMMIT_MESSAGE_HOST_KEY,
-        capability.id
+      models: withSavedPlainModel(
+        getTextGenerationModels(
+          capability.models,
+          source,
+          legacy,
+          LOCAL_COMMIT_MESSAGE_HOST_KEY,
+          capability.id
+        ),
+        capability.id,
+        savedModels?.[capability.id]
       )
     }))
-  }, [sourceModels, sourceHostModels, legacyModels, legacyHostModels])
+  }, [sourceModels, sourceHostModels, legacyModels, legacyHostModels, savedModels])
   const resolvedAgentId = resolveCommitMessageAgentChoice(
     config.agentId,
     settings?.defaultTuiAgent,
@@ -188,12 +196,16 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     if (!agentChanged && !modelChanged && !effortChanged) {
       return
     }
-    const models = getTextGenerationModels(
-      capability.models,
-      latestSettings.sourceControlAi ?? EMPTY_SOURCE_CONTROL_AI,
-      latest,
-      LOCAL_COMMIT_MESSAGE_HOST_KEY,
-      agent
+    const models = withSavedPlainModel(
+      getTextGenerationModels(
+        capability.models,
+        latestSettings.sourceControlAi ?? EMPTY_SOURCE_CONTROL_AI,
+        latest,
+        LOCAL_COMMIT_MESSAGE_HOST_KEY,
+        agent
+      ),
+      agent,
+      latest.selectedModelByAgent[agent]
     )
     const modelId =
       modelChanged || effortChanged
@@ -213,10 +225,12 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
         : undefined
     if (effort !== undefined) {
       selectedThinkingByModel[modelId] = effort
-    } else if (!selectedThinkingByModel[modelId]) {
+    } else if (effortChanged || !selectedThinkingByModel[modelId]) {
       const model = models.find((model) => model.id === modelId)
       if (model?.defaultThinkingLevel) {
         selectedThinkingByModel[modelId] = model.defaultThinkingLevel
+      } else {
+        delete selectedThinkingByModel[modelId]
       }
     }
     updateSettings({

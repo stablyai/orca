@@ -1,6 +1,6 @@
 import type { DeviceScope } from '../session-graph/runtime-session-contracts'
 
-export type DesktopPairingConnectionSource = 'loopback' | 'private' | 'tailnet' | 'public' | 'relay'
+type DesktopPairingConnectionSource = 'loopback' | 'private' | 'tailnet' | 'public' | 'relay'
 
 export type DesktopPairingNotification =
   | {
@@ -16,4 +16,6 @@ export type DesktopPairingNotification =
       scope: DeviceScope
       source: DesktopPairingConnectionSource
       pairedAt: number
+      /** A phone signed in to this computer's account opened it, with no code. */
+      viaAccount?: true
     }

@@ -2,6 +2,8 @@ import type {
   DashboardCard,
   DashboardCardReview
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   composeQuickOpenText,
   type ComposedSearchQuery
@@ -31,21 +33,24 @@ function cardSearchText(card: DashboardCard): string {
   if (cached !== undefined) {
     return cached
   }
-  const text = [
-    card.worktreeName,
-    card.repoName,
-    card.agentType,
-    card.conversationName,
-    card.task,
-    card.lastUserMessage,
-    card.lastAgentMessage,
-    card.askSummary,
-    card.review ? `#${card.review.number}` : '',
-    ...(card.subagents?.map((subagent) => subagent.name) ?? [])
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
+  const text = foldSearchText(
+    [
+      card.worktreeName,
+      card.repoName,
+      card.agentType,
+      card.conversationName,
+      card.task,
+      card.lastUserMessage,
+      card.lastAgentMessage,
+      card.askSummary,
+      card.review ? `#${card.review.number}` : '',
+      ...(card.subagents?.map((subagent) => subagent.name) ?? []),
+      // Last, so queries spanning adjacent fields keep matching.
+      formatAgentTypeLabel(card.agentType, '')
+    ]
+      .filter(Boolean)
+      .join(' ')
+  )
   searchTextByCard.set(card, text)
   return text
 }

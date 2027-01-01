@@ -1,8 +1,12 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import type { Repo } from '#shared/repository/repo-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
+import type {
+  readHostedReviewLabelCandidates,
+  readHostedReviewProperties
+} from '../integrations/reviews/runtime-hosted-review-properties'
 import type { RuntimeHostedReviewCommands } from '../integrations/reviews/runtime-hosted-review-commands'
 import type { RuntimeGitHubRepositoryQueryCommands } from '../integrations/github/runtime-github-repository-query-commands'
 import type { RuntimeRepositoryHooksCommands } from './runtime-repository-hooks-commands'
@@ -20,6 +24,7 @@ export type HostedReviewCommandName =
 
 export type GitHubRepositoryQueryCommandName =
   | 'listRepoWorkItems'
+  | 'listRepoWorkItemsBatch'
   | 'listRepoIssues'
   | 'getRepoWorkItem'
   | 'getRepoWorkItemByOwnerRepo'
@@ -32,7 +37,17 @@ export type GitHubRepositoryQueryCommandName =
   | 'listGitHubBindableAccounts'
   | 'validateGitHubAccountBinding'
 
-export type RuntimeHostedReviewSurface = Pick<RuntimeHostedReviewCommands, HostedReviewCommandName>
+export type RuntimeHostedReviewSurface = Pick<
+  RuntimeHostedReviewCommands,
+  HostedReviewCommandName
+> & {
+  getHostedReviewProperties: (
+    params: Parameters<typeof readHostedReviewProperties>[1]
+  ) => ReturnType<typeof readHostedReviewProperties>
+  getHostedReviewLabelCandidates: (
+    params: Parameters<typeof readHostedReviewLabelCandidates>[1]
+  ) => ReturnType<typeof readHostedReviewLabelCandidates>
+}
 export type RuntimeGitHubRepositoryQuerySurface = Pick<
   RuntimeGitHubRepositoryQueryCommands,
   GitHubRepositoryQueryCommandName
@@ -80,6 +95,19 @@ export class LazyRuntimeHostedReviewCommands implements RuntimeHostedReviewSurfa
     ...args
   ) => (await this.load()).getHostedReviewForBranch(...args)
 
+  getHostedReviewProperties: RuntimeHostedReviewSurface['getHostedReviewProperties'] = async (
+    params
+  ) =>
+    (
+      await import('../integrations/reviews/runtime-hosted-review-properties')
+    ).readHostedReviewProperties(this.deps, params)
+
+  getHostedReviewLabelCandidates: RuntimeHostedReviewSurface['getHostedReviewLabelCandidates'] =
+    async (params) =>
+      (
+        await import('../integrations/reviews/runtime-hosted-review-properties')
+      ).readHostedReviewLabelCandidates(this.deps, params)
+
   getHostedReviewCreationEligibility: RuntimeHostedReviewSurface['getHostedReviewCreationEligibility'] =
     async (...args) => (await this.load()).getHostedReviewCreationEligibility(...args)
 
@@ -110,6 +138,10 @@ export class LazyRuntimeGitHubRepositoryQueryCommands implements RuntimeGitHubRe
 
   listRepoWorkItems: RuntimeGitHubRepositoryQuerySurface['listRepoWorkItems'] = async (...args) =>
     (await this.load()).listRepoWorkItems(...args)
+
+  listRepoWorkItemsBatch: RuntimeGitHubRepositoryQuerySurface['listRepoWorkItemsBatch'] = async (
+    ...args
+  ) => (await this.load()).listRepoWorkItemsBatch(...args)
 
   listRepoIssues: RuntimeGitHubRepositoryQuerySurface['listRepoIssues'] = async (...args) =>
     (await this.load()).listRepoIssues(...args)

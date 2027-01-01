@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BrowserClientHostViewer } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
 
 export type ClientHostViewerAnswer = BrowserClientHostViewer | 'unknown'
 

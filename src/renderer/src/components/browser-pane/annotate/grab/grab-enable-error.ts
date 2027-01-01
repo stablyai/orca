@@ -1,4 +1,4 @@
-import type { BrowserGrabRejectReason } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabRejectReason } from '#shared/browser/element-grab/browser-grab-types'
 import { translate } from '@/i18n/i18n'
 
 export function getGrabEnableError(reason: BrowserGrabRejectReason): string {

@@ -8,14 +8,19 @@ import { createWebRuntimeSessionTerminalOnHost } from '@/runtime/hosted-terminal
 import { notifyWebRuntimeTerminalCreateFailure } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-failure-notice'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { startStoppedWslHostForUserAct } from '@/runtime/hosts/wsl/wsl-host-user-start'
-import { isShellProcess } from '../../../../../shared/agent-status/process/shell-process-detection'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  isClientOnlyUnverifiableInspection,
-  type TerminalProcessInspection
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+  agentInstallerProgress,
+  type AgentInstallerProgress
+} from '#shared/terminal/pty/lifecycle/agent-installer-progress'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
+  inspectionShowsSameRunningCommand,
+  parseExpectedCommandInvocation
+} from './host-command-invocation-match'
 
 const COMMAND_RUNNING_PROBE_TIMEOUT_MS = 1_500
 const STARTUP_DELIVERY_GRACE_MS = 1_500
@@ -24,59 +29,11 @@ const UNBOUND_TAB_GRACE_MS = 3_000
 // Tracks open setup/login terminals per host, workspace, command, and account env so repeat presses
 // while that command is still running focus it instead of spawning a duplicate listener
 // (e.g., two `codex login` processes colliding on 127.0.0.1:1455).
-const openCommandTabs = new BoundedMap<string, { tabId: string; createdAt: number }>({
+export type HostCommandTab = { tabId: string; createdAt: number; leafId?: string }
+const openCommandTabs = new BoundedMap<string, HostCommandTab>({
   maxEntries: 32
 })
 const inFlightCommandKeys = new Set<string>()
-
-const SHELL_WORD_RE = /(?:"[^"]*"|'(?:[^']|'')*'|[^\s"'])+/g
-const SHELL_SEGMENT_RE = /"([^"]*)"|'((?:[^']|'')*)'|([^\s"']+)/g
-
-function unquoteShellWord(word: string): string {
-  let result = ''
-  for (const match of word.matchAll(SHELL_SEGMENT_RE)) {
-    if (match[1] !== undefined) {
-      result += match[1]
-    } else if (match[2] !== undefined) {
-      result += match[2].replace(/''/g, "'")
-    } else if (match[3] !== undefined) {
-      result += match[3]
-    }
-  }
-  return result
-}
-
-function normalizeProgramName(raw: string): string {
-  const trimmed = raw.trim()
-  const base = trimmed.split(/[\\/]/).pop() ?? trimmed
-  return base.replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase()
-}
-
-function commandProgramName(command: string): string | null {
-  const psLookup = command.match(
-    /^\s*&\s*\(\$\(if\s*\(\$c\s*=\s*Get-Command\s+("[^"]*"|'(?:[^']|'')*'|\S+)/i
-  )
-  if (psLookup?.[1]) {
-    return normalizeProgramName(unquoteShellWord(psLookup[1])) || null
-  }
-  const tokens = command.match(SHELL_WORD_RE) ?? []
-  for (const token of tokens) {
-    const trimmed = token.trim()
-    // Skip PowerShell call operator (`&`), POSIX `command`/`env`/`--` wrappers, and inline `KEY=VALUE` assignments.
-    if (
-      trimmed === '&' ||
-      trimmed === 'command' ||
-      trimmed === 'env' ||
-      trimmed === '--' ||
-      /^[A-Za-z_][A-Za-z0-9_]*=/.test(trimmed)
-    ) {
-      continue
-    }
-    const name = normalizeProgramName(unquoteShellWord(trimmed))
-    return name || null
-  }
-  return null
-}
 
 function hostCommandKey(
   environmentId: string | null,
@@ -88,35 +45,6 @@ function hostCommandKey(
     ? JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
     : ''
   return `${environmentId ?? 'local'}\0${worktreeId}\0${command}\0${envKey}`
-}
-
-function inspectionShowsSameRunningCommand(
-  inspection: TerminalProcessInspection | null,
-  expectedProgram: string | null
-): boolean {
-  if (
-    !inspection ||
-    isClientOnlyUnverifiableInspection(inspection) ||
-    !expectedProgram ||
-    isShellProcess(expectedProgram)
-  ) {
-    return false
-  }
-  if (
-    inspection.runningWork === 'idle' ||
-    inspection.idleShellProven === true ||
-    inspection.childProcessEvidence === 'unverifiable'
-  ) {
-    return false
-  }
-  const running =
-    inspection.runningWork === 'running' ||
-    inspection.childProcessEvidence === 'children' ||
-    (inspection.childProcessEvidence === undefined && inspection.hasChildProcesses)
-  if (!running || !inspection.foregroundProcess || isShellProcess(inspection.foregroundProcess)) {
-    return false
-  }
-  return normalizeProgramName(inspection.foregroundProcess) === expectedProgram
 }
 
 async function isCommandTabStillRunning(
@@ -135,16 +63,74 @@ async function isCommandTabStillRunning(
   ) {
     return true
   }
+  const expected = parseExpectedCommandInvocation(command)
+  if (!expected) {
+    return false
+  }
   const ptyId = tab.ptyId ?? store.ptyIdsByTabId[tab.id]?.[0] ?? null
   if (!ptyId) {
     return Date.now() - entry.createdAt < UNBOUND_TAB_GRACE_MS
+  }
+  const inspection = await withTimeout(
+    inspectRuntimeTerminalProcess(ptyId, {
+      scanChildProcesses: true,
+      includeForegroundCommandLines: true
+    }).catch(() => null),
+    COMMAND_RUNNING_PROBE_TIMEOUT_MS,
+    null
+  )
+  return inspectionShowsSameRunningCommand(inspection, expected)
+}
+
+/** The terminal `open` last used for `command`; undefined when a paired computer didn't name it. */
+export function readHostCommandTab(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  command: string
+): HostCommandTab | undefined {
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  return openCommandTabs.get(hostCommandKey(environmentId, worktreeId, command, undefined))
+}
+
+/** Captures the command's pane at creation, before any split can occur. */
+function hostCommandTab(tabId: string, leafId?: string): HostCommandTab {
+  const root = leafId ? undefined : useAppStore.getState().terminalLayoutsByTabId[tabId]?.root
+  const paneLeafId = leafId || (root?.type === 'leaf' ? root.leafId : undefined)
+  return { tabId, createdAt: Date.now(), leafId: paneLeafId }
+}
+
+export function isHostCommandPane(command: HostCommandTab, paneKey: string): boolean {
+  const pane = parsePaneKey(paneKey)
+  return pane?.tabId === command.tabId && pane.leafId === command.leafId
+}
+
+export async function readAgentInstallerProgress(
+  worktreeId: string,
+  command: HostCommandTab,
+  agent: string
+): Promise<AgentInstallerProgress> {
+  const { tabId, createdAt, leafId } = command
+  if (Date.now() - createdAt < UNBOUND_TAB_GRACE_MS) {
+    return 'running'
+  }
+  const store = useAppStore.getState()
+  const tab = store.tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  const layout = store.terminalLayoutsByTabId[tabId]
+  if (!tab || (leafId && layout?.root && !collectLeafIds(layout.root).includes(leafId))) {
+    return 'ended'
+  }
+  const ptyId = leafId
+    ? (layout?.ptyIdsByLeafId?.[leafId] ?? (layout?.root?.type === 'leaf' ? tab.ptyId : undefined))
+    : tab.ptyId
+  if (!ptyId || store.pendingStartupByTabId[tabId] !== undefined) {
+    return 'running'
   }
   const inspection = await withTimeout(
     inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true }).catch(() => null),
     COMMAND_RUNNING_PROBE_TIMEOUT_MS,
     null
   )
-  return inspectionShowsSameRunningCommand(inspection, commandProgramName(command))
+  return agentInstallerProgress(inspection, agent)
 }
 
 export type NativeChatHostCommandTerminal = {
@@ -215,7 +201,7 @@ export function useNativeChatHostCommandTerminal(input: {
             return false
           }
           if (outcome.mirroredTabId) {
-            openCommandTabs.set(key, { tabId: outcome.mirroredTabId, createdAt: Date.now() })
+            openCommandTabs.set(key, hostCommandTab(outcome.mirroredTabId, outcome.leafId))
           }
         } else {
           const store = useAppStore.getState()
@@ -223,7 +209,7 @@ export function useNativeChatHostCommandTerminal(input: {
             pendingStartup: { command, ...(env && { env }) },
             viewMode: 'terminal'
           })
-          openCommandTabs.set(key, { tabId: tab.id, createdAt: Date.now() })
+          openCommandTabs.set(key, hostCommandTab(tab.id))
           store.setActiveTabType('terminal', worktreeId)
           persistAgentLaunchTabOrder(worktreeId, tab.id)
         }

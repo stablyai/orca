@@ -1,6 +1,6 @@
 import type { ClaudeTaskInvocations } from './claude-task-invocations'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import { classifyClaudeBackgroundTaskKind } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { classifyClaudeBackgroundTaskKind } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import { record, taskDescription, taskId, taskName } from './claude-background-task-frames'
 import type {
   ClaudeBackgroundTaskChange,
@@ -8,7 +8,7 @@ import type {
 } from './claude-background-task-row-lifecycle'
 
 /** A roster carries membership and identity, not a task's terminal outcome. */
-export function observeClaudeBackgroundTaskRoster(
+function observeClaudeBackgroundTaskRoster(
   tasks: unknown[],
   rows: Map<string, ClaudeBackgroundTaskRow>,
   revise: (id: string, change: ClaudeBackgroundTaskChange) => void,
@@ -17,10 +17,14 @@ export function observeClaudeBackgroundTaskRoster(
   for (const entry of tasks) {
     const task = record(entry)
     const id = task === null ? null : taskId(task)
-    if (task && id && task.ambient !== true && task.skip_transcript !== true) {
-      if (admitOwned?.(id, task) === false) {
-        continue
-      }
+    if (
+      task &&
+      id &&
+      task.ambient !== true &&
+      task.skip_transcript !== true &&
+      admitOwned?.(id, task) === false
+    ) {
+      continue
     }
     const row = id === null ? undefined : rows.get(id)
     if (

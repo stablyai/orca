@@ -1,6 +1,6 @@
 import { jiraCommentListSchema } from './jira-reply-schema'
 
-export type JiraDetailComment = {
+type JiraDetailComment = {
   id: string
   author?: string
   authorAvatarUrl?: string

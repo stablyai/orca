@@ -12,7 +12,7 @@ export const EMPTY_TAB_STRIP_OVERFLOW_STATE: TabStripOverflowState = {
 
 /** A mouse wheel only scrolls vertically; turn it sideways on a horizontal strip. */
 export function scrollStripSidewaysOnWheel(el: HTMLElement, event: WheelEvent): boolean {
-  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+  if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
     return false
   }
   event.preventDefault()
@@ -32,14 +32,14 @@ export function attachSidewaysWheel(el: HTMLDivElement | null): (() => void) | u
   return () => el.removeEventListener('wheel', onWheel)
 }
 
-export type TabStripThumbLayout = {
+type TabStripThumbLayout = {
   widthPx: number
   leftPx: number
 }
 
 type TabStripScrollBox = Pick<HTMLElement, 'scrollWidth' | 'clientWidth' | 'scrollLeft'>
 
-export const TAB_STRIP_THUMB_MIN_WIDTH_PX = 18
+const TAB_STRIP_THUMB_MIN_WIDTH_PX = 18
 
 const OVERFLOW_EPSILON_PX = 1
 

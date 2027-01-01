@@ -1,12 +1,18 @@
-import { globSync, readFileSync } from 'node:fs'
+import { hash } from 'node:crypto'
+import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import {
   diffCounts,
   parseCountBaseline,
   pruneCountBaseline,
-  totalCount
+  readTrackedSourcesMatching,
+  totalCount,
+  trackedSourceEntries
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { describeSourceText } from './event-loop-source-text.mjs'
 import { createGatedCallCollector } from './gated-call-use-collector.mjs'
 import { isMainBlockingSource } from './main-blocking-source-paths.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
@@ -62,6 +68,22 @@ const GATED_FAMILIES = [
   }
 ]
 const collector = createGatedCallCollector(GATED_FAMILIES, 'sync-spawn')
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs']
+const GATED_LOCAL_MODULE_KEYS = new Set(
+  GATED_FAMILIES.flatMap((family) => family.modules).filter((module) => module.startsWith('src/'))
+)
+// Every non-local file that imports a gated module names its basename or escapes it with `\`.
+const CANDIDATE_NEEDLES = [
+  '\\',
+  ...new Set(
+    GATED_FAMILIES.flatMap((family) =>
+      family.modules.map((module) => path.posix.basename(module.replace(/^node:/, '')))
+    )
+  )
+]
+const CANDIDATE_PATTERN = new RegExp(
+  CANDIDATE_NEEDLES.map((needle) => needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+)
 const BASELINE_HEADER = [
   '# Synchronous child-process launches in production src/main and src/shared, per file: uses of',
   '# execFileSync/spawnSync/execSync, runProcessSync and the repo sync wrappers listed in',
@@ -74,6 +96,14 @@ const BASELINE_HEADER = [
 
 function normalized(file) {
   return file.replaceAll('\\', '/')
+}
+
+function isCheckedSource(file) {
+  return /\.(?:[cm]?[jt]s|tsx)$/.test(file) && isRatchetedSourcePath(file)
+}
+
+function isGatedLocalModule(file) {
+  return GATED_LOCAL_MODULE_KEYS.has(normalized(file).replace(/\.[cm]?[jt]sx?$/, ''))
 }
 
 export const gatedSymbolsFor = collector.gatedSymbolsFor
@@ -89,37 +119,108 @@ export function isRatchetedSourcePath(file) {
   )
 }
 
-export function countSyncSpawnUses(sources) {
+export function countSyncSpawnUses(sources, cache) {
   const counts = new Map()
   const symbols = new Map()
   for (const [file, contents] of sources) {
     if (!isRatchetedSourcePath(file)) {
       continue
     }
+    if (!isGatedLocalModule(file) && !CANDIDATE_PATTERN.test(contents)) {
+      continue
+    }
+    const key = cache && hash('sha256', `${file}\0${contents}`, 'base64url')
+    if (cache) {
+      const cached = cache.get(key)
+      if (cached !== undefined) {
+        if (cached !== 0) {
+          counts.set(file, cached[0])
+          symbols.set(file, cached[1])
+        }
+        continue
+      }
+    }
+    if (!collector.couldMatch(file, contents, describeSourceText(file, contents))) {
+      cache?.set(key, 0)
+      continue
+    }
     const uses = collectSyncLaunchUses(file, contents)
     if (uses.count > 0) {
       counts.set(file, uses.count)
       symbols.set(file, uses.symbols)
+      cache?.set(key, [uses.count, uses.symbols])
+    } else {
+      cache?.set(key, 0)
     }
   }
   return { counts, symbols }
 }
 
-export function collectSyncSpawnSources(root = ROOT) {
-  return new Map(
-    globSync(
-      SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}`),
-      { cwd: root, exclude: ['**/node_modules/**'] }
-    )
-      .map(normalized)
-      .filter(isRatchetedSourcePath)
-      .sort()
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+export function* collectSyncSpawnSources(root = ROOT) {
+  if (existsSync(path.join(root, '.git'))) {
+    yield* trackedSourceEntries(root, SCAN_DIRECTORIES, isCheckedSource)
+    return
+  }
+  const files = globSync(
+    SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.*`),
+    { cwd: root, exclude: ['**/node_modules/**'] }
   )
+    .map(normalized)
+    .filter(isCheckedSource)
+    .sort()
+  for (const file of files) {
+    yield [file, readFileSync(path.join(root, file), 'utf8')]
+  }
+}
+
+function* collectCandidateSources(root = ROOT) {
+  if (!existsSync(path.join(root, '.git'))) {
+    yield* collectSyncSpawnSources(root)
+    return
+  }
+  const seenLocal = new Set()
+  // Stream through the shared tree snapshot when present so candidate contents never pile up in RAM.
+  const entries = process.env.ORCA_RATCHET_TREE_SNAPSHOT
+    ? trackedSourceEntries(root, SCAN_DIRECTORIES, isCheckedSource, CANDIDATE_NEEDLES)
+    : readTrackedSourcesMatching(root, SCAN_DIRECTORIES, CANDIDATE_NEEDLES, isCheckedSource)
+  for (const [file, contents] of entries) {
+    if (isGatedLocalModule(file)) {
+      seenLocal.add(file)
+    }
+    yield [file, contents]
+  }
+  // Include local gated modules even if one uses its own symbol without naming its file or `\`.
+  for (const moduleKey of GATED_LOCAL_MODULE_KEYS) {
+    for (const ext of SOURCE_EXTENSIONS) {
+      const file = `${moduleKey}${ext}`
+      if (seenLocal.has(file) || !isCheckedSource(file)) {
+        continue
+      }
+      const absolute = path.join(root, file)
+      if (existsSync(absolute)) {
+        yield [file, readFileSync(absolute, 'utf8')]
+      }
+    }
+  }
+}
+
+function collectCounts(root) {
+  if (!existsSync(path.join(root, '.git'))) {
+    return countSyncSpawnUses(collectSyncSpawnSources(root))
+  }
+  const cache = openCloneResultCache(root, {
+    name: 'main-sync-spawn-v1',
+    disableVariable: 'ORCA_MAIN_SYNC_SPAWN_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 30_000
+  })
+  const result = countSyncSpawnUses(collectCandidateSources(root), cache)
+  cache.save()
+  return result
 }
 
 export function main(root = ROOT) {
-  const { counts, symbols } = countSyncSpawnUses(collectSyncSpawnSources(root))
+  const { counts, symbols } = collectCounts(root)
   const { grown, shrunk } = diffCounts(
     counts,
     parseCountBaseline(readFileSync(path.join(root, BASELINE_PATH), 'utf8'))
@@ -144,7 +245,7 @@ export function main(root = ROOT) {
 }
 
 export function prune(root = ROOT) {
-  const { counts } = countSyncSpawnUses(collectSyncSpawnSources(root))
+  const { counts } = collectCounts(root)
   const kept = pruneCountBaseline(root, BASELINE_PATH, BASELINE_HEADER, counts)
   console.log(`Pruned ${BASELINE_PATH} to ${kept} use(s).`)
 }

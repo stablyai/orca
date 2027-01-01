@@ -1,6 +1,7 @@
 import { AlertTriangle, ChevronRight } from 'lucide-react'
 import { Trans } from 'react-i18next'
-import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { ORCA_YAML_TOP_LEVEL_KEYS } from '#shared/workspace-setup/orca-yaml-top-level-keys'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { Button } from '../../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
 import { i18n, translate } from '@/i18n/i18n'
@@ -74,6 +75,7 @@ function getYamlStateCopy(
 }
 
 function getParseErrorFixes(t: Translate, support: HookYamlPresentation): string[] {
+  const keys = ORCA_YAML_TOP_LEVEL_KEYS.map((key) => `\`${key}\``).join(', ')
   return [
     t(
       'auto.components.settings.RepositoryHooksSection.07ba35bc68',
@@ -83,15 +85,18 @@ function getParseErrorFixes(t: Translate, support: HookYamlPresentation): string
       ? support.archive
         ? t(
             'settings.groupHooks.supportedArchiveKeys',
-            'Define only the supported keys: `scripts`, `setup`, and `archive`.'
+            'Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.',
+            { keys }
           )
         : t(
             'settings.groupHooks.supportedKeys',
-            'Define only the supported keys: `scripts` and `setup`.'
+            'Supported top-level keys include {{keys}}. Put `setup` under `scripts`.',
+            { keys }
           )
       : t(
           'auto.components.settings.RepositoryHooksSection.787ca433ef',
-          'Define only the supported keys: `scripts`, `setup`, `archive`, and `issueCommand`.'
+          'Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.',
+          { keys }
         ),
     t(
       'auto.components.settings.RepositoryHooksSection.ecc73d9125',

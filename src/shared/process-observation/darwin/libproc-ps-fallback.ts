@@ -21,7 +21,7 @@ type Flight = {
 type Spec = { args: readonly string[]; env: NodeJS.ProcessEnv; maxOutputBytes?: number }
 
 /** `spawnedAtMs` (monotonic): when this ps started, so what it read is no older; absent when it never ran. */
-export type BudgetedPsResult = ProcessResult & { spawnedAtMs?: number }
+type BudgetedPsResult = ProcessResult & { spawnedAtMs?: number }
 
 /** Requests for one invocation waiting on a token; served together, in the order their invocation first queued. */
 type Queued = { spec: Spec; waiters: Map<() => void, number> }
@@ -36,7 +36,10 @@ const TIMED_OUT: ProcessResult = {
 }
 
 const FLIGHT_LIMIT = 64
+// Cap live unexited fallback /bin/ps children so a hung FUSE/NFS mount cannot exhaust maxprocperuid.
+const MAX_LIVE_FALLBACK_PS = 4
 let nextSequence = 0
+let liveFallbackPs = 0
 
 /** Register before any in-process attempt: only a ps spawned from now on may answer this request. */
 export function registerPsFallbackRequest(): number {
@@ -83,14 +86,38 @@ function createPsForkBudget(burst: number, refillMs: number): PsForkBudget {
       // A microtask later, so requests registered in the same turn share this ps.
       queueMicrotask(() => {
         submission.submitted = true
+        if (liveFallbackPs >= MAX_LIVE_FALLBACK_PS) {
+          resolve(TIMED_OUT)
+          return
+        }
+        liveFallbackPs += 1
+        let released = false
+        const releaseSlot = (): void => {
+          if (!released) {
+            released = true
+            liveFallbackPs -= 1
+          }
+        }
         const spawnedAtMs = monotonicNow()
         runProcess({
           program: '/bin/ps',
           args: [...spec.args],
           env: spec.env,
           timeoutMs,
+          onChildTerminated: releaseSlot,
           ...(spec.maxOutputBytes === undefined ? {} : { maxOutputBytes: spec.maxOutputBytes })
-        }).then((result) => resolve({ ...result, spawnedAtMs }), reject)
+        }).then(
+          (result) => {
+            if (!result.timedOut) {
+              releaseSlot()
+            }
+            resolve({ ...result, spawnedAtMs })
+          },
+          (error) => {
+            releaseSlot()
+            reject(error)
+          }
+        )
       })
     })
     flights.delete(key)

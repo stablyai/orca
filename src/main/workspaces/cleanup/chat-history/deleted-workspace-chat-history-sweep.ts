@@ -2,9 +2,9 @@ import type { RuntimeStore } from '../../../runtime/construction/runtime-store-c
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SweptSession } from './swept-transcript-eligibility'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import {
   sweepGoneWorkspaceFolderGroups,
@@ -32,11 +32,9 @@ import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanu
 import {
   buildChatHistorySweepSummary,
   logChatHistorySweepSummary,
-  type ChatHistorySweepKeptCounts,
   type ChatHistorySweepSummary
 } from './chat-history-sweep-summary'
 
-export type { ChatHistorySweepKeptCounts, ChatHistorySweepResult, ChatHistorySweepSummary }
 export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
   orcaChats: ChatHistorySweepResult
@@ -49,7 +47,7 @@ export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' |
 }
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
-export type ChatHistorySweepDeps = {
+type ChatHistorySweepDeps = {
   store: RuntimeStore
   now: number
   signal?: AbortSignal

@@ -2,6 +2,7 @@ import {
   firstDirectSummary,
   isClosedDetails,
   isHiddenLeaf,
+  isSelectableElement,
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 
@@ -19,7 +20,7 @@ const SKIPPED_FORMULA_CONTAINERS = new Set([
 const PAINTED_KATEX_SELECTOR =
   'svg, .rule, .katex-rule, .frac-line, .overline-line, .underline-line, .hline, .katex-hline, .hdashline, .katex-hdashline, .vertical-separator, .katex-stretchy'
 
-export type FormulaEndpointTrim =
+type FormulaEndpointTrim =
   | { empty: true }
   | { empty: false; startNode: Node; startOffset: number; endNode: Node; endOffset: number }
 
@@ -39,7 +40,7 @@ export function boundaryChild(
   return child ? { child, partial: true } : undefined
 }
 
-/** Collects visible `[data-math-source]` formulas intersecting `range` by walking only the selected child intervals, deferring style checks until a formula is found. */
+/** Collects visible, selectable `[data-math-source]` formulas intersecting `range` by walking only the selected child intervals, deferring style checks until a formula is found. */
 export function collectSelectedFormulas(
   container: Element,
   range: Range,
@@ -64,6 +65,7 @@ export function collectSelectedFormulas(
       if (
         node instanceof HTMLElement &&
         !isHiddenLeaf(node, caches) &&
+        isSelectableElement(node, caches) &&
         (contained || formulaHasVisibleOverlap(range, node))
       ) {
         found.push(node)

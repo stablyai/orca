@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,
@@ -6,6 +7,7 @@ import type {
 
 export type AutomaticPaneHolderSnapshot = {
   target: string | null
+  changedPtys?: Set<string | null>
   ptyIds: Set<string>
   paneKeyByPty: Map<string, string>
   sessionByPty: Map<string, string | null>
@@ -73,7 +75,7 @@ export async function scanAutomaticPaneHolders(
   return { panes, snapshot }
 }
 
-export function classifySnapshotShared(
+function classifySnapshotShared(
   snapshot: AutomaticPaneHolderSnapshot | undefined,
   terminal: AutomaticSwitchTerminalAdapter,
   pane: AutomaticSwitchTerminalPane,
@@ -89,7 +91,7 @@ export function classifySnapshotShared(
   const keys = snapshot.holderPaneKeys.get(sessionId)
   if (keys && keys.size > 1 && terminal.paneForKey) {
     for (const key of keys) {
-      if (key === pane.paneKey) {
+      if (isEquivalentPaneKey(key, pane.paneKey)) {
         continue
       }
       if (terminal.paneForKey(key)?.session?.id === sessionId) {
@@ -106,20 +108,21 @@ export function classifySnapshotShared(
   ) {
     return 'rescan'
   }
-  for (const id of terminal.ptyIds()) {
-    if (!snapshot.ptyIds.has(id)) {
+  for (const id of snapshot.changedPtys ?? terminal.ptyIds()) {
+    if (id === null || !snapshot.ptyIds.has(id)) {
       return 'rescan'
     }
   }
+  snapshot.changedPtys?.clear()
   for (const key of terminal.sessionRowPaneKeys(sessionId)) {
-    if (key !== pane.paneKey) {
+    if (!isEquivalentPaneKey(key, pane.paneKey)) {
       return 'rescan'
     }
   }
   return 'unique'
 }
 
-export function noteHolderSnapshotRestarted(
+function noteHolderSnapshotRestarted(
   snapshot: AutomaticPaneHolderSnapshot | undefined,
   previousPtyId: string,
   nextPtyId: string,
@@ -130,22 +133,31 @@ export function noteHolderSnapshotRestarted(
     return
   }
   const hadPrevious = snapshot.sessionByPty.has(previousPtyId)
+  const previousPaneKey = snapshot.paneKeyByPty.get(previousPtyId)
   snapshot.ptyIds.delete(previousPtyId)
+  snapshot.changedPtys?.delete(previousPtyId)
   snapshot.ptyIds.add(nextPtyId)
   snapshot.sessionByPty.delete(previousPtyId)
   snapshot.paneKeyByPty.delete(previousPtyId)
   snapshot.sessionByPty.set(nextPtyId, sessionId)
   snapshot.paneKeyByPty.set(nextPtyId, paneKey)
-  if (!hadPrevious && sessionId !== null) {
-    addSessionHolder(snapshot, sessionId, paneKey)
+  if (sessionId !== null) {
+    if (!hadPrevious) {
+      addSessionHolder(snapshot, sessionId, paneKey)
+    } else if (previousPaneKey && previousPaneKey !== paneKey) {
+      const keys = snapshot.holderPaneKeys.get(sessionId)
+      keys?.delete(previousPaneKey)
+      keys?.add(paneKey)
+    }
   }
 }
 
 /** Removes a retired PTY from the snapshot; returns true if the snapshot is now empty. */
-export function noteHolderSnapshotPtyExited(
+function noteHolderSnapshotPtyExited(
   snapshot: AutomaticPaneHolderSnapshot,
   ptyId: string
 ): boolean {
+  snapshot.changedPtys?.delete(ptyId)
   snapshot.ptyIds.delete(ptyId)
   const sessionId = snapshot.sessionByPty.get(ptyId)
   const paneKey = snapshot.paneKeyByPty.get(ptyId)
@@ -158,6 +170,7 @@ export function noteHolderSnapshotPtyExited(
 }
 
 export class AutomaticPaneHolderStore {
+  readonly changedPtys = new Map<AutomaticSwitchProvider, Set<string | null>>()
   private readonly byProvider = new Map<AutomaticSwitchProvider, AutomaticPaneHolderSnapshot>()
   private readonly inFlightScanByProvider = new Map<
     AutomaticSwitchProvider,
@@ -212,6 +225,11 @@ export class AutomaticPaneHolderStore {
     if (existing?.target === target) {
       return existing.promise
     }
+    const changed = this.changedPtys.get(provider)
+    if (changed) {
+      this.byProvider.delete(provider)
+      changed.clear()
+    }
     this.activeScans += 1
     const promise = scanAutomaticPaneHolders(terminal, target)
       .then((result) => {
@@ -220,6 +238,7 @@ export class AutomaticPaneHolderStore {
             noteHolderSnapshotPtyExited(result.snapshot, ptyId)
           }
           if (result.snapshot.ptyIds.size > 0) {
+            result.snapshot.changedPtys = this.changedPtys.get(provider)
             this.byProvider.set(provider, result.snapshot)
           } else {
             this.byProvider.delete(provider)

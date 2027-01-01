@@ -1,7 +1,7 @@
 import type {
   FolderWorkspacePathStatus,
   FolderWorkspacePathStatusRequest
-} from '../../../../shared/folder-workspaces/folder-workspace-path-status'
+} from '#shared/folder-workspaces/folder-workspace-path-status'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 
@@ -14,11 +14,8 @@ export async function readFolderWorkspacePathStatus(
   if (target.kind === 'local') {
     return window.api.folderWorkspaces.getPathStatus(request)
   }
-  const { status } = await callRuntimeRpc<{ status: FolderWorkspacePathStatus }>(
-    target,
-    'folderWorkspace.getPathStatus',
-    request,
-    { timeoutMs: 15_000 }
-  )
+  const { status } = await callRuntimeRpc(target, 'folderWorkspace.getPathStatus', request, {
+    timeoutMs: 15_000
+  })
   return status
 }

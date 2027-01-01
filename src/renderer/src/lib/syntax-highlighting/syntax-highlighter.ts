@@ -24,12 +24,12 @@ export const SYNTAX_FONT_STYLE = { italic: 1, bold: 2, underline: 4, strikethrou
  * it and every later line of the document stay plain. `failed`: the grammar
  * threw, so the code stays plain.
  */
-export type SyntaxHighlightOutcome = 'ok' | 'degraded' | 'failed'
+type SyntaxHighlightOutcome = 'ok' | 'degraded' | 'failed'
 
 /** Opaque: where a document's highlighting stopped, to continue it after its last line. */
 export type SyntaxHighlightState = ResumeState
 
-export type SyntaxHighlightResult = {
+type SyntaxHighlightResult = {
   lines: SyntaxToken[][]
   state: SyntaxHighlightState
   outcome: SyntaxHighlightOutcome
@@ -44,7 +44,7 @@ export type SyntaxHighlighter = (
 ) => SyntaxHighlightResult
 
 /** `unsupported`: no grammar for the language. `failed`: the grammar could not load. */
-export type SyntaxLanguageStatus = 'ready' | 'unsupported' | 'failed'
+type SyntaxLanguageStatus = 'ready' | 'unsupported' | 'failed'
 
 const MAX_LOAD_ATTEMPTS = 3
 const LOAD_RETRY_DELAY_MS = 2000

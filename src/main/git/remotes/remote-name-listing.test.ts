@@ -23,6 +23,10 @@ vi.mock('./effective-git-config-signature', () => ({
   readEffectiveLocalGitConfigSignature: async () => undefined
 }))
 
+vi.mock('../../github/repositories/local-git-config-signature', () => ({
+  isNonGitHostDirectory: async () => false
+}))
+
 import { _resetRemoteNameListingCache, listCachedRemoteNames } from './remote-name-listing'
 
 async function settle(): Promise<void> {

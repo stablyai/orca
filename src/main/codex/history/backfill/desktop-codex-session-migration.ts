@@ -6,7 +6,7 @@ import {
   getCodexPaneAccount,
   isCodexPaneHomeRouteProvenAwayFromSharedHome
 } from '../../configuration/homes/codex-pane-account-registry'
-import type { CodexHomePtySpawnedLifecycleArgs } from '../../../ipc/pty/host-env/types'
+import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
 
 type CodexRuntimeHome = ReturnType<typeof createProviderAccountServices>['codexRuntimeHome']
 
@@ -43,9 +43,18 @@ export function recordCodexMigrationPtySpawn(
   runtimeHome: CodexRuntimeHome | null | undefined,
   args: CodexHomePtySpawnedLifecycleArgs
 ): void {
+  recordCodexMigrationLaunch(scheduler, runtimeHome, args, getCodexPaneAccount)
+}
+
+export function recordCodexMigrationLaunch(
+  scheduler: ReturnType<typeof createCodexSessionMigrationScheduler> | null | undefined,
+  runtimeHome: CodexRuntimeHome | null | undefined,
+  args: CodexHomePtySpawnedLifecycleArgs,
+  readPaneAccount: typeof getCodexPaneAccount
+): void {
   // Only shared/ambiguous retained shells may still produce rollout logs needing publication.
   if (args.reattached && args.startedSequence !== undefined) {
-    const paneAccount = getCodexPaneAccount(args.id)
+    const paneAccount = readPaneAccount(args.id)
     const homeRoute =
       args.reattachedHomeRoute !== undefined
         ? (args.reattachedHomeRoute ?? undefined)

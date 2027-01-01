@@ -6,32 +6,33 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
-import { toRemoteRuntimePtyId } from '../../src/shared/remote-runtime/remote-runtime-pty-id'
+import { RuntimeRpcFailureError } from '../../src/cli/runtime/connection/types'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead
-} from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '../../src/shared/workspace-layout/published-layout/layout-intents-capability'
-import { toHostSessionTabId } from '../../src/shared/workspace-layout/terminal-surface-id'
-import { expect, test } from './helpers/orca-app'
-import { readSessionTabs } from './helpers/layout-compat-baseline'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { expect, test } from './electron-app/orca-app'
+import { readSessionTabs } from './layout-checks/layout-compat-baseline'
 import {
   launchPackagedServeHost,
   packagedExecutable,
   packagedExecutableMissing,
   PACKAGED_EXECUTABLE_ENV
-} from './helpers/packaged-old-orca'
-import { isFrameDrawn } from './helpers/paired-desktop-server-layout'
-import { waitForWorktree } from './helpers/paired-desktop-server-terminal-tab'
+} from './released-orca/packaged-old-orca'
+import { isFrameDrawn } from './paired-clients/paired-desktop-server-layout'
+import { waitForWorktree } from './paired-clients/paired-desktop-server-terminal-tab'
 import {
   launchPairedElectronClient,
   type PairedElectronClient
-} from './helpers/paired-electron-client'
+} from './paired-clients/paired-electron-client'
 import {
   flushDesktopSession,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
-} from './helpers/paired-server-new-path-probes'
-import { createTerminalTabFromMenu } from './helpers/terminal-tab-menu'
+} from './paired-clients/paired-server-new-path-probes'
+import { createTerminalTabFromMenu } from './terminals/terminal-tab-menu'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]:visible'
@@ -75,6 +76,24 @@ async function listLiveTerminals(
     ...(requireFreshPtyLiveness ? { requireFreshPtyLiveness: true } : {})
   })
   return response.result.terminals
+}
+
+async function readLiveTerminalCount(
+  host: Awaited<ReturnType<typeof launchPackagedServeHost>>,
+  worktree: string
+) {
+  try {
+    return (await listLiveTerminals(host, worktree, true)).length
+  } catch (error) {
+    // During shutdown, a missing daemon snapshot must never count as zero live terminals.
+    if (
+      error instanceof RuntimeRpcFailureError &&
+      error.message === 'terminal_liveness_unavailable'
+    ) {
+      return error.message
+    }
+    throw error
+  }
 }
 
 async function readLeafToPtyMap(
@@ -534,7 +553,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       })
 
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server did not report all 4 live terminals after split'
         })
@@ -542,7 +561,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
 
       await closePane(desktop.page, splitLeaf, 1)
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server never dropped the closed split pane'
         })
@@ -550,7 +569,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
 
       await closeTabById(desktop.page, tabB, 2)
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server never dropped the closed terminal tab'
         })
@@ -611,7 +630,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
 
       await sleepFromSidebar(desktop.page, worktreeId1)
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server terminals never slept'
         })

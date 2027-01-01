@@ -1,3 +1,4 @@
+import { foldLatinAccents } from '../../../text/latin-accent-folding'
 import { MARINE_CREATURES } from '../../../worktree/naming/marine-creatures'
 
 // Bound generated leaves after generation; leave prompts general so user naming instructions own style.
@@ -32,7 +33,7 @@ export function sanitizeBranchSlug(raw: string, configuredPrefix?: string | null
 }
 
 function toKebabSlug(text: string): string {
-  return text
+  return foldLatinAccents(text)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -78,6 +79,8 @@ export type BranchNameWorkContext = {
   assistantMessage?: string
   /** Set when naming from the branch's changes instead of a message. */
   fromChanges?: true
+  /** Folder workspaces have no branch, so the output is a title. */
+  titleOnly?: true
 }
 
 export function branchNameContextFromChanges(changes: BranchNameChanges): BranchNameWorkContext {
@@ -101,13 +104,22 @@ export function buildBranchNamePrompt(context: BranchNameWorkContext, customProm
     sections.push(prompt, '')
   }
   const subject = context.fromChanges ? 'the code changes' : 'the coding task'
-  sections.push(
-    prompt
-      ? `Generate a git branch name that summarizes ${subject} described below.`
-      : `Generate a short git branch name that summarizes ${subject} described below.`,
-    'Output ONLY the branch name on a single line, nothing else.',
-    ''
-  )
+  if (context.titleOnly) {
+    sections.push(
+      `Generate a short, specific workspace title of at most 48 characters that summarizes ${subject} described below.`,
+      'Write the title in the same language as the user request, even when the request contains English terms, acronyms, or filenames, unless instructions above say otherwise.',
+      'Output ONLY the title on a single line, nothing else.',
+      ''
+    )
+  } else {
+    sections.push(
+      prompt
+        ? `Generate a git branch name that summarizes ${subject} described below.`
+        : `Generate a short git branch name that summarizes ${subject} described below.`,
+      'Output ONLY the branch name on a single line, nothing else.',
+      ''
+    )
+  }
   sections.push(
     context.fromChanges ? 'Changes so far:' : 'User request:',
     context.firstPrompt.trim()

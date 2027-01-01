@@ -1,14 +1,14 @@
 import type { MobileComposerCreateSelection } from '../../source-selection/mobile-composer-source-types'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, View, Text, TextInput } from 'react-native'
+import { View, Text, TextInput } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { createOrcaQueryClient } from '../../../query/orca-query-client'
 import * as z from 'zod'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../src/shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../src/shared/file-access/cross-platform-path'
+} from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { ChevronDown, GitFork } from 'lucide-react-native'
 import { AutoHeight } from '../../../components/motion/AutoHeight'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
@@ -25,6 +25,7 @@ import { spacing, type, radii } from '../../../theme/mobile-theme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileWorkspaceRepo } from './new-worktree-modal-types'
 import type { RepoChoices } from '../workspace-create-params'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 const setups = z.object({
   setups: z.array(
@@ -55,7 +56,6 @@ type Choice = { included: boolean; base: string }
 type Choices = Map<string, Choice>
 
 export function useWorkspaceRepos(
-  visible: boolean,
   client: RpcClient | null,
   hostId: string | undefined,
   repo: MobileWorkspaceRepo | null,
@@ -71,11 +71,7 @@ export function useWorkspaceRepos(
           (source.item.type === 'pr' || source.item.type === 'mr'))))
   // The form remounts on each opening. Keep visited hosts and edits until then, even across group switches.
   const [catalogs] = useState(createOrcaQueryClient)
-  useEffect(() => {
-    if (!visible) {
-      catalogs.clear()
-    }
-  }, [catalogs, visible])
+  useEffect(() => () => catalogs.clear(), [catalogs])
   const [edits, setEdits] = useState(() => new Map<string, Choices>())
   const exec = repo ? getRepoExecutionHostId(repo) : null
   const queryKey = ['create-repos', hostId, exec]
@@ -185,7 +181,7 @@ export function WorkspaceRepoPicker({
   const title = t('workspaceRepos.title', 'Repos')
   const leading = <GitFork size={18} color={colors.textSecondary} />
   if (selection.pending) {
-    return <ListRow title={title} leading={leading} accessory={<ActivityIndicator />} />
+    return <ListRow title={title} leading={leading} accessory={<WaitSpinner />} />
   }
   if (selection.error) {
     return (

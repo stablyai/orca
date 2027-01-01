@@ -1,7 +1,12 @@
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
@@ -10,6 +15,8 @@ import {
   openCodeConfigMayPickModel,
   piSettingsMayPickModel
 } from './agent-project-model-config-keys'
+import { resolveHiddenProbeCwdAsync, withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
 
@@ -115,21 +122,25 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
   }
 }
 
-function isMissing(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
+// Parsing blocks the main process, so larger files are never parsed.
+const MAX_PROJECT_FILE_BYTES = 256 * 1024
 
-/** Unreadable files may override defaults; absent files cannot. */
+/** Unreadable or oversized files may override defaults; absent files cannot. */
 async function fileMayPickModel(
   path: string,
   mayPickModel: (text: string) => boolean
 ): Promise<boolean> {
   let text: string
   try {
-    text = await readFile(path, 'utf8')
+    const { handle, stats } = await openLocalRegularFile(path)
+    try {
+      const bytes = await readLocalFileBounded(handle, MAX_PROJECT_FILE_BYTES, stats.size)
+      text = bytes.toString('utf8')
+    } finally {
+      await handle.close()
+    }
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
   return mayPickModel(text)
 }
@@ -142,7 +153,7 @@ async function agentFolderMayPickModel(folder: string, recursive: boolean): Prom
   try {
     entries = await readdir(folder, { withFileTypes: true, recursive })
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
   const markdown = entries.filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
   if (markdown.length > MAX_AGENT_FILES) {
@@ -161,7 +172,7 @@ async function codeFolderMayPickModel(folder: string): Promise<boolean> {
   try {
     return (await readdir(folder)).some((name) => !name.startsWith('.'))
   } catch (error) {
-    return !isMissing(error)
+    return !isDefinitiveAbsence(error)
   }
 }
 
@@ -196,9 +207,41 @@ export function ancestry(cwd: string): string[] {
   }
 }
 
-// Grok, Antigravity and Hermes pick models from user-level config, not project model settings.
+// These agents pick models from the account's configuration in every workspace.
 export function agentReadsProjectModelConfig(agent: string): boolean {
-  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'hermes'
+  return (
+    agent !== 'grok' &&
+    agent !== 'antigravity' &&
+    agent !== 'hermes' &&
+    agent !== 'minimax-code' &&
+    agent !== 'zcode'
+  )
+}
+
+export function canVerifyAccountDefault(agent: string): boolean {
+  return !agentReadsProjectModelConfig(agent) || PROJECT_MODEL_LAYERS[agent] !== undefined
+}
+
+function dshMayLoadEnv(dir: string): Promise<boolean> {
+  return stat(join(resolve(dir), '.env')).then(
+    () => true,
+    (error: unknown) => !isDefinitiveAbsence(error)
+  )
+}
+
+// Empty workspaces can share one probe, but launching it in home could pick up an unrelated .env.
+export async function dshCatalogFolder(workspacePath?: string): Promise<string> {
+  const source = workspacePath || homedir()
+  if (await dshMayLoadEnv(source)) {
+    return source
+  }
+  const shared = await resolveHiddenProbeCwdAsync().catch(() => null)
+  if (!shared) {
+    return source
+  }
+  return withHiddenProbeCwdRecovery(shared, async (dir = shared) =>
+    (await stat(dir)).isDirectory() && !(await dshMayLoadEnv(dir)) ? dir : source
+  ).catch(() => source)
 }
 
 export async function workspaceMayOverrideDefaultModel(input: {
@@ -209,6 +252,9 @@ export async function workspaceMayOverrideDefaultModel(input: {
   // Claude and Codex pickers follow the account wherever the chat runs.
   if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
     return false
+  }
+  if (input.agent === 'dsh') {
+    return dshMayLoadEnv(input.workspacePath)
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]

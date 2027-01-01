@@ -1,16 +1,16 @@
 // Each host account's linked Slack, GitHub and Linear people as Orca Cloud reports them, read on
 // demand and shared by every surface for that host (createConnectorHostState).
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import {
   CONNECTOR_LINKS_OFF,
   type ConnectorLink
-} from '../../../shared/connectors/connector-links-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/connectors/connector-links-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { connectorLinksCalls } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 
 /** `off`: a cloud from before linked accounts, so there is nothing to show. */
-export type ConnectorLinksView =
+type ConnectorLinksView =
   | { status: 'loading' }
   | { status: 'off' }
   | { status: 'ready'; links: readonly ConnectorLink[] }
@@ -32,6 +32,14 @@ async function askLinks(hostId: ExecutionHostId): Promise<ConnectorLinksView> {
 const links = createConnectorHostState<ConnectorLinksView>({
   loading: { status: 'loading' },
   ask: askLinks,
+  setupOf: (view) =>
+    view.status === 'off'
+      ? 'done'
+      : view.status !== 'ready'
+        ? 'unfinished'
+        : view.links.length > 0
+          ? 'done'
+          : 'none',
   shape: (view) =>
     view.status === 'ready'
       ? JSON.stringify(

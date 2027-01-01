@@ -2,8 +2,9 @@ import {
   AGENT_LIST_STATUS_RANK,
   agentListStatusNeedsYou,
   type AgentListVerdict
-} from '../../../src/shared/agent-status/presentation/agent-list-status'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/agent-status/presentation/agent-list-status'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
   agentDotState,
@@ -16,6 +17,15 @@ import {
 } from '../worktree/agent-lineage/agent-row-lineage'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import { agentListTitle } from './agent-list-row-text'
+import {
+  rowThread,
+  threadPlace,
+  type ClosedThreadRow,
+  type PendingThread,
+  type RowThread,
+  type ThreadPlace
+} from './threads/row-thread'
+import { threadSnoozeDeadline } from './threads/thread-snooze-deadlines'
 
 export type AgentStatusGroup = 'needs-you' | 'failed' | 'working' | 'done' | 'idle'
 
@@ -50,12 +60,17 @@ export type AgentListRow = Readonly<{
   forked: boolean
   dotState: AgentDotState
   timeAt: number
+  /** Orders the Threads page: the person's last message, or `timeAt` from a host that doesn't say. */
+  placedAt: number
   /** A copy from a read the desktop no longer backs: it claims no state. */
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
   offline: boolean
   /** Its host's read verdict (a relayed host's is its own); undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
+  thread?: RowThread
+  /** A worker goes where its coordinator is. */
+  place: ThreadPlace
   /** A finished turn its host can clear from its Agents list. */
   clearable: boolean
   depth: number
@@ -69,8 +84,12 @@ export type AgentListInput = Readonly<{
   hostStates: Readonly<Record<string, ConnectionState>>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
+  /** By paired computer: threads whose tab is gone. */
+  closedThreads?: Readonly<Record<string, readonly ClosedThreadRow[]>>
   /** Writes sent but not yet read back, by row key. */
   pendingActivity?: Readonly<Record<string, { change: AgentActivityChange; through: number }>>
+  /** Changes to threads sent but not yet read back, by thread key. */
+  pendingThreads?: Readonly<Record<string, PendingThread>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
@@ -84,9 +103,17 @@ export function agentListRowKey(hostId: string, paneKey: string, server?: string
   return `${keyPart(hostId)}:${server ? `${server}:` : ''}${keyPart(paneKey)}`
 }
 
+/** A thread's key across computers, the same open or closed. */
+export function threadRowKey(hostId: string, server: string | undefined, id: string): string {
+  return agentListRowKey(hostId, id, server)
+}
+
 export type HostAgents = {
   hostId: string
   roots: AgentListRow[]
+  /** Threads its Agents list leaves out, as one cleared from Activity or whose tab is gone: only the
+   *  Threads list shows them. */
+  threadsOnly: AgentListRow[]
   live: boolean
   offline: boolean
   seenAt?: number
@@ -122,28 +149,65 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
   }
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
-  const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey), entry)
-    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
-  })
+  const pendingThread = (server: string | undefined, id: string) =>
+    input.pendingThreads?.[threadRowKey(hostId, server, id)]
+  const entries: HomeAgentEntry[] = []
+  const unlisted: HomeAgentEntry[] = []
+  const known = liveAgents ?? info?.lastSeenAgents ?? info?.agents
+  for (const entry of known ?? []) {
+    const server = entry.executionHost?.id
+    const { thread } = entry.agent
+    if (thread && pendingThread(server, thread.id) === 'deleted') {
+      continue
+    }
+    const change = pending(rowKey(server, entry.agent.paneKey), entry)
+    if (entry.agent.activity?.listed !== false && !(change && 'cleared' in change)) {
+      entries.push(entry)
+    } else if (thread) {
+      unlisted.push(entry)
+    }
+  }
   const entryByKey = new Map(
     entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
   )
   const toRow = (
     node: AgentRowNode,
     depth: number,
-    server: string | undefined
+    server: ExecutionHostId | undefined,
+    coordinator?: ThreadPlace
   ): AgentListRow | null => {
-    const key = rowKey(server, node.row.paneKey)
-    const entry = entryByKey.get(key)
-    if (!entry) {
-      return null
-    }
+    const entry = entryByKey.get(rowKey(server, node.row.paneKey))
+    return entry ? entryRow(entry, node.children, depth, coordinator) : null
+  }
+  const entryRow = (
+    entry: HomeAgentEntry,
+    children: readonly AgentRowNode[],
+    depth: number,
+    coordinator?: ThreadPlace
+  ): AgentListRow => {
     const { agent } = entry
+    const server = entry.executionHost?.id
+    const key = rowKey(server, agent.paneKey)
     const verdict = listedAgentVerdict(agent)
     const liveVerdict = live ? verdict : undefined
     const change = pending(key, entry)
-    const title = verdict?.title.trim() || agentListTitle(agent)
+    const changing = agent.thread && pendingThread(server, agent.thread.id)
+    const thread =
+      agent.thread &&
+      rowThread(
+        agent.thread,
+        threadSnoozeDeadline(hostId, server, agent.thread),
+        input.now,
+        changing === 'deleted' ? undefined : changing
+      )
+    const place = coordinator ?? threadPlace(thread)
+    // A reopened thread keeps the name it had until something is said, or it is renamed.
+    const kept =
+      agent.thread?.title?.trim() && (agent.conversationName?.trim() || agent.thread.title)
+    // Unchecked wire data: a faulty computer may leave the title out.
+    const listed = typeof verdict?.title === 'string' ? verdict.title.trim() : ''
+    const title = kept?.trim() || listed || agentListTitle(agent)
+    const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,
       hostId,
@@ -151,29 +215,34 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       title,
       forked: agent.conversationForked === true && title === agent.conversationName?.trim(),
       dotState: !live ? 'idle' : verdict ? verdict.status : agentDotState(agent, input.now),
-      timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
+      timeAt,
+      placedAt: agent.placedAt ?? agent.thread?.at ?? timeAt,
       stale: !live,
       offline: !connected,
       // Read state is the host's call; a host that sends none gets no bell and no actions.
       unread: liveVerdict
         ? change && 'unread' in change
           ? change.unread
-          : liveVerdict.unread
+          : // Done and Snooze read a thread too.
+            liveVerdict.unread && (!changing || place === 'open')
         : undefined,
+      ...(thread ? { thread } : {}),
+      place,
       clearable: liveVerdict?.clearable === true && !agentListStatusNeedsYou(liveVerdict.status),
       depth,
-      workers: node.children.flatMap((child) => descendants(child, depth + 1, server))
+      workers: children.flatMap((child) => descendants(child, depth + 1, server, place))
     }
   }
   const descendants = (
     node: AgentRowNode,
     depth: number,
-    server: string | undefined
+    server: ExecutionHostId | undefined,
+    place: ThreadPlace
   ): AgentListRow[] => {
-    const row = toRow(node, depth, server)
+    const row = toRow(node, depth, server, place)
     return row ? [{ ...row, workers: [] }, ...row.workers] : []
   }
-  const byServer = new Map<string | undefined, HomeAgentEntry[]>()
+  const byServer = new Map<ExecutionHostId | undefined, HomeAgentEntry[]>()
   for (const entry of entries) {
     const server = entry.executionHost?.id
     const group = byServer.get(server)
@@ -194,14 +263,116 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       .map((node) => toRow(node, 0, server))
       .filter((row): row is AgentListRow => row !== null)
   })
-  return { hostId, roots, live, offline: !connected, seenAt: info?.countsProvenAt }
+  // A cleared finish was read, so it gets the quiet dot.
+  const clearedRow = (entry: HomeAgentEntry): AgentListRow => {
+    const row = entryRow(entry, [], 0)
+    return row.dotState === 'done' ? { ...row, dotState: 'idle' } : row
+  }
+  const closed = known ? closedThreadRows(input, hostId, live, connected) : []
+  return {
+    hostId,
+    roots,
+    threadsOnly: [...unlisted.map(clearedRow), ...withoutOpen(closed, [...entries, ...unlisted])],
+    live,
+    offline: !connected,
+    seenAt: info?.countsProvenAt
+  }
+}
+
+type ClosedRows = {
+  rows: readonly AgentListRow[]
+  live: boolean
+  connected: boolean
+  pending: AgentListInput['pendingThreads']
+  /** When the first snooze among them ends. */
+  until: number
+}
+const closedRows = new WeakMap<readonly ClosedThreadRow[], ClosedRows>()
+
+/** Threads whose tab is gone, kept until they are read again: other agents' updates make none of them anew. */
+function closedThreadRows(
+  input: AgentListInput,
+  hostId: string,
+  live: boolean,
+  connected: boolean
+): readonly AgentListRow[] {
+  const saved = input.closedThreads?.[hostId]
+  if (!saved?.length) {
+    return []
+  }
+  const pending = input.pendingThreads
+  const kept = closedRows.get(saved)
+  if (
+    kept?.live === live &&
+    kept.connected === connected &&
+    kept.pending === pending &&
+    input.now < kept.until
+  ) {
+    return kept.rows
+  }
+  let until = Infinity
+  const changeOf = ({ thread, entry }: ClosedThreadRow) =>
+    pending?.[threadRowKey(hostId, entry.executionHost?.id, thread.id)]
+  const listed = pending ? saved.filter((row) => changeOf(row) !== 'deleted') : saved
+  const rows = listed.map((row): AgentListRow => {
+    const { thread: closed, entry } = row
+    const server = entry.executionHost?.id
+    const changing = changeOf(row)
+    const thread = rowThread(
+      closed,
+      threadSnoozeDeadline(hostId, server, closed),
+      input.now,
+      changing === 'deleted' ? undefined : changing
+    )
+    until = Math.min(until, thread.until ?? Infinity)
+    return {
+      key: agentListRowKey(hostId, entry.agent.paneKey, server),
+      hostId,
+      entry,
+      title: agentListTitle(entry.agent),
+      forked: false,
+      dotState: 'idle',
+      timeAt: closed.at,
+      placedAt: closed.at,
+      stale: !live,
+      offline: !connected,
+      thread,
+      place: threadPlace(thread),
+      clearable: false,
+      depth: 0,
+      workers: []
+    }
+  })
+  closedRows.set(saved, { rows, live, connected, pending, until })
+  return rows
+}
+
+/** A reopened thread keeps its id, so its open row stands for both until the closed ones are read again. */
+function withoutOpen(
+  closed: readonly AgentListRow[],
+  open: readonly HomeAgentEntry[]
+): AgentListRow[] {
+  if (closed.length === 0) {
+    return []
+  }
+  const ids = new Map<string | undefined, Set<string>>()
+  for (const { agent, executionHost } of open) {
+    if (agent.thread) {
+      const server = executionHost?.id
+      ids.set(server, (ids.get(server) ?? new Set()).add(agent.thread.id))
+    }
+  }
+  return closed.filter(
+    ({ thread, entry }) => !thread || !ids.get(entry.executionHost?.id)?.has(thread.id)
+  )
 }
 
 export function everyRow(roots: readonly AgentListRow[]): AgentListRow[] {
   return roots.flatMap((row) => [row, ...row.workers])
 }
 
-export const asTopLevel = (row: AgentListRow): AgentListRow => ({ ...row, depth: 0, workers: [] })
+export const asTopLevel = (row: AgentListRow): AgentListRow =>
+  row.depth === 0 && row.workers.length === 0 ? row : { ...row, depth: 0, workers: [] }
 
 const newestFirst = (a: AgentListRow, b: AgentListRow): number => b.timeAt - a.timeAt
 
@@ -224,22 +395,68 @@ export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
   compareText(a.hostId, b.hostId) ||
   compareText(a.key, b.key)
 
+/** Desktop's thread order under any heading, so a row the person wrote to stays put while its agent works. */
+export const byLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  b.placedAt - a.placedAt || compareText(a.hostId, b.hostId) || compareText(a.key, b.key)
+
+/** A named group's order: what needs the user first, each part by last message. */
+export const byNeedsYouThenLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  Number(rowNeedsYou(b)) - Number(rowNeedsYou(a)) || byLastMessage(a, b)
+
+const placedOrReturnedAt = ({ placedAt, thread }: AgentListRow): number =>
+  Math.max(placedAt, thread?.returnedAt ?? 0)
+
+/** Recent's order: a thread that woke or was reopened comes back at the top, until a later message elsewhere. */
+export const byReturnOrLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  placedOrReturnedAt(b) - placedOrReturnedAt(a) || byLastMessage(a, b)
+
+/** Desktop's status lanes, which hold everything that needs the user in one, by last message in each. */
+export const byLaneThenLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  (rowNeedsYou(a) && rowNeedsYou(b)
+    ? 0
+    : agentListSortRank(a.dotState) - agentListSortRank(b.dotState)) || byLastMessage(a, b)
+
+/** The time a row shows: when it was marked done, else its last activity. */
+export const agentRowShownAt = (row: AgentListRow): number =>
+  row.thread?.doneAt ?? row.thread?.at ?? row.timeAt
+
+/** Snoozed by when each comes back, Done with the last one marked first. */
+export const byThreadPlace = (a: AgentListRow, b: AgentListRow): number =>
+  (a.place === 'snoozed'
+    ? (a.thread?.until ?? Number.MAX_SAFE_INTEGER) - (b.thread?.until ?? Number.MAX_SAFE_INTEGER)
+    : agentRowShownAt(b) - agentRowShownAt(a)) || compareText(a.key, b.key)
+
+/** A snoozed thread waits its time out, so it asks nothing until it wakes. */
 export function rowNeedsYou(row: AgentListRow): boolean {
-  return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
+  return row.place === 'open' && !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
 
-/** Live agents that need the user, workers included: Feed's rows and both badge counts. */
-export function selectAgentsNeedingYou(input: AgentListInput): AgentListRow[] {
+/** The row's group, for a kept copy as of `readAt`. */
+function lastReadGroup(row: AgentListRow, readAt: number): AgentStatusGroup {
+  const { agent } = row.entry
+  return agentStatusGroup(
+    row.stale ? (listedAgentVerdict(agent)?.status ?? agentDotState(agent, readAt)) : row.dotState
+  )
+}
+
+/** When its computer was last read: an old computer's agents fade by the clock, which says nothing once it is away. */
+const lastReadAt = ({ worktreeInfo, now }: AgentListInput, row: AgentListRow): number =>
+  worktreeInfo[row.hostId]?.countsProvenAt ?? now
+
+/** Working now, or when its computer was last read. */
+export function rowWorks(row: AgentListRow, now: number): boolean {
+  return lastReadGroup(row, now) === 'working'
+}
+
+/** Agents that need the user, workers included, and those that did when their computer was last read. */
+export function selectWaitingAgents(input: AgentListInput): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter(rowNeedsYou)
+    .filter(
+      (row) => row.place === 'open' && lastReadGroup(row, lastReadAt(input, row)) === 'needs-you'
+    )
     .map(asTopLevel)
     .sort(byStatusThenRecent)
-}
-
-const isActiveGroup = (state: AgentDotState): boolean => {
-  const group = agentStatusGroup(state)
-  return group === 'needs-you' || group === 'working'
 }
 
 /**
@@ -252,14 +469,14 @@ export function selectActiveAgents(
 ): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter((row) =>
-      row.stale
-        ? reaching(row.hostId) &&
-          isActiveGroup(
-            listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
-          )
-        : isActiveGroup(row.dotState)
-    )
+    .filter((row) => {
+      const group = lastReadGroup(row, lastReadAt(input, row))
+      return (
+        row.place === 'open' &&
+        (group === 'needs-you' || group === 'working') &&
+        (!row.stale || reaching(row.hostId))
+      )
+    })
     .map(asTopLevel)
     .sort(byStatusThenRecent)
 }

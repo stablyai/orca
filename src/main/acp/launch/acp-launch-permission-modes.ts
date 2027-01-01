@@ -1,15 +1,13 @@
-import {
-  hasReachedAppVersion,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { acpSelectChoices } from '../options/acp-select-choices'
+import { acpPermissionSelect, acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 /** True when the session's permission selector lists choices and omits the requested Auto value. */
@@ -57,12 +55,24 @@ export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] 
   return spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
 }
 
+/** Whether a non-selector agent can take `mode` live without restarting its process. */
+export function acpNonSelectorModeTakesLive(
+  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
+  mode: AgentChatPermissionChoice
+): boolean {
+  return (
+    !session.launchArgsGrantFullAccess &&
+    mode !== 'auto' &&
+    (mode !== 'full-access' || !session.spec.fullAccessEnv)
+  )
+}
+
 /** The session modes a live pick reads on a shared server that strips every launch grant: there Orca
  *  holds full access per chat, so a Full-access launch moves live to any mode. A launch short of Full
  *  access, whose picks could only loosen it, or a chat off such a server reads its own modes. */
 export function acpSharedLivePermissionModes(
   session: {
-    spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'sharedServer'>
+    spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv' | 'sharedServer'>
     connection: { readonly shared?: true }
     launchArgsGrantFullAccess: boolean
   },
@@ -74,7 +84,8 @@ export function acpSharedLivePermissionModes(
     !session.launchArgsGrantFullAccess ||
     !session.connection.shared ||
     !spec.permissionModeConfig?.fullAccessAtLaunch ||
-    typeof spec.sharedServer !== 'object'
+    typeof spec.sharedServer !== 'object' ||
+    spec.fullAccessEnv !== undefined
   ) {
     return undefined
   }
@@ -86,16 +97,17 @@ export function acpSharedLivePermissionModes(
 }
 
 /** A launch's permission facts: Orca's session modes, the starting choice, and whether the agent's
- *  own arguments hold full access, which only a restart can take away. */
+ *  own launch args or env hold full access, which only a restart can take away. */
 export function acpLaunchPermission(
-  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args'>,
+  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>,
   fullAccess: boolean,
   permission: AgentChatPermissionChoice | undefined
 ) {
   return {
     permissionModes: acpLaunchPermissionModes(spec, fullAccess),
     permission: permission ?? 'ask',
-    launchArgsGrantFullAccess: fullAccess && acpLaunchGrantArgs(spec).length > 0
+    launchArgsGrantFullAccess:
+      fullAccess && (acpLaunchGrantArgs(spec).length > 0 || spec.fullAccessEnv !== undefined)
   }
 }
 
@@ -115,7 +127,7 @@ export function resolveAcpPermissionModeSpec(
   ) {
     return spec
   }
-  if (allowUserOverrides && permissionMode === 'auto') {
+  if (allowUserOverrides && permissionMode === 'auto' && isTuiAgent(spec.agent)) {
     throw AgentCliInstallationError.tooOld(spec.agent, {
       version: launchedVersion,
       minimumVersion
@@ -126,7 +138,7 @@ export function resolveAcpPermissionModeSpec(
 
 /** Reconciles a version-gated permission selector against `initialize` and `configOptions`
  *  when pre-launch version probing was inconclusive or skipped for a kept agent. */
-export function reconcileAcpHandshakePermissionMode(input: {
+function reconcileAcpHandshakePermissionMode(input: {
   spec: AcpLaunchSpec
   launchVersion: string | undefined
   agentVersion: string | undefined
@@ -148,7 +160,7 @@ export function reconcileAcpHandshakePermissionMode(input: {
     if (hasReachedAppVersion(knownVersion, minimumVersion)) {
       return input.spec
     }
-    if (!input.kept && input.wanted === 'auto') {
+    if (!input.kept && input.wanted === 'auto' && isTuiAgent(input.spec.agent)) {
       throw AgentCliInstallationError.tooOld(input.spec.agent, {
         version: knownVersion,
         minimumVersion
@@ -177,7 +189,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
     autoUnavailableByPolicy?: boolean
   }
   options: {
-    hasPermissionConfigOption: () => boolean
+    hasPermissionConfigOption: (values?: Readonly<Partial<Record<string, string>>>) => boolean
     applied: Map<string, string>
   }
   launchVersion: string | undefined
@@ -191,7 +203,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
     spec: input.child.spec,
     launchVersion: input.launchVersion,
     agentVersion: input.agentVersion,
-    hasPermissionSelector: input.options.hasPermissionConfigOption(),
+    hasPermissionSelector: input.options.hasPermissionConfigOption(input.child.permissionModes),
     wanted: input.wanted,
     kept: input.kept,
     allowAutoFallback: input.allowAutoFallback,
@@ -205,9 +217,14 @@ export function reconcileAcpHandshakePermissionChild(input: {
     (input.launchVersion && isValidAppVersion(input.launchVersion) ? input.launchVersion : null) ??
     (input.agentVersion && isValidAppVersion(input.agentVersion) ? input.agentVersion : null)
   const hadAutoMode = input.child.spec.permissionModeConfig?.values.auto !== undefined
+  const previousModes = input.child.permissionModes
   input.child.spec = reconciled
   input.child.permissionModes = undefined
-  if (hadAutoMode && knownVersion === null && !input.options.hasPermissionConfigOption()) {
+  if (
+    hadAutoMode &&
+    knownVersion === null &&
+    !input.options.hasPermissionConfigOption(previousModes)
+  ) {
     input.child.autoUnavailableByPolicy = true
   }
   if (input.child.permission === 'auto') {
@@ -237,8 +254,11 @@ export function resolveAcpTextTaskAskWrite(
     return null
   }
   const category = spec.dialect.permissionConfig?.category ?? 'mode'
-  const option = configOptions?.find(
-    (entry) => entry.category === category && entry.type === 'select'
+  const option = acpPermissionSelect(
+    configOptions ?? [],
+    category,
+    spec.dialect.permissionConfig?.defaultId,
+    config.values
   )
   return {
     configId: option?.id ?? spec.dialect.permissionConfig?.defaultId ?? 'mode',

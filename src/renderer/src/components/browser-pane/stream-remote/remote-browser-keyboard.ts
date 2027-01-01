@@ -3,7 +3,7 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import {
   shortcutProducesText,
   textInputOwnsComposition
-} from '../../../../../shared/keybindings/text-input-shortcut-policy'
+} from '#shared/keybindings/text-input-shortcut-policy'
 
 type RemoteBrowserKeyboardEvent = {
   key: string
@@ -15,8 +15,11 @@ type RemoteBrowserKeyboardEvent = {
 }
 
 export function getRemoteBrowserKeypressKey(event: RemoteBrowserKeyboardEvent): string | null {
+  if (event.key === ' ') {
+    return event.shiftKey ? 'Shift+Space' : 'Space'
+  }
   if (event.key.length === 1) {
-    return event.key === ' ' ? 'Space' : event.key
+    return event.key
   }
   if (event.metaKey || event.ctrlKey || event.altKey) {
     return null

@@ -2,9 +2,6 @@ import type { AgentProcessPresence } from '../../agent-status/process/agent-proc
 import type { ClaudeSettledRequest } from '../claude-settled-permission-requests'
 // Relay normalizes; main revalidates at the SSH trust boundary and routes. Wire connectionId stays null until ingestRemote stamps mux identity. CLI version/env survive forwarding; remote marks location, not build type. Keep wire envelopes separate from renderer IPC/install contracts without Electron dependencies.
 
-import { createHash } from 'node:crypto'
-
-import type { AgentSubagentSnapshot } from '../../agent-status/contracts/agent-status-subagent-snapshot'
 import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
@@ -12,7 +9,7 @@ import type {
 import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
 
 // The relay must retain the URL-derived source discriminator for CLI attribution.
-const AGENT_HOOK_SOURCES = [
+export const AGENT_HOOK_SOURCES = [
   'claude',
   'codex',
   'qoder',
@@ -81,6 +78,10 @@ export type AgentHookRelayEnvelope = {
   grokPromptBoundary?: true
   /** A new Claude prompt_id opened a turn on this event, ahead of the turn's prompt event. */
   opensTurn?: true
+  /** Live Claude /clear or /resume SessionStart continuing the pane's owning session in place; never replayed. */
+  continuesOwnerSession?: true
+  /** Session id replaced by that SessionStart; never replayed. */
+  continuesFromSession?: string
   /** Active Claude compact generation, keyed by provider prompt identity. */
   compactTrigger?: 'manual' | 'auto'
   /** Claude tool execution id, when the source hook provides one. */
@@ -133,84 +134,6 @@ export type AgentHookUnavailableEnvelope = {
 /** JSON-RPC notification method name carried over the relay control channel. */
 export const AGENT_HOOK_NOTIFICATION_METHOD = 'agent.hook' as const
 
-/** Mark fields shed to fit a frame so receivers distinguish truncation from clearing; rosters include a digest. */
-export const AGENT_HOOK_SHED_FIELDS_KEY = 'shedFields' as const
-const AGENT_HOOK_SHED_SUBAGENTS_DIGEST_PREFIX = 'subagents:sha256:'
-
-function subagentRosterDigest(subagents: readonly AgentSubagentSnapshot[]): string {
-  const stableRoster = subagents.map(({ id, state, startedAt, agentType, model, description }) => [
-    id,
-    state,
-    startedAt,
-    agentType ?? null,
-    model ?? null,
-    description ?? null
-  ])
-  return createHash('sha256').update(JSON.stringify(stableRoster)).digest('base64url')
-}
-
-/** Carries the dropped roster identity without carrying its full rows. */
-export function createShedSubagentsField(subagents: readonly AgentSubagentSnapshot[]): string {
-  return `${AGENT_HOOK_SHED_SUBAGENTS_DIGEST_PREFIX}${subagentRosterDigest(subagents)}`
-}
-
-/** Shedding and its marker shipped together, so an unmarked envelope's absent roster is empty. */
-export function hasShedSubagentsField(shedFields: unknown): boolean {
-  return (
-    Array.isArray(shedFields) &&
-    shedFields.some(
-      (field) =>
-        typeof field === 'string' && field.startsWith(AGENT_HOOK_SHED_SUBAGENTS_DIGEST_PREFIX)
-    )
-  )
-}
-
-function hasMatchingShedSubagentsField(
-  shedFields: readonly unknown[],
-  previous: ParsedAgentStatusPayload
-): boolean {
-  if (!previous.subagents) {
-    return false
-  }
-  const expected = createShedSubagentsField(previous.subagents)
-  return shedFields.some((field) => field === expected)
-}
-
-function hasMatchingTurnIdentity(
-  payload: ParsedAgentStatusPayload,
-  previous: ParsedAgentStatusPayload
-): boolean {
-  return (
-    payload.prompt === previous.prompt &&
-    payload.agentType === previous.agentType &&
-    payload.model === previous.model
-  )
-}
-
-/** Restore a shed roster only with matching digest and turn identity or live children could disappear and permit hibernation. Never restore prose from a prior turn. */
-export function restoreShedStatusFields(
-  payload: ParsedAgentStatusPayload,
-  shedFields: unknown,
-  previous: ParsedAgentStatusPayload | undefined
-): ParsedAgentStatusPayload {
-  if (!previous || !Array.isArray(shedFields) || shedFields.length === 0) {
-    return payload
-  }
-  const subagents =
-    payload.subagents === undefined &&
-    hasMatchingTurnIdentity(payload, previous) &&
-    hasMatchingShedSubagentsField(shedFields, previous)
-      ? previous.subagents
-      : undefined
-  if (subagents === undefined) {
-    return payload
-  }
-  return {
-    ...payload,
-    subagents
-  }
-}
-
 /** Request cache replay after wiring handlers; eager setWrite pushes can arrive before listeners and be lost. */
 export const AGENT_HOOK_REQUEST_REPLAY_METHOD = 'agent_hook.requestReplay' as const
 
@@ -221,7 +144,7 @@ export const AGENT_HOOK_PANE_ROOT_METHOD = 'agent_hook.paneRoot' as const
 export const AGENT_HOOK_INSTALL_PLUGINS_METHOD = 'agent_hook.installPlugins' as const
 
 /** Read each WSL relay start; 0 disables remote hooks. */
-export const ORCA_FEATURE_REMOTE_AGENT_HOOKS_ENV = 'ORCA_FEATURE_REMOTE_AGENT_HOOKS' as const
+const ORCA_FEATURE_REMOTE_AGENT_HOOKS_ENV = 'ORCA_FEATURE_REMOTE_AGENT_HOOKS' as const
 
 export function isWslAgentHookRelayEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = env[ORCA_FEATURE_REMOTE_AGENT_HOOKS_ENV]

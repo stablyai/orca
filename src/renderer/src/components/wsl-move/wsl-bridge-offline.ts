@@ -2,31 +2,34 @@
  * The bridge's end state in the window: a local `\\wsl.localhost` (or mapped-drive) project that was
  * never moved is offline, and offers the one next step that can bring it back, or Remove. A Windows
  * drive seen through WSL (`\\wsl.localhost\<d>\mnt\<x>`) offers its drive path instead. Pure, from
- * state the window already holds; deciding it never touches the distro (E9).
+ * state the window already holds; deciding it never touches the distro.
  */
 import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   wslHostMovableDistroOfPath,
   wslUncDrivePathToWindows,
   wslUncPathSubject
-} from '../../../../shared/file-access/wsl-paths'
-import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
+} from '#shared/file-access/wsl-paths'
+import { isUserWslDistro } from '#shared/wsl-move/wsl-bridge-distro-registration'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslBridgeDistroRegistry } from './wsl-bridge-removal-notice-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 
 /** A project row that may sit under the bridge: a repo, or a folder-backed project group. */
 export type WslBridgeOfflineOwner = {
   path: string | null
+  kind?: Repo['kind']
   connectionId?: string | null
   executionHostId?: string | null
 }
@@ -70,6 +73,34 @@ export function selectWslBridgeOfflineRepoDistro(
   return path ? (wslUncPathSubject(path)?.distro ?? null) : null
 }
 
+/**
+ * The distro a local workspace sits inside while the bridge is offline, when its project's own
+ * folder isn't in WSL (a Windows-drive git project on a WSL runtime): the header shows nothing, so
+ * the row says it. A pure path check against the shares drive letters last mapped to, as main's
+ * offline cover is; a folder project's Task Folder stays online there, so it says nothing.
+ */
+export function selectWslBridgeOfflineWorkspaceDistro(
+  state: Pick<AppState, 'wslBridgeOffline'>,
+  owner: WslBridgeOfflineOwner,
+  workspacePath: string,
+  shares: { owner: string | null; workspace: string | null }
+): string | null {
+  const projectPath = selectWslBridgeOfflineLocalPath(state, owner)
+  if (
+    !projectPath ||
+    (owner.kind && isFolderRepo({ kind: owner.kind })) ||
+    wslUncPathSubject(projectPath) ||
+    wslBridgeOfflineMappedDistro(projectPath, shares.owner)
+  ) {
+    return null
+  }
+  const own = wslUncPathSubject(workspacePath)
+  if (own) {
+    return own.drive ? null : own.distro
+  }
+  return wslBridgeOfflineMappedDistro(workspacePath, shares.workspace)
+}
+
 /** The Windows path an offline `\\wsl.localhost\<d>\mnt\<x>` project opens at; null otherwise. */
 export function wslBridgeOfflineDrivePath(path: string | null): string | null {
   const subject = path ? wslUncPathSubject(path) : null
@@ -93,7 +124,7 @@ export function wslBridgeOfflineMappedDistro(
 }
 
 /**
- * Every local repo of the projects holding `repoIds`: D1c refuses converting part of a project;
+ * Every local repo of the projects holding `repoIds`: main refuses converting part of a project;
  * another host's repo never follows this computer's runtime, so it is left out.
  */
 export function wslBridgeOfflineProjectRepoIds(
@@ -165,17 +196,38 @@ export function wslBridgeOfflineFolderGroupRows(
  * `convert`: WSL 1 can't run a host, so the conversion command comes first, then Move.
  * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it
  * (even on WSL 1, so it comes first).
- * `move`: the existing move to the distro's host. `drivePath`: a Windows drive seen through WSL
- * reopens at its drive path (D1c), on WSL 1 too; `noDrivePath` when it has none Orca can open.
+ * `move`: the existing move to the distro's host; `cannotMove`: it would refuse this project, so
+ * its dialog is opened for the reason. `drivePath`: a Windows drive seen through WSL
+ * reopens at its drive path, on WSL 1 too; `noDrivePath` when it has none Orca can open.
  * `none`: moves are paused (serve-only or a block), so only Remove is offered.
+ * `checking`: the registry's first read hasn't answered whether it is WSL 1.
+ * `moving`: a move of the distro runs; a second one would be refused.
+ * `notInstalled`: the registry no longer lists the distro, so no host can run in it, nor does a
+ * restart open it.
+ * `finishRemoval`: its host's Remove didn't finish, and Move is refused until it does.
  */
 export type WslBridgeOfflineNextStep =
   | 'convert'
   | 'restart'
   | 'move'
+  | 'cannotMove'
   | 'drivePath'
   | 'noDrivePath'
   | 'none'
+  | 'checking'
+  | 'notInstalled'
+  | 'moving'
+  | 'finishRemoval'
+
+/** Only on a full answer: not for a distro the list leaves out, nor beside an entry without a name yet. */
+export function wslDistroNotInstalled(registry: WslBridgeDistroRegistry, distro: string): boolean {
+  return (
+    registry !== null &&
+    isUserWslDistro(distro) &&
+    !registry.registered.has('') &&
+    !registry.registered.has(wslMoveOrchestratorDistroKey(distro))
+  )
+}
 
 export function wslBridgeOfflineNextStep(args: {
   distro: string
@@ -183,16 +235,37 @@ export function wslBridgeOfflineNextStep(args: {
   registry: WslBridgeDistroRegistry
   settingOn: boolean
   acceptsNewWork: boolean
+  cannotMove?: boolean
+  registryChecked?: boolean
+  moving?: boolean
+  removalPending?: boolean
 }): WslBridgeOfflineNextStep {
+  // A Windows drive seen through WSL opens at its drive path, without the distro.
+  const isGone = !args.drive && wslDistroNotInstalled(args.registry, args.distro)
   if (!args.settingOn) {
-    return 'restart'
+    return isGone ? 'notInstalled' : 'restart'
   }
-  // Main refuses D1c under the same pause as moves.
+  // Main refuses the drive-path conversion under the same pause as moves.
   if (args.drive) {
     return args.acceptsNewWork ? 'drivePath' : 'none'
+  }
+  if (args.moving) {
+    return 'moving'
+  }
+  if (!args.registry && !args.registryChecked) {
+    return 'checking'
+  }
+  if (isGone) {
+    return 'notInstalled'
   }
   if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
     return 'convert'
   }
-  return args.acceptsNewWork ? 'move' : 'none'
+  if (!args.acceptsNewWork) {
+    return 'none'
+  }
+  if (args.removalPending) {
+    return 'finishRemoval'
+  }
+  return args.cannotMove ? 'cannotMove' : 'move'
 }

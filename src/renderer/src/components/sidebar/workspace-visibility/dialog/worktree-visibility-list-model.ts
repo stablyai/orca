@@ -2,23 +2,24 @@ import type {
   ExternalWorktreeVisibility,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
-import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
+} from '#shared/repository/repo-types'
+import type { DetectedWorktree } from '#shared/worktree/types'
 import {
   BUILT_IN_WORKTREE_VISIBILITY_SOURCES,
   createWorktreeVisibilitySourceMatcher,
   normalizeCustomWorktreeVisibilitySources,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../../../shared/worktree/visibility/visibility-sources'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../../../shared/worktree/paths/configured-worktree-base-path'
+} from '#shared/worktree/visibility/visibility-sources'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   getRuntimePathBasename,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   listWorktreeVisibilitySourceRows,
   resolveWorktreeVisibilitySourceVisibility,
@@ -46,7 +47,7 @@ export type WorktreeVisibilityListItem =
   | { kind: 'source'; key: string; source: WorktreeVisibilityListSource }
   | { kind: 'worktree'; key: string; worktree: DetectedWorktree; detail: string }
 
-export type WorktreeVisibilitySourceModel = {
+type WorktreeVisibilitySourceModel = {
   sources: WorktreeVisibilityListSource[]
   sourceKeyOf: (worktree: DetectedWorktree) => string
 }
@@ -151,12 +152,17 @@ function sourceRootPath(repo: Repo, row: WorktreeVisibilitySourceRow): string | 
   return null
 }
 
+// Why NFC: macOS can list a folder decomposed (NFD) while its branch keeps the typed form.
+// Why \s: Git allows non-ASCII spaces such as U+3000 in a branch name.
 function comparableName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  return value
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/(?:[^a-z0-9\u0080-\uffff]|\s)+/g, '-')
 }
 
 /** The path worth reading next to the name: relative to its source, empty when it only repeats the name. */
-export function getHiddenWorktreeDetail(
+function getHiddenWorktreeDetail(
   repo: Repo,
   row: WorktreeVisibilitySourceRow,
   worktree: DetectedWorktree
@@ -187,13 +193,13 @@ export function buildWorktreeVisibilityListItems({
   query: string
   frozenOrder: readonly string[] | null
 }): WorktreeVisibilityListItem[] {
-  const searchQuery = toComposedSearchQuery(query.trim())
+  const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
   const bySource = new Map<string, DetectedWorktree[]>()
   for (const worktree of hidden) {
     if (
       searchQuery.lower &&
-      !includesComposedSearchText(worktree.displayName.toLowerCase(), searchQuery) &&
-      !includesComposedSearchText(worktree.path.toLowerCase(), searchQuery)
+      !includesComposedSearchText(foldSearchText(worktree.displayName), searchQuery) &&
+      !includesComposedSearchText(foldSearchText(worktree.path), searchQuery)
     ) {
       continue
     }

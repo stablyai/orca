@@ -4,14 +4,16 @@ import { dirname, join } from 'node:path'
 
 import { getRelayOpenCodePluginPath, type PluginOverlayManager } from '../overlays/plugin-overlay'
 import { resolveOpenCodeSourceConfigDir } from '../overlays/plugin-overlay-env'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { assertPluginSourceUnderByteCap } from './plugin-source-limit'
 import {
   sanitizeWslHookInstanceKey,
   WSL_HOOK_RELAY_INSTANCE_ENV
-} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+} from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type InstallPluginsResult = {
+type InstallPluginsResult = {
   installed: {
     opencodeStartupPrompt?: boolean
     opencode: boolean
@@ -33,25 +35,21 @@ export type InstallPluginsResult = {
 const MAX_GUEST_POLICY_BYTES = 4 * 1024 * 1024
 const MAX_GUEST_DROP_IN_FILES = 64
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readGuestPolicyValue(filePath: string): boolean | undefined {
   try {
     const info = statSync(filePath)
     if (!info.isFile() || info.size > MAX_GUEST_POLICY_BYTES) {
       return undefined
     }
-    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
-    if (!isPlainObject(parsed)) {
+    const parsed = parseJsonWithoutByteOrderMark(readFileSync(filePath, 'utf8'))
+    if (!isPlainRecord(parsed)) {
       return undefined
     }
     if (typeof parsed.disableSideloadFlags === 'boolean') {
       return parsed.disableSideloadFlags
     }
     if (
-      isPlainObject(parsed.settings) &&
+      isPlainRecord(parsed.settings) &&
       typeof parsed.settings.disableSideloadFlags === 'boolean'
     ) {
       return parsed.settings.disableSideloadFlags
@@ -100,7 +98,7 @@ function isGuestClaudeSideloadRefused(env: NodeJS.ProcessEnv): boolean {
   return configDir ? readGuestPolicyValue(join(configDir, 'remote-settings.json')) === true : false
 }
 
-export type InstallPluginsHandler = (params: Record<string, unknown>) => InstallPluginsResult
+type InstallPluginsHandler = (params: Record<string, unknown>) => InstallPluginsResult
 
 // OpenCode replaces its default config root when OPENCODE_CONFIG_DIR is set,
 // so mirror the default root into the guest overlay as well as explicit paths.

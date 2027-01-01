@@ -1,22 +1,43 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { focusManager, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
+import {
+  focusManager,
+  useQueryClient,
+  type Query,
+  type QueryClient,
+  type QueryKey
+} from '@tanstack/react-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../transport/connection/shared-client-events'
-import type { HostQuerySignal, HostSignalEvent } from './host-query'
+import type { RuntimeClientEventStreamMessage } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { hostScopeKey, type HostQueryKey } from './host-query-key'
 import { invalidateHostSettingsCache } from './host-settings-query'
+
+export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: 'ready' | 'end' }>
+
+export type HostQuerySignal = {
+  events: readonly HostSignalEvent['type'][]
+  floorMs?: number
+  // Narrows a listed event to the queries it names; without it every query in the family is stale.
+  matches?: (
+    event: HostSignalEvent,
+    target: HostQueryKey[3],
+    key?: HostQueryKey,
+    source?: RpcClient
+  ) => boolean
+  catchUp?: (key: QueryKey, duplicate: boolean) => boolean
+}
 
 function signalOf(query: Query): HostQuerySignal | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostQueryOptions writes `signal` from the family's HostQuerySignal.
   return query.meta?.signal as HostQuerySignal | undefined
 }
 
-function targetOf(query: Query): HostQueryKey[3] {
+function keyOf(query: Query): HostQueryKey {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: signalledQueries scans only host-scoped keys, which hostQueryKey builds.
-  return (query.queryKey as HostQueryKey)[3]
+  return query.queryKey as HostQueryKey
 }
 
 // What to do once a read already out settles: read again, or only mark the answer stale.
@@ -67,6 +88,26 @@ export function refetchHostQueryAfterInFlight(queryClient: QueryClient, query: Q
   }
   if (query.isActive() && !query.isStatic()) {
     void query.fetch().catch(() => {})
+  }
+}
+
+/**
+ * Marks one target's answers in a family old, for a change this phone made. They are read again when a screen next
+ * enables or mounts them; an answer on its way may predate the change, so it is followed by another read.
+ */
+export function markHostQueriesStale(
+  queryClient: QueryClient,
+  hostId: string,
+  family: string,
+  target: HostQueryKey[3]
+): void {
+  for (const query of queryClient
+    .getQueryCache()
+    .findAll({ queryKey: [...hostScopeKey(hostId), family, target] })) {
+    query.invalidate()
+    if (query.state.fetchStatus === 'fetching') {
+      refetchHostQueryAfterInFlight(queryClient, query)
+    }
   }
 }
 
@@ -190,9 +231,13 @@ function startHostEventRouter(
       invalidateHostSettingsCache(client)
     }
     const signalled: HostSignalEvent = event
-    const named = (signal: HostQuerySignal, query: Query): boolean =>
-      signal.events.includes(signalled.type) &&
-      (signal.matches?.(signalled, targetOf(query), query.queryKey) ?? true)
+    const named = (signal: HostQuerySignal, query: Query): boolean => {
+      const key = keyOf(query)
+      return (
+        signal.events.includes(signalled.type) &&
+        (signal.matches?.(signalled, key[3], key, client) ?? true)
+      )
+    }
     for (const query of signalledQueries(named)) {
       onChange(query)
     }

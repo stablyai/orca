@@ -10,8 +10,9 @@ import { createGeminiJsonlSessionResumeState } from '../scanners/gemini/session-
 import { createCopilotSessionResumeState } from '../scanners/copilot/session-scanner-copilot-parser'
 import { createCursorSessionResumeState } from '../scanners/cursor/session-scanner-cursor-parser'
 import { grokAgentHostMetadataPath } from '../scanners/grok/session-scanner-grok-agent-host-paths'
-import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isBuiltInAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import type { ResumableSessionParseState, SessionFileCandidate } from '../session-scanner-types'
 import type { TranscriptMessageSink } from '../transcripts/session-transcript-consumers'
 
@@ -19,10 +20,11 @@ import type { TranscriptMessageSink } from '../transcripts/session-transcript-co
 export function resumableStateFactoryFor(
   candidate: SessionFileCandidate
 ): ((messages: TranscriptMessageSink) => ResumableSessionParseState) | null {
-  if (isOrcaJournalSessionPath(candidate.file.path)) {
+  if (isOrcaJournalSessionPath(candidate.file.path) || !isBuiltInAiVaultAgent(candidate.agent)) {
     return null
   }
-  switch (candidate.agent) {
+  const agent = candidate.agent
+  switch (agent) {
     case 'claude':
       return (messages) => createClaudeSessionResumeState(candidate.file, messages)
     case 'qoder':
@@ -44,7 +46,6 @@ export function resumableStateFactoryFor(
     case 'pi':
     case 'omp':
     case 'prime-agent': {
-      const agent = candidate.agent
       return (messages) => createMessageGraphSessionResumeState(agent, candidate.file, messages)
     }
     case 'gemini':

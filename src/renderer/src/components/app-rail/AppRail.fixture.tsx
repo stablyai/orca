@@ -1,7 +1,7 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { AppRail } from './AppRail'
 
 // Tall enough for every page plus "…"; the short one folds into More.
@@ -56,7 +56,7 @@ export const customizeOpen = defineFixture({
 
 export const skillsOn = defineFixture({
   width: 300,
-  setup: () => echoSettingsWrites({ showSkillsButton: true }),
+  setup: () => echoSettingsWrites({ skillsPageAvailable: true, showSkillsButton: true }),
   render: () => <RailFrame height={TALL_PX} />,
   interact: openCustomize
 })

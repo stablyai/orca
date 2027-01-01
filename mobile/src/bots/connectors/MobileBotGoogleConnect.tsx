@@ -2,14 +2,15 @@
 // host signed in, Google turns on (confirmed when others can ask). With no Google app there, the
 // desktop's GoogleHostChoiceDialog: Continue starts the setup in the bot's chat, where its cards carry
 // on. With an app but no sign-in, Google's sign-in opens here, then Google turns on.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileUp } from 'lucide-react-native'
 import {
   botAskerKeys,
   botOtherAskers,
   googleWhoCanAskWarning
-} from '../../../../src/shared/google/google-who-can-ask-warning'
-import { googleBotConnectState } from '../../../../src/shared/google/google-bot-connect-state'
+} from '#shared/google/google-who-can-ask-warning'
+import { googleSetupAwaitsKey } from '#shared/google/google-setup-run'
+import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -21,9 +22,10 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
-import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
+import { hostCopyDataCode } from '#shared/host-copy/host-copy-error'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import {
   googleBotSet,
   googleClientImport,
@@ -31,10 +33,11 @@ import {
 } from './bot-connector-account-operations'
 import { googleSetupAnswer } from '../../session/native-chat/transcript/bot-cards/mobile-bot-card-operations'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
-import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { GoogleSignInAsk } from './connector-pages'
 import type { PhoneGoogle } from './phone-google-accounts'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotGoogleConnect(props: {
   client: RpcClient | null
@@ -75,7 +78,7 @@ export function MobileBotGoogleConnect(props: {
   const [failed, setFailed] = useState(false)
   const fail = () => {
     setFailed(true)
-    props.showToast(t('bots.errors.generic', 'Something went wrong. Try again.'))
+    failToast(props.showToast, t('bots.errors.generic', 'Something went wrong. Try again.'))
   }
 
   const turnOn = () => {
@@ -100,18 +103,18 @@ export function MobileBotGoogleConnect(props: {
     }
     setBusy(true)
     void (async () => {
-      googleSetupStart.interpret(
+      const { run } = googleSetupStart.interpret(
         await googleSetupStart.request(
           client,
           { botId: bot.id, from: 'add-connector' },
           { failWhenDisconnected: true }
         )
       )
-      if (signIn) {
+      if (signIn && googleSetupAwaitsKey(run)) {
         googleSetupAnswer.interpret(
           await googleSetupAnswer.request(
             client,
-            { botId: bot.id, card: 'path', values: ['import'] },
+            { botId: bot.id, card: 'path', values: ['import'], runId: run.id },
             { failWhenDisconnected: true }
           )
         )
@@ -145,8 +148,8 @@ export function MobileBotGoogleConnect(props: {
         return
       }
     })().catch((error: unknown) =>
-      props.showToast(
-        // The host's coded refusal says what the file is instead; anything else keeps the short line.
+      failToast(
+        props.showToast, // The host's coded refusal says what the file is instead; anything else keeps the short line.
         (error instanceof RpcRefusedError && hostCopyCodeText(hostCopyDataCode(error.data), t)) ||
           t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
         2400
@@ -161,9 +164,10 @@ export function MobileBotGoogleConnect(props: {
   useEffect(() => {
     void refresh()
   }, [refresh])
+  const connected = useContext(BotHostConnectedContext)
   const started = useRef(false)
   useEffect(() => {
-    if (started.current || !props.online || props.google.readAt < openedAt) {
+    if (started.current || !connected || props.google.readAt < openedAt) {
       return
     }
     if (host === 'connected' && !warning) {
@@ -199,7 +203,11 @@ export function MobileBotGoogleConnect(props: {
   const cancelHeader = (
     <SheetHeader
       title={t('bots.google.connect', 'Connect Google')}
-      leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+      leading={{
+        label: t('bots.google.cancel', 'Cancel'),
+        symbol: 'close',
+        onPress: props.onClose
+      }}
     />
   )
   if (host !== 'no-app') {
@@ -233,7 +241,11 @@ export function MobileBotGoogleConnect(props: {
     <>
       <SheetHeader
         title={t('bots.google.connect', 'Connect Google')}
-        leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.google.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.google.hostChoice.continue', 'Continue'),
           disabled: busy || !props.online,

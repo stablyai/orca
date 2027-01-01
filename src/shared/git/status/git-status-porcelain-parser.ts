@@ -1,17 +1,18 @@
+import { gitExecutableBitChange } from './git-executable-bit-change'
 import type { GitStatusEntry } from './git-status-types'
-import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import { isAtOrInsideLink } from '../paths/git-shared-link-rows'
 
 /** Parse porcelain v2 incrementally so callers can stop Git at the entry limit instead of buffering output past V8’s string ceiling.
  * Carry partial newline-delimited records between chunks. Defer unmerged u rows to caller resolution (using mW presence), but count them toward the cap. */
-export type BranchMetadata = {
+type BranchMetadata = {
   head?: string
   branch?: string
   upstreamName?: string
   upstreamAheadBehind?: { ahead: number; behind: number }
 }
 
-export type StatusPorcelainRecord =
+type StatusPorcelainRecord =
   | { type: 'entry'; entry: GitStatusEntry }
   | { type: 'unmerged'; line: string }
 
@@ -178,6 +179,8 @@ export class StatusPorcelainParser {
     const indexStatus = xy[0]
     const worktreeStatus = xy[1]
     const indexOid = parts[7]
+    // Git's submodule token describes the checkout; a staged gitlink compares commits only.
+    const stagedSubmoduleField = parts[2]?.startsWith('S') ? 'S...' : parts[2]
 
     if (line.startsWith('2 ')) {
       // Type-2 paths follow nine fixed fields, with oldPath after TAB; retain spaces for row actions and numstat keys.
@@ -189,9 +192,11 @@ export class StatusPorcelainParser {
           path,
           status: parseStatusChar(indexStatus),
           area: 'staged',
+          ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
           oldPath,
           indexOid,
-          ...submoduleStatusField(parts[2], indexStatus)
+          ...gitExecutableBitChange(parts[3], parts[4]),
+          ...submoduleStatusField(stagedSubmoduleField, indexStatus)
         })
       }
       if (worktreeStatus !== '.') {
@@ -213,8 +218,10 @@ export class StatusPorcelainParser {
         path,
         status: parseStatusChar(indexStatus),
         area: 'staged',
+        ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
         indexOid,
-        ...submoduleStatusField(parts[2], indexStatus)
+        ...gitExecutableBitChange(parts[3], parts[4]),
+        ...submoduleStatusField(stagedSubmoduleField, indexStatus)
       })
     }
     if (worktreeStatus !== '.') {

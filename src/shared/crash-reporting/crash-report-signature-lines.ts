@@ -71,7 +71,7 @@ function formatSignatureLocation(details: Record<string, CrashReportDetailValue>
 }
 
 /** Compact deterministic crash signature for triage bucketing across exit codes and fault sites. */
-export function formatCrashReportSignature(report: CrashSignatureSubject): string {
+function formatCrashReportSignature(report: CrashSignatureSubject): string {
   const parts: string[] = [cleanSignatureToken(report.reason) ?? 'unknown']
   parts.push(...formatSignatureExitTokens(report))
   const location = formatSignatureLocation(report.details)
@@ -82,11 +82,14 @@ export function formatCrashReportSignature(report: CrashSignatureSubject): strin
   if (attribution) {
     parts.push(attribution)
   }
+  if (report.details.mainProcessDiedAbruptly === true) {
+    parts.push('whole-app-abrupt-exit')
+  }
   return parts.join(' | ')
 }
 
 /** Surface Crashpad fatal lines above details: Chromium CHECK’s bare STATUS_BREAKPOINT cannot identify the cause. */
-export function appendMinidumpSignatureLines(
+function appendMinidumpSignatureLines(
   lines: string[],
   details: Record<string, CrashReportDetailValue>
 ): void {
@@ -97,6 +100,10 @@ export function appendMinidumpSignatureLines(
     const offset = details.minidumpFaultingModuleOffset
     const suffix = typeof offset === 'string' ? `+${offset}` : ''
     lines.push(`Faulting module: ${details.minidumpFaultingModule}${suffix}`)
+  }
+  const callerStack = cleanSignatureToken(details.minidumpCallerStack)
+  if (callerStack) {
+    lines.push(`Caller stack: ${callerStack}`)
   }
 }
 

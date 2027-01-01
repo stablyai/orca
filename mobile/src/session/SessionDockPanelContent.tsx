@@ -1,8 +1,8 @@
 import { memo } from 'react'
 import { MobileSourceControlRoutePanel } from '../source-control/MobileSourceControlRoutePanel'
 import { MobileFileExplorerPanel } from '../files/explorer/MobileFileExplorerPanel'
-import { MobileBotItemsDock } from '../bots/MobileBotItemsScreen'
-import type { BotPanelOpen } from '../bots/MobileBotPanel'
+import { MobileBotItemsDock } from '../bots/items/MobileBotItemsScreen'
+import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import type { ActivePanel } from './session-panel-host'
 
 export type SessionDockPanelContentProps = {

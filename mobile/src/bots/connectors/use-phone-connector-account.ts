@@ -2,18 +2,19 @@
 // bot-github-state: read on the route's reads and on refresh; a host the phone can't reach keeps the last.
 // `failed` carries the host's code, linear_off and github_off included.
 import { useCallback, useEffect } from 'react'
-import {
-  BOT_GITHUB_OFF,
-  type ConnectorGitHubState
-} from '../../../../src/shared/connector-bot-github-contract'
-import {
-  BOT_LINEAR_OFF,
-  type ConnectorLinearState
-} from '../../../../src/shared/connector-bot-linear-contract'
+import type { IMessageCard } from '#shared/connector-imessage-contract'
+import { BOT_GITHUB_OFF, type ConnectorGitHubState } from '#shared/connector-bot-github-contract'
+import { BOT_LINEAR_OFF, type ConnectorLinearState } from '#shared/connector-bot-linear-contract'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { HOST_OFFLINE, slackCall } from './bot-slack-operations'
-import { gitHubStateRead, linearStateRead } from './bot-connector-people-operations'
+import type { ConnectorDiscordState } from '#shared/connector-bot-discord-contract'
+import {
+  discordStateRead,
+  gitHubStateRead,
+  iMessageRead,
+  linearStateRead
+} from './bot-connector-people-operations'
 import {
   connectorReadCells,
   connectorReadKey,
@@ -130,6 +131,55 @@ export function usePhoneGitHubAccount(
     client,
     gitHubCells(connectorReadKey(hostKey, 'github')),
     readGitHub,
+    enabled,
+    again
+  )
+}
+
+const discordCells = accountCells<ConnectorDiscordState>()
+
+function readDiscord(client: RpcClient): Promise<Answer<ConnectorDiscordState>> {
+  return slackCall(
+    () => discordStateRead.request(hostReadClient(client)),
+    discordStateRead.interpret
+  )
+}
+
+export function usePhoneDiscordAccount(
+  client: RpcClient | null,
+  hostKey: string,
+  enabled: boolean,
+  again: number
+) {
+  return useConnectorAccount(
+    client,
+    discordCells(connectorReadKey(hostKey, 'discord')),
+    readDiscord,
+    enabled,
+    again
+  )
+}
+
+const iMessageCells = accountCells<IMessageCard | null>()
+
+function readIMessage(client: RpcClient): Promise<Answer<IMessageCard | null>> {
+  return slackCall(
+    () => iMessageRead.request(hostReadClient(client), { action: 'state' }),
+    iMessageRead.interpret
+  )
+}
+
+/** Which of the host's bots its iMessage answers for. */
+export function usePhoneIMessage(
+  client: RpcClient | null,
+  hostKey: string,
+  enabled: boolean,
+  again: number
+) {
+  return useConnectorAccount(
+    client,
+    iMessageCells(connectorReadKey(hostKey, 'imessage')),
+    readIMessage,
     enabled,
     again
   )

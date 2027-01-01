@@ -2,30 +2,26 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getAutomationUsageStatusLabel } from './automation-usage-model'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Worktree } from '#shared/worktree/types'
 import {
   AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUN_TABLE_GRID_CLASS,
-  AutomationRunIdentityCell,
-  AutomationRunResultCell,
-  AutomationRunSpendCell,
-  AutomationRunTableHeaderCells,
-  AutomationRunWorkspaceCell
+  AutomationRunTableCells,
+  AutomationRunTableHeaderCells
 } from './AutomationRunTableCells'
 import { isAutomationRunFolded } from './automation-run-occurrences'
-import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import {
   getAutomationRunHistoryArrowTarget,
+  getFocusedAutomationRunId,
   isAutomationRunHistoryArrowKey,
   shouldHandleAutomationRunHistoryKey
 } from './automation-run-history-keyboard-navigation'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 
 // Base height covers date/workspace/padding; only folded occurrence text adds a line.
 const RUN_ROW_HEIGHT_PX = 57
@@ -41,7 +37,7 @@ const RUN_ROW_HEADER_SURFACE_CLASS =
 type AutomationRunHistoryProps = {
   runs: AutomationRun[]
   automationId: string
-  worktreeMap: ReadonlyMap<string, Worktree>
+  worktreeMap: ReadonlyMap<string, Pick<Worktree, 'displayName'>>
   /** Set when the history read failed; the runs below are unknown, not zero. */
   notice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void
@@ -70,7 +66,6 @@ export function AutomationRunHistory({
   onOpenRun
 }: AutomationRunHistoryProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const containerRef = React.useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
@@ -198,9 +193,14 @@ export function AutomationRunHistory({
       }
 
       if (isAutomationRunHistoryArrowKey(event.key)) {
+        // Tab moves focus without selecting, so start from the focused row when there is one.
+        const focusedRunId = getFocusedAutomationRunId(event.target, containerRef.current)
         const targetRun = getAutomationRunHistoryArrowTarget({
           runs: input.runs,
-          selectedRunId: input.selectedRun?.id ?? null,
+          selectedRunId:
+            focusedRunId && input.runs.some((run) => run.id === focusedRunId)
+              ? focusedRunId
+              : (input.selectedRun?.id ?? null),
           key: event.key
         })
         if (targetRun) {
@@ -208,13 +208,15 @@ export function AutomationRunHistory({
           setSelectedRunState({ automationId: input.automationId, runId: targetRun.id })
           // Enter follows focused controls; defer focus until scrolling mounts the selected row.
           pendingFocusRunIdRef.current = targetRun.id
+          // An already selected target changes no index, so the selection effect would not scroll to it.
+          virtualizer.scrollToIndex(input.runs.indexOf(targetRun), { align: 'auto' })
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [virtualizer])
 
   React.useEffect(() => {
     if (selectedIndex >= 0) {
@@ -263,14 +265,6 @@ export function AutomationRunHistory({
                 return null
               }
               const runWorktree = run.workspaceId ? (worktreeMap.get(run.id) ?? null) : null
-              const workspaceLabel = getAutomationRunWorkspaceDisplay(
-                {
-                  run,
-                  worktree: runWorktree
-                },
-                t
-              )
-              const usageLabel = getAutomationUsageStatusLabel(run.usage, t, intlLocale)
               return (
                 <div
                   key={virtualRow.key}
@@ -297,14 +291,7 @@ export function AutomationRunHistory({
                       onOpenRun(run)
                     }}
                   >
-                    <AutomationRunIdentityCell run={run} />
-                    <AutomationRunResultCell status={run.status} />
-                    <AutomationRunWorkspaceCell display={workspaceLabel} />
-                    <AutomationRunSpendCell
-                      estimatedCostUsd={run.usage?.estimatedCostUsd}
-                      usageKnown={run.usage?.status === 'known'}
-                      title={usageLabel}
-                    />
+                    <AutomationRunTableCells run={run} worktree={runWorktree} />
                   </button>
                 </div>
               )

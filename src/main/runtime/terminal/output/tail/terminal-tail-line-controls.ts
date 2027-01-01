@@ -20,6 +20,16 @@ export function trimTerminalLineRight(line: string): string {
   return end === line.length ? line : line.slice(0, end)
 }
 
+// A later chunk can continue the line, so keep its trailing blanks unless they would crowd out its text.
+export function retainPartialLineBlanks(line: string): string {
+  return line.length > MAX_TAIL_PARTIAL_CHARS ? trimTerminalLineRight(line) : line
+}
+
+// After trailing blanks the cursor is kept, so a later carriage return overwrites instead of clearing.
+export function isDefaultTailCursor(partialLine: string, column: number): boolean {
+  return column === partialLine.length && trimTerminalLineRight(partialLine) === partialLine
+}
+
 export function splitRetainedTerminalTailSegments(value: string): {
   completeSegments: string[]
   partialSegment: string
@@ -86,7 +96,17 @@ export function splitRetainedTerminalTailSegments(value: string): {
 }
 
 // The splitter gives us a fresh array. Reuse it unless the character limit drops a prefix.
-export function consumeTerminalTailCompleteSegments(segments: string[]): string[] {
+export function consumeTerminalTailCompleteSegments(segments: string[], source: string): string[] {
+  // Plain rows together cannot exceed the length of the chunk they came from.
+  if (
+    segments.length > 1 &&
+    source.length <= MAX_TAIL_CHARS &&
+    !source.includes('\r') &&
+    !source.includes('\u001b') &&
+    !source.includes('\u0008')
+  ) {
+    return segments
+  }
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
     const line = applyTerminalLineControls(segments[index]!).text
@@ -127,6 +147,21 @@ function isTrailingEraseToLineEnd(value: string, escIndex: number): boolean {
     return value.charCodeAt(escIndex + 2) === 0x30 && value.charCodeAt(escIndex + 3) === 0x4b
   }
   return false
+}
+
+// zsh marks output without a final newline with `%` (`#` for root), then pads until it wraps to a new row.
+const ZSH_UNFINISHED_LINE_MARK = /[%#] {9,}\r \r/g
+
+/** Turns zsh's mark into the line break it makes on screen, so the prompt does not overwrite the output. */
+export function breakZshUnfinishedLines(text: string): string {
+  let start = 0
+  return text.replace(ZSH_UNFINISHED_LINE_MARK, (mark, offset: number) => {
+    // A mark leaves the cursor at the start of a line, so only what follows the last one counts.
+    const sinceLastMark = text.slice(start, offset)
+    start = offset + mark.length
+    const line = sinceLastMark.slice(sinceLastMark.lastIndexOf('\n') + 1)
+    return applyTerminalLineControls(line).cursorColumn > 0 ? '\n' : mark
+  })
 }
 
 export function applyTerminalLineControls(line: string): {
@@ -206,7 +241,7 @@ export function applyTerminalLineControls(line: string): {
       }
       if (parsed.final === 'K') {
         const mode = parsed.firstParam ?? 0
-        if (mode === 0) {
+        if (mode === 0 && cursor < chars.length) {
           chars.length = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor
         } else if (mode === 1) {
           const deleteCount = Math.min(cursor + 1, chars.length)
@@ -232,7 +267,6 @@ export function applyTerminalLineControls(line: string): {
   return { text: chars.join(''), cursorColumn: cursor, hadControl: true }
 }
 
-// ESC[K past the end grows `chars` with holes; read them as 0.
 function codeAt(chars: string[], index: number): number {
   return chars[index]?.charCodeAt(0) ?? 0
 }

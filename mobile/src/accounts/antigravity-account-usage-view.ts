@@ -1,4 +1,4 @@
-import { hasUsageData } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
 import {
   ProviderRateLimitsSchema,
   type AccountsSnapshot,
@@ -17,7 +17,7 @@ export type AntigravityAccountRowUsage =
   | { kind: 'live'; limits: ProviderRateLimits }
   | { kind: 'cached'; limits: ProviderRateLimits }
 
-export type AntigravityAccountRowView = {
+type AntigravityAccountRowView = {
   id: string
   email: string | null
   displayName?: string
@@ -87,7 +87,7 @@ export function resolveAntigravityAccountView({
       showsLiveInSection: false,
       changed: false,
       streamActiveId,
-      missingActiveAccountId: null
+      missingActiveAccountId: listedState ? streamActiveId : null
     }
   }
 
@@ -114,7 +114,7 @@ export function resolveAntigravityAccountView({
     activeRowExists &&
     (accountStamp === undefined || accountStamp.id === activeAccountId)
   const liveHasRenderableReading =
-    liveUsage !== null && (hasUsageData(liveUsage) || liveUsage.status === 'error')
+    liveUsage !== null && (hasWindowsOrPrepaidBalance(liveUsage) || liveUsage.status === 'error')
   const showsLiveInSection = liveMatchesActiveRow && liveHasRenderableReading
 
   const streamById = new Map(streamAccounts.map((account) => [account.accountId, account]))
@@ -123,7 +123,7 @@ export function resolveAntigravityAccountView({
     if (
       account.rateLimits &&
       account.rateLimits.provider === 'antigravity' &&
-      hasUsageData(account.rateLimits)
+      hasWindowsOrPrepaidBalance(account.rateLimits)
     ) {
       cachedById.set(account.accountId, account.rateLimits)
     }

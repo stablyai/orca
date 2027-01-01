@@ -1,21 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, realpath, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  SKILL_SHARE_NAME_TAKEN_ERROR,
-  type SkillSharePreview,
-  type SkillShareProgress,
-  type SkillSharePublishInput,
-  type SkillSharePublishOperation
-} from '../../../shared/skills/sharing/skill-sharing-contract'
-import type { SkillCloudVersion } from '../../../shared/skills/sharing/skill-cloud-contract'
+import type {
+  SkillSharePreview,
+  SkillShareProgress,
+  SkillSharePublishInput,
+  SkillSharePublishOperation
+} from '#shared/skills/sharing/skill-sharing-contract'
+import type { SkillCloudVersion } from '#shared/skills/sharing/skill-cloud-contract'
 import {
   createSkillBundleArchive,
   type CreatedSkillBundle
 } from '../bundle-archive/skill-bundle-creation'
 import type { SkillCloudService } from '../cloud/skill-cloud-package-service'
-import { SkillCloudRequestError } from '../cloud/skill-cloud-request-error'
 import { readSkillInstallReceipt } from '../transaction-state/skill-install-provenance'
+import { findOwnedSharePackageId } from './skill-share-package-target'
 
 const PREPARATION_TTL_MS = 30 * 60 * 1000
 const MAX_PREPARATIONS = 8
@@ -191,12 +190,7 @@ export class SkillSharePreparationService {
         version = published.value
         preparation.publishedVersion = version
       }
-      onProgress?.({
-        preparationId: input.preparationId,
-        phase: 'publishing',
-        bytesSent: preparation.created.compressedBytes,
-        totalBytes: preparation.created.compressedBytes
-      })
+      onProgress?.({ preparationId: input.preparationId, phase: 'publishing' })
       const shared = await this.cloud.createShare(version.packageId, {
         idempotencyKey: shareIdempotencyKey(input.preparationId),
         signal: controller.signal
@@ -219,13 +213,8 @@ export class SkillSharePreparationService {
 
   // Cloud names have one live package; its id is part of archive identity.
   private async packageIdForName(bundleName: string): Promise<string> {
-    const owned = await this.cloud.findOwnedPackageId(bundleName, {}).catch((error: unknown) => {
-      throw error instanceof SkillCloudRequestError && error.code === 'skill_package_name_taken'
-        ? new Error(SKILL_SHARE_NAME_TAKEN_ERROR, { cause: error })
-        : error
-    })
     // Preview works signed out; publish handles authentication.
-    return (owned.status === 'ok' && owned.value) || randomUUID()
+    return (await findOwnedSharePackageId(this.cloud, bundleName)) ?? randomUUID()
   }
 
   cancel(preparationId: string): void {

@@ -1,4 +1,5 @@
-import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 
 // Capture in the renderer from local webviews or streamed images so local and remote panes share markup delivery.
 
@@ -22,7 +23,7 @@ export async function captureMarkupBaseImage(
   return captureFromImage(source.element)
 }
 
-export const WEBVIEW_CAPTURE_DEADLINE_MS = 10_000
+const WEBVIEW_CAPTURE_DEADLINE_MS = 10_000
 
 // The webview's readback until it settles, even after the Draw that started it gave up on it.
 const pendingWebviewCaptures = new WeakMap<Electron.WebviewTag, Promise<MarkupBaseImage>>()
@@ -65,6 +66,7 @@ async function captureFromWebview(webview: Electron.WebviewTag): Promise<MarkupB
 }
 
 async function captureWebviewImage(webview: Electron.WebviewTag): Promise<MarkupBaseImage> {
+  await resetBrowserPinchZoom(webview)
   const native = await webview.capturePage()
   if (native.isEmpty()) {
     throw new Error('markup: webview capturePage returned an empty image')

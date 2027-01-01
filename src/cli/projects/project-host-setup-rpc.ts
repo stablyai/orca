@@ -1,39 +1,15 @@
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { findProjectHostSetup } from '#shared/project/host-setup/project-host-setup-target'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { findProjectHostSetup } from '../../shared/project/host-setup/project-host-setup-target'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { isRepoKeyedProjectId } from '../../shared/project/host-setup/project-host-setup-projection'
-import type {
-  ProjectHostSetup,
-  ProjectHostSetupExistingFolderArgs
-} from '../../shared/project/project-types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+  getProjectIdentityKey,
+  isRepoKeyedProjectId
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { hostFilterMatchesHostId } from '../hosts/execution-host-flag'
-
-export async function callProjectHostSetup<TResult>(
-  client: HandlerContext['client'],
-  method: string,
-  params?: unknown
-): Promise<RuntimeRpcSuccess<TResult>> {
-  try {
-    // Preserve absent params; explicitly passing undefined changes the request shape.
-    return params === undefined
-      ? await client.call<TResult>(method)
-      : await client.call<TResult>(method, params)
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'This Orca server does not support project host setup yet. Update Orca on the server and try again.'
-      )
-    }
-    throw error
-  }
-}
 
 // Without --host the server updates the first setup with this id, so that setup's host owns --path.
 export async function getSetupUpdatePathHostId(
@@ -41,13 +17,19 @@ export async function getSetupUpdatePathHostId(
   setupId: string,
   hostId: ExecutionHostId | undefined
 ): Promise<ExecutionHostId | undefined> {
-  if (hostId !== undefined || client.isRemote) {
+  return client.isRemote ? hostId : await readSetupHostId(client, setupId, hostId)
+}
+
+/** The host a setup belongs to: `hostId` when the caller named one, else the server's record. */
+export async function readSetupHostId(
+  client: HandlerContext['client'],
+  setupId: string,
+  hostId: ExecutionHostId | undefined
+): Promise<ExecutionHostId | undefined> {
+  if (hostId !== undefined) {
     return hostId
   }
-  const { result } = await callProjectHostSetup<{ setups: ProjectHostSetup[] }>(
-    client,
-    'projectHostSetup.list'
-  )
+  const { result } = await client.call('projectHostSetup.list')
   return findProjectHostSetup(result.setups, { setupId })?.hostId
 }
 
@@ -59,15 +41,12 @@ export async function assertCliCanSetUpFolder(
   if (kind !== 'folder' || !isRepoKeyedProjectId(projectId)) {
     return
   }
-  const { result } = await callProjectHostSetup<{ setups: ProjectHostSetup[] }>(
-    client,
-    'projectHostSetup.list'
-  )
+  const { result } = await client.call('projectHostSetup.list')
   const host = parseExecutionHostId(hostId)
   const pathKey = normalizeRuntimePathForComparison(path)
   const ownSetup =
     host !== null &&
-    result.setups.some(
+    result.setups.find(
       (setup) =>
         setup.projectId === projectId &&
         hostFilterMatchesHostId(host, setup.hostId) &&
@@ -80,5 +59,20 @@ export async function assertCliCanSetUpFolder(
       'invalid_argument',
       'This project has no folder set up at that path on this host. Run `orca project setups` with the same --project and --host to see its folders. To link a folder project to another host, use the Orca app.'
     )
+  }
+  // These releases persist a cross-host source pin even for a folder’s own registration.
+  if (projectId === getProjectIdentityKey({ id: ownSetup.repoId })) {
+    const { result: status } = await client.call('status.get')
+    const version = status.appVersion
+    if (
+      version &&
+      hasReachedAppVersion(version, '1.4.312') &&
+      !hasReachedAppVersion(version, '1.4.317')
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'Running setup again can disable automatic Git detection for this folder. Update the Orca server to 1.4.317 or later and try again.'
+      )
+    }
   }
 }

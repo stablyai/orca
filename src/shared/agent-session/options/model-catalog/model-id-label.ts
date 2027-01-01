@@ -1,4 +1,8 @@
+import { optionCatalogAgent } from '../option-catalog-agent'
 import { parseDshModelTuple } from './dsh-model-id'
+import { claudeVersionedFamily } from './legacy-agent-models'
+
+const OPENAI_O_NAME_PART = /^(?:4o|o[134])$/
 
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
@@ -26,6 +30,10 @@ export function labelFromModelId(id: string): string {
         if (/^deepseek$/i.test(part)) {
           return 'DeepSeek'
         }
+        // OpenAI's "o" is part of the name, not a size unit like 8b or 32k.
+        if (OPENAI_O_NAME_PART.test(part)) {
+          return part
+        }
         return part.length <= 3 && /^\d/.test(part)
           ? part.toUpperCase()
           : part.charAt(0).toUpperCase() + part.slice(1)
@@ -38,6 +46,13 @@ export function labelFromModelId(id: string): string {
 export function unlistedModelLabel(agent: string, modelId: string): string {
   const label = labelFromModelId(modelId)
   return agent === 'claude' ? withoutClaudeVendor(label) : label
+}
+
+/** Names a saved Claude model the agent did not list; other agents' and custom ids stay literal. */
+export function savedModelLabel(agent: string, modelId: string): string {
+  return optionCatalogAgent(agent) === 'claude' && claudeVersionedFamily(modelId)
+    ? unlistedModelLabel('claude', modelId)
+    : modelId
 }
 
 /** Drops a leading `Claude ` vendor only before a model name: version-first legacy names keep it (`Claude 3.5 Sonnet`, not `3.5 Sonnet`). */

@@ -1,7 +1,8 @@
-import { checkpointTerminalPaneAccounts } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { checkpointTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
-import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { hasInProcessTerminalSessions } from '../../../providers/pty/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
   setKnownLocalDaemonPidReader,
@@ -18,6 +19,7 @@ import {
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getAllDaemonAdapters,
@@ -39,7 +41,7 @@ import {
 } from '../../permissions/daemon-tcc-attribution'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import {
   canStartDeferredDaemonForManualRestart as canManualRestartDeferred,
   cancelDeferredDaemonProviderInit,
@@ -101,7 +103,8 @@ export const ensureDaemonPtyProviderInitialized = () =>
   ensureDeferredDaemonProviderInitialized(() => adapter)
 export const ensureDaemonPtyProviderInitializedWithOutcome = () =>
   ensureDeferredDaemonProviderInitializedWithOutcome(() => adapter)
-export const startDeferredDaemonForManualRestart = () => startManualRestartDeferred(() => adapter)
+export const startDeferredDaemonForManualRestart = (restartOwner?: DaemonEndpointIdentity) =>
+  startManualRestartDeferred(() => adapter, restartOwner)
 export const getDaemonSpawner = (): DaemonSpawner | null => spawner
 
 export const withDeferredDaemonEmptyProof = <T>(
@@ -124,6 +127,20 @@ export const isDeferredDaemonProvenEmpty = (): Promise<boolean> =>
   )
 
 export const getRetainedRelayClients = (): Set<DaemonClient> => retainedRelays
+
+/** Daemons kept only for their chats: each gave its terminals to the current daemon and starts no more.
+ *  Never connect to ask: an empty daemon can exit when its only client leaves. */
+export const chatOnlyDaemonProtocols = (): number[] =>
+  [...retainedRelays]
+    .filter((client) => client.getDaemonIdentity()?.retainedForChats)
+    .map((client) => client.protocolVersion)
+
+/** Protocols whose terminals the provider can list, plus those that no longer run any. */
+export const askedDaemonProtocols = (provider: DaemonProvider): Set<number> =>
+  new Set([
+    ...getAllDaemonAdapters(provider).map((each) => each.protocolVersion),
+    ...chatOnlyDaemonProtocols()
+  ])
 
 /** Degraded providers spawn fresh terminals in-process until their routing recovers to the daemon. */
 export function daemonOwnsFreshPersistentPtys(): boolean {
@@ -150,8 +167,6 @@ export function getDaemonEndpointFacts() {
     protocolVersion: PROTOCOL_VERSION
   }
 }
-
-export type DaemonEndpointFacts = NonNullable<ReturnType<typeof getDaemonEndpointFacts>>
 
 /** Read the daemon's build from its record: it may outlive the app version now running. */
 export const readDaemonPidRecord = (): ParsedDaemonPid | null =>
@@ -239,19 +254,8 @@ export async function listLiveDaemonSessions(): Promise<SessionInfo[] | null> {
   return sessions?.map(({ protocolVersion: _protocolVersion, ...session }) => session) ?? null
 }
 
-/** Live sessions plus chat relays across every daemon generation; null when one cannot answer. */
-export async function countLiveDaemonSessionsAndRelays(): Promise<number | null> {
-  const counts = adapter
-    ? await listEveryDaemonGeneration(adapter, async (a) => {
-        const { sessions, liveRelays } = await a.listSessionsAndRelays()
-        return [sessions.length + liveRelays]
-      })
-    : null
-  return counts?.reduce((sum, count) => sum + count, 0) ?? null
-}
-
 /** Like listLiveDaemonSessions, with the protocol of the daemon generation owning each session. */
-export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
+async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
   return adapter
     ? listEveryDaemonGeneration(adapter, async (a) =>
         (await a.listSessions()).map((session) => ({
@@ -263,23 +267,25 @@ export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessio
 }
 
 /** Terminals the degraded provider ran in-process; none outside degraded mode. */
-export async function countInProcessFallbackTerminals(): Promise<number> {
-  return adapter instanceof DegradedDaemonPtyProvider
-    ? (await adapter.fallback.listProcesses()).length
-    : 0
+export async function listInProcessFallbackTerminals(): Promise<PtyProcessInfo[]> {
+  return adapter instanceof DegradedDaemonPtyProvider ? adapter.fallback.listProcesses() : []
 }
 
 /** Every terminal that ends with this process: degraded fallback ones, or all of them when no daemon is installed. */
-export async function countInProcessTerminals(): Promise<number> {
+export async function listInProcessTerminals(): Promise<PtyProcessInfo[]> {
   if (adapter) {
-    return countInProcessFallbackTerminals()
+    return listInProcessFallbackTerminals()
   }
   const local = getLocalPtyProvider()
   // A disconnected daemon provider stays installed as the local provider; it cannot be counted here.
   if (!(local instanceof LocalPtyProvider)) {
     throw new Error('No daemon is installed, and terminals do not run on the in-process provider')
   }
-  return (await local.listProcesses()).length
+  return local.listProcesses()
+}
+
+export async function countInProcessTerminals(): Promise<number> {
+  return (await listInProcessTerminals()).length
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */

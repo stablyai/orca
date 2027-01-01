@@ -1,6 +1,6 @@
 // The host's MCP servers: yours (with Add), a plugin's, and the ones set up inside its agents, each
 // group a grouped list like Settings › Tools, with the agents a server is on for on the right.
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { Pressable, type HostInstance } from 'react-native'
 import { ArrowDownToLine, Copy, MoreHorizontal, Plus } from 'lucide-react-native'
 import {
@@ -13,7 +13,9 @@ import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { formatList } from '../i18n/list-format'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { PickedRowContext } from '../layout/list-beside'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -111,6 +113,7 @@ function McpServerRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
+  const current = useContext(PickedRowContext) === server.id
   // Only the host says a key is missing: an older host's unreadable entry may still be a sign-in.
   const keyMissing = server.keyMissing === true
   const orcaNeedsSignIn =
@@ -137,6 +140,7 @@ function McpServerRow(props: {
   return (
     <ListRow
       emphasis="content"
+      current={current}
       title={mcpServerTitle(server)}
       subtitle={
         keyMissing
@@ -192,9 +196,7 @@ function DiscoveredRow(props: {
   const only =
     entry.projectNames.length > 0
       ? t('mcpServers.projectsOnly', '{{projects}} only', {
-          projects: new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(
-            entry.projectNames
-          )
+          projects: formatList(t, entry.projectNames, intlLocale, { type: 'unit', style: 'short' })
         })
       : null
   return (

@@ -1,20 +1,25 @@
 import {
+  AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
   AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   type AgentSessionTextAppendCapabilities,
   agentSessionTextAppendRequest
-} from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
+} from '#shared/agent-session/view/live-read/agent-session-text-append'
 import type {
   AgentSessionPromptSuggestion,
   AgentSessionSubscribeEvent
-} from '../../../../../src/shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
-import { decodeHostStatusReply, readHostStatusReply } from '../../../query/host-status-query'
+import {
+  decodeHostStatusReply,
+  hostConnectionEpoch,
+  readHostStatusReply
+} from '../../../query/host-status-query'
 import {
   readRuntimeStatusProbe,
   recordRuntimeStatusProbe
@@ -25,6 +30,7 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
   promptSuggestions: boolean
+  liveTextViewer: boolean
   subscribeInstallsHost: boolean
 }
 
@@ -35,11 +41,18 @@ function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscri
       toolOutputAppend: advertised.includes(AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY)
     }),
     promptSuggestions: advertised.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY),
+    liveTextViewer: advertised.includes(AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY),
     subscribeInstallsHost: advertised.includes(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
     )
   }
 }
+
+// A chat-only read omits browser setup, so keep its answer out of the full host status.
+const relayedCapabilities = new WeakMap<
+  RpcClient,
+  { epoch: string; value: HostSubscribeCapabilities }
+>()
 
 export function cachedHostSubscribeCapabilities(
   client: RpcClient
@@ -51,7 +64,11 @@ export function cachedHostSubscribeCapabilities(
     status = shell.data
   }
   // A recorded null probe means the probe already failed; keep empty caps instead of re-probing.
-  return status === undefined ? null : decodeSubscribeCapabilities(status?.capabilities ?? [])
+  if (status !== undefined) {
+    return decodeSubscribeCapabilities(status?.capabilities ?? [])
+  }
+  const saved = relayedCapabilities.get(client)
+  return saved?.epoch === hostConnectionEpoch(client) ? saved.value : null
 }
 
 // Read alongside or before subscribe so the first open knows which capabilities the host accepts.
@@ -62,15 +79,27 @@ export async function hostSubscribeCapabilities(
   if (cached) {
     return cached
   }
+  const epoch = hostConnectionEpoch(client)
+  const relayed = client.requestRoute?.(undefined).intermediary
   const reply = await readHostStatusReply(client, {
     timeoutMs: 15_000,
-    failWhenDisconnected: true
+    failWhenDisconnected: true,
+    // A chat can resume without waiting for the desktop to start a browser for the server.
+    ...(relayed && { envelope: { skipBrowserHost: true } })
   }).catch(() => null)
-  const landed = reply ? decodeHostStatusReply(reply) : null
-  if (landed) {
-    recordRuntimeStatusProbe(client, landed.status)
+  if (hostConnectionEpoch(client) !== epoch) {
+    return cachedHostSubscribeCapabilities(client) ?? decodeSubscribeCapabilities([])
   }
-  return decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
+  const landed = reply ? decodeHostStatusReply(reply) : null
+  const value = decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
+  if (landed) {
+    if (relayed) {
+      relayedCapabilities.set(client, { epoch, value })
+    } else {
+      recordRuntimeStatusProbe(client, landed.status)
+    }
+  }
+  return value
 }
 
 export type PromptSuggestionNegotiation = {

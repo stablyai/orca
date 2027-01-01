@@ -11,7 +11,7 @@ import {
   stopFollowingNativeChatVideoPictures
 } from './native-chat-video-picture'
 
-export const NATIVE_CHAT_VIDEO_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5]
+const NATIVE_CHAT_VIDEO_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5]
 
 type PlayerState = {
   time: number
@@ -92,15 +92,13 @@ export function useNativeChatVideoPlayer(
   // Opening a note on another frame moves the video there.
   useEffect(() => {
     const video = videoRef.current
-    if (
-      focusTime === undefined ||
-      !video ||
-      !nativeChatVideoHasLength(video) ||
-      nativeChatSameVideoFrame(video.currentTime, focusTime)
-    ) {
+    if (focusTime === undefined || !video || !nativeChatVideoHasLength(video)) {
       return
     }
     video.pause()
+    if (nativeChatSameVideoFrame(video.currentTime, focusTime)) {
+      return
+    }
     void seekNativeChatVideo(video, focusTime).catch(() => undefined)
   }, [focusTime])
 

@@ -6,8 +6,8 @@ import {
   pluginLockEntrySchema,
   type PluginLockEntry,
   type PluginLockfile
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/installation/plugin-install-lockfile'
+import { isQualifiedPluginKey } from '#shared/plugins/manifest/plugin-manifest'
 import { writePluginFileAtomically } from './plugin-atomic-file-write'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 
@@ -63,6 +63,18 @@ export async function readPluginInstallProvenance(
   } catch {
     return null
   }
+}
+
+export async function discardUnpublishedPluginVersion(
+  pluginDir: string,
+  contentHash: string
+): Promise<void> {
+  const metadata = provenancePath(pluginDir, contentHash)
+  if ((await readPluginCurrentPointer(pluginDir)) === contentHash) {
+    return
+  }
+  await rm(join(pluginDir, contentHash), { recursive: true, force: true })
+  await rm(metadata, { force: true })
 }
 
 /** Automatic approval must verify the published bytes for this key, even after an interrupted install. */

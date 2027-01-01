@@ -1,7 +1,7 @@
 import type {
   DiffLineCounts,
   LargeDiffRenderLimit
-} from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+} from '#shared/source-control/diff/large-diff-render-limit'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
@@ -56,6 +56,9 @@ export function isUnchangedDiffSectionReload(
   }
   // Only text diffs compare by content; binary/image results carry data this can't see.
   if (current.diffResult?.kind !== 'text' || next.diffResult?.kind !== 'text') {
+    return false
+  }
+  if (current.diffResult.modifiedIsSymlink !== next.diffResult.modifiedIsSymlink) {
     return false
   }
   const currentLimit = current.largeDiffRenderLimit

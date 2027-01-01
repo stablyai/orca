@@ -1,14 +1,15 @@
+import type { CustomCliAgentRowInput } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
-import type { EventProps } from '../../../../../../shared/telemetry/telemetry-event-classification'
-import type { StartupCommandDelivery } from '../../../../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   SavedResumeStartupSource,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
-import type { AgentPaneLaunchRequest } from '../../../../../../shared/agent-launch/contracts/agent-pane-launch-request'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
+import type { AgentPaneLaunchRequest } from '#shared/agent-launch/contracts/agent-pane-launch-request'
 
 export type PtyPaneStartup = {
   /** Absent when the startup carries only spawn env, e.g. a paired viewer's plain terminal (#39852). */
@@ -20,12 +21,14 @@ export type PtyPaneStartup = {
   env?: Record<string, string>
   envToDelete?: string[]
   launchConfig?: SleepingAgentLaunchConfig
+  customCliAgent?: CustomCliAgentRowInput
   resumeProviderSession?: AgentProviderSessionMetadata
   /** `saved`: a resume built from saved facts, which the host refuses for a chat's conversation. */
   resumeOrigin?: 'saved'
   resumeSource?: SavedResumeStartupSource
   launchToken?: string
   launchAgent?: TuiAgent
+  trustWorktreeId?: string
   /** The agent launch the pane's own spawn starts, instead of `command`. */
   agentLaunch?: AgentPaneLaunchRequest
   freshAgentLaunch?: FreshWorkspaceAgentLaunch

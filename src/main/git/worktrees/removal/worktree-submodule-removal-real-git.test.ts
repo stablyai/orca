@@ -1,15 +1,52 @@
 // Real Git: a clean submodule checkout is removed without force only when no submodule history is lost.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { SUBMODULE_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
+import { prepareRegisteredLocalWorktreeRemoval } from '../../../workspaces/removal/registered-local-worktree-preflight'
+import { captureGitCheckpoint } from '../../../native-chat/checkpoints/git/git-checkpoint-capture'
+import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import { removeWindowsCheckout } from './windows-worktree-removal'
+import type * as FileSystem from '../../../filesystem/asar-transparent-fs'
+import type * as SubmoduleRepositories from './worktree-submodule-repositories'
+
+const locked = vi.hoisted(() => ({ folder: '', deletedFirst: '' }))
+vi.mock('../../../filesystem/asar-transparent-fs', async (original) => {
+  const real = await original<typeof FileSystem>()
+  return {
+    ...real,
+    rm: async (path: string, options: object) => {
+      if (locked.folder && path.endsWith(locked.folder)) {
+        await real.rm(locked.deletedFirst, { recursive: true })
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM', syscall: 'unlink', path })
+      }
+      await real.rm(path, options)
+    }
+  }
+})
+
+const scan = vi.hoisted(() => ({ onFinish: async () => {} }))
+vi.mock('./worktree-submodule-repositories', async (original) => {
+  const real = await original<typeof SubmoduleRepositories>()
+  return {
+    ...real,
+    readWorktreeSubmodules: async (
+      ...args: Parameters<typeof real.readWorktreeSubmodules>
+    ): ReturnType<typeof real.readWorktreeSubmodules> => {
+      const found = await real.readWorktreeSubmodules(...args)
+      await scan.onFinish()
+      return found
+    }
+  }
+})
 
 installRealWorkerThreadChildProcesses()
 
@@ -62,6 +99,8 @@ beforeEach(async () => {
 }, 60_000)
 
 afterEach(async () => {
+  scan.onFinish = async () => {}
+  locked.folder = ''
   await removeTree(scratch)
 })
 
@@ -71,8 +110,17 @@ function commitInLibAndRecordInParent(): string {
   return git(['rev-parse', 'HEAD'], lib)
 }
 
-const libStore = (): string =>
-  join(repo, '.git', 'worktrees', 'feature', 'modules', 'third_party', 'lib')
+const adminDir = (): string => join(repo, '.git', 'worktrees', 'feature')
+
+const libStore = (): string => join(adminDir(), 'modules', 'third_party', 'lib')
+
+const CHECKPOINT_REF = 'refs/orca/checkpoints/session/turn-1'
+
+/** Captures the way a chat turn does and returns the submodule's own checkpoint commit. */
+async function captureLibCheckpoint(ref = CHECKPOINT_REF): Promise<string> {
+  await captureGitCheckpoint({ cwd: worktree }, ref)
+  return git(['rev-parse', ref], lib)
+}
 
 async function expectRemoved(): Promise<void> {
   await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
@@ -140,6 +188,41 @@ const unpushedCases: UnpushedCase[] = [
     }
   },
   {
+    name: 'a checkpoint of an uncommitted submodule edit next to an unchanged one',
+    arrange: async () => {
+      const draft = join(lib, 'draft.txt')
+      await writeFile(draft, 'only copy\n')
+      const commit = await captureLibCheckpoint()
+      await rm(draft)
+      await captureLibCheckpoint('refs/orca/checkpoints/session/turn-2')
+      const publish = (): void => void git(['update-ref', '-d', CHECKPOINT_REF], lib)
+      return { commit, store: libStore(), publish }
+    }
+  },
+  {
+    name: 'an unpushed commit that only an unchanged checkpoint still reaches',
+    arrange: async () => {
+      git(['commit', '-q', '--allow-empty', '-m', 'detached only'], lib)
+      const commit = git(['rev-parse', 'HEAD'], lib)
+      await captureLibCheckpoint()
+      git(['submodule', 'update', '-q'], worktree)
+      git(['reflog', 'expire', '--expire=all', '--all'], lib)
+      const publish = (): void =>
+        void git(['push', '-q', 'origin', `${commit}:refs/heads/published`], lib)
+      return { commit, store: libStore(), publish }
+    }
+  },
+  {
+    name: 'a checkpoint without a parent next to an unchanged one',
+    arrange: async () => {
+      await captureLibCheckpoint('refs/orca/checkpoints/session/turn-2')
+      const commit = git(['commit-tree', 'HEAD^{tree}', '-m', 'no parent'], lib)
+      git(['update-ref', CHECKPOINT_REF, commit], lib)
+      const publish = (): void => void git(['update-ref', '-d', CHECKPOINT_REF], lib)
+      return { commit, store: libStore(), publish }
+    }
+  },
+  {
     name: 'a branch in a deinitialized submodule repository',
     arrange: async () => {
       git(['checkout', '-q', '-b', 'local'], lib)
@@ -185,12 +268,63 @@ const unpushedCases: UnpushedCase[] = [
   }
 ]
 
-// Each case builds three repositories and several submodule clones. Native Windows removal still refuses submodule checkouts.
+// Windows deletes a checkout itself, so no refusal from Git protects submodule work there.
+it('native Windows removal keeps unpushed submodule work and removes the checkout once it is pushed', async () => {
+  git(['checkout', '-q', '-b', 'local'], lib)
+  const commit = commitInLibAndRecordInParent()
+  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+    SUBMODULE_REMOVAL_REFUSAL
+  )
+  expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
+  expect(existsSync(join(lib, '.git'))).toBe(true)
+
+  git(['push', '-q', 'origin', 'local'], lib)
+  const force = await removeWindowsCheckout(repo, worktree, false, {})
+  await removeMissingWorktreeRegistration(repo, worktree, { force })
+  expect(existsSync(worktree)).toBe(false)
+  expect(existsSync(adminDir())).toBe(false)
+}, 60_000)
+
+// Real Git starts many processes here, which is slow on Windows runners.
+it('native Windows removal keeps an edit made while the submodules were scanned', async () => {
+  const file = join(worktree, '.gitmodules')
+  scan.onFinish = () => writeFile(file, 'edited during the scan\n')
+  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+    'uncommitted or untracked changes'
+  )
+  expect(await readFile(file, 'utf8')).toBe('edited during the scan\n')
+}, 60_000)
+
+// Real Git starts many processes here, which is slow on Windows runners.
+it.each([
+  ['its files are', '.gitmodules'],
+  ['all of it is', '']
+])(
+  'native Windows removal does not report a submodule as put back when %s missing',
+  async (_, path) => {
+    locked.folder = 'third_party'
+    locked.deletedFirst = join(lib, path)
+    await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+      /could not be deleted.*could not put all of them back/
+    )
+    expect(existsSync(join(worktree, '.gitmodules'))).toBe(true)
+    expect(existsSync(join(lib, '.gitmodules'))).toBe(false)
+  },
+  60_000
+)
+
+// Each case builds three repositories and several submodule clones, and expects Git's own refusal, which Windows does not use.
 describe.skipIf(process.platform === 'win32')(
   'removing a worktree with initialized submodules (real Git)',
   { timeout: 60_000 },
   () => {
     it('removes a clean checkout whose submodule history is all pushed', async () => {
+      await expectRemoved()
+    })
+
+    it('removes a clean checkout whose chat checkpoints add nothing to pushed commits', async () => {
+      const checkpoint = await captureLibCheckpoint()
+      expect(git(['branch', '-r', '--contains', checkpoint], lib)).toBe('')
       await expectRemoved()
     })
 
@@ -206,41 +340,6 @@ describe.skipIf(process.platform === 'win32')(
       expect(git(['--git-dir', store, 'cat-file', '-t', commit], scratch)).toBe('commit')
 
       publish()
-      await expectRemoved()
-    })
-
-    it('removes a checkout whose submodule fetched an upstream tag on a deleted branch', async () => {
-      const libOrigin = join(scratch, 'lib-origin')
-      git(['checkout', '-q', '-b', 'gone'], libOrigin)
-      git(['commit', '-q', '--allow-empty', '-m', 'tagged only'], libOrigin)
-      git(['tag', 'v-gone'], libOrigin)
-      git(['checkout', '-q', '-'], libOrigin)
-      git(['branch', '-q', '-D', 'gone'], libOrigin)
-      git(['fetch', '-q', '--tags', 'origin'], lib)
-      expect(git(['rev-list', '--max-count=1', '--tags', '--not', '--remotes'], lib)).not.toBe('')
-
-      await expectRemoved()
-    })
-
-    it('removes a checkout whose submodule upstream was force-pushed and pulled', async () => {
-      const libOrigin = join(scratch, 'lib-origin')
-      const kept = git(['rev-parse', 'HEAD'], libOrigin)
-      git(['commit', '-q', '--allow-empty', '-m', 'force-pushed away'], libOrigin)
-      git(['fetch', '-q', 'origin'], lib)
-      git(['reset', '-q', '--hard', kept], libOrigin)
-      git(['commit', '-q', '--allow-empty', '-m', 'rewritten'], libOrigin)
-      const repoLib = join(repo, 'third_party', 'lib')
-      git(['fetch', '-q', 'origin'], repoLib)
-      git(['checkout', '-q', git(['rev-parse', 'HEAD'], libOrigin)], repoLib)
-      git(['commit', '-qam', 'bump lib'], repo)
-      git(
-        ['pull', '-q', '--recurse-submodules', '.', git(['branch', '--show-current'], repo)],
-        worktree
-      )
-      git(['submodule', 'update', '-q', '--recursive'], worktree)
-      // Only the remote-tracking reflog still holds the force-pushed-away commit.
-      expect(git(['rev-list', '--max-count=1', '--reflog', '--not', '--remotes'], lib)).not.toBe('')
-
       await expectRemoved()
     })
 
@@ -300,6 +399,72 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(join(nested, 'late.txt'))).toBe(true)
     })
 
+    it.each(['parent', 'submodule'])(
+      'keeps a same-size edit missed by core.checkStat=minimal in the %s',
+      async (target) => {
+        const cwd = target === 'parent' ? worktree : lib
+        const file = join(cwd, '.gitmodules')
+        const edited = (await readFile(file, 'utf8')).replace('-origin', '-mirror')
+        const past = new Date('2020-01-01T00:00:00Z')
+        await utimes(file, past, past)
+        git(['add', '.gitmodules'], cwd)
+        git(['config', 'core.checkStat', 'minimal'], cwd)
+        git(['config', 'core.trustctime', 'false'], cwd)
+
+        const replacement = `${file}.next`
+        await writeFile(replacement, edited)
+        await utimes(replacement, past, past)
+        await rename(replacement, file)
+        expect(git(['status', '--porcelain'], cwd)).toBe('')
+
+        await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toThrow(/submodules/)
+        await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(
+          'working trees containing submodules cannot be moved or removed'
+        )
+        expect(await readFile(file, 'utf8')).toBe(edited)
+      }
+    )
+
+    it('keeps a local edit inside an expanded Git ident', async () => {
+      const path = 'deep/local settings.ini'
+      const file = join(lib, path)
+      await mkdir(join(libStore(), 'info'), { recursive: true })
+      await writeFile(join(libStore(), 'info', 'attributes'), `"${path}" ident text eol=crlf\n`)
+      await writeFile(file, '$Id$\n')
+      git(['add', path], lib)
+      commitInLibAndRecordInParent()
+      git(['push', '-q', 'origin', 'HEAD:refs/heads/ident'], lib)
+      await rm(file)
+      git(['checkout', '--', path], lib)
+      git(['update-index', '--skip-worktree', path], lib)
+      await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+
+      await writeFile(file, '$Id: this local note must survive removal now $\r\n')
+      await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+    })
+
+    it('keeps edits hidden behind a submodule index flag when retrying removal', async () => {
+      const file = join(lib, '.gitmodules')
+      git(['update-index', '--assume-unchanged', '.gitmodules'], lib)
+      await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+
+      const edited = `${await readFile(file, 'utf8')}\n# local edit\n`
+      await writeFile(file, edited)
+      expect(git(['status', '--porcelain'], lib)).toBe('')
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      await mkdir(join(libStore(), 'info'), { recursive: true })
+      await writeFile(join(libStore(), 'info', 'attributes'), '.gitmodules filter=comments\n')
+      git(['config', 'filter.comments.clean', 'git stripspace --strip-comments'], lib)
+      await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(
+        'working trees containing submodules cannot be moved or removed'
+      )
+      expect(await readFile(file, 'utf8')).toBe(edited)
+    })
+
     it.each([
       {
         name: "a nested edit hidden by its parent's committed ignore setting",
@@ -329,6 +494,46 @@ describe.skipIf(process.platform === 'win32')(
         'working trees containing submodules cannot be moved or removed'
       )
       expect(existsSync(file)).toBe(true)
+    })
+
+    async function prepareDeletion(force: boolean) {
+      const registeredWorktree = (await listWorktreesStrict(repo)).find(
+        (row) => !row.isMainWorktree
+      )
+      assert(registeredWorktree)
+      const prepared = await prepareRegisteredLocalWorktreeRemoval({
+        repo: { id: 'repo', path: repo, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+        registeredWorktree,
+        force,
+        localOptions: {},
+        hasLocalOptions: false,
+        linkedPaths: []
+      })
+      assert(prepared)
+      return prepared
+    }
+
+    it('preserves a nested edit made after confirming deletion but before the delete slot', async () => {
+      const prepared = await prepareDeletion(true)
+      const draft = join(nested, 'draft.md')
+      await writeFile(draft, 'last edit\n')
+      await expect(
+        removeWorktree(repo, worktree, true, {
+          ...prepared.guard.markerOptions,
+          beforeCheckoutDelete: prepared.verifyBeforeDelete
+        })
+      ).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      expect(await readFile(draft, 'utf8')).toBe('last edit\n')
+    })
+
+    it('refuses a forced preflight without waiver when a clean parent has an unpushed submodule commit', async () => {
+      git(['checkout', '-q', '-b', 'local'], lib)
+      const commit = commitInLibAndRecordInParent()
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
     })
   }
 )

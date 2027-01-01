@@ -1,5 +1,5 @@
 import type { IDisposable } from '@xterm/xterm'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { PtyTransport } from './pty-transport-types'
 
 export function reportActiveRendererPtyForPane(

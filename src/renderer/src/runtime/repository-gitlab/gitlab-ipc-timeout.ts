@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 
 /** Matches the bound `callRuntimeRpc` applies to the equivalent remote GitLab call. */
-export const GITLAB_IPC_TIMEOUT_MS = 30_000
+const GITLAB_IPC_TIMEOUT_MS = 30_000
 
 /** Bounds local GitLab IPC because main runs `glab` without a subprocess timeout. */
 export function withGitLabIpcTimeout<T>(

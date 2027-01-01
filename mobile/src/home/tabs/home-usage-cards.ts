@@ -8,10 +8,11 @@ import {
   hasRenderableUsage,
   type ProviderKey
 } from '../../accounts/usage/usage-selectors'
+import { accountPlace, accountPlaceNames, systemDefaultPlace } from '../../accounts/account-place'
 import type { AccountsSnapshot, ProviderRateLimits } from '../../accounts/accounts-snapshot'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../accounts/usage/codex-reset-credit'
-import { getCodexAccountDisplayDetail } from '../../../../src/shared/agent-accounts/codex-account-display-label'
-import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getCodexAccountDisplayDetail } from '#shared/agent-accounts/codex-account-display-label'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
 
 export type HomeUsageCard = {
   /** Usage provider id rendered by this card (e.g. 'claude', 'codex', 'grok', 'cursor'). */
@@ -22,7 +23,7 @@ export type HomeUsageCard = {
   accountId: string | null
   email: string | null
   displayName?: string
-  /** Claude's organization, or Codex's workspace plus an id prefix when accounts share an email. */
+  /** Claude's organization, or Codex's workspace plus an id prefix when accounts share an email; then the account's place. */
   subtitle: string | null
   /** Multi-account managed providers show account titles, Active badges, and empty placeholder bars. */
   managedProvider: boolean
@@ -80,6 +81,8 @@ export function selectHomeUsageCards(
   const activeId = activeAccountId(snapshot, provider)
   const activeFetching = getActiveProviderRateLimits(snapshot, provider)?.status === 'fetching'
   const readingFor = getAccountUsageReadings(snapshot, provider)
+  const placeName = accountPlaceNames(snapshot[provider].accounts)
+  const defaultPlace = systemDefaultPlace(snapshot, provider)
   const cards: HomeUsageCard[] = []
   const systemDefault = getSystemDefaultProviderUsage(snapshot, provider, activeId, readingFor)
   if (activeId === null || hasActiveProviderUsage(systemDefault.limits)) {
@@ -88,7 +91,7 @@ export function selectHomeUsageCards(
       key: 'default',
       accountId: null,
       email: null,
-      subtitle: null,
+      subtitle: defaultPlace && placeName(defaultPlace),
       managedProvider: true,
       active: activeId === null,
       limits: systemDefault.limits,
@@ -107,7 +110,8 @@ export function selectHomeUsageCards(
       accountId: account.id,
       email: account.email,
       displayName: account.displayName,
-      subtitle: account.subtitle,
+      subtitle:
+        [account.subtitle, placeName(accountPlace(account))].filter(Boolean).join(' · ') || null,
       managedProvider: true,
       active,
       limits,
@@ -138,7 +142,7 @@ export function selectHomeUsageSections(snapshot: AccountsSnapshot): HomeUsageSe
       id: 'other',
       updatedAt: null,
       cards: otherProviders.map((limits) => {
-        const metered = hasUsageData(limits)
+        const metered = hasWindowsOrPrepaidBalance(limits)
         return {
           provider: limits.provider,
           key: limits.provider,

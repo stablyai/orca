@@ -3,8 +3,9 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { selectStoppedWslDistro } from './wsl-host-stopped-status'
 import { selectWslHostAwaitingUserConnect } from './wsl-host-awaiting-user-connect'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 /** "<distro> is stopped", the same words the chat and terminal Start offers use. */
 export function stoppedWslHostMessage(environmentId: string | null | undefined): string {
@@ -16,26 +17,39 @@ export function stoppedWslHostMessage(environmentId: string | null | undefined):
 /** Main's own words can be a probe's command line, so this names the distro and where its reason
  *  shows instead. */
 export function wslHostStartFailedMessage(environmentId: string): string {
+  const { wslHostStatuses, runtimeEnvironments } = useAppStore.getState()
+  // A host not dialed yet has no status; its registration still names the distro.
+  const host = runtimeEnvironments.find((entry) => entry.id === environmentId)
+  const distro =
+    wslHostStatuses[environmentId]?.distro ??
+    (host && isWslHostRuntimeEnvironment(host) ? host.orcadDeployment.distro : environmentId)
   return translate(
     'components.native-chat.hostOutage.startFailed',
     'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
-    { distro: useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId }
+    { distro }
   )
 }
 
 const starting = new Map<string, Promise<boolean>>()
+/** Starts asked for only by pane cards, which then say a failure themselves. */
+const startedOnlyFromCards = new Set<string>()
 
 /**
- * Start is the user acting on the host, so it may boot the distro (E9); then the host reconnects.
+ * Start is the user acting on the host, so it may boot the distro; then the host reconnects.
  * One explicit connect: main hands it to the WSL host, which refuses a host whose Remove is pending
- * instead of keeping it (E11). Repeated clicks while it boots share one start.
+ * instead of keeping it. Repeated clicks while it boots share one start.
  */
 export function startWslHostAndReloadProjects(
   environmentId: string,
   /** `quiet`: the caller decides whether a failure is told (New bot waits on main first). */
-  { quiet = false }: { quiet?: boolean } = {}
+  { quiet = false, fromPaneCard = false }: { quiet?: boolean; fromPaneCard?: boolean } = {}
 ): Promise<boolean> {
   const pending = starting.get(environmentId)
+  if (!fromPaneCard) {
+    startedOnlyFromCards.delete(environmentId)
+  } else if (!pending) {
+    startedOnlyFromCards.add(environmentId)
+  }
   if (pending) {
     return pending
   }
@@ -45,8 +59,13 @@ export function startWslHostAndReloadProjects(
     try {
       // Why lazy: terminal creation imports this module, and most never start a host.
       const { connectRuntimeHostAndReloadProjects } =
-        await import('@/components/status-bar/host-connections/runtime-environment-explicit-connect')
-      return await connectRuntimeHostAndReloadProjects(environmentId, quiet ? null : failure)
+        await import('@/runtime/hosts/connections/runtime-environment-explicit-connect')
+      const { failedStartCardInView } = await import('./wsl-start-card-in-view')
+      const toldByCard = (): boolean =>
+        startedOnlyFromCards.has(environmentId) && failedStartCardInView(environmentId)
+      return await connectRuntimeHostAndReloadProjects(environmentId, () =>
+        quiet || toldByCard() ? null : failure
+      )
     } catch {
       if (!quiet) {
         toast.error(failure)

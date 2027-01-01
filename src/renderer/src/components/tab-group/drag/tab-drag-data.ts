@@ -1,11 +1,13 @@
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TabSplitDirection } from '../../../store/slices/tabs/tabs-slice-contract'
 import type { TabLeadingIconSpec } from '../../tab-bar/strip/TabLeadingIcon'
 
 export type TabDropZone = 'center' | TabSplitDirection
 
 export type TabDragItemData = {
+  isPinned?: boolean
+  pinEdge?: () => { visibleTabId: string; unifiedTabId: string; side: 'left' | 'right' }
   kind: 'tab'
   worktreeId: string
   groupId: string

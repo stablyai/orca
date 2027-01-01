@@ -1,15 +1,17 @@
 export type PageBackConsumer = () => boolean
 
 // One LIFO stack per page client matches native BackHandler false-fallthrough. Publish shell claim changes only on empty/nonempty edges so stacked sheets cannot flicker native key registration.
-// 'default-pop' goes under the claims its own screen already holds, so a late-mounted one cannot pop past a leave guard or an open sheet; it still sits above the screens beneath.
+// A screen pop sits below its own guards. A page layout's pop sits below every screen's guards.
 export type PageBackHold = Readonly<{
   scope: string | null
-  placement: 'top' | 'default-pop'
+  placement: 'top' | 'screen-guard' | 'default-pop'
 }>
 
-export type PageBackConsumers = {
+type PageBackConsumers = {
   readonly claim: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
   readonly press: () => void
+  // True when a press on the screen `scope` would only pop the page's stack: no sheet, leave guard or bare claim above it.
+  readonly popsStack: (scope: string | null) => boolean
   // Reassert held state after init because ready clears the shell claim; when unheld, its false state is already established and needs no extra frame.
   readonly reassert: () => void
   readonly clear: () => void
@@ -33,12 +35,16 @@ export function createPageBackConsumers(args: {
     claim: (consumer, hold) => {
       const entry = { consumer, hold: hold ?? null }
       const before = held.length
+      // A late draft guard belongs below open sheets but above default navigation.
       const guard =
-        hold?.placement === 'default-pop'
+        hold && hold.placement !== 'top'
           ? held.findIndex(
               (other) =>
                 other.hold?.placement !== 'default-pop' &&
-                (other.hold?.scope ?? null) === hold.scope
+                (hold.placement === 'default-pop' || other.hold?.placement !== 'screen-guard') &&
+                (hold.scope === null ||
+                  other.hold?.scope === hold.scope ||
+                  other.hold?.scope === null)
             )
           : -1
       held.splice(guard === -1 ? held.length : guard, 0, entry)
@@ -59,6 +65,12 @@ export function createPageBackConsumers(args: {
         args.onUnclaimed()
       }
     },
+    // A screen under it lets the press fall through, however late it claimed.
+    popsStack: (scope) =>
+      held
+        .toReversed()
+        .find((entry) => (entry.hold?.scope ?? null) === null || entry.hold?.scope === scope)?.hold
+        ?.placement === 'default-pop',
     reassert: () => {
       if (held.length > 0) {
         args.publishClaim(true)

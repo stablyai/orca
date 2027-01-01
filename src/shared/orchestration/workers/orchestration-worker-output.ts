@@ -40,7 +40,7 @@ export type ExactWorkerProviderSession = {
   observedAt: number
 }
 
-export type OrchestrationWorkerTranscriptPage = {
+type OrchestrationWorkerTranscriptPage = {
   messages: NativeChatMessage[]
   nextCursor: string
   limited: boolean
@@ -66,11 +66,11 @@ export type OrchestrationWorkerReadTranscriptResult = {
   contentComplete?: boolean
   clipping?: string[]
   warnings: string[]
-  // The worker was released; output is read from its original transcript or chat history.
+  // Output was read from saved history, not the live terminal.
   archived?: boolean
 }
 
-export type OrchestrationWorkerReadTerminalResult = {
+type OrchestrationWorkerReadTerminalResult = {
   dispatchId: string
   source: 'terminal'
   sourceIdentity: string
@@ -88,7 +88,7 @@ export type OrchestrationWorkerReadTerminalResult = {
   contentComplete?: boolean
   clipping?: string[]
   warnings: string[]
-  // The worker was released; output is read from its original transcript or chat history.
+  // Output was read from saved history, not the live terminal.
   archived?: boolean
 }
 

@@ -3,6 +3,7 @@
 // Settled rows never regress; external Stop cancels text/prompts but leaves calls for provider settlement.
 // Each provider child gets a new generation; session.ended rejects all later events.
 
+import type { AgentSessionTurnRetryActivity } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
   AgentJournalApprovalItem,
@@ -17,7 +18,7 @@ import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifec
 import type { StructuredAgentSessionTurnVerdict } from '../agent-session-wire/termination/structured-agent-session-stale-turn-verdict'
 
 /** The assembler owns turn rows; prompts travel as requests. */
-export type ProviderTimelineItemBody = Exclude<
+type ProviderTimelineItemBody = Exclude<
   AgentJournalItemBody,
   { kind: 'turn' | 'approval' | 'question' }
 >
@@ -63,7 +64,7 @@ export type ProviderTimelineEvent =
       join?: ProviderTimelineJoin
     }
   /** Mint a turn ID only when the provider supplies none. */
-  | { type: 'turn.open'; turn?: string; at: number }
+  | { type: 'turn.open'; turn?: string; at: number; originCallIds?: string[] }
   /** Settle residual work even for ended turns; preserve their verdict and newer turns’ text/activity. */
   | {
       type: 'turn.end'
@@ -74,6 +75,8 @@ export type ProviderTimelineEvent =
       outcome?: AgentJournalTurnOutcome
       /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
       steered?: true
+      /** Silence ended it, not the agent (AgentJournalTurnLifecycle). */
+      endInferred?: true
       durationMs?: number
     }
   /** Background-task messages outlive their initiating call/turn and become unverifiable on session end. */
@@ -119,7 +122,13 @@ export type ProviderTimelineEvent =
   | { type: 'request.subject'; request: string; subject: AgentJournalApprovalSubject }
   /** Use the named turn, otherwise open turn, otherwise last turn. */
   | ({ type: 'context.usage'; usage: AgentSessionContextUsage } & Joined)
-  | { type: 'activity'; text: string | null }
+  | {
+      type: 'activity'
+      text: string | null
+      retry?: AgentSessionTurnRetryActivity
+      /** Scope live activity updates/clears to one open provider turn so a late callback cannot touch a newer turn. */
+      turn?: string
+    }
   /** Unmodeled traffic uses the bounded fallback row. */
   | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
   /** Record only host-provable session-end outcomes. */

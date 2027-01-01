@@ -1,43 +1,17 @@
-import { readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
-import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
+import { DEADLINE_PASSED, monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { loadLibprocAddon } from '#shared/process-observation/darwin/libproc-addon'
 import {
   isNativeReaderHealthy,
   readFreshNativeTable,
   registerNativeRequest
-} from '../../../shared/process-observation/darwin/libproc-native-reads'
-import { readPsStdoutBudgeted } from '../../../shared/process-observation/darwin/libproc-process-table'
-import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
+} from '#shared/process-observation/darwin/libproc-native-reads'
+import { readPsStdoutBudgeted } from '#shared/process-observation/darwin/libproc-process-table'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
-import { currentSystemBootId, readSystemBootId } from '../../system/system-boot'
+import { readSystemBootId } from '../../system/system-boot'
 import { getDaemonPidPath } from './daemon-spawner'
-
-/** An older-protocol daemon's pid file names a process that still exists (it may be alive). */
-export function legacyDaemonProcessMayBeAlive(
-  runtimeDir: string,
-  protocolVersion: number,
-  currentBootId: string | null = currentSystemBootId()
-): boolean {
-  let content: string
-  try {
-    content = readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
-  } catch (error) {
-    return hasErrorCode(error, 'EPERM')
-  }
-  const parsed = parseDaemonPidFile(content)
-  if (!parsed || startedInAnotherBoot(parsed, currentBootId)) {
-    return false
-  }
-  try {
-    process.kill(parsed.pid, 0)
-    return true
-  } catch (error) {
-    // EPERM proves nothing without a separate owner check; only ESRCH proves it gone.
-    return hasErrorCode(error, 'EPERM')
-  }
-}
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 /**
  * The strict, non-blocking form, for callers that read false as "no daemon here": exit proof, and
@@ -55,7 +29,7 @@ export async function legacyDaemonMayStillRun(
     content = await readFile(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
   } catch (error) {
     // Keep filesystem permission errors conservative; only ENOENT proves the record is gone.
-    return !hasErrorCode(error, 'ENOENT')
+    return !isFileMissing(error)
   }
   return daemonMayStillRunFromPidRecord(content)
 }
@@ -120,6 +94,12 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
           registerNativeRequest(),
           monotonicNow() + FOREIGN_UID_LOOKUP_TIMEOUT_MS
         )
+        if (
+          rows === 'helper-stalled' ||
+          (rows === DEADLINE_PASSED && addon.isOutOfProcessHelper && !addon.isTableWarmingUp?.())
+        ) {
+          return false
+        }
         const row = Array.isArray(rows) ? rows.find((entry) => entry.pid === pid) : undefined
         if (typeof row?.uid === 'number' && Number.isSafeInteger(row.uid)) {
           return row.uid !== selfUid
@@ -127,6 +107,9 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
       } catch {
         // Fall through to the budgeted /bin/ps lookup.
       }
+    }
+    if (addon?.isTableStalled?.()) {
+      return false
     }
     const stdout = await readPsStdoutBudgeted(['-p', String(pid), '-o', 'uid='], {
       env: psLocaleEnvironment() ?? process.env,
@@ -146,7 +129,7 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
   return false
 }
 
-const FOREIGN_UID_LOOKUP_TIMEOUT_MS = 2_000
+const FOREIGN_UID_LOOKUP_TIMEOUT_MS = 2_500
 
 /** After a reboot the pid may name another process; a record without a boot id keeps probing. */
 function startedInAnotherBoot(record: { bootId: string | null }, current: string | null): boolean {

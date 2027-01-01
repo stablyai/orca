@@ -1,6 +1,6 @@
 /** Choose prompt delivery from the built, quoted line: control bytes edit/submit, MAX_CANON truncates (1024 on macOS),
  * and cmd caps at 8191. Paste fallback requires launched-agent-foreground proof or it could reach an exited agent’s shell.
- * startup-line-typed-length.live-shell.test.ts measures real shells through the ready barrier, including config beyond its 1.5s cap;
+ * Measured in real shells through the ready barrier, also with config slower than its 1.5s cap:
  * only zsh preserved multiline input in both timings, with short individual lines. Long zsh lines still failed. */
 
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
@@ -11,10 +11,8 @@ import {
 } from '../../shell/launch/startup-command-submission'
 import type { TuiAgent } from '../catalog/tui-agent'
 
-export { hasControlByte, TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES }
-
 /** A multi-line line typed into zsh: the largest measured intact behind a late write (8 KiB). */
-export const ZSH_MULTI_LINE_STARTUP_LINE_BUDGET_BYTES = 8192
+const ZSH_MULTI_LINE_STARTUP_LINE_BUDGET_BYTES = 8192
 
 const encoder = new TextEncoder()
 
@@ -22,7 +20,7 @@ function typedLineBytes(line: string): number {
   return encoder.encode(line).byteLength
 }
 
-export function startupLineCarriesPrompt(args: {
+function startupLineCarriesPrompt(args: {
   agent: TuiAgent
   withPrompt: AgentStartupPlan | null
   /** The shell the line is typed into, when the host can name it before the spawn. */
@@ -62,7 +60,7 @@ function zshReadsMultiLineWhole(line: string): boolean {
 
 type StartupPlanInputs = Omit<
   Parameters<typeof buildAgentStartupPlan>[0],
-  'prompt' | 'allowEmptyPromptLaunch'
+  'prompt' | 'allowEmptyPromptLaunch' | 'pastesPromptAfterStart'
 >
 
 export function planStartupWithPromptCandidate(
@@ -84,7 +82,12 @@ export function planStartupWithPromptCandidate(
     }
   }
   return {
-    plan: buildAgentStartupPlan({ ...inputs, prompt: '', allowEmptyPromptLaunch: true }),
+    plan: buildAgentStartupPlan({
+      ...inputs,
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      pastesPromptAfterStart: Boolean(prompt.trim())
+    }),
     promptCarried: false
   }
 }

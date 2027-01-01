@@ -14,6 +14,7 @@ import { relayIdentityKey } from './authentication/relay-auth-identity'
 import { RelayAuthCoordinator } from './authentication/relay-auth-coordinator'
 import { RelayUnavailableError } from './authentication/relay-readiness'
 import { RelaySessionBroker } from './session-lifecycle/relay-session-broker'
+import type { ProxyLookupSession } from '../../network/electron-default-proxy-session'
 import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { PairingRelay } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
@@ -32,6 +33,7 @@ type DesktopRelayServiceOptions = {
   userDataPath: string
   appVersion: string
   runtimeRpc: OrcaRuntimeRpcServer
+  proxySession?: ProxyLookupSession
   onStatus: MobileRelayStatusPublisher
 }
 
@@ -66,7 +68,8 @@ export class DesktopRelayService {
     })
     const regionPreference = createRelayRegionPreferenceReader(options)
     this.coordinator = new RelayAuthCoordinator({
-      readContext: () => readRelayAuthContext(options.authConfig, options.userDataPath),
+      readContext: (rejectedAccessToken) =>
+        readRelayAuthContext(options.authConfig, options.userDataPath, rejectedAccessToken),
       hasDemand: ({ identity }) => this.demandLedger.hasDemand(relayIdentityKey(identity)),
       openBroker: async ({ context, isCurrent, refreshAccessToken }) => {
         const broker = await RelaySessionBroker.connect({
@@ -84,7 +87,7 @@ export class DesktopRelayService {
           measureRegionDecision: regionPreference.measureRegionDecision,
           onAssignedCellActive: regionPreference.noteAssignedCell,
           onStatus: options.onStatus,
-          ...createRelayNetworkRoutes()
+          ...createRelayNetworkRoutes(options.proxySession)
         })
         void this.flushRevokeOutbox(broker)
         return broker
@@ -116,17 +119,19 @@ export class DesktopRelayService {
 
   async createPairingRelay(
     relayDeviceId: string
-  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding }> {
+  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding; now: () => number }> {
     return await this.withTransientDemand(`pairing:${relayDeviceId}`, async () => {
       const broker = await this.requireActiveBroker(PAIRING_MINT_READINESS_WAIT_MS)
-      const relay = await broker.createPairingRelay(relayDeviceId)
+      const { relay, now } = await broker.createPairingRelay(relayDeviceId)
       return {
         relay,
+        now,
         binding: {
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey,
-          inviteExpiresAt: relay.inviteExpiresAt
+          // On the local clock, which demand is judged by; the relay may have had to correct it.
+          inviteExpiresAt: relay.inviteExpiresAt - now() + Date.now()
         }
       }
     })
@@ -175,7 +180,9 @@ export class DesktopRelayService {
       if (params.resumeConfirmReqId) {
         if (
           context.transport.transport !== 'relay' ||
-          context.transport.credentialKind !== 'resume'
+          context.transport.credentialKind !== 'resume' ||
+          // Its connection is another share's, whose credential this would renew instead.
+          context.transport.carrier
         ) {
           throw new Error('resume_confirmation_unavailable')
         }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useMobilePairingDevicePolling } from './pairing/mobile-pairing-device-polling'
 import type { PairedMobileDevice } from './paired-mobile-devices'
+import { toastPhoneNotRemoved, toastPhoneRemoved, useConfirmPhoneRemoval } from './phone-removal'
 import type { StepIndex } from './MobileHero'
 import {
   shouldShowPairedAfterDeviceRefresh,
@@ -13,7 +13,6 @@ import {
   replacePairedMobileDevices,
   usePairedMobileDevices
 } from './paired-mobile-devices'
-import { translate } from '@/i18n/i18n'
 
 export function useMobilePagePairedDevices({
   stepIdx,
@@ -39,7 +38,12 @@ export function useMobilePagePairedDevices({
   const mountedRef = useMountedRef()
   const stageRef = useRef<FlowStage | null>(null)
   const deviceCountAtPairStartRef = useRef<number | null>(null)
-  const { devices, refresh: refreshDevices } = usePairedMobileDevices({ refreshOnMount: false })
+  const {
+    devices,
+    loaded,
+    error,
+    refresh: refreshDevices
+  } = usePairedMobileDevices({ refreshOnMount: false })
 
   const setPairingDeviceBaseline = useCallback(
     (count: number | null): void => {
@@ -70,6 +74,8 @@ export function useMobilePagePairedDevices({
     [setPairingDeviceBaseline, showStage]
   )
 
+  // The pairing screen polls, so an unreachable server logs once, not every round.
+  const loadFailingRef = useRef(false)
   const loadDevices = useCallback(
     async (
       opts: {
@@ -77,10 +83,15 @@ export function useMobilePagePairedDevices({
       } = {}
     ): Promise<readonly PairedMobileDevice[]> => {
       try {
-        return await refreshDevices(opts)
+        const loaded = await refreshDevices(opts)
+        loadFailingRef.current = false
+        return loaded
       } catch (err) {
-        console.error('mobile.listDevices failed', err)
-        return []
+        if (!loadFailingRef.current) {
+          console.error('mobile.listDevices failed', err)
+        }
+        loadFailingRef.current = true
+        return getPairedMobileDevicesSnapshot()
       }
     },
     [refreshDevices]
@@ -98,6 +109,20 @@ export function useMobilePagePairedDevices({
       showPairedDevices(devices.length)
     }
   }, [devices.length, showPairedDevices])
+
+  // A phone can also be removed in another window or with `orca pair revoke`.
+  useEffect(() => {
+    if (!loaded || error) {
+      return
+    }
+    if (stageRef.current === 'paired' && devices.length === 0) {
+      showStage('intro')
+    }
+    const baseline = deviceCountAtPairStartRef.current
+    if (stageRef.current === 'flow' && baseline !== null && devices.length < baseline) {
+      setPairingDeviceBaseline(devices.length)
+    }
+  }, [devices.length, error, loaded, setPairingDeviceBaseline, showStage])
 
   useEffect(() => {
     let cancelled = false
@@ -117,18 +142,24 @@ export function useMobilePagePairedDevices({
     }
   }, [loadDevices, showPairedDevices, showStage])
 
+  const confirmRemoval = useConfirmPhoneRemoval()
   const revokeDevice = useCallback(
     async (deviceId: string) => {
       // Ref, not a state updater: React may defer the updater past this check.
       if (revokingDeviceIdsRef.current.has(deviceId)) {
         return
       }
+      if (!(await confirmRemoval(getPairedMobileDevicesSnapshot(), deviceId))) {
+        return
+      }
       revokingDeviceIdsRef.current.add(deviceId)
       setRevokingDeviceIds((prev) => [...prev, deviceId])
       try {
-        const { revoked } = await window.api.mobile.revokeDevice({ deviceId })
-        // revoked=false is failure; do not refresh, announce success or route away.
-        if (!revoked) {
+        const { revoked, alreadyRevoked, ...signOut } = await window.api.mobile.revokeDevice({
+          deviceId
+        })
+        // Neither flag is failure; do not refresh, announce success or route away.
+        if (!revoked && !alreadyRevoked) {
           throw new Error('mobile.revokeDevice returned revoked=false')
         }
         // Once revoked, reload failure must still report success; remove from last-known devices rather than treating failed loading as an empty list.
@@ -141,16 +172,14 @@ export function useMobilePagePairedDevices({
           replacePairedMobileDevices(remaining)
         }
         if (mountedRef.current) {
-          toast.success(translate('auto.components.mobile.MobilePage.255372e6e8', 'Device revoked'))
+          toastPhoneRemoved(signOut)
         }
         if (remaining.length === 0 && mountedRef.current) {
           showStage('intro')
         }
       } catch {
         if (mountedRef.current) {
-          toast.error(
-            translate('auto.components.mobile.MobilePage.4e1eb5d55c', 'Failed to revoke device')
-          )
+          toastPhoneNotRemoved()
         }
       } finally {
         revokingDeviceIdsRef.current.delete(deviceId)
@@ -159,7 +188,7 @@ export function useMobilePagePairedDevices({
         }
       }
     },
-    [mountedRef, refreshDevices, showStage]
+    [confirmRemoval, mountedRef, refreshDevices, showStage]
   )
 
   const polledLoadDevices = useCallback(async () => {
@@ -168,9 +197,10 @@ export function useMobilePagePairedDevices({
 
   // Watch for completed pairings both while waiting for a QR scan and on the paired-device summary.
   useMobilePairingDevicePolling({
-    deviceCountAtQr:
-      (stage === 'flow' && stepIdx === 1) || stage === 'paired' ? deviceCountAtPairStart : null,
-    currentDeviceCount: devices.length,
+    enabled:
+      ((stage === 'flow' && stepIdx === 1) || stage === 'paired') &&
+      deviceCountAtPairStart !== null &&
+      devices.length <= deviceCountAtPairStart,
     loadDevices: polledLoadDevices
   })
 

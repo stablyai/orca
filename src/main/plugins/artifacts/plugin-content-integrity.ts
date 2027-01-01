@@ -1,13 +1,11 @@
 import { hashPluginTree } from './plugin-content-hash'
 
-export type HashAddressedPluginContent = {
+type HashAddressedPluginContent = {
   rootDir: string
   contentHash: string | null
-  /** Hash as discovery did for dev folders, skipping DEV_FOLDER_SKIPPED_DIRECTORIES. */
-  devFolder?: boolean
 }
 
-export type PluginContentIntegrityResult = { ok: true } | { ok: false; error: string }
+type PluginContentIntegrityResult = { ok: true } | { ok: false; error: string }
 
 /** Accept legacy 128-bit SHA-256 directory prefixes alongside current full digests. */
 export function pluginTreeHashMatches(actual: string, expected: string): boolean {
@@ -21,7 +19,7 @@ export async function verifyHashAddressedPluginContent(
   if (plugin.contentHash === null) {
     return { ok: true }
   }
-  const actual = await hashPluginTree(plugin.rootDir, { devFolder: plugin.devFolder })
+  const actual = await hashPluginTree(plugin.rootDir)
   if (!actual.ok) {
     return { ok: false, error: actual.error }
   }

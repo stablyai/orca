@@ -1,17 +1,18 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import { readCurrentPluginProvenance } from '../installation/plugin-install-provenance'
 import { serializePluginMutation } from '../installation/plugin-mutation-queue'
 import {
   normalizePluginConsents,
   normalizePluginIdList
-} from '../../../shared/plugins/approval/plugin-consent-state'
+} from '#shared/plugins/approval/plugin-consent-state'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../plugin-service'
-import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
+import { isPluginErrored } from './plugin-activation-policy'
 
 // Desktop and headless writes share qualified-key consent; capability or worker-tier expansion requires reapproval.
 
@@ -140,10 +141,7 @@ export async function applyPluginEnablement(input: {
     throw new Error('This plugin is required by your team.')
   }
   if (enabled && required && pluginService.activationState(plugin) === 'approved') {
-    if (
-      pluginService.workerState(pluginKey).state === 'errored' ||
-      pluginService.activationError(pluginKey)
-    ) {
+    if (isPluginErrored(pluginService, pluginKey)) {
       await pluginService.deactivatePlugin(pluginKey)
       await pluginService.reconcileActivationState()
     }

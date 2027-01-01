@@ -5,11 +5,11 @@ import {
   formatShutdownCheckpointFailureReason,
   ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
   publishShutdownCheckpointFailureReason
-} from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+} from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 
-export type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
+type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
 
-export type WindowCloseGuard = () => boolean | Promise<boolean>
+type WindowCloseGuard = () => boolean | Promise<boolean>
 
 let activeHandler: WindowCloseRequestHandler | null = null
 // Explicit app quits may degrade durable-session checkpoints to avoid trapping the user (#15352); arbitrary unload remains strict.
@@ -67,6 +67,21 @@ async function stageWindowCloseCheckpoint(): Promise<boolean> {
   }
 }
 
+const closeCancelledListeners = new Set<() => void>()
+
+/** The user, or a save that failed, kept the window open: a restart that asked for the close is off. */
+export function onWindowCloseCancelled(listener: () => void): () => void {
+  closeCancelledListeners.add(listener)
+  return () => {
+    closeCancelledListeners.delete(listener)
+  }
+}
+
+export function cancelWindowClose(): void {
+  window.api.ui.cancelWindowClose()
+  closeCancelledListeners.forEach((listener) => listener())
+}
+
 const closeGuards = new Set<WindowCloseGuard>()
 // Ignore repeated close requests while a guard’s dialog is pending.
 let closeInFlight = false
@@ -74,10 +89,6 @@ let closeInFlight = false
 /** Unmounting Terminal hands rich close handling back to App’s fallback. */
 export function setWindowCloseRequestHandler(handler: WindowCloseRequestHandler | null): void {
   activeHandler = handler
-}
-
-export function getWindowCloseRequestHandler(): WindowCloseRequestHandler | null {
-  return activeHandler
 }
 
 export function registerWindowCloseGuard(guard: WindowCloseGuard): () => void {
@@ -104,7 +115,7 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
   closeInFlight = true
   try {
     if (!(await runWindowCloseGuards())) {
-      window.api.ui.cancelWindowClose()
+      cancelWindowClose()
       return
     }
     if (activeHandler) {
@@ -120,7 +131,7 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
       return
     }
     showShutdownCheckpointFailureToast()
-    window.api.ui.cancelWindowClose()
+    cancelWindowClose()
   } finally {
     closeInFlight = false
   }

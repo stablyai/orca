@@ -1,6 +1,6 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import { readJournalLegacyCards } from '../queued-messages/journal-queue-import'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import { initializeJournalInputOrder, journalInputOrder } from './journal-input-order'
 import type { JournalOutcomeFold } from '../outcomes/journal-outcome-codec'
@@ -9,7 +9,7 @@ import type Database from '../../../sqlite/sync-database'
 import { restoredJournalPersonAcceptance } from '../replay/journal-historical-inputs'
 import type { JournalOutcomeSource } from '../outcomes/journal-outcome-format'
 
-export type JournalNativePrefix = {
+type JournalNativePrefix = {
   entries: Map<string, JournalInputEntry>
   cards: Map<string, JournalInputCard>
   base: number

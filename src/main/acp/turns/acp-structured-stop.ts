@@ -3,7 +3,7 @@ import {
   type AcpStructuredChild
 } from '../session/children/acp-structured-child'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import {
@@ -28,7 +28,7 @@ function acpTurnInFlight(session: AcpStoppableSession): boolean {
 
 /** Stop reaches a running turn, held steers, or requests from the agent's own work. */
 export function acpStopHasWork(session: AcpStoppableSession): boolean {
-  return acpTurnInFlight(session) || session.turns.holdsSteers || session.prompts.size > 0
+  return acpTurnInFlight(session) || session.turns.holdsSteers() || session.prompts.size > 0
 }
 
 /** Do not await the cancel write; grace expiry must still close an unresponsive child. */
@@ -109,7 +109,7 @@ export async function settleAcpPermissionTransition(
     !session.ended &&
     !session.closeRequested &&
     !session.turns.running &&
-    !session.turns.holdsSteers &&
+    !session.turns.holdsSteers() &&
     session.lane.openTurnId === null
   // A kept or live-switchable agent takes the chat's mode in place where it can.
   if (acpModeTakesLive(session, input.mode)) {

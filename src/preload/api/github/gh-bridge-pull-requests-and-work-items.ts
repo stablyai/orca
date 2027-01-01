@@ -98,6 +98,7 @@ export const ghPullRequestsAndWorkItemsApi = {
   issue: (args: {
     repoPath: string
     repoId?: string | null
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
@@ -108,6 +109,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     type?: 'issue' | 'pr'
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:workItem', args),
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -119,6 +121,8 @@ export const ghPullRequestsAndWorkItemsApi = {
     number: number
     type: 'issue' | 'pr'
     preview?: boolean
+    omitMergeSettings?: boolean
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:workItemByOwnerRepo', args),
   workItemDetails: (args: {
     expectedGhAccount?: GhAccountBinding | null
@@ -129,6 +133,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     type?: 'issue' | 'pr'
     ownerRepo?: GitHubOwnerRepo
     canonical?: boolean
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:workItemDetails', args),
   notifyWorkItemMutated: (args: {
     repoPath: string
@@ -147,6 +152,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     status: string
     headSha: string
     baseSha: string
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prFileContents', args),
   listIssues: (args: { repoPath: string; repoId?: string; limit?: number }) =>
     ipcRenderer.invoke('gh:listIssues', args),
@@ -171,6 +177,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     limit?: number
     query?: string
     page?: number
+    skipExhausted?: boolean
     noCache?: boolean
     wakeWslDistro?: boolean
   }): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> =>
@@ -196,6 +203,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     prRepo?: GitHubOwnerRepo | null
     wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prCheckDetails', args),
+  rerunPRCheck: (args) => ipcRenderer.invoke('gh:rerunPRCheck', args),
   rerunPRChecks: (args: {
     repoPath: string
     repoId?: string | null
@@ -258,5 +266,6 @@ export const ghPullRequestsAndWorkItemsApi = {
     method?: 'merge' | 'squash' | 'rebase'
     prRepo?: GitHubOwnerRepo | null
     expectedHeadSha?: string | null
-  }): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('gh:mergePR', args)
+  }): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> =>
+    ipcRenderer.invoke('gh:mergePR', args)
 } satisfies Partial<PreloadApi['gh']>

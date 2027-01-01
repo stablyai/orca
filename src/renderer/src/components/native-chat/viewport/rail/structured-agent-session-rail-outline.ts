@@ -1,6 +1,6 @@
 // Use outline entries only before the authoritative loaded suffix; gaps in sequence coverage make the outline stale and require loaded-only rail entries.
 
-import type { AgentSessionConversationOutline } from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
+import type { AgentSessionConversationOutline } from '#shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { NativeChatRailOutlineEntry } from './native-chat-message-rail-items'
 
 export type StructuredRailOutlineWindow = {
@@ -12,7 +12,7 @@ export type StructuredRailOutlineWindow = {
   contextFloor: number
 }
 
-export type StructuredRailOutlineView =
+type StructuredRailOutlineView =
   /** Everything is loaded, or nothing is: the loaded rail is already the whole thread. */
   | { kind: 'complete' }
   /** An older host's outline may list agent-written inputs, so the rail keeps to loaded messages. */
@@ -72,7 +72,7 @@ export function selectStructuredRailOutline(
             slotIndex: null,
             text: entry.preview,
             hasImages: entry.imageCount > 0,
-            timestamp: null,
+            timestamp: entry.timestamp ?? null,
             reply: entry.reply,
             turnKey: entry.turnKey
           }))

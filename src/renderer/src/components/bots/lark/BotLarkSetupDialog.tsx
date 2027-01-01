@@ -1,19 +1,25 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotHost } from '@/lib/bot-catalog'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
-import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorSetupHeader, SignedInAs, connectorSetupFor } from '../connector-connect-parts'
-import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
-import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
+import { BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { Bot, BotLarkApp } from '#shared/bot-types'
+import type { LarkRegion } from '#shared/connector-bot-lark-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  ConnectorSetupHeader,
+  SignedInAs,
+  connectorSetupFor
+} from '../connectors/connector-connect-parts'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
+import { useBotComputerLabel, useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
   LarkConnectedStep,
   LarkManualFinishStep,
@@ -31,6 +37,7 @@ import { findDuplicateLarkAppError, larkAppAlreadyLinkedErrorForHost } from './l
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
+  larkHostSetupError,
   larkRegionSupportsQr,
   reduceLarkSetupStep,
   type LarkSetupStep
@@ -65,7 +72,7 @@ export function BotLarkSetupDialog(p: {
   const { bot, open, onOpenChange, replaceApp, initialStep } = p
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('lark', open)
   const aside = useSetupStepAside()
   const hostName = useBotHostLabel(bot.hostId)
   const computerLabel =
@@ -76,6 +83,8 @@ export function BotLarkSetupDialog(p: {
       ? { kind: 'manual', region: replaceApp.region, error: null }
       : INITIAL_LARK_SETUP_STEP)
   const [step, dispatch] = useReducer(reduceLarkSetupStep, startStep)
+  const hostScansLark = useBotHostHas(bot.hostId, BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY)
+  const canScan = larkRegionSupportsQr(step.region, hostScansLark)
   const [busy, setBusy] = useState(false)
   const initExp = startStep.kind === 'qr' && startStep.session ? startStep.session.expiresAt : 0
   const [remainingMs, setRemainingMs] = useState(() => Math.max(0, initExp - Date.now()))
@@ -118,7 +127,7 @@ export function BotLarkSetupDialog(p: {
       return
     }
     if (!res.ok) {
-      return dispatch({ type: 'qr_failed', error: res.error })
+      return dispatch({ type: 'qr_failed', error: larkHostSetupError(res) })
     }
     const [ttlMs, expAt] = qrExpiryWindow(res.value)
     sessionIdRef.current = res.value.sessionId
@@ -152,6 +161,8 @@ export function BotLarkSetupDialog(p: {
           const left = Math.max(0, expiresAtRef.current - Date.now())
           setRemainingMs(left)
           if (left === 0) {
+            // Else a scan of the last moment connects behind the offer of a new code.
+            cancelActiveQr()
             dispatch({ type: 'qr_expired' })
           }
         } else if (watch?.kind === 'pending-admin' || watch?.kind === 'pending-enable') {
@@ -161,7 +172,7 @@ export function BotLarkSetupDialog(p: {
         }
       }
     })
-  }, [bot.hostId, open, qrActive, watch])
+  }, [bot.hostId, cancelActiveQr, open, qrActive, watch])
 
   useEffect(() => {
     if (!qrActive || !qrSessionId || poll.seq === 0) {
@@ -290,9 +301,7 @@ export function BotLarkSetupDialog(p: {
         error:
           res.error === LARK_SETUP_ERR.appAlreadyLinked
             ? larkAppAlreadyLinkedErrorForHost(bot.hostId)
-            : res.error === LARK_SETUP_ERR.apiRefused && res.detail
-              ? { code: LARK_SETUP_ERR.apiRefused, detail: res.detail }
-              : res.error
+            : larkHostSetupError(res)
       })
     }
     const v = res.value
@@ -356,6 +365,7 @@ export function BotLarkSetupDialog(p: {
           {...common}
           step={step}
           remainingMs={remainingMs}
+          canScan={canScan}
           onPickRegion={pickRegion}
           onShowQr={() => void startQr(step.region)}
           onManual={() => {
@@ -370,6 +380,7 @@ export function BotLarkSetupDialog(p: {
           region={step.region}
           error={step.error}
           isLocal={bot.hostId === LOCAL_EXECUTION_HOST_ID}
+          teammate={Boolean(bot.shareViewer)}
         />
       ) : step.kind === 'pending-admin' ? (
         <LarkPendingAdminStep {...common} step={step} onCheckAgain={() => checkAgain(step)} />
@@ -380,14 +391,11 @@ export function BotLarkSetupDialog(p: {
           {...common}
           step={step}
           replaceAppId={replaceAppId}
+          canScan={canScan}
           onPickRegion={pickRegion}
           onConnect={(id, sec) => void onManualConnect(id, sec)}
           onClearError={() => dispatch({ type: 'clear_error' })}
-          onUseQr={() =>
-            larkRegionSupportsQr(step.region)
-              ? void startQr(step.region)
-              : dispatch({ type: 'open_region' })
-          }
+          onUseQr={() => (canScan ? void startQr(step.region) : dispatch({ type: 'open_region' }))}
         />
       ) : (
         <LarkManualFinishStep {...common} step={step} />

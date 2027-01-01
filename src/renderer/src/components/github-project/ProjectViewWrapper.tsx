@@ -20,8 +20,8 @@ import { useProjectViewTable } from './view/useProjectViewTable'
 import type {
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
-} from '../../../../shared/github/projects/project-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/github/projects/project-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
@@ -138,6 +138,7 @@ function ProjectViewBody({
         repoId={dialogItem.repoId}
         sourceContext={rowActions.dialogSourceContext}
         projectOrigin={dialogItem.origin}
+        openAct={dialogItem.openAct}
         repoLabel={projectDialogRepoLabel(dialogItem.origin, selectedRepoIds)}
         backLabel={t(
           'auto.components.github.project.ProjectViewWrapper.1aa7c952b9',

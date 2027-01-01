@@ -1,6 +1,6 @@
 // Send opens under proposed tab IDs used by emulator attach; surface only after main’s frame draws the tab.
 
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import {
   afterPendingTab,
@@ -9,12 +9,12 @@ import {
 import type { AppState } from '@/store/types'
 import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/frames/desktop-created-server-tabs'
 
-export type SimulatorTabOpen = {
+type SimulatorTabOpen = {
   worktreeId: string
   label: string
-  /** The group the tab joins, or the group a new right split goes beside. */
+  /** The group the tab joins, or the group a new split goes beside. */
   groupId: string
-  rightSplit: boolean
+  splitDirection?: 'right' | 'down'
   /** Runs once main's frame drew the tab. */
   surface: (tabId: string) => void
   /** Today's draw under the proposed id, for a twin main may route to a paired server. */
@@ -29,16 +29,16 @@ export function openingSimulatorTabId(worktreeId: string): string | undefined {
   return tabId && isPendingTab(tabId) ? tabId : undefined
 }
 
-/** The proposed tab id, or null when main is not asked and the caller draws as today. */
+/** The proposed tab id, or null when main is not asked and the caller draws the tab itself. */
 export function openSimulatorTabThroughLayoutOwner(
   state: AppState,
   open: SimulatorTabOpen
 ): string | null {
   const tabId = createBrowserUuid()
-  const placement = open.rightSplit
+  const placement = open.splitDirection
     ? {
         groupId: createBrowserUuid(),
-        split: { besideGroupId: open.groupId, direction: 'right' as const }
+        split: { besideGroupId: open.groupId, direction: open.splitDirection }
       }
     : { groupId: open.groupId }
   const sent = openContentTabThroughLayoutOwner(state, {
@@ -61,12 +61,12 @@ export function openSimulatorTabThroughLayoutOwner(
   return tabId
 }
 
-/** A simulator tab this desktop drew in that server's workspace: its frames keep it (L273). */
+/** A simulator tab this desktop drew in that server's workspace: its frames keep it. */
 export function noteSimulatorTabCreatedHere(
   environmentId: string,
   worktreeId: string,
   tabId: string
 ): void {
-  // L290 deletes this: post-flip, the host runs the simulator and streams it (#6701).
+  // Goes away once the host runs the simulator and streams it (#6701).
   noteDesktopCreatedServerTab(environmentId, worktreeId, tabId)
 }

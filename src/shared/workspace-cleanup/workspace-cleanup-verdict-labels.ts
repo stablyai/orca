@@ -5,7 +5,7 @@ import type {
 } from './workspace-cleanup-evaluation'
 
 /** Plain-words names for the rule that matched a workspace. */
-export const WORKSPACE_CLEANUP_RULE_REASON_LABELS: Record<WorkspaceCleanupRuleReason, string> = {
+const WORKSPACE_CLEANUP_RULE_REASON_LABELS: Record<WorkspaceCleanupRuleReason, string> = {
   'bot-workspace': 'finished bot workspace',
   merged: 'merged',
   unchanged: 'no changes',
@@ -15,11 +15,12 @@ export const WORKSPACE_CLEANUP_RULE_REASON_LABELS: Record<WorkspaceCleanupRuleRe
 }
 
 /** Plain-words names for why the runner left a workspace alone. */
-export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCause, string> = {
+const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCause, string> = {
   'not-removable': 'main workspace or folder project',
   'project-off': 'cleanup off for this project',
   'rules-off': 'no rule on',
   pinned: 'pinned',
+  'locked-by-git': 'locked by Git',
   'no-rule-matched': 'no rule matched',
   waiting: 'waiting',
   'recently-active': 'used recently',
@@ -36,8 +37,9 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'unpushed-commits': 'unpushed commits',
   'ignored-files': 'ignored local files',
   'git-unknown': 'Git status unknown',
+  'wsl-stopped': "WSL distro isn't running",
   'archive-unavailable': 'archive not available',
-  'archive-script': 'has an archive script',
+  'archive-script': 'may have an archive script',
   removing: 'already being removed',
   'folder-workspace-sibling': 'another repository in this workspace is still in use'
 }

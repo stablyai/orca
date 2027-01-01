@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { useAppStore } from '@/store/index'
 import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
 import {
@@ -18,6 +18,7 @@ import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipb
 import { copyTerminalSelectionFromUserInput } from '@/components/terminal-pane/clipboard/terminal-selection-copy'
 import {
   isAppOwnedCopyChord,
+  isKittyNumpadTextKeydown,
   isMacNativeMenuChord
 } from '@/components/terminal-pane/input/keyboard/xterm-bypass-policy'
 
@@ -167,7 +168,7 @@ export function installPreviewTerminalKeyHandler(args: {
         nativeOnlyShortcutTracker.armKeyDown(event)
         return false
       }
-      return true
+      return !isKittyNumpadTextKeydown(event, args.getShortcutContext().getKittyKeyboardFlags())
     }
     switch (action.type) {
       case 'sendInput':

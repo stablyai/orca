@@ -11,7 +11,7 @@ import {
 import { getIntlLocale } from '@/i18n/i18n'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 
-export type NativeChatRailMatch = { start: number; end: number }
+type NativeChatRailMatch = { start: number; end: number }
 
 export type NativeChatRailResult = {
   item: NativeChatRailItem
@@ -60,7 +60,7 @@ export function filterNativeChatRailItems(
   return results
 }
 
-export type NativeChatRailRowDisplay = {
+type NativeChatRailRowDisplay = {
   text: string
   mark: NativeChatRailMatch | null
 }
@@ -89,21 +89,27 @@ function graphemeRange(text: string, { start, end }: NativeChatRailMatch): Nativ
   }
 }
 
-/** Start a matched row at its match, so the mark is not lost past the cell's trailing ellipsis. */
+/** Keep the opening words when the match fits before the trailing ellipsis. */
 export function nativeChatRailRowDisplay(
   label: string,
-  match: NativeChatRailMatch | null
+  match: NativeChatRailMatch | null,
+  maxPrefix = 0
 ): NativeChatRailRowDisplay {
   if (match === null) {
     return { text: label, mark: null }
   }
   const mark = graphemeRange(label, match)
-  if (mark.start === 0) {
+  if (mark.start <= maxPrefix) {
     return { text: label, mark }
   }
-  const shift = LEADING_ELLIPSIS.length - mark.start
+  const space = label.indexOf(' ', mark.start - maxPrefix)
+  const cut =
+    space !== -1 && space < mark.start
+      ? graphemeRange(label, { start: space, end: space + 1 }).end
+      : mark.start
+  const shift = LEADING_ELLIPSIS.length - cut
   return {
-    text: LEADING_ELLIPSIS + label.slice(mark.start),
-    mark: { start: LEADING_ELLIPSIS.length, end: mark.end + shift }
+    text: LEADING_ELLIPSIS + label.slice(cut),
+    mark: { start: mark.start + shift, end: mark.end + shift }
   }
 }

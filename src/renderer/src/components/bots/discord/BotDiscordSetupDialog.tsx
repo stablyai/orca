@@ -7,13 +7,17 @@ import {
   useDiscordAwait,
   type DiscordWait
 } from '@/lib/bot-discord-state'
-import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import {
+  cancelConnectorConnect,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
-import type { Bot, BotDiscordServer } from '../../../../../shared/bot-types'
-import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
-import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import type { Bot, BotDiscordServer } from '#shared/bot-types'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
+import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { BotDiscordSetupFlow, DISCORD } from './BotDiscordSetupFlow'
 import type { DiscordBrowserHandoff } from './DiscordSetupMount'
+import { useDiscordInstallBaseline } from './use-discord-install-baseline'
 
 type Props = {
   bot: Bot
@@ -25,9 +29,10 @@ type Props = {
 
 export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange, onBrowserOpen }: Props) {
   const t = useTranslate()
-  useConnectorSetupOpen(open)
-  // Held above DialogContent so stepping aside (which toggles Dialog modal) keeps the watch and done state.
+  useConnectorSetupOpen('discord', open)
+  // Held above DialogContent so stepping aside (which toggles Dialog modal) keeps the watch, baseline and done state.
   const waitRef = useRef<DiscordWait | null>(null)
+  const installBaseline = useDiscordInstallBaseline(bot, waitRef)
   const [doneServer, setDoneServer] = useState<BotDiscordServer | null>(null)
   const stopWait = useCallback(() => {
     if (waitRef.current) {
@@ -76,6 +81,7 @@ export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange, onBrow
           onClose={close}
           aside={aside}
           waitRef={waitRef}
+          installBaseline={installBaseline}
           stopWait={stopWait}
           doneServer={doneServer}
           onDone={setDoneServer}

@@ -2,15 +2,17 @@ import type {
   NativeChatBlock,
   NativeChatImageRefBlock,
   NativeChatToolResultBlock
-} from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
+import { imageSourcePathFromText } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
+  claudeToolReferenceName,
   claudeToolResultText,
   claudeToolResultFailed
-} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
+} from '#shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 
 /** Content whitespace is meaningful to Markdown and copied tool output. */
 function contentString(value: unknown): string | null {
@@ -18,7 +20,7 @@ function contentString(value: unknown): string | null {
 }
 
 /** Keeps a text block's first-line indent; its edge blank lines would land in copied text. */
-function blockText(value: unknown): string | null {
+export function blockText(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
   }
@@ -26,7 +28,13 @@ function blockText(value: unknown): string | null {
   if (lead === value.length) {
     return null
   }
-  return (lead ? value.slice(value.lastIndexOf('\n', lead) + 1) : value).trimEnd()
+  const lineBreak = Math.max(
+    value.lastIndexOf('\n', lead),
+    value.lastIndexOf('\r', lead),
+    value.lastIndexOf('\u2028', lead),
+    value.lastIndexOf('\u2029', lead)
+  )
+  return value.slice(lineBreak + 1).trimEnd()
 }
 
 export function toolResultOutput(value: unknown): string {
@@ -50,7 +58,10 @@ export function toolResultOutput(value: unknown): string {
       continue
     }
     const record = asRecord(item)
-    const text = contentString(record?.text) ?? contentString(record?.content)
+    const text =
+      claudeToolReferenceName(record) ??
+      contentString(record?.text) ??
+      contentString(record?.content)
     if (text) {
       parts.push(text)
     }
@@ -153,4 +164,12 @@ function imageRefBlock(record: Record<string, unknown>): NativeChatImageRefBlock
     ...(url ? { url } : {}),
     ...(alt ? { alt } : {})
   }
+}
+
+// Mixed prose/markers are injected turns, never image-source companions.
+export function isImageSourceRecord(blocks: NativeChatBlock[]): boolean {
+  return (
+    blocks.length > 0 &&
+    blocks.every((block) => block.type === 'text' && imageSourcePathFromText(block.text) !== null)
+  )
 }

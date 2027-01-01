@@ -1,22 +1,26 @@
 // Settings › Tools' first row: whether the bot's sessions also take its host's MCP servers, named
 // under it. Shown only by a host that serves MCP servers (its tools read says so).
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Server } from 'lucide-react-native'
 import {
   isMcpServerOnInWorkspace,
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
-} from '../../../../src/shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
+import { errorMessage } from '#shared/errors/error-message'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { formatList } from '../../i18n/list-format'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { mcpServersListRead } from '../../mcp-servers/mcp-server-operations'
 import { mcpServerTitle } from '../../mcp-servers/mcp-server-words'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { botToolSetHostMcpServers } from './bot-tool-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotHostMcpServersRow(props: {
   client: RpcClient | null
@@ -33,6 +37,7 @@ export function MobileBotHostMcpServersRow(props: {
   const colors = useMobileColors()
   const relayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const { client, workspaceKey } = props
+  const connected = useContext(BotHostConnectedContext)
   const canonicalAgent = normalizeMcpAgentId(props.agent)
   const [loaded, setLoaded] = useState<{
     client: RpcClient
@@ -52,7 +57,7 @@ export function MobileBotHostMcpServersRow(props: {
   const loadedForCurrent = names !== null
   useEffect(() => {
     // Skip when workspaceKey is unknown (shared view or older host) so we never show a `later`-only list.
-    if (!relayed || !client || !props.online || workspaceKey === null || loadedForCurrent) {
+    if (!relayed || !client || !connected || workspaceKey === null || loadedForCurrent) {
       return undefined
     }
     let live = true
@@ -77,7 +82,7 @@ export function MobileBotHostMcpServersRow(props: {
     return () => {
       live = false
     }
-  }, [relayed, client, props.online, canonicalAgent, workspaceKey, loadedForCurrent])
+  }, [relayed, client, connected, canonicalAgent, workspaceKey, loadedForCurrent])
   if (!relayed) {
     return null
   }
@@ -91,9 +96,7 @@ export function MobileBotHostMcpServersRow(props: {
       .request(client, { botId: props.botId, enabled }, { failWhenDisconnected: true })
       .then((reply) => botToolSetHostMcpServers.interpret(reply))
       .then(() => props.onChanged())
-      .catch((caught: unknown) =>
-        props.showToast(caught instanceof Error ? caught.message : String(caught))
-      )
+      .catch((caught: unknown) => failToast(props.showToast, errorMessage(caught)))
       .finally(() => setPending(null))
   }
   return (
@@ -104,7 +107,7 @@ export function MobileBotHostMcpServersRow(props: {
           ? undefined
           : names.length === 0
             ? t('bots.tools.none', 'None')
-            : new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(names)
+            : formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
       }
       subtitleLines={1}
       leading={<Server size={17} color={colors.textMuted} />}

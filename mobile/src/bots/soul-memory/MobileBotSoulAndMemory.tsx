@@ -3,14 +3,15 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { MessageSquareText } from 'lucide-react-native'
-import type { BotMemoryFact } from '../../../../src/shared/bot-memory-lines'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
+import { useMemoryDrafts } from '../settings/use-bot-draft-back'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
+import { countWords } from '#shared/text/word-count'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -18,13 +19,14 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotMemoryBody, MobileBotMemoryEditPage, type MemoryActions } from './MobileBotMemory'
 import { useBotHomeFile, useBotMemoryTopics, type BotHomeFileRead } from './use-bot-home-files'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // File names, never translated.
 const SOUL_FILE = 'SOUL.md'
 const MEMORY_FILE = 'MEMORY.md'
 
 /** What the Soul and Memory pages read and change: the bot's home on its host. */
-export type SoulAndMemoryPageProps = {
+type SoulAndMemoryPageProps = {
   client: RpcClient | null
   bot: { id: string; folderWorkspaceId: string }
   /** The route's read count: the files read again with it. */
@@ -33,7 +35,8 @@ export type SoulAndMemoryPageProps = {
   online: boolean
   hostName: string
   banner: ReactNode
-  onBack: () => void
+  /** Where the header's Back goes, and its name. */
+  onBack: { label: string; onPress: () => void }
 }
 
 /** A home file's loading, offline and error states; its text once read. */
@@ -89,10 +92,7 @@ export function MobileBotSoulPage(
   const onAskInChat = props.onAskInChat
   return (
     <>
-      <SheetHeader
-        title={t('bots.soul.title', 'Soul')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.soul.title', 'Soul')} onBack={props.onBack} />
       {props.banner}
       <HomeFileBody
         read={soul.read}
@@ -103,7 +103,7 @@ export function MobileBotSoulPage(
       >
         {(text) => {
           const lines = text ? text.split('\n').length : 0
-          const words = text.trim() ? text.trim().split(/\s+/).length : 0
+          const words = countWords(text)
           return (
             <>
               <SectionHeader
@@ -153,22 +153,23 @@ export function MobileBotMemoryPage(
     onOpenFile: ((path: string) => void) | null
   }
 ) {
-  const t = useMobileTranslation()
   const { client, bot } = props
   const memory = useBotHomeFile(client, bot.folderWorkspaceId, MEMORY_FILE, props.reads)
-  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames)
+  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames, props.reads)
+  return <MemoryEditor {...props} memory={memory} topics={topics} />
+}
+
+function MemoryEditor(
+  props: SoulAndMemoryPageProps & {
+    memory: ReturnType<typeof useBotHomeFile>
+    topics: ReturnType<typeof useBotMemoryTopics>
+    onOpenFile: ((path: string) => void) | null
+  }
+) {
+  const t = useMobileTranslation()
+  const { client, bot, memory, topics } = props
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<BotMemoryFact | null>(null)
-  const [quickAdd, setQuickAdd] = useState('')
-  // Settings' own Back closes the page; this one closes the open fact first.
-  useBackClaim(
-    editing
-      ? () => {
-          setEditing(null)
-          return true
-        }
-      : null
-  )
+  const { editing, setEditing, quickAdd, setQuickAdd, guard } = useMemoryDrafts(busy)
   const actions: MemoryActions = {
     busy,
     showToast: (message) => props.showToast(message, 2400),
@@ -181,7 +182,8 @@ export function MobileBotMemoryPage(
         await change(client)
         return true
       } catch (error) {
-        props.showToast(
+        failToast(
+          props.showToast,
           isHostNotConnectedError(error)
             ? t('bots.items.write.offline', '{{host}} is offline.', { host: props.hostName })
             : error instanceof Error && error.message
@@ -197,47 +199,54 @@ export function MobileBotMemoryPage(
     }
   }
   const disabled = !props.online
-  if (editing && memory.read.status === 'ready') {
-    return (
-      <MobileBotMemoryEditPage
-        botId={bot.id}
-        fact={editing}
-        text={memory.read.text}
-        disabled={disabled}
-        actions={actions}
-        onClose={() => setEditing(null)}
-      />
-    )
-  }
+  const edit = memory.read.status === 'ready' ? editing : null
   return (
     <>
-      <SheetHeader
-        title={t('bots.memory.title', 'Memory')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
-      {props.banner}
-      <HomeFileBody
-        read={memory.read}
-        name={MEMORY_FILE}
-        title={t('bots.memory.title', 'Memory')}
-        hostName={props.hostName}
-        onRetry={memory.refresh}
-      >
-        {(text) => (
-          <MobileBotMemoryBody
-            client={client}
+      <PushLevels level={edit ? 'fact' : 'memory'} depth={edit ? 1 : 0}>
+        {edit && memory.read.status === 'ready' ? (
+          <MobileBotMemoryEditPage
             botId={bot.id}
-            text={text}
-            topics={topics}
+            fact={edit.fact}
+            draft={edit.draft}
+            onChange={(draft) => setEditing({ ...edit, draft })}
+            text={memory.read.text}
             disabled={disabled}
             actions={actions}
-            onOpenFile={props.onOpenFile}
-            onEdit={setEditing}
-            quickAdd={quickAdd}
-            setQuickAdd={setQuickAdd}
+            onClose={() => setEditing(null)}
           />
+        ) : (
+          <>
+            <SheetHeader
+              title={t('bots.memory.title', 'Memory')}
+              onBack={{ ...props.onBack, onPress: () => guard.back() || props.onBack.onPress() }}
+            />
+            {props.banner}
+            <HomeFileBody
+              read={memory.read}
+              name={MEMORY_FILE}
+              title={t('bots.memory.title', 'Memory')}
+              hostName={props.hostName}
+              onRetry={memory.refresh}
+            >
+              {(text) => (
+                <MobileBotMemoryBody
+                  client={client}
+                  botId={bot.id}
+                  text={text}
+                  topics={topics}
+                  disabled={disabled}
+                  actions={actions}
+                  onOpenFile={props.onOpenFile}
+                  onEdit={(fact) => setEditing({ fact, draft: fact.text })}
+                  quickAdd={quickAdd}
+                  setQuickAdd={setQuickAdd}
+                />
+              )}
+            </HomeFileBody>
+          </>
         )}
-      </HomeFileBody>
+      </PushLevels>
+      {guard.prompt}
     </>
   )
 }

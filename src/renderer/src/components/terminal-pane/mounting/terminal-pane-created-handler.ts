@@ -2,8 +2,8 @@ import { syncPaneOutputCadences } from '../pty-transport/renderer-active-pty'
 import type { ManagedPane, PaneSpawnHints } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store/index'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { createOsc52OscHandler } from '../../../../../shared/terminal/clipboard/osc52-clipboard'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { createOsc52OscHandler } from '#shared/terminal/clipboard/osc52-clipboard'
 import {
   showOsc52ClipboardBlockedToast,
   showOsc52ClipboardCopyRetryToast
@@ -18,8 +18,8 @@ import {
   discardDeferredSplitPaneHandoffForKey,
   type DeferredSplitPaneHandoffHandle
 } from '../layout/split/deferred-split-pane-handoff'
-import { guardParserHandler } from '../emulation/terminal-parser-handler-guard'
-import { isPaneReplaying } from '../snapshots/replay-guard'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { connectPanePty } from '../pty-connection/connect-pane-pty'
 import { completePaneSpawnPlacement } from '../layout/split/terminal-pane-spawn-placement'
 import { createQueuedStartupConsumer } from './queued-pane-startup'
@@ -155,13 +155,11 @@ export function createTerminalPaneCreatedHandler(
       settingsRef,
       refs,
       linkDeps: context.linkDeps,
-      fileOpenLinkHint: context.fileOpenLinkHint,
       requestOpenLinksInAppPreference: context.requestOpenLinksInAppPreference,
       getHttpLinkSourceOwnerForPane: context.getHttpLinkSourceOwnerForPane,
       getHttpLinkActionDestinations: context.getHttpLinkActionDestinations,
       getLinkActionContext: context.getLinkActionContext,
       getPaneLinkCwd: context.getPaneLinkCwd,
-      getUrlOpenLinkHint: context.getUrlOpenLinkHint,
       onShowSessionRestoredBanner: context.onShowSessionRestoredBanner,
       ptyStartup: ptyDeps.startup
     })
@@ -197,6 +195,11 @@ export function createTerminalPaneCreatedHandler(
             claimedDeferredSplitHandoff?.preconnectInput
           )
         : {}),
+      // A local split inherits its source cwd. A replayed split only carries placement.
+      ...(effectiveSpawnHints?.placement?.kind === 'split' &&
+      (effectiveSpawnHints.cwd || effectiveSpawnHints.cwdPromise)
+        ? { freshSplit: true }
+        : {}),
       ...(effectiveSpawnHints?.cwd ? { cwd: effectiveSpawnHints.cwd } : {}),
       ...(effectiveSpawnHints?.cwdPromise ? { cwdPromise: effectiveSpawnHints.cwdPromise } : {}),
       ...(effectiveSpawnHints?.placement
@@ -229,6 +232,6 @@ export function createTerminalPaneCreatedHandler(
     syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
-    context.queueResizeAll(true)
+    context.queueResizeAll()
   }
 }

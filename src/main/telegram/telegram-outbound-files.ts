@@ -1,15 +1,20 @@
 // Telegram outbound file delivery: drains queued words, streams via openAsBlob, and sends photos or documents.
-import { openAsBlob } from 'node:fs'
+import { constants, openAsBlob } from 'node:fs'
+import { access } from 'node:fs/promises'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import type {
   OutboundFileItem,
   OutboundFileRefusalReason,
-  OutboundFileSendResult
+  OutboundFileSendResult,
+  OutboundFileWords
 } from '../local-connectors/outbound-files'
 import { parseTelegramConversationExternalId } from './telegram-addressing'
-import { TelegramApiError } from './telegram-api-types'
+import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import { TELEGRAM_UPLOAD_TIMEOUT_MS, type TelegramBotApiClient } from './telegram-bot-api'
-import { isTelegramFileRefusedError } from './telegram-bridge-delivery'
-import type { TelegramStateStore } from './telegram-state-store'
+import type { TelegramBridgeDeps } from './telegram-bridge'
+import { formatTelegramAnswer, isTelegramFileRefusedError } from './telegram-bridge-delivery'
+import { fitsTelegramCaption, stripTelegramHtml } from './telegram-format'
 
 const PHOTO_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 const PHOTO_FALLBACK = new Set<OutboundFileRefusalReason>([
@@ -18,7 +23,31 @@ const PHOTO_FALLBACK = new Set<OutboundFileRefusalReason>([
   'too_large'
 ])
 
+type TelegramFileFailure = {
+  readonly failed: OutboundFileRefusalReason
+  readonly failedDetail?: string
+}
+
+class UnreadableFileError extends Error {}
+class SendStoppedError extends Error {}
+
+async function openFile(path: string, mime: string | undefined): Promise<Blob> {
+  try {
+    // Bun opens lazily, so a missing file would otherwise fail mid-upload as a network error.
+    await access(path, constants.R_OK)
+    return await openAsBlob(path, mime ? { type: mime } : undefined)
+  } catch (cause) {
+    throw new UnreadableFileError(`Can't read ${path}`, { cause })
+  }
+}
+
 function classify(err: unknown): OutboundFileRefusalReason {
+  if (err instanceof UnreadableFileError) {
+    return 'unreadable'
+  }
+  if (err instanceof SendStoppedError) {
+    return 'unreachable'
+  }
   if (isTelegramFileRefusedError(err)) {
     return 'chat_blocks_files'
   }
@@ -41,11 +70,107 @@ function classify(err: unknown): OutboundFileRefusalReason {
     : 'unknown_outcome'
 }
 
+function fileFailure(err: unknown): TelegramFileFailure {
+  const failed = classify(err)
+  if (!(err instanceof TelegramApiError)) {
+    return { failed }
+  }
+  // A limit Orca itself applied carries no code, so a code marks Telegram's own answer.
+  const code = err.errorCode === undefined ? '' : `${err.errorCode} `
+  return { failed, failedDetail: `${code}${err.description}` }
+}
+
+type TelegramFilePlace = Pick<
+  Parameters<TelegramBotApiClient['sendDocument']>[0],
+  'messageThreadId' | 'replyToMessageId' | 'explicitReply'
+> & { chatId: number }
+
+/** Sends one file, an image as a photo unless Telegram refuses that. Never repeats one that may have
+ *  arrived. `stopped` is asked right before every send, a second try too. */
+export async function sendTelegramFile(
+  client: TelegramBotApiClient,
+  place: TelegramFilePlace,
+  file: OutboundFileItem & { caption?: string },
+  stopped: () => boolean
+): Promise<{ message: TelegramMessage; place: TelegramFilePlace } | TelegramFileFailure> {
+  let at = place
+  let { caption } = file
+  let parseMode: 'HTML' | undefined = 'HTML'
+  /** After a refusal that names its own remedy, each at most once. */
+  const isMended = (err: unknown): boolean => {
+    if (!(err instanceof TelegramApiError)) {
+      return false
+    }
+    if (err.kind === 'entity_parse' && caption && parseMode) {
+      caption = stripTelegramHtml(caption)
+      parseMode = undefined
+      return true
+    }
+    const moved = err.migrateToChatId
+    if (moved === undefined || at !== place) {
+      return false
+    }
+    at = { ...at, chatId: moved, replyToMessageId: undefined }
+    return true
+  }
+  const sendAs = async (photo: boolean): Promise<TelegramMessage | TelegramFileFailure> => {
+    const mime = photo ? file.imageMimeType : undefined
+    const post = async (): Promise<TelegramMessage> => {
+      const data = await openFile(file.path, mime)
+      if (stopped()) {
+        throw new SendStoppedError()
+      }
+      const opts = {
+        ...at,
+        filename: file.name,
+        ...(caption ? { caption, parseMode } : {}),
+        timeoutMs: TELEGRAM_UPLOAD_TIMEOUT_MS
+      }
+      return photo
+        ? client.sendPhoto({ ...opts, photo: data })
+        : client.sendDocument({ ...opts, document: data })
+    }
+    try {
+      return await post()
+    } catch (err: unknown) {
+      return isMended(err) ? sendAs(photo) : fileFailure(err)
+    }
+  }
+  const asPhoto = file.isImage && (!file.imageMimeType || PHOTO_MIMES.has(file.imageMimeType))
+  let sent = await sendAs(asPhoto)
+  if (asPhoto && 'failed' in sent && PHOTO_FALLBACK.has(sent.failed)) {
+    sent = await sendAs(false)
+  }
+  return 'failed' in sent ? sent : { message: sent, place: at }
+}
+
+export function telegramCaptionFor(
+  deps: Pick<TelegramBridgeDeps, 'stateStore' | 'getBotForTelegramId'>,
+  externalId: string,
+  replyDeliveryId: string,
+  text: string
+): string | undefined {
+  const target = parseTelegramConversationExternalId(externalId)
+  if (
+    !target ||
+    deps.stateStore.getAnswerProgress(target.telegramBotId, `${externalId}\0${replyDeliveryId}`)
+  ) {
+    return undefined
+  }
+  const { html } = formatTelegramAnswer({
+    target,
+    markdown: redactPostText(unwrapLocalLinks(text)),
+    botName: deps.getBotForTelegramId(target.telegramBotId)?.name ?? 'Orca'
+  })
+  return fitsTelegramCaption(html) ? html : undefined
+}
+
 export async function sendTelegramFiles(
-  deps: { stateStore: TelegramStateStore; getClient: (id: string) => TelegramBotApiClient | null },
+  deps: Pick<TelegramBridgeDeps, 'stateStore' | 'getClient'>,
   drainReplies: (botId: string) => Promise<void>,
   externalId: string,
-  files: readonly OutboundFileItem[]
+  files: readonly OutboundFileItem[],
+  words?: OutboundFileWords
 ): Promise<OutboundFileSendResult> {
   const target = parseTelegramConversationExternalId(externalId)
   const client = target ? deps.getClient(target.telegramBotId) : null
@@ -53,57 +178,33 @@ export async function sendTelegramFiles(
     return { sent: 0, failed: 'unreachable' }
   }
   await drainReplies(target.telegramBotId)
-  const messageThreadId = target.kind === 'topic' ? target.threadId : undefined
-  let chatId = target.chatId
-  let replyToMessageId = target.kind === 'chain' ? target.rootMessageId : undefined
+  let place: TelegramFilePlace = {
+    chatId: target.chatId,
+    messageThreadId: target.threadId,
+    replyToMessageId: target.kind === 'chain' ? target.rootMessageId : undefined
+  }
 
+  const disconnected = () => deps.getClient(target.telegramBotId) !== client
   for (const [index, file] of files.entries()) {
-    if (deps.getClient(target.telegramBotId) !== client) {
-      return { sent: index, failed: 'unreachable' }
+    const caption = index === 0 ? words?.caption : undefined
+    const sent = await sendTelegramFile(client, place, { ...file, caption }, disconnected)
+    if ('failed' in sent) {
+      return { sent: index, ...sent }
     }
-    const asPhoto = file.isImage && (!file.imageMimeType || PHOTO_MIMES.has(file.imageMimeType))
-    const sendAs = async (photo: boolean): Promise<OutboundFileRefusalReason | null> => {
-      const mime = photo ? file.imageMimeType : undefined
-      const blob = await openAsBlob(file.path, mime ? { type: mime } : undefined).catch(() => null)
-      if (!blob) {
-        return 'rejected'
-      }
-      const post = (id: number, data: Blob, reply?: number) => {
-        const opts = {
-          chatId: id,
-          filename: file.name,
-          messageThreadId,
-          replyToMessageId: reply,
-          timeoutMs: TELEGRAM_UPLOAD_TIMEOUT_MS
-        }
-        return photo
-          ? client.sendPhoto({ ...opts, photo: data })
-          : client.sendDocument({ ...opts, document: data })
-      }
-      try {
-        const msg = await post(chatId, blob, replyToMessageId).catch(async (err: unknown) => {
-          const moved = err instanceof TelegramApiError ? err.migrateToChatId : undefined
-          if (moved === undefined || moved === chatId) {
-            throw err
-          }
-          chatId = moved
-          replyToMessageId = undefined
-          return post(chatId, await openAsBlob(file.path, mime ? { type: mime } : undefined))
-        })
-        await deps.stateStore
-          .addMessageToThread(target.telegramBotId, externalId, msg.message_id)
-          .catch(() => undefined)
-        return null
-      } catch (err: unknown) {
-        return classify(err)
-      }
+    if (words && caption) {
+      // As the outbox notes a posted answer, so it never sends these words again.
+      const posted = { chunksSent: 0, posted: true }
+      await deps.stateStore
+        .saveAnswerProgress(target.telegramBotId, `${externalId}\0${words.id}`, posted)
+        .then(() => deps.stateStore.flush())
+        .catch(() => undefined)
     }
-    let reason = await sendAs(asPhoto)
-    if (asPhoto && reason && PHOTO_FALLBACK.has(reason)) {
-      reason = await sendAs(false)
-    }
-    if (reason) {
-      return { sent: index, failed: reason }
+    place = sent.place
+    // As with answers: the new chat numbers its messages itself.
+    if (place.chatId === target.chatId) {
+      await deps.stateStore
+        .addMessageToThread(target.telegramBotId, externalId, sent.message.message_id)
+        .catch(() => undefined)
     }
   }
   return { sent: files.length }

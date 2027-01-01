@@ -10,9 +10,10 @@ import {
   DIRECT_SESSION_SEARCH_COMMIT_CHARS,
   type SessionSearchFileWrite
 } from './session-search-index-writer'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import { SessionSearchStore } from './session-search-store'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileRow,
   SessionSearchFileState,
   SessionSearchIndexStore,
@@ -89,7 +90,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     }
     if (!this.store) {
       const store = new SessionSearchStore(this.path, this.onError, onMessagesChanged, {
-        trackImport: isBunAotExecutable(),
+        trackImport: !('bun' in process.versions) || isBunAotExecutable(),
         commitChars: DIRECT_SESSION_SEARCH_COMMIT_CHARS,
         scheduleDeferredCommit: (candidate, run) => this.enqueueDeferredCommit(candidate, run)
       })
@@ -239,8 +240,8 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     this.store?.removeFile(path)
   }
 
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean> {
-    return this.store?.updateSessionCwds(updates) ?? Promise.resolve(false)
+  updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean> {
+    return this.store?.updateAntigravitySessions(update) ?? Promise.resolve(false)
   }
 
   async purgeOlderThan(cutoffMs: number | null, signal?: AbortSignal): Promise<void> {

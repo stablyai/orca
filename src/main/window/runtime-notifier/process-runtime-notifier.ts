@@ -1,16 +1,9 @@
-import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../../shared/worktree/creation/launch-types'
 import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { ActivateWorktreeContext } from '../../runtime/client/events/runtime-notifier-contract'
-import {
-  getRuntimeTrackedWindowSet,
-  type RuntimeTrackedWindowSet
-} from '../runtime-tracked-windows'
 import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
 import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
 import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
@@ -21,31 +14,30 @@ import { revealTerminalSessionInHoldingWindow } from '../renderer-relays/termina
 import { requestTerminalTabCloseFromRenderer } from '../renderer-relays/terminal-tab-close-request-relay'
 import {
   createRuntimeNotifierTargets,
-  type ProcessRuntimeNotifierState
+  type ProcessRuntimeNotifierState,
+  type RuntimeNotifierWindowsPort
 } from './runtime-notifier-targets'
-
-export type { ProcessRuntimeNotifierState }
 
 const notifierStateByRuntime = new WeakMap<OrcaRuntimeService, ProcessRuntimeNotifierState>()
 
 export function ensureProcessRuntimeNotifier(
   runtime: OrcaRuntimeService,
-  trackedWindows: RuntimeTrackedWindowSet = getRuntimeTrackedWindowSet(runtime)
+  windows: RuntimeNotifierWindowsPort
 ): ProcessRuntimeNotifierState {
   const existing = notifierStateByRuntime.get(runtime)
   if (existing) {
-    existing.trackedWindows = trackedWindows
+    existing.windows = windows
     return existing
   }
   const state: ProcessRuntimeNotifierState = {
-    trackedWindows,
+    windows,
     detachClientEvents: () => {}
   }
   notifierStateByRuntime.set(runtime, state)
   const targets = createRuntimeNotifierTargets(runtime, state)
 
   // Process-scoped runtime notifier: resolves targets dynamically without capturing a single window.
-  runtime.setNotifier({
+  runtime.parts.window.setNotifier({
     worktreesChanged: (repoId, renamed, options) => {
       if (options?.invalidateGitScans !== false) {
         runWorktreeChangeInvalidators(repoId)
@@ -61,8 +53,11 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
     peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
     mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
+    threadsChanged: () => targets.sendToAllFull('runtime:threadsChanged'),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),
+    codexHistorySizeChanged: () =>
+      targets.sendToAllFull('workspaceCleanup:codexHistorySizeChanged'),
     restartOffersChanged: () => targets.sendToAllFull('agentStatus:restartOffersChanged', {}),
     resolveLegacyWorkerTerminalRecovery: (paneKey, resolution, ptyId) =>
       targets.sendToAllFull('agentStatus:legacyWorkerTerminalRecovery', {
@@ -81,14 +76,14 @@ export function ensureProcessRuntimeNotifier(
     activateWorktree: (
       repoId,
       worktreeId,
-      setup?: CreateWorktreeResult['setup'],
-      startup?: WorktreeStartupLaunch,
-      defaultTabs?: CreateWorktreeResult['defaultTabs'],
-      providesInitialSurface?: boolean,
-      context?: ActivateWorktreeContext
+      setup,
+      startup,
+      defaultTabs,
+      providesInitialSurface,
+      context
     ) => {
-      const ws = runtime.resolveWorkspaceIdentity(worktreeId, context?.hostId)
-      const ownerKey = runtime.windowOwnership.ownerOf(ws)
+      const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, context?.hostId)
+      const ownerKey = runtime.parts.window.windowOwnership.ownerOf(ws)
       if (context?.fromCreate) {
         const originWindowKey = context.creatorWindowKey ?? MAIN_WINDOW_KEY
         if (originWindowKey !== ownerKey) {
@@ -104,6 +99,7 @@ export function ensureProcessRuntimeNotifier(
         repoId,
         worktreeId,
         ...(context?.hostId ? { executionHostId: context.hostId } : {}),
+        ...(context?.allowRuntimeEnvironment ? { allowRuntimeEnvironment: true } : {}),
         ...(setup ? { setup } : {}),
         ...(startup ? { startup } : {}),
         ...(defaultTabs ? { defaultTabs } : {}),
@@ -124,8 +120,9 @@ export function ensureProcessRuntimeNotifier(
         worktreeId,
         opts,
         sendToWindow: (target, channel, payload) =>
-          state.trackedWindows.sendToDeliveryWindow(target, channel, payload),
-        resolveTarget: targets.revealTargetArgs()
+          state.windows.sendToWindow(target, channel, payload),
+        resolveTarget: targets.revealTargetArgs(),
+        replySource: state.windows.replySource
       }),
     ...agentLaunchWindowNotices(targets),
     splitTerminal: (tabId, paneRuntimeId, opts) => {
@@ -137,6 +134,7 @@ export function ensureProcessRuntimeNotifier(
         ...(opts.env ? { env: opts.env } : {}),
         worktreeId: opts.worktreeId,
         sourceLeafId: opts.sourceLeafId,
+        ...(opts.equalize !== undefined ? { equalize: opts.equalize } : {}),
         telemetrySource: opts.telemetrySource,
         newLeafId: opts.newLeafId,
         ...(opts.activate === false ? { activate: false } : {})
@@ -147,12 +145,20 @@ export function ensureProcessRuntimeNotifier(
         targets.sendToTabOwner(tabId, 'ui:splitTerminal', payload)
       }
     },
+    terminalSplitEqualized: (worktreeId, tabId) =>
+      targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:terminalSplitEqualized'),
     focusTerminal: (tabId, worktreeId, leafId) =>
       targets.sendTabEvent('ui:focusTerminal', { tabId, worktreeId, leafId }),
     revealTerminalPane: (target) => {
       const { worktreeId, tabId, executionHostId } = target
-      const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
-      return ownerWindow ? revealTerminalPaneInWindow(ownerWindow, target) : Promise.resolve(false)
+      const ownerWindow = tabId
+        ? targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
+        : targets.resolveWindowForWorktree(worktreeId, executionHostId)
+      return ownerWindow
+        ? revealTerminalPaneInWindow(ownerWindow, target, state.windows.replySource, () =>
+            state.windows.raiseWindow(ownerWindow)
+          )
+        : Promise.resolve(false)
     },
     focusEditorTab: (tabId, worktreeId, options) =>
       targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:focusEditorTab', {
@@ -160,10 +166,16 @@ export function ensureProcessRuntimeNotifier(
         worktreeId,
         ...options
       }),
-    closeSessionTab: (tabId, worktreeId) => {
+    closeSessionTab: (tabId, worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId)
       return ownerWindow
-        ? requestSessionTabCloseFromRenderer(ownerWindow, tabId, worktreeId)
+        ? requestSessionTabCloseFromRenderer(
+            ownerWindow,
+            tabId,
+            worktreeId,
+            state.windows.replySource,
+            options
+          )
         : Promise.reject(new Error('renderer_unavailable'))
     },
     moveSessionTab: (worktreeId: string, move: RuntimeMobileSessionTabMove) =>
@@ -171,7 +183,7 @@ export function ensureProcessRuntimeNotifier(
     movePaneToNewTab: (move) => {
       const ownerWindow = targets.resolveWindowForWorktreeTab(move.worktreeId, move.sourceTabId)
       return ownerWindow
-        ? requestTerminalPaneMoveFromRenderer(ownerWindow, move)
+        ? requestTerminalPaneMoveFromRenderer(ownerWindow, move, state.windows.replySource)
         : Promise.reject(new Error('renderer_unavailable'))
     },
     openFile: (worktreeId, filePath, relativePath, runtimeEnvironmentId?, navigation?, position?) =>
@@ -202,8 +214,7 @@ export function ensureProcessRuntimeNotifier(
         ...(navigation ? { navigation } : {}),
         ...(oldPath ? { oldPath } : {})
       }),
-    workspaceSleepChanged: (notice) =>
-      targets.sendToWorktreeOwner(notice.worktreeId, 'ui:workspaceSleep', notice),
+    workspaceSleepChanged: targets.sendWorkspaceSleep,
     resumeSleepingAgents: (worktreeId, paneKey, prepareOnly, launchToken) => {
       const ownerWindow = targets.resolveWindowForWorktreePane(worktreeId, paneKey)
       if (!ownerWindow) {
@@ -212,18 +223,15 @@ export function ensureProcessRuntimeNotifier(
       return resumeSleepingAgentsInWindow(
         ownerWindow,
         (channel, payload) => targets.sendToWindow(ownerWindow, channel, payload),
+        state.windows.replySource,
         worktreeId,
         paneKey,
         prepareOnly,
         launchToken
       )
     },
-    clientHostedBrowserRowsChanged: (event) =>
-      targets.sendToWorktreeOwner(
-        event.worktreeId,
-        'runtime:clientHostedBrowserRowsChanged',
-        event
-      ),
+    clientHostedBrowserRowsChanged: (rows) =>
+      targets.sendToWorktreeOwner(rows.worktreeId, 'runtime:clientHostedBrowserRowsChanged', rows),
 
     renameTerminal: (tabId, title, _worktreeId, options) =>
       targets.sendToTabOwner(tabId, 'ui:renameTerminal', { tabId, title, ...options }),
@@ -231,12 +239,17 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToTabOwner(tabId, 'ui:setPaneTitle', { tabId, leafId, title }),
     closeTerminal: (tabId) =>
       targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'tab', tabId }),
-    closeTerminalPane: (tabId, leafId) =>
-      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId }),
+    closeTerminalPane: (tabId, leafId, _worktreeId, equalize) =>
+      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId, equalize }),
     closeTerminalTab: (tabId, _worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForTab(tabId)
       return ownerWindow
-        ? requestTerminalTabCloseFromRenderer(ownerWindow, tabId, options)
+        ? requestTerminalTabCloseFromRenderer(
+            ownerWindow,
+            tabId,
+            state.windows.replySource,
+            options
+          )
         : Promise.reject(new Error('renderer_unavailable'))
     },
     terminalFitOverrideChanged: (ptyId, mode, cols, rows) =>
@@ -263,11 +276,12 @@ export function ensureProcessRuntimeNotifier(
         browserPageId,
         hasRemoteViewers
       }),
-    emulatorAutoAttach: (worktreeId, info, openTab) =>
+    emulatorAutoAttach: (worktreeId, info, openTab, split) =>
       targets.sendToWorktreeOwner(worktreeId, 'ui:emulatorAutoAttach', {
         worktreeId,
         info,
-        ...(openTab === false ? { openTab } : {})
+        ...(openTab === false ? { openTab } : {}),
+        ...(split ? { split } : {})
       }),
     emulatorPaneFocus: (worktreeId) =>
       targets.sendToWorktreeOwner(worktreeId, 'emulator:pane-focus', { worktreeId }),
@@ -280,12 +294,12 @@ export function ensureProcessRuntimeNotifier(
     applyAgentPaneActivity: (change) => {
       const mainWin = targets.resolveLiveWindow(MAIN_WINDOW_KEY)
       return mainWin
-        ? requestAgentPaneActivityFromRenderer(mainWin, change)
+        ? requestAgentPaneActivityFromRenderer(mainWin, change, state.windows.replySource)
         : Promise.reject(new Error('renderer_unavailable'))
     }
   })
 
-  state.detachClientEvents = runtime.onClientEvent(
+  state.detachClientEvents = runtime.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'linearLinkedIssueUpdated') {
         targets.sendToAllFull('linear:linkedIssueUpdated', event)
@@ -307,5 +321,5 @@ export function clearProcessRuntimeNotifier(runtime: OrcaRuntimeService): void {
   }
   existing.detachClientEvents()
   notifierStateByRuntime.delete(runtime)
-  runtime.setNotifier(null)
+  runtime.parts.window.setNotifier(null)
 }

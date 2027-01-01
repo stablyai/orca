@@ -1,4 +1,4 @@
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import {
   mobileDiffReviewCommentMatchesItem,
   type MobileDiffReviewQueueItem
@@ -6,27 +6,26 @@ import {
 
 // Only the review screen reads this; kept out of the review modules the session route shares so their chunk stays merged.
 
-/** A note is stale when the file's status identity or its loaded unstaged content changed since it was written. */
+type UnstagedContent = (() => string) | 'too-large'
+
+/** A saved content id cannot be verified against a diff the host has omitted. */
 function isMobileDiffReviewCommentStale(
   comment: DiffComment,
   diffIdentity: string,
-  readUnstagedDiffContentId: (() => string) | undefined
+  content: UnstagedContent | undefined
 ): boolean {
-  if (comment.diffIdentity !== undefined && comment.diffIdentity !== diffIdentity) {
-    return true
+  // The same text is the same diff, though the file's counts were read later than the note's lines.
+  if (comment.unstagedDiffContentId !== undefined && content !== undefined) {
+    return content === 'too-large' || comment.unstagedDiffContentId !== content()
   }
-  return (
-    comment.unstagedDiffContentId !== undefined &&
-    readUnstagedDiffContentId !== undefined &&
-    comment.unstagedDiffContentId !== readUnstagedDiffContentId()
-  )
+  return comment.diffIdentity !== undefined && comment.diffIdentity !== diffIdentity
 }
 
 /** The open file's notes by line, and which were written against an older version of its diff. */
 export function mobileDiffReviewNotesForItem(
   comments: readonly DiffComment[],
   item: MobileDiffReviewQueueItem | null,
-  readUnstagedDiffContentId?: () => string
+  content?: UnstagedContent
 ): { commentsByLine: Map<number, DiffComment[]>; staleCommentIds: Set<string> } {
   const commentsByLine = new Map<number, DiffComment[]>()
   const staleCommentIds = new Set<string>()
@@ -41,7 +40,7 @@ export function mobileDiffReviewNotesForItem(
       ...(commentsByLine.get(comment.lineNumber) ?? []),
       comment
     ])
-    if (isMobileDiffReviewCommentStale(comment, item.diffIdentity, readUnstagedDiffContentId)) {
+    if (isMobileDiffReviewCommentStale(comment, item.diffIdentity, content)) {
       staleCommentIds.add(comment.id)
     }
   }

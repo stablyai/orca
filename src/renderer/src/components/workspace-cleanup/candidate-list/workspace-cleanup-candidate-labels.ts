@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupBlocker } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import type { WorktreeAtRiskLocalFiles } from '../../../../../shared/worktree/removal/at-risk-local-files'
+import type { WorkspaceCleanupBlocker } from '#shared/workspace-cleanup/workspace-cleanup'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { formatAtRiskLocalFileNames } from '@/lib/workspace/display/at-risk-local-files-label'
 
 export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker): string {
@@ -11,6 +11,8 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
         'auto.components.workspace.cleanup.candidateRow.mainWorkspaceBlocker',
         'Main workspace'
       )
+    case 'locked-by-git':
+      return translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
     case 'folder-repo':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.folderProjectBlocker',

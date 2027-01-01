@@ -1,9 +1,11 @@
 import { mergeGitConfigEnvProtocol } from '../../../shared/git/commands/git-credential-prompt-env'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { removeChromiumCrashpadPipeName } from '../../pty/shell-startup/chromium-crashpad-pipe-env'
+import { removeInheritedVsCodeGitAskpass } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { stripInheritedBuildModeEnv } from '../../pty/shell-startup/build-mode-env'
 import { stripPiProcessOwnerEnv } from '../../pty/shell-startup/pi-process-owner-env'
 import { removeInheritedNoColor } from '../../pty/shell-startup/terminal-color-env'
@@ -14,7 +16,10 @@ import { removeUnspecifiedPaneIdentityEnv } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import type { PtySpawnOptions } from '../pty/provider-contract'
-import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import {
+  removeOrcaVirtualDisplayEnv,
+  stripInheritedAgentSessionEnv
+} from '#shared/agent-launch/startup/parent-agent-session-env'
 
 /** Pane ownership must be fresh even when Orca itself was launched inside an agent. */
 export function buildLocalPtySpawnEnvironment(args: {
@@ -22,9 +27,14 @@ export function buildLocalPtySpawnEnvironment(args: {
   spawn: PtySpawnOptions
   getOptions: () => LocalPtyProviderOptions
   plan: LocalPtyLaunchPlan
+  vsCodeGitAskpassDead?: boolean
 }): Record<string, string> | Promise<Record<string, string>> {
-  const { id, spawn, getOptions, plan } = args
-  const spawnEnv = buildInheritedLocalPtyEnvironment(spawn.env, spawn.envToDelete)
+  const { id, spawn, getOptions, plan, vsCodeGitAskpassDead } = args
+  const spawnEnv = buildInheritedLocalPtyEnvironment(
+    spawn.env,
+    spawn.envToDelete,
+    vsCodeGitAskpassDead
+  )
 
   // Windows LANG cannot set Python console encoding; PYTHONUTF8 prevents garbled CJK stdio.
   if (process.platform === 'win32') {
@@ -48,18 +58,22 @@ export function buildLocalPtySpawnEnvironment(args: {
     shellPath: plan.shellPath,
     isWsl: plan.isWslShell,
     wslDistro: plan.launchWslDistro,
-    // Main's background starts get the same E9 prep as a passive restore (STA-12870).
+    // Main's background starts get the same no-boot prep as a passive restore (STA-12870).
     wslPassiveRestore: spawn.wslPassiveRestore === true || spawn.wslBackgroundStart === true
   })
 }
 
 export function buildInheritedLocalPtyEnvironment(
   explicitEnv: Record<string, string> | undefined,
-  envToDelete: readonly string[] = []
+  envToDelete: readonly string[] = [],
+  vsCodeGitAskpassDead = false
 ): Record<string, string> {
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
+  if (vsCodeGitAskpassDead) {
+    removeInheritedVsCodeGitAskpass(inheritedEnv)
+  }
   const spawnEnv: Record<string, string> = {
     ...mergeGitConfigEnvProtocol(inheritedEnv, explicitEnv),
     TERM: 'xterm-256color',
@@ -78,6 +92,7 @@ export function buildInheritedLocalPtyEnvironment(
   stripPiProcessOwnerEnv(spawnEnv)
   removeAppImageRuntimeEnv(spawnEnv)
   removeChromiumDisabledSessionBus(spawnEnv)
+  removeOrcaVirtualDisplayEnv(spawnEnv, explicitEnv)
   removeInheritedNoColor(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
   for (const key of envToDelete) {
@@ -90,7 +105,16 @@ export function buildInheritedLocalPtyEnvironment(
   applyScrubSafeAgentEnvAliases(spawnEnv)
 
   spawnEnv.LANG ??= 'en_US.UTF-8'
-  return spawnEnv
+  return process.platform === 'win32'
+    ? createWindowsAppPathSnapshot(
+        spawnEnv,
+        [...Object.keys(explicitEnv ?? {}), ...envToDelete].some(
+          (key) => key.toLowerCase() === 'path'
+        )
+          ? {}
+          : process.env
+      )
+    : spawnEnv
 }
 
 /** App-level env builders can reintroduce deleted keys; enforce isolation after they finish. */

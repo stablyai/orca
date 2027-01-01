@@ -2,13 +2,18 @@ import { useStore } from 'zustand'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
-import { localizedDivergedTwinsNextStep } from '../review/source-control-primary-action'
+import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
+import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
-type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {
+type SourceControlCommitSurfaceProps = Pick<
+  SourceControlPanelReadyProps,
+  'activeRepo' | 'model' | 'worktreePath'
+> & {
   showGenericEmptyState: boolean
 }
 
+/** Create review form when the branch is ready for one; otherwise the commit box and its actions. */
 export function SourceControlCommitSurface({
   activeRepo,
   model,
@@ -16,79 +21,26 @@ export function SourceControlCommitSurface({
   worktreePath
 }: SourceControlCommitSurfaceProps) {
   const {
-    activeConnectionId,
-    activeGroupId,
-    activeSourceControlLaunchPlatform,
-    activeWorktreeId,
-    branchName,
-    commitError,
-    commitFailureRecoveryPrompt,
     createPrIntentNotice,
     directCreatePrAction,
     divergedTwinsNextStep,
-    dropdownItems,
-    generateError,
-    getLaunchActionRecipe,
-    grouped,
-    handleActionInvoke,
-    handleCancelGenerate,
-    handleCancelGeneratePullRequestFields,
     handleCreatePullRequest,
-    handleFixCommitFailureWithAI,
-    handleFixPushFailureWithAI,
-    handleGenerateCommitMessageClick,
-    handleGeneratePullRequestFieldsClick,
-    handlePrimaryClick,
-    hasPartiallyStagedChanges,
     hostedReviewCreateProvider,
-    inFlightRemoteOpKind,
-    isAbortingOperation,
-    isCommitting,
-    isCreatePrIntentInFlight,
-    isCreatingPr,
-    isGenerating,
-    isLaunchingCommitFailureAgent,
-    isLaunchingPushFailureAgent,
-    isRemoteOperationActive,
-    openSourceControlAiSettings,
-    prAiGenerationEnabled,
-    prBase,
-    prBaseQuery,
-    prBaseResults,
-    prBaseSearchError,
-    prBaseSearchPending,
-    prBody,
-    prDraft,
-    prGenerateDisabled,
-    prGenerateDisabledReason,
-    prGenerateError,
-    prGenerating,
-    prRepoDefaultBaseRef,
-    prStackedCreationSupported,
-    prTitle,
     primaryAction,
     pushRecovery,
-    remoteActionError,
-    remoteStatusForActions,
-    resolvedCommitMessageAi,
-    saveLaunchActionDefault,
-    setPrBase,
-    setPrBaseQuery,
-    setPrBaseResults,
-    setPrBody,
-    setPrDraft,
-    setPrTitle,
-    sourceControlAiActionsVisible,
-    stackParentReview,
-    unresolvedConflicts,
-    updateCommitDraft,
-    operationView
+    remoteActionError
   } = model
-  const commitMessage = useStore(operationView, (s) => s.draft)
-  const upstreamName = remoteStatusForActions?.upstreamName
+  const commitMessage = useStore(model.operationView, (s) => s.draft)
+  const commitMayBeDone = useStore(model.operationView, (s) => s.commitMayBeDone)
   const divergedTwinsNotice = divergedTwinsNextStep
-    ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, upstreamName)
+    ? localizedDivergedTwinsNextStep(
+        divergedTwinsNextStep,
+        model.remoteStatusForActions?.upstreamName
+      )
     : null
+  const hasListedStageableChange = model.displaySections.some((section) =>
+    section.items.some(isStageableStatusEntry)
+  )
   // Sync's review stop is the only Sync error shown verbatim (others are rewritten), and the
   // warning line already names its next step; matching on text would break on a language switch.
   const hideTwinsSyncStop =
@@ -99,8 +51,8 @@ export function SourceControlCommitSurface({
   if (directCreatePrAction) {
     return (
       <CreateHostedReviewComposer
-        key={`${activeRepo.id}:${activeWorktreeId ?? worktreePath}:${branchName}`}
-        imageUploadPending={model.prImageUploadPending}
+        key={`${activeRepo.id}:${model.activeWorktreeId ?? worktreePath}:${model.branchName}`}
+        {...model.reviewForm}
         imageUpload={githubCreationImageUploadAddress(
           activeRepo,
           worktreePath,
@@ -108,94 +60,68 @@ export function SourceControlCommitSurface({
           model.onPrImageUploadPending
         )}
         provider={hostedReviewCreateProvider}
-        branch={branchName}
-        base={prBase}
-        repoDefaultBase={prRepoDefaultBaseRef}
-        setBase={setPrBase}
-        title={prTitle}
-        setTitle={setPrTitle}
-        body={prBody}
-        setBody={setPrBody}
-        draft={prDraft}
-        setDraft={setPrDraft}
-        stackedCreationSupported={prStackedCreationSupported}
-        stackParentReview={stackParentReview}
-        baseQuery={prBaseQuery}
-        setBaseQuery={setPrBaseQuery}
-        baseResults={prBaseResults}
-        setBaseResults={setPrBaseResults}
-        baseSearchPending={prBaseSearchPending}
-        baseSearchError={prBaseSearchError}
-        aiGenerationEnabled={sourceControlAiActionsVisible && prAiGenerationEnabled}
-        generating={prGenerating}
-        generateDisabled={prGenerateDisabled}
-        generateDisabledReason={prGenerateDisabledReason}
-        generateError={prGenerateError}
+        branch={model.branchName}
         createError={
           createPrIntentNotice?.tone === 'destructive' ? createPrIntentNotice.message : null
         }
-        isCreating={isCreatingPr}
+        isCreating={model.isCreatingPr}
         primaryAction={directCreatePrAction}
-        dropdownItems={dropdownItems}
-        onGenerate={handleGeneratePullRequestFieldsClick}
-        onCancelGenerate={handleCancelGeneratePullRequestFields}
+        dropdownItems={model.dropdownItems}
         onPrimaryAction={(stacked) => {
           void handleCreatePullRequest(stacked)
         }}
-        onDropdownAction={handleActionInvoke}
+        onDropdownAction={model.handleActionInvoke}
       />
     )
   }
 
   return (
     <CommitArea
-      worktreeId={activeWorktreeId}
-      connectionId={activeConnectionId}
-      repoId={activeRepo.id}
-      launchPlatform={activeSourceControlLaunchPlatform}
-      commitMessage={commitMessage}
-      commitError={commitError}
-      commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
-      pushRecovery={pushRecovery}
-      remoteActionError={
-        pushRecovery || hideTwinsSyncStop ? null : (remoteActionError?.message ?? null)
-      }
-      divergedTwinsNotice={divergedTwinsNotice}
-      createPrIntentNotice={createPrIntentNotice}
-      isCommitting={isCommitting}
-      isFixingCommitFailureWithAI={isLaunchingCommitFailureAgent}
-      isFixingPushFailureWithAI={isLaunchingPushFailureAgent}
-      isCreatingPr={isCreatingPr || isCreatePrIntentInFlight}
-      isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-      groupId={activeGroupId ?? activeWorktreeId}
       showComposer={!showGenericEmptyState}
-      sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-      aiAgentConfigured={resolvedCommitMessageAi?.ok === true}
-      isGenerating={isGenerating}
-      generateError={generateError}
-      stagedCount={grouped.staged.length}
-      hasPartiallyStagedChanges={hasPartiallyStagedChanges}
-      hasUnresolvedConflicts={unresolvedConflicts.length > 0}
-      isRemoteOperationActive={isRemoteOperationActive || isAbortingOperation}
-      inFlightRemoteOpKind={inFlightRemoteOpKind}
-      primaryAction={primaryAction}
-      dropdownItems={dropdownItems}
-      fixCommitFailureRecipe={getLaunchActionRecipe('fixCommitFailure')}
-      fixPushFailureRecipe={getLaunchActionRecipe('fixPushFailure')}
-      onCommitMessageChange={(value) => {
-        if (!activeWorktreeId) {
-          return
-        }
-        updateCommitDraft(value)
+      commitMessage={commitMessage}
+      onCommitMessageChange={model.updateCommitDraft}
+      readiness={{
+        stagedCount: model.grouped.staged.length,
+        hasPartiallyStagedChanges: model.hasPartiallyStagedChanges,
+        hasUnresolvedConflicts: model.unresolvedConflicts.length > 0
       }}
-      onGenerate={handleGenerateCommitMessageClick}
-      onCancelGenerate={handleCancelGenerate}
-      onSaveLaunchActionDefault={saveLaunchActionDefault}
-      onOpenSourceControlAiSettings={openSourceControlAiSettings}
-      onFixCommitFailureWithAI={handleFixCommitFailureWithAI}
-      onFixPushFailureWithAI={handleFixPushFailureWithAI}
-      onPrimaryAction={handlePrimaryClick}
-      onDropdownAction={handleActionInvoke}
+      progress={{
+        isStaging: model.isStaging,
+        isCommitting: model.isCommitting,
+        isCreatingPr: model.isCreatingPr || model.isCreatePrIntentInFlight,
+        isCreatePrIntentInFlight: model.isCreatePrIntentInFlight,
+        isRemoteOperationActive: model.isRemoteOperationActive || model.isAbortingOperation,
+        inFlightRemoteOpKind: model.inFlightRemoteOpKind
+      }}
+      generator={{
+        enabled: model.sourceControlAiActionsVisible,
+        agentConfigured: model.resolvedCommitMessageAi?.ok === true,
+        isGenerating: model.commitMessageGeneration.isGenerating,
+        start: model.commitMessageGeneration.handleGenerateCommitMessageClick,
+        cancel: model.commitMessageGeneration.handleCancelGenerate
+      }}
+      primaryAction={
+        primaryAction.kind === 'stage' && (model.isExecutingBulk || !hasListedStageableChange)
+          ? { ...primaryAction, disabled: true }
+          : primaryAction
+      }
+      onPrimaryAction={model.handlePrimaryClick}
+      dropdownItems={model.dropdownItems}
+      onDropdownAction={model.handleActionInvoke}
+      divergedTwinsNotice={divergedTwinsNotice}
+      notices={{
+        commitError: model.commitError,
+        commitMayBeDone,
+        commitFailureFix: model.commitFailureFix,
+        pushRecovery,
+        pushFailureFix: model.pushFailureFix,
+        recoveryAgent: model.recoveryAgent,
+        openAiSettings: model.openSourceControlAiSettings,
+        remoteActionError:
+          pushRecovery || hideTwinsSyncStop ? null : (remoteActionError?.message ?? null),
+        createPrIntentNotice,
+        generateError: model.commitMessageGeneration.generateError
+      }}
     />
   )
 }

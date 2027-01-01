@@ -3,20 +3,23 @@ import {
   invalidateWorktreeMetaStructureIndex
 } from './worktree-meta-structure-index'
 import { randomUUID } from 'node:crypto'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
+} from '#shared/execution-host/execution-host'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { worktreeMetaHostFor } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
 import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
-import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
+import {
+  BACKGROUND_WORKSPACE_FIELDS,
+  setsOnly,
+  WORKTREE_METADATA_DOMAINS
+} from '../../profile-save-domains'
 import {
   type StateWriteOptions,
   type WriteSchedulingOperations,
-  scheduleSave,
   withUnreadStateHint,
   workspaceLinkWriteOptions
 } from '../profile-writing/write-scheduling'
@@ -136,6 +139,7 @@ function applyWorktreeMetaUpdateForHost(
     ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
     ...(preservesTaskFolderRoots ? { preservesTaskFolderRoots: true } : {}),
     ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
+    ...(setsOnly(BACKGROUND_WORKSPACE_FIELDS, meta) ? { background: true } : {}),
     notifiesWorktreeMetaListeners: true
   }
   const previousForListeners =
@@ -179,12 +183,12 @@ export function setWorktreeMetaForHost(
 ): WorktreeMeta {
   const applied = applyWorktreeMetaUpdateForHost(runtime, worktreeId, requestedHostId, meta, () => {
     // The refused write still migrated the legacy row; save it and tell observers.
-    scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, {
+    scheduling.scheduleSave(WORKTREE_METADATA_DOMAINS, undefined, undefined, {
       preservesWorktreeMetaKeys: true
     })
   })
   // A migrated, rehomed or adopted row can change what this or another locator reads.
-  scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, applied.options)
+  scheduling.scheduleSave(WORKTREE_METADATA_DOMAINS, undefined, undefined, applied.options)
   notifyWorktreeMetaWrite(runtime, applied)
   return applied.updated
 }
@@ -259,9 +263,10 @@ export function setWorktreeMetaBatchForHost(
               : {}),
             ...(preservesUnreadState ? { preservesUnreadState: true } : {}),
             ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
+            ...(applied.every(({ options }) => options?.background) ? { background: true } : {}),
             notifiesWorktreeMetaListeners: true
           }
-      scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, options)
+      scheduling.scheduleSave(WORKTREE_METADATA_DOMAINS, undefined, undefined, options)
       for (const entry of applied) {
         notifyWorktreeMetaWrite(runtime, entry)
       }

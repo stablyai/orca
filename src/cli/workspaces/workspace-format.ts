@@ -1,12 +1,10 @@
 import { formatAddressLines, formatParentLine, type WorkspaceAnnotation } from './workspace-address'
-import type {
-  RuntimeWorktreeListResult,
-  RuntimeWorktreeRecord
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeListResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 
 export function formatWorktreeList(
   result: WithAnnotatedHostScope<RuntimeWorktreeListResult>
@@ -44,7 +42,7 @@ export function workspaceAnnotationOf(
 }
 
 export function formatWorktreeShow(result: {
-  worktree: RuntimeWorktreeRecord & Partial<WorkspaceAnnotation>
+  worktree: ShownWorktree & Partial<WorkspaceAnnotation>
 }): string {
   const worktree = result.worktree
   const annotation = workspaceAnnotationOf(worktree)

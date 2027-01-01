@@ -9,7 +9,7 @@ import {
   readBotMemoryHistory,
   undoBotMemoryChange
 } from '@/lib/bot-catalog'
-import { parseBotMemoryFacts } from '../../../../../shared/bot-memory-lines'
+import { parseBotMemoryFacts } from '#shared/bot-memory-lines'
 import { BotMemoryHistory } from './BotMemoryHistory'
 import { type BotMemoryEdits, BotMemoryList } from './BotMemoryList'
 import type { BotHomeFile } from './use-bot-home-file'
@@ -43,7 +43,7 @@ export function BotMemoryPanel({
       reword: async (fact, text) => {
         await editBotMemory(bot, text, fact)
       },
-      forget: (fact) => forgetBotMemory(bot, fact)
+      forget: (line) => forgetBotMemory(bot, line)
     }),
     [bot, t]
   )

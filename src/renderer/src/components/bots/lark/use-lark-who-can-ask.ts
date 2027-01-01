@@ -2,10 +2,12 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { useBotLark } from '@/lib/bot-lark-state'
-import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import { larkMembersOf, type Bot, type BotLarkApp } from '#shared/bot-types'
+import { larkPeopleFound } from '#shared/bots/access/bot-people-found'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { larkCardFace } from './bot-lark-card-face'
+import { larkFindColleaguesUrl } from './lark-setup-step'
 
 /** A bot's Feishu/Lark app › People with access, shared by its connector card and Who can ask. */
 export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService {
@@ -36,22 +38,7 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
       search: async (query) => {
         const res = await botLarkCalls(bot.hostId).people({ appId: app.appId, query })
-        if (!res.ok) {
-          return res
-        }
-        const groups = (res.value.groups ?? []).map((g) => ({
-          id: g.chatId,
-          name: g.name || g.chatId,
-          group: true as const
-        }))
-        const members = res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId }))
-        return {
-          ok: true,
-          value: {
-            members: [...groups, ...members],
-            complete: res.value.complete ?? true
-          }
-        }
+        return res.ok ? { ok: true, value: larkPeopleFound(res.value) } : res
       },
       errorMessage: () =>
         t(
@@ -67,18 +54,25 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
       groupsHeading: t('bots.lark.whoCanAsk.groupsHeading', '{{service}} groups', { service }),
       peopleHeading: t('bots.lark.whoCanAsk.peopleIn', 'People in {{org}}', { org: place }),
       addLabel: t('bots.lark.whoCanAsk.addPeopleOrGroups', 'Add people or groups'),
-      noMatch: (query) => ({
+      noMatch: (query, findsColleagues) => ({
         title: t(
           'bots.lark.whoCanAsk.noMatchWithGroups',
           'No group or person matching “{{query}}”',
           { query }
         ),
-        detail: t(
-          'bots.lark.whoCanAsk.noMatchWithGroupsDetail',
-          'Groups {{name}} is in and people it has seen in {{org}} appear here.',
-          { name: bot.name, org: place }
-        )
+        detail: findsColleagues
+          ? t(
+              'bots.lark.whoCanAsk.noMatchColleaguesDetail',
+              'Groups {{name}} is in and people it may look up in {{org}} appear here.',
+              { name: bot.name, org: place }
+            )
+          : t(
+              'bots.lark.whoCanAsk.noMatchWithGroupsDetail',
+              'Groups {{name}} is in and people it has seen in {{org}} appear here.',
+              { name: bot.name, org: place }
+            )
       }),
+      findColleaguesUrl: larkFindColleaguesUrl(app.region, app.appId),
       ownerId,
       ownerName,
       kind: 'lark',
@@ -104,6 +98,7 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
     }
   }, [
     app.appId,
+    app.region,
     bot.hostId,
     bot.members,
     bot.name,

@@ -1,22 +1,18 @@
-import { rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 
 import {
   type HermesConfig,
-  disablePlugin,
-  enablePlugin,
   getConfigEnablement,
   installOrcaStatusContent,
-  parseHermesConfig,
   refreshProfileOrcaStatusContent,
-  removeOrcaStatusContent,
-  updateConfigContent
+  removeOrcaStatusContent
 } from './hermes-config-yaml'
 import { getHermesHome, resolveHermesActiveProfileHome } from './hermes-default-home'
 import { hermesSettingsHome, hermesSettingsProfileHome } from './hermes-arguments-profile'
@@ -30,16 +26,10 @@ import {
   writeConfigFile,
   writePluginFiles
 } from './hermes-home-filesystem'
-import {
-  HERMES_EVENTS,
-  HERMES_PLUGIN_NAME,
-  getPluginInitSource,
-  getPluginManifest
-} from './hermes-managed-plugin-source'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
 import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
-import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { hermesProfileRoot } from '#shared/agent-launch/startup/hermes-profile'
 
 function buildStatus(configPath: string, config: HermesConfig): AgentHookInstallStatus {
   const pluginFiles = getPluginFilesState()
@@ -145,6 +135,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: getPluginFilesState().managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -172,6 +163,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: pluginFiles.managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -230,6 +222,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: getPluginFilesState().managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -248,13 +241,13 @@ export class HermesHookService {
     }
     const pluginDir = getPluginDir()
     if (getPluginFilesState(pluginDir).managed) {
-      rmSync(pluginDir, { recursive: true, force: true })
+      removeTreeKeepingLinkTargetsSync(pluginDir)
     }
     updateManagedProfiles(
       hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome()),
       removeOrcaStatusContent,
       {
-        afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
+        afterConfig: (dir) => removeTreeKeepingLinkTargetsSync(dir)
       }
     )
     return this.getStatus()
@@ -262,15 +255,3 @@ export class HermesHookService {
 }
 
 export const hermesHookService = new HermesHookService()
-
-export const _internals = {
-  HERMES_PLUGIN_NAME,
-  HERMES_EVENTS,
-  getHermesHome,
-  getPluginManifest,
-  getPluginInitSource,
-  parseHermesConfig,
-  enablePlugin,
-  disablePlugin,
-  updateConfigContent
-}

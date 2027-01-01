@@ -1,8 +1,8 @@
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
-import { isRuntimeOwnedSshTargetId } from '../../../../../shared/execution-host/execution-host'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 
-export type SelectedRepoSshGate = {
+type SelectedRepoSshGate = {
   selectedRepoConnectionId: string | null
   selectedRepoSshStatus: SshConnectionStatus | null
   selectedRepoRequiresConnection: boolean

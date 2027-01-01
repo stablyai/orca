@@ -3,7 +3,7 @@ import openClaudeLogoUrl from '../../../../../resources/openclaude-logo.png?url'
 import {
   getTuiAgentLaunchCommand,
   TUI_AGENT_CONFIG
-} from '../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-launch/catalog/tui-agent-config'
 import { translate } from '@/i18n/i18n'
 import type { AgentCatalogEntry } from './agent-catalog'
 
@@ -51,7 +51,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
     {
       id: 'opencode2',
       label: translate('auto.lib.agent.catalog.opencode2_label', 'OpenCode 2'),
-      cmd: 'opencode2',
+      cmd: getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.opencode2, getCatalogPlatform()),
+      searchCmd: TUI_AGENT_CONFIG.opencode2.detectCmd,
       homepageUrl: 'https://opencode.ai/v2/docs/'
     },
     {
@@ -59,6 +60,20 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode'),
       cmd: 'opencode',
       homepageUrl: 'https://opencode.ai/docs/cli/'
+    },
+    {
+      id: 'pi',
+      label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
+      cmd: 'pi',
+      homepageUrl: 'https://pi.dev'
+    },
+    {
+      id: 'omp',
+      label: translate('auto.lib.agent.catalog.09973b4d84', 'OMP'),
+      cmd: 'omp',
+      searchAliases: ['oh-my-pi', 'oh my pi'],
+      // OmpIcon supplies the glyph, so no favicon fallback is needed.
+      homepageUrl: 'https://omp.sh'
     },
     {
       id: 'mimo-code',
@@ -117,20 +132,6 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.zcode_label', 'ZCode'),
       cmd: 'zcode',
       homepageUrl: 'https://zcode.z.ai/en/docs'
-    },
-    {
-      id: 'pi',
-      label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
-      cmd: 'pi',
-      homepageUrl: 'https://pi.dev'
-    },
-    {
-      id: 'omp',
-      label: translate('auto.lib.agent.catalog.09973b4d84', 'OMP'),
-      cmd: 'omp',
-      searchAliases: ['oh-my-pi', 'oh my pi'],
-      // OmpIcon supplies the glyph, so no favicon fallback is needed.
-      homepageUrl: 'https://omp.sh'
     },
     {
       id: 'prime-agent',

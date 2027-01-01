@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  decideWebPairingStartup,
   parseWebPairingInput,
   readPairingInputFromLocation,
+  readPairingLinkProblem,
   type WebPairingOffer
 } from './web-pairing'
-import { PAIRING_INPUT_MAX_CHARACTERS } from '../../../../shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
+import { PAIRING_INPUT_MAX_CHARACTERS } from '#shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
 
 describe('web pairing input', () => {
   const offer: WebPairingOffer = {
@@ -41,23 +41,12 @@ describe('web pairing input', () => {
     expect(parseWebPairingInput(`orca://pair-extra?code=${encodeOffer()}`)).toBeNull()
   })
 
-  it('auto-saves a runtime link only when it targets the saved server', () => {
-    const storedEnvironment = {
-      id: 'web-1',
-      name: 'Home',
-      endpoints: [{ endpoint: offer.endpoint, publicKeyB64: offer.publicKeyB64 }]
-    }
-    const samePairing = encodeOffer({ scope: 'runtime', deviceToken: 'fresh-token' })
-    const otherPairing = encodeOffer({ scope: 'runtime', endpoint: 'wss://attacker.example' })
+  it('reports a cut pairing link, but not a readable one or an unrelated fragment', () => {
+    const cut = encodeOffer().slice(0, 40)
 
-    expect(
-      decideWebPairingStartup({ initialPairingInput: samePairing, storedEnvironment })
-    ).toMatchObject({ kind: 'auto-save-runtime-offer' })
-    expect(
-      decideWebPairingStartup({ initialPairingInput: otherPairing, storedEnvironment })
-    ).toEqual({ kind: 'confirm-replace-saved-server', initialPairingInput: otherPairing })
-    expect(
-      decideWebPairingStartup({ initialPairingInput: otherPairing, storedEnvironment: null })
-    ).toMatchObject({ kind: 'auto-save-runtime-offer' })
+    expect(readPairingLinkProblem({ search: '', hash: `#pairing=${cut}` })).toBe('incomplete-code')
+    expect(readPairingLinkProblem({ search: `?pairing=${cut}`, hash: '' })).toBe('incomplete-code')
+    expect(readPairingLinkProblem({ search: '', hash: `#pairing=${encodeOffer()}` })).toBeNull()
+    expect(readPairingLinkProblem({ search: '', hash: '#foo' })).toBeNull()
   })
 })

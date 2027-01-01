@@ -1,5 +1,5 @@
 import { githubBodyImageUrls } from '../../attachments/body-image-urls'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 export async function mapReviewCommentResponse(
   data: {
     id?: number
@@ -11,6 +11,7 @@ export async function mapReviewCommentResponse(
     html_url?: string
     path?: string
     line?: number | null
+    subject_type?: string | null
   },
   body: string,
   path?: string,
@@ -29,7 +30,8 @@ export async function mapReviewCommentResponse(
     url: data.html_url ?? '',
     isBot: data.user?.type === 'Bot',
     path: data.path ?? path,
-    line: data.line ?? line,
+    // GitHub reports line 1 for a comment on the whole file.
+    line: data.subject_type === 'file' ? undefined : (data.line ?? line),
     startLine,
     threadId
   }

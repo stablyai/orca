@@ -2,7 +2,7 @@ import type { RecipeVmOpening, RecipeVmState } from './recipe-vm-operations'
 
 /** Desktop main publishes the runtime's single owner of recipe VM wakes (WorkspaceSleepCoordinator)
  *  to the environment transport and RPC; a host without one advertises no wake and wakes nothing. */
-export type RecipeVmWaker = {
+type RecipeVmWaker = {
   /** Where the VM stands; `recordSuspended` is what its stored record says. */
   state: (workspaceId: string, recordSuspended: boolean) => RecipeVmState
   /** A client opened the workspace while its VM is up: a sleep on its way leaves the VM up. */
@@ -20,6 +20,7 @@ export type RecipeVmWaker = {
 }
 
 let registered: RecipeVmWaker | null = null
+const wakeStateListeners = new Set<() => void>()
 
 export function registerRecipeVmWaker(waker: RecipeVmWaker | null): void {
   registered = waker
@@ -27,4 +28,19 @@ export function registerRecipeVmWaker(waker: RecipeVmWaker | null): void {
 
 export function getRecipeVmWaker(): RecipeVmWaker | null {
   return registered
+}
+
+export function onRecipeVmWakeStateChanged(listener: () => void): () => void {
+  wakeStateListeners.add(listener)
+  return () => wakeStateListeners.delete(listener)
+}
+
+export function notifyRecipeVmWakeStateChanged(): void {
+  for (const listener of wakeStateListeners) {
+    try {
+      listener()
+    } catch {
+      // Never fail a VM wake transition because a listener threw.
+    }
+  }
 }

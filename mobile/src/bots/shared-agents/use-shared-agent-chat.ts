@@ -1,7 +1,9 @@
 // The phone's chat for one of a teammate's chats with a shared agent: the regular native chat
 // controller and composer, on the client to the agent's host. There is no workspace, terminal or tab
 // around it; the chat is the page.
-import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Constants from 'expo-constants'
 import { DEFAULT_LINK_OPEN_MODE, loadLinkOpenMode } from '../../storage/preferences'
@@ -63,7 +65,9 @@ export function useSharedAgentChat(args: {
   const hostSupport = useMemo(
     () => ({
       ...structuredAgentSessionHostSupport(args.capabilities ?? []),
-      sendsWithoutFence: true
+      sendsWithoutFence: true,
+      // The host's alerts are its owner's; a teammate's read leaves them.
+      phoneAttentionAck: false
     }),
     [args.capabilities]
   )
@@ -94,6 +98,7 @@ export function useSharedAgentChat(args: {
     onBlur: () => {},
     surfaceKey: scopeKey ?? tabId
   })
+  const forwardsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
   const { nativeChatImages: images, nativeChatFiles: files } = useMobileSessionImageAttachments({
     client,
     agent,
@@ -111,6 +116,10 @@ export function useSharedAgentChat(args: {
     beforeTerminalSend: noTerminal,
     nativeChatBaseSend: controller.handleNativeChatSendWithOutcome,
     structuredNativeChat: true,
+    phoneAttachments:
+      hostSupport.phoneAttachments &&
+      forwardsPasteId &&
+      args.capabilities?.includes(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY) === true,
     nativeChatSessionId: sessionId,
     readSeededLaunchDraft: controller.readSeededLaunchDraft,
     showToast,

@@ -2,13 +2,13 @@ import { runProcess } from '@orca/process-host'
 import {
   inProcessSliceMs,
   runPsInProcess
-} from '../../../shared/process-observation/darwin/libproc-process-table'
+} from '#shared/process-observation/darwin/libproc-process-table'
 
 const PROCESS_TABLE_LOOKUP_TIMEOUT_MS = 250
 const PROCESS_TABLE_QUERY_TIMEOUT_MS = PROCESS_TABLE_LOOKUP_TIMEOUT_MS / 2
 const PROCESS_TABLE_MAX_BYTES = 64 * 1024
 
-export type PosixPtyForegroundGroupDeps = {
+type PosixPtyForegroundGroupDeps = {
   platform?: NodeJS.Platform
   currentPid?: number
   readProcessTable?: () => Promise<string>
@@ -40,6 +40,9 @@ async function runPs(pid: number): Promise<string> {
     maxOutputBytes: PROCESS_TABLE_MAX_BYTES,
     callerRunsPs: true
   })
+  if (inProcess?.stalled) {
+    throw new Error('PTY foreground group is unavailable')
+  }
   const result =
     inProcess && !inProcess.timedOut
       ? inProcess
@@ -66,10 +69,6 @@ async function readOwnProcessRow(currentPid: number): Promise<string> {
   return ownRowCache.row
 }
 
-export function resetPosixPtyForegroundGroupOwnRowCache(): void {
-  ownRowCache = null
-}
-
 /** macOS PID lists scan the whole table (~3.6s vs ~3ms for one PID), timing out into root-only delivery. */
 async function readForegroundGroupTable(rootPid: number, currentPid: number): Promise<string> {
   return `${await runPs(rootPid)}\n${await readOwnProcessRow(currentPid)}`
@@ -91,7 +90,7 @@ function parseProcessRows(output: string): ProcessRow[] {
 }
 
 /** Use tty tpgid to match kernel resize delivery; login(1), shells and foreground TUIs can occupy different groups. */
-export function getPosixPtyForegroundGroup(
+function getPosixPtyForegroundGroup(
   output: string,
   rootPid: number,
   ptsName: string,

@@ -15,8 +15,8 @@ import type {
   MainToHangWatchdogWorkerMessage
 } from './hang-watchdog-worker-protocol'
 
-export const HANG_FAST_TICK_WINDOW_MS = 60_000
-export const HANG_SLOW_TICK_INTERVAL_MS = 30_000
+const HANG_FAST_TICK_WINDOW_MS = 60_000
+const HANG_SLOW_TICK_INTERVAL_MS = 30_000
 
 export type ObserveOptions = {
   tier?: HangObservation['tier']
@@ -102,7 +102,7 @@ export function escalationFields(
 }
 
 /** A suspend inside the silence means the machine slept, not that main stalled. */
-export function suspendedSince(power: readonly HangPowerReceipt[], startedAt: number): boolean {
+function suspendedSince(power: readonly HangPowerReceipt[], startedAt: number): boolean {
   return power.some((item) => item.event === 'suspend' && item.observedAt >= startedAt)
 }
 
