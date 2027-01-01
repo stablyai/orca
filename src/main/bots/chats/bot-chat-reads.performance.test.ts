@@ -13,7 +13,10 @@ import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  eventually,
+  standInDispatch
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { withTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import { botChatJournal, botChatReads } from './bot-chat-reads'
@@ -47,14 +50,14 @@ async function createAcceptedRig(sessionId: string) {
     wrapAdapter: (scripted) => ({
       ...scripted,
       steeringMode: () => 'inject',
-      dispatch: async ({ sessionId: targetId, clientMessageId }) => ({
+      dispatch: standInDispatch(async ({ sessionId: targetId, clientMessageId }) => ({
         state: 'accepted' as const,
         providerIdentity: {
           provider: 'claude' as const,
           sessionId: targetId,
           uuid: `msg-${clientMessageId}`
         }
-      })
+      }))
     })
   })
 }
