@@ -265,7 +265,11 @@ export function recognizeAgentProcessFromCommandLine(
     direct = recognizedAgentForProcess('claude')
   }
   // Qoder's public dispatcher routes these commands to the IDE rather than the agent CLI.
-  if (firstNormalized === 'qoder' && tokens[1] && !tokens[1].startsWith('-')) {
+  if (
+    (firstNormalized === 'qoder' || firstNormalized === 'qodercn') &&
+    tokens[1] &&
+    !tokens[1].startsWith('-')
+  ) {
     return null
   }
   // Why: the generic Orca CLI is not an agent; only this subcommand launches its TUI mode.
