@@ -293,13 +293,14 @@ export function LaunchPromptComposer({
   )
   const launchPrompt = useMemo(
     () => ({
-      onEmptySubmit: createEmptyLaunchPromptSubmit(
-        Boolean(disabled || uploading),
-        captureLaunch,
-        () => readNativeChatComposerDraft(scopeKey),
-        (submitted) => clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted),
-        () => transport.onError(launchPromptRefusalNotice(t))
-      ),
+      onEmptySubmit: () =>
+        createEmptyLaunchPromptSubmit(
+          Boolean(disabled || uploading),
+          captureLaunch,
+          () => readNativeChatComposerDraft(scopeKey),
+          (submitted) => clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted),
+          () => transport.onError(launchPromptRefusalNotice(t))
+        )(),
       placeholder,
       ...(toolbar ? { toolbar } : {})
     }),
