@@ -280,6 +280,43 @@ describe('restoring a workspace with a deleted copy', () => {
       expect(restart()?.resumeProviderSession?.id).toBe('saved')
     }
   )
+  it('keeps a Codex copy on account restart before the first conversation', () => {
+    const agent = 'codex'
+    seed()
+    const tabId = 'fresh-tab'
+    const worktreeId = 'wt-1'
+    const paneKey = makePaneKey(tabId, LEAF_ID)
+    const agentCopy = `${agent}.work`
+    const launchConfig = {
+      agentCopy,
+      agentCommand: 'work-cli --quiet',
+      agentArgs: '--quiet',
+      agentEnv: { MODE: 'work' }
+    }
+    const restart = () =>
+      buildPaneAccountRestartStartup(agent, { worktreeId, tabId, leafId: LEAF_ID })
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/tmp'),
+        agentCopies: [{ agent, id: agentCopy, name: 'Work' }]
+      },
+      tabsByWorktree: {
+        [worktreeId]: [
+          { ...terminalTab(tabId, worktreeId), launchAgent: agent, launchAgentCopy: agentCopy }
+        ]
+      }
+    })
+    useAppStore.getState().registerAgentLaunchConfig(paneKey, launchConfig, {
+      agentType: agent,
+      tabId,
+      leafId: LEAF_ID
+    })
+    expect(restart()).toMatchObject({
+      command: launchConfig.agentCommand,
+      env: launchConfig.agentEnv,
+      launchConfig
+    })
+  })
   it('excludes only the deleted copy from an account switch', () => {
     seed()
     const restart = (tabId: string) =>
