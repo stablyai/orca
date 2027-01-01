@@ -38,8 +38,8 @@ type RuntimeAutomationCommandsHost = {
   controller: RuntimeAutomationController
   store: Pick<RuntimeStore, 'automationChangeSelector'> | null
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void
-  /** Waits while the automation's bot is being moved, and throws where it went: the event is not taken. */
-  untilBotStays?(automationId: string): Promise<void>
+  /** Throws while the automation's bot is being moved: the event stays due. */
+  assertTakesEvents?(automationId: string): void
   /** A serve or orcad host (runtime-host-part.ts), whose signed-out copy names it. */
   servesWithoutWindow(): boolean
 }
@@ -265,7 +265,7 @@ export class RuntimeAutomationCommands {
   /** A connector event for a bot automation; null once the automation no longer takes it. */
   runForEvent(...args: Parameters<RuntimeAutomationController['runForEvent']>) {
     return this.withProbePriority(async () => {
-      await this.host.untilBotStays?.(args[0])
+      this.host.assertTakesEvents?.(args[0])
       await this.loadDeferredScheduler()
       return this.host.controller.runForEvent(...args)
     })

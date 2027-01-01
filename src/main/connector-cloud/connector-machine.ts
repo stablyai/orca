@@ -42,9 +42,8 @@ export type ConnectorMachine = {
   /** Awaited before each hello: a share list still being written is not said yet. */
   sharesSaved?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
-  /** For what is for a bot that is being moved: calls that off, and says once it is decided where the bot
-   *  is. Undefined for anything else. */
-  botDecided?: (delivery: unknown) => Promise<'here' | 'gone'> | undefined
+  /** Leaves out what is for a bot that is being moved: it stays unconfirmed. Absent, all are taken. */
+  deliveriesToTake?: (raws: readonly unknown[]) => readonly unknown[]
   /** Hands a matched event to its bot automation; false once the automation no longer takes it. */
   runTrigger: (delivery: TriggerDelivery) => Promise<boolean>
   /** The automations a bot's start or send also carries, run in that turn; null for none. */

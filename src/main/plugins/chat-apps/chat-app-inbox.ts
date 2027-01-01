@@ -24,7 +24,6 @@ import type { PluginChatConnection } from '../workers/parent-process/plugin-work
 import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import { overheardText } from './chat-app-forwards'
 import { readChatAppHistory } from './chat-app-history'
-import type { MovingAway } from '../../bots/move/bot-move-intake'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppSecondLook } from './chat-app-second-look'
@@ -52,7 +51,7 @@ export type ChatAppInboxAccount = {
 export type ChatAppInboxDeps = {
   state: ChatAppStateStore
   bot: (botId: string) => Bot | undefined
-  movingAway?: MovingAway
+  turnsAway?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   /** Where plugins write the files of messages; nothing stays there. */
@@ -136,7 +135,7 @@ export class ChatAppInbox {
     const bot = botNow()
     const seam = this.deps.seam()
     // One that is being moved leaves it to the chat app to bring it again.
-    if (!bot || !seam || this.deps.movingAway?.(bot.id)) {
+    if (!bot || !seam || this.deps.turnsAway?.(bot.id)) {
       throw new Error('Orca cannot take messages right now')
     }
     this.deps.questions.watch()

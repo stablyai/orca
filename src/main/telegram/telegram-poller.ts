@@ -1,4 +1,5 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
+import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
 import type { TelegramPollState } from '#shared/connector-bot-telegram-contract'
 import { errorMessage } from '#shared/errors/error-message'
 import { abortableDelay } from './telegram-abortable-delay'
@@ -206,6 +207,10 @@ export class TelegramPollerManager {
               await this.onUpdate(entry.target, update, entry.controller.signal)
             } catch (handlerError) {
               if (entry.controller.signal.aborted) {
+                break
+              }
+              if (handlerError instanceof DeliverAgainError) {
+                retry = true
                 break
               }
               entry.lastError = redactTelegramTokenFromText(errorMessage(handlerError))

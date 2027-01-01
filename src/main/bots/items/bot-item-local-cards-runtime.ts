@@ -14,11 +14,7 @@ const runtimeLocalItemCards = (runtime: OrcaRuntimeService): LocalItemCards =>
       return (await host?.bridge.putItemCard(externalId, card, ref)) ?? null
     },
     answerDeps: () => runtimeBotItemAnswerDeps(runtime),
-    // A tap while the bot is being moved counts once it stays here.
-    record: async (deps, answer, ...rest) =>
-      (await runtime.parts.bots.records.departures.decided(answer.botId)) === 'gone'
-        ? { outcome: 'refused', reason: 'bot_not_found' }
-        : await recordBotItemCardAnswer(deps, answer, ...rest)
+    record: recordBotItemCardAnswer
   })
 
 /** Question cards in Telegram and Feishu / Lark chats, over this runtime's own connections. Also closes

@@ -104,6 +104,7 @@ export function releaseHeldBotMail(runtime: OrcaRuntimeService, bot: Pick<Bot, '
         host?.conversation(sessionId).catch(failed)
       }
     }
+    groups!.resumePending(groups!.ownsDatabase)
   }
   if (groups) {
     retryBotGroupWrite(groups, resumeSeats).catch(failed)

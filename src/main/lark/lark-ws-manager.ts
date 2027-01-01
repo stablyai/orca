@@ -62,7 +62,7 @@ type LarkWsManagerOptions = {
   handlers: LarkWsHandlers
   isEnabled?: () => boolean
   /** Its bot is being moved: a message is refused, so that Lark sends it again, to whoever has the bot. */
-  isMoving?: (appId: string) => boolean
+  turnsAway?: (appId: string) => boolean
   now?: () => number
   cardActionTimeoutMs?: number
   failedRestartDelayMs?: number
@@ -194,7 +194,7 @@ export class LarkWsManager {
         if (!decoded) {
           return
         }
-        if (this.options.isMoving?.(config.appId)) {
+        if (this.options.turnsAway?.(config.appId)) {
           throw new Error('its bot is being moved')
         }
         // Official Feishu/Lark rule: deduplicate on message_id, NOT event_id.

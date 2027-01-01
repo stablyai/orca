@@ -7,7 +7,6 @@ import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorGitHubInstallations } from './connector-github-installations'
 import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
-import { movingAwayIn } from '../bots/move/bot-move-intake'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccountCloudCall } from './connector-token-mint'
 import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
@@ -291,7 +290,7 @@ export function installConnectorHost({
     run: (automationId, event, gate) =>
       runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   }
-  const movingAway = movingAwayIn(store)
+  const turnsAway = (botId: string) => runtime.parts.bots.records.departures.turnsAway(botId)
   runtime.parts.bots.onBotsWritten(() => {
     for (const botId of store.parts.bots.getGoneBots()) {
       const { telegramHost, larkHost, chatAppHostLifecycle } = runtime.parts.bots
@@ -304,7 +303,7 @@ export function installConnectorHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
-      movingAway,
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
@@ -324,7 +323,7 @@ export function installConnectorHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
-      movingAway,
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       messageTriggers,

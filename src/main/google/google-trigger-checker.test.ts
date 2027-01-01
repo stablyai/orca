@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
+import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
 import type { GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
 import type { GoogleTriggerState } from './google-trigger-state'
@@ -36,6 +37,43 @@ const rule = (id: string, account: string, minutesBefore: number): AutomationGoo
   event: 'starting_soon',
   account,
   minutesBefore
+})
+
+// Waited for, a bot that is being moved would hold up every other bot; taken for run, its event is lost.
+it('keeps an event due for a bot that is being moved, and goes on with the others', async () => {
+  let isMoving = true
+  const ran: string[] = []
+  const state: GoogleTriggerState = { accounts: {}, listeners: {} }
+  const checker = new GoogleTriggerChecker({
+    automations: () =>
+      ['leaving', 'other'].map((botId) => ({
+        id: botId,
+        enabled: true,
+        bot: { botId, runsIn: 'new', resultsTo: 'chat' },
+        on: [rule(botId, 'a@x.com', 15)]
+      })),
+    bots: () => ['leaving', 'other'].map((id) => ({ id, google: true })),
+    accounts: () => ['a@x.com'],
+    defaultAccount: async () => ({ email: 'a@x.com' }),
+    api: () => calendarApi('a@x.com'),
+    runForEvent: async (id) => {
+      if (isMoving && id === 'leaving') {
+        throw new DeliverAgainError()
+      }
+      ran.push(id)
+    },
+    readState: () => state,
+    writeState: () => {},
+    now: () => NOW,
+    tickMs: 60_000
+  })
+  await checker.tick()
+  await checker.tick()
+  expect(ran).toEqual(['other'])
+  isMoving = false
+  await checker.tick()
+  expect(ran).toEqual(['other', 'leaving'])
+  checker.stop()
 })
 
 describe('Calendar timers follow their rule', () => {
