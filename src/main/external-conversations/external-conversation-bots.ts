@@ -1,5 +1,5 @@
 // A connector conversation in a bot's home: a native chat there, checked against the bot on every delivery.
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type {
   ConnectorAsker,
   ConnectorChoiceRef
