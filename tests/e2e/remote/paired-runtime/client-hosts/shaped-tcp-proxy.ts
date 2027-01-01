@@ -1,4 +1,3 @@
-// Loopback TCP proxy with a shared per-direction FIFO bandwidth/RTT shaper and a pre-auth dial gate.
 import net, { type AddressInfo, type Socket } from 'node:net'
 import { once } from 'node:events'
 

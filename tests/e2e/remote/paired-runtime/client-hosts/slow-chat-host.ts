@@ -1,4 +1,3 @@
-// Test-owned paired OrcaRuntimeRpcServer controller behind ShapedTcpProxy for slow Home Chat E2E.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -6,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import esbuild from 'esbuild'
 import { createElectronHomeIsolation } from '../../../desktop/electron-fixtures/electron-home-isolation'
+import { installClaudeStubForGolden } from '../../../golden-journeys/multi-window/multi-window-bot-golden-setup'
 import {
   startShapedTcpProxy,
   type PreAuthGateObservation,
@@ -156,11 +156,12 @@ export async function startSlowChatHost(options?: {
       logLevel: 'silent'
     })
 
+    const stub = installClaudeStubForGolden(path.join(userDataPath, 'claude-stub'))
     const { env } = createElectronHomeIsolation({
       inheritedEnv: Object.fromEntries(
         Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')
       ),
-      launchEnv: {},
+      launchEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` },
       extraEnv: { ORCA_SLOW_CHAT_USER_DATA_DIR: userDataPath },
       userDataDir: userDataPath
     })

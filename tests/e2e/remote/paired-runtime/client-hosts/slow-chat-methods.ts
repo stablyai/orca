@@ -1,4 +1,3 @@
-// Wraps production RPC method declarations by name for the slow paired Home Chat test fixture.
 import type { RpcAnyMethodDeclaration, RpcContext } from '../../../../../src/main/runtime/rpc/core'
 import { eraseRpcMethods } from '../../../../../src/main/runtime/rpc/core'
 import { EAGER_RPC_METHODS } from '../../../../../src/main/runtime/rpc/methods/eager-rpc-method-registry'
@@ -104,9 +103,7 @@ function holdStream(
       closed = true
       try {
         emitEnd()
-      } catch {
-        // Transport already closed.
-      }
+      } catch {}
       resolve()
     }
     if (closed) {
