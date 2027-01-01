@@ -32223,6 +32223,13 @@
     }
   },
   "bots": {
+    "appearance": {
+      "label": "Appearance",
+      "classic": "Classic",
+      "tree": "Tree",
+      "saveFailed": "Could not save the bot sidebar appearance on this device.",
+      "revealBot": "Reveal {{name}} in sidebar"
+    },
     "workIntro": {
       "eyebrow": "New in Bots",
       "title": "Bots’ worker agents are now optional",

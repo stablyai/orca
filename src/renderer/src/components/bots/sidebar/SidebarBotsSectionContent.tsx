@@ -121,6 +121,7 @@ export function SidebarBotsSectionContent({
     foldersEnabled
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
+  const allEntriesFiltered = hasEntries && arranged.length === 0
   const canReorder = !search.showingResults
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
@@ -285,15 +286,14 @@ export function SidebarBotsSectionContent({
               {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
               {collapsed ? null : (
                 <>
-                  {hasEntries && !arranged.length && (
-                    <BotSidebarFilterHint focusRef={search.buttonRef} />
-                  )}
+                  {allEntriesFiltered && <BotSidebarFilterHint focusRef={search.buttonRef} />}
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={creation.openNew} />
                   )}
                   <BotPinnedHeader list={list} onReview={review} />
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
+                      appearance={{ list, activeGroupId, isActiveHome, botWorkspaceId }}
                       gapBefore={list.topCount}
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
