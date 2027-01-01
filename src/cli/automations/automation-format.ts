@@ -16,6 +16,7 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
@@ -257,7 +258,13 @@ function formatAutomationRunFollowUp(
   automationId: string,
   target: AutomationRunFollowUpTarget
 ): string {
-  const command = ['orca', 'automations', 'runs', '--id', quoteCliCommandArgument(automationId)]
+  const command = [
+    resolveInvokedCliCommand(),
+    'automations',
+    'runs',
+    '--id',
+    quoteCliCommandArgument(automationId)
+  ]
   // Windows shells can expand a label even inside double quotes.
   const safeEnvironment =
     target.environment &&

@@ -24,6 +24,11 @@ const GitHubUser = lazyZodSchema(() =>
   })
 )
 
+/** The Orca app's own user, `<app>[bot]`. */
+const GitHubAppUser = lazyZodSchema(() =>
+  z.object({ userId: GitHubId, login: z.string().regex(/^[a-z0-9-]+\[bot\]$/) })
+)
+
 /** One GitHub user the Orca account is linked as; each counts as the owner. */
 const GitHubLinkedAccount = lazyZodSchema(() =>
   GitHubUser.extend({
@@ -37,7 +42,11 @@ export type ConnectorGitHubLinkedAccount = z.infer<typeof GitHubLinkedAccount>
 
 const WorksAs: z.ZodType<ConnectorWorksAs> = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('account'), name: z.string() }),
+    z.object({
+      kind: z.literal('account'),
+      name: z.string(),
+      connected: z.literal(true).optional().catch(undefined)
+    }),
     z.object({ kind: z.literal('stopped'), name: z.string() }),
     z.object({ kind: z.literal('bot'), canSignIn: z.boolean() })
   ])
@@ -72,6 +81,9 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable()
       })
     ),
+    /** For the name on the commits of a bot that works as the app; absent from an older cloud and while
+     *  that is off. */
+    app: GitHubAppUser.optional().catch(undefined),
     /** True when GitHub refuses Orca because the organization's IP allow list blocks it. */
     ipAllowListBlocked: z.boolean().optional().catch(undefined),
     /** The first linked user's default (see `accounts`). */
@@ -82,7 +94,15 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
     /** Whose name each bot works under, set by the host as `gh` is; absent while the account isn't on
      *  for it. */
     worksAs: z
-      .array(z.object({ botId: z.string(), as: WorksAs }))
+      .array(
+        z.object({
+          botId: z.string(),
+          /** Absent where its host can't tell. */
+          as: WorksAs.optional(),
+          /** An account can be connected to this bot there. */
+          mayConnect: z.literal(true).optional().catch(undefined)
+        })
+      )
       .optional()
       .catch(undefined)
   })
