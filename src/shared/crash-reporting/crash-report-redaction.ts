@@ -36,13 +36,34 @@ const SECRET_LABEL = new RegExp(
 )
 const BARE_SECRET_VALUE = new RegExp(String.raw`(?!${NEXT_SECRET}\s*[^=,;&\s])[^&\s,;]+`, 'iy')
 
-function secretValueEnd(input: string, start: number): number | undefined {
+// Orca's own zh, zh-Hant, ja and ko words for password, passphrase, key and token.
+const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9\u30ef\u30fc\u30c9|\ube44\ubc00\ubc88\ud638)`
+const CJK_LABEL_QUOTE = String.raw`(?:\\?["']|[\u201d\u2019\u300d\u300f])?`
+// Input methods type a fullwidth colon or equals sign, also after an English key.
+const CJK_SECRET_KEY = String.raw`(?:${CJK_SECRET_WORD}|\b${SECRET_KEY}(?=${CJK_LABEL_QUOTE}\s*[\uff1a\uff1d]))`
+const CJK_KEY_END = String.raw`${CJK_LABEL_QUOTE}(?:\s*[:=\uff1a\uff1d])+`
+const CJK_SECRET_LABEL = new RegExp(
+  String.raw`(${CJK_SECRET_KEY})${CJK_KEY_END}(?!${NEXT_DIAGNOSTIC})\s*`,
+  'gi'
+)
+// Fullwidth punctuation ends a value only before CJK text, a space or the end; a password may hold it.
+const CJK_VALUE_END = String.raw`[\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f](?:[\s\u3040-\u9fff\uac00-\ud7a3]|$)`
+const CJK_SECRET_VALUE = new RegExp(
+  String.raw`[\u201c\u2018\u300c\u300e][^\r\n\u2018-\u201d\u300c-\u300f]*[\u201d\u2019\u300d\u300f]|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;])+`,
+  'iy'
+)
+const CJK_LABEL_AT_PATH_END = new RegExp(
+  String.raw`${CJK_SECRET_KEY}${CJK_KEY_END}(?:([\u201c\u2018\u300c\u300e])[^\u2018-\u201d\u300c-\u300f]*)?$`,
+  'i'
+)
+
+function secretValueEnd(input: string, start: number, bareValue: RegExp): number | undefined {
   const quoted = quotedCredentialSpan(input, start, protectsName)
   if (quoted) {
     return quoted.end
   }
-  BARE_SECRET_VALUE.lastIndex = start
-  return BARE_SECRET_VALUE.test(input) ? BARE_SECRET_VALUE.lastIndex : undefined
+  bareValue.lastIndex = start
+  return bareValue.test(input) ? bareValue.lastIndex : undefined
 }
 
 // Steps aside after a quote, where the quoted rules take the whole path with its spaces.
@@ -78,20 +99,33 @@ const LATE_PATH_PATTERNS = [
   /\[redacted-path\](?:\\ [^\s"'`<>)]*)+/g
 ]
 
-function redactSecretAssignments(input: string): string {
+/** A path that ran into a CJK label leaves a fixed label behind, so the value after it is still found. */
+function redactPath(path: string, ...args: (string | number)[]): string {
+  const rest = String(args.at(-1)).slice(Number(args.at(-2)) + path.length)
+  const colon = /^(?:\s*[:=\uff1a\uff1d])?/.exec(rest)?.[0] ?? ''
+  // Before a backslash the path goes on, and a later rule needs the marker next to it.
+  const label = rest.startsWith('\\') ? null : CJK_LABEL_AT_PATH_END.exec(path + colon)
+  return label ? `[redacted-path]password\uff1a${label[1] ?? ''}` : '[redacted-path]'
+}
+
+function redactSecretAssignments(
+  input: string,
+  secretLabel = SECRET_LABEL,
+  bareValue = BARE_SECRET_VALUE
+): string {
   const parts: string[] = []
   let copiedThrough = 0
-  SECRET_LABEL.lastIndex = 0
-  for (let match = SECRET_LABEL.exec(input); match; match = SECRET_LABEL.exec(input)) {
-    const start = SECRET_LABEL.lastIndex
+  secretLabel.lastIndex = 0
+  for (let match = secretLabel.exec(input); match; match = secretLabel.exec(input)) {
+    const start = secretLabel.lastIndex
     const valueStart = wrappedValueStart(input, start, independentSecretLabel, !match[1])
     if (valueStart === undefined) {
       continue
     }
-    const end = secretValueEnd(input, valueStart)
+    const end = secretValueEnd(input, valueStart, bareValue)
     if (end === undefined) {
       // Every label already scanned leads to the same rejected value.
-      SECRET_LABEL.lastIndex = valueStart
+      secretLabel.lastIndex = valueStart
       continue
     }
     const next = input.slice(start, valueStart)
@@ -104,7 +138,7 @@ function redactSecretAssignments(input: string): string {
       match[1] ? '[redacted]' : '[redacted-secret]'
     )
     copiedThrough = end
-    SECRET_LABEL.lastIndex = end
+    secretLabel.lastIndex = end
   }
   parts.push(input.slice(copiedThrough))
   return parts.join('')
@@ -141,14 +175,18 @@ export function sanitizeCrashReportString(
   }
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
   for (const pattern of PATH_PATTERNS) {
-    sanitized = sanitized.replace(pattern, (path) =>
-      pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path) ? path : '[redacted-path]'
+    sanitized = sanitized.replace(pattern, (path, ...args) =>
+      pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path)
+        ? path
+        : redactPath(path, ...args)
     )
   }
   sanitized = redactSecretLike(sanitized)
   for (const pattern of LATE_PATH_PATTERNS) {
-    sanitized = sanitized.replace(pattern, '[redacted-path]')
+    sanitized = sanitized.replace(pattern, redactPath)
   }
+  // Last, so it can only hide more than the rules above, and only in crash reports.
+  sanitized = redactSecretAssignments(sanitized, CJK_SECRET_LABEL, CJK_SECRET_VALUE)
   return sanitized.length > maxLength
     ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
     : sanitized
