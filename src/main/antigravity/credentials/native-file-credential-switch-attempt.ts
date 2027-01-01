@@ -12,11 +12,9 @@ import {
   ANTIGRAVITY_CREDENTIAL_CONFLICT,
   MAX_ANTIGRAVITY_CREDENTIAL_BYTES,
   RECOVERY_CONFLICT,
-  decodeUtf8CredentialBytes,
   lstatBigIntOrNull,
   lstatOrNull,
   markPublishedError,
-  readPrivateHandleBounded,
   readValidLiveCredential,
   type AttemptStageFiles,
   type CredentialStagePaths
@@ -45,7 +43,7 @@ export type CredentialSwitchAttempt = {
   tempConsumed: boolean
 }
 
-type HeldFileStamp = { size: bigint; mtimeNs: bigint }
+export type HeldFileStamp = { size: bigint; mtimeNs: bigint }
 
 function assertSwitchLockHeld(attempt: CredentialSwitchAttempt): void {
   if (attempt.isCompromised()) {
@@ -108,31 +106,25 @@ export async function holdLiveFile(attempt: CredentialSwitchAttempt): Promise<vo
   }
 }
 
-/** Opens the held file; null unless it is private and holds exactly the expected credential. */
-export async function openHeldFileIfExpected(
+/** Opens the held file and makes it read-only for the check; null unless it is a private file. */
+export async function openHeldFileForCheck(
   attempt: CredentialSwitchAttempt
-): Promise<HeldFileStamp | null> {
-  try {
-    const handle = await open(attempt.files.held, POSIX_READ_FLAGS)
-    attempt.heldHandle = handle
-    const initial = await handle.stat({ bigint: true })
-    if (
-      !initial.isFile() ||
-      initial.size > BigInt(MAX_ANTIGRAVITY_CREDENTIAL_BYTES) ||
-      (initial.mode & 0o077n) !== 0n
-    ) {
-      return null
-    }
-    if (initial.nlink === 1n && (initial.mode & 0o777n) === 0o600n) {
-      await handle.chmod(0o400)
-      attempt.priorMode = 0o600
-    }
-    const stamp = await handle.stat({ bigint: true })
-    const bytes = await readPrivateHandleBounded(handle, Number(stamp.size))
-    return decodeUtf8CredentialBytes(bytes) === (attempt.expected ?? '') ? stamp : null
-  } catch {
+): Promise<FileHandle | null> {
+  const handle = await open(attempt.files.held, POSIX_READ_FLAGS)
+  attempt.heldHandle = handle
+  const initial = await handle.stat({ bigint: true })
+  if (
+    !initial.isFile() ||
+    initial.size > BigInt(MAX_ANTIGRAVITY_CREDENTIAL_BYTES) ||
+    (initial.mode & 0o077n) !== 0n
+  ) {
     return null
   }
+  if (initial.nlink === 1n && (initial.mode & 0o777n) === 0o600n) {
+    await handle.chmod(0o400)
+    attempt.priorMode = 0o600
+  }
+  return handle
 }
 
 /** The live file was not the one this switch was asked to replace. */

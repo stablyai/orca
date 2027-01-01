@@ -8,22 +8,25 @@ import { reconcileStaleStageUnlocked } from './native-file-credential-recovery'
 import {
   ANTIGRAVITY_CREDENTIAL_CONFLICT,
   credentialStagePaths,
+  decodeUtf8CredentialBytes,
   ensurePrivateStageDir,
   lstatBigIntOrNull,
   lstatOrNull,
-  newAttemptStageFiles
+  newAttemptStageFiles,
+  readPrivateHandleBounded
 } from './native-file-credential-stage'
 import {
   POSIX_CREATE_PRIVATE_FLAGS,
   cleanUpAttempt,
   discardHeldFile,
   holdLiveFile,
-  openHeldFileIfExpected,
+  openHeldFileForCheck,
   publishFirstCredential,
   publishOverHeldFile,
   putBackUnexpectedFile,
   yieldToNewLiveFile,
-  type CredentialSwitchAttempt
+  type CredentialSwitchAttempt,
+  type HeldFileStamp
 } from './native-file-credential-switch-attempt'
 import { enterActiveCredentialSwitch } from './native-file-credential-switch-wait'
 
@@ -121,7 +124,18 @@ export async function publishPosixCredentialFile(
       await bestEffortFsyncDirectory(paths.stageDir)
       await holdLiveFile(attempt)
       await bestEffortFsyncDirectory(paths.stageDir)
-      const heldStamp = await openHeldFileIfExpected(attempt)
+      let heldStamp: HeldFileStamp | undefined
+      try {
+        const held = await openHeldFileForCheck(attempt)
+        if (held) {
+          // Read here, not in the helper: no wait may lie between this read and putting the file back.
+          const stamp = await held.stat({ bigint: true })
+          const bytes = await readPrivateHandleBounded(held, Number(stamp.size))
+          heldStamp = decodeUtf8CredentialBytes(bytes) === (expected ?? '') ? stamp : undefined
+        }
+      } catch {
+        // An unreadable held file counts as not the expected one.
+      }
       if (!heldStamp) {
         return await putBackUnexpectedFile(attempt)
       }
