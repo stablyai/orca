@@ -21,7 +21,7 @@ import { AddHostSubmenuRow } from './RunTargetSubmenus'
 import RunTargetRowList from './RunTargetRowList'
 import RunTargetField from './RunTargetField'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
-import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 type RunTargetComboboxProps = {
   hostOptions: readonly RunTargetHostOption[]
@@ -206,7 +206,7 @@ export default function RunTargetCombobox({
 
   const fieldLabel = selectedRecipe
     ? `${getEphemeralVmLabel(t)} / ${selectedRecipe.name}`
-    : (selectedHost?.label ?? '')
+    : (selectedHost?.fieldLabel ?? selectedHost?.label ?? '')
   const fieldDetail = selectedRecipe
     ? getRecipeDetail(selectedRecipe, t)
     : (selectedHost?.detail ?? '')

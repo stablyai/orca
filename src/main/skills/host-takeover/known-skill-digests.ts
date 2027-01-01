@@ -4,7 +4,6 @@ import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
 import { SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY } from '#shared/skills/capabilities/skill-install-capability'
-import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
@@ -17,12 +16,16 @@ import type { HeldSkillReceipt } from './held-skill-receipts'
 
 type KnownSkills = { knownDigests?: string[]; providers?: string[] }
 
-function knownDigests(
+async function knownDigests(
   held: readonly HeldSkillReceipt[],
-  capabilities: readonly RuntimeCapability[]
-): Pick<KnownSkills, 'knownDigests'> {
+  environmentId: string
+): Promise<Pick<KnownSkills, 'knownDigests'>> {
+  const capabilities = await getSkillRuntimeCapabilities(
+    getRuntimeEnvironmentRegistryRoot(),
+    environmentId
+  )
   // Strict older hosts reject the field; they keep asking about the conflict.
-  return held.length > 0 && capabilities.includes(SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY)
+  return capabilities.includes(SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY)
     ? { knownDigests: [...new Set(held.map(({ receipt }) => receipt.packageDigest))] }
     : {}
 }
@@ -36,11 +39,7 @@ export async function withKnownSkillDigests<T extends object>(
   if (held.length === 0) {
     return request
   }
-  const capabilities = await getSkillRuntimeCapabilities(
-    getRuntimeEnvironmentRegistryRoot(),
-    selection.environmentId
-  )
-  return { ...request, ...knownDigests(held, capabilities) }
+  return { ...request, ...(await knownDigests(held, selection.environmentId)) }
 }
 
 const agentFoldersSchema = lazyZodSchema(() =>
@@ -122,12 +121,14 @@ async function linkedProviders(
 /** Also keeps the agents all the skills are still linked into, or the host would never manage those links. */
 export async function takingOverSkills<T extends { providers?: string[] }>(
   selection: HostSkillSelection,
-  request: T,
-  capabilities: readonly RuntimeCapability[]
+  request: T
 ): Promise<T & KnownSkills> {
   const held = await heldReceiptsForHost(selection)
-  const taken = { ...request, ...knownDigests(held, capabilities) }
-  if (!request.providers || held.length === 0) {
+  if (held.length === 0) {
+    return request
+  }
+  const taken = { ...request, ...(await knownDigests(held, selection.environmentId)) }
+  if (!request.providers) {
     return taken
   }
   // In doubt add none: an unchecked agent must not get a new link.

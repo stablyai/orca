@@ -8,7 +8,7 @@ import type {
   MuseUsageSessionRow,
   MuseUsageSnapshot,
   MuseUsageSummary
-} from '../../shared/agent-usage/analytics/muse-usage-types'
+} from '#shared/agent-usage/analytics/muse-usage-types'
 import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'

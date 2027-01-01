@@ -1,6 +1,6 @@
 import type { ProjectRemovalCaller } from '../../tracking-repos/project-removal-caller'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type {
   Project,
   ProjectCreateArgs,
@@ -12,10 +12,10 @@ import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
-} from '../../../../shared/project/project-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
+} from '#shared/project/project-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
 import { ProjectGroupPersistenceOperations } from '../../tracking-repos/project-group-operations'
 import { FolderWorkspacePersistenceOperations } from '../../restoring-sessions/folder-workspace-operations'
 import { ProjectHostPersistenceOperations } from '../../tracking-repos/project-host-operations'
@@ -28,7 +28,7 @@ import type { WriteSchedulingOperations } from '../profile-writing/write-schedul
 import type { MetadataLineageOperations } from '../workspace-lineage/metadata-lineage-operations'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { keepsWslMovedFolderSessions } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { removeWslMovedRows } from '../../moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge'
 import {
@@ -245,10 +245,8 @@ export class ProjectCollectionOperations {
   private createProjectHostOperations(): ProjectHostPersistenceOperations {
     const { runtime, catalog, repos, scheduling } = this
     return new ProjectHostPersistenceOperations({
-      // Load repairs read repos and then replace the state, so a captured one goes stale.
-      get state() {
-        return runtime.state
-      },
+      // The holder, not its state: load repairs read repos and then replace the state.
+      runtime,
       gitUsernameCache: this.gitUsernameCache,
       bumpLocalWorktreeScanGeneration,
       hydrateRepo: (repo) => catalog.hydrateRepo(repo),
@@ -264,7 +262,7 @@ export class ProjectCollectionOperations {
 
   private groups(): ProjectGroupPersistenceOperations {
     this.projectGroups ??= new ProjectGroupPersistenceOperations({
-      state: this.runtime.state,
+      runtime: this.runtime,
       scheduleSave: (domains) => this.scheduling.scheduleSave(domains),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
         this.metadata.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId),
@@ -276,7 +274,7 @@ export class ProjectCollectionOperations {
 
   private folders(): FolderWorkspacePersistenceOperations {
     this.folderWorkspaces ??= new FolderWorkspacePersistenceOperations({
-      state: this.runtime.state,
+      runtime: this.runtime,
       scheduleSave: (domains, options) =>
         this.scheduling.scheduleSave(domains, undefined, undefined, options),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>

@@ -6,7 +6,7 @@ import type { BrowserClientUploadStaging } from '../../client-hosts/file-transfe
 import { forgetBrowserClientRetainedPage } from '../lifecycle/browser-client-page-retained-state'
 import type { BrowserClientProfileSwitches } from '../lifecycle/browser-client-page-profile-switch'
 
-export async function closeBrowserClientExecutorPages(input: {
+async function closeBrowserClientExecutorPages(input: {
   profileSwitches: Pick<BrowserClientProfileSwitches, 'retainedCleanups' | 'stagedPages'>
   creatingPages: ReadonlyMap<string, unknown>
   failedPages: ReadonlyMap<string, unknown>

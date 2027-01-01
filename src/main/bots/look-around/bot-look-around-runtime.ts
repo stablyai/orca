@@ -1,6 +1,6 @@
 // The runtime's one Look around runner, shared by the scheduler tick, Look now and a bot's onboarding.
 import { onSavedAccountSelected } from '../../providers/accounts/selected-saved-account'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AutomationService } from '../../automations/automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
@@ -8,7 +8,7 @@ import { botBackgroundUsageLimit } from '../automations/bot-background-usage-lim
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { writeInChat } from '../chats/bot-chat-status-line'
-import { lookAroundOffNoteBody } from '../../../shared/bots/look-around/bot-look-around-off-note'
+import { lookAroundOffNoteBody } from '#shared/bots/look-around/bot-look-around-off-note'
 import {
   limitedLookContinuesInItsChat,
   LOOK_FAILURES_TO_TURN_OFF,
@@ -39,8 +39,8 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
   }
   const runner = new BotLookAroundRunner({
     bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
-    unsettled: runtime.unsettledBotSessions,
-    store: runtime.lookAround,
+    unsettled: runtime.parts.bots.unsettledBotSessions,
+    store: runtime.parts.bots.lookAround,
     hadConversation: async (bot) =>
       (await runtime.parts.chats.listChatSessionTabs(folderWorkspaceKey(bot.folderWorkspaceId)))
         .length > 0,
@@ -89,8 +89,11 @@ function watchContinuedLooksOnce(runtime: OrcaRuntimeService): void {
   void requireStructuredHost(runtime)
     .then((host) =>
       // The continued look is the newest, so the limited looks before it are superseded.
-      watchContinuedLooks(host, runtime.lookAround, Date.now, (botId) => {
-        void closeSupersededLooks(host, supersededLimitedLooks(runtime.lookAround.get(botId).runs))
+      watchContinuedLooks(host, runtime.parts.bots.lookAround, Date.now, (botId) => {
+        void closeSupersededLooks(
+          host,
+          supersededLimitedLooks(runtime.parts.bots.lookAround.get(botId).runs)
+        )
       })
     )
     .catch((error: unknown) => {
@@ -131,12 +134,12 @@ export function bindLookAroundToAutomations(
     }
     // A usage-limit wait whose reset passed with no continue scheduled ends on this minute.
     void Promise.resolve()
-      .then(() => runtime.botItems.usageLimitTick(Date.now()))
+      .then(() => runtime.parts.bots.botItems.usageLimitTick(Date.now()))
       .catch((error: unknown) => console.warn('[bots] usage-limit tick failed', error))
     // Note-only Waiting items past 3 days check back once (throttled & idle-sleeping in BotItemsHost).
     if (hasEnabledBots()) {
       void Promise.resolve()
-        .then(() => runtime.botItems.waitingCheckBackTick(Date.now()))
+        .then(() => runtime.parts.bots.botItems.waitingCheckBackTick(Date.now()))
         .catch((error: unknown) => console.warn('[bots] waiting check-back tick failed', error))
     }
   }

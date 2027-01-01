@@ -1,6 +1,6 @@
 import type { ManagedPane } from '../pane-manager-types'
 
-export type DeferredFitContinuation = {
+type DeferredFitContinuation = {
   continuation: () => void
   shouldContinue: () => boolean
 }

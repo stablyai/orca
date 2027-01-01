@@ -1,6 +1,6 @@
 import type { NativeChatMessage } from '../../native-chat-types'
 import { isExactQuietMarker, isQuietBotResult } from '../../../bot-quiet-result'
-import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
+import { isAgentSessionWakeupBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import type { TaskTeardownSuffix } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { nativeChatBeforeMarker } from './native-chat-quiet-turns'
@@ -111,7 +111,7 @@ export function nativeChatQuietAnswers(
       continue
     }
     let step = steps.get(key)
-    if (step && isAgentSessionReplyBoundary(message)) {
+    if (step && isAgentSessionWakeupBoundary(message)) {
       step.between = undefined
     }
     if (message.role !== 'assistant') {

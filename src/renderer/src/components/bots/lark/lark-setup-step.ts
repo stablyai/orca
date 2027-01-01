@@ -7,7 +7,7 @@ import {
   type ConnectorLarkAppStatus,
   type ConnectorLarkQrStartResult,
   type LarkRegion
-} from '../../../../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 
 export type LarkAppAlreadyLinkedError = {
   code: typeof LARK_SETUP_ERR.appAlreadyLinked
@@ -111,11 +111,9 @@ export function isLarkAppAlreadyLinkedError(error: LarkSetupError | null): boole
   )
 }
 
-// Lark international one-click creation is broken upstream (larksuite/cli#2873, #2949).
-export const LARK_INTERNATIONAL_QR_ENABLED = false
-
-export const larkRegionSupportsQr = (region: LarkRegion): boolean =>
-  region === 'feishu' || LARK_INTERNATIONAL_QR_ENABLED
+/** An older host makes a code for Lark that Lark's page calls expired. */
+export const larkRegionSupportsQr = (region: LarkRegion, hostScansLark: boolean): boolean =>
+  region === 'feishu' || hostScansLark
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',

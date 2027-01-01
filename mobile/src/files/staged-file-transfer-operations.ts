@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { STAGED_FILE_SAVE_METHODS } from '../../../src/shared/file-write/staged-file-save'
+import { STAGED_FILE_SAVE_METHODS } from '#shared/file-write/staged-file-save'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 

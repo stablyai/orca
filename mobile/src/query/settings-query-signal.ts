@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { GlobalSettings } from '../../../src/shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { HostQuerySignal } from './host-query'
 
 export const HostSettingsChangeEventsContext = createContext(false)

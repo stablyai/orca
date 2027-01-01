@@ -46,7 +46,7 @@ type ChildFacts = {
   published?: string
 }
 
-export type CodexPendingChildWork = (observedAt: number) => AgentChildWorkEvidence
+type CodexPendingChildWork = (observedAt: number) => AgentChildWorkEvidence
 
 function ofTurn<T extends { turnId: string | null }>(fact: T | undefined, turnId: string) {
   return fact?.turnId === turnId ? fact : undefined

@@ -22,12 +22,18 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
-import { admitQueuedMessage, settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
+import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
+import {
+  admitQueuedMessage,
+  hasQueuedAgentMail,
+  settleRefusedQueuedCard
+} from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
-export type QueuedMessageDrainDeps = {
+type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
@@ -42,6 +48,8 @@ export type QueuedMessageDrainDeps = {
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
+  /** Agent mail in this chat waits for its stopped distro; `run` is called once it may go. */
+  agentMailWaits?: (sessionId: string, run: () => void) => Promise<boolean>
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** Whether this start has carried on what a restart cut, so a group's waiting posts may go on. */
   restartContinued?: () => boolean
@@ -109,9 +117,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
   }
 
+  /** One that can't be read now goes on to the claim, which asks again and retries. */
+  private knownPaused(sessionId: string): boolean {
+    try {
+      return this.deps.chatPaused?.(sessionId) === true
+    } catch {
+      return false
+    }
+  }
+
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    if (this.disposed || !session || moving.has(session.journal)) {
+    if (this.disposed || !session || moving.has(session.journal) || this.knownPaused(sessionId)) {
       return
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.
@@ -126,6 +143,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (isBotGroupMemberSession(sessionId) && this.deps.restartContinued?.()) {
       await liftStructuredQueueRestartHold(journal, fence)
     }
+    const mailWaits =
+      (await hasQueuedAgentMail(journal.queuedMessages)) &&
+      (await this.deps.agentMailWaits?.(sessionId, () => this.schedule(sessionId)))
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
     let refused: { error: unknown; command: boolean } | undefined
     const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
@@ -138,7 +158,11 @@ export class StructuredAgentSessionQueuedMessageDrain {
                 card.targetSelection.agent,
                 this.deps.getRecord(sessionId)?.provider
               )
-            if (!updateAllowsSend(this.deps, sessionId, switchesAgent)) {
+            // A pause or an update can land while the claim waits.
+            if (
+              this.deps.chatPaused?.(sessionId) ||
+              !updateAllowsSend(this.deps, sessionId, switchesAgent)
+            ) {
               throw new QueuedMessageAdmissionUnavailableError(
                 new TerminalUpdateAdmissionClosedError()
               )
@@ -160,7 +184,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
         }
         return selection
       },
-      (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
+      (source) => {
+        const owed = this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+        return owed === 'owed' && mailWaits && isOrchestrationMessage(source) ? 'unavailable' : owed
+      },
       this.deps.submissionReceipt?.(sessionId),
       admit,
       async () => {

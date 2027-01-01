@@ -1,4 +1,3 @@
-import { humanizeBranchSlug } from '../../../shared/source-control/ai/naming/branch-name-from-work'
 import { prepareGenerationTarget } from './first-work-generation-target'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import {
@@ -70,7 +69,7 @@ export async function runFolderWorkspaceTitleAutoRename(
   // Target preparation awaits; a replaced workspace must not launch generation.
   attempt.assertIncarnation()
   const generated = await generateBranchNameFromContext(
-    resolved.context,
+    { ...resolved.context, titleOnly: true },
     resolvedParams.params,
     target
   )
@@ -94,7 +93,7 @@ export async function runFolderWorkspaceTitleAutoRename(
     }
   }
 
-  const newDisplayName = humanizeBranchSlug(generated.slug)
+  const newDisplayName = generated.name
   deps.setDisplayName(worktreeId, newDisplayName)
   deps.setRenameError(worktreeId, null)
   deps.onRenamed(worktreeId)

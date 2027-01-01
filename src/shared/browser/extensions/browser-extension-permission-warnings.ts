@@ -69,7 +69,7 @@ export function browserExtensionPermissionWarning(
 const HOST_PATTERN_REGEX = /^([^:]+):\/\/([^/]*)/
 
 /** `*://*.example.com/*` → `*.example.com`; null when the pattern covers every site. */
-export function browserExtensionHostLabel(pattern: string): string | null {
+function browserExtensionHostLabel(pattern: string): string | null {
   if (pattern === '<all_urls>') {
     return null
   }

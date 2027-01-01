@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { AttachmentTextViewport } from '../../../../../../shared/attachment-text/attachment-text-viewport'
+import { AttachmentTextViewport } from '#shared/attachment-text/attachment-text-viewport'
 import type {
   AttachmentTextSource,
   AttachmentTextWindow
-} from '../../../../../../shared/attachment-text/attachment-text-source'
+} from '#shared/attachment-text/attachment-text-source'
 import { isModifiedScrollKey } from '../../viewport/scroll/native-chat-autoscroll'
 import { isMacUserAgent } from '../../../../app-shell/platform/user-agent-platform'
 

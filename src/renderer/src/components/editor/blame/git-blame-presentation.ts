@@ -2,7 +2,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { IMarkdownString } from 'monaco-editor'
-import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
+import type { GitBlameCommit } from '#shared/git/blame/git-blame-types'
 import type { LineBlame } from './git-blame-line-store'
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }

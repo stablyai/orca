@@ -1,7 +1,7 @@
 import { PanelRight, X } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { TabGroupStripActions } from '../../tab-group/panel/TabGroupStripActions'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 
@@ -191,6 +191,22 @@ export const manyCommandsMenuOpen = defineFixture({
       }
       await new Promise((resolve) => setTimeout(resolve, 40))
     }
+  }
+})
+
+export const overflowingLastUsedMenuOpen = defineFixture({
+  width: 560,
+  store: storeWithCommands(MANY_COMMANDS.slice(0, 9), 'cmd-9'),
+  render: () => <TabStripToolbarHarness />,
+  interact: async (frame) => {
+    await openDropdownTrigger(frame, '[data-quick-commands-trigger]')
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (frame.ownerDocument.querySelector('input[placeholder*="Search"]')) {
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+    throw new Error('Quick Commands search input did not appear')
   }
 })
 

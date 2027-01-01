@@ -1,6 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
 import {
   isPotentialWindowsGitBashShell,
   resolveWindowsGitBashShellPathAsync

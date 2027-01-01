@@ -4,12 +4,9 @@
 import {
   heldEmptyGroupsOf,
   placeHeldEmptyGroups
-} from '../../../../../shared/workspace-layout/tab-groups/held-empty-groups'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceLayout } from '../../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/tab-groups/held-empty-groups'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 
 const asWorkspace = (
   groups: readonly TabGroup[],

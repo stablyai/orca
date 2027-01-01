@@ -1,3 +1,4 @@
+import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
@@ -16,7 +17,22 @@ export type PendingDaemonSpawnOperation = {
 export type HistoryRecoveryContext = {
   freeze: HistoryRecoveryFreeze | null
   unreadableSessionId: string | null
+  /** The files were read and are bad, not merely locked or out of reach. */
+  damaged: boolean
   identityChanged: boolean
+}
+
+export type FullSaveOptions = {
+  teardown: boolean
+  /** From the save every few seconds, not from a screen read, Sleep or quit. */
+  periodic?: boolean
+  tryOnce?: boolean
+  forceLiveSnapshot?: boolean
+  requireContinuityProof?: boolean
+  keepLogUnlessDurable?: boolean
+  holdsDeepSlot?: boolean
+  /** After this time the newest rows are saved without the older ones they would be joined to. */
+  joinsUntil?: number
 }
 
 export type SnapshotCheckpointResult = {
@@ -39,6 +55,8 @@ export type DaemonPtyAdapterOptions = {
   socketPath: string
   tokenPath: string
   pidPath?: string
+  /** The record already read from `pidPath`; without it the constructor reads the file synchronously. */
+  pidRecord?: ParsedDaemonPid | null
   profileScope?: string
   protocolVersion?: number
   historyPath?: string

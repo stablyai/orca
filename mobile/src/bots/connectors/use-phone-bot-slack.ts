@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   type ConnectorBotSlackStateResponse
-} from '../../../../src/shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

@@ -7,7 +7,7 @@ import { agentPickerModelMenu } from './agent-launch-picker-catalog'
 import { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
 import type { AgentPickerDraft, AgentPickerEntry } from './agent-launch-picker'
 
-export type CodexChatPickDefaultsOptions = {
+type CodexChatPickDefaultsOptions = {
   /** In-chat switcher omits the synthetic Default effort stop, so a model switch shows the new model's default effort. */
   ignoreEffortDelegation?: boolean
 }

@@ -7,6 +7,7 @@ import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { BOT_ITEM_LIMITS, type BotItem } from '#shared/bots/items/bot-items'
+import { botGroupItemInGroup } from '#shared/bots/groups/bot-group-items-scope'
 import { mergeNamedBotItems } from '#shared/bots/items/bot-item-merge'
 import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
@@ -42,8 +43,13 @@ function needsYouNoticeParts(
 }
 
 /** Keeps only Needs you items and drops Closed pagination, so older hosts that ignore `needsYouOnly` stay safe. */
-function normalizeNeedsYouRead(read: BotNeedsYouItemsRead): BotNeedsYouItemsRead {
-  const items = read.items.filter((item) => item.status === 'needs_you')
+function normalizeNeedsYouRead(
+  read: BotNeedsYouItemsRead,
+  chats?: ReadonlySet<string>
+): BotNeedsYouItemsRead {
+  const items = read.items.filter(
+    (item) => item.status === 'needs_you' && (!chats || botGroupItemInGroup(item, chats))
+  )
   return {
     items,
     counts: {},
@@ -54,8 +60,14 @@ function normalizeNeedsYouRead(read: BotNeedsYouItemsRead): BotNeedsYouItemsRead
 async function loadNeedsYouItems(
   bot: BotRef,
   previous: BotNeedsYouItemsRead | null,
-  ask: { whole: boolean; parts: readonly string[] }
+  ask: { whole: boolean; parts: readonly string[] },
+  chats?: ReadonlySet<string>
 ): Promise<BotNeedsYouItemsRead> {
+  const query = {
+    botId: bot.id,
+    summary: true,
+    needsYouOnly: true
+  }
   if (
     !ask.whole &&
     previous &&
@@ -64,38 +76,41 @@ async function loadNeedsYouItems(
   ) {
     const asked = new Set(ask.parts)
     const answer = await callBotRpc(bot, 'bots.items.owner.list', {
-      botId: bot.id,
-      summary: true,
-      needsYouOnly: true,
+      ...query,
       uids: [...ask.parts]
     })
     // A host before `uids` answers whole: normalize directly without a second RPC.
     if (answer.nextClosedCursor || answer.items.some((item) => !asked.has(item.uid))) {
-      return reuseEqualJson(previous, normalizeNeedsYouRead(answer))
+      return reuseEqualJson(previous, normalizeNeedsYouRead(answer, chats))
     }
-    return mergeNamedBotItems(previous, normalizeNeedsYouRead(answer), ask.parts)
+    return mergeNamedBotItems(previous, normalizeNeedsYouRead(answer, chats), ask.parts)
   }
   const answer = await callBotRpc(bot, 'bots.items.owner.list', {
-    botId: bot.id,
-    summary: true,
-    needsYouOnly: true
+    ...query,
+    ...(chats && chats.size <= BOT_ITEM_LIMITS.listChatsMax ? { chatIds: [...chats] } : {})
   })
-  return reuseEqualJson(previous, normalizeNeedsYouRead(answer))
+  return reuseEqualJson(previous, normalizeNeedsYouRead(answer, chats))
 }
 
-const needsYouItemsRead: BotHostRead<BotNeedsYouItemsRead> = createBotHostRead(
-  'bots.items.owner.list',
-  (result: BotNeedsYouItemsRead) => normalizeNeedsYouRead(result),
-  'Failed to read bot needs-you items:',
-  NEEDS_YOU_ITEMS_KINDS,
-  ITEMS_MIN_READ_GAP_MS,
-  KEPT_COMPACT_ITEM_LISTS,
-  {
-    partsOf: (scope, botId) => needsYouNoticeParts(scope, botId),
-    maxParts: BOT_ITEM_LIMITS.listPage,
-    load: (bot, previous, ask) => loadNeedsYouItems(bot, previous, ask)
-  }
-)
+export function createNeedsYouItemsRead(
+  scope?: (bot: BotRef) => ReadonlySet<string> | undefined
+): BotHostRead<BotNeedsYouItemsRead> {
+  return createBotHostRead(
+    'bots.items.owner.list',
+    (result: BotNeedsYouItemsRead) => normalizeNeedsYouRead(result),
+    'Failed to read bot needs-you items:',
+    NEEDS_YOU_ITEMS_KINDS,
+    ITEMS_MIN_READ_GAP_MS,
+    scope ? false : KEPT_COMPACT_ITEM_LISTS,
+    {
+      partsOf: (scope, botId) => needsYouNoticeParts(scope, botId),
+      maxParts: BOT_ITEM_LIMITS.listPage,
+      load: (bot, previous, ask) => loadNeedsYouItems(bot, previous, ask, scope?.(bot))
+    }
+  )
+}
+
+const needsYouItemsRead = createNeedsYouItemsRead()
 
 export function useBotNeedsYouItems(
   bot: Bot | null,

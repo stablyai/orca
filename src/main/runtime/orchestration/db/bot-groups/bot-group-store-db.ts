@@ -4,10 +4,10 @@ import {
   BotGroupSchema,
   LegacyBotGroupSchema,
   type LegacyBotGroup
-} from '../../../../../shared/bots/groups/bot-group-schema'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/groups/bot-group'
-import { botGroupRoomMailAddress } from '../../../../../shared/bots/groups/bot-group-room-mail'
+} from '#shared/bots/groups/bot-group-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { BotGroup, BotGroupLatest } from '#shared/bots/groups/bot-group'
+import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import type { OrchestrationDb } from '../orchestration-db'
 import { withoutClearedRoster } from '../../../../bots/groups/bot-group-store-tables'
 import { BotGroupMessageStore, runBotGroupTransaction } from './bot-group-messages-db'

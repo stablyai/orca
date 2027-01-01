@@ -20,7 +20,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { trackWorktreeCardsIntroAction } from './worktree-card-style-telemetry'
 import type { WorktreeCardStyleTilesMode } from './WorktreeCardStyleTiles'
 
-export type WorktreeCardsIntroNoticeState =
+type WorktreeCardsIntroNoticeState =
   | {
       kind: 'style-upgrade'
       mode: WorktreeCardStyleTilesMode

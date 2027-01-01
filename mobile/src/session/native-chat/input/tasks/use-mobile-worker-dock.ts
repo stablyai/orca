@@ -7,15 +7,12 @@ import {
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
-import type { WorkerDockPresence } from '../../../../../../src/shared/agent-session/background-tasks/agent-session-background-task-wire'
-import {
-  WorkerDockSnapshot,
-  type WorkerDockEntry
-} from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { WorkerDockPresence } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
+import { WorkerDockSnapshot, type WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../../src/shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 
 const NONE: readonly WorkerDockEntry[] = []
 

@@ -7,8 +7,10 @@ import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/
 import { useAppStore } from '@/store/index'
 
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { showOutdatedServerNotice } from '@/runtime/hosts/updates/use-outdated-servers'
+import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-host-health'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { evaluateHostDetails, type RuntimeHostDetails } from './runtime-environment-host-details'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
 import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh'
@@ -113,9 +115,17 @@ export function useRuntimeEnvironmentConnectionActions({
         }))
       }
       if (compatibility.kind === 'blocked') {
-        const message = describeRuntimeCompatBlock(compatibility)
-        if (mountedRef.current) {
-          toast.error(message)
+        if (mountedRef.current && compatibility.reason === 'server-too-old') {
+          // Disconnected meanwhile: nothing would close the warning later.
+          const { runtimeStatusByEnvironmentId } = useAppStore.getState()
+          if (isRuntimeServerTooOld(runtimeStatusByEnvironmentId.get(environment.id))) {
+            showOutdatedServerNotice(
+              [environment.id, environment.name, compatibility.updatableFromHere === true],
+              t
+            )
+          }
+        } else if (mountedRef.current) {
+          toast.error(describeRuntimeCompatBlock(compatibility, t, environment.name))
         }
         return false
       }

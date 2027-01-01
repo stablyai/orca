@@ -24,7 +24,7 @@ import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/pr
 import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 
 /** Per move, counted in the `retained` phase. */
-export const WSL_MOVED_ROW_PURGE_GRACE_MS = 14 * 24 * 60 * 60 * 1000
+const WSL_MOVED_ROW_PURGE_GRACE_MS = 14 * 24 * 60 * 60 * 1000
 
 export type WslMovedRowPurgeHost = {
   environmentId: string

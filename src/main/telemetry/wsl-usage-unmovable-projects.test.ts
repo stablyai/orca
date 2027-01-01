@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   rememberWslMappedDriveAbsent,
   seedWslMappedDriveAnswers
@@ -15,7 +15,8 @@ const count = (
   repos: Record<string, object>,
   worktrees: string[] = [],
   folders: (string | object)[] = [],
-  workspaceDir = 'C:\\orca'
+  workspaceDir = 'C:\\orca',
+  projects: object[] = []
 ): object => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the counts read only these rows.
   const store = {
@@ -25,12 +26,14 @@ const count = (
         typeof row === 'string' ? { id: row, folderPath: row } : { id: `folder-${i}`, ...row }
       ),
     getProjectGroups: () => [],
+    getProjects: () => projects,
     getAllWorktreeMeta: () => Object.fromEntries(worktrees.map((id) => [id, {}])),
     getSettings: () => ({ workspaceDir })
   } as unknown as WslUsageStore
   return countUnmovableBridgeProjects(store)
 }
 
+afterEach(() => vi.restoreAllMocks())
 beforeEach(() => {
   lastKnownWslMappedDrives.clear()
   seedWslMappedDriveAnswers([
@@ -102,7 +105,7 @@ it('names projects with any folder on an unknown or missing drive, each once', (
       ['location::Y:\\trees\\one', 'worktree::Y:\\trees\\two', 'missingWorktree::M:\\trees\\d'],
       ['Y:\\notes', 'M:\\notes', 'D:\\notes']
     )
-  ).toEqual({ windowsDrive: 0, distroWorktrees: 0, unknownDrive: 3, missingDrive: 3 })
+  ).toMatchObject({ windowsDrive: 0, distroWorktrees: 0, unknownDrive: 3, missingDrive: 3 })
 })
 
 it.each([
@@ -121,5 +124,31 @@ it.each([
       ['worktree::\\\\wsl.localhost\\Ubuntu\\home\\me\\one'],
       paths.map((folderPath) => ({ folderPath, ...mark }))
     )
-  ).toEqual({ windowsDrive: 0, distroWorktrees: 0, unknownDrive: 0, missingDrive: 0 })
+  ).toEqual({
+    windowsDrive: 0,
+    distroWorktrees: 0,
+    distroLocationOnly: 0,
+    distroWorktreesDriveMove: 0,
+    unknownDrive: 0,
+    missingDrive: 0
+  })
+})
+
+it('tells a worktree in a distro from only the place for new ones, and which the drive move takes', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const trees = '\\\\wsl.localhost\\Ubuntu\\home\\me\\trees'
+  const wsl = { kind: 'wsl', distro: 'Ubuntu' }
+  expect(
+    count(
+      {
+        locationOnly: { path: 'C:\\a', worktreeBasePath: trees },
+        onWindows: { path: 'C:\\b', worktreeBasePath: trees },
+        inWsl: { path: 'C:\\c' }
+      },
+      [`onWindows::${trees}\\b`, `inWsl::${trees}\\c`],
+      [],
+      undefined,
+      [{ id: 'p', sourceRepoIds: ['inWsl'], localWindowsRuntimePreference: wsl }]
+    )
+  ).toMatchObject({ distroWorktrees: 3, distroLocationOnly: 1, distroWorktreesDriveMove: 1 })
 })

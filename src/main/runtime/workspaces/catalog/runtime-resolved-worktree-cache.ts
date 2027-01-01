@@ -69,12 +69,15 @@ export class RuntimeResolvedWorktreeCache {
     )
   }
 
+  /** True when a published snapshot already covers `inventoryRevision`, ignoring TTL age. */
+  isCurrent(inventoryRevision: number): boolean {
+    return this.resolved !== null && this.resolved.inventoryRevision === inventoryRevision
+  }
+
   /** Revision invalidates catalogs missing newly registered repos; TTL alone could wrongly report remote worktrees absent. */
   isFresh(inventoryRevision: number, now = Date.now()): boolean {
-    return Boolean(
-      this.resolved &&
-      this.resolved.inventoryRevision === inventoryRevision &&
-      this.resolved.expiresAt > now
+    return (
+      this.isCurrent(inventoryRevision) && this.resolved !== null && this.resolved.expiresAt > now
     )
   }
 

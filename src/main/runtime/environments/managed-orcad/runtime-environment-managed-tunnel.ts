@@ -1,14 +1,14 @@
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import type {
   SshManagedServerStatus,
   SshManagedServerUpdateNote,
   SshTarget
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { setManagedOrcadStartListener } from '../../../managed-server/lifecycle/orcad-managed-start-listener'
 import {
   getSshHostServerStatus,
@@ -27,12 +27,12 @@ import {
   type PhoneWake,
   wslHostPhoneRefusal
 } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
-import type { RelayedClientAudience } from '../../../../shared/remote-runtime/relay/relayed-client-audience'
+import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../../ssh/port-forwarding/ssh-managed-port-forward-restore'
 import { rememberManagedServerNotes, takeMoveNotes } from './managed-server-notes-over-setup'
 import { restoreManagedHostLegacyMigrationState } from './managed-orcad-migration-recovery'
-import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { recipeVmWakeIntentFor } from '#shared/remote-runtime/recipe-vm-wake'
 import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 
 /** `wslStart: 'never'` serves a WSL host only while it runs: a paired phone never boots a distro.
@@ -130,7 +130,17 @@ export async function wakeIdleStoppedWslHost(environmentId: string): Promise<voi
   }
 }
 
-/** The same for a caller that must not boot the distro: does nothing once that has stopped too. */
+/** A status read without a wake dials on its own: join a running wake (a poll never), or refuse. */
+export async function holdStatusReadToIdleStop(
+  environmentId: string,
+  background: boolean
+): Promise<void> {
+  if (isWslHostIdleStopped(environmentId)) {
+    await getWslHostService()?.ensureForRuntimeCall(environmentId, undefined, false, background)
+  }
+}
+
+/** Like the wake, for a caller that must not boot the distro: does nothing once that has stopped too. */
 export async function reconnectIdleStoppedWslHost(environmentId: string): Promise<void> {
   if (isWslHostIdleStopped(environmentId)) {
     await getWslHostService()?.reconnectRequested(environmentId, true)
@@ -175,7 +185,7 @@ function loadManagedServerStack() {
     import('../../../managed-server/lifecycle/orcad-managed-serving-verify'),
     import('../../../managed-server/lifecycle/orcad-managed-crash-loop'),
     import('../../../managed-server/lifecycle/orcad-managed-serving'),
-    import('../../../managed-server/lifecycle/orcad-managed-update-on-restore'),
+    import('../../../managed-server/lifecycle/updates/orcad-managed-update-on-restore'),
     import('../../../ssh/host-server/managed-server-update-deps')
   ])
 }
@@ -196,6 +206,10 @@ async function prepareNetworkServerForCall(
   restoreForwardsOverTunnel(resolvedEnvironment)
   // Calls must restart managed servers stopped by idle timeout, kill or host reboot.
   const serving = await verifyOrcadManagedServing(userDataPath, resolvedEnvironment.id)
+  const sshTargetId = getOrcadSshDeployment(resolvedEnvironment)?.sshTargetId
+  if (sshTargetId && serving.state !== 'unverifiable') {
+    clearManagedServerServingNote(sshTargetId, environment.id)
+  }
   restoreManagedHostLegacyMigrationState(userDataPath, resolvedEnvironment, serving)
   const crashLoop =
     serving.state === 'unverifiable' ? getManagedOrcadCrashLoopBrake().detail(environment.id) : null
@@ -350,6 +364,15 @@ export function clearManagedServerNotes(targetId: string, environmentId: string)
   const { update, serving, ...others } = current
   if (update || serving) {
     publishHostServerStatus(targetId, others)
+  }
+}
+
+/** A server that answers without a start of ours settles only the note that it was silent. */
+function clearManagedServerServingNote(targetId: string, environmentId: string): void {
+  const current = getSshHostServerStatus(targetId)
+  if (current?.kind === 'managed' && current.environmentId === environmentId && current.serving) {
+    const { serving: _cleared, ...rest } = current
+    publishHostServerStatus(targetId, rest)
   }
 }
 

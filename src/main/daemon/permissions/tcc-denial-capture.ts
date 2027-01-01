@@ -36,7 +36,7 @@ const UNKNOWN_FOLDER_STATE: TccFolderState = {
 }
 const APP_STARTED_AT_MS = Date.now() - process.uptime() * 1_000
 
-export type TccDenialCaptureStart = {
+type TccDenialCaptureStart = {
   key: string
   identity: DaemonEndpointIdentity
   cwdClass: MacTccFolderClass
@@ -80,7 +80,7 @@ function requireTelemetryConsent(): void {
 }
 
 /** Every capture subprocess runs through this, so a stage added later cannot skip consent. */
-export const runProcessWithTelemetryConsent: typeof runProcess = (spec, outputCapture) => {
+const runProcessWithTelemetryConsent: typeof runProcess = (spec, outputCapture) => {
   try {
     requireTelemetryConsent()
   } catch (error) {

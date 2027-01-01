@@ -1,6 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../src/shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { waitForExit } from '../../desktop/electron-fixtures/electron-process-shutdown'
 import { waitForSessionReady } from '../../desktop/renderer-probes/store'
 import { waitForActivePanePtyId } from '../../terminal/input/terminal'

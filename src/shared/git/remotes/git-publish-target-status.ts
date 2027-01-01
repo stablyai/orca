@@ -3,7 +3,7 @@ import type { GitUpstreamStatus } from '../status/git-status-types'
 import type { GitPushTarget } from '../../worktree/types'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
 
-export type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
+type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 
 export function getPublishTargetDisplayName(target: GitPushTarget): string {
   return `${target.remoteName}/${target.branchName}`

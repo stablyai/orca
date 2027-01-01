@@ -8,7 +8,7 @@ import {
 import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import { canVerifyAccountDefault } from './agent-project-model-override'
 import { onLiveAccount } from './agent-model-catalog-running-account'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentModelCatalogLiveListing } from './agent-model-catalog-store'
 import type {
   AgentModelCatalogServiceDeps,
@@ -20,7 +20,7 @@ import {
   recordConfiguredDefault,
   sessionWorkspacePath
 } from './agent-model-catalog-workspace'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 function learnsFromChat(agent: string): boolean {
   return agent !== 'dsh' && agent !== 'pi' && !independentAgentModelCatalog(agent)
@@ -129,7 +129,7 @@ function captureLaunchInputs(
     // A newer miss still wins the lookup, but a matching last known stamp can confirm the chat.
     if (
       resolved?.inputStamp &&
-      !inputs.observe(key, resolved.inputStamp, resolved.alternateInputStamp, spawned) &&
+      !inputs.observe(key, resolved.inputStamp, resolved, spawned) &&
       !inputs.currentDefault(key, resolved.inputStamp)
     ) {
       return

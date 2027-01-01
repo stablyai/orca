@@ -17,7 +17,7 @@ import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-re
 import type { WslMoveRetainedMark } from './wsl-move-retained-marks'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 
-export type WslMoveRowKind = 'repo' | 'folder'
+type WslMoveRowKind = 'repo' | 'folder'
 export type WslMoveRowRef = { kind: WslMoveRowKind; id: string }
 
 type IdentityRow = Pick<Repo, 'id' | 'path' | 'displayName'> | FolderIdentityRow
@@ -72,7 +72,7 @@ export const wslMoveRowKey = (ref: WslMoveRowRef): string => `${ref.kind}:${ref.
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
-export type WslMoveRetainedMarkPlan = {
+type WslMoveRetainedMarkPlan = {
   marks: WslMoveRetainedMark[]
   /** Retained rows whose identity an older build changed: candidates for a later move. */
   changed: WslMoveRowRef[]

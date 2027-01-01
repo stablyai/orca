@@ -1,4 +1,4 @@
-import type { LinearTeam } from '../../../../../../shared/linear/workspace-types'
+import type { LinearTeam } from '#shared/linear/workspace-types'
 import { storedLinearTeamSelection } from '@/store/slices/linear/linear-team-choice'
 
 // Why `unknown`: this is the crash site, so it must hold for the raw setting too.

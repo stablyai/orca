@@ -12,10 +12,10 @@ import {
   isSecondaryAppWindow,
   isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   isSidebarCycleOriginCurrent,
   type SidebarCycleOrigin

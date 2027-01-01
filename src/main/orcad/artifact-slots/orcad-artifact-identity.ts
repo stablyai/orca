@@ -8,14 +8,12 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
   orcadArtifactFilenames,
+  orcadIdentityFilenames,
   orcadMobileWebAssetFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
-import {
-  COMPAT_SERVER_TARGETS,
-  SERVER_TARGETS
-} from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneArtifactFilenames } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+import { COMPAT_SERVER_TARGETS, SERVER_TARGETS } from '#shared/node-runtime/node-runtime-pin'
+import { orcadAgentBrowserNativeName } from '#shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 
 /** Hash installed bytes in the build's order; a version marker is not proof of delivery. */
 export async function readOrcadArtifactIdentity(directory: string): Promise<string> {
@@ -95,5 +93,5 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
   if (await pathExists(browser)) {
     filenames.push(browser)
   }
-  return filenames
+  return orcadIdentityFilenames(filenames)
 }

@@ -1,5 +1,8 @@
 import { recordCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { vi } from 'vitest'
+import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
+import * as windowsProcessTable from '../../../windows/windows-process-table'
+import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import * as sessionFileListing from '../../../codex/history/rollouts/codex-session-file-listing'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,6 +11,8 @@ import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
   noCodexResumeLaunch,
   prepareCodexResumeHome,
   reconcileSharedRuntimeResumeHome,
@@ -15,6 +20,8 @@ import {
 } from '../../../pty/host-env/codex-resume'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
+export const failedReply = { ok: false, code: CODEX_WINDOWS_RESTART_UNAVAILABLE }
+export const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
 export const THREAD_ID = '00000000-0000-4000-8000-000000000786'
 export const TAB_ID = 'tab_codex_restart'
 export const LEAF_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -221,4 +228,27 @@ export async function recoveryHome(
     settings.accountCooldowns = { codex: { 'acc-a': Date.now() + 60000 } }
   }
   return homeC
+}
+
+export function stubCodexPromptEditor(
+  controller: RuntimePtyController,
+  ptyId: string,
+  editorCommand = '/bin/bash /x/myeditor /home/u/.codex/editor/.tmprZHXRB.md'
+): () => void {
+  controller.listProcesses = async () => [{ id: ptyId, rootProcessId: 100, cwd: '', title: '' }]
+  let open = true
+  const rows = () => [
+    { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+    { pid: 200, ppid: 100, stat: 'S', command: 'codex' },
+    ...(open ? [{ pid: 300, ppid: 200, stat: 'S', command: editorCommand }] : [])
+  ]
+  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockImplementation(async () =>
+    rows().map((row) => ({ ...row, name: '' }))
+  )
+  vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+    async () => rows()
+  )
+  return () => {
+    open = false
+  }
 }

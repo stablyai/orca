@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   buildEditorSessionData,
   type SessionRelevantField,

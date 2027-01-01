@@ -1,13 +1,17 @@
 /** Stop terminals by handle, then managed-decommission orcad/daemon. Claim stopped only with zero-session census, exact serving-orcad identity and retired daemon evidence. */
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { errorMessage } from '../../../shared/errors/error-message'
-import type { OrcadDecommissionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-decommission'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import type { RuntimeTerminalListResult } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import type { WslHostServerStop } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
+import type { OrcadDecommissionResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-decommission'
+import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  countOrcadTerminals,
+  isAnsweredOrcadTerminalCensus,
+  type OrcadTerminalCensus
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { wslHostServerStopReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { WslHostServerStop } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { readRemoteOrcadManagedStopTarget } from '../../managed-server/lifecycle/orcad-managed-remote-stop'
 import { managedOrcadSlot } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
@@ -18,11 +22,13 @@ import { readWslHostPeerDesktops, type WslHostPeerDesktops } from './wsl-host-pe
 
 const CENSUS_ATTEMPTS = 20
 const CENSUS_INTERVAL_MS = 250
+/** Each may take 5 s when the terminal daemon hangs, which is when a user removes a host. */
+const REMOVE_NULL_COUNTS_IN_A_ROW = 3
 
 /** A terminal Orca asked to close but that may still run, named so the user can find it. */
 export type WslHostTerminalLeftover = { handle: string; worktreeId: string; reason: string }
 
-export type WslHostServerStopSteps = {
+type WslHostServerStopSteps = {
   /** Which other desktops share this server; throws when it can't say. */
   peerDesktops: () => Promise<WslHostPeerDesktops>
   /** Closes every terminal orcad runs; returns the ones that refused instead of stopping. */
@@ -39,6 +45,61 @@ export type WslHostServerStopSteps = {
   sleep?: (ms: number) => Promise<void>
   /** A census that already waits on its own needs no retries; default 20, 250 ms apart. */
   censusAttempts?: number
+  /** Before any terminal ends, refuse a stop the decommission would refuse too, in this action's words. */
+  refuseFirstFor?: 'restart' | 'remove'
+}
+
+async function settledCensus(
+  steps: WslHostServerStopSteps,
+  settled: (census: OrcadTerminalCensus) => boolean
+): Promise<OrcadTerminalCensus> {
+  const sleep = steps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+  let census = await steps.census()
+  const attempts = steps.censusAttempts ?? CENSUS_ATTEMPTS
+  for (let attempt = 1; attempt < attempts && !settled(census); attempt += 1) {
+    await sleep(CENSUS_INTERVAL_MS)
+    census = await steps.census()
+  }
+  return census
+}
+
+/** A kept chat stays with the terminal daemon, so the server can't stop until that chat ends. */
+async function refusalBeforeEnding(
+  steps: WslHostServerStopSteps
+): Promise<Extract<WslHostServerStop, { stopped: false }> | null> {
+  if (!steps.refuseFirstFor) {
+    return null
+  }
+  const restarting = steps.refuseFirstFor === 'restart'
+  let chatsSeen = 0
+  let nullsInARow = 0
+  // A chat closed just now takes a moment to leave the count.
+  const census = await settledCensus(steps, (read) => {
+    if (read.liveSessions === null) {
+      nullsInARow += 1
+      return (
+        !restarting &&
+        (!isAnsweredOrcadTerminalCensus(read) || nullsInARow >= REMOVE_NULL_COUNTS_IN_A_ROW)
+      )
+    }
+    nullsInARow = 0
+    chatsSeen = read.liveRelays ?? 0
+    return chatsSeen === 0
+  })
+  const uncounted = census.liveSessions === null
+  if (uncounted && restarting) {
+    return {
+      stopped: false,
+      verdict: 'unverifiable',
+      ...wslHostServerStopReason('restartCountUnanswered')
+    }
+  }
+  // Only a count clears a chat seen before; a missing one doesn't.
+  const count = uncounted ? chatsSeen : (census.liveRelays ?? 0)
+  const code = restarting ? 'restartChatsRunning' : 'removeChatsRunning'
+  return count > 0
+    ? { stopped: false, verdict: 'live', ...wslHostServerStopReason(code, { count }) }
+    : null
 }
 
 function describeLeftovers(leftovers: readonly WslHostTerminalLeftover[]): string {
@@ -48,7 +109,6 @@ function describeLeftovers(leftovers: readonly WslHostTerminalLeftover[]): strin
 }
 
 export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<WslHostServerStop> {
-  const sleep = steps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
   const problems: string[] = []
   // Anything proven still running makes the stop `live`; only doubt leaves it `unverifiable`.
   let provenLive = false
@@ -73,6 +133,10 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
       '[wsl-hosts] This WSL host’s server predates the shared-host check; removing it ends its terminals for every Orca using it.'
     )
   }
+  const refusal = await refusalBeforeEnding(steps)
+  if (refusal) {
+    return refusal
+  }
   let leftovers: WslHostTerminalLeftover[] = []
   try {
     leftovers = await steps.endTerminals()
@@ -80,12 +144,8 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
     problems.push(`Orca couldn’t list the host’s terminals: ${errorMessage(error)}`)
   }
   // PTY close is not shell-exit proof; wait for zero-session census.
-  let census = await steps.census()
-  const attempts = steps.censusAttempts ?? CENSUS_ATTEMPTS
-  for (let attempt = 1; attempt < attempts && census.liveSessions !== 0; attempt += 1) {
-    await sleep(CENSUS_INTERVAL_MS)
-    census = await steps.census()
-  }
+  const census = await settledCensus(steps, ({ liveSessions }) => liveSessions === 0)
+  const terminals = countOrcadTerminals(census)
   const servingRuntimeId = await steps.servingRuntimeId().catch(() => null)
   await steps.closeBridge()
   if (leftovers.length > 0) {
@@ -95,11 +155,12 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
   if (census.liveSessions !== null && census.liveSessions > 0) {
     provenLive = true
   }
-  if (census.liveSessions !== 0) {
+  // The decommission's own reason counts the chats.
+  if (terminals !== 0) {
     problems.push(
-      census.liveSessions === null
+      terminals === null
         ? 'The terminal daemon did not answer a session count.'
-        : `${census.liveSessions} terminal session${census.liveSessions === 1 ? '' : 's'} kept running.`
+        : `${terminals} terminal session${terminals === 1 ? '' : 's'} kept running.`
     )
   }
   // Decommission still verifies/refuses live sessions; retain its evidence.

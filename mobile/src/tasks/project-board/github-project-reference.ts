@@ -1,8 +1,8 @@
 import {
   GITHUB_OWNER_NUMBER_SHORTHAND_RE,
   GITHUB_OWNER_SLUG_RE
-} from '../../../../src/shared/github/repositories/owner-slug'
-import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/shared/github/projects/project-identity'
+} from '#shared/github/repositories/owner-slug'
+import type { GitHubProjectIdentity as GitHubProjectRef } from '#shared/github/projects/project-identity'
 
 export type GitHubProjectSettings = {
   pinned: GitHubProjectRef[]

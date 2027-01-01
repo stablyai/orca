@@ -20,7 +20,7 @@ import { browserAnnotatePages as pages } from '@/lib/browser/guest/browser-annot
 export const BROWSER_ANNOTATE_SURFACE_ATTRIBUTE = 'data-browser-annotate-surface'
 
 /** Focus inside one of these owns Escape (Radix popovers/menus/dialogs, annotation editors and the notes tray). */
-export const ANNOTATE_ESCAPE_OVERLAY_SELECTOR =
+const ANNOTATE_ESCAPE_OVERLAY_SELECTOR =
   '[data-slot="select-trigger"], [data-slot="select-content"], [data-slot="annotation-edit"], [data-slot="dialog-content"], [data-slot="command-dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="popover-content"], [data-slot="hover-card-content"], [data-slot="browser-annotation-tray"]'
 
 const PAGE_MARKERS = `[data-browser-annotate-page], [${BROWSER_ANNOTATE_SURFACE_ATTRIBUTE}], [data-browser-page-pane-id]`
@@ -67,7 +67,7 @@ function isUnmarkedTarget(target: EventTarget | null): boolean {
 }
 
 /** The eligible page used last, which owns keys that come from no element in particular. */
-export function resolvedAnnotatePage(): string | null {
+function resolvedAnnotatePage(): string | null {
   let owner: string | null = null
   let latest = -1
   for (const [pageId, registration] of pages) {

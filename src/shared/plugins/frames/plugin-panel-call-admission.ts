@@ -5,7 +5,7 @@ import {
 } from './plugin-panel-message-budget'
 import type { PluginHostCallOutcome } from './plugin-protocol'
 
-export type PluginPanelCallRefusal = 'oversized' | 'rate_limited'
+type PluginPanelCallRefusal = 'oversized' | 'rate_limited'
 
 export type PluginPanelCallAdmission = {
   admit(pluginKey: string, message: unknown): PluginPanelCallRefusal | null

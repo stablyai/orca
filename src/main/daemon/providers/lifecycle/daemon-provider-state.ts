@@ -135,6 +135,13 @@ export const chatOnlyDaemonProtocols = (): number[] =>
     .filter((client) => client.getDaemonIdentity()?.retainedForChats)
     .map((client) => client.protocolVersion)
 
+/** Protocols whose terminals the provider can list, plus those that no longer run any. */
+export const askedDaemonProtocols = (provider: DaemonProvider): Set<number> =>
+  new Set([
+    ...getAllDaemonAdapters(provider).map((each) => each.protocolVersion),
+    ...chatOnlyDaemonProtocols()
+  ])
+
 /** Degraded providers spawn fresh terminals in-process until their routing recovers to the daemon. */
 export function daemonOwnsFreshPersistentPtys(): boolean {
   return adapter
@@ -265,16 +272,20 @@ export async function listInProcessFallbackTerminals(): Promise<PtyProcessInfo[]
 }
 
 /** Every terminal that ends with this process: degraded fallback ones, or all of them when no daemon is installed. */
-export async function countInProcessTerminals(): Promise<number> {
+export async function listInProcessTerminals(): Promise<PtyProcessInfo[]> {
   if (adapter) {
-    return (await listInProcessFallbackTerminals()).length
+    return listInProcessFallbackTerminals()
   }
   const local = getLocalPtyProvider()
   // A disconnected daemon provider stays installed as the local provider; it cannot be counted here.
   if (!(local instanceof LocalPtyProvider)) {
     throw new Error('No daemon is installed, and terminals do not run on the in-process provider')
   }
-  return (await local.listProcesses()).length
+  return local.listProcesses()
+}
+
+export async function countInProcessTerminals(): Promise<number> {
+  return (await listInProcessTerminals()).length
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */

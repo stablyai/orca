@@ -8,25 +8,22 @@ import {
   getRepoHostIdentityForParts
 } from '#shared/repository/repo-host-identity'
 import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type {
-  WorktreeVisibilityDefaults,
-  Repo
-} from '../../../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeVisibilityDefaults, Repo } from '#shared/repository/repo-types'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '#shared/worktree/visibility/external-worktree-inbox'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   indexHiddenProjects,
   isRepoHiddenFromProjects,
   withoutHiddenFilterRepoIds
-} from '../../../../../../shared/project/catalog/hidden-projects'
+} from '#shared/project/catalog/hidden-projects'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
-import type { ImportedWorktreesCardCandidate } from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/worktree/visibility/external-worktree-visibility'
+import type { ImportedWorktreesCardCandidate } from '#shared/sidebar-list/row-types'
 
 /** A filter naming only hidden projects selects nothing listed, so notices ignore it as rows do. */
 export function getExternalWorktreeNoticeFilterRepoIds(
@@ -88,7 +85,7 @@ export function buildImportedWorktreesCardCandidates(args: {
       continue
     }
     const hiddenWorktrees = getHiddenImportedWorktrees(
-      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos)
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo, repo, args.allRepos)
     )
     if (hiddenWorktrees.length > 0) {
       candidates.set(repoKey, { repo, hiddenWorktrees })

@@ -10,14 +10,14 @@ export const LINEAR_VIEW_BACKEND_CAP = 50
 
 const VIEW_MODELS: LinearCustomViewModel[] = ['issue', 'project']
 
-export type ResolvedViewTarget = {
+type ResolvedViewTarget = {
   /** A view UUID, or a slug that Linear's customView(id:) resolves the same way. */
   viewRef: string
   workspaceId: string
   rawInput: string
 }
 
-export type ResolvedView = {
+type ResolvedView = {
   view: LinearCustomViewSummary
   response: Awaited<ReturnType<RuntimeClient['call']>>
 }
@@ -235,7 +235,7 @@ export async function resolveViewIdForContents(
   return found.view.id
 }
 
-export function wrongViewModelError(
+function wrongViewModelError(
   target: ResolvedViewTarget,
   expected: LinearCustomViewModel
 ): RuntimeClientError {

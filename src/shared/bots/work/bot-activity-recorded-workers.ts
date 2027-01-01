@@ -17,7 +17,7 @@ import type {
 } from './bot-activity-model'
 
 /** A row's title is a line, never a whole prompt. */
-export const BOT_ACTIVITY_TITLE_MAX = 200
+const BOT_ACTIVITY_TITLE_MAX = 200
 
 /** What a worker waiting on a permission asks to run, only when its status says. */
 export function botWorkerTool(

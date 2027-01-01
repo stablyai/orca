@@ -5,7 +5,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { findBaseRef } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
-import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
+import {
+  probeBunVersion,
+  readPinnedBunVersion,
+  resolvePinnedBunExecutable
+} from '../../tool-invocation/pinned-bun-executable.mjs'
 import { listTrackedFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { createTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 import { isRatchetScript, RATCHET_SCRIPTS_DIR, ratchetName } from './ratchet-script-name.mjs'
@@ -21,11 +25,11 @@ const RUN_ELSEWHERE = new Set([
 /** These count a change against its base, so they cannot run in a clone that has no main, such as --single-branch. */
 const COMPARE_WITH_BASE = new Set([
   'check-compat-tag-ratchet.mjs',
+  'check-event-delivery-rule-ratchet.mjs',
   'check-folder-cycle-ratchet.mjs',
   'check-ipc-rpc-twin-ratchet.mjs',
   'check-older-host-reply-ratchet.mjs',
-  'check-relative-shared-import-ratchet.mjs',
-  'check-runtime-shortcut-name-ratchet.mjs'
+  'check-relative-shared-import-ratchet.mjs'
 ])
 /** run-main-blocking-ratchets.mjs checks these together over one shared import graph. */
 export const MAIN_BLOCKING_RATCHETS = new Set([
@@ -77,7 +81,11 @@ export const BUN_PREFERRED_RATCHETS = new Set([
 
 function resolveBunRuntime(root) {
   if (process.env.ORCA_MAIN_BLOCKING_RATCHET_RUNTIME === 'bun') {
-    return 'bun'
+    try {
+      return probeBunVersion('bun', root) === readPinnedBunVersion(root) ? 'bun' : null
+    } catch {
+      return null
+    }
   }
   return resolvePinnedBunExecutable(root)
 }
@@ -102,9 +110,13 @@ export async function ratchetTreeEnv(root, count) {
 function runRatchet(scriptsDir, name, args, { root, bunRuntime, treeEnv }) {
   return new Promise((resolve) => {
     let output = ''
-    const runtime =
-      bunRuntime && BUN_PREFERRED_RATCHETS.has(path.basename(name)) ? bunRuntime : process.execPath
     const script = path.basename(name)
+    // CI parses every file. Node uses less memory when local runs reuse cached export facts.
+    const uncachedExports = process.env.CI && script === 'check-unused-export-ratchet.mjs'
+    const runtime =
+      bunRuntime && (BUN_PREFERRED_RATCHETS.has(script) || uncachedExports)
+        ? bunRuntime
+        : process.execPath
     const env =
       script === path.basename(MAIN_BLOCKING_RUNNER) || MAIN_BLOCKING_RATCHETS.has(script)
         ? { ...process.env, ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }

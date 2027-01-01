@@ -1,11 +1,11 @@
 /** Apply catalog membership/incarnation generations before fetching, discard stale work and evict missing entries. Background All-hosts refresh preserves unreachable authorities without dialing them. */
 
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { LegacyAutomationPartitionContext } from '../../../../../shared/automations/ownership/automation-legacy-list-partition'
+import type { LegacyAutomationPartitionContext } from '#shared/automations/ownership/automation-legacy-list-partition'
 import type {
   AutomationAuthorityRef,
   StableAutomationAuthorityRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
+} from '#shared/automations/ownership/automation-owner-ref'
 import { syncAutomationHostCatalogGenerations } from './automation-host-catalog-generation'
 import type {
   AutomationHostCatalog,
@@ -25,7 +25,7 @@ import {
   type AutomationHostSchedulerOptions
 } from './automation-host-scheduler'
 
-export type AutomationHostQueryControllerOptions = {
+type AutomationHostQueryControllerOptions = {
   legacyPartitionContext: (
     authority: StableAutomationAuthorityRef
   ) => LegacyAutomationPartitionContext
@@ -43,7 +43,7 @@ export type AutomationHostQueryControllerOptions = {
   onSettled?: () => void
 }
 
-export type AutomationHostApplyCatalogOptions = {
+type AutomationHostApplyCatalogOptions = {
   /** The host the user is looking at; it and Desktop + Self jump the queue. */
   selectedStableKey?: string | null
   /** Manual refresh: bypasses TTL for the authorities that are reachable. */

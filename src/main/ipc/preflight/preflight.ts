@@ -66,7 +66,7 @@ export function registerPreflightHandlers(
     async (_event, args?: AgentDetectionRequest & PreflightWake) =>
       runPreflightAct(args, async () => {
         const host: AgentDetectionHost = { kind: 'local', context: args }
-        await assertAgentDetectionHostRunning(host)
+        await assertAgentDetectionHostRunning(host, { askAgain: true })
         return detectAgentsOnHost(host, detectionOptions(args))
       })
   )
