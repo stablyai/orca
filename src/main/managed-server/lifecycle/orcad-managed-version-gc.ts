@@ -7,7 +7,7 @@ import {
   type OrcadSlotOptions
 } from '../activation/orcad-recovery-slot'
 import { probeActiveOrcadReadiness } from '../activation/orcad-active-readiness'
-import { gcOldOrcadVersions } from '../install/orcad-remote-gc'
+import { gcOldOrcadVersions } from '../install/cleanup/orcad-remote-gc'
 import { nodeRuntimeStorePins } from '../install/pinned-runtime-host-target'
 
 /** null proves no daemon; undefined means its version is unknown. */

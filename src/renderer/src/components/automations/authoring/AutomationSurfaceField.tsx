@@ -1,7 +1,7 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
-import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Field, AUTOMATION_EDITOR_SECTION_LABEL_CLASS } from '../automation-page-parts'
 import { automationDraftSurface } from './automation-launch-surface'
 import type { AutomationDraft } from './AutomationEditorDialog'
@@ -19,14 +19,14 @@ export function AutomationSurfaceField({
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (supported === false && draft.surface !== 'chat') {
-    return <div className="h-14" aria-hidden />
+    return <div className="mt-4 h-12.75" aria-hidden />
   }
   const defaultSurface = nativeChatPreferenceFor(settings, draft.agentId) ? 'chat' : 'terminal'
   const surfaces =
     defaultSurface === 'chat' ? (['terminal', 'chat'] as const) : (['chat', 'terminal'] as const)
   return (
     <Field
-      className="h-14"
+      className="mt-4 h-12.75"
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
       label={t('components.automations.openIn', 'Open in')}
     >

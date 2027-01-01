@@ -25,15 +25,15 @@ import {
 } from './agent-mcp-config-read'
 import { removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 
-export type AgentMcpServerRow = DiscoveredMcpServer
+type AgentMcpServerRow = DiscoveredMcpServer
 
 /** Only these workspaces; null keeps a server on everywhere. */
-export type AgentMcpServerWorkspaces = McpServerWorkspaces | null
+type AgentMcpServerWorkspaces = McpServerWorkspaces | null
 
 /** The host's workspace key and name for a project folder, or null when Orca doesn't know it. */
-export type WorkspaceForPath = (projectPath: string) => { key: string; name: string } | null
+type WorkspaceForPath = (projectPath: string) => { key: string; name: string } | null
 
-export type ImportedMcpServerScope = {
+type ImportedMcpServerScope = {
   workspaces: AgentMcpServerWorkspaces
   /** Agents whose own copy was switched off: the server stays off for them in Orca. */
   agentsOff: string[]
@@ -281,7 +281,7 @@ export async function moveAgentMcpServer<T>(
   })
 }
 
-export type HostWorkspaceFolders = {
+type HostWorkspaceFolders = {
   repos: readonly { id: string; path: string; displayName: string }[]
   worktrees: readonly { repoId: string; path: string }[]
   folderWorkspaces: readonly { id: string; name: string; folderPath: string }[]

@@ -12,7 +12,7 @@ import {
 import type { MobileNativeChatScrollNode } from './mobile-native-chat-reading-place'
 
 // Wait for scroll and touch rest before corrections so iOS momentum is not interrupted.
-export const SCROLL_HOLD_REST_MS = 300
+const SCROLL_HOLD_REST_MS = 300
 
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 

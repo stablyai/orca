@@ -156,24 +156,25 @@ export function createRelayServer(
         })
       : undefined
   const queuedBytes = new ProcessQueuedByteBudget()
-  const sessions = new HostSessionRegistry(
+  const sessions = new HostSessionRegistry({
     config,
     verifyRelayToken,
     store,
     assignments,
-    queuedBytes,
-    observability,
+    queuedByteBudget: queuedBytes,
+    observer: observability,
     now,
     random,
     cellIncarnation,
-    new AssignmentLeaseShadow({
+    assignmentLeaseShadow: new AssignmentLeaseShadow({
       enabled: () => cellFlags?.().flags.ticketCheck === 'shadow',
       key: config.assignmentSigningKey,
       cellId: config.cellId
     }),
-    cellReserve &&
+    reserveAdmission:
+      cellReserve &&
       cellReserveAdmission({ config, reserve: cellReserve, databaseShedding, cellFlags })
-  )
+  })
   if (cellReserve) {
     startCellReserveModeWatch({
       cellId: config.cellId,

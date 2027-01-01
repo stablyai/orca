@@ -5,6 +5,7 @@ import type { Editor, UseEditorOptions } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
 import { handleRichMarkdownPaste } from '../clipboard/rich-markdown-paste-handler'
+import type { RichMarkdownSourcePaste } from '../clipboard/rich-markdown-source-paste'
 import { handleRichMarkdownPasteAdmission } from '../clipboard/rich-markdown-paste-admission'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
@@ -35,6 +36,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { getRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import type { MutableRefObject, Dispatch, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
@@ -53,6 +55,7 @@ export type EditorConfigParams = {
   runtimeEnvironmentId?: string | null
   isMac: boolean
   richMarkdownSpellcheckEnabled: boolean
+  pageTitleMode: boolean
   /** The document owner's transport, for image reads. */
   runtimeTarget: RuntimeClientTarget | null
   activateMarkdownLink: ActivateMarkdownLink
@@ -100,7 +103,7 @@ export type EditorConfigParams = {
   setDocLinkMenu: Dispatch<SetStateAction<DocLinkMenuState | null>>
 }
 
-export type StableEditorConfigParams = Pick<
+type StableEditorConfigParams = Pick<
   EditorConfigParams,
   | 'codec'
   | 'htmlSuperscriptLinkContext'
@@ -113,7 +116,7 @@ export type StableEditorConfigParams = Pick<
   | 'richMarkdownSpellcheckEnabled'
   | 'runtimeTarget'
   | 'fileId'
->
+> & { sourcePaste: RichMarkdownSourcePaste }
 
 export function createRichMarkdownEditorConfig(
   readParams: () => EditorConfigParams,
@@ -131,7 +134,8 @@ export function createRichMarkdownEditorConfig(
     isMac,
     richMarkdownSpellcheckEnabled,
     runtimeTarget,
-    fileId
+    fileId,
+    sourcePaste
   } = stable
 
   const linkDomEvents = createRichMarkdownLinkDomEventHandlers({
@@ -179,6 +183,7 @@ export function createRichMarkdownEditorConfig(
     // Nothing listens for Tiptap's delete event, and computing it froze the window after a large paste.
     enableCoreExtensions: { delete: false },
     editorProps: {
+      ...sourcePaste.editorProps,
       handleScrollToSelection: handleRichMarkdownViewportReveal,
       attributes: {
         class: 'rich-markdown-editor',
@@ -186,15 +191,17 @@ export function createRichMarkdownEditorConfig(
       },
       handleDOMEvents: {
         cut: handleRichMarkdownCut,
-        paste: (view, event) =>
-          handleRichMarkdownPasteAdmission({
+        paste: (view, event) => {
+          sourcePaste.startPaste()
+          return handleRichMarkdownPasteAdmission({
             editor: readParams().editorRef.current,
             event,
             filePath,
             worktreeId,
             runtimeEnvironmentId,
             view
-          }),
+          })
+        },
         ...linkDomEvents.domEvents
       },
       handlePaste: (view, event, slice) =>
@@ -204,6 +211,7 @@ export function createRichMarkdownEditorConfig(
           filePath,
           worktreeId,
           runtimeEnvironmentId,
+          sourcePaste,
           slice,
           view
         }),
@@ -259,6 +267,7 @@ export function createRichMarkdownEditorConfig(
       current.originalSourceRef.current = current.content
       keepLoadedCodeEmphasis(nextEditor.state.doc)
       current.baseCanonicalRef.current = nextEditor.getMarkdown()
+      setRichMarkdownCommittedSource(nextEditor, current.content)
       restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
       current.cancelAutoFocusRef.current?.()

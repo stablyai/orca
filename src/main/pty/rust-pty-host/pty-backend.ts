@@ -1,5 +1,5 @@
 import type * as pty from 'node-pty'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import { registerWslConsolePtyBackend } from '../../wsl/discovery/wsl-console-running-distros'
 import {
   adoptDetachedRustPtyHost,
@@ -12,10 +12,11 @@ import {
   resolveRustPtyHostBinaryCandidates,
   rustPtyHostCandidates
 } from './rust-pty-binary-path'
+import { copyRustPtyHostOffMount } from './rust-pty-host-off-mount'
 import type { DetachedRustPtyHostOptions, RustPtyHostEndpoint } from './rust-pty-host-endpoint'
 import type { RustPtyHostClient, RustPtySpawnOptions } from './rust-pty-host-client'
 import * as launchStatus from './rust-pty-launch-status'
-import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import type { RustNativeDaemonLaunchDetail } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 
 export type { DetachedRustPtyHostOptions }
 export type { RustPtyHostLaunchReason, RustPtyHostLaunchStatus } from './rust-pty-launch-status'
@@ -115,6 +116,10 @@ export async function getSharedRustPtyHostClient(options?: {
   sharedClientInitCanFallbackPrivate = !options?.skipPrivateFallback
   sharedClientInit = (async () => {
     const candidates = await resolveRustPtyHostBinaryCandidates()
+    if (candidates.length === 0 && detachedRuntimeDir) {
+      const copy = await copyRustPtyHostOffMount(detachedRuntimeDir)
+      candidates.push(...(copy ? [copy] : []))
+    }
     if (candidates.length === 0) {
       if (epoch === shutdownEpoch && !options?.skipPrivateFallback) {
         launchStatus.recordRustPtyHostLaunchStatus('fallback_node', 'binary_missing')

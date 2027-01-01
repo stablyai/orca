@@ -1,5 +1,5 @@
 import type * as Monaco from 'monaco-editor'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import { SUPPORTED_NAVIGATION_MONACO_LANGUAGES } from './language-grammar-registry'
 import { getNavigationModelInstanceId } from './monaco-navigation-preview-models'

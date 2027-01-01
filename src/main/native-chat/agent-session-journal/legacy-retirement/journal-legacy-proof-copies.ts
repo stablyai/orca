@@ -76,10 +76,7 @@ function assertNoLegacyFailures(source: Database.Database, store: Database.Datab
  * Before walking any chat: a compare or copy still due for a chat the original holds would refuse
  * the walk once it reached that chat. One for a chat the original no longer holds settles nothing.
  */
-export function assertNoLegacyComparesDue(
-  source: Database.Database,
-  store: Database.Database
-): void {
+function assertNoLegacyComparesDue(source: Database.Database, store: Database.Database): void {
   const due = store.prepare('SELECT key FROM agent_session_store_meta WHERE key>? AND key<?')
   const held = heldBySource(source)
   for (const prefix of [JOURNAL_LEGACY_COMPARE, JOURNAL_LEGACY_COPY_DUE]) {

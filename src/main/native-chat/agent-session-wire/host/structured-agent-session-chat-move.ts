@@ -4,8 +4,8 @@ import {
   relayedPlacementRootExited
 } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import type {
-  ChatMoveCut,
   AgentSessionResumeMarker,
   AgentSessionResumeWork
 } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'

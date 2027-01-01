@@ -1,6 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
-export const WORKTREE_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const WORKTREE_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 export function isWorktreePaletteQueryTooLarge(
   query: string,

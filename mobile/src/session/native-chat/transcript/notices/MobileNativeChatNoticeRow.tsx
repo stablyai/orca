@@ -1,4 +1,3 @@
-import { isMoveCatchUpRow } from '../../../../../../src/shared/agent-session/lifecycle/agent-session-moved-to'
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -15,7 +14,8 @@ import {
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
-import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '../../../../../../src/shared/agent-session/failures/agent-session-start-problem-words'
+import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import {
   MobileNativeChatForkedFromContext,
   MobileNativeChatNoticeContext
@@ -42,6 +42,8 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
 import { nativeChatAccountSwitchNoticeText } from './native-chat-account-switch-notice-text'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
+import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
@@ -137,13 +139,14 @@ export function MobileNativeChatNoticeRow({
   if (mobileNativeChatIsBotNotice(notice)) {
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
-  if (isMoveCatchUpRow(cardId)) {
-    return null
-  }
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const failureDetail = agentSessionFailureDetailText(failure)
+  const tooOld = ownCliTooOld(failure)
+  if (tooOld) {
+    return <MobileNativeChatModelCliTooOldCard {...{ tooOld, names, fontScale, onLongPress }} />
+  }
+  const failureDetail = agentSessionFailureDetails(failure, mobileAgentSessionFailureSay(t))
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
     isAgentSessionSetupFailureKind(failure?.kind) &&
@@ -217,13 +220,6 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatHarnessSwitchedDivider look={look} fontScale={fontScale} />
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
-    case 'moved-from':
-      return (
-        <MobileNativeChatDivider
-          label={`${copy.movedFrom} ${look.computer}`}
-          fontScale={fontScale}
-        />
-      )
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       const divider = (
@@ -287,6 +283,12 @@ export function MobileNativeChatNoticeRow({
       return (
         <MobileNativeChatQuietNotice {...quiet}>
           {nativeChatAccountSwitchNoticeText(look, t)}
+        </MobileNativeChatQuietNotice>
+      )
+    case 'hook':
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {t('chat.notice.hook', 'Hook: {{reason}}', { reason: look.reason })}
         </MobileNativeChatQuietNotice>
       )
     case 'permission-next-message':

@@ -1,4 +1,4 @@
-import { ChatMoveCut } from './resume/agent-session-resume-marker'
+import { ChatMoveCut } from '../../native-chat/chat-move-reason'
 import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'

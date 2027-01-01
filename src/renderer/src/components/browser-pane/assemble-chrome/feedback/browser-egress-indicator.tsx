@@ -16,14 +16,14 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
+} from '#shared/execution-host/execution-host'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
   selectExecutionHostDisplayLabel
@@ -269,7 +269,7 @@ export function SshEgressIndicator({
 }
 
 /** A teammate's page sends only loopback through the shared host (browserRouteProxyBypassRules); null while unknown. */
-export function remoteRuntimeEgressCopy(
+function remoteRuntimeEgressCopy(
   t: Translate,
   args: {
     presentation: 'client-hosted' | 'streamed'

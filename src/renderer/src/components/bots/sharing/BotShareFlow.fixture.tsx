@@ -1,8 +1,9 @@
 // Every state of the one Share dialog, against a stubbed runtime: not shared, shared, busy, refused.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
+import { translate } from '@/i18n/i18n'
+import type { Bot } from '#shared/bot-types'
+import type { BotShareCandidateSummary } from '#shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { ORCA_CONNECTED } from '../connectors/orca-sign-in.test-fixture'
 import { signedOutStore } from '../connectors/orca-cloud-sign-in-host-fixture'
 import { BotShareFlow } from './BotShareFlow'
@@ -371,7 +372,7 @@ export const skillsPage = defineFixture({
         })
     }),
   render: flow(builder, null),
-  interact: () => click('Skills')
+  interact: () => click(translate('bots.share.skills', 'Skills'))
 })
 /** Skills left out: a same-named copy, and ones the packager can't read. */
 export const skillsLeftOut = defineFixture({
@@ -383,6 +384,9 @@ export const skillsLeftOut = defineFixture({
           candidate: candidate({
             leftOut: [
               { kind: 'skill', name: 'orca', why: 'duplicate', from: 'team-skills' },
+              { kind: 'skill', name: 'AI-wiki', why: 'name' },
+              { kind: 'skill', name: 'shared-ops', why: 'outside-home' },
+              { kind: 'skill', name: '.claude/skills', why: 'linked' },
               { kind: 'skill', name: 'deploy', why: 'link' },
               { kind: 'skill', name: 'datasets', why: 'size' }
             ]
@@ -390,7 +394,7 @@ export const skillsLeftOut = defineFixture({
         })
     }),
   render: flow(builder, null),
-  interact: () => click('Skills')
+  interact: () => click(translate('bots.share.skills', 'Skills'))
 })
 /** Only skills that can't be shared: the Skills row reads None but still opens. */
 export const skillsAllLeftOut = defineFixture({
@@ -429,5 +433,34 @@ export const skillsLinkedIn = defineFixture({
       }
     }),
   render: flow(builder, null),
-  interact: () => click('Skills')
+  interact: () => click(translate('bots.share.skills', 'Skills'))
+})
+/** Values too long for their row are cut at the end: many skills, and a note without spaces. */
+export const longValues = defineFixture({
+  ...base,
+  setup: () =>
+    stub({
+      prepare: async () => {
+        const { available } = candidate()
+        const skills = [
+          'orca',
+          'website',
+          'release-notes',
+          'changelog-style',
+          'incident-review',
+          'customer-replies',
+          'weekly-metrics',
+          'design-tokens'
+        ].map((name) => ({ name, description: '', homePath: `skills/${name}` }))
+        return ok({
+          candidate: candidate({ available: { ...available, skills } }),
+          last: {
+            selection: {},
+            setupNote:
+              '最初にリポジトリのパスを設定してください。次にブラウザで課題管理サービスへログインし、通知先のチャンネルを選んでから毎週の予定を有効にします。'
+          }
+        })
+      }
+    }),
+  render: flow(builder, shared('digest-then'))
 })

@@ -41,7 +41,7 @@ export function withReconnectFacts<T extends WorkspaceSessionPatch>(
 }
 
 /** Reconcile activeConnectionIdsAtShutdown on pass-through runtime partitions when present (#71865). */
-export function withRuntimePartitionReconnectFacts<T extends WorkspaceSessionPatch>(
+function withRuntimePartitionReconnectFacts<T extends WorkspaceSessionPatch>(
   stored: WorkspaceSessionState,
   incoming: T,
   partition: ExecutionHostId,

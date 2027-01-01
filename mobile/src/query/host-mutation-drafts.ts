@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Text a draft-mode write could not send yet. Page memory only: it outlives the sheet, not the app.
 let drafts: ReadonlyMap<string, string> = new Map()

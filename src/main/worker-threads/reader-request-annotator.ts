@@ -6,7 +6,7 @@ const ANNOTATION_MAX_LENGTH = 127
 const READER_ANNOTATION_FLUSH_MS = 1_000
 const READER_ANNOTATION_SLOW_MS = 500
 
-export type ReaderAnnotationSink = {
+type ReaderAnnotationSink = {
   addExtraParameter: (key: string, value: string) => void
   removeExtraParameter: (key: string) => void
 }

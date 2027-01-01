@@ -1,5 +1,5 @@
 import type { RelayDatabase } from './database.js'
-import type { DatabaseLockWaitSample } from '../observability/relay-observability.js'
+import type { DatabaseLockWaitSample } from '../observability/relay-runtime-observer.js'
 
 // Use application_name (orca-relay/<role>/<cell>) to separate shared-user waiters. Follow blockers to root, keeping non-relay intermediates and bounding depth for cycles. First referenced relay table labels the wait. Shared 3-slot pool can queue/undercount samples when saturated; dedicated sampling avoids it.
 const LOCK_WAIT_SAMPLE_SQL = `

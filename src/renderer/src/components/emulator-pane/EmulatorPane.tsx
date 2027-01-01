@@ -1,5 +1,5 @@
 import { emulatorOpeningMessage } from './session/emulator-opening-message'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { useEmulatorFrameChoice } from './frame/emulator-frame-choice'
@@ -126,7 +126,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
 
   return (
     <div
-      data-emulator-pane
+      data-emulator-pane={tab?.id ?? ''}
       {...dropRootProps}
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >

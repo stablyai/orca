@@ -1,7 +1,7 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import { launchPaneKey, type SidebarThread } from './thread-record'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import { runtimeWorkerTabIds } from './thread-inventory-changes'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { structuredTabPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
@@ -46,7 +46,6 @@ export function visibleThread(
 ) {
   return (
     !thread.worktree.isArchived &&
-    !thread.worktree.botOwner &&
     !thread.worktree.orchestrationProvenance &&
     !isBotWorkspace(thread.worktree) &&
     !workerThread(thread, store.runtimeAgentOrchestrationByPaneKey)
@@ -149,10 +148,7 @@ export function sidebarThreads(
       ? entry.agentType
       : undefined
   }
-  const orchestration = storeData.runtimeAgentOrchestrationByPaneKey
-  const workerTabs = new Set(
-    Object.keys(orchestration).map((key) => parseAgentStatusPaneIdentity(key)?.tabId)
-  )
+  const workerTabs = runtimeWorkerTabIds(storeData.runtimeAgentOrchestrationByPaneKey)
   for (const chat of storeData.structuredTabs) {
     const paneKey = structuredTabPaneKey(chat)
     if (keys.has(paneKey)) {

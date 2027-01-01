@@ -1,5 +1,5 @@
 /** Anywhere mint failure; never silently replace the Relay offer with a LAN-only QR. */
-export type MobileRelayMintFailureStage =
+type MobileRelayMintFailureStage =
   | 'provider_missing'
   | 'e2ee_missing'
   | 'binding_failed'

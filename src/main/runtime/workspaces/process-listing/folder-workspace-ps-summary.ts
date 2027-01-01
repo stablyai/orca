@@ -1,9 +1,9 @@
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
-import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { getWorkspaceRowKindFacts } from '../../../../shared/worktree/visibility/workspace-kinds'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorkspaceRowKindFacts } from '#shared/worktree/visibility/workspace-kinds'
 
 /** The idle `worktree.ps` row of a workspace that is no git worktree. */
 export function folderWorkspacePsSummary(

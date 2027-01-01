@@ -6,16 +6,16 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../shared/orchestration/orchestration-session-caller-codes'
-import type { OrchestrationPartyLocationResult } from '../../shared/orchestration/orchestration-caller-status'
+} from '#shared/execution-host/execution-host'
+import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '#shared/orchestration/orchestration-session-caller-codes'
+import type { OrchestrationPartyLocationResult } from '#shared/orchestration/orchestration-caller-status'
 import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
-import { worktreeIdsEqual } from '../../shared/worktree/id'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -202,7 +202,7 @@ async function resolveCallerPane(
       executionHostId: terminal.executionHostId
     }
   } catch (error) {
-    if (hasErrorCode(error, NO_TERMINAL_CODES) || saysMethodMissing(error, HOSTS_BEFORE.v1_4_82)) {
+    if (hasErrorCode(error, NO_TERMINAL_CODES)) {
       return undefined
     }
     throw error

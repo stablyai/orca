@@ -2,11 +2,11 @@ import type { UISlice } from './ui-slice-contract'
 import {
   hasContextualTourActionStep,
   isContextualTourStepDone
-} from '../../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
+} from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import {
   getContextualTour,
   type ContextualTourId
-} from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 
 // An unfinished action tour waits for the user to act, so it sits outside the one-tour-per-session
 // limit: it neither blocks other tours nor is blocked by them until it is seen (final tip shown or closed).

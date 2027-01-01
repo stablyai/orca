@@ -1,14 +1,14 @@
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
 import type {
   NativeChatTranscriptFrame,
   NativeChatTranscriptPage
-} from '../../../../../shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+} from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
-} from '../../../../../shared/native-chat/native-chat-agent-support'
-import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+} from '#shared/native-chat/native-chat-agent-support'
+import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { subscribeNativeChatTranscript } from '../../../../native-chat/transcript-watch'
 import { readNativeChatTranscriptTail } from '../../../../native-chat/transcript-tail-reader'
 import type {
@@ -29,8 +29,8 @@ import {
   MOBILE_NATIVE_CHAT_MAX_WINDOW,
   NativeChatSession,
   NativeChatUnsubscribe
-} from '../../../../../shared/rpc-contract/native-chat/native-chat-params'
-import { HOST_COPY } from '../../../../../shared/host-copy/host-copy'
+} from '#shared/rpc-contract/native-chat/native-chat-params'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 
 // Default to a small transcript tail for fast paired-client paint; clients page older history, while local IPC stays virtualized.
 const MOBILE_NATIVE_CHAT_DEFAULT_WINDOW = 40

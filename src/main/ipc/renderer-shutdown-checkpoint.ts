@@ -1,4 +1,5 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
+import { getWindowCloseInFlight } from '../window/renderer-relays/native-unload-coordinator'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
@@ -10,7 +11,8 @@ import type {
 } from '../core-desktop/renderer-shutdown-checkpoint-service'
 
 export function registerRendererShutdownCheckpointHandler(
-  checkpoints: RendererShutdownCheckpointService
+  checkpoints: RendererShutdownCheckpointService,
+  backendLostDuringQuit?: () => boolean
 ): () => void {
   // beforeunload cannot await; sync reply confirms staging while navigation paths separately join durability.
   let pendingCheckpoint: Promise<ShutdownCheckpointResult> = Promise.resolve({ ok: true })
@@ -44,10 +46,15 @@ export function registerRendererShutdownCheckpointHandler(
 
   ipcMain.on('app:stage-before-unload-sync', onStageBeforeUnloadSync)
 
-  ipcMain.handle(
-    'app:await-before-unload-checkpoint',
-    (): Promise<ShutdownCheckpointResult> => pendingCheckpoint
-  )
+  ipcMain.handle('app:await-before-unload-checkpoint', (event) => {
+    // A closing window cannot retry a dead writer. Keep the failure for the quit report.
+    if (!backendLostDuringQuit || !getWindowCloseInFlight(event.sender)?.quitting) {
+      return pendingCheckpoint
+    }
+    return pendingCheckpoint.then((result) =>
+      !result.ok && backendLostDuringQuit() ? { ...result, closingAfterBackendLoss: true } : result
+    )
+  })
 
   return () => {
     ipcMain.removeListener('app:stage-before-unload-sync', onStageBeforeUnloadSync)
