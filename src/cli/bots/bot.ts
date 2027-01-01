@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
@@ -11,9 +12,12 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag
+  getRepeatedStringFlag,
+  getRequiredStringFlag
 } from '../arguments/flags'
+import { rejectNonlocalSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { printResult } from '../output/command-result-output'
+import { isReplyLost, isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { formatBotChats, formatBotChatsClose } from './bot-chats-format'
@@ -53,6 +57,56 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     printResult(result, json, () => 'Forgot it.')
+  },
+  'bot group-thread create': async ({ flags, client, json }) => {
+    rejectNonlocalSelectionFlags(
+      flags,
+      'bot group threads. Run on the computer that owns the group.'
+    )
+    const group = getRequiredStringFlag(flags, 'group')
+    const title = getRequiredStringFlag(flags, 'title').trim()
+    if (!group.trim() || !title) {
+      throw new RuntimeClientError('invalid_argument', '--group and --title must contain text.')
+    }
+    if (readInjectedBotToken()) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        "Run this command from the group owner's local terminal."
+      )
+    }
+    const explicitRequestId = getPresentStringFlag(flags, 'request-id')
+    const requestId = explicitRequestId ?? randomUUID()
+    const result = await callBots(client, 'bots.groups.createThread', {
+      // Older hosts require group. Omit it so they cannot resolve a retry by name.
+      ...(explicitRequestId === undefined ? { group: group.trim() } : { groupId: group }),
+      title,
+      requestId
+    }).catch((error: unknown) => {
+      if (
+        isReplyLost(error) ||
+        (error instanceof RuntimeClientError &&
+          !isRequestUnsent(error) &&
+          ['runtime_unavailable', 'invalid_runtime_response'].includes(error.code))
+      ) {
+        throw new RuntimeClientError(
+          error.code,
+          `${error.message} The thread may already exist. Retry only with the original group ID in --group, the original --title and --request-id ${requestId}.`,
+          {
+            requestId,
+            nextSteps: [
+              'Stop if you cannot confirm the original group ID. Another group may now have that name.'
+            ]
+          }
+        )
+      }
+      throw error
+    })
+    printResult(
+      result,
+      json,
+      (value) =>
+        `Thread ${JSON.stringify(value.title)} (${value.threadId}) in group ${value.groupId}.`
+    )
   },
   'bot chats': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')

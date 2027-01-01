@@ -1,3 +1,4 @@
+import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import type { BotController } from '../core/bot-controller'
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
@@ -164,13 +165,29 @@ export async function removeBotFromGroups(groups: BotGroupRuntime, botId: string
   }
 }
 
+export type NamedBotGroupThread = { title: string; requestId: string }
+
 /** Another room in the group: every current member on a fresh session, as a new chat starts. */
 export function createBotGroupThread(
   groups: BotGroupRuntime,
-  groupId: string
+  groupId: string,
+  named?: NamedBotGroupThread
 ): Promise<{ group: BotGroup; threadId: string }> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const previous = groups.store.get(groupId)
+    // A retried request finds its saved room before starting any more member sessions.
+    const threadId = named
+      ? `bot-group-thread-${groupId}-${named.requestId}`
+      : `bot-group-thread-${randomUUID()}`
+    const saved = named && previous.threads?.find((thread) => thread.id === threadId)
+    if (saved) {
+      if (saved.title !== named.title) {
+        throw new InvalidArgumentError(
+          'This request ID belongs to a thread with a different title. Use a new --request-id for a new thread.'
+        )
+      }
+      return { group: previous, threadId }
+    }
     if (previous.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeThread')
     }
@@ -180,10 +197,15 @@ export function createBotGroupThread(
     )
     const permissions = newBotGroupSeatPermissions(groups.runtime)
     const members = await startMembers(groups, bots, permissions)
-    const threadId = `bot-group-thread-${randomUUID()}`
+    const thread = {
+      id: threadId,
+      createdAt: Date.now(),
+      members,
+      ...(named && { title: named.title })
+    }
     const group: BotGroup = {
       ...previous,
-      threads: [...(previous.threads ?? []), { id: threadId, createdAt: Date.now(), members }]
+      threads: [...(previous.threads ?? []), thread]
     }
     try {
       groups.store.put(group)
@@ -193,7 +215,7 @@ export function createBotGroupThread(
     }
     permissions.save()
     groups.changed()
-    return { group, threadId }
+    return { group: groups.named(group), threadId }
   })
 }
 

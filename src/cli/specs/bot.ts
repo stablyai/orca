@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 import { BOT_REPLY_COMMAND_SPEC } from './bot-reply'
 import { BOT_CHATS_CLOSE_COMMAND_SPEC } from './bot-chats-close'
 
@@ -72,6 +73,19 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
     ]
+  },
+  {
+    path: ['bot', 'group-thread', 'create'],
+    summary: 'Start a named thread with the current members of an existing local bot group',
+    usage:
+      'orca bot group-thread create --group <id|name> --title <text> [--json]\n       orca bot group-thread create --group <id> --title <text> --request-id <uuid> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'group', 'title', 'request-id'],
+    notes: [
+      "Run from the group owner's local terminal. Without --request-id, each run creates a new thread by group ID or exact, unique name.",
+      'Starts a fresh chat for each member without sending a message. JSON includes groupId, threadId and the saved title.',
+      'With --request-id, use a group ID even on the first run. To retry, use the original group ID, title and request ID. Stop if you cannot confirm the original group ID.'
+    ],
+    examples: ['orca bot group-thread create --group "Review" --title "Release check" --json']
   },
   {
     path: ['bot', 'chats'],

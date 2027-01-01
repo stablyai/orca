@@ -29,6 +29,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     request:
       '--request <id>         Send a new version of the request, by the id in the answer you got'
   },
+  'bot group-thread create': {
+    group: '--group <id|name>      Group ID or exact name. With --request-id, only an ID works',
+    title: '--title <text>         Name of the new thread',
+    'request-id': '--request-id <uuid>    Retry with the original request ID, group ID and title'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

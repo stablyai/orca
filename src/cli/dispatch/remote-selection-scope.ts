@@ -8,6 +8,7 @@ export function ignoresRemoteSelection(
   return (
     commandPath[0] === 'account' ||
     commandPath[0] === 'auth' ||
+    commandPath.join(' ') === 'bot group-thread create' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||
     // Google sign-ins belong to this machine's Orca; the handler refuses explicit remote flags.
