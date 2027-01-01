@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual'
-import { Button } from '@/components/ui/button'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import {
-  type EditorTabViewStateOwner,
-  EditorViewStateCache,
-  setWithLRU
-} from '@/lib/editor/view-state/editor-view-state-cache'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { useTranslate } from '@/i18n/use-translate'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   useViewerPendingFocus,
@@ -14,6 +9,8 @@ import {
 } from '@/components/editor/commands/use-viewer-pending-focus'
 import { csvSelectionBounds, type CsvCellPosition } from './csv-cell-selection'
 import { CsvGridRowCells } from './CsvGridCell'
+import { CsvRowWindowControls } from './CsvRowWindowControls'
+import { CSV_ROW_HEIGHT, SCROLL_WINDOW_ROWS, useCsvRowWindow } from './useCsvRowWindow'
 import type { CsvGridInteraction } from './csv-grid-interaction'
 import {
   DEFAULT_COLUMN_WIDTH,
@@ -21,35 +18,6 @@ import {
   useCsvGridColumnWidths
 } from './columns/useCsvGridColumnWidths'
 import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
-
-const ROW_HEIGHT = 28
-// Keep the scroll surface below Chromium's layout extent limit.
-const SCROLL_WINDOW_ROWS = 500_000
-const csvScrollCache = new EditorViewStateCache<{
-  top: number
-  left: number
-  windowStart: number
-}>()
-
-// A grid mounted in a hidden tab cannot scroll until it has a size.
-function observeRectRestoringScroll(saved: {
-  top: number
-  left: number
-}): typeof observeElementRect {
-  // React can observe again after a suspend, when the user may have scrolled on.
-  const restored = new WeakSet<object>()
-  return (instance, report) =>
-    observeElementRect(instance, (rect) => {
-      const element = instance.scrollElement
-      if (!restored.has(instance) && element && rect.height > 0) {
-        restored.add(instance)
-        element.scrollTo({ top: saved.top, left: saved.left })
-        // A scroll clamped to where the element already is fires no event.
-        instance.scrollOffset = instance.options.horizontal ? element.scrollLeft : element.scrollTop
-      }
-      report(rect)
-    })
-}
 
 function isCsvCellInViewport(
   grid: HTMLDivElement | null,
@@ -62,7 +30,7 @@ function isCsvCellInViewport(
     ?.getBoundingClientRect()
   return Boolean(
     cell &&
-    cell.bottom > viewport.top + (position.row ? ROW_HEIGHT : 0) &&
+    cell.bottom > viewport.top + (position.row ? CSV_ROW_HEIGHT : 0) &&
     cell.top < viewport.bottom &&
     cell.right > viewport.left + rowNumberWidth &&
     cell.left < viewport.right
@@ -103,7 +71,6 @@ export function CsvGrid({
   viewStateOwner?: EditorTabViewStateOwner
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const scrollRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const gridId = useId()
@@ -112,15 +79,8 @@ export function CsvGrid({
   const pendingEditScroll = useRef<CsvCellPosition | null>(null)
   const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
   useViewerPendingFocus(focusPane, gridRef)
-  const [savedScroll] = useState(() => scrollCacheKey && csvScrollCache.get(scrollCacheKey))
-  const [observeRect] = useState(() =>
-    savedScroll ? observeRectRestoringScroll(savedScroll) : observeElementRect
-  )
-  const [requestedWindowStart, setWindowStart] = useState(savedScroll ? savedScroll.windowStart : 0)
-  const windowStart = Math.min(
-    requestedWindowStart,
-    Math.floor(Math.max(0, rowCount - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
-  )
+  const { savedScroll, observeRect, windowStart, setWindowStart, saveScroll, moveWindow } =
+    useCsvRowWindow({ rowCount, scrollRef, scrollCacheKey, viewStateOwner })
   const rowNumberWidth = Math.max(48, String(rowCount).length * 8 + 16)
   const { contentWidths, columnWidth, changeColumnWidth } = useCsvGridColumnWidths({
     header,
@@ -132,12 +92,12 @@ export function CsvGrid({
   const rows = useVirtualizer({
     count: Math.min(SCROLL_WINDOW_ROWS, Math.max(0, rowCount - windowStart)),
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => CSV_ROW_HEIGHT,
     initialOffset: savedScroll ? savedScroll.top : 0,
     observeElementRect: observeRect,
     overscan: 12,
-    paddingStart: ROW_HEIGHT,
-    scrollPaddingStart: ROW_HEIGHT,
+    paddingStart: CSV_ROW_HEIGHT,
+    scrollPaddingStart: CSV_ROW_HEIGHT,
     useFlushSync: false
   })
   const columns = useVirtualizer({
@@ -276,20 +236,6 @@ export function CsvGrid({
 
   const totalWidth = columns.getTotalSize()
   const gridTemplate = `${rowNumberWidth}px ${Math.max(0, (virtualColumns[0]?.start ?? rowNumberWidth) - rowNumberWidth)}px ${virtualColumns.map((column) => `${column.size}px`).join(' ')} ${Math.max(0, totalWidth - (virtualColumns.at(-1)?.end ?? rowNumberWidth))}px`
-  const saveScroll = (element: HTMLDivElement, start: number): void => {
-    if (scrollCacheKey) {
-      const { scrollTop: top, scrollLeft: left } = element
-      const scroll = { top, left, windowStart: start }
-      setWithLRU(csvScrollCache, scrollCacheKey, scroll, undefined, viewStateOwner)
-    }
-  }
-  const moveWindow = (start: number): void => {
-    setWindowStart(start)
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({ top: 0 })
-      saveScroll(scrollRef.current, start)
-    }
-  }
   return (
     <>
       <div
@@ -360,7 +306,7 @@ export function CsvGrid({
             role="row"
             aria-rowindex={1}
             className="sticky top-0 z-10 grid bg-muted/90 backdrop-blur"
-            style={{ gridTemplateColumns: gridTemplate, height: ROW_HEIGHT }}
+            style={{ gridTemplateColumns: gridTemplate, height: CSV_ROW_HEIGHT }}
           >
             <div
               role="columnheader"
@@ -375,7 +321,7 @@ export function CsvGrid({
           </div>
           <div
             className="relative"
-            style={{ height: Math.max(0, rows.getTotalSize() - ROW_HEIGHT) }}
+            style={{ height: Math.max(0, rows.getTotalSize() - CSV_ROW_HEIGHT) }}
           >
             {virtualRows.map((virtualRow) => {
               const index = virtualRow.index + windowStart
@@ -390,9 +336,9 @@ export function CsvGrid({
                   className="group absolute left-0 top-0 grid hover:bg-accent/40"
                   style={{
                     gridTemplateColumns: gridTemplate,
-                    height: ROW_HEIGHT,
+                    height: CSV_ROW_HEIGHT,
                     width: totalWidth,
-                    transform: `translateY(${virtualRow.start - ROW_HEIGHT}px)`
+                    transform: `translateY(${virtualRow.start - CSV_ROW_HEIGHT}px)`
                   }}
                 >
                   <div
@@ -412,30 +358,7 @@ export function CsvGrid({
         </div>
       </div>
       {rowCount > SCROLL_WINDOW_ROWS && (
-        <div className="flex items-center gap-2 border-t border-border px-3 py-1 text-xs text-muted-foreground">
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={windowStart === 0}
-            onClick={() => moveWindow(Math.max(0, windowStart - SCROLL_WINDOW_ROWS))}
-          >
-            {t('csv.previousRows', 'Previous rows')}
-          </Button>
-          <span>
-            {t('csv.rowWindow', 'Rows {{first}}–{{last}}', {
-              first: (windowStart + 1).toLocaleString(intlLocale),
-              last: Math.min(rowCount, windowStart + SCROLL_WINDOW_ROWS).toLocaleString(intlLocale)
-            })}
-          </span>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={windowStart + SCROLL_WINDOW_ROWS >= rowCount}
-            onClick={() => moveWindow(windowStart + SCROLL_WINDOW_ROWS)}
-          >
-            {t('csv.nextRows', 'Next rows')}
-          </Button>
-        </div>
+        <CsvRowWindowControls rowCount={rowCount} windowStart={windowStart} onMove={moveWindow} />
       )}
     </>
   )
