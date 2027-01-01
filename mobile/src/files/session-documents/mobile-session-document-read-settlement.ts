@@ -160,7 +160,7 @@ export function settleFileRead(
     refreshSeq !== undefined &&
     nextDoc.status === 'ready' &&
     nextDoc.kind === 'media' &&
-    (nextDoc.media.mimeType.startsWith('audio/') || nextDoc.media.mimeType.startsWith('video/'))
+    /^(audio|video|image)\//.test(nextDoc.media.mimeType)
   ) {
     if (
       current.status === 'ready' &&
