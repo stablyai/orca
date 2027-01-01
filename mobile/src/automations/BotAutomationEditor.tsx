@@ -11,7 +11,7 @@ import {
   missingBotResultsPlace
 } from '#shared/automations/bot-automation-target-edit'
 import type { BotAgent } from '#shared/bot-types'
-import { LIST_ROW_PADDING, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -51,6 +51,7 @@ import {
   runningBotAutomationSave,
   startBotAutomationSave
 } from './bot-automation-kept-text'
+import { SavedTextChanged } from './SavedTextChanged'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import type { PresentAutomationSheet } from './AutomationSheets'
@@ -223,9 +224,9 @@ export function BotAutomationEditor(props: {
 
   const changedElsewhere = (field: AutomationTextField) =>
     saved && stored && draft && replacesOtherText(field, draft, saved, stored, starts) ? (
-      <ChangedSinceTyped
+      <SavedTextChanged
         disabled={disabled}
-        onUseStored={() => {
+        onUseSaved={() => {
           const text = { [field]: stored[field] }
           setSaved((current) => current && { ...current, ...text })
           setDraft((current) => current && { ...current, ...text })
@@ -492,32 +493,6 @@ export function BotAutomationEditor(props: {
   )
 }
 
-/** Shown under typed text whose stored copy is no longer the one it started from. */
-function ChangedSinceTyped(props: { disabled: boolean; onUseStored: () => void }) {
-  const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const automationStyles = useThemedStyles(automationStylesSheet)
-  return (
-    <>
-      <Text accessibilityLiveRegion="polite" style={[automationStyles.meta, styles.changed]}>
-        {t(
-          'automations.botTarget.changedSinceTyped',
-          'The saved text has changed since you typed this. Saving replaces it.'
-        )}
-      </Text>
-      <ListGroup>
-        <ListRow
-          title={t('automations.botTarget.useStoredText', 'Use the saved text')}
-          accent
-          disabled={props.disabled}
-          onPress={props.onUseStored}
-        />
-      </ListGroup>
-    </>
-  )
-}
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  content: { gap: spacing.sm, paddingBottom: spacing.xl },
-  changed: { color: colors.statusAmberText, paddingHorizontal: LIST_ROW_PADDING }
+const stylesSheet = themedStyleSheet(() => ({
+  content: { gap: spacing.sm, paddingBottom: spacing.xl }
 }))

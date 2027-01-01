@@ -32,8 +32,6 @@ import {
   type StructuredWorkerAuthority,
   type StructuredWorkerReadContext
 } from './structured-worker-read-context'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import {
   structuredWorkerIdentities,
@@ -239,14 +237,13 @@ export function resolveStructuredWorkerAuthority(
 }
 
 /** Rehydrated rows omit provider; read the durable session record so restart archives cannot silently relabel Codex as Claude. */
-export function structuredWorkerAgent(identity: StructuredWorkerIdentity): TuiAgent {
+export function structuredWorkerAgent(identity: StructuredWorkerIdentity): string {
   if (identity.agent) {
     return identity.agent
   }
   const running = structuredWorkerSession(identity)
   const provider = running.kind === 'unverifiable' ? undefined : running.record.provider
-  // An unreadable record or a provider this build doesn't know falls back to Claude.
-  return isTuiAgent(provider) ? provider : 'claude'
+  return provider ?? 'claude'
 }
 
 export type StructuredWorkerObservation = {

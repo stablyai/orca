@@ -1,5 +1,8 @@
 import { getAgentPromptLabel } from './agent-row-primary-text'
-import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import {
+  sliceAtCodeUnitLimit,
+  sliceAtGraphemeCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
 import { foldWhitespace } from '../../text/whitespace-folding'
 
 export const GENERATED_TAB_TITLE_MAX_LENGTH = 40
@@ -59,7 +62,7 @@ function truncateAtWordBoundary(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
     return value
   }
-  const rawSlice = sliceAtCodeUnitLimit(value, maxLength)
+  const rawSlice = sliceAtGraphemeCodeUnitLimit(value, maxLength)
   const sliced = rawSlice.trim()
   if (sliced.length < rawSlice.length || value[rawSlice.length] === ' ') {
     return sliced
