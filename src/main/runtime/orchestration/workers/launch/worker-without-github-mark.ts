@@ -1,4 +1,4 @@
-import { ACP_LAUNCH_SPECS } from '../../../../agent-acp/acp-launch-registry'
+import { sharesToolProcess } from '../../../../agent-acp/acp-launch-registry'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
@@ -20,9 +20,7 @@ export function dispatchWithoutGitHub(
 export const keepsGitHubApart = (
   mode: 'structured' | 'terminal',
   agent: string | undefined
-): boolean =>
-  mode === 'structured' &&
-  !ACP_LAUNCH_SPECS.some((spec) => spec.agent === agent && spec.sharedToolProcess)
+): boolean => mode === 'structured' && !(agent && sharesToolProcess(agent))
 
 export const cannotKeepGitHubApart = (agent: string | undefined): OrchestrationError =>
   new OrchestrationError(

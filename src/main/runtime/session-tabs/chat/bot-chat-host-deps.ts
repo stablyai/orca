@@ -2,7 +2,6 @@ import type { AgentSessionConversationView } from '#shared/agent-session/lifecyc
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
-import { takesAppSignIn } from '../../../bots/github/bot-github-sign-in'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
 import { chatStartsWithoutGitHub } from '../../orchestration/workers/launch/worker-without-github-mark'
@@ -54,11 +53,7 @@ export function botChatHostDeps(
       if (db && chatStartsWithoutGitHub(db, record.sessionId)) {
         return noGitHubEnv(env)
       }
-      if (
-        !takesAppSignIn(record.provider) ||
-        wired.readOnlySession(record.sessionId) ||
-        !(await botGitHubOf(bots).mayChangeChats())
-      ) {
+      if (wired.readOnlySession(record.sessionId) || !(await botGitHubOf(bots).mayChangeChats())) {
         return {}
       }
       const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
@@ -66,7 +61,7 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
-      return botGitHubOf(bots).launchEnv(record.sessionId, bot, env, host.servesWithoutWindow())
+      return botGitHubOf(bots).launchEnv(record.sessionId, bot, record.provider, env)
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
@@ -117,8 +112,7 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
-    ownNames: (bot, chat) =>
-      knownBotOwnNames(bots, bot, { ...chat, onServer: host.servesWithoutWindow() }),
+    ownNames: (bot, chat) => knownBotOwnNames(bots, bot, chat),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }

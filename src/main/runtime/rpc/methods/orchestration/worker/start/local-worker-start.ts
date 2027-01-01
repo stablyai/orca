@@ -1,5 +1,10 @@
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { refuseAgentWorkerInStoppedDistro } from './admission/agent-worker-stopped-distro'
+import {
+  cannotKeepGitHubApart,
+  keepsGitHubApart
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import { startsAwayFromComputersGitHub } from '../../../../../../bots/github/worker-without-github'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -119,6 +124,16 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
+  if (
+    !keepsGitHubApart(mode.mode, workerAgent) &&
+    !chat &&
+    !followUp &&
+    (await startsAwayFromComputersGitHub(runtime, params.from, {
+      orchestrationCaller: callerSession
+    }))
+  ) {
+    throw cannotKeepGitHubApart(workerAgent)
+  }
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
