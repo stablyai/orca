@@ -20,6 +20,9 @@ const drive = vi.hoisted(
     duringLook?: () => void
   } => ({ connected: false, storeAway: false, hangingReads: [] })
 )
+const hangingRead = vi.hoisted(
+  () => () => new Promise<void>((resolve) => drive.hangingReads.push(resolve))
+)
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
   realpath: async (path: string) => {
@@ -39,7 +42,7 @@ vi.mock('node:fs/promises', async (original) => ({
       return `gitdir: ${join('/mnt/healthy/worktrees', path.replaceAll(/\D/g, ''))}`
     }
     if (path.startsWith(join('/mnt/healthy/worktrees'))) {
-      await new Promise<void>((resolve) => drive.hangingReads.push(resolve))
+      await hangingRead()
     }
     if (path === join('/mnt/project', '.git', 'worktrees', 'w', 'commondir')) {
       return '../..'
@@ -47,6 +50,9 @@ vi.mock('node:fs/promises', async (original) => ({
     throw Object.assign(new Error('missing'), { code: 'ENOENT' })
   },
   stat: async (path: string) => {
+    if (drive.connected && path.startsWith(join('/mnt/healthy/worktrees'))) {
+      await hangingRead()
+    }
     if (drive.connected && !(path.includes('store') && drive.storeAway)) {
       return { isDirectory: () => true }
     }
@@ -216,9 +222,9 @@ it('keeps waiting for a Git folder on a drive that is still away', async () => {
 // Node has 4 threads for files: four such reads stopped every file read and Git update in Orca for good.
 it('keeps a thread free when many folders return whose Git folder is on a hung drive', async () => {
   vi.useFakeTimers({ now: 4_000_000 })
-  await lookAtGit(join('/mnt/other', '.git'))
   const back = vi.fn()
   for (let i = 0; i < 6; i++) {
+    await lookAtGit(join('/mnt/healthy/worktrees', `${i}`))
     watchForPathAvailability(`/mnt/on-hung-${i}`, back)
   }
   drive.connected = true
@@ -236,7 +242,7 @@ it('keeps a thread free when many folders return whose Git folder is on a hung d
 // The Git scan of a healthy project waited for a hung Git folder that lies inside it.
 it('scans a healthy project while another Git folder below it hangs', async () => {
   vi.useFakeTimers({ now: 7_000_000 })
-  await lookAtGit(join('/mnt/other', '.git'))
+  await lookAtGit(join('/mnt/healthy/worktrees', '7'))
   drive.connected = true
   watchForPathAvailability('/mnt/on-hung-7', () => {})
   await vi.advanceTimersByTimeAsync(10_000)
@@ -250,4 +256,16 @@ it('scans a healthy project while another Git folder below it hangs', async () =
   await scan
   expect(hanging).toBe(1)
   expect(scannedWhileHanging).toBe(1)
+})
+
+// One more read on a hung drive took the last thread for files: Orca opened no file until it ended.
+it('does not read a Git folder that never went missing', async () => {
+  vi.useFakeTimers({ now: 8_000_000 })
+  await lookAtGit(join('/mnt/other', '.git'))
+  drive.connected = true
+  const back = vi.fn()
+  watchForPathAvailability('/mnt/on-hung-8', back)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(back).toHaveBeenCalledOnce()
+  expect(drive.hangingReads).toHaveLength(0)
 })

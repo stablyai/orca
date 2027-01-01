@@ -1,6 +1,6 @@
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
-import { resolveGitCommonDir, resolveGitDir } from '../../../git/source-control/resolve-git-dir'
+import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
@@ -41,12 +41,14 @@ export async function forgetMissingGitPath(path: string): Promise<void> {
   queries.forgetMissing(realFolder)
   const gitDir = await inSlot(path, () => resolveGitDir(path))
   // The Git folder can be elsewhere, on a drive that is still away: only one that was found starts again.
-  const commonDir = await inSlot(gitDir, () =>
-    resolveGitCommonDir(gitDir).then((dir) => realpath(dir))
-  ).catch(() => null)
-  if (commonDir) {
-    queries.forgetMissing(commonDir)
-  }
+  // One that never went missing is not read: on a hung drive that read would take one more thread.
+  await Promise.all(
+    queries.missingCommonDirsAround(gitDir).map(async (dir) => {
+      if (await inSlot(dir, () => stat(dir).catch(() => null))) {
+        queries.forgetMissing(dir)
+      }
+    })
+  )
 }
 
 export async function readWorktreeStats(
