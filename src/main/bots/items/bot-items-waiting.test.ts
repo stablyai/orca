@@ -129,6 +129,20 @@ describe('Waiting items', () => {
     expect(added.advice).toEqual(told)
   })
 
+  it('answers a move to Waiting with the linked items that closed before it', () => {
+    const store = open()
+    const [closed, , waiting] = [addWorking(store), addWorking(store), addWorking(store)]
+    const links = ['1', '2'].map((ref) => ({ kind: 'item' as const, ref }))
+    expect(store.link(waiting, links, BOT).advice).toBeUndefined()
+    expect(store.close(closed, 'done', undefined, BOT).advice).toBeUndefined()
+    const wait = { status: 'waiting' as const, note: 'items 1 and 2' }
+    const told = { codes: ['already_closed'], tip: 'Item 1 is already done.' }
+    expect(store.set(waiting, wait, BOT).advice).toEqual(told)
+    expect(store.get(waiting)?.status).toBe('waiting')
+    expect(store.set(waiting, wait, BOT)).toMatchObject({ unchanged: true, advice: told })
+    expect(store.set(waiting, { status: 'working' }, BOT).advice).toBeUndefined()
+  })
+
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
     const db = new SyncDatabase(':memory:')
     for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
