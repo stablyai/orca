@@ -1,10 +1,7 @@
-import { bundledSkillSetupActionLabel } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { WslLinearAgentSkillInstallCta } from './WslLinearAgentSkillInstallCta'
 import { useCallback, useMemo } from 'react'
-import { Download, Loader2, RefreshCw } from 'lucide-react'
-import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
-import { SkillUnsupportedStatusPill } from '../freshness/SkillFreshnessStatusPill'
+import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -22,8 +19,9 @@ import {
 import { getLinearAgentSkillUpdateTarget } from '@/hooks/skills/installation/linear-agent-skill-update-target'
 import { cn } from '@/lib/class-names'
 import { useIntegrationSubordinateRowClass } from '../../integrations/presentation/integration-card-presentation'
+import { BundledSkillInstallButton } from './BundledSkillInstallButton'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
-import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
+import { LinearSkillStatusPill } from './LinearSkillStatusPill'
 import { recheckSurfacesAfterAgentSkillInstall } from './agent-skill-recheck-surface-sync'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -73,28 +71,11 @@ function BundledLinearAgentSkillInstallCta(): React.JSX.Element {
           {t('auto.components.settings.linear.agent.skill.install.cta.skillLabel', 'Agent skill:')}{' '}
           <span className="font-mono text-[11px]">{ORCA_LINEAR_SKILL_NAME}</span>
         </p>
-        {unsupported ? (
-          <SkillUnsupportedStatusPill reason={unsupported} />
-        ) : needsAttention ? (
-          <IntegrationStatusPill tone="attention">
-            {t('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention')}
-          </IntegrationStatusPill>
-        ) : skill.loading ? (
-          <IntegrationStatusPill tone="neutral">
-            {t('auto.components.settings.linear.agent.skill.install.cta.checking', 'Checking...')}
-          </IntegrationStatusPill>
-        ) : skill.installed || action.kind === 'none' ? (
-          <IntegrationStatusPill tone="connected">
-            {t('auto.components.settings.linear.agent.skill.install.cta.installed', 'Installed')}
-          </IntegrationStatusPill>
-        ) : (
-          <IntegrationStatusPill tone="attention">
-            {t(
-              'auto.components.settings.linear.agent.skill.install.cta.notInstalled',
-              'Not installed'
-            )}
-          </IntegrationStatusPill>
-        )}
+        <LinearSkillStatusPill
+          action={action}
+          installed={skill.installed}
+          loading={skill.loading}
+        />
         <Button
           type="button"
           variant="ghost"
@@ -113,40 +94,20 @@ function BundledLinearAgentSkillInstallCta(): React.JSX.Element {
           {!showInstall ||
           state.kind === 'unsupported' ||
           bundledSkillInstallNeedsAttention(state) ? null : (
-            <BundledSkillReplaceHint
+            <BundledSkillInstallButton
               action={action}
-              replacing={!installing && Boolean(replacePaths)}
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                className="w-fit"
-                onClick={() => void install([skillName], replacePaths)}
-                disabled={installing || !ready || action.kind === 'loading'}
-              >
-                {installing ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <Download className="size-3" />
-                )}
-                {installing
-                  ? t('auto.components.settings.AgentSkillSetupPanel.installing', 'Installing...')
-                  : replacePaths
-                    ? t(
-                        'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
-                        'Replace with Orca’s'
-                      )
-                    : action.kind === 'run' && action.changes
-                      ? bundledSkillSetupActionLabel(action.changes, t)
-                      : skill.installed
-                        ? t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
-                        : t(
-                            'auto.components.skills.SkillInstallDialog.39acb9e8f4',
-                            'Install skill'
-                          )}
-              </Button>
-            </BundledSkillReplaceHint>
+              installing={installing}
+              installed={skill.installed}
+              ready={ready}
+              installLabel={t(
+                'auto.components.skills.SkillInstallDialog.39acb9e8f4',
+                'Install skill'
+              )}
+              size="xs"
+              variant="outline"
+              className="w-fit"
+              onInstall={() => void install([skillName], replacePaths)}
+            />
           )}
           <BundledSkillInstallStatus
             install={skillInstall}

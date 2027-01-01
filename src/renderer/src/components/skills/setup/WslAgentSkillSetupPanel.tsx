@@ -3,14 +3,12 @@ import { SkillSetupRow } from './SkillSetupRow'
 import { SkillSetupCardHeader } from './SkillSetupCardHeader'
 import { useSkillSetupTerminal } from './use-skill-setup-terminal'
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
-import { Loader2, RefreshCw, Terminal } from 'lucide-react'
-import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
 import { SkillFreshnessStatusPill } from '../freshness/SkillFreshnessStatusPill'
 import { OnboardingInlineCommandTerminal } from '../../onboarding/OnboardingInlineCommandTerminal'
 import { AgentSkillSetupFailureNotice } from './AgentSkillSetupFailureNotice'
 import type { WslAgentSkillSetupPanelProps } from './wsl-agent-skill-setup-panel-props'
-import { Button } from '../../ui/button'
-import { syncSurfacesAfterAgentSkillRecheck } from './agent-skill-recheck-surface-sync'
+import { WslSkillSetupActions } from './WslSkillSetupActions'
+import { WslSkillSetupStatusPill } from './WslSkillSetupStatusPill'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -49,17 +47,7 @@ export function WslAgentSkillSetupPanel({
   const resolvedInstallLabel =
     installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
   const activeCommand = installed ? (installedCommand ?? command) : command
-  const {
-    terminalOpen,
-    terminalOpening,
-    terminalSnapshot,
-    terminalAttempt,
-    setupRunning,
-    failedExitCode,
-    openSetupTerminal,
-    handleCommandFinished,
-    handleTerminalExit
-  } = useSkillSetupTerminal({
+  const setup = useSkillSetupTerminal({
     command: activeCommand,
     shellOverride,
     runtime,
@@ -67,88 +55,34 @@ export function WslAgentSkillSetupPanel({
     onRecheck,
     freshnessSkillName
   })
+  const { terminalOpen, terminalSnapshot, failedExitCode } = setup
   // Pin open terminals to click-time command/runtime because command changes trigger auto-insertion.
   const openTerminalCommand = terminalSnapshot?.copiedCommand ?? activeCommand
 
-  const statusPill =
-    failedExitCode !== null ? (
-      <IntegrationStatusPill tone="attention">
-        {t('auto.components.settings.AgentSkillSetupPanel.setupFailed', 'Setup failed')}
-      </IntegrationStatusPill>
-    ) : loading && !installed ? (
-      <IntegrationStatusPill tone="neutral">
-        {t('auto.components.settings.AgentSkillSetupPanel.68a468752e', 'Checking...')}
-      </IntegrationStatusPill>
-    ) : installed ? (
-      freshnessSkillName ? (
-        <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={isRow} />
-      ) : (
-        <IntegrationStatusPill tone="connected">
-          {t('auto.components.settings.AgentSkillSetupPanel.9fcebceb2a', 'Installed')}
-        </IntegrationStatusPill>
-      )
-    ) : (
-      <IntegrationStatusPill tone="attention">
-        {t('auto.components.settings.AgentSkillSetupPanel.5289300939', 'Not installed')}
-      </IntegrationStatusPill>
-    )
-
+  const statusPill = (
+    <WslSkillSetupStatusPill
+      setupFailed={failedExitCode !== null}
+      installed={installed}
+      loading={loading}
+      freshnessSkillName={freshnessSkillName}
+      hideCurrent={isRow}
+    />
+  )
   const actionRow = (
-    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
-      {(!installed || showInstallWhenInstalled) && failedExitCode === null ? (
-        <Button
-          type="button"
-          variant={installVariant}
-          size="sm"
-          onClick={openSetupTerminal}
-          disabled={terminalOpen || installDisabled || terminalOpening}
-        >
-          {terminalOpening ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Terminal className="size-3.5" />
-          )}
-          {terminalOpening
-            ? t('auto.components.settings.AgentSkillSetupPanel.5f818f12ab', 'Preparing...')
-            : installed
-              ? t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
-              : resolvedInstallLabel}
-        </Button>
-      ) : null}
-      {failedExitCode !== null || !installed || showRecheckWhenInstalled ? (
-        <Button
-          type="button"
-          variant={checklist ? 'outline' : 'ghost'}
-          size="sm"
-          className="gap-1.5"
-          onClick={() => {
-            if (failedExitCode !== null) {
-              openSetupTerminal()
-              return
-            }
-            void Promise.resolve(onRecheck()).then(() => {
-              syncSurfacesAfterAgentSkillRecheck(freshnessSkillName)
-            })
-          }}
-          disabled={
-            failedExitCode !== null ? installDisabled || terminalOpening || setupRunning : loading
-          }
-        >
-          <RefreshCw className={cn('size-3.5', (loading || terminalOpening) && 'animate-spin')} />
-          {failedExitCode !== null
-            ? t('auto.components.settings.AgentSkillSetupPanel.retrySetup', 'Retry')
-            : t('auto.components.settings.AgentSkillSetupPanel.c689392435', 'Re-check')}
-        </Button>
-      ) : null}
-      {terminalOpening ? (
-        <p className="basis-full text-[12px] leading-snug text-muted-foreground">
-          {t(
-            'auto.components.settings.AgentSkillSetupPanel.4c05b9d7cb',
-            'Preparing setup terminal.'
-          )}
-        </p>
-      ) : null}
-    </div>
+    <WslSkillSetupActions
+      setup={setup}
+      isRow={isRow}
+      checklist={checklist}
+      installed={installed}
+      loading={loading}
+      installDisabled={installDisabled}
+      installLabel={resolvedInstallLabel}
+      installVariant={installVariant}
+      showInstall={!installed || showInstallWhenInstalled}
+      showRecheck={!installed || showRecheckWhenInstalled}
+      onRecheck={onRecheck}
+      freshnessSkillName={freshnessSkillName}
+    />
   )
 
   const cardPadding = terminalOpen ? 'px-5 pt-5 pb-2' : 'px-5 pt-5 pb-5'
@@ -227,7 +161,7 @@ export function WslAgentSkillSetupPanel({
         >
           <SkillSetupCommand command={openTerminalCommand} />
           <OnboardingInlineCommandTerminal
-            key={terminalAttempt}
+            key={setup.terminalAttempt}
             worktreeId={terminalWorktreeId}
             command={openTerminalCommand}
             prepareCommandForShell={terminalSnapshot.prepareCommandForShell}
@@ -241,8 +175,8 @@ export function WslAgentSkillSetupPanel({
             terminalTopMarginPx={8}
             descriptionPaddingClassName="px-4 py-2"
             autoScrollIntoView={false}
-            onTerminalExit={handleTerminalExit}
-            onCommandFinished={handleCommandFinished}
+            onTerminalExit={setup.handleTerminalExit}
+            onCommandFinished={setup.handleCommandFinished}
           />
         </div>
       ) : null}
