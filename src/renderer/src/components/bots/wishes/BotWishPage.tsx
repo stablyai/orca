@@ -73,6 +73,7 @@ export function BotWishPage({
     }
     setSending(true)
     const params = { botId: bot.id, id, mark }
+    const sent = unsentWords.get(id)
     try {
       if (answer === 'yes' || answer === 'no') {
         await callBotRpc(bot, 'bots.wishes.decide', { ...params, yes: answer === 'yes' })
@@ -80,8 +81,11 @@ export function BotWishPage({
         const words = answer === 'both' ? null : answer.words
         await callBotRpc(bot, 'bots.wishes.say', { ...params, words })
       }
-      unsentWords.delete(id)
-      setTyped('')
+      // What was typed on while it was sent stays.
+      if (unsentWords.get(id) === sent) {
+        unsentWords.delete(id)
+        setTyped('')
+      }
     } catch (failure) {
       toast.error(botErrorMessage(failure))
     }
