@@ -141,7 +141,9 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   To move a topic one-way to another chat of the **same bot** so that sibling
   chat continues visibly with the owner with no reply loop, send
   `ORCA orchestration send --to bot:<your name> --chat <id|new> --type handover [--item <n>] --subject '<topic>' --body '<brief>'`
-  (add `--item <n>` to transfer open item ownership to the receiving chat).
+  (add `--item <n>` to transfer open item ownership once the target chat confirms
+  accepting the turn; if `queued` or `pending`, ownership stays on the sending
+  chat and the receipt reports `itemNotTransferred`).
 
 Never:
 

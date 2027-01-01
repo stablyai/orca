@@ -30,6 +30,7 @@ import type { RpcContext } from '../../../core'
 import { botChatMailReachNow } from '../../bots/chats/chat-reach'
 import { resolveItem } from '../../bots/items/write-support'
 import { BOT_NEW_CHAT } from './bot-chat-address'
+import type { HandoverCheckpointItem } from './bot-chat-handover-checkpoint'
 import {
   handoverChatTitle,
   handoverReassignNote,
@@ -278,7 +279,7 @@ export async function validateHandoverItem(
 export async function transferHandoverItemAfterDelivery(
   context: RpcContext,
   source: AuthorizedHandoverSource,
-  validated: ValidatedHandoverItem,
+  validated: HandoverCheckpointItem,
   target: { chatId: string; sessionId: string; title: string | null },
   subject: string
 ): Promise<OrchestrationHandoverTransferredItem> {
@@ -293,7 +294,7 @@ export async function transferHandoverItemAfterDelivery(
     subject
   })
   const out = await store.reassign(
-    validated.record.uid,
+    validated.uid,
     {
       kind: 'bot',
       botId: source.bot.id,
@@ -304,29 +305,42 @@ export async function transferHandoverItemAfterDelivery(
     source.actor,
     {
       note,
-      expectedChatId: validated.record.chatId,
+      expectedChatId: validated.chatId,
       fromBotId: source.bot.id,
       fromBotName: source.bot.name,
       suppressMail: true
     }
   )
-  const updated = (await store.get(validated.record.uid)) ?? validated.record
+  // Reassignment has committed: post-commit reads or notification failures must never turn a
+  // committed ownership transfer into `itemNotTransferred`.
+  let updated: BotItemRecord | null = null
+  try {
+    updated = await store.get(validated.uid)
+  } catch (error) {
+    console.warn('[bots] could not re-read handed-over item after reassign', error)
+  }
   if (!out.unchanged) {
-    botItems.numbers.saw(updated.number)
-    botItems.changed([updated])
-    await itemCommentUploads(store, [updated.uid])
+    try {
+      botItems.numbers.saw(updated?.number ?? validated.number)
+      if (updated) {
+        botItems.changed([updated])
+      }
+    } catch (error) {
+      console.warn('[bots] could not publish handed-over item change', error)
+    }
+    await itemCommentUploads(store, [validated.uid])
       .then((uploads) =>
-        claimTakenOverItemUploads(botItems, target.sessionId, uploads, [validated.record.chatId])
+        claimTakenOverItemUploads(botItems, target.sessionId, uploads, [validated.chatId])
       )
       .catch((error: unknown) =>
         console.warn('[bots] could not claim handed-over item files', error)
       )
   }
   return {
-    number: updated.number,
-    uid: updated.uid,
-    title: updated.title,
-    previousChatId: validated.record.chatId,
+    number: updated?.number ?? validated.number,
+    uid: updated?.uid ?? validated.uid,
+    title: updated?.title ?? validated.title,
+    previousChatId: validated.chatId,
     eventId: out.eventId === null ? null : botItemEventId(out.eventId),
     ...(out.unchanged ? { unchanged: true as const } : {})
   }

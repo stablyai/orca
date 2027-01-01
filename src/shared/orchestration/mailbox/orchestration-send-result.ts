@@ -37,6 +37,7 @@ export type OrchestrationHandoverItemTransferFailure = {
 }
 
 export type OrchestrationHandoverReceipt = {
+  /** True only when the target chat confirmed accepting the handover turn (false when queued or pending). */
   delivered: boolean
   botId: string
   botName: string
@@ -45,12 +46,13 @@ export type OrchestrationHandoverReceipt = {
   targetSessionId: string
   targetChatTitle?: string | null
   clientMessageId: string
+  /** True when the turn was queued behind an active turn in the target chat and is not yet accepted. */
   queued?: true
   /** True when the turn was submitted to the target chat but acceptance is still pending/unconfirmed. */
   pending?: true
   createdChat?: true
   transferredItem?: OrchestrationHandoverTransferredItem
-  /** Present when the turn was delivered or submitted, but the requested --item was not moved. */
+  /** Present when the turn was delivered, queued, or submitted, but the requested --item was not moved. */
   itemNotTransferred?: OrchestrationHandoverItemTransferFailure
 }
 

@@ -86,7 +86,7 @@ Write it to a new file outside the repository and send the whole file back with 
   ```text
   ORCA orchestration send --to bot:<your name> --chat <id|new> --type handover [--item <n>] --subject '<topic>' --body-file <file>
   ```
-  Omit `--chat` to hand over to your Home Chat (from a side chat), or pass `--to orca_session_id:<chat-id>`. Add `--item <n>` to transfer open item ownership from the sending chat to the target chat once delivery succeeds. Unlike `--type handoff` / `--type question` (whose mail replies route back to the sending chat and do not render in the receiving chat's transcript), `--type handover` starts a real visible turn in the receiving chat and returns only a delivery receipt.
+  Omit `--chat` to hand over to your Home Chat (from a side chat), or pass `--to orca_session_id:<chat-id>`. Add `--item <n>` to transfer open item ownership from the sending chat to the target chat once the target chat confirms accepting the turn (if the handover is `queued` behind an active turn or `pending` acceptance, item ownership remains on the sending chat and the receipt reports `itemNotTransferred`). Unlike `--type handoff` / `--type question` (whose mail replies route back to the sending chat and do not render in the receiving chat's transcript), `--type handover` starts a real visible turn in the receiving chat and returns only a delivery receipt.
 
 ## Proposing a new bot, Look around, fresh Home Chat & forgetting work
 

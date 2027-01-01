@@ -18,10 +18,11 @@ import { isTerminalSendRefusedBeforeWake } from '../../methods/terminal/terminal
 import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import {
   attachMutationReceipt,
-  CHECKPOINT_RESUMED_METHODS,
   EFFECT_FREE_WORKER_DONE_CHECKPOINT,
   getPendingWorkerStartRecovery,
   hashCanonical,
+  isCheckpointResumedMutation,
+  isDefiniteNoEffectError,
   isResumablePendingWorkerDone,
   markReplayedPromptIncarnationReplaced,
   readMutationReplayNudge,
@@ -182,11 +183,10 @@ export class OrchestrationMutationExecutor {
         ? beginAtomicWorkerReceipt(db, identity, requireExisting)
         : db.mutationReceipts.beginMutationReceipt(identity, { requireExisting })
     const pending = begun.disposition === 'pending'
+    const checkpointResumed = isCheckpointResumedMutation(method, params)
     // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
     const pendingCheckpoint =
-      pending && CHECKPOINT_RESUMED_METHODS.has(method)
-        ? readPendingCheckpoint(begun.row.receipt)
-        : undefined
+      pending && checkpointResumed ? readPendingCheckpoint(begun.row.receipt) : undefined
     const resumedPendingMutation =
       pending &&
       (RESUMABLE_PENDING_METHODS.has(method) ||
@@ -290,9 +290,13 @@ export class OrchestrationMutationExecutor {
       }
       return complete(result, resumedPendingMutation, recordedResult?.storedReceipt).publicReceipt
     } catch (error) {
+      const discard =
+        !(isPromptMutation || checkpointResumed) ||
+        !effectPossible ||
+        (!isPromptMutation && checkpointResumed && isDefiniteNoEffectError(error))
       if (
         !recordedResult &&
-        (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(method)) || !effectPossible) &&
+        discard &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {
         db.mutationReceipts.discardPendingMutationReceipt(callerFingerprint, requestId)

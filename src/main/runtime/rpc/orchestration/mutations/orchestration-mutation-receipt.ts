@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isTerminalPromptMutation } from '#shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_SEND_HANDOVER_TYPE } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
@@ -268,6 +269,30 @@ function isWorkerDoneSend(method: string, params: unknown): boolean {
 
 /** Mutations whose handler checkpoints before its effect; a pending row without one never reached it. */
 export const CHECKPOINT_RESUMED_METHODS: ReadonlySet<string> = new Set(['agent.send'])
+
+/** Same-bot handovers also checkpoint their materialized target and operation ID before delivery. */
+export function isCheckpointResumedMutation(method: string, params: unknown): boolean {
+  return (
+    CHECKPOINT_RESUMED_METHODS.has(method) ||
+    (method === 'orchestration.send' &&
+      params !== null &&
+      typeof params === 'object' &&
+      !Array.isArray(params) &&
+      'type' in params &&
+      params.type === ORCHESTRATION_SEND_HANDOVER_TYPE)
+  )
+}
+
+/** True when a failed mutation proved zero side effects via `{ effectsApplied: false }`. */
+export function isDefiniteNoEffectError(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('data' in error)) {
+    return false
+  }
+  const { data } = error
+  return Boolean(
+    data && typeof data === 'object' && 'effectsApplied' in data && data.effectsApplied === false
+  )
+}
 
 export function readPendingCheckpoint(receipt: string | null): unknown {
   if (!receipt) {

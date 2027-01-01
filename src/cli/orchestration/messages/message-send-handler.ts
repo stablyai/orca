@@ -331,7 +331,7 @@ function formatFullHandoverReceipt(
     ? `${handover.botName} chat "${handover.targetChatTitle}" (${handover.targetChatId})`
     : `${handover.botName} chat ${handover.targetChatId}`
   const status = handover.queued
-    ? 'queued, one-way'
+    ? 'queued behind active turn, not yet accepted, one-way'
     : handover.pending
       ? 'pending acceptance, one-way'
       : 'one-way, no reply expected'

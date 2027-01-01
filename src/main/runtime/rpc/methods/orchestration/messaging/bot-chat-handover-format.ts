@@ -61,7 +61,7 @@ export function formatBotChatHandoverMessage(input: {
   subject: string
   body?: string
   priority?: 'normal' | 'high' | 'urgent'
-  transferredItem?: HandoverItemSummary
+  requestedItem?: HandoverItemSummary
 }): string {
   const source = chatLabel(input.sourceChatId, input.sourceChatTitle)
   const lines: string[] = [
@@ -71,12 +71,12 @@ export function formatBotChatHandoverMessage(input: {
   if (input.priority === 'high' || input.priority === 'urgent') {
     lines.push(`Priority: ${input.priority.toUpperCase()}`)
   }
-  if (input.transferredItem) {
-    const item = input.transferredItem
+  if (input.requestedItem) {
+    const item = input.requestedItem
     const title = inlineUntrusted(item.title, 200)
     const status = ITEM_STATUS_LABELS[item.status]
     lines.push(
-      `Transferred item: #${item.number} "${title}" (${status}) — now owned by this chat. Run \`orca bot item show ${item.number}\` for full context, links, and activity.`
+      `Requested item transfer: #${item.number} "${title}" (${status}) — run \`orca bot item show ${item.number}\` to confirm current ownership, full context, links, and activity.`
     )
     if (item.links.length > 0) {
       const shown = item.links
@@ -91,9 +91,12 @@ export function formatBotChatHandoverMessage(input: {
   if (body) {
     lines.push('', body)
   }
+  const ownershipLine = input.requestedItem
+    ? `Continue this topic directly here with your owner (check \`orca bot item show ${input.requestedItem.number}\` to confirm current item ownership).`
+    : 'This chat now owns this topic — continue directly here with your owner.'
   lines.push(
     '',
-    `[Orca: one-way handover from your sibling chat ${source}. This chat now owns this topic — continue directly here with your owner. Your response renders visibly in this chat's transcript. Do NOT reply back to the sending chat (there is no open mail thread or reply loop).]`
+    `[Orca: one-way handover from your sibling chat ${source}. ${ownershipLine} Your response renders visibly in this chat's transcript. Do NOT reply back to the sending chat (there is no open mail thread or reply loop).]`
   )
   return lines.join('\n')
 }
@@ -133,15 +136,19 @@ export function botChatHandoverReceiptNext(input: {
   itemNotTransferred?: { number: number; reason: string }
 }): string {
   const target = chatLabel(input.targetChatId, input.targetChatTitle)
+  if (input.queued) {
+    const item = input.itemNotTransferred
+      ? ` Item #${input.itemNotTransferred.number} was not transferred while the turn is queued; reassign it after the target chat accepts the turn.`
+      : ''
+    return `Queued one-way handover into ${target} (waiting behind its active turn and not yet accepted; do not resend or open another --chat new; no reply will come back to this chat).${item}`
+  }
   if (input.pending) {
     const item = input.itemNotTransferred
       ? ` Item #${input.itemNotTransferred.number} was not transferred while acceptance is pending.`
       : ''
     return `Handover to ${target} is still pending acceptance (do not resend or open another --chat new before checking that chat; no reply will come back to this chat).${item}`
   }
-  const delivery = input.queued
-    ? `Queued one-way handover into ${target} (starts after its current turn; no reply will come back to this chat).`
-    : `Handed over to ${target} (one-way; no reply will come back to this chat).`
+  const delivery = `Handed over to ${target} (one-way; no reply will come back to this chat).`
   if (input.transferredItemNumber !== undefined) {
     return `${delivery} Item #${input.transferredItemNumber} is now owned by that chat.`
   }

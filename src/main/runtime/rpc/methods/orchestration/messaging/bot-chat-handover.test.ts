@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   botAnswerView,
@@ -11,6 +12,7 @@ import {
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { admitCommandReceiptMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-command-admission'
+import { OrchestrationMutationExecutor } from '../../../orchestration/mutations/orchestration-mutation-executor'
 import { botChat } from '../federation/sending-bot-turn.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
@@ -646,8 +648,11 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     expect(receipt.handover.transferredItem.eventId).toMatch(/^e\d+$/)
 
     const deliveredText = String(sendToSessionMock.mock.calls.at(-1)?.[2] ?? '')
-    expect(deliveredText).toContain(`#${rangerItem.number}`)
+    expect(deliveredText).toContain(`Requested item transfer: #${rangerItem.number}`)
     expect(deliveredText).toContain('Revise storage architecture spec')
+    expect(deliveredText).toContain(`orca bot item show ${rangerItem.number}`)
+    expect(deliveredText).not.toContain('now owned by this chat')
+    expect(deliveredText).not.toContain('Transferred item:')
     expect(deliveredText).toContain('stablyai/orca#99415')
     expect(deliveredText).toContain('docs/architecture.md')
 
@@ -778,7 +783,7 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
           journal: () => undefined,
           publish: () => {},
           wakeDelivery: () => {},
-          now: () => Date.now(),
+          now: () => 1_700_000_000_000,
           logger: { warn: () => {}, error: () => {} },
           callerKey: 'bot-chat:ranger',
           envelope: {
@@ -894,6 +899,233 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     })
     expect(closeBotSession).not.toHaveBeenCalled()
     expect(items.get(uid)?.chatId).toBe(RANGER_THREAD)
+  })
+
+  it('does not transfer item ownership when the handover turn is queued behind an active turn', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Queued handover item',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const itemNumber = items.get(uid)!.number
+
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_CHAT,
+      outcome: {
+        kind: 'queued',
+        clientMessageId: 'msg_queued_1',
+        commandFingerprint: 'fp_queued_1',
+        queued: {
+          messageId: 'msg_queued_1',
+          state: 'queued',
+          position: 1
+        }
+      },
+      fingerprint: 'fp_queued_1'
+    })
+
+    const receipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(itemNumber),
+      type: 'handover',
+      subject: 'Busy target chat',
+      body: 'Pick up after current turn.'
+    })
+
+    expect(receipt.handover).toMatchObject({
+      delivered: false,
+      queued: true,
+      targetChatId: RANGER_CHAT,
+      clientMessageId: 'msg_queued_1',
+      itemNotTransferred: {
+        number: itemNumber,
+        uid,
+        code: 'delivery_queued'
+      }
+    })
+    expect(receipt.handover.transferredItem).toBeUndefined()
+    expect(receipt.next).toMatch(/queued/i)
+    expect(receipt.next).toMatch(/not transferred/i)
+    expect(items.get(uid)?.chatId).toBe(RANGER_THREAD)
+    expect(items.events(uid, 0, 20).map((e) => e.kind)).toEqual(['made'])
+  })
+
+  it('reports transferredItem even when post-commit store.get fails after reassign succeeds', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Post-commit read failure item',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const itemNumber = items.get(uid)!.number
+
+    const baseRemote = memoryBotItemsRemote(items)
+    let reassigned = false
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
+      ...baseRemote,
+      reassign: async (...args) => {
+        const result = await baseRemote.reassign(...args)
+        reassigned = true
+        return result
+      },
+      get: async (id: string) => {
+        if (reassigned && id === uid) {
+          throw new BotItemError('items_unavailable', 'DB worker timed out after commit')
+        }
+        return baseRemote.get(id)
+      }
+    })
+
+    const receipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(itemNumber),
+      type: 'handover',
+      subject: 'Committed reassign with read timeout'
+    })
+
+    expect(receipt.handover).toMatchObject({
+      delivered: true,
+      targetChatId: RANGER_CHAT,
+      transferredItem: {
+        number: itemNumber,
+        uid,
+        title: 'Post-commit read failure item',
+        previousChatId: RANGER_THREAD
+      }
+    })
+    expect(receipt.handover.transferredItem?.eventId).toMatch(/^e\d+$/)
+    expect(receipt.handover.itemNotTransferred).toBeUndefined()
+    expect(items.get(uid)?.chatId).toBe(RANGER_CHAT)
+  })
+
+  it('resumes a checkpointed pending handover across restart through OrchestrationMutationExecutor without creating a second chat', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Checkpoint recovery item',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const itemNumber = items.get(uid)!.number
+    const requestId = '22222222-3333-4444-8555-666666666666'
+    const params = {
+      from: `orca_session_id:${RANGER_THREAD}`,
+      to: 'bot:Ranger',
+      chat: 'new',
+      item: String(itemNumber),
+      type: 'handover' as const,
+      subject: 'Crash-safe new-chat handover',
+      body: 'Resume cleanly after restart.'
+    }
+    const rpcRequest = {
+      id: requestId,
+      authToken: 'test-auth-token',
+      method: 'orchestration.send',
+      orchestrationRequestId: requestId,
+      params
+    }
+    const sessionCaller = caller(RANGER_THREAD)
+
+    // Attempt 1: process drops mid-send after checkpointing target + operationId.
+    sendToSessionMock.mockRejectedValueOnce(new Error('host crashed mid-send'))
+    const beforeRestartExecutor = new OrchestrationMutationExecutor(mail.runtime)
+    await expect(
+      beforeRestartExecutor.run(
+        rpcRequest,
+        params,
+        (mutation) =>
+          harness.call('orchestration.send', params, {
+            runtime: mail.runtime,
+            orchestrationCaller: sessionCaller,
+            orchestrationMutation: mutation?.identity,
+            recordMutationReceipt: mutation?.recordReceipt,
+            checkpointMutationReceipt: mutation?.checkpointReceipt,
+            pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+            markMutationEffectPossible: mutation?.markEffectPossible,
+            replayedMutationReceipt: mutation?.replayedReceipt
+          }),
+        'fp-cli-restart',
+        sessionCaller
+      )
+    ).rejects.toMatchObject({ code: 'delivery_failed' })
+
+    expect(startBotSession).toHaveBeenCalledTimes(1)
+    expect(closeBotSession).not.toHaveBeenCalled()
+    expect(items.get(uid)?.chatId).toBe(RANGER_THREAD)
+
+    // Attempt 2: fresh executor simulates a restarted host retrying the same mutationRequestId.
+    const afterRestartExecutor = new OrchestrationMutationExecutor(mail.runtime)
+    const resumed = await afterRestartExecutor.run(
+      rpcRequest,
+      params,
+      (mutation) =>
+        harness.call('orchestration.send', params, {
+          runtime: mail.runtime,
+          orchestrationCaller: sessionCaller,
+          orchestrationMutation: mutation?.identity,
+          recordMutationReceipt: mutation?.recordReceipt,
+          checkpointMutationReceipt: mutation?.checkpointReceipt,
+          pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+          markMutationEffectPossible: mutation?.markEffectPossible,
+          replayedMutationReceipt: mutation?.replayedReceipt
+        }),
+      'fp-cli-restart',
+      sessionCaller
+    )
+
+    expect(startBotSession).toHaveBeenCalledTimes(1)
+    expect(sendToSessionMock).toHaveBeenCalledTimes(2)
+    expect(sendToSessionMock.mock.calls[1]?.[1]).toBe(sendToSessionMock.mock.calls[0]?.[1])
+    expect(sendToSessionMock.mock.calls[1]?.[2]).toBe(sendToSessionMock.mock.calls[0]?.[2])
+    expect(sendToSessionMock.mock.calls[1]?.[3]).toEqual(sendToSessionMock.mock.calls[0]?.[3])
+    expect(resumed).toMatchObject({
+      handover: {
+        delivered: true,
+        createdChat: true,
+        targetChatId: RANGER_NEW_CHAT,
+        transferredItem: { number: itemNumber }
+      }
+    })
+    expect(items.get(uid)?.chatId).toBe(RANGER_NEW_CHAT)
+
+    // Attempt 3: completed receipt replays without re-sending.
+    const replayed = await afterRestartExecutor.run(
+      rpcRequest,
+      params,
+      () => {
+        throw new Error('completed handover receipt should replay without invoking handler')
+      },
+      'fp-cli-restart',
+      sessionCaller
+    )
+    expect(replayed).toMatchObject({
+      handover: { delivered: true, targetChatId: RANGER_NEW_CHAT },
+      mutation: { requestId, replayed: true }
+    })
+    expect(sendToSessionMock).toHaveBeenCalledTimes(2)
   })
 
   it('preserves the delivery receipt and avoids overwriting when item is concurrently moved or closed during delivery', async () => {

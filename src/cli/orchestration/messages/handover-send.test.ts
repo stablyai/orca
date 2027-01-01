@@ -234,6 +234,61 @@ describe('orchestration send --type handover CLI', () => {
     const formatted = formatter(pendingReceipt)
     expect(formatted).toContain('pending acceptance')
     expect(formatted).toContain('item #7 not transferred')
+
+    // Queued behind an active turn with --item reports queued + itemNotTransferred without claiming transfer.
+    const queuedReceipt = {
+      handover: {
+        delivered: false,
+        queued: true as const,
+        botId: 'ranger',
+        botName: 'Ranger',
+        fromChatId: '11111111-1111-4111-8111-111111111111',
+        targetChatId: '44444444-4444-4444-8444-444444444444',
+        targetSessionId: '44444444-4444-4444-8444-444444444444',
+        targetChatTitle: 'Systems Architecture',
+        clientMessageId: 'msg_queued_1',
+        itemNotTransferred: {
+          number: 7,
+          uid: 'item-uid-7',
+          code: 'delivery_queued',
+          reason: 'Handover turn is queued behind an active turn in the target chat.'
+        }
+      },
+      next: 'Queued one-way handover into Systems Architecture.'
+    }
+    const queuedClient = mockClient(
+      [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY, ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY],
+      queuedReceipt
+    ).client
+    await runSend(queuedClient, [
+      ['from', 'orca_session_id:11111111-1111-4111-8111-111111111111'],
+      ['to', 'bot:Ranger'],
+      ['chat', '44444444-4444-4444-8444-444444444444'],
+      ['item', '7'],
+      ['type', 'handover'],
+      ['subject', 'Queued handover']
+    ])
+    const queuedView = printOrchestrationResultMock.mock.calls[1]![2]
+    expect(queuedView.fields(queuedReceipt)).toMatchObject({
+      handedOverTo: '44444444-4444-4444-8444-444444444444',
+      delivery: 'queued',
+      itemNotTransferred: 7,
+      itemNotTransferredReason: 'Handover turn is queued behind an active turn in the target chat.'
+    })
+
+    await runSend(queuedClient, [
+      ['from', 'orca_session_id:11111111-1111-4111-8111-111111111111'],
+      ['to', 'bot:Ranger'],
+      ['chat', '44444444-4444-4444-8444-444444444444'],
+      ['item', '7'],
+      ['type', 'handover'],
+      ['subject', 'Queued handover'],
+      ['full', true]
+    ])
+    const queuedFormatter = printResultMock.mock.calls[1]![2]
+    const queuedFormatted = queuedFormatter(queuedReceipt)
+    expect(queuedFormatted).toContain('queued behind active turn')
+    expect(queuedFormatted).toContain('item #7 not transferred')
   })
 
   it('documents --type handover in CLI spec notes and flag help', () => {
