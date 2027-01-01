@@ -198,15 +198,6 @@ export function useGlobalKeybindings(args: {
       const notifyCapture = (actionId: KeybindingActionId): void =>
         notifyTerminalCapture(actionId, context, state)
 
-      let modalOpenForShortcuts: boolean | undefined
-      const modalBlocksShortcut = (): boolean => {
-        if (modalOpenForShortcuts === undefined) {
-          modalOpenForShortcuts =
-            useAppStore.getState().activeModal !== 'none' || isModalBackdropShown()
-        }
-        return modalOpenForShortcuts
-      }
-
       const rightSidebarRevealable = canRevealRightSidebar({
         activeView,
         creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
@@ -215,7 +206,7 @@ export function useGlobalKeybindings(args: {
       if (
         matchShortcut('sidebar.search.toggle') &&
         rightSidebarRevealable &&
-        !modalBlocksShortcut()
+        !isModalBackdropShown()
       ) {
         // Find in Folder uses the selected folder as an include pattern.
         const includePattern = selectedExplorerFolderIncludeGlob(document.activeElement)
@@ -280,7 +271,7 @@ export function useGlobalKeybindings(args: {
       const matchAppShortcut = (actionId: KeybindingActionId): boolean =>
         matchShortcut(actionId) &&
         !targetYields(actionId) &&
-        !(MODAL_EXCLUSIVE_ACTION_IDS.has(actionId) && modalBlocksShortcut())
+        !(MODAL_EXCLUSIVE_ACTION_IDS.has(actionId) && isModalBackdropShown())
 
       // Reviewed plugin chords beat built-in defaults; in a terminal they follow the terminal shortcut policy like built-ins.
       if (!targetYields()) {
