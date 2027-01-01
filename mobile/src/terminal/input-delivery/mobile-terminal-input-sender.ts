@@ -7,6 +7,7 @@ import {
   terminalOrderedInputControls,
   terminalOrderedInputByteLength
 } from '#shared/terminal/input/terminal-ordered-input'
+import { canAnswerTerminalQuestion } from '#shared/terminal/input/terminal-question'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -15,7 +16,7 @@ import {
   terminalInputSessionOpen
 } from '../host-operations/mobile-terminal-operations'
 import { terminalGestureInputKind } from '../pointer-input/terminal-gesture-input'
-import { terminalQuestionSeen } from './terminal-question'
+import { terminalAsks, terminalQuestionSeen } from './terminal-question'
 import {
   acquireTerminalInputOwner,
   canMergeTerminalInputBatch,
@@ -126,8 +127,10 @@ export class MobileTerminalInputSender {
     if (target.strict) {
       params = { ...params, ...terminalOrderedInputControls(params) }
     }
+    // A key that can answer goes alone: joined with the next, it answers the next question too.
+    const answers = terminalAsks(params.terminal) && canAnswerTerminalQuestion(params.text ?? '')
     const kind =
-      enqueue.control || params.enter || params.interrupt
+      enqueue.control || params.enter || params.interrupt || answers
         ? 'control'
         : enqueue.gestureDeadline !== undefined
           ? terminalGestureInputKind(params.text ?? '')

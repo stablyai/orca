@@ -4,14 +4,25 @@ import { parseAskFromStatus } from '#shared/native-chat/input/native-chat-ask'
 import { threadPromptDigest } from '#shared/notifications/thread-snooze'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
-import { TERMINAL_HIDDEN } from '#shared/terminal/input/terminal-question'
+import {
+  canAnswerTerminalQuestion,
+  readTerminalQuestionAndAnswers,
+  TERMINAL_HIDDEN
+} from '#shared/terminal/input/terminal-question'
+import { sleep } from '#shared/timers/sleep'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 
 // Longer than a question takes to reach the phone. Then keys go through, as what it shows can be late or lost.
 const JUST_ASKED_MS = 5_000
+// By then the agent shows what the last key did, or it did nothing and can be pressed again.
+const ANSWER_LANDS_MS = 2_000
+const LOOK_AGAIN_MS = 25
 const ESCAPE = '\x1b'
 
 const lastAsked = new Map<string, { question: string; at: number }>()
+
+/** What each terminal's question looked like as it got its last key. */
+const lastAnswered = new Map<string, { shown: string; at: number }>()
 
 /** Whether the pane has asked this only since. Its agent can report the same question again while it waits. */
 function justAsked(paneKey: string, question: string, at: number): boolean {
@@ -50,6 +61,25 @@ export function answeredPromptAssertion(
     return undefined
   }
   const hidden = screenQuestionSeen === TERMINAL_HIDDEN
+  // The chat's Stop, which allows nothing.
+  const stops = hidden && requireInteractivePrompt === undefined && params.text === ESCAPE
+  const answers = !stops && canAnswerTerminalQuestion(params.text ?? '')
+
+  const readShown = (ptyId: string): string | undefined =>
+    readTerminalQuestionAndAnswers(screens.trustedScreens.read(ptyId)?.lines ?? [])
+
+  /** One question takes one answer. Keys pressed apart can arrive together, and the next question is drawn only
+   *  once the first has landed, so this one waits to see what it would answer. */
+  const isAlreadyAnswered = async (ptyId: string): Promise<boolean> => {
+    const isUnchanged = () => lastAnswered.get(ptyId)?.shown === (readShown(ptyId) ?? '')
+    let waited = false
+    while (isUnchanged() && Date.now() - lastAnswered.get(ptyId)!.at < ANSWER_LANDS_MS) {
+      waited = true
+      await sleep(LOOK_AGAIN_MS)
+      await screens.trustedScreens.catchUp(ptyId)
+    }
+    return waited && isUnchanged()
+  }
 
   /** For a terminal whose screen doesn't tell. No question on record proves nothing: a row can lag it. */
   const isUnseenRow = (row: AgentStatusIpcPayload): boolean => {
@@ -81,6 +111,9 @@ export function answeredPromptAssertion(
     if (screenQuestionSeen || readRows().some(needsPerson)) {
       await screens.trustedScreens.catchUp(ptyId)
     }
+    if (answers && (await isAlreadyAnswered(ptyId))) {
+      throw new Error('terminal_guard_not_writable')
+    }
     const rows = readRows()
     const question = agents.askedPrompts.readQuestion(ptyId)
     const named = question ? agents.askedPrompts.named(paneKeys, question) : undefined
@@ -90,14 +123,18 @@ export function answeredPromptAssertion(
     const answersAnother =
       requireInteractivePrompt !== undefined
         ? (prompts.length > 0 || question) && !prompts.includes(requireInteractivePrompt)
-        : // A message, where the chat shows no question. Stop's Escape allows nothing.
-          hidden && question && params.text !== ESCAPE && !parseAskFromStatus(prompts[0])
+        : // A message, where the chat shows no question.
+          hidden && question && !stops && !parseAskFromStatus(prompts[0])
     const answersUnseen =
       screenQuestionSeen !== undefined && !hidden && question !== undefined
         ? isUnseenOnScreen(ptyId, question)
         : rows.map((row) => ({ ...row, ...named })).some(isUnseenRow)
     if (answersAnother || answersUnseen) {
       throw new Error('terminal_guard_not_writable')
+    }
+    const shown = answers && readShown(ptyId)
+    if (shown) {
+      lastAnswered.set(ptyId, { shown, at: Date.now() })
     }
   }
 }

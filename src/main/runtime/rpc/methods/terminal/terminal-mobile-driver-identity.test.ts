@@ -226,7 +226,7 @@ describe('mobile terminal driver identity boundary', () => {
   })
 
   // Two helpers ask at once: as one is answered the next takes its place, and the hooks name neither in time.
-  it('answers only the question the terminal shows, and lets a message begun before it go on', async () => {
+  it('answers only the question the terminal shows, once, and lets a message begun before it go on', async () => {
     const asks = (summary: string) => JSON.stringify({ approval: { tool: 'Bash', summary } })
     const rule = '\u2500'.repeat(40)
     const question = (command: string) => [rule, ` ${command}`, ' Do you want to proceed?']
@@ -267,15 +267,27 @@ describe('mobile terminal driver identity boundary', () => {
       draw(live('top'))
       await send('allow rm', { requireInteractivePrompt: asks('rm a') })
       await send('looks good', { screenQuestionSeen: 'hidden', enter: true })
-      await send('1', sawFirst)
+      // Pressed twice, both keys can arrive before the next one is drawn.
+      const [yes, again] = [send('1', sawFirst), send('1', sawFirst)]
+      await yes
       draw(live('rm a'))
-      await send('2', sawFirst)
+      await again
       // Its letters stand in "to proceed" too.
       await send('allow top', { requireInteractivePrompt: asks('top') })
       // With a message begun Claude takes no key for an answer.
       draw([...question('rm a'), ...box])
       await send('y', { screenQuestionSeen: null })
-      expect(writes).toEqual(['1', 'y'])
+      // Words for an answer's own field can arrive together too.
+      const field = (words: string) => [...question('rm a'), '   1. Yes', ` \u276f 2. ${words}`]
+      const sawSecond = {
+        screenQuestionSeen: threadPromptDigest(readTerminalQuestion(live('rm a'))!)
+      }
+      draw(field(''))
+      const [o, k] = [send('o', sawSecond), send('k', sawSecond)]
+      await o
+      draw(field('o'))
+      await k
+      expect(writes).toEqual(['1', 'y', 'o', 'k'])
     } finally {
       await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
