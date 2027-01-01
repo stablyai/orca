@@ -1071,10 +1071,6 @@
           "visibleHosts_one": "{{count}} host",
           "visibleHosts_other": "{{count}} hosts"
         },
-        "useAddRepoLocalFolderFlow": {
-          "batchStopped_one": "{{count}} more folder wasn’t added",
-          "batchStopped_other": "{{count}} more folders weren’t added"
-        },
         "workspaceBatchActionLabels": {
           "deleteCount_one": "Delete {{count}} Workspace",
           "deleteCount_other": "Delete {{count}} Workspaces",
