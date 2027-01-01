@@ -19,41 +19,41 @@ const DROPPED_HOST_PUSH_MARKER = '[backend-ipc] Dropped unlisted host push chann
 // Calls absent in both modes and unexercised lazy handler bodies are outside this check.
 const unansweredBrowser = [
   // Hosted browser viewer and SSH browser bridge control.
-  'browser:remoteHostControlDisallow',
-  'browser:remoteHostControlStop',
-  'runtimeEnvironments:browserClientHostViewer'
+  'invoke:browser:remoteHostControlDisallow',
+  'invoke:browser:remoteHostControlStop',
+  'invoke:runtimeEnvironments:browserClientHostViewer'
 ]
 const unansweredWsl = [
   // WSL moves and drive conversion. Only Windows has the real handlers.
-  'wslDriveProject:ackRetiredNotices',
-  'wslDriveProject:alignLineEndings',
-  'wslDriveProject:checkWorktreeMoves',
-  'wslDriveProject:convert',
-  'wslDriveProject:dismissWorktreeMoveNotice',
-  'wslDriveProject:mappedDrives',
-  'wslDriveProject:moveWorktrees',
-  'wslDriveProject:preview',
-  'wslDriveProject:repairWorktrees',
-  'wslDriveProject:worktreeMoveNotices',
-  'wslDriveUnc:convert',
-  'wslDriveUnc:listPendingRendererRewrites',
-  'wslDriveUnc:recordStoreRewritten',
-  'wslMove:cancel',
-  'wslMove:distroRegistrations',
-  'wslMove:isRunning',
-  'wslMove:listKeptEdits',
-  'wslMove:listPendingRendererRewrites',
-  'wslMove:listStayedWorkspaces',
-  'wslMove:listUnfinished',
-  'wslMove:preview',
-  'wslMove:recordStoreRewritten',
-  'wslMove:repairWindowsGitWorktrees',
-  'wslMove:start',
-  'wslMoveOrchestrator:answerSleptPanes',
-  'wslMoveOrchestrator:list',
-  'wslMoveOrchestrator:projectOpened',
-  'wslMoveOrchestrator:sleptPanesReady',
-  'wslMoveOrchestrator:userAction'
+  'invoke:wslDriveProject:ackRetiredNotices',
+  'invoke:wslDriveProject:alignLineEndings',
+  'invoke:wslDriveProject:checkWorktreeMoves',
+  'invoke:wslDriveProject:convert',
+  'invoke:wslDriveProject:dismissWorktreeMoveNotice',
+  'invoke:wslDriveProject:mappedDrives',
+  'invoke:wslDriveProject:moveWorktrees',
+  'invoke:wslDriveProject:preview',
+  'invoke:wslDriveProject:repairWorktrees',
+  'invoke:wslDriveProject:worktreeMoveNotices',
+  'invoke:wslDriveUnc:convert',
+  'invoke:wslDriveUnc:listPendingRendererRewrites',
+  'invoke:wslDriveUnc:recordStoreRewritten',
+  'invoke:wslMove:cancel',
+  'invoke:wslMove:distroRegistrations',
+  'invoke:wslMove:isRunning',
+  'invoke:wslMove:listKeptEdits',
+  'invoke:wslMove:listPendingRendererRewrites',
+  'invoke:wslMove:listStayedWorkspaces',
+  'invoke:wslMove:listUnfinished',
+  'invoke:wslMove:preview',
+  'invoke:wslMove:recordStoreRewritten',
+  'invoke:wslMove:repairWindowsGitWorktrees',
+  'invoke:wslMove:start',
+  'invoke:wslMoveOrchestrator:answerSleptPanes',
+  'invoke:wslMoveOrchestrator:list',
+  'invoke:wslMoveOrchestrator:projectOpened',
+  'invoke:wslMoveOrchestrator:sleptPanesReady',
+  'invoke:wslMoveOrchestrator:userAction'
 ]
 
 async function readWindowIpc(app: ElectronApplication, page: Page) {
@@ -76,24 +76,28 @@ function expectWindowIpcParity(
 ): void {
   const windows = process.platform === 'win32'
   const missing = new Set<string>()
-  const answered = new Set([...backend.invoke, ...backend.send])
+  const answered = new Set<string>()
   for (const kind of ['invoke', 'send'] as const) {
     const registered = new Set(backend[kind])
+    for (const channel of backend[kind]) {
+      answered.add(`${kind}:${channel}`)
+    }
     for (const channel of normal[kind]) {
+      const entry = `${kind}:${channel}`
       if (registered.has(channel) || usesOtherTransport(kind, channel, backend.invoke)) {
-        answered.add(channel)
+        answered.add(entry)
       } else {
-        missing.add(channel)
+        missing.add(entry)
       }
     }
   }
   const expected = [...unansweredBrowser, ...(windows ? unansweredWsl : [])]
   expect(
-    [...missing].filter((channel) => !expected.includes(channel)).sort(),
+    [...missing].filter((entry) => !expected.includes(entry)).sort(),
     'Missing backend IPC registrations'
   ).toEqual([])
   expect(
-    expected.filter((channel) => answered.has(channel)).sort(),
+    expected.filter((entry) => answered.has(entry)).sort(),
     'Remove answered channels from the pending IPC list'
   ).toEqual([])
 }
@@ -215,10 +219,13 @@ test(
         return { autoState, invalidCardError, preflightCheck, agents, zcode, avatarCapability }
       })
 
-      if (stderrBuffer) {
-        inspectStderrLine(stderrBuffer)
-        stderrBuffer = ''
+      const flushStderr = (): void => {
+        if (stderrBuffer) {
+          inspectStderrLine(stderrBuffer)
+          stderrBuffer = ''
+        }
       }
+      flushStderr()
       expect(probe.autoState).toMatchObject({
         agent: expect.any(String),
         status: expect.any(String)
@@ -234,6 +241,8 @@ test(
         readWindowIpc(backendLaunch.app, page))
       await session.close(backendLaunch.app)
       activeApp = undefined
+      flushStderr()
+      expect(issues).toEqual([])
 
       const normalLaunch = await session.launch({
         extraEnv: { ORCA_DESKTOP_CORE_OWNER: 'main' }
