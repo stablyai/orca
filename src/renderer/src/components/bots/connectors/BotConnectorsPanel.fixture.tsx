@@ -202,6 +202,25 @@ export const ghSignedOutGitHubPage = defineFixture({
   interact: () => openRow('GitHub · stablyai')
 })
 
+/** The same line under the GitHub page's header. */
+const gitHubWorksAs = (as: ConnectorWorksAs, width = 420) =>
+  defineFixture({
+    width,
+    setup: () =>
+      fresh({
+        linearLinked: true,
+        composio: false,
+        gitHubWorksAs: as,
+        ghSignedOut: as.kind === 'bot' && as.canSignIn
+      }),
+    render: () => <Panel bot={base} />,
+    interact: () => openRow('GitHub · stablyai')
+  })
+export const gitHubWorksAsAccount = gitHubWorksAs({ kind: 'account', name: 'maya-dev' })
+export const gitHubWorksAsApp = gitHubWorksAs({ kind: 'bot', canSignIn: true })
+export const gitHubWorksAsAppNarrow = gitHubWorksAs({ kind: 'bot', canSignIn: true }, 300)
+export const gitHubWorksAsAppNoGh = gitHubWorksAs({ kind: 'bot', canSignIn: false })
+
 /** Whose name the bot works under: one line under the Linear page's header. */
 const linearWorksAs = (as: ConnectorWorksAs, bot = base, width = 420) =>
   defineFixture({

@@ -178,6 +178,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
     this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  newerCliInstalled = async (id: string) => (await this.live(id)?.newerCliInstalled?.(id)) ?? false
+  noteCliUpdated = (id: string) => this.live(id)?.noteCliUpdated?.(id)
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
