@@ -309,6 +309,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Send failed side turns that will not retry to Home Chat. On unless the owner turns it off. */
+    wakeHomeOnSideChatFailure: z.boolean().optional().catch(undefined),
     /** Its own answers to how it works; absent follows the host's default (`botWorkChoices`).
      *  Older hosts drop them. */
     codeWork: BotCodeWorkSchema.optional().catch(undefined),

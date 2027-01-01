@@ -217,13 +217,19 @@ export async function alertBotSideChatFailure(
   ) {
     return
   }
-  const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
+  const botToNotify = () =>
+    runtime.parts.bots.records
+      .list()
+      .find((entry) => entry.id === bot.id && entry.wakeHomeOnSideChatFailure !== false)
+  const currentBot = botToNotify()
+  if (!currentBot) {
+    return
+  }
   const store = readAgentSessionRecordStore()
   const rootOf = createChatOrcaSessionIdResolver(store)
   const root = createCanonicalOrcaSessionResolver(store)(failure.sessionId)
   const record = store?.getRecord(failure.sessionId) ?? null
   if (
-    !currentBot ||
     botHomeOfSession(currentBot, failure.sessionId, rootOf) !== null ||
     (record && clearedInto(record) !== null) ||
     isBotBackgroundRun(runtime.parts.bots.lookAround, record ?? { sessionId: failure.sessionId }) ||
@@ -248,7 +254,8 @@ export async function alertBotSideChatFailure(
     if (!(await isEligibleLatestFailure(runtime, host, failure))) {
       return
     }
-    const latestBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
+    const { runtimeBotChats } = await import('../chats/bot-chat-session')
+    const latestBot = botToNotify()
     if (!latestBot) {
       return
     }
@@ -262,7 +269,7 @@ export async function alertBotSideChatFailure(
       ) {
         return null
       }
-      const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
+      const liveBot = botToNotify()
       if (!liveBot) {
         return null
       }
@@ -294,7 +301,6 @@ export async function alertBotSideChatFailure(
       db.messages.insertMessage({ id, from, to, type: 'status', subject, body })
       return to
     }
-    const { runtimeBotChats } = await import('../chats/bot-chat-session')
     const chats = runtimeBotChats(runtime)
     // Hold the Home lock through freshness recheck and insert so a Home reset cannot retire it mid-flight.
     const runInHome = async (target: ReturnType<typeof botHomeOfChat>): Promise<string | null> => {

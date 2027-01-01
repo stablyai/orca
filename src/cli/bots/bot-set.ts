@@ -25,7 +25,9 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
   if (rawAgent === undefined && rawModel === undefined && rawEffort === undefined) {
-    invalid('Pass --agent, --model, --effort, or a combination; or --code-work, --questions.')
+    invalid(
+      'Pass --agent, --model, --effort, --code-work, --questions or --wake-home-on-side-chat-failure.'
+    )
   }
   if (rawAgent === 'bot') {
     invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
@@ -67,6 +69,13 @@ function parseWorkChoices(flags: HandlerContext['flags']): BotWorkChoicesEdit | 
   return parsed.data
 }
 
+function unsupportedSetting(): never {
+  throw new RuntimeClientError(
+    'incompatible_runtime',
+    'The host running this bot is on an older Orca build that does not support this setting yet. Update Orca on that host and try again.'
+  )
+}
+
 /** An older host refuses a key it does not know; the rest of the command never reached it. */
 async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
   try {
@@ -75,12 +84,11 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
     if (
       error instanceof RuntimeClientError &&
       error.code === 'invalid_argument' &&
-      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
-    ) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'The host running this bot is on an older Orca build that does not support this setting yet. Update Orca on that host and try again.'
+      /unrecognized key.*(setupEdit|codeWork|questions|wakeHomeOnSideChatFailure)/i.test(
+        error.message
       )
+    ) {
+      unsupportedSetting()
     }
     throw error
   }
@@ -131,24 +139,66 @@ async function setWorkChoices(
   printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
+function parseSideChatFailureWake(flags: HandlerContext['flags']): boolean | undefined {
+  const value = getPresentNonBlankStringFlag(flags, 'wake-home-on-side-chat-failure')?.toLowerCase()
+  if (value === undefined) {
+    return undefined
+  }
+  if (value !== 'on' && value !== 'off') {
+    invalid('Pass --wake-home-on-side-chat-failure on or off.')
+  }
+  if (
+    ['agent', 'model', 'effort', 'all-bots', 'code-work', 'questions'].some((flag) =>
+      flags.has(flag)
+    )
+  ) {
+    invalid('Set --wake-home-on-side-chat-failure separately for one bot with --bot <name>.')
+  }
+  return value === 'on'
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
+    const wakeHomeOnSideChatFailure = parseSideChatFailureWake(flags)
     const choices = parseWorkChoices(flags)
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
     }
-    const setupEdit = parseBotSetSetupEdit(flags)
+    const updates =
+      wakeHomeOnSideChatFailure === undefined
+        ? { setupEdit: parseBotSetSetupEdit(flags) }
+        : { wakeHomeOnSideChatFailure }
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    if (wakeHomeOnSideChatFailure !== undefined) {
+      if (bot.shareViewer) {
+        invalid('Only the owner can change whether a failed side chat wakes Home Chat.')
+      }
+      if (bot.wakeHomeOnSideChatFailure === undefined) {
+        unsupportedSetting()
+      }
+    }
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     const result = await onNewEnoughHost(
       callBots(client, 'bots.update', {
         botId: bot.id,
         ...(botToken ? { botToken } : {}),
-        updates: { setupEdit }
+        updates
       })
     )
+    if (wakeHomeOnSideChatFailure !== undefined) {
+      if (result.result.bot.wakeHomeOnSideChatFailure !== wakeHomeOnSideChatFailure) {
+        unsupportedSetting()
+      }
+      printResult(
+        result,
+        json,
+        ({ bot: updated }) =>
+          `Wake Home Chat on failure is ${wakeHomeOnSideChatFailure ? 'on' : 'off'} for ${updated.name}.`
+      )
+      return
+    }
     printResult(result, json, ({ bot: updated }) => {
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
