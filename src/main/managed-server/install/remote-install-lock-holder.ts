@@ -19,6 +19,27 @@ import {
 const HOLDER_ANSWER_TIMEOUT_MS = 15_000
 const HOLDER_PROBE_READY = 'HOLDER_PROBE_READY'
 const UNMARK_ATTEMPTS = 2
+// Long enough for any line isSshSessionLimitError matches; bounds work when input has no newlines.
+const MAX_KEPT_TAIL_CHARS = 1_024
+
+function createLineScanner(
+  onLine: (line: string, complete: boolean) => void
+): (chunk: Buffer | string) => void {
+  let tail = ''
+  return (chunk) => {
+    const lines = (tail + chunk.toString()).split(/\r?\n/u)
+    tail = lines.pop() ?? ''
+    for (const line of lines) {
+      onLine(line, true)
+    }
+    if (tail) {
+      onLine(tail, false)
+    }
+    if (tail.length > MAX_KEPT_TAIL_CHARS) {
+      tail = tail.slice(-MAX_KEPT_TAIL_CHARS)
+    }
+  }
+}
 
 async function closeChannel(channel: RemoteCommandChannel, closed: boolean): Promise<void> {
   const done =
@@ -63,13 +84,18 @@ export async function startInstallLockHolder(
     console.warn('[ssh] Install lock holder did not start; keeping an unbacked lock', error)
     return { holder: null, fenceable: false }
   }
-  let stdout = ''
+  const seen = new Set<string>()
+  const scanHolder = createLineScanner((line, complete) => {
+    if (complete && (line === INSTALL_LOCK_HOLDER_READY || line === INSTALL_LOCK_HOLDER_HELD)) {
+      seen.add(line)
+    }
+  })
   let released = false
   let closed = false
   let notify: () => void = () => {}
   const closedOrLine = (): void => notify()
   const onData = (chunk: Buffer | string): void => {
-    stdout += chunk.toString()
+    scanHolder(chunk)
     closedOrLine()
   }
   const onClose = (): void => {
@@ -83,7 +109,7 @@ export async function startInstallLockHolder(
   const waitFor = (line: string): Promise<boolean> =>
     new Promise((resolve) => {
       const check = (): void => {
-        if (stdout.split(/\r?\n/u).includes(line)) {
+        if (seen.has(line)) {
           finish(true)
         } else if (closed || signal?.aborted) {
           finish(false)
@@ -121,12 +147,21 @@ export async function startInstallLockHolder(
     let ok = false
     if (spare) {
       let spareClosed = false
-      let out = ''
+      let answered = false
       let refused = false
+      const scanProbe = createLineScanner((line, complete) => {
+        if (complete && line === HOLDER_PROBE_READY) {
+          answered = true
+        }
+      })
       const watchLimit = (onHit?: () => void) => {
-        let err = ''
+        const scan = createLineScanner((line) => {
+          if (!refused && isSshSessionLimitError(new Error(line))) {
+            refused = true
+          }
+        })
         return (c: Buffer | string): void => {
-          refused ||= isSshSessionLimitError(new Error((err += c.toString())))
+          scan(c)
           onHit?.()
         }
       }
@@ -138,7 +173,7 @@ export async function startInstallLockHolder(
               return
             }
             const stop = refused || spareClosed || closed || probeSignal.aborted
-            const found = !stop && out.split(/\r?\n/u).includes(HOLDER_PROBE_READY)
+            const found = !stop && answered
             if (stop || found) {
               settled = true
               notify = () => {}
@@ -152,7 +187,7 @@ export async function startInstallLockHolder(
           }
           spare.on('close', onSpareClose).on('error', onSpareClose)
           spare.on('data', (c: Buffer | string) => {
-            out += c.toString()
+            scanProbe(c)
             check()
           })
           spare.stderr.on('data', watchLimit(check))

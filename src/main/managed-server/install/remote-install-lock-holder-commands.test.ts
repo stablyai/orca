@@ -3,7 +3,11 @@ import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:chil
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { Duplex } from 'node:stream'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { OrcadHostTransport } from './orcad-host-transport'
+import { startSshInstallLockHolder } from './remote-install-lock-holder'
+import type { RemoteCommandChannel } from './remote-install-transport'
 import { posixStealInstallLockCommand } from './remote-install-lock-commands'
 import {
   INSTALL_LOCK_HOLDER_FILENAME,
@@ -402,5 +406,171 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
         cleanup()
       }
     }, 30_000)
+  })
+})
+
+function makeMemoryChannel(
+  onWrite?: (chunk: string, channel: RemoteCommandChannel, stderr: Duplex) => void
+): { channel: RemoteCommandChannel; stderr: Duplex } {
+  const stderr = new Duplex({
+    read() {},
+    write(_c, _e, cb) {
+      cb()
+    }
+  })
+  const duplex = new Duplex({
+    emitClose: false,
+    read() {},
+    write(chunk: Buffer, _encoding, cb) {
+      onWrite?.(chunk.toString(), channel, stderr)
+      cb()
+    }
+  })
+  const channel: RemoteCommandChannel = Object.assign(duplex, {
+    stdin: duplex,
+    stderr,
+    close: () => {
+      queueMicrotask(() => channel.emit('close', 0))
+    }
+  })
+  return { channel, stderr }
+}
+
+function makeMemorySshTransport(
+  onExec: (command: string, index: number) => RemoteCommandChannel
+): OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } {
+  let calls = 0
+  return {
+    getTarget: () => ({ id: 's', label: 's', host: 'h', port: 22, username: 'u' }),
+    usesSystemSshTransport: () => false,
+    getConnectGeneration: () => 1,
+    canRunConcurrentExecCommands: () => true,
+    exec: async (command) => onExec(command, ++calls),
+    writeFile: async () => {},
+    uploadDirectory: async () => {}
+  }
+}
+
+describe('SSH lock holder packet scanning', () => {
+  it('keeps scanning work per packet flat as login stdout and stderr grow', async () => {
+    const runScan = async (packets: number, withNewline: boolean): Promise<number> => {
+      let chars = 0
+      const origSplit = RegExp.prototype[Symbol.split]
+      const origLower = String.prototype.toLowerCase
+      const splitSpy = vi.spyOn(RegExp.prototype, Symbol.split).mockImplementation(function (
+        this: RegExp,
+        str: string,
+        limit?: number
+      ) {
+        if (this.source === '\\r?\\n') {
+          chars += str.length
+        }
+        return origSplit.call(this, str, limit)
+      })
+      const lowerSpy = vi.spyOn(String.prototype, 'toLowerCase').mockImplementation(function (
+        this: string
+      ) {
+        chars += this.length
+        return origLower.call(this)
+      })
+      try {
+        const piece = withNewline ? `${'x'.repeat(79)}\n` : 'x'.repeat(80)
+        const conn = makeMemorySshTransport((_cmd, index) => {
+          const { channel, stderr } = makeMemoryChannel((chunk, ch) => {
+            if (index === 1 && chunk.includes('mark')) {
+              setImmediate(() => ch.emit('data', 'HOLDER_HELD\n'))
+            }
+          })
+          setImmediate(() => {
+            for (let i = 0; i < packets; i++) {
+              channel.emit('data', piece)
+              stderr.emit('data', piece)
+            }
+            if (index === 1) {
+              channel.emit('data', '\nHOLDER_READY\n')
+            } else if (index === 2) {
+              channel.emit('data', '\nHOLDER_PROBE_READY\n')
+            } else {
+              channel.emit('exit', 0)
+              channel.emit('close', 0)
+            }
+          })
+          return channel
+        })
+        const holder = await startSshInstallLockHolder({ conn, host }, '/tmp/lock', first)
+        expect(holder).not.toBeNull()
+        holder?.release()
+        return chars
+      } finally {
+        splitSpy.mockRestore()
+        lowerSpy.mockRestore()
+      }
+    }
+
+    for (const withNewline of [true, false]) {
+      const charsN = await runScan(100, withNewline)
+      const chars10N = await runScan(1_000, withNewline)
+      expect(chars10N).toBeLessThan(charsN * 15)
+    }
+  })
+
+  it('handles answers with CRLF and refusal text split across packets', async () => {
+    const okConn = makeMemorySshTransport((_cmd, index) => {
+      const { channel } = makeMemoryChannel((chunk, ch) => {
+        if (index === 1 && chunk.includes('mark')) {
+          setImmediate(() => {
+            ch.emit('data', 'HOLDER_')
+            ch.emit('data', 'HELD\r\n')
+          })
+        }
+      })
+      setImmediate(() => {
+        if (index === 1) {
+          channel.emit('data', 'welcome')
+          channel.emit('data', '\r\nHOLDER_')
+          channel.emit('data', 'READY\r')
+          channel.emit('data', '\n')
+        } else if (index === 2) {
+          channel.emit('data', 'banner')
+          channel.emit('data', '\nHOLDER_PROBE_')
+          channel.emit('data', 'READY\r\n')
+        } else {
+          channel.emit('exit', 0)
+          channel.emit('close', 0)
+        }
+      })
+      return channel
+    })
+    const holder = await startSshInstallLockHolder({ conn: okConn, host }, '/tmp/lock', first)
+    expect(holder).not.toBeNull()
+    holder?.release()
+
+    for (const failOn of [2, 3] as const) {
+      const refusedConn = makeMemorySshTransport((_cmd, index) => {
+        const { channel, stderr } = makeMemoryChannel()
+        setImmediate(() => {
+          if (index === 1) {
+            channel.emit('data', '\nHOLDER_READY\n')
+          } else if (index === 2) {
+            if (failOn === 2) {
+              stderr.emit('data', 'mux_client_request_session: ')
+              stderr.emit('data', 'session request failed')
+            }
+            channel.emit('data', '\nHOLDER_PROBE_READY\n')
+          } else {
+            if (failOn === 3) {
+              stderr.emit('data', 'Session open ')
+              stderr.emit('data', 'refused by peer\r\n')
+            }
+            channel.emit('exit', 0)
+            channel.emit('close', 0)
+          }
+        })
+        return channel
+      })
+      expect(await startSshInstallLockHolder({ conn: refusedConn, host }, '/tmp/lock', first)).toBe(
+        null
+      )
+    }
   })
 })
