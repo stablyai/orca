@@ -67,21 +67,21 @@ export async function getRemoteFileTarget(
     const preferred = commit ? ['origin', upstream.remote] : [upstream.remote, 'origin']
     const preference = [...new Set([...preferred, ...urls.keys()])]
     const onlyRemote = urls.size === 1 ? [...urls.keys()][0] : ''
-    const defaultRemotes = [...new Set(['origin', upstream.remote, onlyRemote])].filter((name) =>
-      urls.has(name)
-    )
+    // An unrelated remote's default branch must not replace origin's, but may be all there is.
+    const defaultRemotes = () => {
+      const known = ['origin', upstream.remote].filter((name) => clone.hostedRemotes.has(name))
+      return known.length > 0 ? known : preference
+    }
     const unpublishedTarget = () =>
       commit
         ? linkTarget(clone, onlyRemote, commit)
-        : branchTarget(clone, upstream, defaultRemotes, onlyRemote)
+        : branchTarget(clone, upstream, defaultRemotes(), onlyRemote)
 
     fallback = unpublishedTarget()
     if (!commit) {
       await readExactRefs(git, clone.refs, [
         upstream.trackingRef,
-        ...defaultRemotes.map(
-          (remote) => clone.refs.get(`refs/remotes/${remote}/HEAD`)?.symref ?? ''
-        )
+        ...remoteHeads.map((ref) => clone.refs.get(ref)?.symref ?? '')
       ])
       fallback = unpublishedTarget()
     }
