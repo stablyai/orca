@@ -22,13 +22,16 @@ export function returnFocusAfterTabDrag(worktreeId: string): void {
   if (tab?.contentType !== 'terminal') {
     return
   }
-  focusTerminalTabSurface(tab.entityId, state.terminalLayoutsByTabId[tab.entityId]?.activeLeafId, {
+  const activeLeafId = state.terminalLayoutsByTabId[tab.entityId]?.activeLeafId
+  focusTerminalTabSurface(tab.entityId, activeLeafId, {
     refreshImeContext: true,
     shouldFocus: () => {
       const now = useAppStore.getState()
       return (
         (isFloatingWorkspaceId(worktreeId) || selectWorkspaceShown(now, worktreeId)) &&
         now.getActiveTab(worktreeId)?.id === tab.id &&
+        // The press that ended the drag may have picked another split.
+        now.terminalLayoutsByTabId[tab.entityId]?.activeLeafId === activeLeafId &&
         isFocusLeftByDrag(tab.entityId)
       )
     }
