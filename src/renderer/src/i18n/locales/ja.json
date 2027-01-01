@@ -894,7 +894,7 @@
       "defaultSurfaceServerDescription": "{{host}} が起動する Agent は、CLI やオーケストレーションワーカーを含め、この既定値を使います。このコンピュータから開く Agent には、このコンピュータの設定を使います。",
       "cliUpdateCheck": {
         "title": "Agent CLI の更新",
-        "description": "セッションの合間に、対応するローカル CLI を更新",
+        "description": "対応する CLI の更新を通知するか自動更新します（macOS、Linux）。その他は手動で更新してください。",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
@@ -30951,6 +30951,7 @@
         "commentFailed": "コメントを作成できませんでした",
         "projectCreateFailed": "Linear プロジェクトを作成できませんでした",
         "noApiKey": "API キーが保存されていません。",
+        "changedWhileTested": "テスト中にこの Linear 接続が変更されました。",
         "workspaceAuthExpired": "このワークスペースの Linear 認証は期限切れです。",
         "projectNameRequired": "プロジェクト名が必要です",
         "projectIdRequired": "プロジェクト ID が必要です",
@@ -31347,6 +31348,7 @@
         "hostUpdate": "先にホストを更新する必要があります",
         "attemptsExhausted": "何度か試しても完了しませんでした"
       },
+      "openAtLastTry": "前回の試行時、次のターミナルがプロジェクトのフォルダーで開いていました: {{names}}。まだ開いているものがあれば閉じてから、もう一度お試しください。",
       "finishPending": "{{distro}} ホストへの以前の移動はホスト側で完了しています。Orca は再起動時、または「再確認」ですぐに、ここでの処理を完了します。",
       "pathConflict": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: {{path}} はすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
       "pathConflictUnnamed": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: あるプロジェクトがすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
@@ -32672,7 +32674,14 @@
         "line": "{{host}} の gh はサインアウトしています。そこで <code>gh auth login</code> を実行してください。",
         "copy": "「{{text}}」をコピー"
       },
-      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ"
+      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ",
+      "worksAs": {
+        "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
+        "copy": "「{{text}}」をコピー",
+        "thisComputer": "このコンピュータ"
+      }
     },
     "upcoming": {
       "empty": "チャットで {{name}} に、スケジュールやイベント発生時に何かを実行するよう頼んでください。",
@@ -34584,7 +34593,10 @@
       "reachTeams": "{{name}} として Microsoft Teams に投稿",
       "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
       "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
-      "reachOwnName": "{{service}} で {{name}} として作業する"
+      "reachOwnName": "{{service}} で {{name}} として作業する",
+      "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に orca-bots として作業させることができます。",
+      "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に orca-bots として作業させることができます。",
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -36050,7 +36062,8 @@
       "tab": "メンバー",
       "search": "メンバーを検索",
       "youOwner": "自分 · オーナー",
-      "viewTabs": "タブを表示",
+      "lastChat": "最後のチャット: {{when}}",
+      "notOpened": "{{name}} をまだ開いていません",
       "removeAccess": "アクセス権を削除…",
       "noMatch": "一致するメンバーはいません。",
       "newSinceLooked": "前回確認以降の新着",
@@ -36178,11 +36191,9 @@
         "copyAdminLink": "管理者承認リンクをコピー",
         "checkAgain": "再確認",
         "useQrInstead": "代わりに QR コードを使用",
-        "step1Title": "Feishu または Lark を選択",
         "step2Title": "{{service}} で QR コードをスキャン",
         "manualShort": "手動で設定",
         "openInBrowser": "ブラウザで開く",
-        "showQr": "QR コードを表示",
         "tryIt": "{{service}} で試す",
         "tryItDm": "{{name}} にダイレクトメッセージ",
         "tryItGroup": "または {{name}} が参加しているグループでメンション",
@@ -36220,38 +36231,30 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console を開く",
-        "step1Tail": "<strong>Create Custom App</strong> をクリックして名前を <strong>{{name}}</strong> にするか、既存のアプリを使ってください。",
-        "step2": "<strong>Add Features</strong> で <strong>Bot</strong> を有効にします。<strong>Permissions & Scopes</strong> で次の権限 JSON を一括インポートしてください：",
-        "copyPermissions": "権限 JSON をコピー",
-        "step3": "<strong>Credentials & Basic Info</strong> で <strong>App ID</strong> と <strong>App Secret</strong> を下に貼り付け、<strong>接続</strong> をクリックしてください。",
-        "back": "戻る",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret を貼り付け",
-        "storageNote": "{{host}} に保存され、Orca Cloud には送信されません。接続後、残りのコンソール手順が表示されます。",
         "connect": "接続",
         "copyPairingCode": "ペアリングメッセージをコピー",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "アプリの所有者であることを確認するため、{{service}} で {{name}} にこのメッセージをダイレクトメッセージで送信してください。",
         "updateStorageNote": "{{host}} に保存され、Orca Cloud には送信されません。",
         "saveAndReconnect": "保存して再接続",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> を開き、新しい <strong>App Secret</strong> を下に貼り付けてください。別のアプリを使う場合は、このコネクターを削除してもう一度設定してください。"
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> を開き、新しい <strong>App Secret</strong> を下に貼り付けてください。別のアプリを使う場合は、このコネクターを削除してもう一度設定してください。",
+        "serverLabel": "{{service}} のアドレス（任意）",
+        "serverHint": "セルフホストの {{service}} 用：Developer Console のアドレス。{{site}} を使う場合は空のままにします。",
+        "serverUnreachable": "{{address}} で {{service}} サーバーが応答しませんでした。アドレスとネットワークを確認してください。",
+        "serverCertificate": "{{host}} は {{address}} の証明書を信頼していません。会社の証明書をインストールしてから、もう一度お試しください。",
+        "serverNeedsUpdate": "セルフホストの {{service}} には新しい Orca が必要です。{{host}} の Orca を更新してください。",
+        "serverOf": "{{service}} のアドレス：{{address}}"
       },
       "manualFinish": {
         "title": "{{service}} で完了する",
         "connectedLine": "接続済み · 永続接続が有効です",
-        "step1": "<strong>Events & Callbacks → Event configuration：</strong>Subscription mode を <strong>Receive events through persistent connection</strong> に設定し、<strong>Verify</strong> と <strong>Save</strong> をクリックしてください。",
-        "step2": "<strong>Add Events：</strong>メッセージイベントを追加します",
-        "copyMessageEvent": "im.message.receive_v1 をコピー",
-        "step2Hint": "Messenger タブ →「Message received」を選ぶか、名前で検索してください。",
-        "step3": "<strong>Callback configuration：</strong>永続接続を選択して <strong>Save</strong> し、次を追加してください",
-        "copyCallbackEvent": "card.action.trigger をコピー",
-        "step4": "<strong>Version Management & Release：</strong>バージョンを作成して公開してください。",
-        "step5": "テストのため <strong>{{service}} で {{name}} に DM</strong> を送信してください。",
-        "step5Pairing": "アカウントを確認・連携するため、このコードを添えて <strong>{{service}} で {{name}} に DM</strong> を送信してください。",
         "waiting": "最初のメッセージを待機中…",
         "openConsole": "{{service}} コンソールを開く",
-        "newCodeSoon": "新しいコードがまもなくここに表示されます。"
+        "newCodeSoon": "新しいコードがまもなくここに表示されます。",
+        "socketWaitingLine": "キーを確認しました · {{address}} とのライブ接続を待機中"
       },
       "region": {
         "feishu": "Feishu（中国本土）",
@@ -36325,6 +36328,27 @@
         "planLimitReached": "{{service}} のプラン上限に達しました",
         "planLimitDetail": "会社の {{service}} プランで今月使えるアプリ利用枠が残っていません。",
         "openAdmin": "{{service}} の管理画面を開く"
+      },
+      "steps": {
+        "createTitle": "アプリを作成",
+        "openConsole": "コンソールを開く",
+        "create": "<strong>Create Custom App</strong> を選び、<strong>Add Features</strong> で <strong>Bot</strong> を追加します。",
+        "permissionsTitle": "権限を追加",
+        "copyPermissions": "権限をコピー",
+        "permissions": "<strong>Permissions & Scopes</strong> の <strong>Batch import/export scopes</strong> に貼り付けます。",
+        "keysTitle": "キーを貼り付け",
+        "keys": "<strong>Credentials & Basic Info</strong> にあります。{{host}} だけに保存されます。",
+        "eventsTitle": "メッセージを受信",
+        "copyEvent": "イベントをコピー",
+        "events": "<strong>Events & Callbacks</strong> で <strong>Receive events through persistent connection</strong> を選び、<strong>Verify</strong> と <strong>Save</strong> をクリックします。<strong>Add Events</strong> で <strong>{{event}}</strong> を検索します。",
+        "callbackTitle": "ボタンを有効にする",
+        "copyCallback": "コールバックをコピー",
+        "callback": "<strong>Callback configuration</strong> で永続接続を選んで <strong>Save</strong> をクリックし、<strong>{{callback}}</strong> を追加します。",
+        "publishTitle": "アプリを公開",
+        "publish": "<strong>Version Management & Release</strong> でバージョンを作成して公開します。",
+        "testTitle": "{{name}} にメッセージを送信",
+        "pairTitle": "{{service}} で {{name}} にこのメッセージを送信",
+        "copyMessage": "メッセージをコピー"
       }
     },
     "toolOauth": {
@@ -36336,7 +36360,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。",
-      "ownerLeft": "{{owner}} さんは {{team}} のメンバーではなくなったため、{{bot}} の共有は解除されました。",
       "removeEnded": "{{bot}} を削除"
     },
     "windowMenu": {
@@ -36921,7 +36944,7 @@
     "unconfirmed": "未確認",
     "loading": "読み込み中…",
     "choose": "選択…",
-    "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticHelp": "対応する CLI を更新します。その他は手動で更新してください。",
     "automaticDefaultHelp": "Claude Code を更新します。さらに追加するには、もう一度選択してください。",
     "autoHelpLabel": "Agent CLI の自動更新について",
     "autoHelpTitle": "「自動更新」の対象",
@@ -38094,9 +38117,7 @@
     "alreadyOpen": "このファイルはそのワークスペースですでに開いています。",
     "failed": "タブをそのワークスペースに移動できませんでした。",
     "otherHost": "タブを移動できるのは同じホスト上のワークスペース間だけです。",
-    "menuItem": "ワークスペースへ移動…",
-    "title": "タブをワークスペースへ移動",
-    "description": "同じホスト上のワークスペースを選択してください。"
+    "menuItem": "ワークスペースへ移動"
   },
   "pullRequestSidebar": {
     "changes": "変更点",
@@ -38113,6 +38134,16 @@
     "statusRefreshFailed": "ステータスを更新できませんでした",
     "writePermissionDenied": "この {{review}} を変更する権限がありません。",
     "writeUnreachable": "{{host}} に接続できません。",
-    "writeFailureDetails": "詳細"
+    "writeFailureDetails": "詳細",
+    "branchNotCheckedOut": "このブランチはここではチェックアウトされていません。",
+    "convertToDraft": "下書きに変換",
+    "fixChecks": "チェックを修正",
+    "inMergeQueue": "マージキュー内で待機中",
+    "leaveQueue": "キューから外す",
+    "moreConflictingFiles": "ほか {{count}} 件",
+    "queued": "キュー待ち",
+    "readyForReview": "レビュー可能にする",
+    "resolveComments": "コメントを解決",
+    "resolveConflicts": "競合を解決"
   }
 }

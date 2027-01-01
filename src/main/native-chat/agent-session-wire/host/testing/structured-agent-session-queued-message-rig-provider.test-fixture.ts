@@ -41,6 +41,7 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   restartable?: true
   /** Whether a start now would run a newer Claude than the live child; yes by default. */
   newerCliInstalled?: () => Promise<boolean>
+  noteCliUpdated?: () => void
   /** Startup never answers; queued input cannot run. */
   starting?: true
   /** Wait for stopped work to end or grace expiry before closing the child. */
@@ -109,7 +110,10 @@ export function createQueuedRigProvider(
   })
   const scripted: StructuredAgentSessionAdapter = {
     ...(options.agent === 'claude'
-      ? { newerCliInstalled: options.newerCliInstalled ?? (async () => true) }
+      ? {
+          newerCliInstalled: options.newerCliInstalled ?? (async () => true),
+          noteCliUpdated: options.noteCliUpdated
+        }
       : {}),
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     open: (input) => {
