@@ -45,7 +45,7 @@ export type ConfirmationDialogOptions = {
     inputs: ConfirmationDialogField[]
     onConfirmed: (values: Record<string, string>) => void
   }
-  /** For a question asked from a list's menu: takes the keyboard when the dialog closes, before the front tab may. */
+  /** For a question asked from a list's menu: takes the keyboard on close when the opener is gone, before the front tab may. */
   returnFocus?: () => void
   /** Aborting dismisses the prompt, queued or showing, and resolves it as cancelled. */
   signal?: AbortSignal

@@ -28,7 +28,7 @@ export type ConfirmationDialogRequest = {
 
 /** The aria-labelledby fallback covers DropdownMenu only, excluding ContextMenu and submenus. */
 function restoreTarget(opener: Element | null | undefined): HTMLElement | null {
-  if (!(opener instanceof HTMLElement)) {
+  if (!(opener instanceof HTMLElement) || opener === document.body) {
     return null
   }
   if (opener.isConnected) {
@@ -187,13 +187,11 @@ export function ConfirmationDialogSurface({
         }}
         // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
         onCloseAutoFocus={() => {
-          if (document.activeElement === document.body) {
+          const opener = restoreTarget(displayedRequest?.opener)
+          if (!opener && document.activeElement === document.body) {
             options?.returnFocus?.()
           }
-          returnFocusAfterCancel(
-            restoreTarget(displayedRequest?.opener),
-            displayedRequest?.fromFloatingWorkspace
-          )
+          returnFocusAfterCancel(opener, displayedRequest?.fromFloatingWorkspace)
         }}
       >
         {options?.media ? (
