@@ -1,6 +1,6 @@
 import { Users } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 /** A variant launched through its base agent keeps that agent's logo, marked by a corner badge. */

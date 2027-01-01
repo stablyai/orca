@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { WorktreeSortOrderUpdate } from '../../../../../shared/worktree/metadata/sort-order-update'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeSortOrderUpdate } from '#shared/worktree/metadata/sort-order-update'
 
 export type WorktreeRename = {
   oldWorktreeId: string

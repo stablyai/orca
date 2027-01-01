@@ -1,3 +1,4 @@
+import type { BotRequestAsker } from './bots/access/bot-acts-for'
 import type { BotAgentSetup } from './bots/settings/bot-agent-setup'
 
 /** 'new': a new conversation in the bot's folder each run; 'chat': continue the bot's Chat, or the
@@ -50,11 +51,17 @@ export type AutomationBotTarget = {
   /** Whose Home Chat its "chat" runs and results use, and whom its runs act for: a teammate's account
    *  id; absent is the owner. Host-set only. Older hosts drop it. */
   home?: string
+  /** Whom its runs read and start work for, when a turn for someone who may only ask made it; its posts
+   *  and results stay the owner's. Host-set only. Older hosts drop it. */
+  isFor?: BotRequestAsker
 }
 
-/** A run in its own conversation leaves a note in Chat unless the bot is to react to it. */
+/** The bot can react to words. A page without words always reaches Chat as a note. */
 export function takesBotResultNote(
-  target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'>
+  target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'>,
+  words?: string
 ): boolean {
-  return target.resultsTo === 'chat' && target.runsIn === 'new' && !target.letBotReact
+  return (
+    target.resultsTo === 'chat' && target.runsIn === 'new' && (!target.letBotReact || words === '')
+  )
 }

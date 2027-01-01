@@ -21,12 +21,12 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { findWslHostForDistro, localRepo, wslMoveRowIsHere } from './wsl-move-scope-rows'
 
@@ -39,7 +39,7 @@ export type WslMoveLeftOutProject = WslMoveRowRef & {
   hasOutsideFolders?: boolean
 }
 
-export type WslMoveLeftOutStep = 'add' | 'remove'
+type WslMoveLeftOutStep = 'add' | 'remove'
 
 type LeftOutState = Pick<AppState, 'repos' | 'folderWorkspaces' | 'runtimeEnvironments'>
 

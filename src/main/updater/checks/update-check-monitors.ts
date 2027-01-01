@@ -32,6 +32,7 @@ export class UpdateCheckMonitors {
       checks: UpdateChecks
       teamRules: TeamUpdateRules
       nudges: UpdateNudgeCampaign
+      invalidateActiveDownload?: () => void
     }
   ) {}
 
@@ -110,7 +111,7 @@ export class UpdateCheckMonitors {
   }
 
   start(options?: { lastUpdateCheckAt?: number | null; forceImmediate?: boolean }): void {
-    const { settings, check, status, schedule, checks } = this.updater
+    const { settings, check, status, schedule, checks, nudges } = this.updater
     void this.checkForNudge()
     const checkDailyOnWake = () => {
       void this.checkForNudge()
@@ -120,8 +121,14 @@ export class UpdateCheckMonitors {
       if (
         check.launchPending ||
         status.current.state === 'checking' ||
-        status.current.state === 'downloading'
+        status.current.state === 'downloading' ||
+        (status.current.state === 'downloaded' &&
+          !schedule.isTeamPolicyCheckPending &&
+          !nudges.isAwaitingOutcome)
       ) {
+        return
+      }
+      if (!schedule.isTeamPolicyCheckPending && schedule.isRetryBackoffActive()) {
         return
       }
       if (dailyCheckDelayMs(settings.lastCheckAt()) === 0) {
@@ -135,10 +142,12 @@ export class UpdateCheckMonitors {
   }
 
   applyTeamPolicyChange(next: TeamUpdatePolicy | undefined): void {
-    const { settings, status, schedule, results, checks, teamRules } = this.updater
+    const { settings, status, schedule, results, checks, teamRules, invalidateActiveDownload } =
+      this.updater
     if (isTeamUpdatesDisabled(next, app.getVersion())) {
       schedule.clear()
       results.cancelBackgroundCheck({ includeUserInitiated: true })
+      invalidateActiveDownload?.()
       if (
         status.current.state === 'available' ||
         status.current.state === 'downloading' ||

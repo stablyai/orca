@@ -1,11 +1,11 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   composeWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { AppState } from '../../../types'

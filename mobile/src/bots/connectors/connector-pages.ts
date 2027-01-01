@@ -1,5 +1,5 @@
 // The pages Connectors opens in place of its list; `from` is where a setup's Close returns.
-import type { GoogleServiceChoice } from '../../../../src/shared/google/google-scopes'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
 
 /** What Google's sign-in asks for; absent services: what the account has, else all. */
 export type GoogleSignInAsk = {

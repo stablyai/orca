@@ -18,6 +18,7 @@ import {
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
+import { isLarkStopWord } from './lark-group-stream'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
@@ -130,16 +131,20 @@ export class LarkRouter {
     event: LarkInboundMessageEvent,
     run: (onQueued?: () => void) => Promise<void>
   ): Promise<void> {
-    const { appId, chatId, chatType, threadId } = event
-    const key =
-      threadId ||
-      (chatType === 'p2p' ? chatId : findLarkGroupThread(this.deps.stateStore, event)?.threadId)
+    const { appId, chatId, chatType, threadId, rootId, messageId } = event
+    const known = chatType === 'p2p' ? null : findLarkGroupThread(this.deps.stateStore, event)
+    // A chain of quotes, with the thread on its question, goes by the message its quotes name as first.
+    const ownQueue = known ? known.threadId.startsWith('omt_') || known.openedByRun : true
+    const topicId = ownQueue ? threadId : undefined
+    const chain = known?.rootMessageId ?? (rootId || messageId)
+    const key = topicId || (chatType === 'p2p' ? chatId : chain)
+    // The question a new thread is on may still be loading, and its chat goes on in the thread.
+    const question = topicId && !known && this.topicQueues.get(`${appId}:${rootId}`)
     // A topic never releases early: its next message looks for the chat this one opens.
-    return key
-      ? runSerializedByKey(this.topicQueues, `${appId}:${key}`, (release) =>
-          run(threadId ? undefined : release)
-        )
-      : run()
+    return runSerializedByKey(this.topicQueues, `${appId}:${key}`, async (release) => {
+      await question
+      return run(topicId ? undefined : release)
+    })
   }
 
   /** The thread a group message continues; a run that failed to start leaves its thread to people. */
@@ -178,6 +183,22 @@ export class LarkRouter {
     await onUnaskedMessage({ app, bot, event, text: text ?? '' })
   }
 
+  /** Whether the word "stop" needs nothing more: it stopped the chain, or was said to a colleague. */
+  private async stopsChain(
+    asker: Parameters<typeof larkRoleNow>[1],
+    { appId, threadId }: LarkThreadRecord,
+    toAssistant: boolean
+  ): Promise<boolean> {
+    if (!larkRoleNow(this.deps, asker)) {
+      return false
+    }
+    const id = larkConversationExternalId(appId, threadId)
+    // Not to the assistant, it stops only the open request it quotes.
+    const request = toAssistant ? undefined : (asker.event.parentId ?? '')
+    const stop = this.deps.onStopRequested?.(appId, id, undefined, undefined, request)
+    return Boolean(await stop) || !toAssistant
+  }
+
   private async routeAdmitted(
     receivedBy: LarkAppCredential,
     event: LarkInboundMessageEvent,
@@ -194,6 +215,21 @@ export class LarkRouter {
     const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
     const thread = isGroup ? this.openThreadOf(event) : null
+    const inChain = event.threadId ? null : thread
+    // People also quote each other. When Lark can't say whom, it counts as neither: like a follow-up
+    // in a thread, which never wakes a chat that was left nor answers a stranger.
+    // A quote of the assistant that names only other people is for them.
+    const toOther = isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId)
+    const quotedBot =
+      inChain && !mentionedBot && !toOther
+        ? await this.deps.quotesAssistant?.(app, event)
+        : undefined
+    if (inChain && isLarkStopWord(text ?? '')) {
+      const asker = { app, bot, event, isGroup, mentionedBot: true }
+      if (await this.stopsChain(asker, inChain, mentionedBot || quotedBot === true)) {
+        return
+      }
+    }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
@@ -209,14 +245,14 @@ export class LarkRouter {
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
-      mentioned: mentionedBot,
-      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
+      mentioned: mentionedBot || quotedBot === true,
+      addressedToOther: toOther || quotedBot === false,
       bufferTeammate: Boolean(thread),
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
     })
     if (decision.kind === 'notice') {
-      if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
+      if ((await this.deps.sendNotice(app, event, decision.text, decision.noticeKind)) === false) {
         decision.releaseNotice()
       }
       return
@@ -256,6 +292,7 @@ export class LarkRouter {
         role: decision.role,
         isGroup,
         ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
+        ...(quotedBot ? { quotedBot } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),
@@ -345,7 +382,7 @@ export class LarkRouter {
         : null
       this.promptCards.markSettled(mapKey)
       return open
-        ? openLarkQuestionCard(externalId, open)
+        ? openLarkQuestionCard(this.deps.stateStore, externalId, open)
         : staleLarkCard(prompt?.title ?? bot.name)
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, {

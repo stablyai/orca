@@ -77,7 +77,7 @@ function surfaceIdsDiffer(
   return false
 }
 
-export type SessionTitlePublishersHost = {
+type SessionTitlePublishersHost = {
   getGraphStatus(): RuntimeGraphStatus
   getWindowId(): number | null
   getRendererGeneration(): string | null

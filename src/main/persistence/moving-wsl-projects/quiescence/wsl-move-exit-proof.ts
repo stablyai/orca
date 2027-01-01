@@ -1,6 +1,7 @@
 // Require a complete daemon census under the move fence; unavailable evidence cannot prove exit.
 import {
   parsePtySessionId,
+  PTY_SESSION_ID_SEPARATOR,
   WORKTREE_ID_SEPARATOR
 } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
@@ -12,12 +13,19 @@ import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { SessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import type { WslMoveOtherDaemon } from '#shared/wsl-move/wsl-move-other-daemon'
+import type { WslMoveLiveTerminalKind } from '#shared/wsl-move/wsl-move-live-terminal'
 import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { errorMessage } from '#shared/errors/error-message'
 
 export type WslMoveExitProof =
   | { verdict: 'exited' }
-  | { verdict: 'live'; sessionIds: string[]; terminalNames: string[] }
+  | {
+      verdict: 'live'
+      sessionIds: string[]
+      terminalNames: string[]
+      liveTerminal: WslMoveLiveTerminalKind
+    }
   | {
       verdict: 'unverifiable'
       reason: string
@@ -35,14 +43,14 @@ type KnownFolders = WslMoveSavedFolders & { from: 'reported' | 'saved' }
 type CensusSession = Pick<SessionInfo, 'sessionId' | 'isAlive' | 'cwd' | 'wslDistro'>
 
 /** An in-process terminal: `cwd` is where it started, and nothing reports a later move. */
-export type WslMoveFallbackSession = {
+type WslMoveFallbackSession = {
   id: string
   cwd: string
   worktreeId?: string
   wslDistro?: string | null
 }
 
-export type WslMoveExitProofSources = {
+type WslMoveExitProofSources = {
   /** Null unless every daemon generation answered. */
   listSessions: () => Promise<readonly CensusSession[] | null>
   /** Degraded-mode PTYs absent from daemon censuses. */
@@ -109,6 +117,7 @@ async function proveFromCensus(
       .filter((session) => session.isAlive)
       .map(async ({ sessionId, cwd, wslDistro }) => ({
         sessionId,
+        kind: terminalKind(sessionId, parsePtySessionId(sessionId).worktreeId, scope, area),
         attribution: attributeTerminal(
           { sessionId, ownerId: parsePtySessionId(sessionId).worktreeId, wslDistro },
           cwd
@@ -122,6 +131,10 @@ async function proveFromCensus(
   )
   const fallbackTerminals = fallback.map(({ id, cwd, worktreeId, wslDistro }) => ({
     sessionId: id,
+    kind:
+      worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+        ? ('floating' as const)
+        : terminalKind(id, fallbackOwnerId(id, worktreeId), scope, area),
     attribution: attributeTerminal(
       { sessionId: id, ownerId: fallbackOwnerId(id, worktreeId), wslDistro },
       { folders: cwd ? [cwd] : [], complete: true, from: 'reported' },
@@ -135,9 +148,19 @@ async function proveFromCensus(
   const namesOf = (ids: readonly string[]): string[] => [
     ...new Set(ids.flatMap((id) => sources.terminalName(id) ?? []))
   ]
-  const live = idsOf([...daemonTerminals, ...fallbackTerminals], 'in-scope')
+  const terminals = [...daemonTerminals, ...fallbackTerminals]
+  const live = idsOf(terminals, 'in-scope')
   if (live.length > 0) {
-    return { verdict: 'live', sessionIds: live, terminalNames: namesOf(live) }
+    const kinds = new Set(
+      terminals.flatMap(({ attribution, kind }) => (attribution === 'in-scope' ? [kind] : []))
+    )
+    const [kind] = kinds
+    return {
+      verdict: 'live',
+      sessionIds: live,
+      terminalNames: namesOf(live),
+      liveTerminal: kinds.size === 1 ? kind : 'mixed'
+    }
   }
   const unknown = idsOf(daemonTerminals, 'unknown')
   if (unknown.length > 0) {
@@ -198,23 +221,51 @@ function fallbackOwnerId(id: string, worktreeId: string | undefined): string | n
   )
 }
 
+function belongsToMove(
+  sessionId: string,
+  ownerId: string | null,
+  scope: WslMoveExitProofScope,
+  { scopeKeys }: MoveArea
+): boolean {
+  return (
+    scope.sessionIds.has(sessionId) ||
+    (ownerId !== null && scopeKeys.has(comparableKey(ownerId, scope)))
+  )
+}
+
+function terminalKind(
+  sessionId: string,
+  ownerId: string | null,
+  scope: WslMoveExitProofScope,
+  area: MoveArea
+): WslMoveLiveTerminalKind {
+  if (belongsToMove(sessionId, ownerId, scope, area)) {
+    return 'moved_listed'
+  }
+  if (sessionId.startsWith(`${FLOATING_TERMINAL_WORKTREE_ID}${PTY_SESSION_ID_SEPARATOR}`)) {
+    return 'floating'
+  }
+  return ownerId === null ? 'no_owner' : 'other_project'
+}
+
 function attributeTerminal(
   terminal: { sessionId: string; ownerId: string | null; wslDistro?: string | null },
   known: KnownFolders,
   scope: WslMoveExitProofScope,
-  { scopeKeys, roots }: MoveArea,
+  area: MoveArea,
   folderPath: WslMoveExitProofSources['folderPath']
 ): Attribution {
   const { sessionId, ownerId, wslDistro } = terminal
-  if (
-    scope.sessionIds.has(sessionId) ||
-    (ownerId !== null && scopeKeys.has(comparableKey(ownerId, scope)))
-  ) {
+  if (belongsToMove(sessionId, ownerId, scope, area)) {
     return 'in-scope'
   }
   const ownRoot = ownerId === null ? null : ownerRoot(ownerId, scope, folderPath)
   const attributions = known.folders.map((cwd) =>
-    attributeByCwd({ cwd, wslDistro }, scope, movedRootsFor(cwd, ownRoot, known.from, scope, roots))
+    attributeByCwd(
+      { cwd, wslDistro },
+      scope,
+      movedRootsFor(cwd, ownRoot, known.from, scope, area.roots)
+    )
   )
   // Another workspace's shell can still be in a moved folder.
   if (attributions.includes('in-scope')) {

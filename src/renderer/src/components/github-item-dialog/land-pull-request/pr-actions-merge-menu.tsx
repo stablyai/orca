@@ -11,8 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import type { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
-import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
-import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -21,6 +21,7 @@ export function PRActionsMergeMenu({
   itemUrl,
   mergePending,
   mergeDisabled,
+  mergeUnverified,
   canMergeWithRepoContext,
   mergePresentation,
   mergeMethods,
@@ -30,6 +31,7 @@ export function PRActionsMergeMenu({
   itemUrl: string
   mergePending: boolean
   mergeDisabled: boolean
+  mergeUnverified: boolean
   canMergeWithRepoContext: boolean
   mergePresentation: ReturnType<typeof presentGitHubPRMergeState>
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
@@ -78,7 +80,11 @@ export function PRActionsMergeMenu({
       <DropdownMenuContent align="start" className="w-52">
         {mergePresentation.autoMergeAction && (
           <DropdownMenuItem
-            disabled={!canMergeWithRepoContext || mergePending}
+            disabled={
+              !canMergeWithRepoContext ||
+              mergePending ||
+              (mergeUnverified && mergePresentation.autoMergeAction.kind === 'enable')
+            }
             onSelect={() => onAutoMerge()}
           >
             <GitMerge className="size-4" />

@@ -7,6 +7,7 @@ import {
 import { cliCaller } from '../automations/automation-caller-chat'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
+import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
@@ -234,7 +235,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...linearIssueLink,
       // An explicit empty value clears the stored comment.
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
-      workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
+      workspaceStatus: getPresentNonBlankStringFlag(flags, 'workspace-status'),
       ...readFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true
@@ -276,13 +277,17 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
+    const force = flags.get('force') === true
+    if (!force) {
+      await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
+    }
     const result = await requestWorktreeRemoval(
       client,
       {
         worktree,
         hostId,
         ...(caller ? { caller } : {}),
-        force: flags.get('force') === true,
+        force,
         deleteBranch: flags.get('delete-branch') === true,
         runHooks: flags.get('run-hooks') === true,
         // Archive failure waivers protect user data separately from --force's PTY-stop waiver.

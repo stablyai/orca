@@ -4,7 +4,7 @@ import { getPlatformManifestStatus, type PlatformManifestStatus } from './update
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import {
   applyReleaseDelay,
   fetchOlderReleaseTagsWithStatus,

@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { joinSentences } from '../../../../../../shared/text/sentence-joining'
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { joinSentences } from '#shared/text/sentence-joining'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
-  getHostModelCapabilitySummary,
   getRuntimeCapabilitiesSummary,
   type RuntimeHostDetails
 } from '../catalog/runtime-environment-host-details'
@@ -52,7 +51,6 @@ export function RuntimeServerRowDetails({
   // Lead with explanatory copy; keep raw diagnostic errors collapsed for copying.
   const [errorOpen, setErrorOpen] = useState(false)
   const runtimeStatus = details?.runtimeStatus ?? null
-  const hostModelSummary = getHostModelCapabilitySummary(runtimeStatus, t)
   const updateError = remoteUpdate?.phase === 'failed' ? remoteUpdate.error : null
   const blocked = details?.compatibility?.kind === 'blocked'
   const rawError = [blocked ? null : problem, updateError].filter(Boolean).join('\n')
@@ -121,7 +119,6 @@ export function RuntimeServerRowDetails({
           </>
         ) : null}
       </dl>
-      {hostModelSummary ? <p className="text-muted-foreground">{hostModelSummary}</p> : null}
       {children}
       {rawError ? (
         <div className="space-y-1.5">

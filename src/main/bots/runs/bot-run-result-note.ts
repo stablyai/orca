@@ -93,12 +93,13 @@ export async function leave(
   deps: BotRunNoteDependencies,
   result: BotRunResult,
   outcome: AutomationResultNote['outcome'],
-  text: string
+  text: string,
+  resultWithPages?: string
 ): Promise<{ error?: string }> {
   const shouldLeave =
     outcome === 'couldNotFinish'
       ? result.target.runsIn === 'new'
-      : takesBotResultNote(result.target)
+      : takesBotResultNote(result.target, text)
   if (!shouldLeave) {
     return {}
   }
@@ -106,7 +107,7 @@ export async function leave(
     await deps.noteToChat(
       result.bot,
       deps.homeOf(result.bot, result.automation.bot),
-      botRunResultNote(result, outcome, text)
+      botRunResultNote(result, outcome, text, resultWithPages)
     )
     return {}
   } catch (error) {
@@ -118,7 +119,8 @@ export async function leave(
 function botRunResultNote(
   { automation, bot, run, sessionId }: BotRunResult,
   outcome: AutomationResultNote['outcome'],
-  result: string
+  result: string,
+  resultWithPages?: string
 ): AutomationResultNote {
   return makeAutomationResultNote({
     automationId: automation.id,
@@ -129,6 +131,7 @@ function botRunResultNote(
     trigger: hasAutomationSchedule(automation) ? 'schedule' : 'event',
     outcome,
     result,
+    resultWithPages,
     at: Date.now()
   })
 }

@@ -1,6 +1,7 @@
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
+  AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalTurnLifecycle
 } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -12,12 +13,18 @@ import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { rootAssistantProseWithPages } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import {
+  nativeChatVisualDirectiveLines,
+  withoutNativeChatVisualDirectiveLines
+} from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   hasBackgroundWorkSince,
   type LiveBackgroundWorkListener,
   type LiveBackgroundWorkSummary
 } from '#shared/agent-status/child-work/agent-background-work'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { awakeNow } from '../../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 
@@ -65,8 +72,55 @@ export function createBackgroundWait(
       cap = { expired: () => clock.awakeFor() >= opts.limitMs, stop: () => done.resolve() }
       void clock.limit(done.promise, opts.limitMs).then((r) => r === 'timed_out' && opts.onExpire())
     },
+    /** A continuation's own work gets a full wait, not what the cut turn left of it. */
+    restart: () => (cap?.stop(), (cap = waiting = undefined)),
     stop: () => (cap?.stop(), off())
   }
+}
+
+type RunReply = { message: string; markedBotReply?: string }
+
+export function runTurnReply(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string,
+  outcome: AgentJournalTurnOutcome | null,
+  proseOf?: typeof rootAssistantProseWithPages
+): RunReply {
+  const reply = structuredAgentSessionTurnReply(items, turnItemId, proseOf)
+  if (outcome && outcome !== 'success') {
+    return { message: reply.prose }
+  }
+  return {
+    message: reply.botProse || reply.prose,
+    ...(outcome === 'success' && reply.markedBotReply
+      ? { markedBotReply: reply.markedBotReply }
+      : {})
+  }
+}
+
+export function runReplyWithPages(words: RunReply, drawn?: RunReply) {
+  return {
+    message: words.message,
+    ...(drawn ? pagesBeside(words.message, drawn.message) : {}),
+    // A separate page can be invisible to the text reader. Both readings must be marked.
+    ...(words.markedBotReply && drawn?.markedBotReply
+      ? { markedBotReply: drawn.markedBotReply }
+      : {})
+  }
+}
+
+/** Set only where the answer holds a page its words leave out; every word of `message` stays. */
+function pagesBeside(message: string, drawn: string): { messageWithPages?: string } {
+  if (!drawn.trim() || drawn === message) {
+    return {}
+  }
+  const words = message.trim()
+  if (withoutNativeChatVisualDirectiveLines(drawn).includes(words)) {
+    return { messageWithPages: drawn }
+  }
+  // A page can outrank words said before it, so the page's own reading may have left some out.
+  const pages = nativeChatVisualDirectiveLines(drawn)
+  return pages.length > 0 ? { messageWithPages: [message, ...pages].join('\n\n') } : {}
 }
 
 type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
@@ -166,12 +220,12 @@ export function resolveRunBackgroundWork(
     if (!outcome || outcome === 'success' || takenOver) {
       return null
     }
+    const own = !isMixed(entry) && !isJoined(entry)
     return {
       outcome,
-      message:
-        isMixed(entry) || isJoined(entry)
-          ? ''
-          : structuredAgentSessionTurnReply(items, entry.itemId).prose,
+      // A usage limit is followed from the turn it cut, unless another message shares that turn.
+      ...(own ? { turnItemId: entry.itemId } : {}),
+      message: own ? runTurnReply(items, entry.itemId, outcome).message : '',
       ...(outcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, entry.itemId),
@@ -180,7 +234,7 @@ export function resolveRunBackgroundWork(
         : {})
     }
   }
-  const success = () => {
+  const success = (proseOf?: typeof rootAssistantProseWithPages) => {
     let joined:
       | { unavailable: 'shared' | 'unattributed' }
       | NonNullable<ReturnType<typeof failureOf>>
@@ -212,17 +266,9 @@ export function resolveRunBackgroundWork(
       if (failure) {
         return failure
       }
-      const { botProse, prose, markedBotReply } = structuredAgentSessionTurnReply(
-        items,
-        entry.itemId
-      )
-      const text = botProse || prose
-      if (text.trim()) {
-        return {
-          outcome: 'success' as const,
-          message: text,
-          ...(outcome === 'success' && markedBotReply ? { markedBotReply } : {})
-        }
+      const reply = runTurnReply(items, entry.itemId, outcome, proseOf)
+      if (reply.message.trim()) {
+        return { outcome: 'success' as const, ...reply }
       }
     }
     return joined ?? { outcome: 'success' as const, message: '' }
@@ -247,8 +293,15 @@ export function resolveRunBackgroundWork(
   if (failed) {
     return failed
   }
-  const ended = success()
-  return active && 'outcome' in ended && ended.outcome === 'success'
-    ? { ...ended, backgroundTimedOut: true as const }
-    : ended
+  const said = success()
+  if (!('outcome' in said) || said.outcome !== 'success') {
+    return said
+  }
+  // Pages only add to the run's verdict; they never replace a failure or another message's turn.
+  const drawn = success(rootAssistantProseWithPages)
+  const ended = {
+    outcome: said.outcome,
+    ...runReplyWithPages(said, 'outcome' in drawn ? drawn : undefined)
+  }
+  return active ? { ...ended, backgroundTimedOut: true as const } : ended
 }

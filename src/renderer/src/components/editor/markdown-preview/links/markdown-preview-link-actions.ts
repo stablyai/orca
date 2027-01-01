@@ -5,7 +5,7 @@ import {
   currentWindowKey,
   ownerWindowKeyOfWorkspace
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
@@ -16,8 +16,7 @@ import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
@@ -38,7 +37,10 @@ import {
   markdownPreviewLinkEditorOpener
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
-import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
+import {
+  createMarkdownFileOpenRequest,
+  preferRepositoryRootHref
+} from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import {
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
@@ -133,13 +135,7 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  // Why: taken before the lookup, so a slow host cannot put this click ahead of a newer one.
-  const clickOrder = takeLinkOpenOrder()
-  let request: (() => boolean) | undefined
-  const beginFileOpen = (): (() => boolean) => {
-    request ??= beginLinkOpenRequest(clickOrder)
-    return request
-  }
+  const beginFileOpen = createMarkdownFileOpenRequest()
   const activeAtClick = useAppStore.getState().activeWorktreeId
   const source = { ...context, sourceFilePath: filePath, worktreeId: sourceRoutingWorktreeId }
   const href = await preferRepositoryRootHref(

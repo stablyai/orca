@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { readWorkerDock, workerDockSession, type WorkerDockReadOptions } from './worker-dock-read'
-import type { WorkerDockSnapshot } from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import type { WorkerDockElsewhereActivitySource } from './worker-dock-elsewhere-activity'
 import { workerDockElsewhereSignature, type WorkerDockElsewhereRead } from './worker-dock-elsewhere'
 import {

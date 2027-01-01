@@ -25,6 +25,7 @@ import { windowOwns } from '../session-tabs/person/person-workspace-target'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimeWindow, RuntimeWindowDeps } from './runtime-window-contract'
 import { WindowOwnershipService } from './window-ownership'
+import { createRuntimeEnvironmentTitleNames } from './runtime-environment-title-names'
 import { notifyWindowOwnershipResumed } from './window-ownership-resume'
 import type { WindowTarget } from './window-target'
 
@@ -34,6 +35,7 @@ type WindowGrids = Pick<
 >
 
 export class RuntimeWindowPart implements RuntimeWindow {
+  readonly environmentTitleNames = createRuntimeEnvironmentTitleNames()
   readonly graphAuthority = new WindowGraphAuthority({
     getRendererEpoch: () => this.rendererGraphEpoch,
     isFrozenForQuit: () => this.isFrozenForQuit()

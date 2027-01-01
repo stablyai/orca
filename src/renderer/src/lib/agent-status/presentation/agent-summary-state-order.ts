@@ -1,4 +1,4 @@
-import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 
 /** The states of a workspace's agents, most pressing first. */
 export const SUMMARY_STATE_ORDER: readonly AgentListStatus[] = [

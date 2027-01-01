@@ -1,11 +1,11 @@
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { normalizeWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { normalizeWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
   type WorkspaceCleanupApplyResult,
   type WorkspaceCleanupRun,
   type WorkspaceCleanupRunTrigger
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { resolveWorkspaceCleanupPreviewInput } from './workspace-cleanup-enabled-rules'

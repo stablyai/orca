@@ -1,12 +1,12 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   TERMINAL_HISTORY_NOT_WRITTEN,
   type WorkspaceSleepOutcome
-} from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '#shared/errors/error-message'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */
@@ -30,7 +30,7 @@ function describeSleepFailure(error: unknown): string {
   if (detail.includes(TERMINAL_HISTORY_NOT_WRITTEN)) {
     return translate(
       'auto.components.sidebar.sleep.worktree.flow.output.unsaved',
-      "Some terminal output couldn't be saved to disk, so the workspace was kept open. Check the free disk space and try again."
+      "Some terminal output couldn't be saved to disk, so the workspace was kept open. Make sure the disk has free space and Orca can access its data folder, then try again."
     )
   }
   if (detail.includes('legacy')) {

@@ -46,5 +46,6 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
       tabId: string,
       event: FirstWorkBranchRenameEvent
     ) => string | undefined
+    isAgentOfOtherWorkspace?: (worktreeId: string, event: FirstWorkBranchRenameEvent) => boolean
     onRenamed: (repoId: string) => void
   }

@@ -3,7 +3,7 @@ import {
   QUEUE_SENT_TIME_SQL,
   SEND_QUEUED_CARD_SQL
 } from '../database/journal-submission-window-indexes'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
@@ -103,6 +103,38 @@ function prepareStatusRead(scope: JournalSqlScope, sql: string) {
       throw error
     }
     return scope.db.prepare(sql.replace(/INDEXED BY journal_submission_\w+/g, ''))
+  }
+}
+
+/** The payload index supplies only a lower bound. Walk back in admission order to the
+ * last matching attempt or any accepted send, even when the clock has moved backwards. */
+export function journalDomainPreviousRefusal(
+  scope: JournalSqlScope,
+  fingerprint: string,
+  ordinal: number
+) {
+  if (!Number.isFinite(ordinal)) {
+    return null
+  }
+  const row = prepareStatusRead(
+    scope,
+    `SELECT item_id,dispatch_state,payload_json FROM journal_submission_attempts
+     INDEXED BY journal_submission_ordinal
+     WHERE session_id=+? AND epoch=+? AND current=1 AND ordinal<?
+       AND ordinal>=(
+         SELECT ordinal FROM journal_submission_attempts INDEXED BY journal_submission_echo
+         WHERE session_id=+? AND epoch=+? AND current=1 AND fingerprint=? AND ordinal<?
+         ORDER BY submitted_at DESC,ordinal DESC LIMIT 1
+       )
+       AND (fingerprint=? OR dispatch_state='accepted')
+     ORDER BY ordinal DESC LIMIT 1`
+  ).get(...scope.prefix, ordinal, ...scope.prefix, fingerprint, ordinal, fingerprint)
+  if (!row || scope.examined(row).dispatch_state !== 'rejected') {
+    return null
+  }
+  return {
+    itemId: String(row.item_id),
+    input: scope.decode<AgentJournalSubmission>(row.payload_json)
   }
 }
 

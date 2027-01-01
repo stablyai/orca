@@ -1,7 +1,7 @@
 import { Platform } from 'react-native'
 import { connect, type ConnectOptions } from '../transport/rpc/direct-rpc-connect'
 import { resolvePairingHostIdentity, savePairedHost } from '../host-catalog/host-store'
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { isPairingRelayRpcUnavailable } from './pairing-relay-rpc-unavailable'
 import {
   relayCredentialProvision,
@@ -35,7 +35,8 @@ import { registerFreshMobileDeviceKey } from './mobile-device-key-registration'
 import {
   assertPairingActive,
   commitDirectPairingResult,
-  commitRelayPairingResult
+  commitRelayPairingResult,
+  named
 } from './pre-profile-pairing-commit'
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
@@ -266,6 +267,7 @@ async function runPairing(
     ...journal,
     metadata: {
       ...journal.metadata,
+      host: named(journal.metadata.host, winner.status),
       winner: winner.path,
       authorizationMode: winner.path === 'direct' ? 'authenticated-direct' : 'relay-basis'
     }

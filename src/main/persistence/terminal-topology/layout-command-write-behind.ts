@@ -2,7 +2,7 @@
 // Only layout-only edits within one workspace qualify; terminal lifecycle, window ownership,
 // tab/entity creation, cross-workspace moves, and metadata writes stay save-first.
 
-import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 
 /** Coalescing debounce for write-behind layout edits (matches legacy renderer save debounce). */
 export const LAYOUT_WRITE_BEHIND_DEBOUNCE_MS = 150

@@ -6,7 +6,7 @@ import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
 type Target = { sessionId: string; epoch: string }
 
-export type RetainedFailure = {
+type RetainedFailure = {
   itemId: string
   item: AgentJournalRenderItem
   at: number

@@ -13,7 +13,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Every field workspace owner resolution reads; the check below fails to compile on a new one.
-export const DIRECT_OWNER_FIELDS = [
+const DIRECT_OWNER_FIELDS = [
   'folderWorkspaces',
   'projectGroups',
   'restoredRuntimeHostIdByWorkspaceSessionKey',

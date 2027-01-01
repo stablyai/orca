@@ -19,7 +19,7 @@ it.each([
   ['a paired app', ProjectGroupUpdate]
 ])('changes only the hook setting that %s sends', (_from, schema) => {
   const operations = new ProjectGroupPersistenceOperations({
-    state: getDefaultPersistedState('/home/me'),
+    runtime: { state: getDefaultPersistedState('/home/me') },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: () => {},
     pruneMobileClientTabSelections: () => {}

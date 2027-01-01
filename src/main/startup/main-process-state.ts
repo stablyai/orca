@@ -27,7 +27,7 @@ import {
   createWebContentsTimedFlag,
   createWebContentsTimedIntent
 } from './main-window/web-contents-timed-flag'
-import type { OpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import type { OpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import type { ProfileStateStorageClassification } from '../persistence/profile-state/database/profile-state-storage-classification'
 import type { ProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
 

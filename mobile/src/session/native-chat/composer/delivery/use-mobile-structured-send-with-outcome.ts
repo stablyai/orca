@@ -109,6 +109,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   accept: MobileStructuredSends['accept']
   acknowledge: MobileStructuredSends['acknowledge']
   reject: MobileStructuredSends['reject']
+  acknowledgeQueued: MobileStructuredSends['acknowledgeQueued']
   holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
   commandPending: { current: boolean }
   onClearSent: () => () => void
@@ -164,15 +165,19 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (a.client !== originClient || a.sessionId !== originSessionId) {
         return 'rejected'
       }
-      const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed, onSendError } =
-        a
+      const { accept, acknowledge, acknowledgeQueued, reject, holdUnconfirmed } = a
+      const { agent, client, enabled, onSendError } = a
       const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } = a
       const { queueSendsNext, sessionId, stateRef, stopping, hostSupport } = a
       const switchCapable = hostSupport?.switchProvider === true
       const fenceless = hostSupport?.sendsWithoutFence === true
       const currentFence = stateRef.current.fence
       if (!client || !sessionId || !enabled || (currentFence === null && !fenceless)) {
-        onSendError(sendCopy.messageNotSentDisconnectedText())
+        // Connected with no fence, the chat itself is not loaded yet.
+        const connected = client?.getState() === 'connected'
+        onSendError(
+          connected ? sendCopy.messageNotSentText() : sendCopy.messageNotSentDisconnectedText()
+        )
         return 'rejected'
       }
       const explicitTarget = intent?.targetSelection ?? intent?.queued?.targetSelection
@@ -223,9 +228,11 @@ export function useMobileStructuredSendWithOutcome(args: {
           : null
       const pickedModeSkill =
         parsedInteraction !== null &&
-        pickedSkills?.some(
-          (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
-        ) === true
+        (intent?.skillOrigin?.toLowerCase() === parsedInteraction.token ||
+          // A rewound message brings back its skill files, not which one led it.
+          pickedSkills?.some(
+            (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
+          ) === true)
       const interactionModePrefix =
         parsedInteraction?.prompt &&
         !pickedModeSkill &&
@@ -318,6 +325,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         clientMessageId: intent?.clientMessageId ?? structuredSessionOperationId(),
         body,
         queuedAt: Date.now(),
+        delivery: sendControl.delivery,
+        targetAgent: sendControl.targetSelection?.agent,
         options: sendControl.options,
         selection: sendControl.selection,
         afterSequence: stateRef.current.cursor?.sequence,
@@ -342,8 +351,10 @@ export function useMobileStructuredSendWithOutcome(args: {
         onError: onSendError,
         hostUpdate
       })
-      if (outcome === 'rejected' || outcome === 'queued') {
+      if (outcome === 'rejected') {
         reject(send.clientMessageId)
+      } else if (outcome === 'queued') {
+        acknowledgeQueued(send.clientMessageId)
       } else if (outcome === 'unknown') {
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))
       }

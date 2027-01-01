@@ -29,7 +29,7 @@ type PreparedUserRow = {
   lines?: readonly string[]
 }
 
-export type PendingReconcileEntry = {
+type PendingReconcileEntry = {
   readonly index: number
   readonly contentKey: string
   readonly matchKey: string
@@ -169,6 +169,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     }
   })
 
+  const claimants = entries.filter((state) => !pending[state.index]!.superseded)
   const userRows: PreparedUserRow[] = []
   for (let i = start; i < limit; i += 1) {
     const message = messages[i]!
@@ -192,7 +193,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     let rejectedMatch: PendingReconcileEntry | undefined
     let claimedByExact = false
     let matchedWholeSend = false
-    for (const state of entries) {
+    for (const state of claimants) {
       if (state.retired) {
         continue
       }
@@ -237,6 +238,9 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     // A prompt card can interrupt the write after Enter landed. Prefer a live duplicate if present.
     if (!matchedWholeSend && rejectedMatch && !claimedExactRows.has(row.id)) {
       rejectedMatch.retired = true
+      if (skillKeys) {
+        rejectedMatch.foldedMatchId = row.id
+      }
       claimedGluedRows.add(row.id)
       continue
     }
@@ -248,7 +252,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       continue
     }
     const openPieces: GluedPendingPiece[] = []
-    for (const state of entries) {
+    for (const state of claimants) {
       if (state.retired) {
         continue
       }

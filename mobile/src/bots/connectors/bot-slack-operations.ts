@@ -8,7 +8,7 @@ import {
   ConnectorSlackGrantResponse,
   sanitizeSlackRefusalDetail,
   slackFailureCarriesDetail
-} from '../../../../src/shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'

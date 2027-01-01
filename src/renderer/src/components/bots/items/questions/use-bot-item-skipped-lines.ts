@@ -3,11 +3,11 @@
 // skipped), or a pick, the box's answer, or the folded line's Change takes the skip back.
 import { useCallback, useMemo } from 'react'
 import * as z from 'zod'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
-import type { BotItemQuestionShape } from '../../../../../../shared/bots/items/bot-item-ask'
-import type { BotItemPendingIntent } from '../../../../../../shared/bots/items/bot-item-pending-comments'
-import { botItemQuestionLineRecords } from '../../../../../../shared/bots/items/bot-item-question-line-records'
+import type { BotRef } from '@/lib/bot-hosts'
+import { BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import type { BotItemPendingIntent } from '#shared/bots/items/bot-item-pending-comments'
+import { botItemQuestionLineRecords } from '#shared/bots/items/bot-item-question-line-records'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
@@ -23,16 +23,16 @@ const skippedLines = botItemQuestionLineRecords<{ skipped: true }>({
 const NOT_COMPOSING = (): boolean => false
 
 export function botItemSkippedLinesScope(bot: BotRef, uid: string, askId: string): string {
-  return `bot-item-skipped:${botRefKey(bot)}:${uid}:${askId}`
+  return `bot-item-skipped:${bot.hostId}:${uid}:${askId}`
 }
 
 /** An ask's skipped lines from the draft store: true where that question is marked skipped. */
-export function readBotItemSkippedLines(shape: BotItemQuestionShape, stored: string): boolean[] {
+function readBotItemSkippedLines(shape: BotItemQuestionShape, stored: string): boolean[] {
   return skippedLines.read(shape, stored).map((line) => line !== null)
 }
 
 /** What the draft store keeps for an ask's skipped lines: empty when none is skipped. */
-export function writeBotItemSkippedLines(
+function writeBotItemSkippedLines(
   shape: BotItemQuestionShape,
   skipped: readonly boolean[]
 ): string {

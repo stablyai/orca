@@ -70,8 +70,11 @@ function joinReplyParts(parts: readonly ReplyPart[]): string {
     .join('\n\n')
 }
 
-function plainReply(item: AgentJournalRenderItem): string | undefined {
-  return item.body.kind === 'message' && !item.shortened && rootAssistantProse(item)
+function plainReply(
+  item: AgentJournalRenderItem,
+  proseOf: typeof rootAssistantProse
+): string | undefined {
+  return item.body.kind === 'message' && !item.shortened && proseOf(item)
     ? plainReplyText(item.body.blocks)
     : undefined
 }
@@ -81,9 +84,10 @@ function plainReply(item: AgentJournalRenderItem): string | undefined {
 function repeatedAfterReplyBoundary(
   items: readonly AgentJournalRenderItem[],
   index: number,
-  turnItemId: string
+  turnItemId: string,
+  proseOf: typeof rootAssistantProse
 ): boolean {
-  const text = plainReply(items[index]!)
+  const text = plainReply(items[index]!, proseOf)
   if (text === undefined) {
     return false
   }
@@ -99,7 +103,7 @@ function repeatedAfterReplyBoundary(
         crossed &&
         turnScope?.kind === 'turn' &&
         turnScope.turnItemId === turnItemId &&
-        plainReply(item) === text
+        plainReply(item, proseOf) === text
       )
     }
   }
@@ -117,10 +121,12 @@ function repeatedAfterReplyBoundary(
  *  markedBotReply: the original text if one marked message accounts for the entire answer.
  *  toolsRan: work inside the turn, a child's included, may have changed something
  *  (journalItemHasSideEffects); readers use it only for a turn with no answer, so once both answers
- *  are found it may stay false. */
+ *  are found it may stay false.
+ *  proseOf: how a row's prose is read; a reader that draws pages keeps their directives. */
 export function structuredAgentSessionTurnReply(
   items: readonly AgentJournalRenderItem[],
-  turnItemId: string
+  turnItemId: string,
+  proseOf = rootAssistantProse
 ): { prose: string; botProse: string; toolsRan: boolean; markedBotReply?: string } {
   let prose = ''
   let stepProse = ''
@@ -138,7 +144,7 @@ export function structuredAgentSessionTurnReply(
   }
   const addQuestion = (item: AgentJournalRenderItem): void => {
     const question = questionAskedWithoutWaiting(item.body)
-    const said = question === undefined ? '' : rootAssistantProse(item)
+    const said = question === undefined ? '' : proseOf(item)
     if (said.trim()) {
       addPart(said, question)
     }
@@ -180,7 +186,7 @@ export function structuredAgentSessionTurnReply(
     if (answered) {
       addQuestion(item)
       if (!prose) {
-        const said = rootAssistantProse(item)
+        const said = proseOf(item)
         if (said.trim()) {
           prose = said
         }
@@ -198,7 +204,7 @@ export function structuredAgentSessionTurnReply(
         }
       }
     } else {
-      const said = rootAssistantProse(item)
+      const said = proseOf(item)
       if (said.trim()) {
         prose ||= said
         stepProse ||= said
@@ -209,7 +215,7 @@ export function structuredAgentSessionTurnReply(
           addQuestion(item)
         } else {
           // A later copy skipped as commentary was never sent, so this one still counts.
-          if (!hasAnswer || !repeatedAfterReplyBoundary(items, index, turnItemId)) {
+          if (!hasAnswer || !repeatedAfterReplyBoundary(items, index, turnItemId, proseOf)) {
             const question = questionAskedWithoutWaiting(body)
             if (!hasAnswer && !quiet && markedSummary(item, said, question)) {
               markedBotReply = said

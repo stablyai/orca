@@ -11,7 +11,7 @@ import type { BrowserHostRuntimePageIntent } from '../reconciliation/browser-hos
 export type AdoptableClientHostedPage = BrowserClientHostedPageInventory &
   Readonly<{ workspaceId: string }>
 
-export type ClientHostedPageAdoptionCandidacy = {
+type ClientHostedPageAdoptionCandidacy = {
   inventory: readonly BrowserClientHostedPageInventory[]
   browserHostClientId: string
   /** This process's id. An entry already naming it was placed by us, not by a predecessor. */
@@ -41,12 +41,12 @@ export function selectAdoptableClientHostedPages(
   })
 }
 
-export type ClientHostedPageAdoptionAuthority = {
+type ClientHostedPageAdoptionAuthority = {
   authorityRuntimeId: string
   authorityEpoch: string
 }
 
-export type ClientHostedPageAdoptionLease = {
+type ClientHostedPageAdoptionLease = {
   browserHostClientId: string
   browserHostGeneration: number
 }
@@ -98,7 +98,7 @@ export type BrowserHostClientPageAdoptionOptions = {
   onAdopted?(id: string, placement: RuntimeBrowserClientPlacement): void
 }
 
-export type BrowserHostClientPageAdoptionDependencies = {
+type BrowserHostClientPageAdoptionDependencies = {
   state: BrowserHostLeaseState
   reconciliations: {
     adopt(
