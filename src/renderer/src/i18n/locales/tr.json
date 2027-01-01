@@ -29301,6 +29301,8 @@
         "ownerSilent": "Bu oturum açma işlemini başlatan cihaz yanıt vermeyi bıraktı.",
         "superseded": "Bu sunucudaki bir hesap değişikliği oturum açma işlemini durdurdu. Yeniden başlatın.",
         "noPrompt": "Sunucudaki oturum açma komutu bir dakika içinde oturum açma bağlantısı göstermedi. Sunucudaki Orca'yı güncelleyin, ardından tekrar deneyin.",
+        "addUnsupported": "Bu sunucuda, buradan hesap eklenmesini desteklemeyen eski bir Orca sürümü çalışıyor. Sunucudaki Orca'yı güncelleyin veya sunucudaki bir terminalde `orca account add` komutunu çalıştırın.",
+        "reauthUnsupported": "Bu sunucuda, hesaplarda buradan yeniden oturum açılmasını desteklemeyen eski bir Orca sürümü çalışıyor. Sunucudaki Orca'yı güncelleyin veya hesabı kaldırıp yeniden ekleyin.",
         "failed": "Oturum açılamadı. Yeniden deneyin."
       }
     },

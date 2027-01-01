@@ -1,4 +1,7 @@
-import { BRACKETED_PASTE_END } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import {
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { readTerminalSendAcknowledgment } from '#shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import {
   TERMINAL_ORDERED_INPUT_MAX_BYTES,
@@ -7,6 +10,7 @@ import {
   terminalOrderedInputControls,
   terminalOrderedInputByteLength
 } from '#shared/terminal/input/terminal-ordered-input'
+import { canAnswerTerminalQuestion } from '#shared/terminal/input/terminal-question'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -15,7 +19,7 @@ import {
   terminalInputSessionOpen
 } from '../host-operations/mobile-terminal-operations'
 import { terminalGestureInputKind } from '../pointer-input/terminal-gesture-input'
-import { terminalQuestionSeen } from './terminal-question'
+import { terminalAsks, terminalQuestionSeen } from './terminal-question'
 import {
   acquireTerminalInputOwner,
   canMergeTerminalInputBatch,
@@ -126,8 +130,10 @@ export class MobileTerminalInputSender {
     if (target.strict) {
       params = { ...params, ...terminalOrderedInputControls(params) }
     }
+    // A key that can answer goes alone: joined with the next, it answers the next question too.
+    const answers = terminalAsks(params.terminal) && canAnswerTerminalQuestion(params.text ?? '')
     const kind =
-      enqueue.control || params.enter || params.interrupt
+      enqueue.control || params.enter || params.interrupt || answers
         ? 'control'
         : enqueue.gestureDeadline !== undefined
           ? terminalGestureInputKind(params.text ?? '')
@@ -219,9 +225,11 @@ export class MobileTerminalInputSender {
     ) {
       return refuseAll()
     }
-    const normalized = chunks.map((chunk) => ({
+    const framed = chunks[0].text?.startsWith(BRACKETED_PASTE_START)
+    const normalized = chunks.map((chunk, index) => ({
       ...chunk,
-      ...seen,
+      // The rest of a framed paste answers nothing, and has to follow its start.
+      ...(framed && index > 0 ? {} : seen),
       ...(target.strict ? terminalOrderedInputControls(chunk) : {})
     }))
     const chunkBytes = normalized.map((chunk) => terminalOrderedInputByteLength(chunk))

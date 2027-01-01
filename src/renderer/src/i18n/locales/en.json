@@ -25323,6 +25323,8 @@
       "creationChatNotOpened": "Your worktree is ready, but the chat could not open. Retry to open it with your message.",
       "fork": {
         "action": "Fork from this response",
+        "lockedAction": "Fork chat",
+        "lockedHint": "Or fork from the last reply and send your message in the new chat.",
         "pending": "Forking this chat…",
         "checking": "Checking whether this chat can fork…",
         "tooltip": "Fork from this response. The new chat includes this whole response, up to the end of its turn.",
@@ -29383,6 +29385,8 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again.",
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
+        "addUnsupported": "This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.",
+        "reauthUnsupported": "This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.",
         "failed": "Sign-in failed. Try again."
       }
     },
