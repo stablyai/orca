@@ -6,6 +6,7 @@ import {
   AGENT_WAIT_MAX_MS
 } from '../agent-conversations/agent-conversation-contracts'
 import { isOrchestrationRetryRequestId } from '../orchestration/orchestration-retry-request-id'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import { requiredString } from './rpc-param-primitives'
 
 // Not strict: a newer CLI's filters must not break an older host's list.
@@ -34,7 +35,13 @@ export const AgentSendParams = lazyZodSchema(() =>
     id: requiredString('Missing agent ID'),
     text: requiredString('Missing message text'),
     /** Steer the running turn instead of queueing behind it. */
-    now: z.boolean().optional()
+    now: z.boolean().optional(),
+    /** Committed attachment-store image paths uploaded for this chat. */
+    images: z
+      .array(z.string().min(1).max(4096))
+      .min(1)
+      .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
+      .optional()
   })
 )
 

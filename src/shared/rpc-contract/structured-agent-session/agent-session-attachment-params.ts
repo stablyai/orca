@@ -26,7 +26,8 @@ export const AttachmentUploadStartParams = lazyZodSchema(() =>
       pasteId: z.uuid().optional(),
       ...attachmentUploadFile()
     }),
-    z.strictObject({ item: z.uuid(), ...attachmentUploadFile() })
+    z.strictObject({ item: z.uuid(), ...attachmentUploadFile() }),
+    z.strictObject({ agent: z.string().min(1).max(256), ...attachmentUploadFile() })
   ])
 )
 

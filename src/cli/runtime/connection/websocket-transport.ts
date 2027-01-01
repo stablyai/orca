@@ -88,7 +88,10 @@ function clientCapabilitiesFor(method: string) {
       AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY
     ]
   }
-  return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
+  return method === 'agent.read' ||
+    method === 'agent.send' ||
+    method === 'agent.wait' ||
+    method.startsWith('agentSessionAttachment.upload')
     ? AGENT_READ_CLIENT_CAPABILITIES
     : CLI_CLIENT_CAPABILITIES
 }

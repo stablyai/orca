@@ -62,19 +62,23 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     rootHelp: { section: 'Agents' },
-    usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
+    usage:
+      'orca agent send <id> <text> [--image <path>]... [--now] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'image', 'now', 'retry-request'],
+    repeatableFlags: ['image'],
     booleanFlags: ['now'],
     positionalArgs: ['id', 'text'],
     notes: [
       'Sends <text> to the chat <id> names. Add `--environment <host>` for a chat on a paired host.',
+      '--image attaches one or more PNG, JPEG, GIF, or WebP images (repeat it; up to 20 images, 50 MB each, 64 MB total); they are uploaded to the host, shown in the sent chat bubble, and passed to the agent like pasted images.',
       'For a connected terminal agent, find `terminalHandle` in `orca agent show <id> --json`. From another Orca terminal, run `orca orchestration send --to <handle> --subject <topic> --body <text>`. For a paired server, add `--environment <server>` to `agent show` and `--on <server>` to `orchestration send`.',
       'A busy chat queues the message. After a failed turn, the message waits behind any held messages. Older paired hosts can send it ahead of the queue. Update Orca on the host to keep that order. When available, choose Resume in Orca to continue in order. Use `--now` to send a separate recovery message or steer a running turn.',
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
-      'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
+      'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, does not re-read or re-upload `--image` files, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
     ],
     examples: [
-      'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json'
+      'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json',
+      'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Look at this failure" --image ./shot.png --json'
     ]
   },
   {

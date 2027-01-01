@@ -19,8 +19,14 @@ function checkpointShape() {
 }
 
 /** What a send saves on its pending receipt before it calls the chat. */
-export const agentSendCheckpointSchema = lazyZodSchema(checkpointShape)
-export type AgentSendCheckpoint = z.infer<ReturnType<typeof checkpointShape>>
+export const agentSendCheckpointSchema = lazyZodSchema(() =>
+  checkpointShape().extend({
+    chat: checkpointShape().shape.chat.extend({
+      images: z.array(z.string().min(1)).optional()
+    })
+  })
+)
+export type AgentSendCheckpoint = z.infer<typeof agentSendCheckpointSchema>
 
 /** A completed send's stored answer. Not strict: the executor adds its own `mutation` field. */
 export const agentSendResultSchema: z.ZodType<AgentSendResult> = lazyZodSchema(() =>

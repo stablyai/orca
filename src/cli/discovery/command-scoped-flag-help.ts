@@ -56,6 +56,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent send': {
     id: AGENT_ID_FLAG_HELP,
     text: '--text <text>          The message to send',
+    image: '--image <path>         Attach a PNG, JPEG, GIF, or WebP image (repeat for several)',
     now: '--now                  Steer the running turn instead of queueing behind it',
     'retry-request':
       '--retry-request <id>   Replay the send with this request ID; never sends twice'

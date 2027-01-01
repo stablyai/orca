@@ -27,6 +27,7 @@ import { ownerActor } from '../../bots/items/owner-person'
 import { resolveItem } from '../../bots/items/write-support'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_OWN, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+import { resolveAgentSendTarget } from '../../../../agent-conversations/agent-conversation-send'
 
 async function requireStore(
   ctx: RpcContext
@@ -74,6 +75,16 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
         }
         const { store, callerKey } = await requireStore(ctx)
         return store.stageUpload({ callerKey, name: params.name, byteLength: params.byteLength })
+      }
+      if ('agent' in params) {
+        const target = await resolveAgentSendTarget(ctx, params.agent, { requireImages: true })
+        const { store, callerKey } = await requireStore(ctx)
+        return store.startUpload({
+          callerKey,
+          sessionId: target.sessionId,
+          name: params.name,
+          byteLength: params.byteLength
+        })
       }
       const { store, callerKey } = await requireStore(ctx)
       return store.startUpload({ callerKey, ...params })

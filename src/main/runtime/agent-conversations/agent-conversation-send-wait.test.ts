@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -11,7 +11,10 @@ import type {
   AgentWaitResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from '../rpc/methods/structured-sessions/attachments/structured-agent-session-attachments'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -39,6 +42,7 @@ let rig: QueuedMessageTestRig | undefined
 let directory: string | undefined
 
 afterEach(async () => {
+  setAgentSessionAttachmentStore(null)
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
@@ -72,7 +76,7 @@ async function start(
   )
   let dispatcher = new RpcDispatcher({
     runtime: state.runtime,
-    methods: AGENT_CONVERSATION_METHODS
+    methods: [...AGENT_CONVERSATION_METHODS, ...STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS]
   })
   let rpc = 0
   const dispatch = (
@@ -106,7 +110,10 @@ async function start(
     current.crashRestartHostProcess()
     setStructuredAgentSessionHost(current.host)
     h.reopenDatabase()
-    dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
+    dispatcher = new RpcDispatcher({
+      runtime: state.runtime,
+      methods: [...AGENT_CONVERSATION_METHODS, ...STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS]
+    })
   }
   return { ...state, rig: current, dispatch, send, agentWait, restart }
 }
@@ -725,4 +732,124 @@ it('agent.read skips a refused send returned to a waiting card after a restart w
     limited: false,
     state: 'done'
   })
+})
+
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+
+it('agent.send images: rejects outside/symlink/other-chat paths and no-image agents, and resumes checkpoint after restart', async () => {
+  const { dispatch, restart, rig: current } = await start('codex', undefined, true)
+  const storeRoot = join(directory!, 'agent-session-attachments')
+  const store = new AgentSessionAttachmentStore(storeRoot, {
+    hasSession: (id) => id === CHAT || id === 'other-chat'
+  })
+  setAgentSessionAttachmentStore(store, async () => {})
+
+  // Upload a valid image via agent-addressed uploadStart -> uploadAppend -> uploadCommit
+  const started = resultOf<{ uploadId: string }>(
+    await dispatch('agentSessionAttachment.uploadStart', {
+      agent: ADDRESS,
+      name: 'shot.png',
+      byteLength: PNG_BYTES.byteLength
+    })
+  )
+  resultOf(
+    await dispatch('agentSessionAttachment.uploadAppend', {
+      uploadId: started.uploadId,
+      offset: 0,
+      contentBase64: PNG_BYTES.toString('base64')
+    })
+  )
+  const committed = resultOf<{ path: string }>(
+    await dispatch('agentSessionAttachment.uploadCommit', { uploadId: started.uploadId })
+  )
+
+  // Security boundaries: outside path, symlink inside store, and upload owned by another chat must fail
+  const outsideFile = join(directory!, 'outside.png')
+  writeFileSync(outsideFile, PNG_BYTES)
+  const symDir = join(storeRoot, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+  mkdirSync(symDir, { recursive: true })
+  const symPath = join(symDir, 'link.png')
+  symlinkSync(outsideFile, symPath)
+  const otherStart = resultOf<{ uploadId: string }>(
+    await dispatch('agentSessionAttachment.uploadStart', {
+      sessionId: 'other-chat',
+      name: 'other.png',
+      byteLength: PNG_BYTES.byteLength
+    })
+  )
+  resultOf(
+    await dispatch('agentSessionAttachment.uploadAppend', {
+      uploadId: otherStart.uploadId,
+      offset: 0,
+      contentBase64: PNG_BYTES.toString('base64')
+    })
+  )
+  const otherCommitted = resultOf<{ path: string }>(
+    await dispatch('agentSessionAttachment.uploadCommit', { uploadId: otherStart.uploadId })
+  )
+
+  for (const badPath of [outsideFile, symPath, otherCommitted.path]) {
+    const rejected = await dispatch(
+      'agent.send',
+      { id: ADDRESS, text: 'bad', images: [badPath] },
+      { orchestrationRequestId: REQUEST_C }
+    )
+    expect(rejected.ok).toBe(false)
+  }
+
+  // Agent without imagePrompts is refused before upload starts
+  const realCaps = current.host.deps.agents.capabilities.bind(current.host.deps.agents)
+  const capsSpy = vi.spyOn(current.host.deps.agents, 'capabilities').mockImplementation((agent) => {
+    const caps = realCaps(agent)
+    return caps ? { ...caps, imagePrompts: false } : caps
+  })
+  const noImgStart = await dispatch('agentSessionAttachment.uploadStart', {
+    agent: ADDRESS,
+    name: 'shot.png',
+    byteLength: PNG_BYTES.byteLength
+  })
+  expect(noImgStart).toMatchObject({ ok: false, error: { code: 'agent_unavailable' } })
+  capsSpy.mockRestore()
+
+  // Lost reply after admission with image: replay across restart uses checkpointed image-ref and never sends twice
+  const realSend = current.host.send
+  vi.spyOn(current.host, 'send').mockImplementationOnce(async (caller, params) => {
+    expect(params.body.blocks).toEqual([
+      { type: 'text', text: 'check image' },
+      { type: 'image-ref', path: committed.path }
+    ])
+    await realSend(caller, params)
+    throw new Error('reply lost after image admission')
+  })
+  expect(
+    (
+      await dispatch(
+        'agent.send',
+        { id: ADDRESS, text: 'check image', images: [committed.path] },
+        { orchestrationRequestId: REQUEST_A }
+      )
+    ).ok
+  ).toBe(false)
+
+  await restart()
+  const replayed = resultOf<AgentSendResult>(
+    await dispatch(
+      'agent.send',
+      { id: ADDRESS, text: 'check image' },
+      {
+        orchestrationRequestId: REQUEST_A,
+        orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+      }
+    )
+  )
+  expect(replayed).toMatchObject({ status: 'accepted', mutation: { replayed: true } })
+  if (replayed.status === 'accepted') {
+    expect('images' in replayed.receipt.chat).toBe(false)
+    const journal = await readTestHostJournal(current.host, CHAT)
+    expect(
+      journal.submissions.filter(
+        (entry) => entry.clientMessageId === replayed.receipt.chat.operationId
+      )
+    ).toHaveLength(1)
+  }
 })

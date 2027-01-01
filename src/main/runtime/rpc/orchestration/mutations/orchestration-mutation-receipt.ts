@@ -41,6 +41,10 @@ export function replayStableCallerParams(
       return canonical
     })
   }
+  // Retrying `agent.send` is replay-only and skips re-uploading images; pending checkpoints hold their paths.
+  if (method === 'agent.send') {
+    delete result.images
+  }
   delete result.waitSubmitMs
   for (const property of ['from', 'callerTerminalHandle', 'terminal'] as const) {
     const handle = source[property]

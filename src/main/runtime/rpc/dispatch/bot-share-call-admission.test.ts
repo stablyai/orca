@@ -533,6 +533,16 @@ describe('the share guard', () => {
     expect(errorCode(await upload(ids.alicesChat))).toBeNull()
     expect(errorCode(await upload(ids.ownersChat))).toBeNull()
     expect(errorCode(await upload(ids.alicesOtherBotChat))).toBe('not_found')
+    // Agent-addressed CLI uploads omit sessionId and must fail closed for teammate shares.
+    expect(
+      errorCode(
+        await call('agentSessionAttachment.uploadStart', {
+          agent: ids.alicesChat,
+          name: 'a.png',
+          byteLength: 1
+        })
+      )
+    ).not.toBeNull()
   })
 
   // A stored file's upload id is claimed by the chats whose messages carry it (the journal's claims).
