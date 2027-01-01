@@ -818,20 +818,15 @@ async function nodeCases() {
       must(startable(c.s) === 'usable' && n.program[1].includes(c.sha), 'the program is not the pinned one')
       if (sameProgram) must(n.program[0] === n.program[1], 'the program was touched')
     })
-  await gone('marker not readable', "chown root:root 'SLOT/.runtime-node'; chmod 600 'SLOT/.runtime-node'", true)
-  await gone('marker empty', ": > 'SLOT/.runtime-node'", true)
-  await gone('marker with other text', "echo made-up > 'SLOT/.runtime-node'", true)
-  await gone('marker gone', "rm 'SLOT/.runtime-node'", true)
-  await gone('program gone', "rm 'NODE'")
-  await gone('program folder gone', `rm -r "$(dirname "$(dirname 'NODE')")"`)
-  const kept = (name, fault, mend) =>
+  const kept = (name, fault, mend, run = (c) => hx('h1', c)) =>
     one(name, async (n) => {
       const c = await begin(n), was = installs(), tried = starts()
       const put = (x) => x.replaceAll('SLOT', c.s).replaceAll('NODE', c.program)
-      hx('h1', put(fault))
+      run(put(fault))
       n.proof = startable(c.s)
       must(n.proof === 'broken', 'VOID: still startable')
-      n.program = [like(c.program)]
+      const all = () => `${like(c.program)}\n${r.root(`stat -c '%i %Y %a %U %s %h' '${c.s}/.runtime-node'; ls -A '${c.s}' | grep '^.stage-'; true`)}`
+      n.program = [all()]
       await watchCard()
       const k = {}
       killIt(k)
@@ -847,9 +842,9 @@ async function nodeCases() {
       n.startsAfterConnect = starts() - tried - n.starts
       n.serverAfterConnect = r.facts().server
       n.reinstalls = installs() - was
-      n.program.push(like(c.program))
+      n.program.push(all())
       n.log = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-12).map((l) => l.slice(0, 300))
-      hx('h1', put(mend))
+      run(put(mend))
       must(startable(c.s) === 'usable', 'VOID: not put right')
       const t = Date.now()
       n.back = {}
@@ -868,6 +863,12 @@ async function nodeCases() {
       must(!n.back.byHand && !n.endError, `not back after one connect: ${n.endError}`)
       must(n.end.daemonPid === c.daemonPid, 'another daemon')
     })
+  await kept('marker of root, not readable', "chown root:root 'SLOT/.runtime-node'; chmod 600 'SLOT/.runtime-node'", "chown tester:tester 'SLOT/.runtime-node'; chmod 644 'SLOT/.runtime-node'", r.root)
+  await gone('marker empty', ": > 'SLOT/.runtime-node'", true)
+  await gone('marker with other text', "echo made-up > 'SLOT/.runtime-node'", true)
+  await gone('marker gone', "rm 'SLOT/.runtime-node'", true)
+  await gone('program gone', "rm 'NODE'")
+  await gone('program folder gone', `rm -r "$(dirname "$(dirname 'NODE')")"`)
   const OTHER = "echo 'not a program' > 'NODE.x' && chmod MODE 'NODE.x' && mv -f 'NODE.x' 'NODE'", GOOD = "cp -p /tmp/good-node 'NODE.x' && mv -f 'NODE.x' 'NODE'"
   await kept('program not executable', "chmod 644 'NODE'", "chmod 755 'NODE'")
   await kept('program with other content, not executable', OTHER.replace('MODE', '644'), GOOD)
@@ -1004,6 +1005,7 @@ async function nodeCases() {
     must(n.sameServer && healthy(n.cardAtEnd) && !/couldn’t|isn’t/.test(n.cardAtEnd), `at the end: ${n.cardAtEnd}`)
     must(n.menu.some((x) => /Details/.test(x)), `no Details: ${n.menu}`)
   })
+  await gone('marker of the user, not readable', "chmod 000 'SLOT/.runtime-node'", true)
 }
 async function startTimes(times = +(process.env.TIMES ?? 20)) {
   await step('start times', async (n) => {

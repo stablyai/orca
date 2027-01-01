@@ -27,3 +27,11 @@ RUN 53095080528. Cases 16 to 28 HELD (16 to 24 also on arm64).
  Case 15 FAILED on x64 and arm64, and that stands. The marker belonged to root and could not be read. The repair ran, but the install can't keep a copy of such a file for its way back (no hard link, no copy) and stops. Node stays away, and the card's "Connect to install them again" is not true there.
  Case 29 is VOID on both builds: after three kills within ten minutes the product's own brake stops the starts, and the lab wanted six. Seen in the three starts of each build: the same distinct commands.
  Again with 11 minutes between the two sets. How often and in which order waiting commands first appear differs from start to start of one build too, so each set of three is compared as a whole: its distinct commands. Same version text, tokens and numbers replaced.
+
+RUN 53099881994. Case 29: the second set of starts is missing on both builds again; after the first three the server did not come back by itself even 11 minutes later. So the case as written has NO verdict.
+ CHANGED AFTER SEEING IT: both runs gave each build three starts on two hosts of its own. These are used as the two sets. All four sets hold the same 18 distinct commands, and the new question is in none of them.
+
+DECIDED AFTER CASE 15 FAILED, before the build and any run: if the install could neither link nor read the marker, the repair would stop half way, so such a marker counts as KEPT. The host is asked by trying the link, not by looking at the owner.
+ 15 is now: marker of root, not readable. Limits of KEPT, and the marker itself (inode, time, mode, owner, size, number of links) is the same at the end, and no .stage- name is left in the server's folder. Put right by root.
+ 31 marker of the user, mode 000. Limits of GONE: repaired by itself after exactly one reinstall.
+ Both on x64 and arm64. Also again on both, because the question changed: 16 (marker empty), 19 (program gone), 23 (other content and empty marker).
