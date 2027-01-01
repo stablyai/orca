@@ -15,6 +15,7 @@ import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { applyJournalDomainContextCommand } from './context-epochs/journal-domain-context-command'
 import { journalDomainContextHead } from './continuation/journal-sql-continuation-context'
 import { runJournalTransaction } from './database/journal-database'
+import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
 import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { readJournalDomainClaudeIdentities } from './provider-history/journal-sql-claude-identities'
 import { JournalSqlStatusContext } from './status/journal-sql-status-context'
@@ -393,4 +394,82 @@ it('skips tool rows when reading an outline on an upgraded journal', async () =>
   db.exec('DROP INDEX journal_items_outline_source')
   const read = () => previewJournalReads(db).conversationOutline(1024)
   expect(await planOf('SELECT outline_source_json', read)).toContain('journal_items_send_place')
+})
+
+// Bot status reads skip agent mail via journal_items_person_prompt instead of walking prompts.
+it('reads bot latest request from journal_items_person_prompt without agent mail', async () => {
+  db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
+  runJournalTransaction(db, () => {
+    writeJournalDomainCurrentItem(db, PREVIEW_TARGET, {
+      item: {
+        itemId: 'u-person',
+        sequence: 1,
+        revision: 1,
+        observedAt: 1,
+        turnScope: { kind: 'thread' },
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'deploy status' }] }
+      },
+      ordinal: 1,
+      hidden: false,
+      ownerFence: 1
+    })
+    for (let i = 1; i <= 40; i++) {
+      writeJournalDomainCurrentItem(db, PREVIEW_TARGET, {
+        item: {
+          itemId: `mail-${i}`,
+          sequence: i + 1,
+          revision: 1,
+          observedAt: i + 1,
+          turnScope: { kind: 'thread' },
+          body: {
+            kind: 'message',
+            role: 'user',
+            from: { kind: 'agent', senders: [], orchestration: null },
+            blocks: [{ type: 'text', text: `mail ${i}` }]
+          }
+        },
+        ordinal: i + 1,
+        hidden: false,
+        ownerFence: 1
+      })
+    }
+    writeJournalDomainCurrentItem(db, PREVIEW_TARGET, {
+      item: {
+        itemId: 't-41',
+        sequence: 42,
+        revision: 1,
+        observedAt: 42,
+        turnScope: { kind: 'thread' },
+        body: {
+          kind: 'turn',
+          turnId: 't-41',
+          userItemId: 'mail-40',
+          state: 'completed',
+          outcome: 'success',
+          completedAt: 42
+        }
+      },
+      ordinal: 42,
+      hidden: false,
+      ownerFence: 1
+    })
+  })
+
+  const botStatusRead = () => {
+    const scope = new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch)
+    const status = readJournalSqlRequestStatus(new JournalSqlStatusContext(scope), 1, true)
+    return { status, rows: scope.work.rows }
+  }
+  const plan = await planOf("json_extract(payload_json,'$.body.from')", botStatusRead, 41, 0, 41, 1)
+  expect(plan).toContain(
+    'journal_items_person_prompt (session_id=? AND epoch=? AND (sequence,sequence_index,ordinal)<(?,?,?))'
+  )
+  const withPerson = botStatusRead()
+  expect(withPerson.status.botLatestRequest).toEqual({ from: 'person', text: 'deploy status' })
+  expect(withPerson.rows).toBeLessThanOrEqual(12)
+
+  db.prepare('DELETE FROM journal_items WHERE item_id=?').run('u-person')
+  const mailOnly = botStatusRead()
+  expect(mailOnly.status.botLatestRequest).toBeNull()
+  expect(mailOnly.rows).toBeLessThanOrEqual(12)
 })

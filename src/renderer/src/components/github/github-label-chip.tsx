@@ -1,10 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
-import {
-  chipStyle,
-  colorHex,
-  labelChipColors
-} from '@/components/github-project/cells/project-cell-chip-colors'
+import { chipStyle, colorHex, labelChipColors } from '@/components/github/github-chip-colors'
 import { normalizeGitHubLabelColor } from '#shared/github/work-items/label-colors'
 
 export function GitHubLabelChip({

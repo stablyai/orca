@@ -11,6 +11,7 @@ import type {
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
   detectClaudeTerminalUsageLimit,
+  limitedUnderCommands,
   terminalLimitKey,
   isTerminalPaneCurrent,
   type TerminalLimitSwitchOutcome,
@@ -107,12 +108,25 @@ export async function handleTerminalLimit(
     return UNMOVED
   }
   entry.resolvedAccount = true
-  const isCurrent = () =>
-    current() &&
-    deps.now() < deadline &&
-    isTerminalPaneCurrent(deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
+  const commandsRunning = row.state === 'working'
+  const atRest = (phase = deps.phaseOf(paneKey)) => {
+    if (!commandsRunning) {
+      return isAgentPaneIdlePhase(phase)
+    }
+    const live = deps.readHookRow(paneKey)
+    return (
+      !!live &&
+      outcomes.terminalRowTurnEndedAt(live) === entry.turnEndedAt &&
+      (isAgentPaneIdlePhase(phase)
+        ? live.state === 'done'
+        : phase === 'working' && limitedUnderCommands(live, deps.now()))
+    )
+  }
+  const samePaneAndTurn = () =>
+    current() && isTerminalPaneCurrent(deps, atRest, terminal, pane, entry.stateStartedAt)
+  const isCurrent = () => deps.now() < deadline && samePaneAndTurn()
   const captured = worker ?? capture?.(pane)
-  return continueLimitedTerminal({
+  const result = await continueLimitedTerminal({
     dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
     worker: captured,
     reportAttempt: (props) =>
@@ -133,9 +147,20 @@ export async function handleTerminalLimit(
     deps,
     now,
     deadline,
+    atRest,
     isCurrent,
     canContinue: current
   })
+  // A pre-stop refusal still gets the ordinary attempt when the last command exits.
+  if (
+    commandsRunning &&
+    result.outcome === 'unmoved' &&
+    !captured?.stopStarted &&
+    samePaneAndTurn()
+  ) {
+    entry.resolvedAccount = undefined
+  }
+  return result
 }
 
 export function noteChildWorkActive(

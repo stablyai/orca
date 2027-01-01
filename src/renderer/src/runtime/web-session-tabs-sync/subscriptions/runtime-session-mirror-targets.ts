@@ -23,7 +23,7 @@ type RuntimeMirrorEnvironment = {
   pairingRevision?: number
 }
 
-export type RuntimeSessionMirrorTarget = {
+type RuntimeSessionMirrorTarget = {
   environmentId: string
   runtimeId: string
   connectionGeneration: number
@@ -31,10 +31,7 @@ export type RuntimeSessionMirrorTarget = {
   hostContactEpoch: number
 }
 
-export type RuntimeSessionMirrorTargetState = Omit<
-  WorktreeRuntimeOwnerState,
-  'runtimeEnvironments'
-> & {
+type RuntimeSessionMirrorTargetState = Omit<WorktreeRuntimeOwnerState, 'runtimeEnvironments'> & {
   runtimeEnvironments?: readonly RuntimeMirrorEnvironment[]
   runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeMirrorStatus>
   /** Shared agents' hosts, which no paired-server row lists; absent, the share list is read. */
