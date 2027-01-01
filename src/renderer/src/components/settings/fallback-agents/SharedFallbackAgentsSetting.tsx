@@ -42,6 +42,8 @@ export function SharedFallbackAgentsSetting({
       note={
         <div className="pt-1.5">
           <FallbackAgentListEditor
+            // A host switch drops a half-typed model instead of saving it on the other host.
+            key={JSON.stringify(hostScope.target)}
             label={title}
             value={list.list}
             catalogTarget={hostScope.target}

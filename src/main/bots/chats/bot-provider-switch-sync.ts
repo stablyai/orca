@@ -188,7 +188,9 @@ export function createBotProviderSwitchWiring(
   const agentFallback = createBotAgentFallback({
     ...deps,
     chatDeleted: (sessionId) =>
-      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
+      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
+    chatAgent: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.provider
   })
   return {
     usageLimitProviderFallback: agentFallback.fallback,

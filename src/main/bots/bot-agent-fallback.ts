@@ -24,6 +24,8 @@ export type BotAgentFallbackDeps = {
   getSettings?: () => SharedFallbackAgentsSettings & Parameters<typeof botEffectiveLaunchOptions>[0]
   /** Whether a chat was deleted for good, so its hold can go; absent, none counts as deleted. */
   chatDeleted?: (sessionId: string) => boolean
+  /** The agent a chat runs on, so a released hold stays until its chat follows; absent, none is kept. */
+  chatAgent?: (sessionId: string) => string | undefined
   now?: () => number
 }
 
@@ -103,7 +105,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       for (const [id, entry] of unsaved) {
         const hold = unsavedHold(current, id)
         if (hold) {
-          holds = withFallbackHold(holds, hold, deps.chatDeleted)
+          holds = withFallbackHold(holds, hold, deps.chatDeleted, deps.chatAgent)
           written.set(id, entry)
         }
       }
@@ -124,6 +126,8 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       settings !== undefined &&
       session.provider === bot.agent &&
       bot.launch?.model === undefined &&
+      // A person who picked that model put the chat on its entry.
+      session.lastModelPick === undefined &&
       session.options?.model !== undefined &&
       session.options.model === botEffectiveLaunchOptions(settings, bot).model &&
       holdState(bot, session.sessionId, session.provider) === undefined

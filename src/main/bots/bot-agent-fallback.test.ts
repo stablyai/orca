@@ -166,6 +166,25 @@ describe('bot agent fallback on a usage limit', () => {
     expect(candidates(homeRecord('claude', 'sonnet'))).toEqual(named('codex'))
   })
 
+  it('counts a default model a person picked in the chat as the entry that names it', async () => {
+    const env = await createBotHarness(
+      botOf({
+        fallbackAgents: ['codex', 'claude', 'gemini'],
+        fallbackEntries: [
+          { agent: 'codex' },
+          { agent: 'claude', model: 'opus' },
+          { agent: 'gemini' }
+        ]
+      }),
+      { agentLaunchChoices: { claude: { model: 'opus' } } }
+    )
+    const { candidates } = env.wiring.usageLimitProviderFallback!
+    const onDefault = homeRecord('claude', 'opus')
+    expect(candidates(onDefault)).toEqual(named('codex', 'gemini'))
+    const lastModelPick = { toModel: 'opus', changedBy: { at: 1 } }
+    expect(candidates({ ...onDefault, lastModelPick })).toEqual(named('gemini'))
+  })
+
   it('continues the same chat on the next agent, records it, and keeps the primary agent', async () => {
     const env = await createBotHarness(botOf())
     const location = {
@@ -357,15 +376,31 @@ describe('bot agent fallback on a usage limit', () => {
     const hold = (sessionId: string) => ({ sessionId, botAgent: 'claude', to: 'codex' }) as const
     const active = Array.from({ length: 200 }, (_, index) => hold(`active-${index}`))
     await env.bots.update('bot-1', () => ({
-      fallbackHolds: [...active, { ...hold('released'), released: true }, hold('deleted')]
+      fallbackHolds: [
+        ...active,
+        { ...hold('released'), released: true },
+        { ...hold('not-followed'), released: true },
+        hold('deleted')
+      ]
     }))
     const deletedChats = new DeletedChats([
       { chatId: 'deleted', sessionIds: ['deleted'], conversations: [] }
     ])
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring reads only the store's deleted chats.
-    setStructuredAgentSessionHost({ deps: { store: { deletedChats } } } as never)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring reads only these store fields.
+    setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          deletedChats,
+          getRecord: (id: string) => (id === 'not-followed' ? { provider: 'codex' } : undefined)
+        }
+      }
+    } as never)
     await moveToCodex()
-    expect(env.bot().fallbackHolds).toEqual([...active, hold('bot-group-member-room')])
+    expect(env.bot().fallbackHolds).toEqual([
+      ...active,
+      { ...hold('not-followed'), released: true },
+      hold('bot-group-member-room')
+    ])
   })
 
   it('follows an agent the owner picked and restored while the move was being saved', async () => {

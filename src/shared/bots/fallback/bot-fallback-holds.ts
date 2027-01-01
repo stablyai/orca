@@ -7,7 +7,8 @@ const BOT_FALLBACK_HOLDS_BEFORE_FORGETTING = 200
 export function withFallbackHold(
   holds: readonly BotFallbackHold[] | undefined,
   hold: BotFallbackHold,
-  chatDeleted: (sessionId: string) => boolean = () => false
+  chatDeleted: (sessionId: string) => boolean = () => false,
+  chatAgent: (sessionId: string) => string | undefined = () => undefined
 ): BotFallbackHold[] {
   const kept = (holds ?? []).filter((saved) => saved.sessionId !== hold.sessionId)
   const excess = kept.length + 1 - BOT_FALLBACK_HOLDS_BEFORE_FORGETTING
@@ -15,7 +16,10 @@ export function withFallbackHold(
     return [...kept, hold]
   }
   const deleted = kept.filter((saved) => chatDeleted(saved.sessionId))
-  const released = kept.filter((saved) => saved.released && !deleted.includes(saved))
+  // A released chat still on its fallback agent needs its hold to follow the owner's new choice.
+  const released = kept.filter(
+    (saved) => saved.released && !deleted.includes(saved) && chatAgent(saved.sessionId) !== saved.to
+  )
   const forgotten = new Set([...deleted, ...released].slice(0, excess))
   return [...kept.filter((saved) => !forgotten.has(saved)), hold]
 }
