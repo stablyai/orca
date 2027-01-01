@@ -9,6 +9,8 @@ import {
   workspaceMemberReason,
   type AgentPlace
 } from '@/lib/workspace/ownership/bot-member-limit'
+import { useBotChatOfSession } from '@/components/bots/chat-tree/use-bot-chat-tree'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
@@ -39,12 +41,22 @@ export function useChatOpensAgentAt(): (place?: AgentPlace | null) => boolean {
   return useOpensAgentAt(useNativeChatVisualOwner()?.worktreeId ?? null)
 }
 
-/** The same for renaming, deleting or rewinding a chat: theirs is their own to manage. */
+/** The same for renaming, deleting or rewinding a chat: theirs is their own to manage, one shared with
+ *  them its own person's. */
 export function useMemberChatReason(bot: Bot | null, sessionId: string | null): string | null {
   const reason = botMemberReason(bot)
   const others = useConfirmedBotOthersWorkScope(reason ? bot : null)
+  // The host counts a shared chat as theirs, so their lists and news show it.
+  const chat = useBotChatOfSession(
+    isBotChatSharingReleased() && reason ? bot : null,
+    sessionId ?? ''
+  )
+  const sharedWithThem =
+    chat?.sharedWith !== undefined && chat.person?.accountId !== bot?.shareViewer?.accountId
   // Not known yet counts as somebody else's.
-  return sessionId && (others === null || others.hasChat(sessionId)) ? reason : null
+  return sessionId && (others === null || others.hasChat(sessionId) || sharedWithThem)
+    ? reason
+    : null
 }
 
 /** Why this person can't change a chat's permissions (`bot`), and the rest of it (`chat`). */
