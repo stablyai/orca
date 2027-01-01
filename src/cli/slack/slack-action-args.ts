@@ -141,6 +141,9 @@ export async function actionArgs(
     case 'find': {
       const base = await coreChatActionArgs('find', flags, cwd)
       const text = getPresentNonBlankStringFlag(flags, 'search')
+      if (flags.has('limit') && !text) {
+        throw new RuntimeClientError('invalid_argument', '--limit requires --search.')
+      }
       const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
       return {
         ...base,
