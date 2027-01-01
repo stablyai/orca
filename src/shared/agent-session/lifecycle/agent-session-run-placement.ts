@@ -35,6 +35,8 @@ export type AgentSessionRunPlacement =
       rootExited?: true
       /** Relay connection dropped before exit was observed (`hostFault`/`outcomeLost`); never infer exit from deathEvidence. */
       outcomeLost?: true
+      /** Its daemon stopped the agent once all its work had ended; the daemon may be gone since. */
+      idleStopped?: true
     }
 
 /** What a launch knows before the process commit adds the fence and the agent's identity. */
@@ -102,7 +104,8 @@ export function agentSessionRunPlacement(record: {
         agent: placement.agent,
         ...(shortString(placement.workload) ? { workload: placement.workload } : {}),
         ...(placement.rootExited === true ? { rootExited: true as const } : {}),
-        ...(placement.outcomeLost === true ? { outcomeLost: true as const } : {})
+        ...(placement.outcomeLost === true ? { outcomeLost: true as const } : {}),
+        ...(placement.idleStopped === true ? { idleStopped: true as const } : {})
       }
     : null
 }
@@ -171,6 +174,20 @@ export function withRelayedRunOutcomeLost<R extends { lastRunPlacement?: unknown
     placement.rootExited !== true &&
     placement.outcomeLost !== true
     ? { ...record, lastRunPlacement: { ...placement, outcomeLost: true as const } }
+    : record
+}
+
+export function withRelayedRunIdleStopped<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  instance: string,
+  relayId: string
+): R {
+  const placement = agentSessionRunPlacement(record)
+  return placement?.kind === 'relayed' &&
+    placement.daemon.instance === instance &&
+    placement.relayId === relayId &&
+    !placement.idleStopped
+    ? { ...record, lastRunPlacement: { ...placement, idleStopped: true as const } }
     : record
 }
 

@@ -90,7 +90,9 @@ export class ListedTabActivation {
     // Why: the renderer can publish the host's spelling while inventory refresh is pending.
     const worktreeId =
       catalog.getExplicitSessionWorktreeIdSelector(worktreeSelector) ?? askedWorktreeId
-    const readRun = tabs.readRuns.read(opts.clientNavigationId, tabId)
+    const readRun =
+      tabs.readRuns.read(opts.clientNavigationId, tabId) ??
+      tabs.viewedHome.read(opts.clientNavigationId, worktreeId, tabId)
     if (readRun) {
       opts.beforeActivate?.({
         sessionId: readRun.sessionId,

@@ -64,6 +64,15 @@ export class ReaderSlot {
     return this.pending.size + this.conversions
   }
 
+  get outdated(): boolean {
+    return this.worker.outdated === true
+  }
+
+  /** False for one that moved into main, whose memory the reader process exists to spare. */
+  get hosted(): boolean {
+    return journalReaderThreadId(this.worker) === null
+  }
+
   get exportingTranscript(): boolean {
     const op = this.pending.values().next().value?.operation
     return op?.kind === 'point' && op.request.operation.kind === 'continuation-transcript'

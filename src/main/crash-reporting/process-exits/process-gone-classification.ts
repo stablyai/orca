@@ -7,8 +7,10 @@ export type ProcessGoneSource = 'renderer' | 'child'
 export type ExpectedTeardownScope = 'none' | 'renderer-reload' | 'app-shutdown'
 
 export const MAIN_PROCESS_SURVIVAL_MS = 10_000
+// External killers using POSIX 128 + SIGTERM arrive as crashed/143 on Windows.
+const WINDOWS_EXTERNAL_SIGTERM_EXIT_CODE = 143
 
-export function isWindowsRendererKill(
+function isWindowsRendererKill(
   platform: NodeJS.Platform,
   event: { source: string; reason: string; exitCode: number | null }
 ): boolean {
@@ -17,6 +19,21 @@ export function isWindowsRendererKill(
     event.source === 'renderer' &&
     event.reason === 'killed' &&
     event.exitCode === 1
+  )
+}
+
+export function isWindowsAbruptExitCandidate(
+  platform: NodeJS.Platform,
+  event: { source: string; reason: string; exitCode: number | null }
+): boolean {
+  if (isWindowsRendererKill(platform, event)) {
+    return true
+  }
+  return (
+    platform === 'win32' &&
+    event.source === 'renderer' &&
+    event.reason === 'crashed' &&
+    event.exitCode === WINDOWS_EXTERNAL_SIGTERM_EXIT_CODE
   )
 }
 

@@ -24,7 +24,7 @@ const FIELDS = ['name', 'prompt'] as const
 
 /** Reads the kept text, and what it started from. */
 export function loadBotAutomationText(key: string): Promise<boolean> {
-  onDurableDraftFieldsSaved(key, () => saveTextStarts(key))
+  onDurableDraftFieldsSaved(key, (unchanged) => saveTextStarts(key, unchanged))
   void readTextStarts(key)
   return loadDurableDraftFields(key)
 }

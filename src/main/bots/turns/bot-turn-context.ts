@@ -312,7 +312,6 @@ export function createBotTurnContext(
       if (!withdrawn) {
         return undefined
       }
-      entry.carried.find((turn) => turn.id === id)?.unsayNote?.()
       update(sessionId, withdrawn.fields)
       return withdrawn.context
     },

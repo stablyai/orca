@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, RotateCcw, Sparkles, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { BotChangedLines } from '@/components/bots/wishes/BotChangedLines'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -11,19 +12,20 @@ import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-h
 import {
   botMemoryHistoryAuthor,
   botMemoryHistoryKind,
-  botMemoryHistoryLine,
+  botMemoryHistoryRows,
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
 } from '#shared/bots/soul-memory/bot-memory-history-copy'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 function dayLabel(at: number, now: Date, dayFormat: Intl.DateTimeFormat): string {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  if (at >= today) {
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const day = now.getDate()
+  if (at >= new Date(year, month, day).getTime()) {
     return translate('settings.bots.memoryHistory.today', 'Today')
   }
-  if (at >= today - DAY_MS) {
+  // Yesterday can span 23 or 25 hours when the clocks change.
+  if (at >= new Date(year, month, day - 1).getTime()) {
     return translate('settings.bots.memoryHistory.yesterday', 'Yesterday')
   }
   const date = new Date(at)
@@ -40,11 +42,13 @@ const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
 
 function Row({
   row,
+  soul,
   open,
   onToggle,
   onUndo
 }: {
   row: BotMemoryHistoryView
+  soul: boolean
   open: boolean
   onToggle: () => void
   onUndo: () => void
@@ -89,26 +93,7 @@ function Row({
       </button>
       {open ? (
         <div className="mt-2.5 ml-6.5 space-y-2">
-          <div className="overflow-hidden rounded-md font-mono text-2xs leading-[17px]">
-            {row.change.removed.map((entry, at) => (
-              <div
-                key={`-${at}`}
-                className="flex gap-1.5 bg-[var(--diff-removed-background)] px-2 py-1 wrap-anywhere text-chat-diff-removed"
-              >
-                <span className="shrink-0 select-none">−</span>
-                <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
-              </div>
-            ))}
-            {row.change.added.map((entry, at) => (
-              <div
-                key={`+${at}`}
-                className="flex gap-1.5 bg-[var(--diff-added-background)] px-2 py-1 wrap-anywhere text-chat-diff-added"
-              >
-                <span className="shrink-0 select-none">+</span>
-                <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
-              </div>
-            ))}
-          </div>
+          <BotChangedLines rows={botMemoryHistoryRows(row.change, soul)} />
           {row.undoable ? (
             <div className="flex justify-end">
               <Button type="button" size="xs" variant="ghost" onClick={onUndo}>
@@ -144,18 +129,34 @@ export function BotMemoryHistory({
   // Days are named as of the load.
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  /** Why the soul's first read failed; any other failure is a passing message. */
+  const [failed, setFailed] = useState<string | null>(null)
+  const wasRead = useRef(false)
   // An Undo writes a row even when the file it reads back is byte for byte the same.
-  const [undone, setUndone] = useState(0)
+  const [again, setAgain] = useState(0)
 
   useEffect(() => {
     let current = true
-    load()
-      .then((rows) => current && setLoaded({ rows, now: new Date() }))
-      .catch((error: unknown) => current && toast.error(botErrorMessage(error)))
+    load().then(
+      (rows) => {
+        if (current) {
+          wasRead.current = true
+          setLoaded({ rows, now: new Date() })
+          setFailed(null)
+        }
+      },
+      (error: unknown) => {
+        if (current && soul && !wasRead.current) {
+          setFailed(botErrorMessage(error))
+        } else if (current) {
+          toast.error(botErrorMessage(error))
+        }
+      }
+    )
     return () => {
       current = false
     }
-  }, [load, version, undone])
+  }, [load, soul, version, again])
 
   const undoRow = async (id: string): Promise<void> => {
     try {
@@ -170,10 +171,20 @@ export function BotMemoryHistory({
     } catch (error) {
       toast.error(botErrorMessage(error))
     }
-    setUndone((count) => count + 1)
+    setAgain((count) => count + 1)
     await onChanged()
   }
 
+  if (loaded === null && failed !== null) {
+    return (
+      <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
+        {failed}
+        <Button variant="ghost" size="xs" onClick={() => setAgain((count) => count + 1)}>
+          {t('settings.bots.retry', 'Retry')}
+        </Button>
+      </div>
+    )
+  }
   if (loaded === null) {
     return null
   }
@@ -211,6 +222,7 @@ export function BotMemoryHistory({
             <Row
               key={row.id}
               row={row}
+              soul={soul}
               open={open === row.id}
               onToggle={() => setOpen(open === row.id ? null : row.id)}
               onUndo={() => void undoRow(row.id)}

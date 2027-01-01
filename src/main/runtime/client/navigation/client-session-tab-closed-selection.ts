@@ -52,7 +52,12 @@ export function projectWithoutClosedClientSessionTabs(
   if (closedTabIds.size === 0) {
     return { snapshot, retainedClosedTabIds: closedTabIds }
   }
-  const presentTabIds = new Set(snapshot.tabs.flatMap((tab) => [tab.id, topLevelTabId(tab)]))
+  // A viewer-only row stands while its real tab is closed, so that close never hides it.
+  const presentTabIds = new Set(
+    snapshot.tabs.flatMap((tab) =>
+      tab.type === 'agent-session' && tab.viewerOnly ? [] : [tab.id, topLevelTabId(tab)]
+    )
+  )
   const retainedClosedTabIds = new Set(
     [...closedTabIds].filter((tabId) => presentTabIds.has(tabId))
   )
