@@ -95,6 +95,12 @@ export function isPickedSteer(journal: AgentSessionJournal, id: string): boolean
   return pickedSteers.get(journal)?.has(id) ?? false
 }
 
+const sentNowSends = new WeakMap<AgentSessionJournal, Set<string>>()
+
+export function markSentNow(journal: AgentSessionJournal, id: string) {
+  sentNowSends.set(journal, (sentNowSends.get(journal) ?? new Set()).add(id))
+}
+
 /** A live batch keeps its turn until its handover starts or it is rejected; a throw keeps it queued. */
 export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
   journal: AgentSessionJournal,
@@ -104,7 +110,8 @@ export async function withLiveBatchTurn<T, S extends { clientMessageId: string }
   ) => Promise<T>
 ): Promise<T> {
   const liveTurnId = liveBatchTurns.get(journal)?.get(submission.clientMessageId)
-  const sentNow = liveTurnId !== undefined || isPickedSteer(journal, submission.clientMessageId)
+  const sentNow =
+    liveTurnId !== undefined || sentNowSends.get(journal)?.has(submission.clientMessageId)
   const result = await run({
     ...submission,
     ...(liveTurnId === undefined ? {} : { liveTurnId }),
@@ -112,6 +119,7 @@ export async function withLiveBatchTurn<T, S extends { clientMessageId: string }
   })
   unbindLiveBatchTurn(journal, submission.clientMessageId)
   pickedSteers.get(journal)?.delete(submission.clientMessageId)
+  sentNowSends.get(journal)?.delete(submission.clientMessageId)
   return result
 }
 

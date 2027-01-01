@@ -224,8 +224,11 @@ it('cuts in on thinking, and on text only for a person who pressed Send now', as
 
   const text = await working()
   text.write('text')
-  await dispatchWith(text, letIn, true)
-  expect(text.got()).toEqual([['first', 'now']])
+  const queued = await text.rig.send('first', 'queue-if-active').result
+  const card = queued.ok && 'queued' in queued.value ? queued.value.queued.messageId : ''
+  await text.stillWaiting(1)
+  expect(await text.rig.sendNow(card)).toMatchObject({ ok: true })
+  await eventually(() => expect(text.got()).toEqual([['first', 'now']]))
 })
 
 it('never cuts into a tool call Claude is still writing, even for Send now', async () => {
