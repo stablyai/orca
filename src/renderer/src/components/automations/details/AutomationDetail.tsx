@@ -178,11 +178,12 @@ export function AutomationDetail({
     hostLabelById
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
-  // A pending first run has no lastRunAt yet; dropping it would claim "Not run yet".
+  const newestRun = indexLatestAutomationRuns(runs).get(automation.id)
+  // A pending run is not in lastRunAt yet; dropping it would show an older run or "Not run yet".
   const latestRun =
-    runsNotice && automation.lastRunAt
+    runsNotice && newestRun && (automation.lastRunAt ?? 0) >= newestRun.createdAt
       ? undefined
-      : indexLatestAutomationRuns(runs).get(automation.id)
+      : newestRun
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
   const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
