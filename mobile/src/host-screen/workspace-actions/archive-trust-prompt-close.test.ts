@@ -57,6 +57,7 @@ vi.mock('react-native-reanimated', async () => {
   }
   return {
     default: { View: 'View', ScrollView: 'ScrollView' },
+    cubicBezier: () => '',
     Easing: { bezier: () => (value: number) => value },
     ReduceMotion: { Never: 'never' },
     cancelAnimation: () => {},
@@ -98,10 +99,12 @@ vi.mock('lucide-react-native', () => ({
   ShieldCheck: 'ShieldCheck',
   X: 'X'
 }))
+vi.mock('../../components/bottom-drawer/sheet-top-fade', () => ({ SheetTopFade: 'SheetTopFade' }))
 vi.mock('../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 vi.mock('../../layout/responsive-layout', () => ({
-  useResponsiveLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
+  useWindowLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
 }))
+vi.mock('../../layout/nav-rail', () => ({ useNavRail: () => false }))
 vi.mock('../../layout/side-safe-area', () => ({
   useWindowSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
 }))

@@ -22,6 +22,8 @@ import { agentSessionRecordFixture } from '../../native-chat/testing/agent-sessi
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { createAccountRecoveryDeps } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '#shared/settings/account-fallback-cooldowns'
 import {
   MANAGED_ACCOUNT_LANES,
   switchAccountAfterLimit,
@@ -363,14 +365,36 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
   }
 })
 
-it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
-  'checks unread blocks once before giving up (%s)',
+it.each([
+  'room',
+  'fresh',
+  'elapsed',
+  'failed',
+  'late',
+  'manual',
+  'restarted',
+  'restarted, all spent',
+  'restarted, unreadable',
+  'restarted, known full refused',
+  'restarted, guess cleared by the read'
+] as const)(
+  'checks unread accounts once before giving up or picking one blind (%s)',
   async (scenario) => {
     const root = mkdtempSync(join(tmpdir(), 'orca-reread-'))
     const rateLimits = new RateLimitService()
     try {
+      const restarted = scenario.startsWith('restarted')
+      if (restarted) {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      }
       const ids =
-        scenario === 'late' ? [...'abcdefghijkl'] : scenario === 'fresh' ? [...'acb'] : ['a', 'b']
+        scenario === 'late'
+          ? [...'abcdefghijkl']
+          : scenario === 'fresh'
+            ? [...'acb']
+            : restarted
+              ? [...'abc']
+              : ['a', 'b']
       let clock = NOW
       const { accounts, settings: initial, transcriptPath } = makeCodexFixture(root, ids)
       const marks = Object.fromEntries(
@@ -378,7 +402,7 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
           .slice(1)
           .map(({ id }) => [`v1:m:${id}:all`, NOW + (scenario === 'elapsed' ? 1_000 : HOUR)])
       )
-      let settings = { ...initial, accountCooldowns: { codex: marks } }
+      let settings = { ...initial, accountCooldowns: { codex: restarted ? {} : marks } }
       rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
       rateLimits.setInactiveCodexAccountsResolver(() =>
         accounts.slice(1).map(({ id, managedHomePath }) => ({
@@ -388,9 +412,24 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         }))
       )
       const { makeReading } = await import('./automatic-switch.test-fixture')
+      if (scenario === 'restarted, guess cleared by the read') {
+        const guess = { codex: { 'v1:m:b:all': NOW - 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS } }
+        settings = { ...settings, accountCooldowns: guess, accountFallbackCooldowns: guess }
+        createAccountRecoveryDeps(
+          () => settings,
+          () => rateLimits,
+          (patch) => {
+            settings = Object.assign({}, settings, patch)
+          }
+        ).subscribeFallbackCooldownUsageRecovery()
+      }
       if (scenario === 'fresh') {
         const full = makeReading('codex', 'c', { weekly: [100, NOW + HOUR], updatedAt: NOW })
         rateLimits['parts'].inactiveCodex.cache.set('c', full)
+      }
+      if (scenario === 'restarted, known full refused') {
+        const old = { weekly: [100, NOW + 24 * HOUR] as const, updatedAt: NOW - HOUR }
+        rateLimits['parts'].inactiveCodex.cache.set('b', makeReading('codex', 'b', old))
       }
       const pending = Promise.withResolvers<void>()
       const entered = Promise.withResolvers<void>()
@@ -399,18 +438,37 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         if (scenario === 'elapsed') {
           clock += 2_000
         }
-        if (scenario === 'failed' || scenario === 'elapsed') {
+        if (
+          scenario === 'failed' ||
+          scenario === 'elapsed' ||
+          scenario === 'restarted, unreadable'
+        ) {
           throw new Error('offline')
+        }
+        if (scenario === 'restarted, known full refused') {
+          return {
+            ...makeReading('codex', id, { updatedAt: NOW }),
+            status: 'error',
+            error: 'limited',
+            usageMetadata: { failureKind: 'rate-limited' }
+          }
         }
         if (scenario === 'manual') {
           settings = { ...settings, activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} } }
+        }
+        if (scenario === 'restarted, guess cleared by the read') {
+          if (id !== 'b') {
+            await pending.promise
+            throw new Error('late')
+          }
+          return makeReading('codex', id, { weekly: [10, NOW + HOUR], updatedAt: NOW })
         }
         if (scenario === 'late') {
           entered.resolve()
           await pending.promise
         }
         return makeReading('codex', id, {
-          weekly: [id === ids.at(-1) ? 10 : 100, NOW + HOUR],
+          weekly: [id === ids.at(-1) && scenario !== 'restarted, all spent' ? 10 : 100, NOW + HOUR],
           updatedAt: NOW
         })
       })
@@ -453,8 +511,24 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         await vi.advanceTimersByTimeAsync(10001)
       }
       const outcome = await result
-      const helped = scenario === 'room' || scenario === 'fresh' || scenario === 'elapsed'
-      expect(moves).toEqual(helped ? ['b'] : [])
+      const helped = [
+        'room',
+        'fresh',
+        'elapsed',
+        'restarted',
+        'restarted, all spent',
+        'restarted, guess cleared by the read'
+      ].includes(scenario)
+      const moved: Partial<Record<typeof scenario, string[]>> = {
+        room: ['b'],
+        fresh: ['b'],
+        elapsed: ['b'],
+        restarted: ['c'],
+        'restarted, unreadable': ['b'],
+        'restarted, known full refused': ['c'],
+        'restarted, guess cleared by the read': ['b']
+      }
+      expect(moves).toEqual(moved[scenario] ?? [])
       if (scenario === 'fresh') {
         expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
       }
@@ -477,6 +551,18 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
     }
   }
 )
+
+it('moves once the last other account resets, without waiting out the pause between tries', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  t.readInactive('b', 100, NOW + 60_000)
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual([])
+  t.setClock(NOW + 70_000)
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+})
 
 it.each([true, false])('leaves the account menu its own reading (refresh %s)', async (refresh) => {
   const rateLimits = new RateLimitService()
@@ -554,6 +640,39 @@ it.each([true, false])(
     }
   }
 )
+
+it('starts the next menu read after the Claude account that was refused', async () => {
+  const rateLimits = new RateLimitService()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
+    rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }, { id: 'd' }])
+    const { makeReading } = await import('./automatic-switch.test-fixture')
+    vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementation(async ({ id }, options) => {
+      const reading = makeReading('claude', id, { updatedAt: Date.now() })
+      if (id === 'd') {
+        options!.onAdmissionOutcome!('network-dispatched')
+        return reading
+      }
+      const usageMetadata =
+        id === 'b'
+          ? { failureKind: 'rate-limited' as const, retryAtMs: Date.now() + 5 * 60_000 }
+          : { failureKind: 'stale-token' as const }
+      options!.onAdmissionOutcome!('fresh-http-denial', usageMetadata.retryAtMs)
+      return { ...reading, status: 'error', error: 'refused', usageMetadata }
+    })
+    for (let pass = 0; pass < 4; pass++) {
+      await rateLimits.fetchInactiveClaudeAccountsOnOpen()
+      vi.setSystemTime(Date.now() + 5 * 60_000)
+    }
+    const ids = vi.mocked(fetchInactiveClaudeAccountUsage).mock.calls.map(([a]) => a.id)
+    expect(ids).toEqual(['b', 'c', 'd', 'b', 'c'])
+  } finally {
+    vi.useRealTimers()
+    rateLimits.stop()
+  }
+})
 
 async function setupAgyChatSwitchTest() {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })

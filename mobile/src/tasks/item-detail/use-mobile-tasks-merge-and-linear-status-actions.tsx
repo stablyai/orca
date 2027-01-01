@@ -5,6 +5,7 @@ import { taskReference } from '../task-list/task-row-lines'
 import type { HostedCommentReviewActionsModel } from './use-mobile-tasks-hosted-comment-review-actions'
 import { useCallback, useState } from 'react'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
+import { GITLAB_MERGE_RPC_TIMEOUT_MS } from '#shared/gitlab/gitlab-merge-rpc-timeout'
 import {
   githubPullRequestMerge,
   gitlabMergeRequestMerge
@@ -89,10 +90,11 @@ export function useMobileTasksMergeAndLinearStatusActions<
                     repo: `id:${item.source.repoId}`,
                     iid: item.source.number,
                     method,
+                    methodChosen: true,
                     projectRef: item.source.projectRef,
                     expectedHeadSha
                   },
-                  { timeoutMs: 60_000 }
+                  { timeoutMs: GITLAB_MERGE_RPC_TIMEOUT_MS }
                 )
               )
         if (merged.ok === false) {

@@ -8,6 +8,7 @@ import {
   withBotSharesReached,
   type BotShareAnswer
 } from '#shared/bots/sharing/bot-team-shares'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
 import type { Bot } from '#shared/bot-types'
 import * as z from 'zod'
@@ -20,6 +21,7 @@ import {
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { botSharedWithAccount } from '../team-share/bot-share-access'
+import type { BotShareRoles } from '../team-share/bot-share-roles'
 
 type ShareResolved = Extract<ConnectorDelivery, { kind: 'share_resolved' }>
 type SharedBotsEditor = {
@@ -35,7 +37,8 @@ type ShareAccept = Extract<ConnectorDelivery, { kind: 'share_accept' }>
 /** Rewrites the invite as the account; false once it was removed or is another email's. */
 export async function resolveBotShareInvite(
   bots: SharedBotsEditor,
-  delivery: ShareResolved
+  delivery: ShareResolved,
+  endDevices: BotShareAcceptDeps['revokeDevices']
 ): Promise<boolean> {
   const bot = bots.list().find((entry) => entry.id === delivery.botId)
   const shares = bot?.shares ?? []
@@ -47,12 +50,22 @@ export async function resolveBotShareInvite(
     return true
   }
   let resolved = false
+  let endsTeamShare = false
   // Applied again to the list as saved, so a removal that landed meanwhile wins.
   await bots.update(bot.id, (saved) => {
     const latest = withBotShareResolved(saved.shares ?? [], delivery)
     resolved = latest !== null
+    endsTeamShare =
+      latest !== null &&
+      (saved.shares ?? []).some(
+        ({ shareId }) => isTeamShareId(shareId) && !latest.some((kept) => kept.shareId === shareId)
+      )
     return latest && latest !== saved.shares ? { shares: [...latest] } : {}
   })
+  // Their devices are the ended share's and sign in no more: this closes what is still open.
+  if (endsTeamShare && !(await endDevices(bot.id, delivery.accountId).catch(() => false))) {
+    console.warn('[bots] a teammate’s devices are not all disconnected yet', { botId: bot.id })
+  }
   return resolved
 }
 
@@ -66,6 +79,7 @@ export type BotShareOfferMint = (input: {
   botId: string
   accountId: string
   devicePublicKey: string
+  acceptedShareId: string
   /** From a phone's own sign-in: its pass, which must be for this account and key. */
   signedInPhone?: { phonePass: string | undefined; phoneKey: string }
 }) => Promise<BotTeamShareOffer>
@@ -114,6 +128,8 @@ export async function markReachedBotShares(
 
 export type BotShareAcceptDeps = {
   bots: { list: () => readonly Pick<Bot, 'id' | 'shares'>[] }
+  /** A share through the team may give nothing now: the team is paused, or they left it. */
+  accessOf: BotShareRoles['accessOf']
   mintOffer: BotShareOfferMint
   /** Ends the account's devices on the bot, as removing its share does. */
   revokeDevices: (botId: string, accountId: string) => Promise<boolean>
@@ -140,17 +156,22 @@ export async function putBotShareOffer(
   return sent?.ok ? { ok: true } : { ok: false, error: sent?.error ?? 'offer_not_sent' }
 }
 
-/** Answers the accept with an offer sealed to the device; false once the share isn't that account's. */
+/** Answers the accept with an offer sealed to the device; false once the share isn't that account's,
+ *  or gives them nothing now. */
 export async function acceptBotShare(
   deps: BotShareAcceptDeps,
   delivery: ShareAccept
 ): Promise<boolean> {
-  const currentShare = () =>
-    botAccountShare(
-      deps.bots.list().find((entry) => entry.id === delivery.botId)?.shares,
-      delivery.shareId,
-      delivery.accountId
-    )
+  const currentShare = () => {
+    const access = deps.accessOf(delivery)
+    return access === 'full' || access === 'member'
+      ? botAccountShare(
+          deps.bots.list().find((entry) => entry.id === delivery.botId)?.shares,
+          delivery.shareId,
+          delivery.accountId
+        )
+      : null
+  }
   const share = currentShare()
   if (!share) {
     return false
@@ -159,6 +180,7 @@ export async function acceptBotShare(
     botId: delivery.botId,
     accountId: share.accountId,
     devicePublicKey: delivery.devicePublicKey,
+    acceptedShareId: share.shareId,
     ...(delivery.phone
       ? { signedInPhone: { phonePass: delivery.phonePass, phoneKey: delivery.sealKey } }
       : {})

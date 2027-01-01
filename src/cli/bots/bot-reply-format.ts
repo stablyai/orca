@@ -25,7 +25,7 @@ export type BotReplyResult = {
   reacted?: string
   reply?: ConnectorReplyAnswer
   attached?: ActionResult & { files: number; posts: number; place?: string; unconfirmed?: true }
-  offered?: ActionResult & { choices: number; place?: string; unconfirmed?: true }
+  offered?: ActionResult & { choices: number; place?: string; unconfirmed?: true; local?: true }
   card?: BotReplyCardResult
 }
 
@@ -46,7 +46,9 @@ export function formatOffered(offered: NonNullable<BotReplyResult['offered']>): 
   }
   return [
     offered.queued
-      ? `Sent with ${buttons}; Orca Cloud will post it to ${place}.${offered.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
+      ? offered.local
+        ? `Queued for ${place} with ${buttons}.`
+        : `Sent with ${buttons}; Orca Cloud will post it to ${place}.${offered.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
       : `Posted to ${place} with ${buttons}.`,
     // The agent waits on this, so it should know what a press looks like when it comes.
     "A press comes back to you as that person's next message in this thread, with the button's label as its text.",
@@ -80,5 +82,6 @@ export function formatAttached(attached: NonNullable<BotReplyResult['attached']>
     : attached.unconfirmed
       ? `${queued} Orca couldn't confirm ${one ? 'it' : 'they'} posted; read the thread before sending ${one ? 'it' : 'them'} again.`
       : queued
-  return [status, ...(attached.notices ?? [])].join('\n')
+  const said = attached.note && !attached.unconfirmed ? [attached.note] : [status, attached.note]
+  return [...said.filter(Boolean), ...(attached.notices ?? [])].join('\n')
 }

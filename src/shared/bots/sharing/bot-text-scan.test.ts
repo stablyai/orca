@@ -59,6 +59,68 @@ describe('secret lines left out of bot text', () => {
     })
   })
 
+  it('leaves out a password after a Chinese, Japanese or Korean label or a fullwidth colon', () => {
+    for (const line of [
+      '- 后台登录密码：canary',
+      '**密碼**: canary',
+      '{"令牌": "canary"}',
+      'パスワード＝canary',
+      '비밀번호: canary',
+      'SSH 키 암호 문구: canary',
+      '암호문구: canary',
+      '암호: canary',
+      '액세스 토큰: canary',
+      '액세스 토큰: 1200-demo',
+      '토큰: 1200Demo',
+      'トークン：1200、パスワード：canary',
+      'アクセストークン：canary',
+      'パスフレーズは canary1',
+      'API キー：canary',
+      'APIキー：canary',
+      'API 키: canary',
+      'api키: canary',
+      'DB_PASSWORD：canary',
+      '密码：',
+      '密码是 canary1',
+      '密码是123Abc',
+      'パスワードは「canary1」です'
+    ]) {
+      expect(redactBotText(line).text, line).toBe(BOT_TEXT_LEFT_OUT)
+    }
+  })
+
+  it('keeps Chinese, Japanese and Korean prose that names a password without giving one', () => {
+    const prose = [
+      '忘记密码后要重新登录',
+      '检查登录页、密码页和设置页',
+      '修复密码错误：提示不对',
+      '密码是必填项',
+      '密码：必填',
+      '修改密码：增加确认框',
+      '更新令牌: 刷新逻辑',
+      'token：刷新',
+      '密码是8位',
+      '密码是OAuth生成的',
+      'パスワードはHTTPSで送信',
+      '비밀번호: 변경 화면 추가',
+      'パスワードは必須です',
+      '비밀번호 오류',
+      '암호화: 사용',
+      '암호화 설정',
+      '토큰 사용량: 3000',
+      '토큰 만료',
+      'トークン数：3000',
+      '토큰: 3,400',
+      'トークン: 1.2k',
+      '入力トークン：1200、出力トークン：3,400。',
+      'トークンは必須です',
+      'API キーの設定',
+      'APIキー数：3',
+      'API 키 관리'
+    ].join('\n')
+    expect(redactBotText(prose)).toEqual({ text: prose, leftOut: 0 })
+  })
+
   it('leaves out a key block whole, to the end when it never ends', () => {
     const block = [
       'Before.',

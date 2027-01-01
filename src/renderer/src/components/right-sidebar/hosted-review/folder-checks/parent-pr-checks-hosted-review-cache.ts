@@ -29,7 +29,7 @@ export function canUseParentPrChecksHostedReviewCacheEntry(
   if (hasLinkedReview(worktree)) {
     return linkedReviewNumber === review.number
   }
-  if ((entry.linkedReviewHintKey ?? '') !== '') {
+  if (review.provider !== 'github' && entry.linkedReviewHintKey) {
     return false
   }
   const display = getWorktreeCardPrDisplay(
@@ -41,6 +41,7 @@ export function canUseParentPrChecksHostedReviewCacheEntry(
     worktree.linkedGiteaPR ?? null,
     {
       reviewHintKey: entry.linkedReviewHintKey,
+      branchLookupGitHubPRNumber: entry.branchLookupGitHubPRNumber,
       suppressedGitHubPR: worktree.suppressedGitHubPR ?? null
     },
     t
