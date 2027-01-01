@@ -1,7 +1,9 @@
 import { Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Check, Plus, Settings, X } from 'lucide-react'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getHostRepo, getReposById } from '#shared/project/catalog/project-compatibility-merge'
+import type { Repo } from '#shared/repository/repo-types'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../../shared/project/project-types'
 import { getProjectHostIds } from '../../../../../shared/project/catalog/project-compatibility-host-merge'
@@ -71,6 +73,29 @@ export function BotHostedAddProjectDialog({
   )
 }
 
+const repoIndexes = new WeakMap<readonly Repo[], ReturnType<typeof getReposById>>()
+
+function botHostRepo(project: Project, repos: readonly Repo[], hostId?: ExecutionHostId) {
+  if (!hostId || parseExecutionHostId(hostId)?.kind !== 'runtime') {
+    return null
+  }
+  let index = repoIndexes.get(repos)
+  if (!index) {
+    index = getReposById(repos)
+    repoIndexes.set(repos, index)
+  }
+  return getHostRepo(project, index, hostId)
+}
+
+export function botHostProject(
+  project: Project,
+  repos: readonly Repo[],
+  hostId: ExecutionHostId
+): Project {
+  const name = project.isStandalone ? undefined : botHostRepo(project, repos, hostId)?.displayName
+  return name && name !== project.displayName ? { ...project, displayName: name } : project
+}
+
 /** Projects available on `hostId`, sorted by display name. */
 export function useBotHostProjects(hostId: ExecutionHostId): Project[] {
   const projects = useAppStoreKey('projects')
@@ -81,6 +106,7 @@ export function useBotHostProjects(hostId: ExecutionHostId): Project[] {
     () =>
       projects
         .filter((project) => getProjectHostIds(project, projectHostSetups, repos).has(hostId))
+        .map((project) => botHostProject(project, repos, hostId))
         .sort((left, right) => compareDisplayName(left.displayName, right.displayName)),
     [hostId, projectHostSetups, projects, repos]
   )
@@ -147,9 +173,16 @@ type BotProjectPickerProps = {
   disabled?: boolean
 }
 
-export function BotProjectMark({ project }: { project: Project }): React.JSX.Element {
+export function BotProjectMark({
+  project,
+  hostId
+}: {
+  project: Project
+  hostId?: ExecutionHostId
+}): React.JSX.Element {
   const repos = useAppStoreKey('repos')
   const primaryRepo =
+    botHostRepo(project, repos, hostId) ??
     repos.find((repo) => project.sourceRepoIds.includes(repo.id)) ??
     (project.members
       ? repos.find((repo) => project.members?.some((member) => member.repoId === repo.id))
@@ -209,7 +242,7 @@ export function BotProjectPicker({
                 disabled={disabled}
                 className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-sm outline-offset-2 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
-                <BotProjectMark project={selectedProject} />
+                <BotProjectMark hostId={hostId} project={selectedProject} />
                 <span className="truncate">{selectedProject.displayName}</span>
               </button>
             </PopoverTrigger>
@@ -284,7 +317,7 @@ export function BotProjectPicker({
                           }
                           onSelect={() => handleSelect(project.id)}
                         >
-                          <BotProjectMark project={project} />
+                          <BotProjectMark hostId={hostId} project={project} />
                           <span className="flex-1 truncate">{project.displayName}</span>
                           {selectedProject?.id === project.id ? (
                             <Check className="size-3.5 shrink-0 text-foreground" />

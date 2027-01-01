@@ -10,12 +10,14 @@ import {
 } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
 import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { BotPanelSection } from '../panel/BotPanelSection'
-import { BotProjectMark } from './BotProjectPicker'
+import { botHostProject, BotProjectMark } from './BotProjectPicker'
 
 type BotProjectContextChipProps = {
   bot: Bot
@@ -35,9 +37,23 @@ export function BotProjectContextChip({
   const repos = useAppStoreKey('repos')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
 
-  const project = bot.projectId
-    ? (projects.find((entry) => entry.id === bot.projectId) ?? null)
-    : null
+  const pairedHost = parseExecutionHostId(bot.hostId)?.kind === 'runtime' ? bot.hostId : null
+  const listed = useAppStoreEntry('repoCatalogByHost', pairedHost, Boolean)
+  const project = useMemo(() => {
+    const stored = bot.projectId && projects.find((entry) => entry.id === bot.projectId)
+    if (!stored || !pairedHost) {
+      return stored
+    }
+    if (
+      listed &&
+      !stored.isStandalone &&
+      stored.sourceRepoIds.length > 0 &&
+      !getProjectHostIds(stored, projectHostSetups, repos).has(pairedHost)
+    ) {
+      return null
+    }
+    return botHostProject(stored, repos, pairedHost)
+  }, [bot.projectId, listed, pairedHost, projectHostSetups, projects, repos])
 
   const contextSummary = useMemo(() => {
     if (!project) {
@@ -54,7 +70,9 @@ export function BotProjectContextChip({
         repoIds.add(setup.repoId)
       }
     }
-    const matchedRepos = repos.filter((repo) => repoIds.has(repo.id))
+    const matchedRepos = repos.filter(
+      (repo) => repoIds.has(repo.id) && (!pairedHost || getRepoExecutionHostId(repo) === pairedHost)
+    )
     // One repo checked out on several machines is still one repo.
     const repoNames = new Map<string, string>()
     for (const repo of matchedRepos) {
@@ -81,7 +99,7 @@ export function BotProjectContextChip({
       grantedCount,
       instructionsPath
     }
-  }, [bot.projectSecretGrants, project, projectHostSetups, repos])
+  }, [bot.projectSecretGrants, pairedHost, project, projectHostSetups, repos])
 
   if (!project || !contextSummary) {
     return null
@@ -101,7 +119,7 @@ export function BotProjectContextChip({
             className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-accent"
           >
             <span className="flex h-5 w-4 shrink-0 items-center justify-center">
-              <BotProjectMark project={project} />
+              <BotProjectMark hostId={bot.hostId} project={project} />
             </span>
             <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
               {project.displayName}
@@ -117,7 +135,7 @@ export function BotProjectContextChip({
         </PopoverTrigger>
         <PopoverContent align="start" tone="panel" className="w-72">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
-            <BotProjectMark project={project} />
+            <BotProjectMark hostId={bot.hostId} project={project} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-xs font-semibold text-foreground">
                 {project.displayName}
