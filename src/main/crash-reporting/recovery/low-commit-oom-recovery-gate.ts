@@ -4,7 +4,7 @@ import { preGoneSystemMemoryDetails } from '../memory/pre-gone-host-memory'
 import { getSystemMemoryDetails, SYSTEM_MEMORY_KEY_PREFIX } from '../memory/system-memory-details'
 
 // Repeated reloads can immediately OOM again while Windows commit remains exhausted.
-export const LOW_COMMIT_REPEAT_OOM_WINDOW_MS = 5 * 60_000
+const LOW_COMMIT_REPEAT_OOM_WINDOW_MS = 5 * 60_000
 const LOW_COMMIT_AVAILABLE_MB_THRESHOLD = 512
 // Reject stale readings that may predate the commit squeeze or its relief.
 const LOW_COMMIT_MAX_SAMPLE_AGE_MS = 30_000

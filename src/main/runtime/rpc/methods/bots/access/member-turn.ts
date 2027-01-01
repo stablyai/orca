@@ -17,6 +17,7 @@ import {
 } from '../../../../../bots/team-share/teammate-automations'
 import { isWorkOf, workPersonOfSession } from '../../../../../bots/team-share/work-person'
 import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
+import { isChatSharedWith } from '../../../../../bots/team-share/bot-chat-shares'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
@@ -74,7 +75,7 @@ async function onlyHeldOfHelper(
 }
 
 /** Which chats a team's bot lists for its turn: null for all, when somebody who may see them all is
- *  known to have written it; else the asking chat, and those of the Members who wrote. A helper outside
+ *  known to have written it; else the asking chat, and those of the Members who wrote or shared with them. A helper outside
  *  any bot's home (no `botId`) gets a Member's alone only when it is known to work for them alone. */
 export async function chatsOfMembersTurn(
   runtime: OrcaRuntimeService,
@@ -87,7 +88,13 @@ export async function chatsOfMembersTurn(
     const accounts = people.flatMap((person) => accountOf(person, true) ?? [])
     return (chat: BotChatRow) => {
       const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
-      return chat.self || accounts.some((accountId) => isWorkOf(person, { accountId }))
+      return (
+        chat.self ||
+        accounts.some(
+          (accountId) =>
+            isWorkOf(person, { accountId }) || isChatSharedWith(runtime, chat.id, accountId)
+        )
+      )
     }
   }
   if (!sessionId || !botId) {

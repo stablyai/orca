@@ -50,6 +50,9 @@ vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
   }
 })
 
+vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
+  isBotChatSharingReleased: () => true
+}))
 withTeamSharingOn()
 
 const HOUR = 60 * 60 * 1000
@@ -257,10 +260,19 @@ describe('a team Member', () => {
         expect(await call('setTargetSelection', chat, fullAccess)).toMatchObject(refusedAsMember)
         expect(await call('send', chat, { body, ...fullAccess })).toMatchObject(refusedAsMember)
       }
+      // Shared with them, the chat still isn't theirs.
+      await r.call('owner-desk', 'bots.chats.share', {
+        botId: TEAMMATE.botId,
+        chatId: O,
+        everyone: false,
+        accountIds: [TEAMMATE.accountId]
+      })
       const own: [string, object][] = [
         ['setOption', { key: 'model', value: 'opus' }],
         ['setTargetSelection', { targetSelection: { agent: 'codex' } }],
-        ['queuedMessageDelete', { messageId: 'm-1' }]
+        ['queuedMessageDelete', { messageId: 'm-1' }],
+        ['queuedMessageSend', { messageId: 'm-1' }],
+        ['queuedMessagesSendAll', { batch: { revision: 'r-1', messageIds: ['m-1', 'm-2'] } }]
       ]
       for (const [method, params] of own) {
         expect(await call(method, O, params), method).toMatchObject(refusedAsMember)

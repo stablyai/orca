@@ -7,7 +7,7 @@ import {
 } from '#shared/plugins/frames/plugin-protocol'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type PluginHostCallError = Error & {
+type PluginHostCallError = Error & {
   code: PluginErrorCode
   retryable: boolean
   retryAfterMs?: number

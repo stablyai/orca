@@ -57,9 +57,7 @@ export const MobileRelayPairingJournalSecretsSchema = z
 export type MobileRelayPairingJournalMetadata = z.infer<
   typeof MobileRelayPairingJournalMetadataSchema
 >
-export type MobileRelayPairingJournalSecrets = z.infer<
-  typeof MobileRelayPairingJournalSecretsSchema
->
+type MobileRelayPairingJournalSecrets = z.infer<typeof MobileRelayPairingJournalSecretsSchema>
 export type MobileRelayPairingJournal = {
   metadata: MobileRelayPairingJournalMetadata
   secrets: MobileRelayPairingJournalSecrets

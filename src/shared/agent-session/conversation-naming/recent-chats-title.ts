@@ -30,11 +30,12 @@ function afterList(text: string, suffix: string): string | null {
 }
 
 function afterNoLiveWork(text: string, providerTitle: boolean): string {
-  const end = text.indexOf('.]', NO_LIVE_WORK.length)
-  if (end === -1) {
+  // The note is one line, so a later line's `.]` is the person's.
+  const note = /^[^\n]*?\.\]/.exec(text)?.[0]
+  if (!note) {
     return providerTitle ? '' : text
   }
-  return text.slice(end + 2).trimStart()
+  return text.slice(note.length).trimStart()
 }
 
 export function withoutRecentChatsForTitle(text: string, providerTitle = false): string {

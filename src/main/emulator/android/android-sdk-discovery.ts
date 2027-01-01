@@ -8,7 +8,7 @@ export type AndroidSdkPaths = {
   emulator: string | null
 }
 
-export type DiscoverAndroidSdkOptions = {
+type DiscoverAndroidSdkOptions = {
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   homedir: string

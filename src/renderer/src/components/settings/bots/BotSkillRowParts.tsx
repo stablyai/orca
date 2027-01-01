@@ -2,7 +2,7 @@
 // and a folder line with Open folder.
 import React, { useId, useState } from 'react'
 import { Folder, LoaderCircle, Search, Trash2 } from 'lucide-react'
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'

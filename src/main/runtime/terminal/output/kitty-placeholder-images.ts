@@ -16,13 +16,15 @@ const MAX_CONTROL_CHARS = 512
 const REPLAY_PAYLOAD_CHARS = 64 * 1024
 
 const TRANSMISSION_KEYS = ['i', 'f', 's', 'v', 'o'] as const
-const PLACEMENT_KEYS = ['i', 'p', 'x', 'y', 'w', 'h', 'c', 'r', 'z'] as const
+const PLACEMENT_KEYS = ['i', 'p', 'x', 'y', 'w', 'h', 'X', 'Y', 'c', 'r', 'z'] as const
 
 const SEMICOLON = 0x3b
 
 /** xterm's public handler builds its string one character at a time, which stalls on a large image. */
 type ParserWithStreams = HeadlessEmulator['responderParser'] & {
   _core?: {
+    rows: number
+    buffers?: { normal: ScreenBuffer; alt: ScreenBuffer }
     _inputHandler?: {
       _parser?: { registerApcHandler(id: { final: string }, handler: KittyPlaceholderImages): void }
     }
@@ -31,17 +33,44 @@ type ParserWithStreams = HeadlessEmulator['responderParser'] & {
 
 type KittyCommand = ReadonlyMap<string, string>
 
+type ScreenBuffer = {
+  x: number
+  y: number
+  ybase: number
+  lines: {
+    length: number
+    maxLength: number
+    isFull: boolean
+    get(index: number): object | undefined
+    onInsert(listener: (event: { amount: number }) => void): unknown
+    onTrim(listener: (amount: number) => void): unknown
+  }
+}
+
 type ScreenPlacements = Record<TerminalBufferKind, Map<string, string>>
+
+/** An image drawn at the cursor. It follows its line object, as the addon's rows do. */
+type CursorPlacement = { control: string; id: string; line: object; column: number; rows: number }
+
+/** The cursor placements that showed when the text at `seq` was captured. Weak, so it holds no bytes. */
+type SnapshotMark = {
+  seq: number
+  placements: WeakMap<RetainedImage, Record<TerminalBufferKind, string[]>>
+}
+
+/** Other readers may capture between a pane's snapshot and its request for images. */
+const MAX_SNAPSHOT_MARKS = 4
 
 type RetainedImage = {
   command: KittyCommand
   payload: string
   /** The addon keeps placements per screen, so a rebuilt screen gets back only its own. */
   placements: ScreenPlacements
+  cursorPlacements: Record<TerminalBufferKind, CursorPlacement[]>
   /** Set while the bytes are only a path; the pane's own read supplies them. */
   unreadFile?: string
   owner: KittyPlaceholderImages
-  /** False for one no placeholder cell can name; tracked only because it replaces its id. */
+  /** False for one a rebuilt view cannot place; tracked only because it replaces its id. */
   replayable: boolean
 }
 
@@ -91,11 +120,13 @@ function placedPixels(image: RetainedImage, placement: KittyCommand): number {
 }
 
 /**
- * The Kitty images a terminal's placeholder cells refer to. Text snapshots carry the cells but not
- * the pixels, so a rebuilt view needs these back. Memory only: snapshots reach disk, these never do.
+ * The Kitty images a terminal shows, through placeholder cells (Claude Code) or drawn at the cursor
+ * (Codex). Text snapshots carry neither the pixels nor the cursor placements, so a rebuilt view needs
+ * these back. Memory only: snapshots reach disk, these never do.
  */
 export class KittyPlaceholderImages {
   private readonly images = new Map<string, RetainedImage>()
+  private marks: SnapshotMark[] = []
   private pending: RetainedImage | null = null
   private chars = 0
 
@@ -104,10 +135,15 @@ export class KittyPlaceholderImages {
   private receiving: RetainedImage | null | undefined
 
   private readonly activeScreen: () => TerminalBufferKind
+  private readonly bufferOf: (screen: TerminalBufferKind) => ScreenBuffer | undefined
+  private readonly screenRows: () => number
+  private readonly watchedLines = new WeakSet<object>()
 
   constructor(emulator: Pick<HeadlessEmulator, 'responderParser' | 'isAlternateScreen'>) {
     this.activeScreen = () => (emulator.isAlternateScreen ? 'alternate' : 'normal')
     const parser: ParserWithStreams = emulator.responderParser
+    this.bufferOf = (screen) => parser._core?.buffers?.[screen === 'normal' ? 'normal' : 'alt']
+    this.screenRows = () => parser._core?.rows ?? 0
     parser._core?._inputHandler?._parser?.registerApcHandler({ final: 'G' }, this)
     const reset = (): boolean => {
       this.dispose()
@@ -117,8 +153,12 @@ export class KittyPlaceholderImages {
     parser.registerCsiHandler({ intermediates: '!', final: 'p' }, reset)
     parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
       if (params.some((mode) => mode === 47 || mode === 1047 || mode === 1049)) {
-        this.images.forEach((image) => image.placements.alternate.clear())
+        this.images.forEach((image) => this.clearPlacements(image, 'alternate'))
       }
+      return false
+    })
+    parser.registerCsiHandler({ final: 'J' }, ([mode]) => {
+      this.eraseInDisplay(Number(mode ?? 0))
       return false
     })
   }
@@ -172,21 +212,30 @@ export class KittyPlaceholderImages {
   }
 
   /**
-   * Commands that rebuild one screen's named images, without replies: the newest the addon has room for.
-   * `ids` are the low 24 bits, all a cell's colour holds; a diacritic carries the rest.
+   * Commands that rebuild one screen's images, without replies: those its cells name with `ids` and
+   * those drawn at the cursor. `ids` are the low 24 bits, all a cell's colour holds; a diacritic
+   * carries the rest.
    */
-  replayCommands(ids: ReadonlySet<number>, screen: TerminalBufferKind): string[] {
-    let freePixels = MAX_REPLAY_PIXELS
-    const newestFirst = [...this.images.values()].toReversed().flatMap((image) => {
-      if (!ids.has(Number(image.command.get('i')) & 0xffffff) || image.unreadFile !== undefined) {
+  replayCommands(
+    ids: ReadonlySet<number>,
+    screen: TerminalBufferKind,
+    paintedSeq?: number
+  ): string[] {
+    const mark = this.marks.findLast(({ seq }) => seq === paintedSeq)
+    const rowByLine = mark ? undefined : this.screenRowsByLine(screen)
+    // Oldest first: the addon evicts in arrival order.
+    return [...this.images.values()].flatMap((image) => {
+      if (image.unreadFile !== undefined) {
         return []
       }
-      const placements = [...image.placements[screen].values()].filter((placement) => {
-        const pixels = placedPixels(image, parseCommand(placement))
-        const fits = pixels <= freePixels
-        freePixels -= fits ? pixels : 0
-        return fits
-      })
+      const named = ids.has(Number(image.command.get('i')) & 0xffffff)
+      const placements = [
+        ...(named ? image.placements[screen].values() : []).map((control) => `U=1,q=2,${control}`),
+        // Output after the mark still reaches the view, and moves or draws images there.
+        ...(rowByLine
+          ? this.shownCursorPlacements(image, screen, rowByLine)
+          : (mark?.placements.get(image)?.[screen] ?? []))
+      ].filter((control) => placedPixels(image, parseCommand(control)) <= MAX_REPLAY_PIXELS)
       if (placements.length === 0) {
         return []
       }
@@ -200,12 +249,41 @@ export class KittyPlaceholderImages {
         )
       }
       for (const placement of placements) {
-        commands.push(`\x1b_Ga=p,U=1,q=2,${placement}\x1b\\`)
+        commands.push(`\x1b_Ga=p,${placement}\x1b\\`)
       }
-      return [commands]
+      return commands
     })
-    // The addon evicts in arrival order, so the newest must arrive last.
-    return newestFirst.toReversed().flat()
+  }
+
+  /** Remembers where cursor images are now, for a view that paints the text captured at `seq`. */
+  markSnapshot(seq: number): void {
+    const placements: SnapshotMark['placements'] = new WeakMap()
+    const images = [...this.images.values()].filter(
+      ({ cursorPlacements }) =>
+        cursorPlacements.normal.length + cursorPlacements.alternate.length > 0
+    )
+    if (images.length > 0) {
+      const normal = this.screenRowsByLine('normal')
+      const alternate = this.screenRowsByLine('alternate')
+      for (const image of images) {
+        placements.set(image, {
+          normal: this.shownCursorPlacements(image, 'normal', normal),
+          alternate: this.shownCursorPlacements(image, 'alternate', alternate)
+        })
+      }
+    }
+    this.marks = [...this.marks, { seq, placements }].slice(-MAX_SNAPSHOT_MARKS)
+  }
+
+  private shownCursorPlacements(
+    image: RetainedImage,
+    screen: TerminalBufferKind,
+    rowByLine: ReadonlyMap<object, number>
+  ): string[] {
+    return image.cursorPlacements[screen].flatMap(({ control, line, column }) => {
+      const row = rowByLine.get(line)
+      return row === undefined ? [] : [`C=1,R=${row + 1},L=${column + 1},q=2,${control}`]
+    })
   }
 
   dispose(): void {
@@ -248,10 +326,11 @@ export class KittyPlaceholderImages {
       command,
       payload: '',
       placements: { normal: new Map(), alternate: new Map() },
+      cursorPlacements: { normal: [], alternate: [] },
       owner: this,
       replayable:
         id !== undefined &&
-        (action !== 'T' || command.get('U') === '1') &&
+        (action !== 'T' || command.get('U') === '1' || command.get('C') === '1') &&
         /^[df]$/.test(command.get('t') ?? 'd')
     }
     oldestFirst.add(image)
@@ -268,7 +347,7 @@ export class KittyPlaceholderImages {
       }
     } else if (command.get('a') === 'd') {
       this.delete(command)
-    } else if (command.get('a') === 'p' && command.get('U') === '1') {
+    } else if (command.get('a') === 'p') {
       const placed = this.images.get(command.get('i') ?? '')
       if (placed) {
         this.place(placed, command)
@@ -284,6 +363,7 @@ export class KittyPlaceholderImages {
       // A new upload replaces only the placements of the screen it arrives on.
       const otherScreen = this.activeScreen() === 'normal' ? 'alternate' : 'normal'
       image.placements[otherScreen] = previous.placements[otherScreen]
+      image.cursorPlacements[otherScreen] = previous.cursorPlacements[otherScreen]
       this.release(previous)
     }
     if (!image.replayable) {
@@ -307,15 +387,104 @@ export class KittyPlaceholderImages {
   }
 
   private place(image: RetainedImage, command: KittyCommand): void {
-    const placements = image.placements[this.activeScreen()]
-    if (placements.size < MAX_TERMINAL_IMAGES) {
-      placements.set(command.get('p') ?? '0', controlFor(command, PLACEMENT_KEYS))
+    const screen = this.activeScreen()
+    const id = command.get('p') ?? '0'
+    const control = controlFor(command, PLACEMENT_KEYS)
+    if (command.get('U') === '1') {
+      const placements = image.placements[screen]
+      if (placements.size < MAX_TERMINAL_IMAGES) {
+        placements.set(id, control)
+      }
+      return
     }
+    const buffer = this.bufferOf(screen)
+    const line = buffer?.lines.get(buffer.ybase + buffer.y)
+    // Without C=1 the image moves the cursor, which this text-only model does not follow.
+    if (!buffer || !line || command.get('C') !== '1') {
+      return
+    }
+    this.watchRecycledLines(buffer.lines, screen)
+    const column = buffer.x
+    image.cursorPlacements[screen] = [
+      ...image.cursorPlacements[screen].filter(
+        (old) => (id === '0' || old.id !== id) && (old.line !== line || old.column !== column)
+      ),
+      { control, id, line, column, rows: Number(command.get('r') ?? 1) }
+    ].slice(-MAX_TERMINAL_IMAGES)
+  }
+
+  /** A full buffer reuses the line it trims off the top as its new last line; an insert keeps the last line. */
+  private watchRecycledLines(lines: ScreenBuffer['lines'], screen: TerminalBufferKind): void {
+    if (this.watchedLines.has(lines)) {
+      return
+    }
+    this.watchedLines.add(lines)
+    let insertTrims = false
+    lines.onInsert(({ amount }) => {
+      insertTrims = lines.length + amount > lines.maxLength
+    })
+    lines.onTrim((amount) => {
+      const recycled = !insertTrims && amount === 1 && lines.isFull
+      insertTrims = false
+      if (recycled) {
+        const reused = lines.get(lines.length - 1)
+        this.dropCursorPlacements(screen, ({ line }) => line === reused)
+      }
+    })
+  }
+
+  private screenRowsByLine(screen: TerminalBufferKind): Map<object, number> {
+    const rowByLine = new Map<object, number>()
+    const buffer = this.bufferOf(screen)
+    for (let row = 0; buffer && row < this.screenRows(); row++) {
+      const line = buffer.lines.get(buffer.ybase + row)
+      if (line) {
+        rowByLine.set(line, row)
+      }
+    }
+    return rowByLine
+  }
+
+  private eraseInDisplay(mode: number): void {
+    const screen = this.activeScreen()
+    const buffer = this.bufferOf(screen)
+    if (!buffer || mode > 2) {
+      return
+    }
+    const start = mode === 0 ? buffer.y + (buffer.x === 0 ? 0 : 1) : 0
+    const end = mode === 1 ? buffer.y : this.screenRows()
+    let rowByLine: Map<object, number> | undefined
+    this.dropCursorPlacements(screen, ({ line, rows }) => {
+      rowByLine ??= this.screenRowsByLine(screen)
+      const row = rowByLine.get(line)
+      return row !== undefined && row < end && row + rows > start
+    })
+  }
+
+  private dropCursorPlacements(
+    screen: TerminalBufferKind,
+    drops: (placement: CursorPlacement) => boolean
+  ): void {
+    for (const image of this.images.values()) {
+      const placements = image.cursorPlacements[screen]
+      if (placements.length > 0) {
+        image.cursorPlacements[screen] = placements.filter((placement) => !drops(placement))
+      }
+    }
+  }
+
+  private clearPlacements(image: RetainedImage, screen: TerminalBufferKind): void {
+    image.placements[screen].clear()
+    image.cursorPlacements[screen] = []
   }
 
   private delete(command: KittyCommand): void {
     this.release(this.pending)
     const selector = command.get('d') ?? 'a'
+    const screen = this.activeScreen()
+    if (selector.toLowerCase() === 'a') {
+      this.dropCursorPlacements(screen, () => true)
+    }
     if (selector === 'A') {
       // Virtual placements are not on screen, so only images without one go.
       this.releaseUnplaced(this.images.values())
@@ -327,9 +496,12 @@ export class KittyPlaceholderImages {
     }
     const placement = command.get('p')
     if (placement === undefined) {
-      image.placements[this.activeScreen()].clear()
+      this.clearPlacements(image, screen)
     } else {
-      image.placements[this.activeScreen()].delete(placement)
+      image.placements[screen].delete(placement)
+      image.cursorPlacements[screen] = image.cursorPlacements[screen].filter(
+        ({ id }) => id !== placement
+      )
     }
     if (selector === 'I') {
       this.releaseUnplaced([image])
@@ -338,7 +510,11 @@ export class KittyPlaceholderImages {
 
   private releaseUnplaced(images: Iterable<RetainedImage>): void {
     for (const image of images) {
-      if (image.placements.normal.size + image.placements.alternate.size === 0) {
+      const { placements, cursorPlacements } = image
+      if (
+        placements.normal.size + placements.alternate.size === 0 &&
+        cursorPlacements.normal.length + cursorPlacements.alternate.length === 0
+      ) {
         this.release(image)
       }
     }

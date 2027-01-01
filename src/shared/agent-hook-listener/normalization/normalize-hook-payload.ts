@@ -29,6 +29,7 @@ import {
   trackOpenCodePaneLaunchToken
 } from '../opencode-session-registry'
 import { claudeRowHasUnlistedLiveWork } from '../providers/claude/lifecycle/claude-pane-hold-evidence'
+import { readUnboundCodexStop } from '../providers/codex/codex-ephemeral-threads'
 import { readString } from '../tool-input-preview'
 import { readClaudeBatchSettledRequests } from '../claude-settled-permission-requests'
 import { hasSeparateHookSessionAdmission, readPaneSessionContext } from '../pane-provider-session'
@@ -323,6 +324,7 @@ export function normalizeHookPayload(
         ? turnOrder.firstLatePromptId
         : dispatched.promptInteractionKey,
     hookEventName: typeof dispatched.eventName === 'string' ? dispatched.eventName : undefined,
+    unboundCodexStop: readUnboundCodexStop(source, eventName, hookPayloadRecord, previousStatus),
     providerPromptId:
       source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,
     grokPromptBoundary: grokActiveTurn ? true : undefined,
