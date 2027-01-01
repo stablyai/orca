@@ -173,7 +173,7 @@ export const BOTS_SHARE_SETTINGS_CAPABILITY = 'bots.share-settings.v1' as const
 export const BOTS_SHARE_PROJECTS_CAPABILITY = 'bots.share-projects.v1' as const
 
 // Host has `bots.teamShares.setLevel`, and adds new people as Members; on an older host its owner's Orca
-// offers no levels. Exported for the share window, which comes next.
+// offers no levels.
 export const BOTS_SHARE_LEVELS_CAPABILITY = 'bots.share-levels.v1' as const
 
 // Host has `bots.chats.share`: a person shares one of their chats with others who have the bot; on an

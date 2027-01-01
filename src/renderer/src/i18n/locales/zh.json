@@ -35833,7 +35833,13 @@
         "titleOne": "要允许 {{person}} 访问你电脑上的 {{name}} 吗？",
         "titleMany": "要允许 {{count}} 人访问你电脑上的 {{name}} 吗？",
         "confirm": "授予访问权限",
-        "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
+        "warning": "他们在这台电脑上将拥有与你相同的访问权限。",
+        "titleAdmin": "将 {{person}} 设为 {{name}} 的管理员？",
+        "confirmAdmin": "设为管理员",
+        "memberFiles": "向 {{name}} 提问，它可以运行命令并更改你的文件",
+        "memberAccounts": "获取使用你的账户（例如 GitHub 和 Google）生成的回答",
+        "memberChats": "只能看到自己的聊天",
+        "memberWarning": "对方将以成员身份使用 {{name}}。请只与你放心让其使用这台电脑的人共享。"
       },
       "teammate": "队友",
       "everyone": {
@@ -35847,9 +35853,19 @@
         "unreadable": "Orca 目前无法读取哪些人通过团队拥有 {{agent}}。",
         "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
         "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
-        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用 {{host}}。"
+        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用 {{host}}。",
+        "titleIn": "{{team}} 的所有人",
+        "whoOne": "1 人，以及之后加入的人",
+        "whoMany": "{{count}} 人，以及之后加入的人"
       },
-      "member": "成员"
+      "member": "成员",
+      "level": {
+        "memberLine": "自己与 {{agent}} 的聊天。",
+        "adminLine": "可更改 {{agent}} 并查看所有聊天。",
+        "none": "无访问权限",
+        "admin": "管理员"
+      },
+      "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。"
     },
     "sharingPage": {
       "teammates": "队友",

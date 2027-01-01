@@ -9,7 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { botShareOwnLevel, type BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
@@ -21,9 +21,15 @@ import {
   type TeamSharePerson,
   type TeamShareSuggestion
 } from './bot-team-share-people'
-import { addBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
+import { addBotTeamShare, resendBotTeamShare, setBotTeamShareLevel } from './bot-team-share-rpc'
+import { useBotShareLevels } from './BotTeamShareLevels'
 import { stagedName } from './BotTeamShareStagedChip'
-import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
+import {
+  GiveAccessFacts,
+  GiveAccessTile,
+  giveAccessWords,
+  type GiveAccessAsk
+} from './give-access-confirm'
 import { useBotTeamEveryone, type BotTeamEveryoneRow } from './use-bot-team-everyone'
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
@@ -44,8 +50,8 @@ export type BotTeamShareList = {
   onUnstage: (suggestion: TeamShareSuggestion) => void
   /** Asks Give access, then saves the picks; true once added, false (picks kept) if declined or failed. */
   onShare: () => Promise<boolean>
-  /** Give access in place (`asksInPlace`), for whom; it stays up until the grant settles. */
-  giveAsk: readonly string[] | null
+  /** Give access in place (`asksInPlace`); it stays up until the grant settles. */
+  giveAsk: GiveAccessAsk | null
   answerGive: (give: boolean) => void
   /** Share is saving; its buttons wait until it settles. */
   sharing: boolean
@@ -58,6 +64,8 @@ export type BotTeamShareList = {
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
   /** The team gives the agent now, so `people` are only those added by hand, without the owner. */
   beyondTeam: boolean
+  /** Makes somebody a Member, or an Admin once asked; absent while the host knows no levels. */
+  onSetLevel?: (person: TeamSharePerson, level: BotShareLevel) => Promise<boolean>
 }
 
 export function useBotTeamShareList(
@@ -74,13 +82,14 @@ export function useBotTeamShareList(
 ): BotTeamShareList {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const [giveAsk, setGiveAsk] = useState<GiveAccessAsk | null>(null)
   const answerRef = useRef<((give: boolean) => void) | null>(null)
   const [query, setQuery] = useState('')
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
   const [sharing, setSharing] = useState(false)
   const account = useBotHostOrcaAccount(bot.hostId)
   const everyone = useBotTeamEveryone(bot, readsTeam)
+  const levels = useBotShareLevels(bot)
   const removal = useRemoveTeammateAccess(bot, everyone?.roles)
   const askingTeam = useRef(false)
   // Once somebody from the team is in, turning it off ends their work, so it asks.
@@ -116,7 +125,7 @@ export function useBotTeamShareList(
     if (
       !on &&
       bot.shares?.some(
-        (share) => share.kind === 'account' && isTeamShareId(share.shareId) && botShareJoined(share)
+        (share) => share.kind === 'account' && !botShareOwnLevel(share) && botShareJoined(share)
       )
     ) {
       void confirmTeamOff()
@@ -134,28 +143,25 @@ export function useBotTeamShareList(
     teamShareSuggestions(query, bot.shares)?.filter(
       (suggestion) => !stagedKeys.has(suggestion.key)
     ) ?? null
-  const askGive = (names: readonly string[]): Promise<boolean> => {
+  const askGive = (ask: GiveAccessAsk): Promise<boolean> => {
     if (asksInPlace) {
       return new Promise((resolve) => {
         answerRef.current = resolve
-        setGiveAsk(names)
+        setGiveAsk(ask)
       })
     }
     return confirm({
       surface: 'security',
-      ...giveAccessWords(t, bot.name, names),
+      ...giveAccessWords(t, bot.name, ask),
       media: <GiveAccessTile />,
-      details: <GiveAccessFacts t={t} agent={bot.name} />,
+      details: <GiveAccessFacts t={t} agent={bot.name} level={ask.level} />,
       confirmVariant: 'destructive'
     })
   }
   // Every grant, a first share or Share again, asks Give access, then saves. In place, the ask stays
   // up (busy) until the save settles, so the dialog closes straight from it.
-  const grant = async (
-    names: readonly string[],
-    save: () => Promise<unknown>
-  ): Promise<boolean> => {
-    if (!(await askGive(names))) {
+  const grant = async (ask: GiveAccessAsk, save: () => Promise<unknown>): Promise<boolean> => {
+    if (!(await askGive(ask))) {
       return false
     }
     setSharing(true)
@@ -176,22 +182,41 @@ export function useBotTeamShareList(
     if (sent.length === 0) {
       return false
     }
-    const saved = await grant(sent.map(stagedName), () =>
-      addBotTeamShare(
-        bot,
-        sent.map((suggestion) => suggestion.email)
-      )
+    const saved = await grant(
+      { names: sent.map(stagedName), ...(levels ? { level: 'member' } : {}) },
+      () =>
+        addBotTeamShare(
+          bot,
+          sent.map((suggestion) => suggestion.email)
+        )
     )
     if (saved) {
       setStaged((current) => current.filter((entry) => !sent.includes(entry)))
     }
     return saved
   }
+  const setLevel = (person: TeamSharePerson, level: BotShareLevel): Promise<boolean> => {
+    const save = () => setBotTeamShareLevel(bot, person.key, level)
+    return level === 'admin'
+      ? grant({ names: [teamSharePersonName(person)], level, makesAdmin: true }, save)
+      : save().then(
+          () => true,
+          (error: unknown) => {
+            failed(error)
+            return false
+          }
+        )
+  }
   // Paused or not readable, the team gives nobody the agent: everybody who has it is listed then.
   const beyondTeam =
-    readsTeam && everyone !== null && everyone.on && everyone.readable && !everyone.paused
+    !levels &&
+    readsTeam &&
+    everyone !== null &&
+    everyone.on &&
+    everyone.readable &&
+    !everyone.paused
   const people = teamSharePeople(bot.shares).filter((person) => {
-    if (person.kind !== 'account' || !isTeamShareId(person.key)) {
+    if (person.kind !== 'account' || !person.fromTeam) {
       return true
     }
     // Who declined is listed only to be asked again, once the host says they can be; who was asked
@@ -200,7 +225,7 @@ export function useBotTeamShareList(
       ? !beyondTeam && everyone?.askAgain.includes(person.key)
       : person.answer === 'pending'
         ? !readsTeam
-        : !everyone
+        : levels || !everyone
   })
   return {
     owner: beyondTeam ? null : owner,
@@ -251,6 +276,10 @@ export function useBotTeamShareList(
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
-      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key, false))
+      grant(
+        { names: [teamSharePersonName(person)], ...(levels ? { level: person.level } : {}) },
+        () => resendBotTeamShare(bot, person.key, false)
+      ),
+    ...(levels ? { onSetLevel: setLevel } : {})
   }
 }

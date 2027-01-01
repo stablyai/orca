@@ -35776,7 +35776,13 @@
         "titleOne": "{{person}} Zugriff auf {{name}} auf deinem Computer geben?",
         "titleMany": "{{count}} Personen Zugriff auf {{name}} auf deinem Computer geben?",
         "confirm": "Zugriff gewähren",
-        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer."
+        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer.",
+        "titleAdmin": "{{person}} zum Admin von {{name}} machen?",
+        "confirmAdmin": "Zum Admin machen",
+        "memberFiles": "{{name}} fragen, das Befehle ausführen und deine Dateien ändern kann",
+        "memberAccounts": "Antworten bekommen, die mit deinen Konten wie GitHub und Google entstehen",
+        "memberChats": "Nur die eigenen Chats sehen",
+        "memberWarning": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du diesen Computer anvertraust."
       },
       "teammate": "Teammitglied",
       "everyone": {
@@ -35790,9 +35796,19 @@
         "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
         "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
-        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
+        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen.",
+        "titleIn": "Alle in {{team}}",
+        "whoOne": "1 Person und alle, die später dazukommen",
+        "whoMany": "{{count}} Personen und alle, die später dazukommen"
       },
-      "member": "Mitglied"
+      "member": "Mitglied",
+      "level": {
+        "memberLine": "Eigene Chats mit {{agent}}.",
+        "adminLine": "Ändert {{agent}} und sieht alle Chats.",
+        "none": "Kein Zugriff",
+        "admin": "Admin"
+      },
+      "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten."
     },
     "sharingPage": {
       "teammates": "Teammitglieder",

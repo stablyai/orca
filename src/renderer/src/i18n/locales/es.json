@@ -36578,7 +36578,13 @@
         "titleOne": "¿Dar a {{person}} acceso a {{name}} en tu equipo?",
         "titleMany": "¿Dar a {{count}} personas acceso a {{name}} en tu equipo?",
         "confirm": "Dar acceso",
-        "warning": "Tendrán el mismo acceso que tienes tú en este equipo."
+        "warning": "Tendrán el mismo acceso que tienes tú en este equipo.",
+        "titleAdmin": "¿Hacer a {{person}} administrador de {{name}}?",
+        "confirmAdmin": "Hacer administrador",
+        "memberFiles": "Preguntar a {{name}}, que puede ejecutar comandos y modificar tus archivos",
+        "memberAccounts": "Obtener respuestas hechas con tus cuentas, como GitHub y Google",
+        "memberChats": "Ver solo sus propios chats",
+        "memberWarning": "Usarán {{name}} como miembros. Comparte solo con personas a las que confiarías este equipo."
       },
       "teammate": "Compañero",
       "everyone": {
@@ -36592,9 +36598,19 @@
         "unreadable": "Orca no puede leer ahora quién tiene {{agent}} a través del equipo.",
         "leftOutOne": "1 persona de {{team}} aún no tiene {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
         "leftOutMany": "{{people}} personas de {{team}} aún no tienen {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
-        "what": "Los miembros de {{team}} pueden usar {{agent}}. Sus administradores también pueden cambiarlo y usar {{host}}."
+        "what": "Los miembros de {{team}} pueden usar {{agent}}. Sus administradores también pueden cambiarlo y usar {{host}}.",
+        "titleIn": "Todos en {{team}}",
+        "whoOne": "1 persona y quienes se unan después",
+        "whoMany": "{{count}} personas y quienes se unan después"
       },
-      "member": "Miembro"
+      "member": "Miembro",
+      "level": {
+        "memberLine": "Sus propios chats con {{agent}}.",
+        "adminLine": "Modifica {{agent}} y ve todos los chats.",
+        "none": "Sin acceso",
+        "admin": "Administrador"
+      },
+      "accessWarningLevels": "{{name}} siempre usa tu plan, tus archivos y tus cuentas."
     },
     "sharingPage": {
       "teammates": "Compañeros",

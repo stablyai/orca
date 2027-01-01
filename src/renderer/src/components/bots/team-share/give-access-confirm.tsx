@@ -3,10 +3,20 @@
 import { KeyRound, Laptop, MessageSquare, ShieldAlert } from 'lucide-react'
 import { DialogDescription } from '@/components/ui/dialog'
 import type { useTranslate } from '@/i18n/use-translate'
+import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { cn } from '@/lib/class-names'
 import { TONE } from '../access/bot-access-confirm'
 
 type Translate = ReturnType<typeof useTranslate>
+
+/** One ask before access is given: to people who get the agent, or to one who becomes an Admin. */
+export type GiveAccessAsk = {
+  names: readonly string[]
+  /** What they get; unset, all of it, as before levels. */
+  level?: BotShareLevel
+  /** They have the agent already. */
+  makesAdmin?: true
+}
 
 /** Names under a many-person title: two at most, then how many more. */
 function teamShareNamesLine(t: Translate, names: readonly string[]): string {
@@ -29,8 +39,18 @@ function teamShareNamesLine(t: Translate, names: readonly string[]): string {
 export function giveAccessWords(
   t: Translate,
   agent: string,
-  names: readonly string[]
+  { names, makesAdmin }: GiveAccessAsk
 ): { title: string; subtitle: string | undefined; confirmLabel: string } {
+  if (makesAdmin) {
+    return {
+      title: t('bots.teamShare.give.titleAdmin', 'Make {{person}} an Admin of {{name}}?', {
+        person: names[0],
+        name: agent
+      }),
+      subtitle: undefined,
+      confirmLabel: t('bots.teamShare.give.confirmAdmin', 'Make Admin')
+    }
+  }
   return {
     title:
       names.length === 1
@@ -61,21 +81,43 @@ export function GiveAccessTile(): React.JSX.Element {
 }
 
 /** The red warning line, then what they reach, one line each. */
-export function GiveAccessFacts({ t, agent }: { t: Translate; agent: string }): React.JSX.Element {
+export function GiveAccessFacts({
+  t,
+  agent,
+  level
+}: {
+  t: Translate
+  agent: string
+  level: BotShareLevel | undefined
+}): React.JSX.Element {
+  const member = level === 'member'
   const rows = [
     {
       Icon: Laptop,
-      text: t('bots.teamShare.give.files', 'Run commands and change any of your files')
+      text: member
+        ? t(
+            'bots.teamShare.give.memberFiles',
+            'Ask {{name}}, which can run commands and change your files',
+            { name: agent }
+          )
+        : t('bots.teamShare.give.files', 'Run commands and change any of your files')
     },
     {
       Icon: KeyRound,
-      text: t('bots.teamShare.give.accounts', 'Use your accounts, like GitHub and Google')
+      text: member
+        ? t(
+            'bots.teamShare.give.memberAccounts',
+            'Get answers made with your accounts, like GitHub and Google'
+          )
+        : t('bots.teamShare.give.accounts', 'Use your accounts, like GitHub and Google')
     },
     {
       Icon: MessageSquare,
-      text: t('bots.teamShare.give.chats', 'Read all of {{name}}’s chats, yours too', {
-        name: agent
-      })
+      text: member
+        ? t('bots.teamShare.give.memberChats', 'See only their own chats')
+        : t('bots.teamShare.give.chats', 'Read all of {{name}}’s chats, yours too', {
+            name: agent
+          })
     }
   ]
   return (
@@ -84,10 +126,16 @@ export function GiveAccessFacts({ t, agent }: { t: Translate; agent: string }): 
         <p className="flex shrink-0 items-start gap-2">
           <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', TONE.high.icon)} aria-hidden />
           <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE.high.ink)}>
-            {t(
-              'bots.teamShare.give.warning',
-              'They’ll have the same access you have on this computer.'
-            )}
+            {member
+              ? t(
+                  'bots.teamShare.give.memberWarning',
+                  'They’ll use {{name}} as a Member. Share only with people you trust with this computer.',
+                  { name: agent }
+                )
+              : t(
+                  'bots.teamShare.give.warning',
+                  'They’ll have the same access you have on this computer.'
+                )}
           </span>
         </p>
       </DialogDescription>

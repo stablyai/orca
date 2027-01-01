@@ -1,6 +1,6 @@
 // A person on an agent's People tab, drawn on the connector row: the same actions on right-click and ⋯.
 import { Fragment, useState } from 'react'
-import { Ellipsis, Mail, Trash2, UserPlus } from 'lucide-react'
+import { Check, Ellipsis, Mail, Trash2, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,10 +19,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { BOT_SHARE_LEVELS } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
   nameWithEmail,
+  shareLevelName,
   teamSharePersonName,
   teamShareResendable,
   teamShareWaitingStatus,
@@ -41,6 +42,7 @@ export function WaitingPersonRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const declined = person.kind === 'account' && person.answer === 'declined'
+  const levels = declined ? [] : levelActions(t, person, list)
   const remove: PersonAction = {
     key: 'remove',
     label: t('bots.teamShare.remove', 'Remove'),
@@ -74,13 +76,35 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      description={[teamShareWaitingStatus(person, t)]}
+      description={[
+        teamShareWaitingStatus(person, t),
+        levels.length > 0 ? shareLevelName(t, person.level ?? 'member') : ''
+      ]}
       email={email}
       onOpen={null}
       muted
-      actions={[...(ask ? [ask] : []), ...(isTeamShareId(person.key) ? [] : [remove])]}
+      actions={[...levels, ...(ask ? [ask] : []), ...(person.fromTeam ? [] : [remove])]}
     />
   )
+}
+
+/** Member and Admin with a check on theirs; none while the agent's computer knows no levels. */
+export function levelActions(
+  t: ReturnType<typeof useTranslate>,
+  person: TeamSharePerson,
+  { onSetLevel }: Pick<BotTeamShareList, 'onSetLevel'>
+): PersonAction[] {
+  return onSetLevel
+    ? BOT_SHARE_LEVELS.map((level) => {
+        const theirs = (person.level ?? 'member') === level
+        return {
+          key: level,
+          label: shareLevelName(t, level),
+          icon: theirs ? <Check /> : <span className="size-3.5" />,
+          onSelect: () => (theirs && !person.fromTeam ? undefined : void onSetLevel(person, level))
+        }
+      })
+    : []
 }
 
 type PersonAction = {

@@ -36578,7 +36578,13 @@
         "titleOne": "Donner à {{person}} accès à {{name}} sur votre ordinateur ?",
         "titleMany": "Donner à {{count}} personnes accès à {{name}} sur votre ordinateur ?",
         "confirm": "Donner accès",
-        "warning": "Cet accès sera identique au vôtre sur cet ordinateur."
+        "warning": "Cet accès sera identique au vôtre sur cet ordinateur.",
+        "titleAdmin": "Nommer {{person}} administrateur de {{name}} ?",
+        "confirmAdmin": "Nommer administrateur",
+        "memberFiles": "Interroger {{name}}, qui peut exécuter des commandes et modifier vos fichiers",
+        "memberAccounts": "Obtenir des réponses faites avec vos comptes, comme GitHub et Google",
+        "memberChats": "Voir uniquement ses propres discussions",
+        "memberWarning": "Accès à {{name}} en tant que membre. Partagez uniquement avec des personnes à qui vous confieriez cet ordinateur."
       },
       "teammate": "Coéquipier",
       "everyone": {
@@ -36592,9 +36598,19 @@
         "unreadable": "Orca ne peut pas lire pour le moment qui a {{agent}} via l’équipe.",
         "leftOutOne": "1 personne de {{team}} n’a pas encore {{agent}}. Un bot peut être partagé avec {{max}} personnes au maximum.",
         "leftOutMany": "{{people}} personnes de {{team}} n’ont pas encore {{agent}}. Un bot peut être partagé avec {{max}} personnes au maximum.",
-        "what": "Les membres de {{team}} peuvent utiliser {{agent}}. Ses admins peuvent aussi le modifier et utiliser {{host}}."
+        "what": "Les membres de {{team}} peuvent utiliser {{agent}}. Ses admins peuvent aussi le modifier et utiliser {{host}}.",
+        "titleIn": "Tout le monde chez {{team}}",
+        "whoOne": "1 personne, et toutes celles qui rejoindront l’équipe",
+        "whoMany": "{{count}} personnes, et toutes celles qui rejoindront l’équipe"
       },
-      "member": "Membre"
+      "member": "Membre",
+      "level": {
+        "memberLine": "Ses propres discussions avec {{agent}}.",
+        "adminLine": "Modifie {{agent}} et voit toutes les discussions.",
+        "none": "Aucun accès",
+        "admin": "Administrateur"
+      },
+      "accessWarningLevels": "{{name}} utilise toujours votre forfait, vos fichiers et vos comptes."
     },
     "sharingPage": {
       "teammates": "Coéquipiers",

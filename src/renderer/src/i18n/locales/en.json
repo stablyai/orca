@@ -35904,7 +35904,13 @@
         "titleOne": "Give {{person}} access to {{name}} on your computer?",
         "titleMany": "Give {{count}} people access to {{name}} on your computer?",
         "confirm": "Give access",
-        "warning": "They’ll have the same access you have on this computer."
+        "warning": "They’ll have the same access you have on this computer.",
+        "titleAdmin": "Make {{person}} an Admin of {{name}}?",
+        "confirmAdmin": "Make Admin",
+        "memberFiles": "Ask {{name}}, which can run commands and change your files",
+        "memberAccounts": "Get answers made with your accounts, like GitHub and Google",
+        "memberChats": "See only their own chats",
+        "memberWarning": "They’ll use {{name}} as a Member. Share only with people you trust with this computer."
       },
       "teammate": "Teammate",
       "everyone": {
@@ -35918,9 +35924,19 @@
         "unreadable": "Orca can’t read who has {{agent}} through the team right now.",
         "leftOutOne": "1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
         "leftOutMany": "{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
-        "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}."
+        "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.",
+        "titleIn": "Everyone in {{team}}",
+        "whoOne": "1 person, and whoever joins later",
+        "whoMany": "{{count}} people, and whoever joins later"
       },
-      "member": "Member"
+      "member": "Member",
+      "level": {
+        "memberLine": "Own chats with {{agent}}.",
+        "adminLine": "Changes {{agent}} and sees all chats.",
+        "none": "No access",
+        "admin": "Admin"
+      },
+      "accessWarningLevels": "{{name}} always uses your plan, files and accounts."
     },
     "sharingPage": {
       "teammates": "Teammates",
