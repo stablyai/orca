@@ -41,10 +41,6 @@ Templates can include variables such as `{basePrompt}`, `{branch}`, `{stagedFile
 
 When a repository has its own recipe for an action, saving changes to the global default won't touch it — the settings pane surfaces a **Repository overrides** note listing which repos diverge and what they override (agent, CLI arguments, or command template), with a **Review** link that jumps to that repository's settings so you can update or remove the override.
 
-## Amend
-
-Amending is explicit — **Commit → Amend**. Orca won't amend commits that have already been pushed unless you confirm.
-
 ## Source control panel
 
 The sidebar **Source Control** panel exposes the same actions without leaving your current view: stage and discard files, write a commit message, and run **Commit**, **Push**, **Pull**, or **Sync** as one-click actions. Paths render as UTF-8 even when they contain non-ASCII characters. **Stage All** stages every change even when the changed-file list is capped, because the host resolves the full set of paths.

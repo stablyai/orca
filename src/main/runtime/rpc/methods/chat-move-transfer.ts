@@ -200,8 +200,9 @@ export async function transferStep(
     }
     return reply
   } catch (error) {
-    if (error instanceof Error && error.message === 'chat_move_too_large') {
-      return { reason: 'size' }
+    const message = error instanceof Error ? error.message : ''
+    if (message === 'chat_move_too_large' || message === 'chat_move_busy') {
+      return { reason: message === 'chat_move_busy' ? 'changed' : 'size' }
     }
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
   }
@@ -265,8 +266,8 @@ async function runStep(
   }
 }
 
-type Packed = Extract<ChatMoveTransferReply, { proof: string }>
-type Arrival = Extract<ChatMoveTransferReply, { workspaceId: string }>
+export type Packed = Extract<ChatMoveTransferReply, { proof: string }>
+export type Arrival = Extract<ChatMoveTransferReply, { workspaceId: string }>
 type Failure = Extract<ChatMoveTransferReply, { reason: string }>
 
 /** The lock, create and finish run inside commit, while both hosts still have their files and holds. */

@@ -32,7 +32,7 @@ export function formatBotItemReportHint(item: BotItemReportFact, cli = 'orca'): 
   return [
     `This worker was started for item ${item.number}, "${oneLine(item.title)}" (${status}).`,
     ...(doneMeans ? [`Done means: ${doneMeans}${/[.!?]$/.test(doneMeans) ? '' : '.'}`] : []),
-    `If this result changes the item, update it with ${cli} bot item <cancel|comment|done|set> ${item.number}.`,
+    `Write on the item where it stands now, also when you send the worker back: ${cli} bot item <cancel|comment|done|set> ${item.number}.`,
     ...(item.startedIn
       ? [
           `Its work started in ${item.startedIn}: post what this result settles there${postedIn(item.startedIn, cli)}.`

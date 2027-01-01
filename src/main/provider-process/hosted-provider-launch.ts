@@ -22,7 +22,7 @@ export type HostedCwdReporter = (verdict: {
   daemonIdentity: DaemonEndpointIdentity
 }) => void
 
-export function isCurrentHostedIdentity(
+function isCurrentHostedIdentity(
   client: DaemonClient,
   identity: DaemonEndpointIdentity | null
 ): identity is DaemonEndpointIdentity {
@@ -74,7 +74,7 @@ function hostCodeIdentity(
   return lastHostImage.image
 }
 
-export async function inspectHostedIdentity(
+async function inspectHostedIdentity(
   client: DaemonClient,
   cwd: string,
   isCanceled: () => boolean,
@@ -288,10 +288,7 @@ export async function launchProviderOwner(
   }
 }
 
-export async function withProviderStartDeadline<T>(
-  promise: Promise<T>,
-  timeoutMs: number
-): Promise<T> {
+async function withProviderStartDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([

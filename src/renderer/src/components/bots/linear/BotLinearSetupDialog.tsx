@@ -2,7 +2,10 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotLinear } from '@/lib/bot-linear-state'
-import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import {
+  cancelConnectorConnect,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botLinearWorkspaces, type Bot } from '#shared/bot-types'

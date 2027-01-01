@@ -4,7 +4,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
-} from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { _resetTerminalModelQueryAuthorityForTest } from './terminal-model-query-authority'
 import {
   _resetTerminalViewAttributesForTest,

@@ -6,13 +6,17 @@ import { agentSessionReadRefusalText } from './mobile-structured-agent-session-r
 /** A failed transcript read as the chat shows it: worded here, where the chat's computer can be
  *  named (state.error is the read's own text), and whether it failed for good. */
 export function useMobileStructuredReadError(
-  state: Pick<StructuredAgentSessionState, 'status' | 'error' | 'readRefusal'>
-): { error: string | undefined; readFailedFinally: boolean } {
+  state: Pick<StructuredAgentSessionState, 'status' | 'error' | 'readRefusal'>,
+  retry: () => void
+): { error: string | undefined; readFailedFinally: boolean; retryRead: (() => void) | undefined } {
   const hostUpdate = useHostUpdateToast().message
+  const failed = state.status === 'error'
+  const readFailedFinally = failed && isFinalAgentSessionReadRefusal(state.readRefusal)
   return {
     error: state.readRefusal
       ? agentSessionReadRefusalText(state.readRefusal, hostUpdate)
       : state.error,
-    readFailedFinally: state.status === 'error' && isFinalAgentSessionReadRefusal(state.readRefusal)
+    readFailedFinally,
+    retryRead: failed && !readFailedFinally ? retry : undefined
   }
 }

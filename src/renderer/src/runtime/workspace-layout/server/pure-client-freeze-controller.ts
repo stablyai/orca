@@ -167,7 +167,11 @@ function startSaver(id: string, getState: () => AppState, connected: () => boole
     }
   })
   const flush = (): Promise<boolean> => sync.flush(getState())
-  savers.set(id, { sync, flush, stop: registerPureClientOverlayFlush(flush) })
+  savers.set(id, {
+    sync,
+    flush,
+    stop: registerPureClientOverlayFlush(flush, (environmentId) => environmentId === id)
+  })
   if (liveStreams.has(id)) {
     sync.sync(getState(), true)
   }
