@@ -75,6 +75,24 @@ function isSameSource(source: SplitSource, current: SplitSource | null): boolean
   )
 }
 
+/** What the saved pane must still hold when the new process is bound beside it; nothing for an unsaved one. */
+function expectedSourceBinding(
+  source: SplitSource,
+  pane: { tabId: string; leafId: string; ptyId: string }
+): Pick<Parameters<typeof spawnInAdmittedPane>[2], 'expectedSourceBinding'> {
+  if (!source.persisted) {
+    return {}
+  }
+  return {
+    expectedSourceBinding: {
+      ...(source.persistedWorktreeId ? { worktreeId: source.persistedWorktreeId } : {}),
+      ...pane,
+      // Persisted maps cannot match live-only incarnations; isSameSource fences those separately.
+      ...(source.persistedIncarnationId ? { incarnationId: source.persistedIncarnationId } : {})
+    }
+  }
+}
+
 /** Splits a running terminal named by its handle, whoever owns its tab; undoes the split if its source moved meanwhile. */
 export class PtyTerminalSplits {
   constructor(
@@ -146,22 +164,11 @@ export class PtyTerminalSplits {
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Views mounting the pane from main's frame attach, never spawn.
       ...this.starts.paneStarts.spawnArgs({}),
-      ...(sourceAuthority.persisted
-        ? {
-            expectedSourceBinding: {
-              ...(sourceAuthority.persistedWorktreeId
-                ? { worktreeId: sourceAuthority.persistedWorktreeId }
-                : {}),
-              tabId: parentTabId,
-              leafId: parsedPaneKey.leafId,
-              ptyId: pty.ptyId,
-              // Persisted maps cannot match live-only incarnations; revalidateSourceAuthority fences those separately.
-              ...(sourceAuthority.persistedIncarnationId
-                ? { incarnationId: sourceAuthority.persistedIncarnationId }
-                : {})
-            }
-          }
-        : {})
+      ...expectedSourceBinding(sourceAuthority, {
+        tabId: parentTabId,
+        leafId: parsedPaneKey.leafId,
+        ptyId: pty.ptyId
+      })
     }
     const controller = this.host.getPtyController()
     if (!controller?.spawn) {
