@@ -37,10 +37,12 @@ export class InPlacePaneRestarts {
     private readonly paneRows: RestartedPaneRows
   ) {}
 
-  /** The spawn applies whatever account is selected now, and `claudeResumeFolder` moves only the
-   *  Claude resume itself elsewhere. The replacement must prove the requested conversation for a
-   *  manual move. `stillCurrent` confirms, last before the stop, that the pane still runs `session`
-   *  and should move. A null `providerSession` starts the agent afresh. */
+  /** The spawn applies whatever account is selected now unless the terminal's recorded Claude
+   *  account pin keeps its own (`useSelectedAccount` drops it), and `claudeResumeFolder` moves only
+   *  the Claude resume itself elsewhere. The replacement must prove the requested conversation for a
+   *  manual move. `stillCurrent` confirms before the stop that the pane still runs `session` and
+   *  should move; `session.lastCheck` follows the live-pane scan after it. A null `providerSession`
+   *  starts the agent afresh. */
   async restart(
     inspected: Extract<ReturnType<PaneRestartAdmission['inspect']>, { ok: true }>,
     session: PaneRestartSession,
@@ -114,6 +116,9 @@ export class InPlacePaneRestarts {
       if (await attempt.isLiveElsewhere()) {
         noteHold(session, 'shared_session')
         return attempt.refuse(manual ? 'shared_session' : 'busy')
+      }
+      if ((await session.lastCheck?.().catch(() => false)) === false) {
+        return attempt.refuse('busy')
       }
       const finishSave =
         manual && resumeRecord

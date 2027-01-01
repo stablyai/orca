@@ -27,6 +27,10 @@ export type PaneRestartSession = {
   /** The window asked for an open prompt editor before it sent this restart. */
   promptEditorChecked?: true
   claudeResumeFolder?: ClaudeResumeFolder
+  extraLaunchEnv?: Record<string, string>
+  /** Awaited last before the stop, after the live-pane scan, so a foreground read there leaves a
+   *  program the least time to start in the pane unseen. */
+  lastCheck?: () => Promise<boolean>
 }
 
 export type AgentPaneRestartRefusal =

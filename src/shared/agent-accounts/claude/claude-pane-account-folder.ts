@@ -55,6 +55,20 @@ export function claudeTranscriptConfigDir(transcriptPath: string | undefined): s
   return projectsIndex > 0 ? transcriptPath?.slice(0, projectsIndex) : undefined
 }
 
+/** The same transcript as another Claude config folder holds it, or undefined when the path
+ *  names no config folder. Its project folder comes from the cwd, which a resume keeps. */
+export function claudeTranscriptPathIn(
+  transcriptPath: string | undefined,
+  configDir: string
+): string | undefined {
+  const transcriptConfigDir = claudeTranscriptConfigDir(transcriptPath)
+  // A POSIX folder name may end in a literal backslash; only a Windows folder ends in a separator.
+  const folder = configDir.replace(isWindowsAbsolutePathLike(configDir) ? /[\\/]+$/ : /\/+$/, '')
+  return transcriptPath && transcriptConfigDir
+    ? folder + transcriptPath.slice(transcriptConfigDir.length)
+    : undefined
+}
+
 /** Undefined means no hook evidence; without the host's default home every unmanaged folder is System default.
  *  `platform` is the machine whose paths these are. */
 export function resolveClaudePaneFolder(
@@ -113,4 +127,37 @@ export function isClaudePaneOnAccount(
     account.organizationUuid === host.systemDefaultOrganizationUuid &&
     account.email.trim().toLowerCase() === host.systemDefaultEmail.trim().toLowerCase()
   )
+}
+
+/** Whether a move from `folder` to `toAccountId` (null: System default) crosses organizations.
+ *  Claude refuses to resume a conversation under another organization ("This session belongs to
+ *  another account"); an unknown organization on either side never blocks. An account that runs
+ *  on System default lands under System default's organization. A folder no hook has named yet
+ *  may be in any organization here, so it blocks whenever another known one exists. */
+export function claudeMoveCrossesOrganization(
+  folder: ClaudePaneFolder | undefined,
+  toAccountId: string | null,
+  host: ClaudeHostFolders
+): boolean {
+  const organizationOf = (accountId: string | null): string | null | undefined =>
+    accountId === null
+      ? host.systemDefaultOrganizationUuid
+      : host.accounts.find((account) => account.id === accountId)?.organizationUuid
+  const to = organizationOf(claudeLaunchAccountId(host, toAccountId))
+  if (!to) {
+    return false
+  }
+  if (!folder) {
+    return [null, ...host.accounts.map((account) => account.id)].some((accountId) => {
+      const organization = organizationOf(claudeLaunchAccountId(host, accountId))
+      return !!organization && organization !== to
+    })
+  }
+  const from =
+    folder.kind === 'account'
+      ? organizationOf(folder.accountId)
+      : folder.kind === 'system-default'
+        ? organizationOf(null)
+        : undefined
+  return !!from && from !== to
 }

@@ -4,6 +4,7 @@ import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess
 } from '../../../../shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 
 type ForegroundReads = {
   getForegroundProcess: (ptyId: string) => Promise<string | null>
@@ -54,4 +55,35 @@ export function paneMoveForeground(
     return 'team_lead'
   }
   return running === 'unchecked' ? 'foreground_unknown' : 'foreground_other'
+}
+
+/** What is in front of the pane: `agent`, tmux, another program that restarting the pane would stop,
+ *  or null for a shell or no evidence. One fresh read decides it last, so a program cannot start
+ *  unseen between two reads. */
+export async function readPaneFront(
+  controller: ForegroundReads | null | undefined,
+  ptyId: string,
+  agent: TuiAgent
+): Promise<'agent' | 'tmux' | 'other' | null> {
+  if (!controller) {
+    return null
+  }
+  const cached = await controller.getForegroundProcess(ptyId).catch(() => null)
+  const name = controller.confirmForegroundProcess
+    ? await controller.confirmForegroundProcess(ptyId).catch(() => null)
+    : cached
+  if (!name || isAgentForegroundWrapperProcess(name)) {
+    return recognizeAgentProcess(cached)?.agent === agent ? 'agent' : null
+  }
+  if (isShellProcess(name.replace(/^-/, ''))) {
+    return null
+  }
+  if (name === 'tmux') {
+    return 'tmux'
+  }
+  const recognized = recognizeAgentProcess(name)?.agent
+  if (recognized === agent) {
+    return 'agent'
+  }
+  return recognized === 'claude-agent-teams' ? null : 'other'
 }

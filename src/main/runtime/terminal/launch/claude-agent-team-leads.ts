@@ -1,7 +1,8 @@
 import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
 import {
   claudePaneAccountEnv,
-  paneOverridesClaudeAccount
+  paneSkipsSelectedClaudeAccount,
+  pinnedClaudePaneAccountEnv
 } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import {
   ensureClaudeAgentTeamsShimDir,
@@ -103,11 +104,16 @@ export class ClaudeAgentTeamLeads {
       ...args.baseEnv
     }
     const paneEnv = args.baseEnv ?? {}
+    const pinned = args.prepareAuth ? pinnedClaudePaneAccountEnv(paneEnv) : null
     const auth =
-      args.prepareAuth && this.prepareClaudeAuth && !paneOverridesClaudeAccount(paneEnv)
+      args.prepareAuth &&
+      !pinned &&
+      this.prepareClaudeAuth &&
+      !paneSkipsSelectedClaudeAccount(paneEnv)
         ? await this.prepareClaudeAuth()
         : null
-    const account = auth ? claudePaneAccountEnv(paneEnv, auth) : { env: {}, envToDelete: [] }
+    const account =
+      pinned ?? (auth ? claudePaneAccountEnv(paneEnv, auth) : { env: {}, envToDelete: [] })
     const shimDir = await ensureClaudeAgentTeamsShimDir()
     const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
     args.checkLeader?.()
