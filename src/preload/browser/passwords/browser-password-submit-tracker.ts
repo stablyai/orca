@@ -11,9 +11,11 @@ import type {
 } from '../../../shared/browser/passwords/browser-passwords-types'
 import {
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
+  BROWSER_PASSWORD_RETRACTION_MS,
   samePasswordInput,
   webEndpoint
 } from '../../../shared/browser/passwords/browser-password-same-form'
+import { credentialFieldKind } from './browser-password-field-rules'
 import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-guest-channels'
 import type { BrowserPasswordGuestPort } from './browser-password-guest-port'
 import {
@@ -33,6 +35,7 @@ import {
 } from './browser-password-form-match'
 
 export type BrowserPasswordSubmitTracker = {
+  editedSubmission: (input: HTMLInputElement) => boolean
   onSubmit: (event: SubmitEvent) => void
   onKeyDown: (event: KeyboardEvent) => void
   onClick: (event: Event) => void
@@ -46,9 +49,11 @@ type SubmitTrackerContext = {
   port: BrowserPasswordGuestPort
   scanner: BrowserPasswordFormScanner
   captureOf: (form: ScannedPasswordForm) => BrowserPasswordGuestCapture
+  onSubmitted: (form: ScannedPasswordForm, payload: BrowserPasswordGuestSubmitted) => void
   /** Sends any pending `typed` first, so main sees captures in the order the user made them. */
   flushTyped: () => void
   onNavigate: () => void
+  reportNavigationInput: (event: NavigateEvent, pending?: BrowserPasswordGuestCapture) => void
   /** Discovers any newly attached shadow roots before a synchronous settle scan. */
   prepareScan?: () => void
 }
@@ -65,12 +70,11 @@ const SAME_GESTURE_MS = 1000
 const SAME_DOCUMENT_SUBMIT_SETTLE_MS = 3000
 const SAME_DOCUMENT_GONE_SETTLE_MS = 2500
 const SAME_DOCUMENT_MAX_SETTLE_MS = 4500
-// Keep watching passively (no timer) after provisional formGone so slow rejections retract the offer.
-const SAME_DOCUMENT_RETRACTION_MS = 10_000
 
 type WatchedSubmission = {
   snapshot: WatchedFormSnapshot
   replacement: boolean
+  edited?: boolean
   submittedAt: number
   goneAt: number | null
   reportedGone: boolean
@@ -176,6 +180,10 @@ export function createBrowserPasswordSubmitTracker(
   }
 
   const sendFormGone = (entry: WatchedSubmission): void => {
+    if (entry.edited) {
+      clearWatched()
+      return
+    }
     entry.reportedGone = true
     const payload: BrowserPasswordGuestFormGone = {
       formSignature: entry.snapshot.summary.formSignature
@@ -255,6 +263,7 @@ export function createBrowserPasswordSubmitTracker(
   const submit = (form: ScannedPasswordForm, capture: BrowserPasswordGuestSubmitted): void => {
     const now = performance.now()
     if (
+      !watched?.edited &&
       lastGesture &&
       samePasswordInput(lastGesture.capture, capture) &&
       (lastGesture.capture.submitterAction === capture.submitterAction ||
@@ -266,7 +275,7 @@ export function createBrowserPasswordSubmitTracker(
     if (
       watched?.reportedGone &&
       hasSecretValue(capture) &&
-      now - watched.submittedAt < SAME_DOCUMENT_RETRACTION_MS &&
+      now - watched.submittedAt < BROWSER_PASSWORD_RETRACTION_MS &&
       (matchesWatchedForm(context.scanner, form, watched.snapshot) ||
         !isWatchedFormOffScreen(watched.snapshot) ||
         hasMatchingVisiblePasswordForm(context.scanner, watched.snapshot))
@@ -276,6 +285,7 @@ export function createBrowserPasswordSubmitTracker(
     }
     lastGesture = { capture, at: now }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, capture)
+    context.onSubmitted(form, capture)
     if (!hasSecretValue(capture)) {
       return
     }
@@ -311,6 +321,14 @@ export function createBrowserPasswordSubmitTracker(
       retry()
     }
     const entry = watched
+    context.reportNavigationInput(
+      event,
+      entry &&
+        !entry.reportedGone &&
+        performance.now() - entry.submittedAt < BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS
+        ? lastGesture?.capture
+        : undefined
+    )
     if (!entry || (!retry && !entry.replacement)) {
       return
     }
@@ -349,6 +367,18 @@ export function createBrowserPasswordSubmitTracker(
   }
 
   return {
+    editedSubmission(input) {
+      if (
+        watched &&
+        !watched.reportedGone &&
+        watched.snapshot.fields.some((ref) => ref.deref() === input) &&
+        credentialFieldKind(input) === 'credential'
+      ) {
+        watched.edited = true
+        return true
+      }
+      return false
+    },
     onSubmit(event) {
       const target = event.composedPath()[0]
       if (event.isTrusted && target instanceof HTMLFormElement) {
@@ -377,7 +407,7 @@ export function createBrowserPasswordSubmitTracker(
       }
       const elapsed = performance.now() - watched.submittedAt
       if (watched.reportedGone) {
-        if (elapsed >= SAME_DOCUMENT_RETRACTION_MS) {
+        if (elapsed >= BROWSER_PASSWORD_RETRACTION_MS) {
           clearWatched()
           return
         }

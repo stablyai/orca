@@ -26,7 +26,7 @@ import type { OrcadSlotProcess } from '../install/launch/orcad-never-ready-proce
 import { isWindowsRemoteHost } from '../../ssh/remote-host/ssh-remote-platform'
 
 /** The candidate ran and did not pass its start; `process` is set while it may still run. */
-type OrcadCandidateStartFailure = {
+export type OrcadCandidateStartFailure = {
   startFailed: {
     reason: string
     process: OrcadSlotProcess | null

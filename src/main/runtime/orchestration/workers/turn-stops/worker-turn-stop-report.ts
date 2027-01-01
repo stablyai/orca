@@ -68,7 +68,7 @@ export type WorkerTurnStop = {
    *  is still not ready; a reused terminal's start waits however long the person takes. */
   blockedStart?: { screen: string; readyBy?: number }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
-  startSurface?: 'terminal' | 'chat'
+  startSurface?: 'terminal' | 'chat' | 'argv'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
   startEvidence?: UnconfirmedStartEvidence
   /** How its going away settled the Dispatch; absent while the Dispatch stays open. */

@@ -31,6 +31,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   skills?: readonly AgentJournalSkillRef[]
   /** Sent only when the host advertises `agent-session.queued-messages.v2`. */
   delivery?: 'queue-if-active'
+  /** Sent only when the host advertises `agent-session.send-behind-turn.v1`. */
+  writtenBehindTurn?: true
   /** Sent only when the host advertises `agent-session.send-selection.v1`. */
   selection?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
@@ -72,6 +74,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
       body,
       ...agentSessionSendControlFields({
         delivery: input.delivery,
+        writtenBehindTurn: input.writtenBehindTurn,
         options: input.options,
         selection: input.selection,
         optionsAgent: input.optionsAgent,
