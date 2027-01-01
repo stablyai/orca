@@ -13,6 +13,7 @@ import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 import { getGitHubLabelColor } from '../../../../shared/github/work-items/label-colors'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -70,11 +71,11 @@ export function filterPullRequestPickerOptions(
   if (!matchQuery) {
     return options
   }
-  const q = toComposedSearchQuery(matchQuery)
+  const q = toComposedSearchQuery(foldSearchText(matchQuery))
   return options.filter(
     (o) =>
-      includesComposedSearchText(o.primary.toLowerCase(), q) ||
-      includesComposedSearchText((o.secondary ?? '').toLowerCase(), q)
+      includesComposedSearchText(foldSearchText(o.primary), q) ||
+      includesComposedSearchText(foldSearchText(o.secondary ?? ''), q)
   )
 }
 
@@ -122,7 +123,7 @@ export function customPickerValue(
     allowCustomValue &&
     matchQuery.length > 0 &&
     !queryTooLarge &&
-    !filtered.some((o) => o.key.toLowerCase() === matchQuery.toLowerCase())
+    !filtered.some((o) => foldSearchText(o.key) === foldSearchText(matchQuery))
   return show ? matchQuery : null
 }
 

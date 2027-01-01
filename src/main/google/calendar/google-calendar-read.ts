@@ -3,6 +3,7 @@
 // come back as single occurrences.
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   CalendarAttendee,
@@ -139,8 +140,8 @@ export async function pickCalendar(
     }
   }
   const all = await listCalendarEntries(api)
-  const key = id.toLowerCase()
-  const matches = all.filter((entry) => nameOf(entry).toLowerCase() === key)
+  const key = foldSearchText(id)
+  const matches = all.filter((entry) => foldSearchText(nameOf(entry)) === key)
   if (matches.length === 1 && matches[0]) {
     return matches[0]
   }
