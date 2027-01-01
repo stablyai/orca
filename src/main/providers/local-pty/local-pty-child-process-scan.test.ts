@@ -12,6 +12,7 @@ import {
 const PTY_ID = 'local-pty-shell-replace'
 const SHELL_PID = 999_999_011
 const CHILD_PID = 999_999_012
+const GRANDCHILD_PID = 999_999_013
 const strictTable = vi.hoisted((): { mock: Mock } => ({ mock: vi.fn() }))
 
 vi.mock(
@@ -89,6 +90,91 @@ describe('inspectLocalPtyChildProcesses live shell resolution', () => {
 
     expect(await inspectLocalPtyChildProcesses(PTY_ID, false, false, false, true)).toBe(
       'no-children'
+    )
+  })
+
+  it('excludes idle interactive nested shell chains only when ignoreIdleNestedShells is enabled', async () => {
+    const idleNestedBash: ProcessTableRow[] = [
+      {
+        pid: SHELL_PID,
+        ppid: 500,
+        pgid: SHELL_PID,
+        tpgid: CHILD_PID,
+        tty: 'ttys001',
+        stat: 'Ss',
+        command: '-zsh'
+      },
+      {
+        pid: CHILD_PID,
+        ppid: SHELL_PID,
+        pgid: CHILD_PID,
+        tpgid: CHILD_PID,
+        tty: 'ttys001',
+        stat: 'S+',
+        command: 'bash'
+      }
+    ]
+    strictTable.mock.mockResolvedValue({ rows: idleNestedBash, capturedAgeMs: 5 })
+
+    // Conservative scan keeps nested bash as a live child.
+    expect(await inspectLocalPtyChildProcesses(PTY_ID, false, false, false, true, false)).toBe(
+      'children'
+    )
+    // Keep-awake scan treats idle interactive nested bash as idle.
+    expect(await inspectLocalPtyChildProcesses(PTY_ID, false, false, false, true, true)).toBe(
+      'no-children'
+    )
+
+    // Deeper interactive nested chain: zsh -> bash -l -> fish.
+    strictTable.mock.mockResolvedValue({
+      rows: [
+        { ...idleNestedBash[0], tpgid: GRANDCHILD_PID },
+        { ...idleNestedBash[1], tpgid: GRANDCHILD_PID, stat: 'S', command: 'bash -l' },
+        {
+          pid: GRANDCHILD_PID,
+          ppid: CHILD_PID,
+          pgid: GRANDCHILD_PID,
+          tpgid: GRANDCHILD_PID,
+          tty: 'ttys001',
+          stat: 'S+',
+          command: 'fish'
+        }
+      ],
+      capturedAgeMs: 5
+    })
+    expect(await inspectLocalPtyChildProcesses(PTY_ID, false, false, false, true, true)).toBe(
+      'no-children'
+    )
+
+    // Non-interactive scripts / commands stay active even with zero grandchildren.
+    for (const command of ['bash script.sh', "sh -c 'while true; do :; done'"]) {
+      strictTable.mock.mockResolvedValue({
+        rows: [idleNestedBash[0], { ...idleNestedBash[1], command }],
+        capturedAgeMs: 5
+      })
+      expect(await inspectLocalPtyChildProcesses(PTY_ID, false, false, false, true, true)).toBe(
+        'children'
+      )
+    }
+
+    // Nested interactive shell with a background child stays active.
+    strictTable.mock.mockResolvedValue({
+      rows: [
+        ...idleNestedBash,
+        {
+          pid: GRANDCHILD_PID,
+          ppid: CHILD_PID,
+          pgid: GRANDCHILD_PID,
+          tpgid: CHILD_PID,
+          tty: 'ttys001',
+          stat: 'S',
+          command: 'sleep 600'
+        }
+      ],
+      capturedAgeMs: 5
+    })
+    expect(await inspectLocalPtyChildProcesses(PTY_ID, false, false, false, true, true)).toBe(
+      'children'
     )
   })
 })

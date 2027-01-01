@@ -117,6 +117,8 @@ export async function inspectTerminalHostProcess(args: {
   steadyState?: boolean
   /** Scan the POSIX process tree for shell children even on the node-pty fallback path. */
   scanChildProcesses?: boolean
+  /** Keep-awake only: ignore idle interactive nested shell chains under the root shell. */
+  ignoreIdleNestedShells?: boolean
   /** A steady poll from a pane tracking no agent; a proven idle macOS shell answers from its group. */
   jobMembershipOnly?: boolean
   ignoreDetached?: boolean
@@ -313,6 +315,9 @@ export async function inspectTerminalHostProcess(args: {
                 shellIsRootChild: session.shellIsRootChild,
                 onIdleShellChain: args.onIdleShellChain
               }
+            : undefined,
+          !decidingRunningWork && args.ignoreIdleNestedShells === true
+            ? { ignoreIdleNestedShells: true }
             : undefined
         )
         if (observed.available && observed.processName && !isShellProcess(observed.processName)) {

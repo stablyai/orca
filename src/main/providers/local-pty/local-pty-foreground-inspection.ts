@@ -48,7 +48,8 @@ export async function inspectLocalPtyChildProcesses(
   fresh = true,
   ignoreDetached = false,
   jobMembershipOnly = false,
-  scanChildProcesses = false
+  scanChildProcesses = false,
+  ignoreIdleNestedShells = false
 ): Promise<PtyChildProcessVerdict> {
   const proc = ptyProcesses.get(id)
   if (!proc) {
@@ -79,7 +80,9 @@ export async function inspectLocalPtyChildProcesses(
               proc.pid,
               getPtyShellName(id) ?? null,
               ptyReportsChildExitStatus.get(id) === false
-            )
+            ),
+            undefined,
+            ignoreIdleNestedShells ? { ignoreIdleNestedShells: true } : undefined
           )
         : 'unverifiable'
     }

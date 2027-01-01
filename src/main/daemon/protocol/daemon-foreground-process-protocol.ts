@@ -30,6 +30,8 @@ export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & 
     steadyState?: boolean
     /** Older daemons ignore this and keep their default child-scan heuristic. */
     scanChildProcesses?: boolean
+    /** Older daemons ignore this and count idle nested shells as children. */
+    ignoreIdleNestedShells?: boolean
     /** Older daemons ignore this and do their full child inspection. */
     jobMembershipOnly?: boolean
     /** Older daemons still count detached daemons as children. */
@@ -59,6 +61,7 @@ export function inspectProcessOptions(
       : {}),
     ...(payload.steadyState === true ? { steadyState: true } : {}),
     ...(payload.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+    ...(payload.ignoreIdleNestedShells === true ? { ignoreIdleNestedShells: true } : {}),
     ...(payload.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
     ...(payload.ignoreDetached === true ? { ignoreDetached: true } : {}),
     ...(payload.includeForegroundCommandLines === true

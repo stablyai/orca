@@ -11,6 +11,7 @@ import {
 import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { isInteractiveShellCommand } from './interactive-shell-command'
 import { getPaneOccupancy } from '../../providers/foreground/agent-process-batch'
 import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
 import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground/windows/console-attached-processes'
@@ -63,6 +64,52 @@ export function resolveLiveShellNameFromRows(
   return liveShell ? executableName(liveShell.command) : fallbackShellName
 }
 
+function isIdleInteractiveNestedShellChain(
+  tree: readonly ProcessTableRow[],
+  shell: ProcessTableRow,
+  launchChain: ReadonlySet<number>,
+  root: ProcessTableRow
+): boolean {
+  const nonLaunchByPpid = new Map<number, ProcessTableRow[]>()
+  let nonLaunchCount = 0
+  for (const row of tree) {
+    if (launchChain.has(row.pid) || row.stat.includes('Z')) {
+      continue
+    }
+    nonLaunchCount += 1
+    const siblings = nonLaunchByPpid.get(row.ppid)
+    if (siblings) {
+      siblings.push(row)
+    } else {
+      nonLaunchByPpid.set(row.ppid, [row])
+    }
+  }
+  let visitedCount = 0
+  let current = shell
+  while (visitedCount < nonLaunchCount) {
+    const children = nonLaunchByPpid.get(current.pid)
+    if (!children || children.length !== 1) {
+      return false
+    }
+    const next = children[0]
+    if (/[TZ]/.test(next.stat) || !isInteractiveShellCommand(next.command)) {
+      return false
+    }
+    visitedCount += 1
+    current = next
+  }
+  // Only a foreground nested shell waiting at the prompt counts as idle (not a background subshell).
+  if (
+    root.tpgid !== undefined &&
+    root.tpgid > 0 &&
+    current.pgid !== undefined &&
+    current.pgid !== root.tpgid
+  ) {
+    return false
+  }
+  return true
+}
+
 export function inspectSpawnFileChildProcessesFromRows(
   rows: readonly ProcessTableRow[],
   rootPid: number,
@@ -70,6 +117,9 @@ export function inspectSpawnFileChildProcessesFromRows(
   teardown?: {
     shellIsRootChild: boolean
     onIdleShellChain?: (pids: ReadonlySet<number>) => void
+  },
+  options?: {
+    ignoreIdleNestedShells?: boolean
   }
 ): PtyChildProcessVerdict {
   const index = getProcessTableIndex(rows)
@@ -92,6 +142,13 @@ export function inspectSpawnFileChildProcessesFromRows(
     ancestor = index.byPid.get(ancestor.ppid)
   }
   if (tree.some((row) => !launchChain.has(row.pid) && !row.stat.includes('Z'))) {
+    if (
+      !teardown &&
+      options?.ignoreIdleNestedShells === true &&
+      isIdleInteractiveNestedShellChain(tree, shell, launchChain, root)
+    ) {
+      return 'no-children'
+    }
     return 'children'
   }
   if (!teardown) {

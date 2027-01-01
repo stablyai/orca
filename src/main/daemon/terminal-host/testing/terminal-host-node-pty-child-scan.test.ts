@@ -16,6 +16,7 @@ import {
 const ROOT_PID = 999_999_000
 const SHELL_PID = 999_999_001
 const CHILD_PID = 999_999_002
+const GRANDCHILD_PID = 999_999_003
 const strictTable = vi.hoisted((): { mock: Mock } => ({ mock: vi.fn() }))
 
 vi.mock(
@@ -280,7 +281,196 @@ describe('daemon node-pty fallback child-process scanning', () => {
     expect(hasActiveTerminalProcess(idle)).toBe(false)
   })
 
-  it('forwards scanChildProcesses across the daemon inspectProcess RPC payload and server option parser', async () => {
+  it('treats idle interactive nested shell chains as idle when ignoreIdleNestedShells is true while keeping scripts, children, and conservative scans active', async () => {
+    const nestedSession = createNodePtyFallbackSession({
+      shellPath: '/bin/zsh',
+      getForegroundProcess: () => 'bash'
+    })
+    const idleNestedBash: ProcessTableRow[] = [
+      {
+        pid: SHELL_PID,
+        ppid: 500,
+        pgid: SHELL_PID,
+        tpgid: CHILD_PID,
+        tty: 'ttys001',
+        stat: 'Ss',
+        command: '-zsh'
+      },
+      {
+        pid: CHILD_PID,
+        ppid: SHELL_PID,
+        pgid: CHILD_PID,
+        tpgid: CHILD_PID,
+        tty: 'ttys001',
+        stat: 'S+',
+        command: 'bash'
+      }
+    ]
+    strictTable.mock.mockResolvedValue({ rows: idleNestedBash, capturedAgeMs: 5 })
+
+    // Keep-awake scan excludes idle interactive nested bash.
+    const keepAwakeBash = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session: nestedSession,
+      steadyState: true,
+      scanChildProcesses: true,
+      ignoreIdleNestedShells: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 1
+    })
+    expect(keepAwakeBash.foregroundProcess).toBe('bash')
+    expect(keepAwakeBash.childProcessEvidence).toBe('no-children')
+    expect(keepAwakeBash.hasChildProcesses).toBe(false)
+    expect(hasActiveTerminalProcess(keepAwakeBash)).toBe(false)
+
+    // Conservative non-keep-awake census still counts nested bash as a live child.
+    const conservativeBash = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session: nestedSession,
+      scanChildProcesses: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 2
+    })
+    expect(conservativeBash.childProcessEvidence).toBe('children')
+    expect(conservativeBash.hasChildProcesses).toBe(true)
+
+    // Deeper interactive nested chain: zsh -> bash -l -> fish at prompt.
+    const deepSession = createNodePtyFallbackSession({
+      shellPath: '/bin/zsh',
+      getForegroundProcess: () => 'fish'
+    })
+    const deepIdleChain: ProcessTableRow[] = [
+      {
+        pid: SHELL_PID,
+        ppid: 500,
+        pgid: SHELL_PID,
+        tpgid: GRANDCHILD_PID,
+        tty: 'ttys001',
+        stat: 'Ss',
+        command: '-zsh'
+      },
+      {
+        pid: CHILD_PID,
+        ppid: SHELL_PID,
+        pgid: CHILD_PID,
+        tpgid: GRANDCHILD_PID,
+        tty: 'ttys001',
+        stat: 'S',
+        command: 'bash -l'
+      },
+      {
+        pid: GRANDCHILD_PID,
+        ppid: CHILD_PID,
+        pgid: GRANDCHILD_PID,
+        tpgid: GRANDCHILD_PID,
+        tty: 'ttys001',
+        stat: 'S+',
+        command: 'fish'
+      }
+    ]
+    strictTable.mock.mockResolvedValue({ rows: deepIdleChain, capturedAgeMs: 5 })
+    const keepAwakeDeep = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session: deepSession,
+      steadyState: true,
+      scanChildProcesses: true,
+      ignoreIdleNestedShells: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 3
+    })
+    expect(keepAwakeDeep.foregroundProcess).toBe('fish')
+    expect(keepAwakeDeep.childProcessEvidence).toBe('no-children')
+    expect(keepAwakeDeep.hasChildProcesses).toBe(false)
+    expect(hasActiveTerminalProcess(keepAwakeDeep)).toBe(false)
+
+    // Builtin-only scripts, inline commands, and unreadable argv stay active even with zero grandchildren.
+    for (const command of [
+      'bash script.sh',
+      "sh -c 'while true; do :; done'",
+      'pwsh -File build.ps1',
+      '(bash)'
+    ]) {
+      const scriptRows: ProcessTableRow[] = [
+        idleNestedBash[0],
+        {
+          ...idleNestedBash[1],
+          command
+        }
+      ]
+      strictTable.mock.mockResolvedValue({ rows: scriptRows, capturedAgeMs: 5 })
+      const scriptInspection = await inspectTerminalHostProcess({
+        sessionId: 'pane-1',
+        session: nestedSession,
+        steadyState: true,
+        scanChildProcesses: true,
+        ignoreIdleNestedShells: true,
+        authorityGeneration: 'gen-1',
+        nextObservationEpoch: () => 4
+      })
+      expect(scriptInspection.childProcessEvidence).toBe('children')
+      expect(scriptInspection.hasChildProcesses).toBe(true)
+      expect(hasActiveTerminalProcess(scriptInspection)).toBe(true)
+    }
+
+    // Background subshell (`(while true; do :; done) &`) inherits shell argv but does not own tpgid -> stays active.
+    const bgSubshellRows: ProcessTableRow[] = [
+      { ...idleNestedBash[0], tpgid: SHELL_PID, stat: 'Ss+' },
+      {
+        pid: CHILD_PID,
+        ppid: SHELL_PID,
+        pgid: CHILD_PID,
+        tpgid: SHELL_PID,
+        tty: 'ttys001',
+        stat: 'S',
+        command: '-zsh'
+      }
+    ]
+    strictTable.mock.mockResolvedValue({ rows: bgSubshellRows, capturedAgeMs: 5 })
+    const bgSubshellInspection = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session: createNodePtyFallbackSession({
+        shellPath: '/bin/zsh',
+        getForegroundProcess: () => 'zsh'
+      }),
+      steadyState: true,
+      scanChildProcesses: true,
+      ignoreIdleNestedShells: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 5
+    })
+    expect(bgSubshellInspection.childProcessEvidence).toBe('children')
+    expect(bgSubshellInspection.hasChildProcesses).toBe(true)
+    expect(hasActiveTerminalProcess(bgSubshellInspection)).toBe(true)
+
+    // Interactive nested bash with a background child (`sleep 600 &`) stays active.
+    const nestedWithBgChild: ProcessTableRow[] = [
+      ...idleNestedBash,
+      {
+        pid: GRANDCHILD_PID,
+        ppid: CHILD_PID,
+        pgid: GRANDCHILD_PID,
+        tpgid: CHILD_PID,
+        tty: 'ttys001',
+        stat: 'S',
+        command: 'sleep 600'
+      }
+    ]
+    strictTable.mock.mockResolvedValue({ rows: nestedWithBgChild, capturedAgeMs: 5 })
+    const activeNested = await inspectTerminalHostProcess({
+      sessionId: 'pane-1',
+      session: nestedSession,
+      steadyState: true,
+      scanChildProcesses: true,
+      ignoreIdleNestedShells: true,
+      authorityGeneration: 'gen-1',
+      nextObservationEpoch: () => 5
+    })
+    expect(activeNested.childProcessEvidence).toBe('children')
+    expect(activeNested.hasChildProcesses).toBe(true)
+    expect(hasActiveTerminalProcess(activeNested)).toBe(true)
+  })
+
+  it('forwards scanChildProcesses and ignoreIdleNestedShells across the daemon inspectProcess RPC payload and server option parser', async () => {
     let sentType: string | undefined
     let sentPayload: unknown
     const inspectionAdapter = new DaemonPtyProcessInspection({
@@ -295,7 +485,8 @@ describe('daemon node-pty fallback child-process scanning', () => {
     await expect(
       inspectionAdapter.inspectProcess('pane-1', {
         steadyState: true,
-        scanChildProcesses: true
+        scanChildProcesses: true,
+        ignoreIdleNestedShells: true
       })
     ).rejects.toThrow('stop_after_capture')
 
@@ -303,17 +494,20 @@ describe('daemon node-pty fallback child-process scanning', () => {
     expect(sentPayload).toEqual({
       sessionId: 'pane-1',
       steadyState: true,
-      scanChildProcesses: true
+      scanChildProcesses: true,
+      ignoreIdleNestedShells: true
     })
 
     const requestPayload: InspectProcessRequest['payload'] = {
       sessionId: 'pane-1',
       steadyState: true,
-      scanChildProcesses: true
+      scanChildProcesses: true,
+      ignoreIdleNestedShells: true
     }
     expect(inspectProcessOptions(requestPayload)).toEqual({
       steadyState: true,
-      scanChildProcesses: true
+      scanChildProcesses: true,
+      ignoreIdleNestedShells: true
     })
   })
 })

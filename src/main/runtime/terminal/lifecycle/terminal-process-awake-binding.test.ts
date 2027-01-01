@@ -106,7 +106,11 @@ describe('bindTerminalProcessAwakeToRuntime', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(inspectedIds).toEqual(['local-pty-1'])
       expect(inspectOptions).toEqual([
-        expect.objectContaining({ steadyState: true, scanChildProcesses: true })
+        expect.objectContaining({
+          steadyState: true,
+          scanChildProcesses: true,
+          ignoreIdleNestedShells: true
+        })
       ])
       expect(counts).toEqual([])
 

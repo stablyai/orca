@@ -64,6 +64,7 @@ export function bindTerminalProcessAwakeToRuntime(
       return inspectPtyProviderProcess(provider, ptyId, {
         steadyState: true,
         scanChildProcesses: true,
+        ignoreIdleNestedShells: true,
         signal
       })
     },

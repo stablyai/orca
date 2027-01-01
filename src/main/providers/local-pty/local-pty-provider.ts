@@ -207,7 +207,8 @@ export class LocalPtyProvider implements IPtyProvider {
       // This provider never proves a shell idle, so the pane re-checks anyway; keep the cheap job-only read.
       options?.jobMembershipOnly === true ||
         steadyPollJudgesByJobMembership(options, foregroundProcess),
-      options?.scanChildProcesses === true
+      options?.scanChildProcesses === true,
+      options?.ignoreIdleNestedShells === true
     )
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
