@@ -604,3 +604,11 @@ ENDS BUILD  Added before its run, asked for by the coordinator. PR #101747 at a1
           TIME  Recorded, no pass rule: from launching the app, its old service stopped by SIGTERM, to a line that ran in a new terminal. 12 starts per runtime and version, the PR build
           against the nearest hourly, in the order base, PR, PR, base.
           The log line is written before the telemetry sink is asked, so it doesn't show that a row is accepted. That was checked apart, with the real schema.
+          Changed before its run, asked for by the coordinator: the adhoc build v1.4.330-adhoc.20270101145906 has no Bun helper, and its workflow never makes one.
+          OFFER  The helper of hourly 1.4.330-hourly.202701011401 is offered to the unchanged app at ORCA_DAEMON_JIT_RUNTIME_URL, which the product supports. Recorded: taken or refused, by what.
+          #101747 changes none of the 936 files that daemon-entry bundles, nor is one of them different between that hourly and this build, so only the version text differs.
+          Expected from the code: refused, because the app asks the file "--identity" and wants its own version (self_check_failed). Then cases 2 and 5 on Bun wait for an hourly after the merge.
+          BUN BY UPDATE  Added by me for the Bun half, judged like 1, 3 and 4: the hourly app starts the Bun service, quits, the service is ended, the app is replaced by the PR build and opened.
+          SIGKILL: exactly one next_start line, stopped, SIGKILL, none at the start after. SIGTERM, bootout, and a service left alive through the update: nothing. NONCE as above.
+          It reads a real Bun job with the PR's code, but does not show a Bun service started by the PR build, nor one that ends while that app is open.
+          TIME is Node only.

@@ -1,6 +1,6 @@
 // SCRATCH, CI only: RULE.txt ENDS BUILD. What the built app says about the last terminal service, and the time to a usable terminal.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import * as h from './hourly-app.mjs'
@@ -40,9 +40,23 @@ async function openAndListen() {
 
 const isLine = (line, found, end) => line.trim().endsWith(`found=${found} ${end}`)
 
+/** Bun is switched off by the policy, so nothing waits for its helper. */
+async function serveNode() {
+  m.forget()
+  await m.profile()
+  m.policy(1000, true)
+  await m.open()
+  m.cli(['repo', 'add', '--path', WORK, '--json'])
+  await m.term('first')
+  m.forget()
+  await m.restart()
+  await m.term('a')
+  return h.on('node', 'start')
+}
+
 async function fresh(runtime, tag) {
   const from = log().length
-  const d = await h.serveOn(runtime, ['a'])
+  const d = await serveNode()
   verdict(
     said(from).length === 0,
     `${tag}: first start and Restart terminals say nothing`,
@@ -143,7 +157,7 @@ async function timeStart() {
 async function timing(runtime, version) {
   say(`######## time to a usable terminal, ${runtime}, ${version}`)
   h.installNew(version)
-  await h.serveOn(runtime, ['a'])
+  await serveNode()
   const list = []
   for (let i = 0; i < ROUNDS; i++) {
     list.push(await timeStart())
@@ -162,30 +176,100 @@ const attempt = async (name, f) => {
     verdict(false, `${name}: the row runs`, error.stack)
   }
 }
-say(sh('sw_vers -productVersion'), process.arch, NEW, 'against', BASE)
-h.installNew(NEW)
-const KILLED = 'job=stopped code=none signal=SIGKILL'
-for (const runtime of ['bun', 'node']) {
-  await attempt(`${runtime} kill`, () => closedCase(runtime, 'SIGKILL', KILLED))
-  await attempt(`${runtime} kill open`, () => openCase(runtime))
-  await attempt(`${runtime} term`, () => closedCase(runtime, 'SIGTERM', null))
-  await attempt(`${runtime} bootout`, () => closedCase(runtime, 'bootout', null))
-}
-for (const runtime of ['bun', 'node']) {
-  const all = { [NEW]: [], [BASE]: [] }
-  for (const version of [BASE, NEW, NEW, BASE]) {
-    all[version].push(...((await attempt(`time ${runtime}`, () => timing(runtime, version))) ?? []))
-  }
-  for (const version of [BASE, NEW]) {
-    const list = all[version].filter(Boolean)
-    say(
-      'TIME',
-      runtime,
-      version,
-      `n ${list.length} of ${all[version].length} median ${median(list)} ms`,
-      list.join(' ')
+/** The hourly's helper, offered to the PR build at the address the app itself supports. */
+async function offerHourlyHelper() {
+  say('######## the PR build is offered the hourly helper')
+  for (const end of ['', '.sha256']) {
+    copyFileSync(
+      join(LAB, 'dl', BASE, `${m.asset}${end}`),
+      join(LAB, 'dl', NEW, `${m.asset}${end}`)
     )
   }
+  h.installNew(NEW)
+  await m.profile()
+  m.policy(1000, false)
+  const from = log().length
+  await m.open()
+  const taken = await until(() => m.ready()[0] || h.markers(), 180_000, 1000)
+  await delay(3000)
+  say('  ready copies:', m.ready().join(' ') || 'none', '; failure markers:', h.markers() || 'none')
+  say('  marker text:', sh(`head -c 300 "${UD}"/runtime/bun-aot-failures/* 2>&1`))
+  say(
+    '  files:',
+    sh(
+      `find "${UD}/runtime" "${UD}/bun-runtime" -maxdepth 4 2>/dev/null | sed 's|.*/orca/||' | head -30`
+    ).replaceAll('\n', ' ')
+  )
+  say(
+    '  app log:',
+    log()
+      .slice(from)
+      .split('\n')
+      .filter((l) => /self_check|daemon runtime|jit/i.test(l))
+      .slice(0, 10)
+      .join(' / ') || 'nothing'
+  )
+  say('OFFER', JSON.stringify({ taken: Boolean(taken), accepted: m.ready().length > 0 }))
+  await m.quit()
+}
+
+/** The ended service is Bun's, started by the hourly; the app that finds it is the PR build. */
+async function byUpdate(how, expected) {
+  const tag = `bun ${how ?? 'left alive'}, then update to the PR build`
+  say(`######## ${tag}`)
+  h.installNew(BASE)
+  const d = await h.serveOn('bun', ['a'])
+  await m.quit()
+  const { launchNonce } = record()
+  if (how) {
+    await end(d, how)
+    if (how !== 'bootout') {
+      const print = job(d)
+      const shown = new RegExp(`^\\t\\t--launch-nonce\\n\\t\\t${launchNonce}$`, 'm').test(print)
+      verdict(shown, `${tag}: the stopped job still prints this service's launch nonce`)
+    }
+  }
+  const left = runFiles()
+  h.installNew(NEW)
+  const next = await openAndListen()
+  const right = expected
+    ? next.lines.length === 1 && isLine(next.lines[0], 'next_start', expected)
+    : next.lines.length === 0
+  verdict(
+    right,
+    `${tag}: says ${expected ? `once "${expected}"` : 'nothing'}`,
+    `${next.lines.join(' | ')}; run files left ${left}; next ${next.d.runtime}`
+  )
+  await m.quit()
+  const again = await openAndListen()
+  verdict(again.lines.length === 0, `${tag}: nothing at the start after that`, again.lines)
+}
+
+say(sh('sw_vers -productVersion'), process.arch, NEW, 'against', BASE)
+const KILLED = 'job=stopped code=none signal=SIGKILL'
+await attempt('offer', offerHourlyHelper)
+await attempt('bun kill by update', () => byUpdate('SIGKILL', KILLED))
+await attempt('bun term by update', () => byUpdate('SIGTERM', null))
+await attempt('bun bootout by update', () => byUpdate('bootout', null))
+await attempt('bun alive by update', () => byUpdate(null, null))
+h.installNew(NEW)
+await attempt('node kill', () => closedCase('node', 'SIGKILL', KILLED))
+await attempt('node kill open', () => openCase('node'))
+await attempt('node term', () => closedCase('node', 'SIGTERM', null))
+await attempt('node bootout', () => closedCase('node', 'bootout', null))
+const all = { [NEW]: [], [BASE]: [] }
+for (const version of [BASE, NEW, NEW, BASE]) {
+  all[version].push(...((await attempt('time', () => timing('node', version))) ?? []))
+}
+for (const version of [BASE, NEW]) {
+  const list = all[version].filter(Boolean)
+  say(
+    'TIME',
+    'node',
+    version,
+    `n ${list.length} of ${all[version].length} median ${median(list)} ms`,
+    list.join(' ')
+  )
 }
 await m.stopEverything()
 say(
