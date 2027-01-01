@@ -612,3 +612,13 @@ ENDS BUILD  Added before its run, asked for by the coordinator. PR #101747 at a1
           SIGKILL: exactly one next_start line, stopped, SIGKILL, none at the start after. SIGTERM, bootout, and a service left alive through the update: nothing. NONCE as above.
           It reads a real Bun job with the PR's code, but does not show a Bun service started by the PR build, nor one that ends while that app is open.
           TIME is Node only.
+          Run 53158904741 (66e15680bc14), macOS 15.8.3, job 164614808041: red. All judged lines on reporting and NONCE passed: Bun by update SIGKILL, SIGTERM, bootout, left alive; Node 1 to 5.
+          OFFER didn't run (script fault: it read the app log before there was one). "quit and reopen keeps the service", a check of the script and not in the rule, failed 3 of 3 on Node.
+          The service's own log was not saved, so the run can't say why. TIME, Node, median of 12: hourly 3827 ms, PR build 3583 ms.
+
+KEEP    Added before its run, asked for by the coordinator. Only that check, on Node, arm64: hourly 1.4.330-hourly.202701011401 first, then the same PR build, 3 rounds each.
+          Each round takes the steps of the failed check: service ended by SIGTERM with the app closed, app opened, quit, opened again. Once with no terminal, once with a live one.
+          Judged: with a live terminal the service is alive after the quit, serves the reopened app under the same PID, and the same shell takes typing. On both builds.
+          Recorded: the same without a terminal, with every line the service wrote in its own log between quit and reopen, with times. The terminal count is read from the service's own file.
+          Expected from the code: without a terminal the app asks the service to stop when idle, it does ("shutdown" "idle"), and the next start makes a new one. Then the failed check was wrong.
+          If a service with a live terminal is replaced on the PR build and not on the hourly, the PR is at fault; on both, it is a product bug that was there before.

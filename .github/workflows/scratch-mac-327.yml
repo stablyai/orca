@@ -66,6 +66,7 @@ jobs:
           identity | registered | proof | cold | privacy | performance | slowctl | hang | silent | whodeadline) node lab/macd/run.mjs $p || red=1 ;;
           real-update) node lab/macd/real-update.mjs updater || red=1 ;;
           ends) node lab/macd/ends.mjs || red=1 ;;
+          keep) node lab/macd/keep.mjs || red=1 ;;
           ends-build) node lab/macd/ends-build.mjs || red=1 ;;
           ends-more) node lab/macd/ends-more.mjs || red=1 ;;
           hourly-*) node lab/macd/hourly.mjs ${p#hourly-} || red=1 ;;
