@@ -5,6 +5,7 @@ import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-ch
 import { useAppStore } from '@/store'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { returnToTypedField } from './last-typed-field'
 
 const CODE_EDITOR_INPUT =
   '.monaco-editor:not(.original-in-monaco-diff-editor) :is(.native-edit-context, textarea.inputarea)'
@@ -67,16 +68,19 @@ export function focusFrontPane(
       }
       return
     }
-    // A notebook cell being edited takes precedence over its scroll container.
-    const surface =
-      document.querySelector<HTMLElement>(`${scope} ${EDITOR_SURFACE}`) ??
-      document.querySelector<HTMLElement>(
-        `${scope} :is([data-csv-owner], [data-pdf-viewport], [data-ipynb-viewport])`
-      )
-    if (surface) {
-      surface.focus({ preventScroll: true })
-    } else if (waitForContent && isEditorTabContentType(tab.contentType)) {
-      state.requestFrontEditorFocus(worktreeId, tab)
-    }
+    const isInFront = (): boolean => useAppStore.getState().getActiveTab(worktreeId)?.id === tab.id
+    returnToTypedField(document.querySelector(scope), isInFront, () => {
+      // A notebook cell being edited takes precedence over its scroll container.
+      const surface =
+        document.querySelector<HTMLElement>(`${scope} ${EDITOR_SURFACE}`) ??
+        document.querySelector<HTMLElement>(
+          `${scope} :is([data-csv-owner], [data-pdf-viewport], [data-ipynb-viewport])`
+        )
+      if (surface) {
+        surface.focus({ preventScroll: true })
+      } else if (waitForContent && isEditorTabContentType(tab.contentType)) {
+        state.requestFrontEditorFocus(worktreeId, tab)
+      }
+    })
   }
 }
