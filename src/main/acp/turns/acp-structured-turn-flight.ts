@@ -43,15 +43,39 @@ export class AcpTurnFlight {
   private readonly readPoint = new AcpSteerReadPoint()
   readonly waiting = new AcpWaitingSteers(this.readPoint)
   readonly queueBoundary: AcpQueueBoundary
+  readonly maxEmptyReplyContinuations: number
 
   constructor(private readonly ctx: AcpTurnFlightContext) {
     this.queueBoundary = new AcpQueueBoundary(ctx, this.readPoint, this)
+    this.maxEmptyReplyContinuations = ctx.deps.dialect?.emptyReply?.maxContinuations() ?? 0
   }
 
   /** Runs before an update or a card joins a turn, so the output answering a steer joins the
    *  steer's turn. Under a Stop it still ends a held answer, so the Stop's cancel goes again. */
   observe(event: SessionUpdate | AcpSteerReadRequest | undefined, sync = true): void {
     if (!event) {
+      return
+    }
+    const active = this.active
+    if (active?.emptyReply) {
+      const update = 'sessionUpdate' in event ? event : null
+      if (update?.sessionUpdate === 'agent_thought_chunk') {
+        if (update.content.type === 'text' && update.content.text.trim()) {
+          active.emptyReply.thought = true
+        }
+      } else if (
+        !update ||
+        (update.sessionUpdate === 'agent_message_chunk' &&
+          (update.content.type !== 'text' || update.content.text.trim())) ||
+        update.sessionUpdate === 'tool_call' ||
+        update.sessionUpdate === 'tool_call_update' ||
+        update.sessionUpdate === 'plan' ||
+        update.sessionUpdate === 'plan_update'
+      ) {
+        active.emptyReply = undefined
+      }
+    }
+    if (!this.ctx.deps.dialect?.promptSteers) {
       return
     }
     if (this.readPoint.observe(event)) {
@@ -83,6 +107,13 @@ export class AcpTurnFlight {
       send.answeringFor = send.promptSelection()
     }
     const entry = this.begin(send)
+    if (
+      this.maxEmptyReplyContinuations > 0 &&
+      !send.commandSelection &&
+      !send.prompt.some((block) => block.type === 'text' && block.text.trimStart().startsWith('/'))
+    ) {
+      entry.emptyReply = { thought: false, attempts: 0 }
+    }
     const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
     this.send(entry, opened.promptId)
     this.advanceActive(entry)
@@ -245,6 +276,24 @@ export class AcpTurnFlight {
     const { active } = this
     // Only the answer that ends the active turn counts: the last steer released into it, if any.
     if (!active || entry !== (this.joined.at(-1) ?? active)) {
+      return
+    }
+    const policy = this.ctx.deps.dialect?.emptyReply
+    const reply = entry.emptyReply
+    if (
+      reply?.thought &&
+      policy &&
+      reply.attempts < this.maxEmptyReplyContinuations &&
+      error instanceof AcpAgentError &&
+      policy.matches(error) &&
+      !this.ctx.isEnded() &&
+      this.ctx.stopCancel() === null &&
+      !this.ctx.steerCancel.isCancelled(entry.send) &&
+      !this.ctx.holdsSteers()
+    ) {
+      reply.thought = false
+      reply.attempts++
+      this.send(entry, acpPromptTurnId(entry.send.clientMessageId))
       return
     }
     const loss =

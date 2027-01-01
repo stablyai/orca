@@ -387,6 +387,12 @@ export type AcpDialect = AcpDialectBase & {
   /** A retry of a failed model call this update announces; null when the agent says retrying is over. */
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
+  /** A provider may explicitly ask for a follow-up after a thought-only reply. */
+  emptyReply?: {
+    matches(error: AcpAgentError): boolean
+    continuation: string
+    maxContinuations(): number
+  }
   promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
   /** Asked once on the same connection when a usage limit names no reset. */
   usageLimitReset?: {

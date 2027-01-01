@@ -17,6 +17,7 @@ import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-co
 
 export type AcpInFlightTurn = {
   send: AcpTurnSend
+  emptyReply?: { thought: boolean; attempts: number }
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
@@ -61,6 +62,10 @@ export function sendAcpTurnPrompt(
   earlier?: AcpEarlierPromptAnswer
 ): void {
   const { busyObserver } = handlers
+  const prompt: AcpTurnSend['prompt'] =
+    entry.emptyReply?.attempts && deps.dialect?.emptyReply
+      ? [{ type: 'text', text: deps.dialect.emptyReply.continuation }]
+      : entry.send.prompt
   const meta = deps.lane.translator.injectsPromptIdentity
     ? { promptId, requestId: promptId }
     : undefined
@@ -90,8 +95,8 @@ export function sendAcpTurnPrompt(
       ? earlier(onResult, onError)
       : earlier()
     : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, busyObserver)
-      : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, busyObserver)
+      ? deps.connection.prompt(prompt, meta, onResult, onError, busyObserver)
+      : deps.connection.prompt(prompt, meta, undefined, undefined, busyObserver)
   entry.sent = true
   answered.then(onResult, onError)
 }

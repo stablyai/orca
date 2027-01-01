@@ -93,7 +93,7 @@ export class AcpStructuredTurns {
       advanceSteers: () => this.steers.advance(),
       notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
-    if (deps.dialect?.promptSteers) {
+    if (deps.dialect?.promptSteers || this.flight.maxEmptyReplyContinuations > 0) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
     }
