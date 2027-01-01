@@ -1,20 +1,30 @@
 import {
   agentPinsAccountHome,
+  agentSessionAccountHome,
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
 } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { acquiredAgentSessionAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import { readAcpForkSupport } from '../../../../../../../acp/capabilities/acp-fork-support'
+import { CLAUDE_STRUCTURED_AGENT } from '../../../../../../../claude/structured/claude-structured-agent-definition'
 import { getStructuredAgentSessionHost } from '../../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { adapterSupportsCreateIfDeclared } from '../../../../../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { structuredAgentRuntimeMetadata } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { provenAccountId } from '../../../../../../agent-session/records/agent-session-account-move'
 import { agentSessionPinnedLaunchDirectory } from '../../../../../../agent-session/records/agent-session-record-launch-directory'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
-import type { OrchestrationEntryCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../../../orchestration/addressing/orchestration-caller-identity'
+import { canonicalOrcaSessionId } from '../../../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   conversationRecordReader,
   resolveLineageRunningSession
@@ -50,7 +60,21 @@ export type ForkCurrentSource = {
   providerSessionId: string
   accountHome: AgentSessionAccountHome
   fallbackAccountHome?: AgentSessionAccountHome
+  pinnedAccountId?: string | null
   launchDirectory?: string
+}
+
+/** True when a clear or rewind transition is pending on the source session record. */
+export function hasPendingForkContextTransition(
+  record: Pick<AgentSessionRecord, 'conversationCommand' | 'rewind'>
+): boolean {
+  return (
+    (record.conversationCommand?.command === 'clear' &&
+      (record.conversationCommand.phase === 'prepared' ||
+        record.conversationCommand.state === 'unknown')) ||
+    record.rewind?.phase === 'prepared' ||
+    record.rewind?.phase === 'provider-succeeded'
+  )
 }
 
 function invalidForkArg(message: string): never {
@@ -86,9 +110,10 @@ export function assertForkCurrentAdmission(args: {
   if (params.on || params.terminal) {
     invalidForkArg('--fork-current cannot be combined with --on or --terminal.')
   }
-  if (caller?.kind === 'peer' || followUp || !helperCreator) {
+  const sessionCaller = sessionCallerOf(caller)
+  if (!sessionCaller || followUp || !helperCreator) {
     invalidForkArg(
-      '--fork-current can only be used by an active supervised worker to fork its own current session.'
+      '--fork-current requires an authenticated active supervised worker session to fork its own current session.'
     )
   }
   if (params.worktree !== undefined && params.worktree !== 'current' && !params.inheritedWorktree) {
@@ -114,40 +139,66 @@ function resolveCallingWorkerRootSessionId(
   return structuredWorkerOrcaSessionIdForIncarnation(creator.process_incarnation)
 }
 
-function resolveCodexForkAccountHomes(
+function resolveForkSourceAccountHomes(
   provider: StructuredAgentId,
-  record: {
-    accountHome: AgentSessionAccountHome
-    launchedAccount?: { accountHome: AgentSessionAccountHome }
-  },
+  record: AgentSessionRecord,
   definition: Parameters<typeof agentPinsAccountHome>[0]
-): { accountHome: AgentSessionAccountHome; fallbackAccountHome?: AgentSessionAccountHome } {
-  const launchedHome = record.launchedAccount?.accountHome
+): {
+  accountHome: AgentSessionAccountHome
+  fallbackAccountHome?: AgentSessionAccountHome
+  pinnedAccountId?: string | null
+} {
   const homeKey = (home: AgentSessionAccountHome) =>
     normalizeRuntimePathForLocalPlatform(agentSessionAccountHomePath(home) ?? '', process.platform)
+  const pinnedAccountId = provenAccountId(record)
+  if (provider === 'claude') {
+    const acquired = acquiredAgentSessionAccount(record)
+    if (acquired) {
+      const activeHome = agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, acquired.recipe.home)
+      const acquiredAccountId =
+        acquired.recipe.route === 'managed' ? acquired.recipe.accountId : null
+      return homeKey(activeHome) !== homeKey(record.accountHome)
+        ? {
+            accountHome: activeHome,
+            fallbackAccountHome: record.accountHome,
+            pinnedAccountId: acquiredAccountId
+          }
+        : { accountHome: activeHome, pinnedAccountId: acquiredAccountId }
+    }
+  }
+  const launchedHome = record.launchedAccount?.accountHome
   if (
-    provider === 'codex' &&
+    (provider === 'codex' || provider === 'claude') &&
     launchedHome &&
     agentPinsAccountHome(definition, launchedHome) &&
     homeKey(launchedHome) !== homeKey(record.accountHome)
   ) {
-    return { accountHome: launchedHome, fallbackAccountHome: record.accountHome }
+    return {
+      accountHome: launchedHome,
+      fallbackAccountHome: record.accountHome,
+      ...(pinnedAccountId !== undefined ? { pinnedAccountId } : {})
+    }
   }
-  return { accountHome: record.accountHome }
+  return {
+    accountHome: record.accountHome,
+    ...(pinnedAccountId !== undefined ? { pinnedAccountId } : {})
+  }
 }
 
 /** Resolve and validate the calling worker's forkable native session strictly from its active Dispatch. */
 async function resolveForkCurrentSource(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
+  caller: OrchestrationEntryCaller | undefined
   helperCreator: DispatchContextRow | undefined
   resolvedWorktree: { id: string; repoId: string; path: string } | undefined
   requestedAgent: string | undefined
 }): Promise<ForkCurrentSource> {
-  const { runtime, db, helperCreator, resolvedWorktree, requestedAgent } = args
-  if (!helperCreator) {
+  const { runtime, db, caller, helperCreator, resolvedWorktree, requestedAgent } = args
+  const sessionCaller = sessionCallerOf(caller)
+  if (!sessionCaller || !helperCreator) {
     invalidForkArg(
-      '--fork-current can only be used by an active supervised worker to fork its own current session.'
+      '--fork-current requires an authenticated active supervised worker session to fork its own current session.'
     )
   }
   const rootSessionId = resolveCallingWorkerRootSessionId(db, helperCreator)
@@ -156,6 +207,13 @@ async function resolveForkCurrentSource(args: {
       'Native session forking is unavailable because the calling worker is not running in a forkable structured chat session.',
       'not_structured_session'
     )
+  }
+  const rootMatchesCaller =
+    rootSessionId === sessionCaller.orcaSessionId ||
+    (isOrcaSessionId(rootSessionId) &&
+      canonicalOrcaSessionId(rootSessionId) === sessionCaller.orcaSessionId)
+  if (!rootMatchesCaller) {
+    invalidForkArg('--fork-current can only fork the authenticated calling worker session.')
   }
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -208,13 +266,7 @@ async function resolveForkCurrentSource(args: {
       'provider_unsupported'
     )
   }
-  if (
-    (record.conversationCommand?.command === 'clear' &&
-      (record.conversationCommand.phase === 'prepared' ||
-        record.conversationCommand.state === 'unknown')) ||
-    record.rewind?.phase === 'prepared' ||
-    record.rewind?.phase === 'provider-succeeded'
-  ) {
+  if (hasPendingForkContextTransition(record)) {
     forkUnavailable(
       'The calling worker has a pending clear or rewind transition and cannot be forked yet.',
       'context_transition_pending'
@@ -237,7 +289,7 @@ async function resolveForkCurrentSource(args: {
       'workspace_unavailable'
     )
   }
-  const homes = resolveCodexForkAccountHomes(record.provider, record, metadata.definition)
+  const homes = resolveForkSourceAccountHomes(record.provider, record, metadata.definition)
   return {
     sourceSessionId: record.sessionId,
     provider: record.provider,
@@ -252,6 +304,7 @@ async function resolveForkCurrentSource(args: {
 export async function prepareForkCurrentLaunch(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
+  caller: OrchestrationEntryCaller | undefined
   helperCreator: DispatchContextRow | undefined
   params: WorkerStartInput
   existingWorktree: string
@@ -261,7 +314,7 @@ export async function prepareForkCurrentLaunch(args: {
   params: WorkerStartInput
   resolvedWorktree: { id: string; repoId: string; path: string } | undefined
 }> {
-  const { runtime, db, helperCreator, params, existingWorktree, targetLabel } = args
+  const { runtime, db, caller, helperCreator, params, existingWorktree, targetLabel } = args
   const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
     resolveExistingWorkerWorkspace(runtime, undefined, existingWorktree)
   )
@@ -278,6 +331,7 @@ export async function prepareForkCurrentLaunch(args: {
   const forkSource = await resolveForkCurrentSource({
     runtime,
     db,
+    caller,
     helperCreator,
     resolvedWorktree,
     requestedAgent: resolvedAgentParams.agent

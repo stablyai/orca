@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { rm } from 'node:fs/promises'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { savedChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import {
+  isAgentSessionCreateAdmissionRefusal,
+  isDefinitiveAgentSessionCreateRefusal
+} from '#shared/agent-session/failures/agent-session-definitive-refusal'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
 import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
@@ -38,7 +44,10 @@ import {
   workerChatPermissionSupport,
   type CoordinatorChatPermission
 } from '../worker/start/worker-chat-permission'
-import type { ForkCurrentSource } from '../worker/start/fork/worker-fork-current-source'
+import {
+  hasPendingForkContextTransition,
+  type ForkCurrentSource
+} from '../worker/start/fork/worker-fork-current-source'
 import type { WorkerEffect } from '../worker/start/placement/worker-placement-topology'
 import {
   discardStructuredWorkerSession,
@@ -69,77 +78,121 @@ function buildForkedChildOptions(args: {
   return Object.keys(merged).length > 0 ? merged : undefined
 }
 
+const DEFINITIVE_FORK_CREATE_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'structured_agent_session_unsupported',
+  'agent_session_operation_invalid',
+  'agent_session_operation_expired',
+  'agent_session_operation_capacity',
+  'agent_session_operation_conflict',
+  'agent_session_identity_required',
+  'agent_session_conflict',
+  'agent_session_checkpoint_stale'
+])
+
+function isDefinitiveForkCreateRefusal(refusal: AgentSessionWireRefusal): boolean {
+  return (
+    refusal.createAttemptRefusedBeforeCommit === true ||
+    isDefinitiveAgentSessionCreateRefusal(refusal.code) ||
+    isAgentSessionCreateAdmissionRefusal(refusal) ||
+    DEFINITIVE_FORK_CREATE_REFUSAL_CODES.has(refusal.code)
+  )
+}
+
+async function cleanupUnadoptedProviderCopy(
+  copied: { providerSessionId: string; filePath?: string },
+  sessionId: string
+): Promise<void> {
+  if (!copied.filePath) {
+    return
+  }
+  await rm(copied.filePath, { force: true }).catch((cleanupError: unknown) => {
+    console.warn(
+      '[orchestration] failed to remove unadopted forked provider transcript',
+      sessionId,
+      copied.filePath,
+      cleanupError
+    )
+  })
+}
+
 async function copySourceConversation(args: {
   host: StructuredAgentSessionHost
-  sourceRecord: AgentSessionRecord
   source: ForkCurrentSource
   childSessionId: string
-  title: string
 }) {
-  const { host, sourceRecord, source, childSessionId, title } = args
-  const { head, pendingClear } = activeProviderContext(sourceRecord)
-  const metadata = structuredAgentRuntimeMetadata(sourceRecord.provider)
-  const providerSessionId =
-    head && metadata ? metadata.sessionHistory.rowSessionId(head) : undefined
-  if (!head || pendingClear || !metadata || !providerSessionId?.trim()) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      'The calling worker no longer has an active provider conversation to fork.'
-    )
-  }
-  const copyConversation = host.deps.adapter.copyConversation
-  if (!copyConversation) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      `Native session forking is unavailable for ${sourceRecord.provider} on this host.`
-    )
-  }
-  let accountHome: AgentSessionAccountHome = source.accountHome
-  const runCopy = () =>
-    copyConversation({
-      record: sourceRecord,
-      title,
-      identity: {
-        sessionId: sourceRecord.sessionId,
-        workspaceId: sourceRecord.location.workspaceId,
-        hostId: sourceRecord.location.executionHostId,
-        agent: sourceRecord.provider,
-        providerHandle: head.handle
-      },
-      targetSessionId: childSessionId,
-      providerSessionId,
-      accountHome
-    })
-  const copy = await runCopy().catch((error: unknown) => {
-    if (
-      !source.fallbackAccountHome ||
-      accountHome === source.fallbackAccountHome ||
-      !(error instanceof Error && error.cause instanceof AgentConversationCopySourceMissingError)
-    ) {
-      throw error
+  const { host, source, childSessionId } = args
+  // Serialize with the source session's mutation lane so a rewind or clear cannot race the snapshot copy.
+  return host.withForkSourceAdmission(source.sourceSessionId, async () => {
+    const sourceRecord = host.deps.store.requireWritableRecord(source.sourceSessionId)
+    if (hasPendingForkContextTransition(sourceRecord)) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        'The calling worker has a pending clear or rewind transition and cannot be forked yet. No effects were applied.',
+        { effectsApplied: false, reason: 'context_transition_pending' }
+      )
     }
-    accountHome = source.fallbackAccountHome
-    return runCopy()
+    const { head, pendingClear } = activeProviderContext(sourceRecord)
+    const metadata = structuredAgentRuntimeMetadata(sourceRecord.provider)
+    const providerSessionId =
+      head && metadata ? metadata.sessionHistory.rowSessionId(head) : undefined
+    if (!head || pendingClear || !metadata || !providerSessionId?.trim()) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        'The calling worker no longer has an active provider conversation to fork.'
+      )
+    }
+    const copyConversation = host.deps.adapter.copyConversation
+    if (!copyConversation) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        `Native session forking is unavailable for ${sourceRecord.provider} on this host.`
+      )
+    }
+    const title = normalizeAgentSessionConversationName(
+      agentSessionRecordShownName(host.deps.store, sourceRecord) ||
+        defaultAgentChatLabel(sourceRecord.provider)
+    )!
+    let accountHome: AgentSessionAccountHome = source.accountHome
+    const runCopy = () =>
+      copyConversation({
+        record: sourceRecord,
+        title,
+        identity: {
+          sessionId: sourceRecord.sessionId,
+          workspaceId: sourceRecord.location.workspaceId,
+          hostId: sourceRecord.location.executionHostId,
+          agent: sourceRecord.provider,
+          providerHandle: head.handle
+        },
+        targetSessionId: childSessionId,
+        providerSessionId,
+        accountHome
+      })
+    const copy = await runCopy().catch((error: unknown) => {
+      if (
+        !source.fallbackAccountHome ||
+        accountHome === source.fallbackAccountHome ||
+        !(error instanceof Error && error.cause instanceof AgentConversationCopySourceMissingError)
+      ) {
+        throw error
+      }
+      accountHome = source.fallbackAccountHome
+      return runCopy()
+    })
+    if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        `${sourceRecord.provider} did not return an independent forked session.`
+      )
+    }
+    const providerHandle = {
+      transport: metadata.definition.handleTransport,
+      agent: sourceRecord.provider,
+      nativeId: metadata.transcriptImport?.handleNamesTranscript ? copy.filePath! : copy.sessionId,
+      ...(copy.resumeCursor ? { resumeCursor: copy.resumeCursor } : {})
+    }
+    return { sourceRecord, title, copy, accountHome, providerHandle }
   })
-  if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      `${sourceRecord.provider} did not return an independent forked session.`
-    )
-  }
-  requireUnownedStructuredAgentSessionAdoption({
-    host,
-    agent: sourceRecord.provider,
-    providerSessionId: copy.sessionId,
-    selfSessionId: childSessionId
-  })
-  const providerHandle = {
-    transport: metadata.definition.handleTransport,
-    agent: sourceRecord.provider,
-    nativeId: metadata.transcriptImport?.handleNamesTranscript ? copy.filePath! : copy.sessionId,
-    ...(copy.resumeCursor ? { resumeCursor: copy.resumeCursor } : {})
-  }
-  return { copy, accountHome, providerHandle }
 }
 
 /** Forks the calling worker's native structured session into a distinct child worker session. */
@@ -170,28 +223,36 @@ export async function createForkedStructuredWorkerSession(args: {
     worktreeId,
     hostScope: { kind: 'local', hostId: 'local' }
   })
+  let host: StructuredAgentSessionHost | null = null
   let created: Awaited<ReturnType<typeof commitStructuredAgentSessionCreate>> | undefined
+  let commitAttempted = false
+  let copiedArtifact: { providerSessionId: string; filePath?: string } | undefined
   try {
     await stampWorkerChat(runtime, worktreeId, sessionId, dispatchId)
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
-    const host = getStructuredAgentSessionHost()
+    host = getStructuredAgentSessionHost()
     if (!host) {
       throw new OrchestrationError(
         'agent_unconfigured',
         'Structured agent sessions are unavailable on this runtime.'
       )
     }
-    const sourceRecord = host.deps.store.requireWritableRecord(source.sourceSessionId)
-    const title = normalizeAgentSessionConversationName(
-      agentSessionRecordShownName(host.deps.store, sourceRecord) ||
-        defaultAgentChatLabel(sourceRecord.provider)
-    )!
-    const { copy, accountHome, providerHandle } = await copySourceConversation({
+    const { sourceRecord, title, copy, accountHome, providerHandle } = await copySourceConversation(
+      {
+        host,
+        source,
+        childSessionId: sessionId
+      }
+    )
+    copiedArtifact = {
+      providerSessionId: copy.sessionId,
+      ...(copy.filePath ? { filePath: copy.filePath } : {})
+    }
+    requireUnownedStructuredAgentSessionAdoption({
       host,
-      sourceRecord,
-      source,
-      childSessionId: sessionId,
-      title
+      agent: sourceRecord.provider,
+      providerSessionId: copy.sessionId,
+      selfSessionId: sessionId
     })
     const settings = runtime.parts.host.requireStore().getSettings()
     const options = buildForkedChildOptions({
@@ -220,6 +281,10 @@ export async function createForkedStructuredWorkerSession(args: {
         itemId: '',
         childBoundary: { kind: 'start' },
         plainName: true,
+        pinnedAccountHome: true,
+        ...(source.pinnedAccountId !== undefined
+          ? { pinnedAccountId: source.pinnedAccountId }
+          : {}),
         ...(copy.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
       },
       adopt: {
@@ -237,6 +302,7 @@ export async function createForkedStructuredWorkerSession(args: {
       ...baseAttach,
       envelope: { ...envelope, payloadFingerprint }
     }
+    commitAttempted = true
     created = await commitStructuredAgentSessionCreate({
       runtime,
       caller: { callerKey: structuredPointerCallerKey(dispatchId) },
@@ -251,9 +317,11 @@ export async function createForkedStructuredWorkerSession(args: {
       person: args.person
     })
     if (!created.ok) {
+      const definitive = isDefinitiveForkCreateRefusal(created.refusal)
       throw new OrchestrationError(
         'agent_unconfigured',
-        `The forked ${source.provider} session for this worker was refused: ${created.refusal.message}`
+        `The forked ${source.provider} session for this worker was refused: ${created.refusal.message}`,
+        definitive ? undefined : { unconfirmedCopy: copiedArtifact }
       )
     }
     const record = host.deps.store.requireWritableRecord(sessionId)
@@ -276,7 +344,24 @@ export async function createForkedStructuredWorkerSession(args: {
     return { identity, host, fence: created.value.fence, options: seededOptions }
   } catch (error) {
     structuredWorkerIdentities.forget(identity.handle)
-    if (structuredCreateMayHaveCommitted(created)) {
+    const definitivelyUnadopted =
+      copiedArtifact !== undefined &&
+      (!commitAttempted ||
+        (created !== undefined &&
+          !created.ok &&
+          isDefinitiveForkCreateRefusal(created.refusal) &&
+          (host?.deps.store.getRecord(sessionId) ?? null) === null))
+    if (definitivelyUnadopted && copiedArtifact) {
+      await cleanupUnadoptedProviderCopy(copiedArtifact, sessionId)
+    } else if (copiedArtifact && !created?.ok) {
+      console.warn('[orchestration] preserving unconfirmed forked provider copy for recovery', {
+        dispatchId,
+        sessionId,
+        provider: source.provider,
+        ...copiedArtifact
+      })
+    }
+    if (commitAttempted && structuredCreateMayHaveCommitted(created)) {
       await discardStructuredWorkerSession(sessionId, runtime)
     }
     throw error

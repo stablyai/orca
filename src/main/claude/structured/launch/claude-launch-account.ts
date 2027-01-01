@@ -1,5 +1,6 @@
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isAbsolute } from 'node:path'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
@@ -259,4 +260,40 @@ export async function claudeAccountProbe(
       ? claudeTargetEnv(env, bound)
       : await withClaudeLaunchAccountPin(router, env, recordHome, followDesktopSelection)
   }
+}
+
+/** Pin a worker-tip fork launch to its source worker's active account instead of following desktop selection. */
+export async function prepareClaudePinnedAccount(
+  router: ClaudeProfileRouter | undefined,
+  sources: ClaudeChildEnvSources,
+  recordHome: string,
+  pinnedAccountId: string | null | undefined
+): Promise<ClaudeAccountRecipe> {
+  const inheritedConfigDir =
+    readEnvironmentVariable(sources.overlay ?? {}, 'CLAUDE_CONFIG_DIR')?.trim() ||
+    readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
+    router?.userConfigDir() ||
+    null
+  if (!router) {
+    return { route: 'system', home: recordHome, configDir: inheritedConfigDir }
+  }
+  const samePath = (left: string, right: string) =>
+    normalizeRuntimePathForLocalPlatform(left, process.platform) ===
+    normalizeRuntimePathForLocalPlatform(right, process.platform)
+  const resolvedAccountId =
+    pinnedAccountId !== undefined
+      ? pinnedAccountId
+      : (router
+          .savedAccounts()
+          .find((account) => samePath(router.accountHome(account.id), recordHome))?.id ?? null)
+  if (resolvedAccountId !== null) {
+    const prepared = await router.prepareAccount(resolvedAccountId, 'launch').catch(() => {
+      throw claudeProfileSetupFailed()
+    })
+    return { route: 'managed', accountId: resolvedAccountId, home: prepared }
+  }
+  const configDir = samePath(recordHome, router.systemDefaultHome())
+    ? inheritedConfigDir
+    : recordHome
+  return { route: 'system', home: recordHome, configDir }
 }

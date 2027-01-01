@@ -275,4 +275,37 @@ describe('withRetryWorkerLaunchDefaults', () => {
       })
     ).rejects.toMatchObject({ code: 'agent_unconfigured' })
   })
+
+  it('restores forkCurrent intent without trusting recorded forkSourceSessionId on explicit retry', async () => {
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Forked sub-task' })
+    const prior = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: {
+        agent: 'codex',
+        resolvedWorktreeId: 'wt_fork_1',
+        forkCurrent: true,
+        forkSourceSessionId: 'recorded-source-session-id'
+      }
+    }).dispatch
+    const parts = {
+      orchestration: {
+        resolveOrchestrationWorkerServer: () => Promise.reject(new Error('no paired server'))
+      },
+      workers: { resolveOrchestrationAgentLauncher: () => undefined }
+    }
+    const retryInput: {
+      retryOf: string
+      worktree?: string
+      agent?: string
+      forkCurrent?: boolean
+    } = { retryOf: prior.id }
+    const restored = await withRetryWorkerLaunchDefaults({ parts }, db, task.id, retryInput)
+    expect(restored.forkCurrent).toBe(true)
+    expect(restored.agent).toBe('codex')
+    expect(restored.worktree).toBe('id:wt_fork_1')
+    expect(restored.inheritedWorktree).toBe(true)
+    expect('forkSourceSessionId' in restored).toBe(false)
+  })
 })

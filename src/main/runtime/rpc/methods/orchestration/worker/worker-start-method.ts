@@ -339,6 +339,14 @@ export async function prepareWorkerStart(
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else if (!params.forkCurrent) {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    if (params.forkCurrent) {
+      assertForkCurrentAdmission({
+        params,
+        helperCreator,
+        caller: orchestrationCaller,
+        followUp
+      })
+    }
     if (params.worktree === undefined && params.retryOf) {
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }

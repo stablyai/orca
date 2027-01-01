@@ -89,6 +89,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     ? await prepareForkCurrentLaunch({
         runtime,
         db,
+        caller: callerSession,
         helperCreator: args.helperCreator,
         params,
         existingWorktree,

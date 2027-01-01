@@ -36,13 +36,15 @@ export async function copyClaudeConversation(
   ])
   const recordHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
   const router = getClaudeProfileRouter()
-  // A branch is a new chat: write its fork where its launch will look.
-  const destinationHome = await claudeLaunchAccountHome(
-    router,
-    launchEnv,
-    recordHome,
-    await followsDesktopClaudeSelection(launchEnv)
-  )
+  // Checkpointed UI forks write into the active selection; checkpoint-free worker-tip forks stay in the source worker's active account.
+  const destinationHome = checkpoint
+    ? await claudeLaunchAccountHome(
+        router,
+        launchEnv,
+        recordHome,
+        await followsDesktopClaudeSelection(launchEnv)
+      )
+    : recordHome
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([
     destinationHome,

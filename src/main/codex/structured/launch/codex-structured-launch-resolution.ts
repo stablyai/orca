@@ -192,12 +192,15 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const selection = await deps.prepareLaunchAccountHome?.(
-      record,
-      launchDirectory,
-      basis.accountFence,
-      wantedCodexTarget(basis)
-    )
+    const selection =
+      !basis.targetAccount && record.forkedFrom?.pinnedAccountHome === true
+        ? record.accountHome
+        : await deps.prepareLaunchAccountHome?.(
+            record,
+            launchDirectory,
+            basis.accountFence,
+            wantedCodexTarget(basis)
+          )
     const prepared = await resolvePreparedAccount(basis, selection, environment)
     const { accountHome, codexHome, launchAccount, checkNamed } = prepared
     const current = () =>

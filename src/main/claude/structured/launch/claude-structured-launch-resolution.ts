@@ -2,6 +2,7 @@ import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
+  prepareClaudePinnedAccount,
   prepareClaudeTarget,
   claudeTargetEnv,
   claudeAccountProbe,
@@ -159,11 +160,19 @@ export function claudeStructuredLaunchPart(
       resolveAuthPolicy: deps.resolveAuthPolicy
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
+    const pinForkAccount = !keptAccountHome && record.forkedFrom?.pinnedAccountHome === true
     const followDesktopSelection =
-      !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
+      !keptAccountHome && !pinForkAccount && (await followsDesktopClaudeSelection(sources.overlay))
     const bound = basis.targetAccount
       ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
-      : undefined
+      : pinForkAccount
+        ? await prepareClaudePinnedAccount(
+            router,
+            sources,
+            accountHome.path,
+            record.forkedFrom?.pinnedAccountId
+          )
+        : undefined
     const probeLaunch = await claudeAccountProbe(
       sources,
       cwd,

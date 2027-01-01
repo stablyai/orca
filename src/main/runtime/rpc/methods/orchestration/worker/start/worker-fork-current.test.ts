@@ -433,7 +433,7 @@ describe('orchestration worker-start --fork-current', () => {
         spec: 'PTY cannot natively fork'
       })
     )
-    expect(ptyError.code).toBe('capability_unsupported')
+    expect(ptyError.code).toBe('invalid_argument')
     expect(ptyError.data).toMatchObject({ effectsApplied: false })
     expect(
       emptyThreadScenario.db.tasks.listTasks({ runId: emptyThreadScenario.run.id })

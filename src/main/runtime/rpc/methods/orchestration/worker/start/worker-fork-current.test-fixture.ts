@@ -112,7 +112,7 @@ export async function setupForkCurrentScenario(
       identity: { sessionId: string }
       checkpoint?: unknown
       targetSessionId?: string
-    }) => Promise<{ sessionId: string }>
+    }) => Promise<{ sessionId: string; filePath?: string }>
   } = {}
 ) {
   const clockOffset = HOST_TEST_NOW - REAL_DATE_NOW()
@@ -243,10 +243,20 @@ export async function setupForkCurrentScenario(
   }
   vi.spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(workspaceStub)
   const launchContextStub: ProjectLaunchContext = {
+    workspaceKind: 'git-worktree',
     agents: ['codex', 'claude', 'pi'],
     executionContext: {
       kind: 'host',
-      projectRuntime: { status: 'resolved', runtime: { kind: 'local-host' } }
+      projectRuntime: {
+        status: 'resolved',
+        runtime: {
+          kind: 'local-host',
+          hostPlatform: process.platform,
+          projectId: 'repo-1',
+          reason: 'non-windows',
+          cacheKey: 'local-host:repo-1'
+        }
+      }
     }
   }
   vi.spyOn(runtime.parts.catalog, 'detectProjectLaunchContext').mockResolvedValue(launchContextStub)
@@ -343,6 +353,7 @@ export async function setupForkCurrentScenario(
     run,
     parentTask,
     parentDispatch: parentStarted.dispatch,
+    parentHandle: parentIdentity.handle,
     parentCaller: sessionCaller(PARENT_SESSION),
     coordCaller: sessionCaller(COORD_SESSION),
     otherCaller: sessionCaller(OTHER_SESSION),

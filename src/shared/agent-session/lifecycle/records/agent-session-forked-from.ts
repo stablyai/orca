@@ -11,4 +11,8 @@ export type AgentSessionForkedFrom = {
   portable?: true
   /** The source had live scheduled tasks when copied; they stay with it. */
   sourceKeepsSchedules?: true
+  /** Keep launches in the source worker's active account (`record.accountHome`) instead of following desktop account selection. */
+  pinnedAccountHome?: true
+  /** Managed account id (`string`) or system account (`null`) captured from the source worker when known. */
+  pinnedAccountId?: string | null
 }

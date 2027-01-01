@@ -45,6 +45,7 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    forkCurrent?: boolean
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
     inheritedCustomAcpAgent?: boolean
@@ -127,10 +128,12 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
+  const inheritForkCurrent = !params.forkCurrent && prior.forkCurrent === true
   if (
     agent === params.agent &&
     !inheritedCustomAcpAgent &&
     !inheritPreferences &&
+    !inheritForkCurrent &&
     inherited.worktree === undefined
   ) {
     return params
@@ -139,6 +142,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
+    ...(inheritForkCurrent ? { forkCurrent: true } : {}),
     ...(inheritedCustomAcpAgent ? { inheritedCustomAcpAgent: true } : {}),
     ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
