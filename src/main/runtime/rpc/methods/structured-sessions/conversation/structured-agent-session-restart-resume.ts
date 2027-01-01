@@ -37,15 +37,15 @@ function finishedAutomationChats(
   ctx: RpcContext,
   sessions: RpcResultByMethod['agentSession.restartResumable']['sessions']
 ): string[] | undefined {
+  const runs = ctx.runtime.parts.commands.automationController.getRunsSnapshot()
+  if (!runs) {
+    return undefined
+  }
   const chats = new Set(
     sessions.filter((row) => row.surface !== 'terminal').map((row) => row.sessionId)
   )
   if (chats.size === 0) {
     return []
-  }
-  const runs = ctx.runtime.parts.commands.automationController.getRunsSnapshot()
-  if (!runs) {
-    return undefined
   }
   const finished = new Set<string>()
   for (const run of runs) {
