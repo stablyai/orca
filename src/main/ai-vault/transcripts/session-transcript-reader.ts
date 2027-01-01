@@ -1,4 +1,7 @@
-import { waitForAiVaultScan } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import {
+  throwIfAiVaultScanCancelled,
+  waitForAiVaultScan
+} from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
@@ -23,7 +26,6 @@ import {
 import {
   beginResumableRead,
   closeFailedRead,
-  completeForConsumers,
   publishReplacementRead,
   publishResumableRead,
   type OpenTranscriptRead,
@@ -181,7 +183,8 @@ async function keepCommittedFrames(
   }
   // The parse cache records its displayed session through this callback; the channel stays incomplete.
   if (args.sessionForConsumers) {
-    await completeForConsumers(args, session)
+    await waitForAiVaultScan(args.sessionForConsumers(session), args.signal)
+    throwIfAiVaultScanCancelled(args.signal)
   }
   return {
     session,

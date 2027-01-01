@@ -48,11 +48,9 @@ export async function readResumableAntigravityChunkTranscript(
       args.stats.bytesRead += series.bytesRead
     }
     if (series.foundNonFile) {
-      read.channel.finishRead({
-        session: await completeForConsumers(args, null),
-        byteOffset: 0,
-        incomplete: false
-      })
+      await completeForConsumers(args, null, (completed) =>
+        read.channel.finishRead({ session: completed, byteOffset: 0, incomplete: false })
+      )
       return { session: null, resume: null }
     }
     noteAiVaultScanContentRead(args.signal, series.bytesRead)

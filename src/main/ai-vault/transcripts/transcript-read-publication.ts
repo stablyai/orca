@@ -96,12 +96,14 @@ export async function publishResumableRead(
 
   throwIfAiVaultScanCancelled(args.signal)
   const session = await displayState.finalize(args.platform, { signal: args.signal })
-  channel.finishRead({
-    session: await completeForConsumers(args, session),
-    byteOffset: consumed.byteOffset,
-    incomplete: false,
-    prefixHash: consumed.prefixHash?.copy().digest('hex')
-  })
+  await completeForConsumers(args, session, (completed) =>
+    channel.finishRead({
+      session: completed,
+      byteOffset: consumed.byteOffset,
+      incomplete: false,
+      prefixHash: consumed.prefixHash?.copy().digest('hex')
+    })
+  )
   return session
 }
 
@@ -122,11 +124,9 @@ export async function publishReplacementRead(
   })
   try {
     const { session, byteOffset } = await read(channel)
-    channel.finishRead({
-      session: await completeForConsumers(args, session),
-      byteOffset,
-      incomplete: false
-    })
+    await completeForConsumers(args, session, (completed) =>
+      channel.finishRead({ session: completed, byteOffset, incomplete: false })
+    )
     return session
   } catch (error) {
     closeFailedRead(channel, 0, error, args.signal)
@@ -134,15 +134,17 @@ export async function publishReplacementRead(
   }
 }
 
+/** Calls `publish` in the same step as the last cancel check, so a cancelled read is never published. */
 export async function completeForConsumers(
   { sessionForConsumers, signal }: TranscriptReadArgs,
-  session: AiVaultSession | null
-): Promise<AiVaultSession | null> {
+  session: AiVaultSession | null,
+  publish: (completed: AiVaultSession | null) => void
+): Promise<void> {
   const completed = sessionForConsumers
     ? await waitForAiVaultScan(sessionForConsumers(session), signal)
     : session
   throwIfAiVaultScanCancelled(signal)
-  return completed
+  publish(completed)
 }
 
 /** Tells consumers that the read failed; throws instead of returning when the scan was cancelled. */
