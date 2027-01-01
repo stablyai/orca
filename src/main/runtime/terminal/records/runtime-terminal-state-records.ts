@@ -125,6 +125,8 @@ export function teammateOfPty(
 }
 
 export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
+  /** Output up to here comes live although a reply's copy holds it, so that copy is not stored. */
+  tailOwedThrough?: number
   readonly ptyId: string
   readonly incarnationId: PtyIncarnationId | null
   readonly worktreeId: string
@@ -160,6 +162,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
   launchAgent: TuiAgent | null
+  /** Live command's display identity, independent of hook authority. */
+  customCliLaunch?: { id: string; sawProgram?: boolean }
   /** Whether the process still runs an Orca launch; missing when main can't tell. */
   launchEvidence?: LaunchEvidence
   /** Identify flagged unmanaged --command panes before foreground reads; null for adopted/restored panes. */
@@ -238,6 +242,8 @@ export type RuntimePtyTabCloseAuthority = {
 }
 
 export type RuntimePtyTitleTrackerEntry = {
+  /** A short command can finish before the provider returns its PTY id. */
+  lastCommandFinishSequence?: number
   tracker: TerminalTitleTracker
   applyingChunk: boolean
   lastMobileTitleGateKey: string | null
@@ -257,6 +263,7 @@ export type RuntimePtyTitleTrackerEntry = {
 }
 
 export type RuntimeHeadlessTerminal = {
+  attachedConnection?: number
   emulator: HeadlessEmulator
   placeholderImages: KittyPlaceholderImages
   outputSequence: number

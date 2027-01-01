@@ -10,9 +10,9 @@ export type LoadErrorDescription = {
 const LONGEST = 160
 const TRANSPORT_FAILURE =
   /\bE(CONNRESET|CONNREFUSED|TIMEDOUT|PIPE|NOTFOUND|HOSTUNREACH)\b|socket|connection (closed|lost|reset|interrupted|replaced|retry limit|migration)|^relay session\b|timed out|^not connected\b/i
-// RPC codes and method names ("Unknown method: git.history").
+// RPC codes, method names ("Unknown method: git.history") and a service's own failure ("HTTP 502: Bad Gateway").
 const PROTOCOL_TEXT =
-  /\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/
+  /\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bHTTP 5\d\d\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/
 // An absolute path, but not one in a link; the last group is its own name.
 const ABSOLUTE_PATH = /(^|[\s'"(`])(?:(?:\/[^\s/'"]+)+\/|[A-Z]:\\(?:[^\s\\'"]+\\)*)([^\s/\\'"]*)/
 // Text for a log, not a sentence a person can act on.

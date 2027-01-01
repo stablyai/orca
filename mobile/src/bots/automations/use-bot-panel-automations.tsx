@@ -73,5 +73,5 @@ export function useBotPanelAutomations(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface }
+  page: { flex: 1, backgroundColor: colors.panelPage }
 }))
