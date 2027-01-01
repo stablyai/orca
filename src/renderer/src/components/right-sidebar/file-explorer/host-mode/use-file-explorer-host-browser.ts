@@ -97,6 +97,8 @@ export function useFileExplorerHostBrowser({
   // Clicks race over the network: only the latest listing or file open may land.
   const listingGenerationRef = useRef(0)
   const activationGenerationRef = useRef(0)
+  // Whether the latest listing request only asks the host for a changed filter.
+  const asksForFilterRef = useRef(false)
   // Folders entered from a row that was no link; what a server holds below any other may lie outside.
   const plainFoldersRef = useRef(new Set<string>())
   // Counts the user's own clicks: opening a file may itself end the visit, which must not drop it.
@@ -118,6 +120,7 @@ export function useFileExplorerHostBrowser({
   const startListing = useCallback(
     (key: string, dirPath: string, filter: HostBrowseFilter, previous?: HostDirectoryListing) => {
       const generation = ++listingGenerationRef.current
+      asksForFilterRef.current = false
       const source = sourceRef.current
       if (!source) {
         return
@@ -181,6 +184,14 @@ export function useFileExplorerHostBrowser({
     [sessionKey, startListing]
   )
 
+  const askForFilter = useCallback(
+    (filter: HostBrowseFilter) => {
+      relist(filter)
+      asksForFilterRef.current = true
+    },
+    [relist]
+  )
+
   const navigate = useCallback(
     (dirPath: string) => {
       if (!sessionKey) {
@@ -216,21 +227,28 @@ export function useFileExplorerHostBrowser({
   // Runs again only for a new filter, a new listing or a folder that failed to open, so a failed
   // request is not repeated on its own.
   useEffect(() => {
-    if (answered || leaving) {
+    if (leaving || (answered && !asksForFilterRef.current)) {
       return
     }
-    // A page still loading was asked for with the previous filter.
+    // What is still loading was asked for with the previous filter.
     listingGenerationRef.current++
     setSession((prev) => (prev?.pendingPath ? { ...prev, pendingPath: null } : prev))
-    const timer = setTimeout(() => relist(filter), HOST_FILTER_DEBOUNCE_MS)
+    if (answered) {
+      return
+    }
+    const timer = setTimeout(() => askForFilter(filter), HOST_FILTER_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [answered, filter, leaving, listing, relist])
+  }, [answered, askForFilter, filter, leaving, listing])
 
   const loadMore = useCallback(() => {
     if (listing && incomplete && pendingPath === null) {
-      relist(filter, answered ? listing : undefined)
+      if (answered) {
+        relist(filter, listing)
+      } else {
+        askForFilter(filter)
+      }
     }
-  }, [answered, filter, incomplete, listing, pendingPath, relist])
+  }, [answered, askForFilter, filter, incomplete, listing, pendingPath, relist])
 
   const loading = sessionKey !== null && (current === null || current.pendingPath !== null)
   const showLoading = useNativeChatDelayedFlag(loading, HOST_LOADING_SHOW_DELAY_MS, {
