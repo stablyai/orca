@@ -57,3 +57,59 @@ it('lists configured provider models when Codex reports an empty native inventor
     probe({ variable: 'CODEX_HOME', path: directory }, { cwd: directory })
   ).rejects.toThrow('codex app-server listed no models')
 })
+
+it('calls an account signed out unless the provider has a key Codex can send', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-codex-provider-key-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const list = async (
+    provider: Record<string, unknown>,
+    selected: string | null,
+    env: NodeJS.ProcessEnv
+  ) => {
+    const probe = createCodexModelCatalogProbe({
+      resolveEnvironment: async () => env,
+      resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
+      runSession: async (_invocation, body) =>
+        body({
+          request: async (method) =>
+            method === 'account/read'
+              ? { account: null, requiresOpenaiAuth: true }
+              : method === 'model/list'
+                ? { data: [{ model: 'built-in', supportedReasoningEfforts: [] }], nextCursor: null }
+                : {
+                    config: {
+                      model: selected && 'own',
+                      model_provider: selected,
+                      model_providers: { local: { name: 'Local', ...provider } }
+                    }
+                  },
+          notify: () => {}
+        })
+    })
+    const { models, unavailable } = await probe(
+      { variable: 'CODEX_HOME', path: directory },
+      { cwd: directory }
+    )
+    return [unavailable?.reason ?? 'ready', models.map(({ id }) => id)]
+  }
+  const keyed = { requires_openai_auth: true, env_key: 'LOCAL_KEY' }
+  const ready = ['ready', ['built-in', 'own']]
+  const signedOut = ['notSignedIn', ['built-in', 'own']]
+
+  expect(await list(keyed, 'local', { LOCAL_KEY: 'key' })).toEqual(ready)
+  expect(await list(keyed, 'local', { LOCAL_KEY: ' ' })).toEqual(signedOut)
+  expect(await list(keyed, 'local', {})).toEqual(signedOut)
+  expect(await list({ requires_openai_auth: true }, 'local', {})).toEqual(signedOut)
+
+  await writeFile(join(directory, 'p.config.toml'), 'model = "own"\nmodel_provider = "local"')
+  const profile = 'codex-provider:local/own'
+  expect(await list(keyed, null, { LOCAL_KEY: 'key' })).toEqual(['ready', [profile]])
+  expect(await list(keyed, null, {})).toEqual(['notSignedIn', ['built-in', profile]])
+  expect(await list({ requires_openai_auth: true }, null, {})).toEqual([
+    'notSignedIn',
+    ['built-in', profile]
+  ])
+
+  await writeFile(join(directory, '.env'), 'LOCAL_KEY=')
+  expect(await list(keyed, 'local', { LOCAL_KEY: 'key' })).toEqual(signedOut)
+})

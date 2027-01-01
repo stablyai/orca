@@ -8,6 +8,7 @@ import { MAX_AGENT_STATE_FILE_BYTES } from '../../configuration/agent-state-file
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { codexProvidersRunningSignedOut } from './codex-model-provider-config'
 import { labelFromModelId } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -24,10 +25,9 @@ type CodexConfiguredLaunchDefaults = {
   authCredentialStore?: string
   usesLocalModelCatalog?: true
   modelProviders?: ReadonlyMap<string, string>
+  signedOutProviders?: ReadonlyMap<string, string | null>
   /** The provider Codex starts on, when config names one other than OpenAI. */
   ownProvider?: string
-  /** That provider names its own key, which Codex sends whether or not an OpenAI account is signed in. */
-  ownProviderKey?: true
 }
 
 const workloadMarkers = [
@@ -112,18 +112,6 @@ function configuredModelProviders(providers: unknown): Map<string, string> {
   return names
 }
 
-function providerNamesItsKey(providers: unknown, id: string): boolean {
-  const provider: unknown =
-    typeof providers === 'object' && providers !== null ? Reflect.get(providers, id) : null
-  return (
-    typeof provider === 'object' &&
-    provider !== null &&
-    (('env_key' in provider && configuredText(provider.env_key) !== null) ||
-      ('experimental_bearer_token' in provider &&
-        configuredText(provider.experimental_bearer_token) !== null))
-  )
-}
-
 export async function readCodexConfiguredLaunchDefaults(
   connection: Pick<CodexAppServerConnection, 'request'>,
   timeoutMs: number | null = CONFIG_READ_TIMEOUT_MS,
@@ -172,13 +160,11 @@ export async function readCodexConfiguredLaunchDefaults(
       effort:
         'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null,
       ...(ownProvider && ownProvider !== 'openai' ? { ownProvider } : {}),
-      ...(ownProvider &&
-      'model_providers' in config &&
-      providerNamesItsKey(config.model_providers, ownProvider)
-        ? { ownProviderKey: true as const }
-        : {}),
       ...('model_providers' in config
-        ? { modelProviders: configuredModelProviders(config.model_providers) }
+        ? {
+            modelProviders: configuredModelProviders(config.model_providers),
+            signedOutProviders: codexProvidersRunningSignedOut(config.model_providers)
+          }
         : {})
     }
   } catch {

@@ -19,6 +19,8 @@ import {
   applyCodexConfiguredLaunchDefaults,
   readCodexConfiguredLaunchDefaults
 } from '../launch/codex-configured-launch-defaults'
+import { parseCodexModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { readCodexProviderModels } from './codex-configured-provider-models'
 
 const MODEL_PAGE_LIMIT = 100
@@ -97,7 +99,8 @@ export type CodexModelCatalogListing = {
   complete?: boolean
   canPersistVerification?: false
   usesLocalModelCatalog?: true
-  ownProviderKey?: true
+  /** What still runs while OpenAI is signed out. */
+  signedOutModels?: AgentSessionModelOption[]
   configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Retain installed tiers when the current child's model row overrides its controls. */
   listedServiceTiers?: readonly string[]
@@ -160,6 +163,8 @@ export async function fetchCodexModelCatalogListing(input: {
   deadlineMs?: number
   cwd?: string
   modelProfileFiles?: readonly string[]
+  /** What Codex reads its providers' keys from. */
+  env?: NodeJS.ProcessEnv
   operation?: StructuredAgentResolutionOperation
   publish?: (listing: CodexModelCatalogListing) => void
 }): Promise<CodexModelCatalogListing> {
@@ -211,6 +216,10 @@ export async function fetchCodexModelCatalogListing(input: {
     ],
     configured
   )
+  const runsSignedOut = (provider = configured?.ownProvider): boolean => {
+    const key = provider && configured?.signedOutProviders?.get(provider)
+    return key ? Boolean(readEnvironmentVariable(input.env ?? {}, key)?.trim()) : key === null
+  }
   if (models.length === 0) {
     return { models, complete: false }
   }
@@ -220,8 +229,13 @@ export async function fetchCodexModelCatalogListing(input: {
     ...(configured?.authCredentialStore && configured.authCredentialStore !== 'file'
       ? { canPersistVerification: false }
       : {}),
+    signedOutModels: runsSignedOut()
+      ? models
+      : providerModels.filter(({ id }) => {
+          const { provider } = parseCodexModelId(id)
+          return provider !== undefined && runsSignedOut(provider)
+        }),
     ...(configured?.usesLocalModelCatalog ? { usesLocalModelCatalog: true as const } : {}),
-    ...(configured?.ownProviderKey ? { ownProviderKey: true as const } : {}),
     ...(configured
       ? {
           configured: {

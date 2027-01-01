@@ -289,10 +289,17 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       }
       const result = await runAsWslMovedChat(record?.location, read)
       const readsProviderModels = params.agent !== 'codex' || clientReadsCodexProviderModels(ctx)
+      const readable =
+        readsProviderModels || result.origin === 'unknown'
+          ? []
+          : result.models.filter(({ id }) => !isCodexProviderModelId(id))
       const listing =
-        !readsProviderModels && result.origin !== 'unknown'
-          ? { ...result, models: result.models.filter(({ id }) => !isCodexProviderModelId(id)) }
-          : result
+        readsProviderModels || result.origin === 'unknown'
+          ? result
+          : readable.length > 0
+            ? { ...result, models: readable }
+            : // Only a signed-out listing holds nothing but other providers' models.
+              { origin: 'unknown' as const, unavailable: { reason: 'notSignedIn' as const } }
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&

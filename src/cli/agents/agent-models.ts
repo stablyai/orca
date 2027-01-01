@@ -10,7 +10,6 @@ import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/op
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveCustomAcpAgentSelector } from '#shared/acp/custom-acp-agents'
 import { AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { isCodexProviderModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { finishedListingIds } from '#shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
@@ -176,19 +175,6 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
     return { agent, ...catalog }
   }
   const reason = readAgentSessionUnavailable(catalog.unavailable)?.reason
-  // Models of a provider set up in Codex run without the signed-out account.
-  if (
-    reason === 'notSignedIn' &&
-    catalog.origin !== 'unknown' &&
-    !catalog.waitExpired &&
-    finishedListingIds({ ...catalog, unavailable: undefined })?.some(isCodexProviderModelId)
-  ) {
-    return {
-      agent,
-      ...catalog,
-      models: catalog.models.filter(({ id }) => isCodexProviderModelId(id))
-    }
-  }
   const reasons = {
     cliMissing: 'The agent CLI is missing.',
     agentCommandNotRunnable: 'The configured agent command cannot run.',
