@@ -1756,6 +1756,7 @@
           "variableValue": "変数の値 {{index}}",
           "savedPlaceholder": "保存済みの値 · 置き換えるには入力",
           "valuePlaceholder": "値",
+          "valueTooLong": "この値は長すぎます（最大 4,096 文字）。",
           "removeHeader": "ヘッダー {{index}} を削除",
           "removeVariable": "変数 {{index}} を削除",
           "addHeader": "+ ヘッダーを追加",
@@ -36987,6 +36988,10 @@
     "monthCalendar": {
       "previous": "前の月",
       "next": "次の月"
+    },
+    "secretValue": {
+      "lines_other": "{{count}} 行（非表示）",
+      "replace": "値を置き換える"
     }
   },
   "appRail": {

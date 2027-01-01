@@ -1507,6 +1507,7 @@
           "variableValue": "변수 값 {{index}}",
           "savedPlaceholder": "저장된 값 · 바꾸려면 입력",
           "valuePlaceholder": "값",
+          "valueTooLong": "값이 너무 깁니다(최대 4,096자).",
           "removeHeader": "헤더 {{index}} 제거",
           "removeVariable": "변수 {{index}} 제거",
           "addHeader": "+ 헤더 추가",
@@ -37016,6 +37017,10 @@
     "monthCalendar": {
       "previous": "이전 달",
       "next": "다음 달"
+    },
+    "secretValue": {
+      "lines_other": "{{count}}줄, 숨김",
+      "replace": "값 바꾸기"
     }
   },
   "appRail": {

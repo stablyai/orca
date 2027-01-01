@@ -3065,6 +3065,7 @@
           "variableValue": "Variablenwert {{index}}",
           "savedPlaceholder": "Gespeichert · neuen Wert eingeben",
           "valuePlaceholder": "Wert",
+          "valueTooLong": "Dieser Wert ist zu lang (höchstens 4.096 Zeichen).",
           "removeHeader": "Header {{index}} entfernen",
           "removeVariable": "Variable {{index}} entfernen",
           "addHeader": "+ Header hinzufügen",
@@ -36979,6 +36980,11 @@
     "monthCalendar": {
       "previous": "Vorheriger Monat",
       "next": "Nächster Monat"
+    },
+    "secretValue": {
+      "lines_one": "{{count}} Zeile, ausgeblendet",
+      "lines_other": "{{count}} Zeilen, ausgeblendet",
+      "replace": "Wert ersetzen"
     }
   },
   "appRail": {

@@ -4064,6 +4064,7 @@
           "variableValue": "valor da variável {{index}}",
           "savedPlaceholder": "Valor salvo · digite para substituir",
           "valuePlaceholder": "Valor",
+          "valueTooLong": "Este valor é longo demais (máximo de 4.096 caracteres).",
           "removeHeader": "Remover cabeçalho {{index}}",
           "removeVariable": "Remover variável {{index}}",
           "addHeader": "+ Adicionar cabeçalho",
@@ -37710,6 +37711,12 @@
     "monthCalendar": {
       "previous": "Mês anterior",
       "next": "Próximo mês"
+    },
+    "secretValue": {
+      "lines_one": "{{count}} linha, oculta",
+      "lines_other": "{{count}} linhas, ocultas",
+      "lines_many": "{{count}} linhas, ocultas",
+      "replace": "Substituir valor"
     }
   },
   "appRail": {

@@ -2816,6 +2816,7 @@
           "variableValue": "значение переменной {{index}}",
           "savedPlaceholder": "Сохранённое значение · введите, чтобы заменить",
           "valuePlaceholder": "Значение",
+          "valueTooLong": "Значение слишком длинное (не более 4096 символов).",
           "removeHeader": "Удалить заголовок {{index}}",
           "removeVariable": "Удалить переменную {{index}}",
           "addHeader": "+ Добавить заголовок",
@@ -38357,6 +38358,13 @@
     "monthCalendar": {
       "previous": "Предыдущий месяц",
       "next": "Следующий месяц"
+    },
+    "secretValue": {
+      "lines_one": "{{count}} строка, скрыта",
+      "lines_few": "{{count}} строки, скрыты",
+      "lines_many": "{{count}} строк, скрыты",
+      "lines_other": "{{count}} строки, скрыты",
+      "replace": "Заменить значение"
     }
   },
   "appRail": {

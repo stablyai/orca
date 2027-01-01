@@ -19,10 +19,11 @@ const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
 /** One of the bot's own servers, as its agent's config holds it. */
 export const BOT_TOOL_HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 export const BOT_TOOL_ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
+export const BOT_TOOL_TEXT_MAX_LENGTH = 4096
 const Text = lazyZodSchema(() =>
   z
     .string()
-    .max(4096)
+    .max(BOT_TOOL_TEXT_MAX_LENGTH)
     .refine((value) => !value.includes('\0'))
 )
 // React Native's URL reads username, password and origin with regexes over the whole text, so an `@`

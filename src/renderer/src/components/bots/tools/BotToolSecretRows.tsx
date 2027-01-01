@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { BOT_TOOL_ENV_NAME_PATTERN, BOT_TOOL_HEADER_NAME_PATTERN } from '#shared/bot-tools'
+import {
+  BOT_TOOL_ENV_NAME_PATTERN,
+  BOT_TOOL_HEADER_NAME_PATTERN,
+  BOT_TOOL_TEXT_MAX_LENGTH
+} from '#shared/bot-tools'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { Eye, EyeOff, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,6 +54,7 @@ export function BotToolSecretRows({
       {rows.map((row, index) => {
         const isRevealed = revealed.has(row.id)
         const saved = hasSavedValue(row, secretKind)
+        const tooLong = row.value.length > BOT_TOOL_TEXT_MAX_LENGTH
         const showLock = locked && saved && row.value === ''
         return (
           <div
@@ -95,8 +100,8 @@ export function BotToolSecretRows({
                       })
                 }
                 value={row.value}
-                maxLength={4096}
-                aria-invalid={row.key !== '' && !saved && row.value === ''}
+                maxLength={BOT_TOOL_TEXT_MAX_LENGTH}
+                aria-invalid={tooLong || (row.key !== '' && !saved && row.value === '')}
                 onValueChange={(value) => update(index, { value })}
                 placeholder={
                   saved && dense
@@ -158,6 +163,14 @@ export function BotToolSecretRows({
             >
               {t('settings.bots.tools.details.remove', 'Remove')}
             </Button>
+            {tooLong ? (
+              <p role="alert" className="text-xs text-destructive sm:col-span-3">
+                {t(
+                  'settings.bots.tools.details.valueTooLong',
+                  'This value is too long (4,096 characters at most).'
+                )}
+              </p>
+            ) : null}
           </div>
         )
       })}

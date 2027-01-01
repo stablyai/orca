@@ -3057,6 +3057,7 @@
           "variableValue": "{{index}} numaralı değişkenin değeri",
           "savedPlaceholder": "Kayıtlı değer · değiştirmek için girin",
           "valuePlaceholder": "Değer",
+          "valueTooLong": "Bu değer çok uzun (en fazla 4.096 karakter).",
           "removeHeader": "{{index}} numaralı üstbilgiyi kaldır",
           "removeVariable": "{{index}} numaralı değişkeni kaldır",
           "addHeader": "+ Üstbilgi ekle",
@@ -36770,6 +36771,11 @@
     "monthCalendar": {
       "previous": "Önceki ay",
       "next": "Sonraki ay"
+    },
+    "secretValue": {
+      "lines_one": "{{count}} satır, gizli",
+      "lines_other": "{{count}} satır, gizli",
+      "replace": "Değeri değiştir"
     }
   },
   "appRail": {

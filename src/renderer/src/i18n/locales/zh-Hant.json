@@ -2702,6 +2702,7 @@
           "variableValue": "變數值 {{index}}",
           "savedPlaceholder": "已儲存的值 · 輸入以替換",
           "valuePlaceholder": "值",
+          "valueTooLong": "此值過長（最多 4,096 個字元）。",
           "removeHeader": "移除標頭 {{index}}",
           "removeVariable": "移除變數 {{index}}",
           "addHeader": "+ 新增標頭",
@@ -36973,6 +36974,10 @@
     "monthCalendar": {
       "previous": "上個月",
       "next": "下個月"
+    },
+    "secretValue": {
+      "lines_other": "{{count}} 行，已隱藏",
+      "replace": "取代值"
     }
   },
   "appRail": {

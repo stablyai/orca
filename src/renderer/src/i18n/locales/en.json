@@ -2759,6 +2759,7 @@
           "variableValue": "variable value {{index}}",
           "savedPlaceholder": "Saved value · enter to replace",
           "valuePlaceholder": "Value",
+          "valueTooLong": "This value is too long (4,096 characters at most).",
           "removeHeader": "Remove header {{index}}",
           "removeVariable": "Remove variable {{index}}",
           "addHeader": "+ Add header",

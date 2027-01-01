@@ -1733,6 +1733,7 @@
           "variableValue": "变量值 {{index}}",
           "savedPlaceholder": "已保存的值 · 输入以替换",
           "valuePlaceholder": "值",
+          "valueTooLong": "此值过长（最多 4,096 个字符）。",
           "removeHeader": "移除请求头 {{index}}",
           "removeVariable": "移除变量 {{index}}",
           "addHeader": "+ 添加请求头",
@@ -37015,6 +37016,10 @@
     "monthCalendar": {
       "previous": "上个月",
       "next": "下个月"
+    },
+    "secretValue": {
+      "lines_other": "{{count}} 行，已隐藏",
+      "replace": "替换值"
     }
   },
   "appRail": {
