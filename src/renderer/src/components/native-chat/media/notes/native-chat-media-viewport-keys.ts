@@ -192,10 +192,31 @@ export function handleNativeChatMediaDialogKey(
     togglePlay?: (() => void) | null
   }
 ): void {
+  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
+  if (event.defaultPrevented) {
+    return
+  }
+  // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
+  const platform = getShortcutPlatform()
+  const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
+  // Undo and redo belong to the annotation editor wherever focus is inside the viewer, the note
+  // field included: Chromium keeps one undo stack for the whole document, so a chord left to the
+  // browser can undo typing in the blurred chat composer behind the viewer. Ctrl+Y is redo on
+  // Windows and Linux, as in Orca's other editors.
+  const redo = matches('Mod+Shift+Z') || (platform !== 'darwin' && matches('Ctrl+Y'))
+  if (matches('Mod+Z') || redo) {
+    if (redo) {
+      editor.redo()
+    } else {
+      editor.undo()
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   const typing =
     event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
-  if (typing || event.defaultPrevented) {
+  if (typing) {
     return
   }
   // Space plays or pauses, except on a button, where it presses that button instead.
@@ -209,17 +230,6 @@ export function handleNativeChatMediaDialogKey(
   ) {
     event.preventDefault()
     togglePlay()
-    return
-  }
-  // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
-  const platform = getShortcutPlatform()
-  const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
-  if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
-    const applied = event.shiftKey ? editor.redo() : editor.undo()
-    // Chromium can otherwise undo typing in a blurred note when history can't move.
-    if (applied || annotating) {
-      event.preventDefault()
-    }
     return
   }
   if (matches('C') && canAnnotate) {
