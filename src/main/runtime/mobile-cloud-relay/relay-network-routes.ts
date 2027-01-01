@@ -5,6 +5,7 @@ import {
   lookupWebSocketRoute,
   createRoutedWebSocketAgentSelector
 } from '../../network/websocket-proxy-route'
+import { getOsTrustSecureContext } from '../../network/node-system-ca'
 import { createRelayDataSocket } from '../rpc/transports/relay-transport'
 import { createRelayControlSocket } from './control-channel/relay-control-socket-factory'
 
@@ -27,7 +28,9 @@ export function createRelayNetworkRoutes(proxySession?: ProxyLookupSession): Rel
     : undefined
   const agentFor = createRoutedWebSocketAgentSelector(resolveProxy)
   return {
-    createControlSocket: (url, relayJwt) => createRelayControlSocket(url, relayJwt, agentFor(url)),
-    createDataSocket: (url, headers) => createRelayDataSocket(url, headers, agentFor(url))
+    createControlSocket: (url, relayJwt) =>
+      createRelayControlSocket(url, relayJwt, agentFor(url), getOsTrustSecureContext()),
+    createDataSocket: (url, headers) =>
+      createRelayDataSocket(url, headers, agentFor(url), getOsTrustSecureContext())
   }
 }

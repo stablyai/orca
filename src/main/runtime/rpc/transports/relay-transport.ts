@@ -1,5 +1,6 @@
 import type { Agent } from 'node:http'
 import { Agent as HttpsAgent } from 'node:https'
+import type { SecureContext } from 'node:tls'
 import type WebSocket from 'ws'
 import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
@@ -27,13 +28,15 @@ const RELAY_SOCKET_CLOSE_WAIT_CONCURRENCY = 32
 export function createRelayDataSocket(
   url: string,
   headers?: Record<string, string>,
-  agent?: Agent
+  agent?: Agent,
+  secureContext?: SecureContext
 ): WebSocket {
   return createEnvProxiedWebSocket(url, {
     perMessageDeflate: false,
     maxPayload: MAX_RELAY_MESSAGE_BYTES,
     ...(headers ? { headers } : {}),
-    ...(agent ? { agent } : {})
+    ...(agent ? { agent } : {}),
+    ...(secureContext ? { secureContext } : {})
   })
 }
 

@@ -22,6 +22,7 @@ let sysFailed = false
 let mergedCa: readonly string[] | undefined
 let dispatcherP: Promise<UndiciAgent> | null = null
 let dispatcherCa: readonly string[] | null = null
+let trustContext: { ca: readonly string[]; context: tls.SecureContext | undefined } | null = null
 
 function hasExplicitCaPolicy(env: NodeJS.ProcessEnv): boolean {
   if (
@@ -125,6 +126,27 @@ export function enableOsTrustForOrcaRequests(): void {
 /** Check policy on every call and return the memoized default+system CA list for Orca's own HTTPS requests. */
 export function getOsTrustCa(): Promise<readonly string[] | undefined> {
   return enabled ? Promise.resolve(resolveOsTrustCa()) : Promise.resolve(undefined)
+}
+
+/**
+ * The same trust for Orca's own secure WebSockets, parsed once; undefined keeps Node's default list.
+ * Bun's sockets already trust the system's certificates.
+ */
+export function getOsTrustSecureContext(): tls.SecureContext | undefined {
+  const ca = enabled && !('bun' in process.versions) ? resolveOsTrustCa() : undefined
+  if (!ca) {
+    return undefined
+  }
+  if (trustContext?.ca !== ca) {
+    let context: tls.SecureContext | undefined
+    try {
+      context = tls.createSecureContext({ ca: [...ca] })
+    } catch (error) {
+      console.warn('[network] Failed to use OS CA certificates', error)
+    }
+    trustContext = { ca, context }
+  }
+  return trustContext.context
 }
 
 function isHttpsUrl(input: string | URL): boolean {
