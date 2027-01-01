@@ -400,8 +400,10 @@ export async function deleteOwedCopies(runtime: OrcaRuntimeService, only?: strin
   if (!store) {
     return
   }
-  const saved = runtime.parts.host.requireStore().getBotsIncludingPending()
-  // A delete that failed or was refused in the end keeps its bot, whose copies then stay.
+  const profile = runtime.parts.host.requireStore()
+  const saved = profile.getBotsIncludingPending()
+  // A bot can be gone from memory only, its removal not saved: it is back at the next start, so its copies stay.
+  await profile.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
   const owing = store.deletedChats.takeOwing(
     (id) => (!only || id === only) && !saved.some((bot) => bot.id === id)
   )

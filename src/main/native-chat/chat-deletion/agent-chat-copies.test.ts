@@ -153,19 +153,24 @@ it('never reads a Codex import folder inside WSL, and says that a chat may be le
   expect(read.filter((dir) => dir.includes('wsl.localhost'))).toEqual([])
 })
 
-/** A bot whose one chat is deleted, with its copy still there. `saved`: bots in the saved list; `inUse`:
- *  another terminal runs the chat. */
+/** A bot whose one chat is deleted, with its copy still there. `saved`: bots in the list; `unsaved`: the
+ *  list can't be saved; `inUse`: another terminal runs the chat. */
 async function botWithDeletedChat() {
   const { first } = await setUp({ homes: [], protectedRoots: [] })
   const current = rig!
   await current.workingSend()
   const bot = makeTestBot({ id: 'old', name: 'Scout' })
-  const now = { inUse: false, saved: [bot] }
+  const now = { inUse: false, saved: [bot], unsaved: false }
   const told = vi.fn()
   const store = {
     getSettings: () => ({}),
     getWorkspaceSession: () => ({}),
-    getBotsIncludingPending: () => now.saved
+    getBotsIncludingPending: () => now.saved,
+    flushPendingOrThrowAsync: async () => {
+      if (now.unsaved) {
+        throw new Error('SQLITE_FULL')
+      }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a chat and its copies reads only these parts.
   const runtime = {
@@ -220,6 +225,18 @@ it('touches no copy of a bot that is still there, also not at a later start once
   now.saved = []
   await deleteOwedCopies(runtime)
   expect(copyIsThere()).toBe(true)
+})
+
+it("touches no copy while its bot's removal can't be saved, and deletes it at the next start", async () => {
+  const { copyIsThere, runtime, now, restart } = await botWithDeletedChat()
+  Object.assign(now, { saved: [], unsaved: true })
+  await expect(deleteOwedCopies(runtime)).rejects.toThrow('SQLITE_FULL')
+  expect(copyIsThere()).toBe(true)
+
+  now.unsaved = false
+  await restart()
+  await deleteOwedCopies(runtime)
+  expect(copyIsThere()).toBe(false)
 })
 
 it('tries a copy in use once per start, whatever else is deleted meanwhile, and three times in all', async () => {
