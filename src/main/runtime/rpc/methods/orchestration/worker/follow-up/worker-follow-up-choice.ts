@@ -3,10 +3,9 @@
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
 import {
-  chatStartedWithoutGitHub,
-  dispatchWithoutGitHub
+  dispatchWithoutGitHub,
+  refuseChatOnComputersGitHub
 } from '../../../../../orchestration/workers/launch/worker-without-github-mark'
-import { keptRunningProviderRelayPid } from '../../../../../../provider-relay/provider-relay-launch-inventory'
 import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -111,7 +110,8 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
-    const assertReusable = () => refusePersonsRunningChat(db, handle, latest.id)
+    const assertReusable = (isAway?: true) =>
+      refusePersonsRunningChat(db, handle, latest.id, isAway)
     assertReusable()
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
@@ -272,23 +272,16 @@ function released(resource: WorkerTerminalResourceRow): boolean {
   return resource.ownership_state === 'released' || resource.release_state === 'released'
 }
 
-/** Whatever its tab says: an agent that runs there may have the person's GitHub sign-in, which this work
- *  must not use. After a restart nobody knows, and it is refused too. */
-function refusePersonsRunningChat(db: OrchestrationDb, handle: string, dispatchId: string): void {
-  const identity = resolveStructuredWorkerIdentity(handle, db)
+function refusePersonsRunningChat(
+  db: OrchestrationDb,
+  handle: string,
+  dispatchId: string,
+  isAway = dispatchWithoutGitHub(db, dispatchId)
+): void {
+  const identity = isAway && resolveStructuredWorkerIdentity(handle, db)
   const running = identity && structuredWorkerSession(identity)
-  if (
-    running?.kind === 'here' &&
-    dispatchWithoutGitHub(db, dispatchId) &&
-    (getStructuredAgentSessionHost()?.reads.agentRunning(running.sessionId) ||
-      keptRunningProviderRelayPid(running.sessionId) !== null) &&
-    !chatStartedWithoutGitHub(running.sessionId)
-  ) {
-    throw new OrchestrationError(
-      'worker_not_restartable',
-      `The chat of Dispatch ${dispatchId}'s worker runs on, maybe with the GitHub sign-in of a person who went on in it; start a new worker with worker-start, or send again once that chat is closed. No effects were applied.`,
-      { effectsApplied: false }
-    )
+  if (running && running.kind === 'here') {
+    refuseChatOnComputersGitHub(running.sessionId, `The chat of Dispatch ${dispatchId}'s worker`)
   }
 }
 

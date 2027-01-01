@@ -131,13 +131,17 @@ class BotGitHub {
   /** One that isn't its person where there is no stand-in yet: on Windows, which WSL starts from, and for
    *  agents that aren't known to start their commands with it. Not where that would reach its person's
    *  chats too. As last read, for a connected account. */
-  hasNoGitHub(bot: Pick<Bot, 'id'>, agent: string): boolean {
+  hasNoGitHub(
+    bot: Pick<Bot, 'id'>,
+    agent: string,
+    isConnected = this.accounts.knownByBot()?.has(bot.id) === true
+  ): boolean {
     const isOther = !takesAppSignIn(agent)
     return (
       !gitHubIsHandledOutside() &&
       !sharesToolProcess(agent) &&
       ((this.isOn() && this.deps.onTeam(bot.id) && (isOther || process.platform === 'win32')) ||
-        (isOther && this.mayUseConnected() && this.accounts.knownByBot()?.has(bot.id) === true))
+        (isOther && this.mayUseConnected() && isConnected))
     )
   }
 
@@ -216,9 +220,8 @@ class BotGitHub {
     if (gitHubIsHandledOutside(env)) {
       return {}
     }
-    // Read first, so that a connected account is known below.
-    await this.accounts.byBot().catch(() => undefined)
-    if (bot && this.hasNoGitHub(bot, agent)) {
+    // Accounts that can't be read count as one: never its person's sign-in by mistake.
+    if (bot && this.hasNoGitHub(bot, agent, (await this.connectedTo(bot)) !== undefined)) {
       this.standIns.set(sessionId, true)
       return noGitHubEnv(env, this.bots.connectorGitHubInstallations?.appUser() ?? null)
     }

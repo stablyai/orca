@@ -5,8 +5,11 @@ import type { startLocalWorker } from './local-worker-start'
 import {
   dispatchWithoutGitHub,
   cannotKeepGitHubApart,
-  keepsGitHubApart
+  keepsGitHubApart,
+  refuseChatOnComputersGitHub
 } from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { observeChatAssignee } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { resolveDispatchCreator, startingDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
@@ -40,7 +43,9 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt
+    launchReceipt,
+    isAway,
+    chat
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -50,6 +55,10 @@ export function createLocalWorkerStartDispatch(
     repoSelector: string | undefined
     agent: string | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
+    /** Its bot may not use this computer's GitHub sign-in. */
+    isAway: boolean
+    /** The chat that `terminal` names. */
+    chat: OrcaSessionId | null
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -65,7 +74,14 @@ export function createLocalWorkerStartDispatch(
     assertWorkerFollowUpUnclaimed(db, followUp.of)
   }
   // No await from the native tab and claim checks through the Dispatch insert.
-  followUp?.assertReusable?.()
+  followUp?.assertReusable?.(isAway || undefined)
+  const named = isAway && chat ? observeChatAssignee(chat, db) : null
+  if (named?.status === 'live') {
+    if (!keepsGitHubApart('structured', named.session.provider)) {
+      throw cannotKeepGitHubApart(named.session.provider)
+    }
+    refuseChatOnComputersGitHub(named.session.sessionId, `The chat ${params.terminal}`)
+  }
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
         runtime.parts.chats,

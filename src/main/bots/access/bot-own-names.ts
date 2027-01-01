@@ -103,7 +103,8 @@ function gitHubName(
 ): BotWorksAs | undefined {
   const gitHub = botGitHubOf(host)
   const hasStandIn = !sessionId || gitHub.hasStandIn(sessionId)
-  if (gitHub.hasNoGitHub(bot, agent)) {
+  const startedWithout = !takesAppSignIn(agent) && sessionId && gitHub.hasStandIn(sessionId)
+  if (startedWithout || gitHub.hasNoGitHub(bot, agent)) {
     return hasStandIn ? 'none' : undefined
   }
   if (takesAppSignIn(agent)) {

@@ -4,7 +4,11 @@ import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structu
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
-import { chatStartsWithoutGitHub } from '../../orchestration/workers/launch/worker-without-github-mark'
+import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
+import {
+  chatStartsWithoutGitHub,
+  noteChatStart
+} from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
@@ -50,7 +54,9 @@ export function botChatHostDeps(
     },
     resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
       const db = orchestration.getExistingOrchestrationDbForReceipts()
-      if (db && chatStartsWithoutGitHub(db, record.sessionId)) {
+      const isWithout = db !== null && chatStartsWithoutGitHub(db, record.sessionId)
+      noteChatStart(record.sessionId, isWithout)
+      if (isWithout) {
         return noGitHubEnv(env)
       }
       if (wired.readOnlySession(record.sessionId) || !(await botGitHubOf(bots).mayChangeChats())) {
@@ -61,6 +67,13 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
+      if (
+        bot &&
+        !sharesToolProcess(record.provider) &&
+        (await botGitHubOf(bots).isNeverItsPerson(bot))
+      ) {
+        noteChatStart(record.sessionId, true)
+      }
       return botGitHubOf(bots).launchEnv(record.sessionId, bot, record.provider, env)
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>

@@ -124,14 +124,14 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
-  if (
-    !keepsGitHubApart(mode.mode, workerAgent) &&
-    !chat &&
-    !followUp &&
+  const continuesChat = Boolean(chat || followUp)
+  const isApart = keepsGitHubApart(mode.mode, workerAgent)
+  const isAway =
+    (continuesChat || !isApart) &&
     (await startsAwayFromComputersGitHub(runtime, params.from, {
       orchestrationCaller: callerSession
     }))
-  ) {
+  if (isAway && !continuesChat) {
     throw cannotKeepGitHubApart(workerAgent)
   }
   if (followUp?.retainedChat) {
@@ -151,7 +151,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
     agent: workerAgent,
-    launchReceipt: launch.receipt
+    launchReceipt: launch.receipt,
+    isAway,
+    chat
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   if (params.terminal) {
