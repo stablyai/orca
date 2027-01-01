@@ -27,18 +27,27 @@ export function withoutPastedUrlWrapping(typed: string): string {
   return wrapped ? inner : typed
 }
 
-// A scheme, or a dotted or ported host with something after it: https://a, a.com/b, localhost:3000/c.
-const ADDRESS_START = /^[^\s/?#.:]*[.:][^\s/?#]*[/?#]/
+// Both need a character after the host, so the next line can't extend the host name.
+const SCHEME_ADDRESS_START = /^["'`<([\u201C\u2018]?[a-z][a-z\d+.-]*:\/\/[^\s/?#]*[/?#]/i
+// A dotted or ported host: a.com/b, localhost:3000/c.
+const HOST_ADDRESS_START = /^[^\s/?#.:]*[.:][^\s/?#]*(?:[?#]|\/(?!\/))/
+const HTTP_URL_START = /^["'`<([\u201C\u2018]?https?:\/\//i
 
 /** Joins an address that was broken over lines where it was copied: the breaks go, with the indent around
- *  them. In any other text, like words or a list of URLs, each break becomes one space. */
+ *  them. In any other text, like words or a list of addresses, each break becomes one space. */
 export function withoutLineBreaks(pasted: string): string {
   const lines = pasted
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter(Boolean)
+  const [first = '', ...rest] = lines
+  const hasScheme = SCHEME_ADDRESS_START.test(first)
+  // After a scheme, a line like ghi.jkl&next=/home is part of a token, not a second address.
+  const startsNextAddress = (line: string): boolean =>
+    HTTP_URL_START.test(line) || (!hasScheme && HOST_ADDRESS_START.test(line))
   const isOneAddress =
-    ADDRESS_START.test(lines[0] ?? '') &&
-    !lines.some((line, index) => /\s/.test(line) || (index > 0 && /^https?:\/\//i.test(line)))
+    (hasScheme || HOST_ADDRESS_START.test(first)) &&
+    !lines.some((line) => /\s/.test(line)) &&
+    !rest.some(startsNextAddress)
   return lines.join(isOneAddress ? '' : ' ')
 }
