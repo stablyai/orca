@@ -1,5 +1,5 @@
 import type { SshManagedServerServingNote, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { SshTargetServerStatusLine } from './SshTargetServerStatus'
 
 const target: SshTarget = {
