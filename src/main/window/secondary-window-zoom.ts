@@ -1,22 +1,22 @@
 import type { BrowserWindow, Event as ElectronEvent, Input } from 'electron'
-import { clampUIZoomLevel } from '../../shared/app-lifecycle/windows/ui-zoom-level'
-import { normalizeTerminalShortcutPolicy } from '../../shared/keybindings/effective'
+import { clampUIZoomLevel } from '#shared/app-lifecycle/windows/ui-zoom-level'
+import { normalizeTerminalShortcutPolicy } from '#shared/keybindings/effective'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
-} from '../../shared/keybindings/modifier-double-tap-detector'
+} from '#shared/keybindings/modifier-double-tap-detector'
 import {
   textInputOwnsComposition,
   type TextShortcutInput
-} from '../../shared/keybindings/text-input-shortcut-policy'
-import type { KeybindingMatchOptions, KeybindingOverrides } from '../../shared/keybindings/types'
-import { resolveWindowShortcutDispatch } from '../../shared/keybindings/window-shortcut-dispatch'
+} from '#shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingMatchOptions, KeybindingOverrides } from '#shared/keybindings/types'
+import { resolveWindowShortcutDispatch } from '#shared/keybindings/window-shortcut-dispatch'
 import {
   matchesRecentTabSwitcherChord,
   nativeZoomCommandMatchesKeybindings,
   resolveWindowShortcutAction,
   type WindowShortcutAction
-} from '../../shared/keybindings/window-shortcut-policy'
+} from '#shared/keybindings/window-shortcut-policy'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { mainWindow } from './app-window-registry'
 import { sendResolvedWindowShortcutAction } from './main-window/main-window-shortcut-actions'

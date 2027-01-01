@@ -59,7 +59,7 @@ export async function replayCheck(): Promise<void> {
   const second = { ...first, devices: [device(id, 'device-r1'), device(id, 'device-r2')] }
   const retried = await adminCall('assign', second)
   const replayedLater = await adminSend('assign', first, firstToken)
-  const exportBody = { relayHostId: id }
+  const exportBody = { userId: USER, relayHostId: id }
   const exportToken = await adminToken('export', exportBody)
   const exported = await adminSend('export', exportBody, exportToken)
   const exportReplay = await adminSend('export', exportBody, exportToken)

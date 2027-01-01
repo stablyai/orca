@@ -1,3 +1,9 @@
+import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
+import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { admitResourceView } from './backend-resource-view'
 import {
   BrowserWindow,
   ipcMain,
@@ -11,7 +17,9 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
-import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
+import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
+import { UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-runtime-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
@@ -21,14 +29,27 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { coreIpcError } from '#shared/backend/backend-document-ipc'
-import { isRepeatableRead } from './backend-repeatable-reads'
+import {
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+  coreIpcError,
+  lostAnswerReply
+} from '#shared/backend/backend-document-ipc'
+import {
+  answersLossAsValue,
+  canSendAgain,
+  isPersonsAct,
+  isRepeatableRead,
+  mayHaveBeenDone
+} from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
   windowOfSender
 } from '../../window/app-window-registry'
+import { noteWindowSessionSaveUnchangedIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
+import { unloadedPageIds } from '../../browser/extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
@@ -38,6 +59,7 @@ export { tagAgentStatusSnapshotForSender }
 
 export type BackendCoreIpcForwarder = {
   register(): void
+  refreshBunRuntimeStatus(incarnation: string): void
   dispose(): void
   invoke(
     channel: BackendCoreIpcInvokeChannel,
@@ -47,9 +69,13 @@ export type BackendCoreIpcForwarder = {
   listRepos(event: IpcMainInvokeEvent): Promise<unknown>
 }
 
-const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
-  BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
-)
+const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
+const FULL_TRUST_IPC_CHANNELS = new Set<string>([
+  ...WSL_HOST_HANDLER_CHANNELS,
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX))
+])
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
@@ -68,6 +94,24 @@ function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInv
   }
 }
 
+function sessionSaveResult(
+  channel: BackendCoreIpcInvokeChannel,
+  args: unknown[],
+  result: unknown
+): unknown {
+  if (result && typeof result === 'object' && 'pendingSavedTabs' in result) {
+    return channel === 'session:patch' ? undefined : result.pendingSavedTabs
+  }
+  const status = result && typeof result === 'object' && 'status' in result ? result.status : result
+  if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {
+    noteWindowSessionSaveUnchangedIfLoaded(typeof args[1] === 'string' ? args[1] : null)
+  }
+  if (channel === 'session:patch' && typeof result === 'string') {
+    return
+  }
+  return result
+}
+
 /** Forwards core desktop IPC channels from Electron main to the backend utility process. */
 export function createBackendCoreIpcForwarder(
   backend: BackendRuntimeControlClient,
@@ -77,6 +121,8 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
+  // Undefined until the first request. Null means the window asked during an outage.
+  let runtimeStatusOwner: string | null | undefined
   const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
@@ -93,6 +139,9 @@ export function createBackendCoreIpcForwarder(
   ): Promise<unknown> => {
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
+    }
+    if (FULL_TRUST_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
+      throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
     }
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return
@@ -177,7 +226,15 @@ export function createBackendCoreIpcForwarder(
     args: unknown[],
     surviveReload: boolean
   ): Promise<unknown> => {
+    const resourceView =
+      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
+    if (
+      channel === 'mobile:repairWindowsFirewall' &&
+      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
+    ) {
+      return { ok: false, reason: 'unsupported' }
+    }
     // A sender can outlive its window registration. Never reuse earlier trust for deletion.
     if (
       (channel === 'orcaProfiles:accountDeletionPreview' ||
@@ -190,7 +247,11 @@ export function createBackendCoreIpcForwarder(
         ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
       }
     }
+    if (channel === 'app:bunAotRuntime:getStatus') {
+      runtimeStatusOwner = options.getBackendIncarnation()
+    }
     options.trackSender(event.sender)
+    const dispatch: BackendRpcDispatch = {}
     const controller = new AbortController()
     activeControllers.add(controller)
     const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
@@ -215,8 +276,20 @@ export function createBackendCoreIpcForwarder(
           senderId: event.sender.id,
           ...(senderWindow && { senderWindow })
         },
-        controller.signal
+        controller.signal,
+        {
+          dispatch,
+          holdUntilBack: isPersonsAct(channel),
+          sendAgain: canSendAgain(channel)
+        }
       )
+      if (
+        channel === 'session:set' ||
+        channel === 'session:patch' ||
+        channel === 'session:patch-entries'
+      ) {
+        return sessionSaveResult(channel, args, result)
+      }
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
       }
@@ -226,6 +299,42 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
+      if (resourceView) {
+        return null
+      }
+      if (
+        dispatch.sent &&
+        (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        !controller.signal.aborted &&
+        isCurrentRenderer(event)
+      ) {
+        const { confirmInterruptedEditorSave } = await import('./backend-interrupted-editor-save')
+        if (await confirmInterruptedEditorSave(backend, channel, args[0], controller.signal)) {
+          return { ok: true }
+        }
+      }
+      if (
+        dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        mayHaveBeenDone(channel, args[0])
+      ) {
+        if (answersLossAsValue(channel)) {
+          return lostAnswerReply
+        }
+        throw new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE)
+      }
+      // Only a provision posted to the core may have allocated provider resources.
+      if (
+        channel === 'ephemeralVm:provision' &&
+        !dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error)
+      ) {
+        return { ok: false, error: error.message, stderr: '', stdout: '' }
+      }
       throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
@@ -277,6 +386,24 @@ export function createBackendCoreIpcForwarder(
   return {
     invoke: (channel, event, args) => forwardInvoke(channel, event, args),
     listRepos: (event) => forwardInvoke('repos:list', event, []),
+    refreshBunRuntimeStatus(incarnation) {
+      if (runtimeStatusOwner === undefined || runtimeStatusOwner === incarnation) {
+        return
+      }
+      runtimeStatusOwner = incarnation
+      void backend
+        .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+          channel: 'app:bunAotRuntime:getStatus',
+          senderId: 0,
+          args: []
+        })
+        .then((status) => {
+          if (options.getBackendIncarnation() === incarnation) {
+            sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
+          }
+        })
+        .catch((error) => console.warn('[runtime] Could not refresh status', error))
+    },
     register(): void {
       removeHandlers()
       ipcMain.handle(PR_REFRESH_BACKEND_INCARNATION, (event) =>

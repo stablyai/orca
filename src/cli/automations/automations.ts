@@ -1,5 +1,5 @@
-import type { AutomationUpdateInput } from '../../shared/automations/automation-definition'
-import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
+import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,
@@ -182,7 +182,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the owner read so a contradictory flag still fails without a runtime call.
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
-      name: getOptionalStringFlag(flags, 'name'),
+      name: getPresentStringFlag(flags, 'name'),
       prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),

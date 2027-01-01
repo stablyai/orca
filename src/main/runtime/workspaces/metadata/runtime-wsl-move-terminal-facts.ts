@@ -12,7 +12,7 @@ const AFTER_SLEEP_CENSUS_RETRY_MS = 250
 // Covers a distro's cold boot; after it, a shell that isn't there won't come by waiting.
 const SHELL_START_MS = 60_000
 
-export type RuntimeWslMoveTerminalHost = {
+type RuntimeWslMoveTerminalHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
   /** Null for a process this run only attached to. */

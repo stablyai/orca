@@ -23,7 +23,7 @@ export type HighlightSpanIndex = {
   readonly kinds: Uint8Array
 }
 
-export type HighlightBlockRange = { readonly startBlock: number; readonly endBlock: number }
+type HighlightBlockRange = { readonly startBlock: number; readonly endBlock: number }
 export type PreviewHighlightScheduler = {
   setVisibleRange(range: HighlightBlockRange | null): void
   dispose(): void

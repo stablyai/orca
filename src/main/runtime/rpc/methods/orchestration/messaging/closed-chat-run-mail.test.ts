@@ -13,7 +13,7 @@ import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { retireCoordinatorChatRuns } from '../../../../orchestration/db/runs/retired-coordinator-runs'
 import { botChat } from '../federation/sending-bot-turn.test-fixture'
-import { chatMoveMailCheck } from '../../chat-move'
+import { chatMoveMailCheck } from '../../chat-move-check'
 import { tellSender } from './bot-request-sender-notice'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 
@@ -44,7 +44,13 @@ beforeEach(() => {
   })
   records.set(MOVED, {
     ...botChat('Docs', MOVED).record,
-    chatMove: { state: 'moved', label: 'studio-server' }
+    chatMove: {
+      state: 'moved',
+      label: 'studio-server',
+      workspaceId: 'repo::/work',
+      installationId: 'studio',
+      sessionId: 'arrived'
+    }
   })
   const store = {
     getConversation: (id: string) => records.get(id) ?? null,

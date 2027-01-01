@@ -1,21 +1,21 @@
 import type { ThreadState } from '#shared/threads/thread-wire'
 import { listsThreads } from '../../threads/closed-thread-list'
-import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { ActivityMarks } from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   isFreshNonDoneAgentStatus,
   isAgentStatusFresh
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import { windowlessAgentListVerdict } from './runtime-windowless-agent-verdict'
 
 import { runtimeWorktreeAgentRowForked } from './runtime-worktree-agent-row-fork'
 import type {
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsSummary
-} from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type {
   AgentListPublication,
   AgentListVerdict
-} from '../../../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/agent-status/presentation/agent-list-status'
 import type { AgentListFallbackMarks } from '../../client/agent-list-verdict-mirror'
 import { mergeWorktreeSummaryStatus } from './runtime-worktree-status-projection'
 import {
@@ -33,11 +33,11 @@ import type { StructuredAgentSessionHost } from '../../../native-chat/agent-sess
 import { emptyChatTabs } from '../../agent-session/installation/structured-agent-session-empty-chat-rows'
 import { agentSessionStatusSleptAt } from '#shared/agent-session/view/agent-session-status-slept-at'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
-import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
+import { structuredAgentSessionIdFromTabId } from '#shared/agent-session/view/structured-agent-session-tab-id'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 
 type OrchestrationDisplay = {
   taskTitle?: string | null
@@ -128,6 +128,7 @@ function nestingOf(
 export function attachRuntimeWorktreeAgentRows(args: {
   summaries: Map<string, RuntimeWorktreePsSummary>
   chatHost?: StructuredAgentSessionHost | null
+  includeAgentObservation?: boolean
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
   terminalTitleEvidenceByRow: ReadonlyMap<
     RuntimeWorktreePsSummary,
@@ -210,8 +211,13 @@ export function attachRuntimeWorktreeAgentRows(args: {
       row.thread = thread
       row.conversationName ??= thread.title
     }
-    if (source.children !== undefined || source.subagents !== undefined) {
-      row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
+    if (
+      args.includeAgentObservation ||
+      source.children !== undefined ||
+      source.subagents !== undefined
+    ) {
+      const restored = args.includeAgentObservation && source.restoredUnconfirmed
+      row.subagentObservation = !restored && isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
     }
     if (args.agentList) {
       const activity = agentListVerdict(args.agentList, source)

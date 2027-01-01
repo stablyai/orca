@@ -4,7 +4,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { RuntimeMobileSessionBrowserClientHost } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionBrowserClientHost } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { phoneOpenableBrowserUrl } from '../link-open/phone-openable-browser-url'
 import { isBlankBrowserUrl } from './browser-url'
 

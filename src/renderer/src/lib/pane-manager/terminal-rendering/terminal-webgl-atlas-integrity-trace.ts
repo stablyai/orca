@@ -1,6 +1,6 @@
 import type { AtlasCheckTrigger } from './terminal-webgl-atlas-integrity'
 
-export type AtlasCheckTraceStage =
+type AtlasCheckTraceStage =
   | { stage: 'enter'; trigger: AtlasCheckTrigger }
   | { stage: 'admit' | 'deny'; trigger: AtlasCheckTrigger }
   | { stage: 'owner'; trigger: AtlasCheckTrigger; pane: number | null }

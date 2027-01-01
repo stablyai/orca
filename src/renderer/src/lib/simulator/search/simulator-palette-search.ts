@@ -1,31 +1,31 @@
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   getPaletteWorktreeIdentity,
   isPaletteCurrentWorktree,
   resolvePaletteRepoForWorktree
 } from '../../workspace/search/palette-repo-resolution'
 import { getActiveSimulatorTabId } from './simulator-palette-active-tab'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { compareBaseSensitivityLocaleText } from '../../../../../shared/i18n/locale-text-collators'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { compareBaseSensitivityLocaleText } from '#shared/i18n/locale-text-collators'
 import {
   comparePaletteTabResults,
   isOmniboxPaletteTabFieldAllowed,
   matchPaletteTabDocument,
   preparePaletteTabQuery
-} from '../../../../../shared/palette-match/tab-match'
-import { buildPaletteTabDocument } from '../../../../../shared/palette-match/tab-document'
+} from '#shared/palette-match/tab-match'
+import { buildPaletteTabDocument } from '#shared/palette-match/tab-document'
 import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '../../workspace/display/worktree-default-display-name'
-import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
 import {
   createPaletteSearchContext,
   encodePaletteIdentity,
   maxValidPaletteActivityTimestamp,
   preparePaletteActivity,
   type PaletteSearchContext
-} from '../../../../../shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 import {
   findAmbiguousWorktreeIds,
   findDuplicateIds,
@@ -43,7 +43,7 @@ import type { Translate } from '../../../i18n/use-translate'
 
 const NO_RANGES: readonly MatchRange[] = []
 
-export const SIMULATOR_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const SIMULATOR_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 // Keep type aliases searchable but undisplayed; the icon already identifies emulator rows without redundant secondary text.
 export const SIMULATOR_TYPE_SEARCH_ALIASES = [

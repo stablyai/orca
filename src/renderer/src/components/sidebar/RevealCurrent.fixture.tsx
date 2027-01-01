@@ -6,22 +6,19 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
-import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
-import type { Bot } from '../../../../shared/bot-types'
-import {
-  botChatFoldKey,
-  type BotChatTreeChat
-} from '../../../../shared/bots/chat-tree/bot-chat-tree'
+import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { botChatFoldKey, type BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   BOTS_GROUP_KEY,
   getLineageGroupKey,
   PROJECTS_SECTION_GROUP_KEY
-} from '../../../../shared/sidebar-list/sections/group-keys'
+} from '#shared/sidebar-list/sections/group-keys'
 import type { AppState } from '@/store/types'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../bots/sidebar/SidebarBotsSection'
 import { SidebarBotsSplit } from './SidebarBotsSplit'

@@ -10,19 +10,23 @@ import { useLocalHostRename, useSavedHostName } from '@/runtime/hosts/display/sa
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from './host-settings-read'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  HOST_SETTINGS_TIMEOUT_MS,
+  readHostSettings,
+  retryFailedHostSettingsRead
+} from './host-settings-read'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
   resolveHostOwnedSetting,
   type HostOwnedSettingKey,
   type HostOwnedSettings
-} from '../../../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 
 /** `unsupported`: an older host that neither reports nor accepts the setting. */
 export type HostSetting<V> =
@@ -155,6 +159,14 @@ export function useServerSettingValue<T>(args: {
   ])
 
   const selected = remote?.ownerKey === ownerKey ? remote : null
+  const retryKey = hostConnected && selected?.confirmed.state === 'error' ? ownerKey : null
+  useEffect(
+    () =>
+      retryKey
+        ? retryFailedHostSettingsRead(retryKey, () => setAttempt((count) => count + 1))
+        : undefined,
+    [retryKey]
+  )
   return {
     setting:
       selected?.optimistic !== undefined

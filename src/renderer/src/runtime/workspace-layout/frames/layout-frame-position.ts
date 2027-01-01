@@ -1,6 +1,6 @@
 // Apply replies wait for their named stream frame, resyncing from the owner if progress stalls. Track local main and each paired environment separately because reply positions belong to the issuing main.
 
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type Waiter = {
   seq: number
@@ -262,6 +262,10 @@ export function endLayoutFramePositions(key: string = LOCAL_LAYOUT_STREAM): void
   const entry = streamOf(key)
   entry.position = null
   entry.stream = 'ended'
+  // Later replies are the restarted main's, so its first frame must be drawn before they run.
+  if (key === LOCAL_LAYOUT_STREAM) {
+    entry.epoch = undefined
+  }
   release(entry, () => true)
 }
 

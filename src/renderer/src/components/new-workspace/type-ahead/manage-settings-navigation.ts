@@ -6,7 +6,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 
-export async function confirmDiscardUnsavedDraft(
+async function confirmDiscardUnsavedDraft(
   confirm: ConfirmationDialogContextValue | null,
   hasUnsavedDraft: boolean,
   destination: 'projects' | 'hosts' | 'leave'

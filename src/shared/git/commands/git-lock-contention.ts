@@ -7,7 +7,7 @@ const GIT_LOCK_CONTENTION_PATTERNS = [
   /could not lock config file [^\n]*: File exists/i
 ]
 
-const GIT_LOCK_CONTENTION_RETRY_DELAYS_MS: readonly number[] = [50, 150, 400]
+export const GIT_LOCK_CONTENTION_RETRY_DELAYS_MS: readonly number[] = [50, 150, 400]
 
 function isGitLockContentionFailure(error: unknown): boolean {
   const text = readGitCommandFailureText(error)

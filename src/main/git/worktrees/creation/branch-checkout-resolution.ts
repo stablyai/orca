@@ -13,7 +13,7 @@ import { COMMIT_ID } from './git-ref-text'
 import { forEachBounded } from './bounded-reads'
 import { checkedIo, throwIfCheckExpired } from './file-check-deadline'
 
-export type BranchCheckouts =
+type BranchCheckouts =
   | { kind: 'free' }
   /** Git dirs whose HEAD names the branch, directly or through branch symrefs. */
   | { kind: 'owned'; gitDirs: string[] }

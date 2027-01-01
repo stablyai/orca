@@ -17,7 +17,7 @@ import { useComposioEventsHolder } from '@/components/bots/composio/composio-key
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { DiscordAccountSettings } from '@/components/bots/discord/DiscordAccountSettings'
 import { useOrcaCloudSignedOut } from '@/components/bots/connectors/orca-cloud-signed-out'
-import { useBotDiscordRead } from '@/lib/bot-discord-state'
+import { useBotDiscordRead } from '@/lib/bots/connectors/bot-discord-state'
 import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
 import { GoogleAccountSettings } from '@/components/bots/google/GoogleAccountSettings'
 import { useGoogleHost } from '@/components/bots/google/google-connect-client'
@@ -40,11 +40,11 @@ import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-settin
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'

@@ -3,27 +3,28 @@ import {
   type GroupWindowClaim,
   type WindowOwnershipSnapshot,
   type WorkspaceSplitWindow
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   workspaceWindowKeyOf,
   type TabWindowDestination,
   type TabWindowWorkspace
-} from '../../../../../shared/window-ownership/tab-window-destinations'
+} from '#shared/window-ownership/tab-window-destinations'
 import type {
   WindowDropPoint,
   ClaimResult,
   TabWindowItem,
   WindowMoveTabsRequest
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { noteWebSessionTerminalUserMove } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
 import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
 
 /** Tab windows holding tabs of this workspace, as main last broadcast them. */
-export function splitWindowsOfWorkspace(
+function splitWindowsOfWorkspace(
   snapshot: WindowOwnershipSnapshot,
   workspace: TabWindowWorkspace
 ): readonly WorkspaceSplitWindow[] {
@@ -34,7 +35,7 @@ export function splitWindowsOfWorkspace(
 }
 
 /** The group claims a tab window holds, for Move back and chip placement. */
-export function groupClaimsOfWindow(
+function groupClaimsOfWindow(
   snapshot: WindowOwnershipSnapshot,
   windowKey: string
 ): GroupWindowClaim[] {
@@ -42,7 +43,7 @@ export function groupClaimsOfWindow(
   return (entry?.claims ?? []).filter((claim): claim is GroupWindowClaim => claim.kind === 'group')
 }
 
-export function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): GroupWindowClaim {
+function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): GroupWindowClaim {
   return {
     kind: 'group',
     hostId: workspace.hostId,
@@ -56,6 +57,7 @@ export async function moveTabToNewWindow(
   tabId: string,
   dropPoint?: WindowDropPoint
 ): Promise<ClaimResult> {
+  noteWebSessionTerminalUserMove(workspace.workspaceKey, tabId)
   const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
   return await callRuntimeRpc(LOCAL_TARGET, 'window.claim', {
     item,
@@ -71,6 +73,9 @@ export async function moveTabsToWindow(
   tabIds: readonly string[],
   windowKey: string
 ): Promise<ClaimResult> {
+  for (const tabId of tabIds) {
+    noteWebSessionTerminalUserMove(workspace.workspaceKey, tabId)
+  }
   const request: WindowMoveTabsRequest = { ...workspace, tabIds, target: { windowKey } }
   return await callRuntimeRpc(LOCAL_TARGET, 'window.moveTabs', request)
 }

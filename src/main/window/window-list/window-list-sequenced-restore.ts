@@ -3,7 +3,7 @@ import type { PlannedSecondaryRestoreWindow } from './window-list-types'
 
 export const DEFAULT_FIRST_PAINT_FALLBACK_MS = 10_000
 
-export type WaitForWindowFirstPaintOptions = {
+type WaitForWindowFirstPaintOptions = {
   alreadyPainted?: boolean
   fallbackMs?: number
   signal?: AbortSignal
@@ -13,7 +13,7 @@ export type SecondaryWindowOpener = (
   planned: PlannedSecondaryRestoreWindow
 ) => Promise<BrowserWindow | null> | BrowserWindow | null
 
-export type SequencedWindowRestoreOptions = {
+type SequencedWindowRestoreOptions = {
   primaryWindow: BrowserWindow
   secondaries: readonly PlannedSecondaryRestoreWindow[]
   openSecondary: SecondaryWindowOpener

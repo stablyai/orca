@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 
-export type CombinedDiffDirectScrollInput = {
+type CombinedDiffDirectScrollInput = {
+  endDirectScrollInput: () => void
   hasDirectScrollInput: () => boolean
   markDirectScrollInput: () => void
 }
@@ -12,10 +13,14 @@ export function useCombinedDiffDirectScrollInput(): CombinedDiffDirectScrollInpu
     directScrollInputUntilRef.current = window.performance.now() + 250
   }, [])
 
+  const endDirectScrollInput = useCallback((): void => {
+    directScrollInputUntilRef.current = 0
+  }, [])
+
   const hasDirectScrollInput = useCallback(
     () => window.performance.now() < directScrollInputUntilRef.current,
     []
   )
 
-  return { hasDirectScrollInput, markDirectScrollInput }
+  return { endDirectScrollInput, hasDirectScrollInput, markDirectScrollInput }
 }

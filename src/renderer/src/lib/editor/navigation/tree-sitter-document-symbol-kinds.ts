@@ -191,9 +191,12 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
     parentType === 'assignment_expression' ||
     parentType === 'pair'
   ) {
-    const value = declNode.childForFieldName(
+    let value = declNode.childForFieldName(
       parentType === 'assignment_expression' ? 'right' : 'value'
     )
+    while (value?.type === 'assignment_expression') {
+      value = value.childForFieldName('right')
+    }
     const valueType = value?.type ?? ''
     if (/function|arrow/.test(valueType)) {
       return 'function'

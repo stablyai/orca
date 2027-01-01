@@ -1,4 +1,4 @@
-import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
 import type { getRemoteFileArgs } from '../runtime-file-routing'
@@ -26,7 +26,7 @@ function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileV
     : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
 }
 
-export type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
+type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
 
 export async function readRemoteDownloadChunk(
   remoteArgs: RemoteFileDownloadArgs,

@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import {
-  readSvgIntrinsicSize,
-  svgMarkupDataUri
-} from '../../../../../src/shared/file-preview/svg-document'
+import { readSvgIntrinsicSize, svgMarkupDataUri } from '#shared/file-preview/svg-document'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileLoadErrorState } from '../../../components/feedback/MobileStateView'
 import { MobilePanZoomImage } from '../../media/presentation/MobilePanZoomImage'

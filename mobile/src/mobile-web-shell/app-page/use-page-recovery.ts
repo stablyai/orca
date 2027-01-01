@@ -21,7 +21,7 @@ const FAULT_MEMORY_MS = 5 * 60_000
 const MAX_UNPAINTED_LOSSES = 3
 
 /** The page did not draw in time, which can be a busy phone, so it proves nothing about the build. */
-export const APP_PAGE_STALLED = 'stalled'
+const APP_PAGE_STALLED = 'stalled'
 
 /** Whether another launch of this build would fail the same way, so it must not be opened again. */
 export function buildIsAtFault(reason: string): boolean {

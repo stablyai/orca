@@ -1,10 +1,10 @@
-// Resolve compatible published row IDs back to model tabs/panes without changing older client keys/selections (wire rule 3).
+// Resolve compatible published row IDs back to model tabs/panes without changing older client keys/selections.
 
 import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
 import { AGENT_SESSION_ROW_PREFIX, TERMINAL_ROW_SEPARATOR } from './old-client-session-row-ids'
 
-export type SessionTabRowTarget = { tab: LayoutTab; leafId?: string }
+type SessionTabRowTarget = { tab: LayoutTab; leafId?: string }
 
 /** terminal::pane names a pane, bare terminal names its tab; browser-workspace, browser-page and chat row IDs name tabs. */
 export function resolveSessionTabRow(

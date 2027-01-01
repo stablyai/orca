@@ -56,6 +56,9 @@ export type BotChatPerson = { accountId: string; name: string }
 /** Whose work a chat or worker is: one teammate's, else the owner's (whose workspace runs it). */
 export type BotChatWhose = 'owner' | BotChatPerson
 
+/** Whom its person shared a chat with: these people, or whoever has the bot. */
+export type BotChatSharedWith = { everyone?: true; people: BotChatPerson[] }
+
 export type BotChatTreeChat = {
   chatId: string
   title: string
@@ -93,6 +96,8 @@ export type BotChatTreeChat = {
   preview?: string
   /** The teammate it acts for, on the owner's list; absent for the owner's own and unrecorded chats. */
   person?: BotChatPerson
+  /** Absent for a chat shared with nobody, and from an older host. */
+  sharedWith?: BotChatSharedWith
   /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out
    *  included. Absent from older hosts and when there is no one else. */
   workPeople?: BotChatWhose[]
@@ -115,6 +120,8 @@ export type BotChatTreeRead = {
   workspaceChatsByHost?: Record<string, string>
   /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
   workspaceTasks?: Record<string, BotWorkspaceTask>
+  /** The host could not open its saved chats, so `chats` holds only what is known without them; absent from older hosts. */
+  chatsUnread?: boolean
 }
 
 export type BotWorkspaceTask = {

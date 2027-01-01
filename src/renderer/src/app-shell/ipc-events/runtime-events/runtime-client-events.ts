@@ -1,3 +1,4 @@
+import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
@@ -132,6 +133,9 @@ function handleRuntimeClientEventResponse(
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }
+    if (Array.isArray(message.keys) && message.keys.includes('aiVaultSearch')) {
+      forgetSessionSearchConsent(environmentId)
+    }
     if (
       Array.isArray(message.keys) &&
       (message.keys.includes('providerAccountOrder') ||
@@ -142,6 +146,7 @@ function handleRuntimeClientEventResponse(
     if (
       Array.isArray(message.keys) &&
       (message.keys.includes('automaticAccountSwitching') ||
+        message.keys.includes('automaticAccountSwitchingByProvider') ||
         message.keys.includes('pausedAccounts'))
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
@@ -189,6 +194,7 @@ function isRuntimeClientEvent(
     message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
+    message.type === 'threadsChanged' ||
     message.type === 'codexHistorySizeChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||
     // A host's agent finished or needs input: a hidden window resumes that host's parked mirror.

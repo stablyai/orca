@@ -110,7 +110,7 @@ function appendWrapped(
   }
 }
 
-export const trailingWhitespaceReader = {
+const trailingWhitespaceReader = {
   read: (value: string, index: number): string => value[index]
 }
 
@@ -200,24 +200,26 @@ export function adfDateText(node: unknown): string | null {
   return date.toISOString().split('T')[0]
 }
 
-const isSuperscript = (node: Record<string, unknown>): boolean =>
-  adfChildren(node.marks)
-    .map(adfRecord)
-    .some((mark) => mark.type === 'subsup' && adfRecord(mark.attrs).type === 'sup')
-
-export function adfInlineNodes(
+function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
   inTable = false
 ): PhrasingContent[] {
   const result: PhrasingContent[] = []
+  const runs = joinedTextRuns(adfChildren(value)).map((node) => {
+    const marks = adfChildren(node.marks).map(adfRecord)
+    const subsup = marks.find((mark) => mark.type === 'subsup')
+    const script = typeof node.text === 'string' ? adfRecord(subsup?.attrs).type : undefined
+    return { node, marks, script }
+  })
+  let subscriptEnd = 0
+  let numericSubscript = false
   let raised = false
-  for (const node of joinedTextRuns(adfChildren(value))) {
+  for (const [index, { node, marks, script }] of runs.entries()) {
     const wasRaised: boolean = raised
     // A lone raised space gets no mark, so the text after it still needs one.
-    raised = isSuperscript(node) && (wasRaised || adfString(node.text).trim() !== '')
+    raised = script === 'sup' && (wasRaised || adfString(node.text).trim() !== '')
     if (typeof node.text === 'string') {
-      const marks = adfChildren(node.marks).map(adfRecord)
       const types = new Set(marks.map((mark) => mark.type))
       const link = marks.find((mark) => mark.type === 'link')
       const url = escapeMarkdownTextLinkDestination(adfString(adfRecord(link?.attrs).href))
@@ -236,11 +238,27 @@ export function adfInlineNodes(
       if (url) {
         wrappers.push({ type: 'link', url, children: [] })
       }
+      // Choose one notation for the whole subscript, even across changes in inline styles.
+      if (script === 'sub' && index >= subscriptEnd && node.text.trim()) {
+        subscriptEnd = index
+        numericSubscript = true
+        while (runs[subscriptEnd]?.script === 'sub') {
+          numericSubscript &&= /^[\d\s]*$/.test(adfString(runs[subscriptEnd].node.text))
+          subscriptEnd++
+        }
+        if (!numericSubscript) {
+          result.push({ type: 'text', value: '_(' })
+        }
+      }
+      const text =
+        index < subscriptEnd && numericSubscript
+          ? node.text.replace(/\d/g, (digit) => '₀₁₂₃₄₅₆₇₈₉'[Number(digit)])
+          : node.text
       const content: PhrasingContent[] = types.has('code')
-        ? [{ type: 'inlineCode', value: node.text }]
+        ? [{ type: 'inlineCode', value: text }]
         : url
-          ? [{ type: 'text', value: node.text }]
-          : proseNodes(node.text)
+          ? [{ type: 'text', value: text }]
+          : proseNodes(text)
       // Markdown has no superscript, and 10^6 must not read as 106. Added after links are found.
       if (raised && !wasRaised) {
         const [first] = content
@@ -251,6 +269,9 @@ export function adfInlineNodes(
         }
       }
       appendWrapped(result, wrappers, content)
+      if (index + 1 === subscriptEnd && !numericSubscript) {
+        result.push({ type: 'text', value: ')' })
+      }
     } else if (node.type === 'hardBreak') {
       result.push(inTable ? { type: 'html', value: '<br>' } : { type: 'break' })
     } else if (node.type === 'media' || node.type === 'mediaInline') {

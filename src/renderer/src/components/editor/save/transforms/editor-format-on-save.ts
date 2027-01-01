@@ -6,13 +6,13 @@ import {
   withSshMutationExpectation
 } from '@/runtime/files/runtime-file-routing'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { assertRemoteWriteFitsOneRequest } from '@/runtime/files/mutations/runtime-file-mutation-client'
+import { assertRemoteWriteFitsOneRequest } from '@/runtime/files/mutations/remote-write-request-limit'
 import { RuntimeConnectionChangedError } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
-import type { EditorFormatResult } from '../../../../../../shared/editor/formatting/editor-formatter'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { EditorFormatResult } from '#shared/editor/formatting/editor-formatter'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AppStoreApi } from '../queue/editor-save-queue-contract'
 import type { EditorSaveTrigger } from '../queue/editor-save-disk-precondition'
 import { hasEditorBytesDraft } from '../bytes/editor-bytes-documents'
@@ -27,20 +27,48 @@ export function editorFormatOnSave(
   assertCurrent: (provenRuntimeId?: string) => void,
   onProvenRuntime?: (runtimeId: string) => void
 ): Promise<string> | null {
+  if (hasEditorBytesDraft(file.id)) {
+    return null
+  }
+  const recordId = editorBufferIdOfView(store.getState(), file.id)
+  let provenRuntimeId: string | undefined
+  const formatted = formatTextOnSave(
+    store.getState,
+    file,
+    context,
+    trigger,
+    text,
+    assertCurrent,
+    (runtimeId) => {
+      provenRuntimeId = runtimeId
+      onProvenRuntime?.(runtimeId)
+    }
+  )
+  return (
+    formatted?.then((after) =>
+      adoptEditorSaveText(store, recordId, text, after, () => assertCurrent(provenRuntimeId))
+    ) ?? null
+  )
+}
+
+/** The text to write for a save, or null when this save is not formatted. A failure is reported and keeps the text. */
+export function formatTextOnSave(
+  getState: AppStoreApi['getState'],
+  file: Pick<OpenFile, 'id' | 'filePath' | 'relativePath'>,
+  context: RuntimeFileOperationArgs,
+  trigger: EditorSaveTrigger,
+  text: string,
+  assertCurrent: (provenRuntimeId?: string) => void,
+  onProvenRuntime?: (runtimeId: string) => void
+): Promise<string> | null {
   const worktreeId = context.worktreeId
-  if (
-    store.getState().settings?.editorFormatOnSave !== true ||
-    trigger === 'restart' ||
-    hasEditorBytesDraft(file.id) ||
-    !worktreeId
-  ) {
+  if (getState().settings?.editorFormatOnSave !== true || trigger === 'restart' || !worktreeId) {
     return null
   }
   const relativePath = getRelativePathInsideWorktree(context.worktreePath, file.filePath)
   if (relativePath === null) {
     return null
   }
-  const recordId = editorBufferIdOfView(store.getState(), file.id)
   return (async () => {
     let result: EditorFormatResult
     let admittedRuntimeId: string | undefined
@@ -99,10 +127,6 @@ export function editorFormatOnSave(
     if (provenRuntimeId !== undefined) {
       onProvenRuntime?.(provenRuntimeId)
     }
-    return result.kind === 'formatted'
-      ? adoptEditorSaveText(store, recordId, text, result.text, () =>
-          assertCurrent(provenRuntimeId)
-        )
-      : text
+    return result.kind === 'formatted' ? result.text : text
   })()
 }

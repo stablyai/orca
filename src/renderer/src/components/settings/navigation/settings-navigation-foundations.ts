@@ -1,9 +1,9 @@
 import type { MutableRefObject } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { SpeechModelState } from '../../../../../shared/speech/speech-types'
-import type { SourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { SpeechModelState } from '#shared/speech/speech-types'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import type {
   SettingsNavSection,
   SettingsNavTarget
@@ -104,14 +104,20 @@ function findSettingsRowByVisibleTitle(title: string, root: HTMLElement): HTMLEl
   return null
 }
 
-function hasNestedScroller(target: HTMLElement, container: HTMLElement): boolean {
+function ancestorsWithin(target: HTMLElement, container: HTMLElement): HTMLElement[] {
+  const ancestors: HTMLElement[] = []
   for (let node = target.parentElement; node && node !== container; node = node.parentElement) {
-    const overflowY = getComputedStyle(node).overflowY
-    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
-      return true
-    }
+    ancestors.push(node)
   }
-  return false
+  return ancestors
+}
+
+/** The scroll areas around a target within the page, such as the Shortcuts list. */
+function nestedScrollers(target: HTMLElement, container: HTMLElement): HTMLElement[] {
+  return ancestorsWithin(target, container).filter((node) => {
+    const overflowY = getComputedStyle(node).overflowY
+    return (overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight
+  })
 }
 
 export function scrollSubsectionIntoView(
@@ -125,8 +131,8 @@ export function scrollSubsectionIntoView(
   if (!target) {
     return
   }
-  // A target inside its own scroll area (the Shortcuts list) needs every scroller moved, not just the page.
-  if (!container || hasNestedScroller(target, container)) {
+  // A target inside its own scroll area needs every scroller moved, not just the page.
+  if (!container || nestedScrollers(target, container).length > 0) {
     target.scrollIntoView({ block: container ? 'center' : 'start' })
     return
   }
@@ -179,6 +185,35 @@ export async function rescrollOpenedSettingsTarget(
   if (targetRect.top < containerRect.top || targetRect.bottom > containerRect.bottom) {
     scrollSubsectionIntoView(targetId, container)
   }
+}
+
+/** Keeps an agent's row in view until `signal` ends it. Its list opens late, fills up, and loses the agents that
+ *  turn out to be installed. */
+export function keepAgentSettingsRowInView(
+  targetId: string,
+  container: HTMLElement | null,
+  signal: AbortSignal
+): void {
+  const row = getSettingsScrollTarget(targetId, container)
+  if (!row || !container) {
+    return
+  }
+  const observer = new ResizeObserver(() => {
+    const target = getSettingsScrollTarget(targetId, container)
+    if (!target) {
+      return
+    }
+    const { top, bottom } = target.getBoundingClientRect()
+    const isCutOff = [container, ...nestedScrollers(target, container)].some((scroller) => {
+      const box = scroller.getBoundingClientRect()
+      return top < box.top || bottom > box.bottom
+    })
+    if (isCutOff) {
+      scrollSubsectionIntoView(targetId, container)
+    }
+  })
+  ancestorsWithin(row, container).forEach((node) => observer.observe(node))
+  signal.addEventListener('abort', () => observer.disconnect())
 }
 
 export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {

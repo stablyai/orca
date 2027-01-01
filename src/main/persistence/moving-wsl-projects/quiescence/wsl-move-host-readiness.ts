@@ -12,15 +12,22 @@ import { confirmWslDistroRunsPastDeath } from '../../../wsl/orcad/wsl-orcad-back
 import { errorMessage } from '#shared/errors/error-message'
 import type {
   WslHostFailedStep,
-  WslHostFailureReason
+  WslHostFailureReason,
+  WslHostHang,
+  WslHostWslError,
+  WslSharedServerKind
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import {
   failedStepOf,
   wslHostAddFailureReason
 } from '../../../wsl/host-lifecycle/wsl-host-failure-note'
-import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import {
+  sleptDuringWslHostSetUp,
+  wslHostFailureReason,
+  wslHostFailureDetails
+} from '../../../wsl/host-lifecycle/setup-failures/wsl-host-failure-reason'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'
 
 export type WslMoveHostReadinessDeps = {
@@ -79,9 +86,9 @@ export async function prepareWslMoveHost(
   const failed = async (
     reason: WslHostFailureReason,
     setupError: string | undefined,
-    step: WslHostFailedStep | undefined
+    at: WslHostFailedAt
   ): Promise<WslMoveHostReadiness> => {
-    const readiness = setupReadiness(reason, setupError, step)
+    const readiness = setupReadiness(reason, setupError, at)
     const failedItself = setupError === undefined || NO_STOP.has(reason)
     if (typeof readiness === 'string' || failedItself || NOT_TRIED_AGAIN.has(reason)) {
       return readiness
@@ -94,6 +101,10 @@ export async function prepareWslMoveHost(
     }
     if (await deps.keptDisconnected(distro)) {
       return 'kept-disconnected'
+    }
+    // A proven stop goes first; a WSL that doesn't answer yet is normal right after a sleep.
+    if (state !== 'stopped' && sleptDuringWslHostSetUp(at.hang)) {
+      return { ...readiness, slept: true }
     }
     return state === 'running' ? readiness : { ...readiness, maybeStopped: true }
   }
@@ -119,7 +130,12 @@ export async function prepareWslMoveHost(
         // The other refusals stand until the user changes something.
         const tried = added.kind === 'failed' || added.kind === 'deferred'
         return stillWanted()
-          ? await failed(reason, tried ? message : undefined, added.failedStep)
+          ? await failed(reason, tried ? message : undefined, {
+              step: added.failedStep,
+              hang: added.hang,
+              wslError: added.wslError,
+              sharedServer: added.sharedServer
+            })
           : 'failed'
       }
     }
@@ -129,7 +145,10 @@ export async function prepareWslMoveHost(
     }
     return (await deps.keptDisconnected(distro))
       ? 'kept-disconnected'
-      : failed(wslHostFailureReason(error), errorMessage(error), failedStepOf(error).failedStep)
+      : failed(wslHostFailureReason(error), errorMessage(error), {
+          step: failedStepOf(error).failedStep,
+          ...wslHostFailureDetails(error)
+        })
   }
   // Tried again and counted like a failed set-up: nothing else wakes the move.
   return deps.isHostReady(distro)
@@ -155,10 +174,17 @@ const NOT_TRIED_AGAIN: ReadonlySet<WslHostFailureReason> = new Set([
   'distro_missing'
 ])
 
+type WslHostFailedAt = {
+  step?: WslHostFailedStep
+  hang?: WslHostHang
+  wslError?: WslHostWslError
+  sharedServer?: WslSharedServerKind
+}
+
 function setupReadiness(
   reason: WslHostFailureReason,
   setupError: string | undefined,
-  step: WslHostFailedStep | undefined
+  { step, hang, wslError, sharedServer }: WslHostFailedAt
 ): WslMoveHostReadiness {
   if (reason === 'distro_stopped') {
     return 'not-running'
@@ -166,7 +192,13 @@ function setupReadiness(
   if (reason === 'wsl_not_ready') {
     return 'unverifiable'
   }
-  const failed = { failed: reason, ...(step ? { step } : {}) }
+  const failed = {
+    failed: reason,
+    ...(step ? { step } : {}),
+    ...(hang ? { hang } : {}),
+    ...(wslError ? { wslError } : {}),
+    ...(sharedServer ? { sharedServer } : {})
+  }
   return setupError === undefined || NOT_TRIED_AGAIN.has(reason)
     ? failed
     : { ...failed, setupError }

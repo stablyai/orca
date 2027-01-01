@@ -5,12 +5,12 @@ import type {
   BrowserGrabPayload,
   BrowserGrabRect,
   BrowserPageAnnotation
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserAnnotationViewportReport } from '../../../../../shared/browser/annotations/browser-annotation-viewport-report'
+} from '#shared/browser/element-grab/browser-grab-types'
+import type { BrowserAnnotationViewportReport } from '#shared/browser/annotations/browser-annotation-viewport-report'
 import { translate } from '@/i18n/i18n'
 import { clamp } from '#shared/numbers/clamp'
 
-export type BrowserOverlaySide = 'top' | 'bottom' | 'left' | 'right'
+type BrowserOverlaySide = 'top' | 'bottom' | 'left' | 'right'
 
 /** The pane and the guest's drawn surface (webview or streamed frame), narrowed to the measurement overlays need. */
 type OverlayRect = { left: number; top: number; width: number; height: number }
@@ -161,7 +161,7 @@ export function getBrowserOverlayAnchor(
   }
 }
 
-export function getLiveBrowserAnnotationRect(
+function getLiveBrowserAnnotationRect(
   payload: BrowserGrabPayload,
   viewport: BrowserOverlayViewport
 ): BrowserGrabRect {

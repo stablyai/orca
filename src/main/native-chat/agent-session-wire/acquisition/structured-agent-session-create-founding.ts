@@ -46,7 +46,8 @@ import {
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
+import { holdClosedStructuredAgentSessionSends } from '../delivery/structured-agent-session-queued-pause'
 import { performSend } from '../operations/structured-agent-session-turns'
 
 import { observedReceipt } from '../operations/structured-agent-session-operation-settlement'
@@ -199,8 +200,20 @@ export async function foundConversation(
   // before that, and a withdrawal that fails leaves the chat closed and unregistered.
   const keep = () => existing || context.sessions.set(sessionId, session)
   const unsaved = () => (committed = false)
-  const register = () =>
-    settleOpeningThenRegister(session.journal, replayed ? {} : options, fence, unsaved, keep)
+  const founding = agentSessionConversationView(candidate.record)
+  const register = async () => {
+    // A pause that landed since the send: the message waits as a card in the new chat's queue.
+    const kept =
+      replayed ||
+      !options.firstMessage ||
+      !deps.chatPaused?.(sessionId, founding) ||
+      (await holdClosedStructuredAgentSessionSends(deps, sessionId, session.journal, {
+        mark: 'always'
+      }))
+    // One that could not be kept waiting is withdrawn, so it never runs while paused.
+    const opening = kept ? options : { ...options, beforeDelivery: () => false }
+    await settleOpeningThenRegister(session.journal, replayed ? {} : opening, fence, unsaved, keep)
+  }
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
     if (!replayed) {
@@ -222,7 +235,7 @@ export async function foundConversation(
       if (first) {
         await options.beforeFirstMessage?.()
         const send = () => {
-          assertUpdateAllowsSend(context, sessionId, true)
+          assertChatTakesSend(context, sessionId, true, founding)
           return performSend(
             {
               sessionId,

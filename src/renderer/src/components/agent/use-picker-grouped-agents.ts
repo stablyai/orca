@@ -12,9 +12,10 @@ const unanswered = ({ catalog, catalogRead }: AgentPickerEntry): boolean =>
   !catalog.unavailable &&
   !catalog.listingInProgress
 
-export type GroupedAgents = {
+type GroupedAgents = {
   grouped: ReadonlySet<TuiAgent>
   pendingGroups: ReadonlySet<TuiAgent>
+  openedOn: TuiAgent | null
 }
 
 /** The agents that get a group, decided once the first answers are in; undefined until then. */
@@ -45,7 +46,7 @@ export function useGroupedAgents(
         )
         .map((entry) => entry.agent)
     )
-    setFrozen({ grouped, pendingGroups })
+    setFrozen({ grouped, pendingGroups, openedOn: agent })
   }
   return frozen
 }

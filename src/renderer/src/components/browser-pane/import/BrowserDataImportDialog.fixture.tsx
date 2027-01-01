@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BrowserDataImportSteps as BrowserDataImportDialog } from './BrowserDataImportSteps'
+import { BrowserDataImportDialog } from './BrowserDataImportDialog'
 import type { DetectedImportBrowser } from '@/lib/browser/cookies/browser-data-import-model'
 import { SEEDED_BROWSERS, chrome, setupImportExample } from './browser-import-fixtures'
 
@@ -13,7 +13,7 @@ function Example({ browsers = SEEDED_BROWSERS }: { browsers?: DetectedImportBrow
       profileId="default"
       detectedBrowsers={browsers}
       detectedBrowsersLoaded
-      onFetchDetectedBrowsers={() => {}}
+      onFetchDetectedBrowsers={async () => true}
     />
   )
 }

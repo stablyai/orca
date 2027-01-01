@@ -53,7 +53,7 @@ function takeCommittedTree(
 }
 
 /** Call after the transaction that wrote these domains committed. */
-export function rememberCommittedPartsTrees(
+function rememberCommittedPartsTrees(
   db: Database.Database,
   trees: ReadonlyMap<string, CommittedPartsTree>,
   rewritten: ReadonlySet<string>
@@ -87,7 +87,7 @@ function readLegacyDomainValue(db: Database.Database, domain: string): unknown {
 }
 
 /** The patched domain, prepared here in the writer so the main thread never serializes it. */
-export function preparePatchedProfileStateDomain(
+function preparePatchedProfileStateDomain(
   db: Database.Database,
   patch: PreparedProfileStateDomainPatch
 ): PreparedProfileStateMutation | PreparedPartsPatch {
