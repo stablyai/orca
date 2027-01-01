@@ -3,6 +3,7 @@ import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { HERMES_PROFILE_NAME } from '../agent-launch/startup/hermes-profile'
 import { mapWithConcurrency } from '../concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '../errors/definitive-filesystem-absence'
 
 /**
  * The profile folder Hermes runs from `home`. Hermes trusts a `HERMES_HOME` inside `profiles/`;
@@ -50,7 +51,7 @@ export async function hermesProfileIsLive(profileHome: string): Promise<boolean>
     isFolder(profileHome),
     stat(tombstone).then(
       () => true,
-      () => false
+      (error: unknown) => !isDefinitiveAbsence(error)
     ),
     ...HERMES_PROFILE_IDENTITY_FILES.map((file) =>
       lstat(join(profileHome, file)).then(

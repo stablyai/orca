@@ -29,14 +29,17 @@ function createMemorySftp(
       hooks?.onWriteFile?.(path)
       cb(null)
     },
-    stat(path: string, cb: (err: Error | null, stats?: { mode: number }) => void) {
+    stat(
+      path: string,
+      cb: (err: Error | null, stats?: { mode: number; isDirectory: () => boolean }) => void
+    ) {
       if (files.has(path)) {
-        cb(null, { mode: 0o100600 })
+        cb(null, { mode: 0o100600, isDirectory: () => false })
         return
       }
       const prefix = path.endsWith('/') ? path : `${path}/`
       if (path === '/' || [...files.keys()].some((key) => key.startsWith(prefix))) {
-        cb(null, { mode: 0o040755 })
+        cb(null, { mode: 0o040755, isDirectory: () => true })
         return
       }
       cb(enoent(path))
@@ -268,7 +271,7 @@ describe('HermesHookService', () => {
       [`${hermesHome}/profiles/envonly/.env`, 'HERMES_TEST=1\n'],
       [cfg('gone'), 'model: "gone"\n'],
       [`${hermesHome}/profiles/.deleted/gone`, ''],
-      [`${hermesHome}/profiles/empty/notes.txt`, 'not a profile\n']
+      [`${hermesHome}/profiles/empty/.env/notes.txt`, 'not a profile\n']
     ])
 
     const service = new HermesHookService()

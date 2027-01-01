@@ -2,7 +2,7 @@ import type { SFTPWrapper } from 'ssh2'
 
 import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { HERMES_PROFILE_NAME } from '#shared/agent-launch/startup/hermes-profile'
-import { isSymlink } from '../agent-hooks/installation/remote/hook-sftp-operations'
+import { isSymlink, stat } from '../agent-hooks/installation/remote/hook-sftp-operations'
 import {
   listRemoteDirectory,
   readTextFileRemote,
@@ -109,6 +109,24 @@ async function updateRemoteConfigAtomic(
   }
 }
 
+async function hasRemoteIdentityFile(sftp: SFTPWrapper, home: string): Promise<boolean> {
+  const entries = await listRemoteDirectory(sftp, home)
+  const matches = (entries ?? []).filter((entry) => HERMES_PROFILE_IDENTITY_FILE_SET.has(entry))
+  const checks = await Promise.all(
+    matches.map(async (entry) => {
+      const path = `${home}/${entry}`
+      if (await isSymlink(sftp, path).catch(() => false)) {
+        return true
+      }
+      return stat(sftp, path).then(
+        (info) => !info.isDirectory(),
+        () => false
+      )
+    })
+  )
+  return checks.includes(true)
+}
+
 /** Profiles carrying Orca's managed plugin, the active profile, and live named profiles. */
 async function installRemoteManagedProfiles(sftp: SFTPWrapper, hermesHome: string): Promise<void> {
   const profilesDir = `${hermesHome}/profiles`
@@ -155,11 +173,14 @@ async function installRemoteManagedProfiles(sftp: SFTPWrapper, hermesHome: strin
       }
       const configPath = `${home}/config.yaml`
       const existing = await readTextFileRemote(sftp, configPath)
-      if (!active && !managed && eligible && existing === null) {
-        const entries = await listRemoteDirectory(sftp, home)
-        if (!entries?.some((entry) => HERMES_PROFILE_IDENTITY_FILE_SET.has(entry))) {
-          continue
-        }
+      if (
+        !active &&
+        !managed &&
+        eligible &&
+        existing === null &&
+        !(await hasRemoteIdentityFile(sftp, home))
+      ) {
+        continue
       }
       const update = (content: string | null) => refreshProfileOrcaStatusContent(content, wanted)
       const next = update(existing)
