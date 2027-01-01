@@ -55,7 +55,8 @@ export async function pauseWslMoveScope(
     const { slept, blockers } = await pauseUnlessChatsWork(deps.quiesce, scope.workspaceIds, () =>
       deps.gateInputs(scope)
     )
-    const { failedWorktreeIds, pauseReason, missingWorkspaceReason, terminalNames } = slept
+    const { failedWorktreeIds, pauseReason, terminalStopCause } = slept
+    const { missingWorkspaceReason, terminalNames } = slept
     if (blockers.length > 0) {
       return refusal('wsl_move_terminals_blocked', { blockers })
     }
@@ -65,6 +66,7 @@ export async function pauseWslMoveScope(
           detail: 'sleep-failed',
           reasons: wslMovePauseFailedReasons(failedWorktreeIds),
           ...(pauseReason ? { pauseReason } : {}),
+          ...(terminalStopCause ? { terminalStopCause } : {}),
           ...(missingWorkspaceReason ? { missingWorkspaceReason } : {}),
           ...(terminalNames?.length ? { terminalNames } : {})
         })
