@@ -143,8 +143,8 @@
         "captionBuiltIn": "Orca に組み込み済み",
         "captionRegistry": "公式 ACP レジストリ",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": ".sha256 サイドカーファイルで検証済み",
-        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に別途公開された .sha256 ファイルを確認し、見つからなければ追加を中止します。",
+        "checksumSidecar": ".sha256 ファイルまたは GitHub リリースで検証済み",
+        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に .sha256 ファイルまたは GitHub リリースのチェックサムを確認し、どちらも公開されていなければ追加を中止します。",
         "chipAll": "すべて",
         "chipBuiltIn": "組み込み",
         "customHeading": "カスタム Agent を追加",
@@ -35628,6 +35628,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "turnOn": {
         "title": "{{name}} の Google をオンにしますか？",
         "confirm": "オンにする"
@@ -36803,6 +36804,13 @@
       "wordsGo": "{{name}} の「{{words}}」はなくなります。",
       "today": "現在の行",
       "declines": "{{name}} の要望は拒否されます。"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}} を使える全員と共有中",
+      "everyone": "{{name}} を使える全員",
+      "note": "共有相手はすべてを読み、書き込めます。",
+      "share": "チャットを共有",
+      "failed": "このチャットの共有相手を変更できませんでした"
     }
   },
   "speechModelUpdate": {

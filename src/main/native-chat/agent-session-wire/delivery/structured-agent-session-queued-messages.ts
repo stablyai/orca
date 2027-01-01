@@ -25,6 +25,7 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
+import { markAutomaticRelease } from '../providers/structured-agent-session-dispatch-input'
 import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   admitQueuedMessage,
@@ -243,6 +244,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
+      markAutomaticRelease(journal, result.clientMessageId)
       // A picked card is told at its handover, whatever agent the chat is on by then.
       if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
         this.admitted(sessionId, result)
