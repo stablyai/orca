@@ -6,6 +6,11 @@ function scopeOf(frame: ClaudeRelayFrame): string {
   return `${String(frame.session_id ?? '')}/${String(frame.parent_tool_use_id ?? '')}`
 }
 
+/** The scope of the subagent a tool call launched: its frames carry that call's id. */
+function subagentScope(frame: ClaudeRelayFrame, launchingCall: string): string {
+  return `${String(frame.session_id ?? '')}/${launchingCall}`
+}
+
 function contentIds(frame: ClaudeRelayFrame, type: string, key: string): string[] {
   const message = isPlainRecord(frame.message) ? frame.message : null
   const content = Array.isArray(message?.content) ? message.content : []
@@ -150,6 +155,69 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
       tool.seq = Math.max(tool.seq, seq + 1)
     }
   }
+  const startMessage = (seq: number, scope: string): void => {
+    releasedOpen.delete(scope)
+    open.set(scope, seq)
+    starts.set(scope, seq)
+  }
+  const stopMessage = (seq: number, scope: string): void => {
+    const start = open.get(scope)
+    if (start !== undefined) {
+      const stopped = closed.get(scope)
+      if (stopped) {
+        stopped.push({ start, stop: seq })
+      } else {
+        closed.set(scope, [{ start, stop: seq }])
+      }
+    }
+    open.delete(scope)
+    releasedOpen.delete(scope)
+  }
+  const openToolCalls = (seq: number, frame: ClaudeRelayFrame): void => {
+    const scope = scopeOf(frame)
+    const start = starts.get(scope) ?? seq
+    // The CLI sends one final frame per block, before the message's stop.
+    for (const id of contentIds(frame, 'tool_use', 'id')) {
+      tools.set(id, { seq: start, scope })
+      toolsByScope.set(scope, (toolsByScope.get(scope) ?? new Set()).add(id))
+    }
+  }
+  const returnToolCalls = (seq: number, frame: ClaudeRelayFrame): void => {
+    for (const id of contentIds(frame, 'tool_result', 'tool_use_id')) {
+      dropTool(id)
+      // A foreground subagent ends with its launching call's result.
+      if (!backgroundLaunches.has(id)) {
+        ends.push({ seq, scope: subagentScope(frame, id), lift: false })
+      }
+    }
+  }
+  /** Follows which launching calls run in the background, and ends a subagent with its task. */
+  const observeTask = (seq: number, frame: ClaudeRelayFrame): void => {
+    const task = typeof frame.task_id === 'string' ? frame.task_id : null
+    const call = typeof frame.tool_use_id === 'string' ? frame.tool_use_id : null
+    if (frame.subtype === 'task_started') {
+      if (task !== null && call !== null) {
+        launchOf.set(task, call)
+      }
+      if (frame.is_backgrounded === true && call !== null) {
+        backgroundLaunches.add(call)
+      }
+    } else if (frame.subtype === 'task_updated') {
+      const launch = task === null ? undefined : launchOf.get(task)
+      if (launch && isPlainRecord(frame.patch) && frame.patch.is_backgrounded === true) {
+        backgroundLaunches.add(launch)
+      }
+    } else if (frame.subtype === 'task_notification') {
+      // A subagent's end closes what it left open under its launching tool call; one naming no
+      // call is found by its task, and otherwise closes nothing (never the root's stream).
+      const launch = call || launchOf.get(task ?? '')
+      launchOf.delete(task ?? '')
+      if (launch) {
+        backgroundLaunches.delete(launch)
+        ends.push({ seq, scope: subagentScope(frame, launch), lift: false })
+      }
+    }
+  }
   return {
     released: (seq) => {
       // The daemon dropped them through `seq`: they can't replay whole, so they hold nothing.
@@ -193,71 +261,18 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
         // A turn's end closes its own streams, even one the CLI never finished; a background
         // subagent's work goes on past it.
         ends.push({ seq, scope: scopeOf(frame), lift: frame.parent_tool_use_id == null })
-      } else if (frame.type === 'system' && frame.subtype === 'task_notification') {
-        // A subagent's end closes what it left open under its launching tool call; one naming no
-        // call is found by its task, and otherwise closes nothing (never the root's stream).
-        const task = typeof frame.task_id === 'string' ? frame.task_id : ''
-        const launch =
-          typeof frame.tool_use_id === 'string' && frame.tool_use_id !== ''
-            ? frame.tool_use_id
-            : launchOf.get(task)
-        launchOf.delete(task)
-        if (launch) {
-          backgroundLaunches.delete(launch)
-          ends.push({ seq, scope: `${String(frame.session_id ?? '')}/${launch}`, lift: false })
-        }
-      } else if (frame.type === 'system' && frame.subtype === 'task_started') {
-        if (typeof frame.task_id === 'string' && typeof frame.tool_use_id === 'string') {
-          launchOf.set(frame.task_id, frame.tool_use_id)
-        }
-        if (frame.is_backgrounded === true && typeof frame.tool_use_id === 'string') {
-          backgroundLaunches.add(frame.tool_use_id)
-        }
-      } else if (frame.type === 'system' && frame.subtype === 'task_updated') {
-        const launch = typeof frame.task_id === 'string' ? launchOf.get(frame.task_id) : undefined
-        if (launch && isPlainRecord(frame.patch) && frame.patch.is_backgrounded === true) {
-          backgroundLaunches.add(launch)
-        }
+      } else if (frame.type === 'system') {
+        observeTask(seq, frame)
       } else if (frame.type === 'assistant') {
-        const scope = scopeOf(frame)
-        const start = starts.get(scope) ?? seq
-        // The CLI sends one final frame per block, before the message's stop.
-        for (const id of contentIds(frame, 'tool_use', 'id')) {
-          tools.set(id, { seq: start, scope })
-          toolsByScope.set(scope, (toolsByScope.get(scope) ?? new Set()).add(id))
-        }
+        openToolCalls(seq, frame)
       } else if (frame.type === 'user') {
-        for (const id of contentIds(frame, 'tool_result', 'tool_use_id')) {
-          dropTool(id)
-          // A foreground subagent ends with its launching call's result.
-          if (!backgroundLaunches.has(id)) {
-            ends.push({ seq, scope: `${String(frame.session_id ?? '')}/${id}`, lift: false })
-          }
+        returnToolCalls(seq, frame)
+      } else if (frame.type === 'stream_event' && isPlainRecord(frame.event)) {
+        if (frame.event.type === 'message_start') {
+          startMessage(seq, scopeOf(frame))
+        } else if (frame.event.type === 'message_stop') {
+          stopMessage(seq, scopeOf(frame))
         }
-      } else if (
-        frame.type === 'stream_event' &&
-        isPlainRecord(frame.event) &&
-        frame.event.type === 'message_stop'
-      ) {
-        const start = open.get(scopeOf(frame))
-        if (start !== undefined) {
-          const stopped = closed.get(scopeOf(frame))
-          if (stopped) {
-            stopped.push({ start, stop: seq })
-          } else {
-            closed.set(scopeOf(frame), [{ start, stop: seq }])
-          }
-        }
-        open.delete(scopeOf(frame))
-        releasedOpen.delete(scopeOf(frame))
-      } else if (
-        frame.type === 'stream_event' &&
-        isPlainRecord(frame.event) &&
-        frame.event.type === 'message_start'
-      ) {
-        releasedOpen.delete(scopeOf(frame))
-        open.set(scopeOf(frame), seq)
-        starts.set(scopeOf(frame), seq)
       }
     },
     // `through`: how far the reader took; without it a stopped message holds nothing.
