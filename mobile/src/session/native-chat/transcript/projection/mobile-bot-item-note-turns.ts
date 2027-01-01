@@ -55,7 +55,7 @@ function isPersonMessage(row: NativeChatMessage): boolean {
 }
 
 function isNoteSegmentBreak(row: NativeChatMessage): boolean {
-  return isPersonMessage(row) || isBotItemMail(row)
+  return isPersonMessage(row) || isBotItemMail(row) || isAgentSessionReplyBoundary(row)
 }
 
 function waitingAskUids(note: BotItemNoteView): string[] {
@@ -122,7 +122,7 @@ export function foldBotTurnNotes<T extends readonly NativeChatMessage[]>(
   let segment = 0
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!
-    // Item mail separates the asking turn from its follow-up wake turn even without distinct turn keys.
+    // Item mail and reply boundaries split note folding so closes cannot move across wake proofs.
     if (isNoteSegmentBreak(row)) {
       segment += 1
     }
@@ -181,7 +181,6 @@ export function orderBotTurnAsks(
       if (
         turnKeys[j] !== turnKey ||
         isNoteSegmentBreak(next) ||
-        isAgentSessionReplyBoundary(next) ||
         (next.role === 'user' && next.automationRun !== undefined)
       ) {
         break

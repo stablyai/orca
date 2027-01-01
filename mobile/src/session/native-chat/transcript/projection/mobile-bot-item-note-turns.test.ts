@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
@@ -210,6 +211,34 @@ it('emits one quiet receipt only for done on the same asked and mailed item', ()
     ['n_mixed', ['i1']]
   ])
   expect(entriesOf(quietItemMailCompletions(rows, turnKeys, new Set()))).toEqual([])
+
+  // Reply boundary splits note folding so a later done never merges before the wake-proof reset.
+  const crossBoundary = [
+    msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
+    itemMail('m1'),
+    msg('n_work', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'working') }),
+    msg('b1', 'system', {
+      blocks: [
+        {
+          type: 'text',
+          text: '',
+          providerFrame: {
+            ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+            payload: { head: '', byteLength: 0, digest: '', truncated: false }
+          }
+        }
+      ]
+    }),
+    msg('n_done', 'system', { botItemNote: statusNote('w3', 'i1', 'working', 'done') }),
+    msg('q1', 'assistant', { blocks: [{ type: 'text', text: 'NO_REPLY' }] })
+  ]
+  const boundaryKeys = ['u1', 'm1', 'm1', 'm1', 'm1', 'm1']
+  const boundaryFolded = foldBotTurnNotes(crossBoundary, boundaryKeys)
+  expect(boundaryFolded[2]!.botItemNote?.entries.map((e) => e.status)).toEqual(['working'])
+  expect(boundaryFolded[4]!.botItemNote?.entries.map((e) => e.status)).toEqual(['done'])
+  expect(
+    entriesOf(quietItemMailCompletions(boundaryFolded, boundaryKeys, new Set(['m1'])))
+  ).toEqual([])
 })
 
 it('keeps quiet completion receipt rows out of collapsed update groups', () => {
