@@ -45,6 +45,7 @@ import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/trans
 import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
+import { readStreamedTranscript } from './read/streamed-reply-hold'
 
 export function useStructuredAgentSession(
   args: StructuredAgentSessionViewArgs &
@@ -65,6 +66,7 @@ export function useStructuredAgentSession(
   } = args
   const held = useSharedBotHeldMessages(target, sessionId)
   const {
+    owner,
     state,
     stateRef,
     readCurrent,
@@ -88,7 +90,8 @@ export function useStructuredAgentSession(
     isVisible: args.isVisible,
     enabled: transportEnabled,
     readable: held.readable,
-    agentName: structuredAgentLabel(agent)
+    agentName: structuredAgentLabel(agent),
+    ...(args.holdsStreamedReply ? { holdsStreamedReply: true } : {})
   })
   const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible, agent)
   // Kept with the tab: a command still in flight from a released view refuses a second one here.
@@ -194,11 +197,13 @@ export function useStructuredAgentSession(
     write,
     capturePresentation
   })
+  const streamedFrom = args.holdsStreamedReply && transportEnabled ? owner : null
   const { messages, ...transcript } = useStructuredAgentSessionTranscript({
     target,
     sessionId,
     epoch: state.epoch,
     agentName: structuredAgentLabel(agent),
+    streamedFrom,
     live: {
       chat: transportState,
       sends: sends.pending,
@@ -277,6 +282,8 @@ export function useStructuredAgentSession(
     journalItems: transcript.transcriptItems,
     /** The live tail's rows, while an older window may show instead. */
     liveJournalItems: transportState.journalItems,
+    /** Where the live tail's newest reply text is read, for a view that holds `liveJournalItems`. */
+    liveRead: streamedFrom,
     liveSubmissions: transportState.submissions,
     /** The host's latest `/clear`, which may sit past the loaded rows. */
     contextFloor,
@@ -291,6 +298,13 @@ export function useStructuredAgentSession(
     subagentRoster: transportState.subagentRoster,
     askers: transportEnabled ? state.askers : undefined,
     messages,
+    /** Reply text past `messages`, for the transcript of a view that holds it. */
+    streamedReply: transcript.streamedReply,
+    /** The conversation with the reply's newest words, which `messages` may be behind. */
+    readMessages: () =>
+      transcript.streamedReply
+        ? readStreamedTranscript(transcript.streamedReply).messages
+        : messages,
     status: transportEnabled ? state.status : 'ready',
     /** Last send-return reason; failed reads use readRefusal, never raw read error text. */
     error: sends.error,

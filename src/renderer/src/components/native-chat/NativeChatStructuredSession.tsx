@@ -13,7 +13,7 @@ import { useNativeChatSessionSwapState } from './pane/ownership/use-native-chat-
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
-import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
+import { NativeChatStreamedTranscripts } from './subagents/NativeChatStreamedTranscripts'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
 import { useStructuredNativeChatSubagents } from './subagents/use-structured-native-chat-subagents'
 import { NativeChatContextClearFade } from './conversation/projection/NativeChatContextClearFade'
@@ -174,7 +174,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const handOff = useNativeChatHandOff({
     pane: activeProps,
     directory: fileLinkContext,
-    messages: controller.messages,
+    readMessages: controller.readMessages,
     epoch: controller.epoch,
     focusComposer
   })
@@ -362,7 +362,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                 target={props.target}
                               >
                                 {(timedRows) => (
-                                  <NativeChatSubagentTranscripts
+                                  <NativeChatStreamedTranscripts
+                                    reply={controller.streamedReply}
                                     find={surface.find}
                                     // A rewind or a /clear replaces the conversation; switching chats reuses the list.
                                     key={transcriptResetCount}
