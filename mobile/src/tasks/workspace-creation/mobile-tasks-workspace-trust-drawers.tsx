@@ -33,18 +33,10 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
     workspaceSparseDraftParsed
   } = model
   const { sparseDraft } = form
-  const editedPreset = sparseDraft?.presetId
-    ? form.sparsePresets.find((preset) => preset.id === sparseDraft.presetId)
-    : undefined
-  const sparseTyped =
-    sparseDraft != null &&
-    (sparseDraft.name !== (editedPreset?.name ?? '') ||
-      sparseDraft.directoriesText !== (editedPreset?.directories.join('\n') ?? ''))
   const count = workspaceSparseDraftParsed?.directories.length ?? 0
   return (
     <BottomDrawer
       visible={form.target != null && sparseDraft != null}
-      dismissible={!form.sparseSaving && !sparseTyped}
       onClose={() => {
         if (!form.sparseSaving) {
           updateForm({ sparseDraft: null })
