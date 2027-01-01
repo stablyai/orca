@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { parseConnectorLinkUrl } from '#shared/connectors/connector-return-link-url'
+import { opensAfterSignIn } from '../account/computers/open-after-sign-in'
 import { phoneAccount } from '../account/phone-account'
 import { extractPairingCodeFromUrl } from '../pairing/pairing'
 import { markLinkFollowed, takeLaunchLink } from './initial-launch-intent'
@@ -43,7 +44,16 @@ export function usePairingLinks(): void {
       if (botLink) {
         // Return to Home; the bot opens from there once a host claims it.
         router.dismissTo('/')
-        publishBotLink(botLink)
+        // A request for access carries a secret, so it never waits for whoever signs in.
+        if (botLink.kind === 'access-request') {
+          publishBotLink(botLink)
+          return
+        }
+        void opensAfterSignIn().then((opens) => {
+          if (opens && !disposed) {
+            publishBotLink(botLink)
+          }
+        })
       }
     }
 

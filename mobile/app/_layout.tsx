@@ -47,6 +47,7 @@ import { takeLaunchNotification } from '../src/navigation/initial-launch-intent'
 import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { phoneAccount } from '../src/account/phone-account'
+import { opensAfterSignIn } from '../src/account/computers/open-after-sign-in'
 import { PhoneComputersUpkeep } from '../src/account/computers/PhoneComputersUpkeep'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
@@ -252,7 +253,8 @@ export default function RootLayout() {
         }
       }
 
-      const target = await getNavigationTarget(response.notification)
+      const opens = await opensAfterSignIn()
+      const target = opens ? await getNavigationTarget(response.notification) : null
       clearLastNotificationResponse()
       if (disposed) {
         return
