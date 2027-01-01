@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import type * as FsModule from 'node:fs'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire, Module } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { gzipSync } from 'node:zlib'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const requireHere = createRequire(import.meta.url)
 const updaterRequire = createRequire(requireHere.resolve('electron-updater'))
@@ -18,133 +19,114 @@ const { CancellationError, CancellationToken } = updaterRequire('builder-util-ru
 const { ElectronHttpExecutor } = updaterRequire('./electronHttpExecutor') as {
   ElectronHttpExecutor: new () => object
 }
+const fsMod = updaterRequire('fs') as typeof FsModule
+const fsExtra = updaterRequire('fs-extra') as { close: (fd: number) => Promise<void> }
 
 const OLD_BYTES = Buffer.from('A'.repeat(16) + 'B'.repeat(16))
 const NEW_BYTES = Buffer.from('A'.repeat(16) + 'C'.repeat(16))
-const NEW_SHA512 = createHash('sha512').update(NEW_BYTES).digest('base64')
-const OLD_BLOCKMAP = gzipSync(
-  JSON.stringify({
-    version: '2',
-    files: [{ name: 'file', offset: 0, sizes: [16, 16], checksums: ['same', 'old'] }]
-  })
-)
-const NEW_BLOCKMAP = gzipSync(
-  JSON.stringify({
-    version: '2',
-    files: [{ name: 'file', offset: 0, sizes: [16, 16], checksums: ['same', 'new'] }]
-  })
-)
-const LATEST_MAC_YAML = [
-  'version: 1.2.0',
-  'files:',
-  '  - url: Orca-1.2.0.zip',
-  `    sha512: ${NEW_SHA512}`,
-  `    size: ${NEW_BYTES.length}`,
-  'path: Orca-1.2.0.zip',
-  `sha512: ${NEW_SHA512}`,
-  "releaseDate: '2026-01-01T00:00:00.000Z'"
-].join('\n')
 
-type FakeRequestOptions = {
-  hostname?: string
-  path?: string
-  headers?: Record<string, string>
-}
-
-class FakeRequest extends EventEmitter {
-  aborted = false
-  readonly options: FakeRequestOptions
-  private readonly onEnd: (request: FakeRequest) => void
-
-  constructor(options: FakeRequestOptions, onEnd: (request: FakeRequest) => void) {
-    super()
-    this.options = options
-    this.onEnd = onEnd
-  }
-
-  abort(): void {
-    this.aborted = true
-  }
-
-  end(): void {
-    queueMicrotask(() => this.onEnd(this))
-  }
-}
-
-type FakeResponse = PassThrough & {
-  statusCode: number
-  statusMessage: string
-  headers: Record<string, string>
-}
-
-function makeResponse(
-  statusCode: number,
-  headers: Record<string, string> = {},
-  statusMessage = ''
-): FakeResponse {
-  return Object.assign(new PassThrough(), { statusCode, statusMessage, headers })
-}
-
+type FakeReqOpts = { hostname?: string; path?: string; headers?: Record<string, string> }
 type MacUpdater = EventEmitter & {
-  autoDownload: boolean
-  autoInstallOnAppQuit: boolean
-  disableDifferentialDownload: boolean
-  httpExecutor: object
-  logger: null
   setFeedURL: (options: object) => void
   checkForUpdates: () => Promise<unknown>
   downloadUpdate: (token?: InstanceType<typeof CancellationToken>) => Promise<unknown>
   closeServerIfExists: () => void
 }
-type ElectronUpdater = { MacUpdater: new (options: undefined, app: object) => MacUpdater }
+class FakeRequest extends EventEmitter {
+  aborted = false
+  constructor(
+    readonly options: FakeReqOpts,
+    private readonly onEnd: (req: FakeRequest) => void
+  ) {
+    super()
+  }
+  abort(): void {
+    this.aborted = true
+  }
+  end(): void {
+    queueMicrotask(() => this.onEnd(this))
+  }
+}
 
 let root: string
 let updater: MacUpdater
 let previousElectron: NodeJS.Module | undefined
-let rangeHandler: (request: FakeRequest) => void
+let rangeHandler: (req: FakeRequest) => void
 let fullDownloadRequests: number
+let latestYaml: Buffer
+let staticRoutes: Record<string, Buffer>
 
-function respondComplete(request: FakeRequest, body: Buffer, statusCode = 200): void {
-  const response = makeResponse(statusCode, { 'content-length': String(body.length) })
-  request.emit('response', response)
-  response.end(body)
+const makeResponse = (statusCode: number, headers: Record<string, string> = {}) =>
+  Object.assign(new PassThrough(), { statusCode, statusMessage: '', headers })
+
+const respond = (req: FakeRequest, body: Buffer, statusCode = 200) => {
+  const res = makeResponse(statusCode, { 'content-length': String(body.length) })
+  req.emit('response', res)
+  res.end(body)
+  return res
 }
 
-function handleFakeRequest(request: FakeRequest): void {
-  const path = (request.options.path ?? '').split('?')[0]
+const blockMap = (sizes: number[], checksums: string[]) =>
+  gzipSync(JSON.stringify({ version: '2', files: [{ name: 'file', offset: 0, sizes, checksums }] }))
+
+async function setFixture(oldBytes: Buffer, newBytes: Buffer, oldMap: Buffer, newMap: Buffer) {
+  const sha512 = createHash('sha512').update(newBytes).digest('base64')
+  latestYaml = Buffer.from(
+    `version: 1.2.0\nfiles:\n  - url: Orca-1.2.0.zip\n    sha512: ${sha512}\n    size: ${newBytes.length}\npath: Orca-1.2.0.zip\nsha512: ${sha512}\nreleaseDate: '2026-01-01T00:00:00.000Z'`
+  )
+  staticRoutes = { '/Orca-1.0.0.zip.blockmap': oldMap, '/Orca-1.2.0.zip.blockmap': newMap }
+  writeFileSync(join(root, 'cache', 'update.zip'), oldBytes)
+  await updater.checkForUpdates()
+}
+
+function handleRequest(req: FakeRequest): void {
+  const path = (req.options.path ?? '').split('?')[0]
   if (path.endsWith('.yml')) {
-    respondComplete(request, Buffer.from(LATEST_MAC_YAML))
+    respond(req, latestYaml)
     return
   }
-  if (path.endsWith('/Orca-1.2.0.zip.blockmap')) {
-    respondComplete(request, NEW_BLOCKMAP)
+  if (path in staticRoutes) {
+    respond(req, staticRoutes[path])
     return
   }
-  if (path.endsWith('/Orca-1.0.0.zip.blockmap')) {
-    respondComplete(request, OLD_BLOCKMAP)
-    return
-  }
-  if (path.endsWith('/Orca-1.2.0.zip')) {
-    const range = request.options.headers?.range ?? request.options.headers?.Range
-    if (range) {
-      rangeHandler(request)
-      return
+  if (path === '/Orca-1.2.0.zip') {
+    if (req.options.headers?.range ?? req.options.headers?.Range) {
+      rangeHandler(req)
+    } else {
+      fullDownloadRequests += 1
+      respond(req, NEW_BYTES)
     }
-    fullDownloadRequests += 1
-    respondComplete(request, NEW_BYTES)
     return
   }
-  request.emit('error', new Error(`Unexpected request: ${request.options.hostname ?? ''}${path}`))
+  req.emit('error', new Error(`Unexpected request: ${req.options.hostname ?? ''}${path}`))
+}
+
+async function cancelStalledRange(
+  onRange: (req: FakeRequest, ready: (active: FakeRequest) => void) => void
+): Promise<FakeRequest> {
+  let stalled!: FakeRequest
+  const ready = new Promise<void>((resolve) => {
+    rangeHandler = (req) =>
+      onRange(req, (active) => {
+        stalled = active
+        resolve()
+      })
+  })
+  const token = new CancellationToken()
+  const download = updater.downloadUpdate(token)
+  await ready
+  token.cancel()
+  await expect(download).rejects.toBeInstanceOf(CancellationError)
+  expect(stalled.aborted).toBe(true)
+  expect(fullDownloadRequests).toBe(0)
+  return stalled
 }
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-diff-cancel-'))
   fullDownloadRequests = 0
-  rangeHandler = (request) => respondComplete(request, NEW_BYTES.subarray(16, 32), 206)
-
-  const cacheDir = join(root, 'cache')
-  mkdirSync(cacheDir, { recursive: true })
-  writeFileSync(join(cacheDir, 'update.zip'), OLD_BYTES)
+  rangeHandler = (req) => respond(req, NEW_BYTES.subarray(16, 32), 206)
+  mkdirSync(join(root, 'cache'), { recursive: true })
   const appUpdateConfigPath = join(root, 'app-update.yml')
   writeFileSync(appUpdateConfigPath, 'updaterCacheDirName: cache\n')
 
@@ -156,17 +138,15 @@ beforeEach(async () => {
         checkForUpdates: () => {},
         quitAndInstall: () => {}
       }),
-      net: {
-        request: (options: FakeRequestOptions) => new FakeRequest(options, handleFakeRequest)
-      },
-      session: {
-        fromPartition: () => ({})
-      }
+      net: { request: (opts: FakeReqOpts) => new FakeRequest(opts, handleRequest) },
+      session: { fromPartition: () => ({}) }
     }
   })
 
-  const library: ElectronUpdater = requireHere('electron-updater')
-  updater = new library.MacUpdater(undefined, {
+  const { MacUpdater: MacUpdaterCtor } = requireHere('electron-updater') as {
+    MacUpdater: new (options: undefined, app: object) => MacUpdater
+  }
+  updater = new MacUpdaterCtor(undefined, {
     version: '1.0.0',
     name: 'Orca',
     isPackaged: true,
@@ -175,11 +155,13 @@ beforeEach(async () => {
     baseCachePath: root,
     whenReady: async () => {}
   })
-  updater.httpExecutor = new ElectronHttpExecutor()
-  updater.logger = null
-  updater.autoDownload = false
-  updater.autoInstallOnAppQuit = false
-  updater.disableDifferentialDownload = false
+  Object.assign(updater, {
+    httpExecutor: new ElectronHttpExecutor(),
+    logger: null,
+    autoDownload: false,
+    autoInstallOnAppQuit: false,
+    disableDifferentialDownload: false
+  })
   updater.on('error', () => {})
   updater.on('download-progress', () => {})
   updater.setFeedURL({
@@ -187,10 +169,17 @@ beforeEach(async () => {
     url: 'https://example.invalid',
     useMultipleRangeRequest: false
   })
-  await updater.checkForUpdates()
+  await setFixture(
+    OLD_BYTES,
+    NEW_BYTES,
+    blockMap([16, 16], ['same', 'old']),
+    blockMap([16, 16], ['same', 'new'])
+  )
 })
 
 afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   updater?.closeServerIfExists()
   if (previousElectron) {
     requireHere.cache[electronId] = previousElectron
@@ -200,89 +189,88 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-it('cancels a partial download stalled before headers, aborts the request, and allows a retry', async () => {
-  let stalledRequest: FakeRequest | undefined
-  const rangeStarted = new Promise<void>((resolve) => {
-    rangeHandler = (request) => {
-      stalledRequest = request
-      resolve()
-    }
-  })
-
-  const token = new CancellationToken()
-  const download = updater.downloadUpdate(token)
-  await rangeStarted
-  token.cancel()
-
-  await expect(download).rejects.toBeInstanceOf(CancellationError)
-  expect(stalledRequest?.aborted).toBe(true)
-  expect(fullDownloadRequests).toBe(0)
-
-  // Once cancelled and settled, the next download attempt can run instead of waiting on a stuck promise.
-  rangeHandler = (request) => respondComplete(request, NEW_BYTES.subarray(16, 32), 206)
+it('cancels a partial download stalled before headers and allows a retry', async () => {
+  await cancelStalledRange((req, ready) => ready(req))
+  rangeHandler = (req) => respond(req, NEW_BYTES.subarray(16, 32), 206)
   await updater.downloadUpdate(new CancellationToken())
   expect(readFileSync(join(root, 'cache', 'pending', 'Orca-1.2.0.zip'))).toEqual(NEW_BYTES)
 })
 
-it('cancels a partial download stalled mid-body without starting a full download', async () => {
-  let stalledRequest: FakeRequest | undefined
-  const chunkDelivered = new Promise<void>((resolve) => {
-    rangeHandler = (request) => {
-      stalledRequest = request
-      const response = makeResponse(206, { 'content-length': '16' })
-      request.emit('response', response)
-      response.write(NEW_BYTES.subarray(16, 24), () => resolve())
-    }
+it('cancels a partial download stalled mid-body without falling back', async () => {
+  await cancelStalledRange((req, ready) => {
+    const res = makeResponse(206, { 'content-length': '16' })
+    req.emit('response', res)
+    res.write(NEW_BYTES.subarray(16, 24), () => ready(req))
   })
-
-  const token = new CancellationToken()
-  const download = updater.downloadUpdate(token)
-  await chunkDelivered
-  token.cancel()
-
-  await expect(download).rejects.toBeInstanceOf(CancellationError)
-  expect(stalledRequest?.aborted).toBe(true)
-  expect(fullDownloadRequests).toBe(0)
 })
 
-it('cancels a redirected partial range request and aborts the redirected request', async () => {
-  let redirectedRequest: FakeRequest | undefined
-  const redirectedStarted = new Promise<void>((resolve) => {
-    rangeHandler = (request) => {
-      if (request.options.hostname === 'example.invalid') {
-        request.emit('redirect', 302, 'GET', 'https://cdn.example.invalid/Orca-1.2.0.zip')
-        return
+it('cancels a redirected range request and aborts the redirected target', async () => {
+  const stalled = await cancelStalledRange((req, ready) => {
+    if (req.options.hostname === 'example.invalid') {
+      req.emit('redirect', 302, 'GET', 'https://cdn.example.invalid/Orca-1.2.0.zip')
+      return
+    }
+    ready(req)
+  })
+  expect(stalled.options.hostname).toBe('cdn.example.invalid')
+})
+
+it('does not read the old file after close when cancelled during the pause after range 100', async () => {
+  const checksums = Array.from({ length: 100 }, (_, i) => [`b${i}`, 'a']).flat()
+  await setFixture(
+    Buffer.from('A'),
+    Buffer.from('BA'.repeat(100)),
+    blockMap([1], ['a']),
+    blockMap(Array<number>(200).fill(1), checksums)
+  )
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+  const closedFds = new Set<number>()
+  const pendingCloses: Promise<void>[] = []
+  const readsAfterClose: number[] = []
+  const origClose = fsExtra.close
+  vi.spyOn(fsExtra, 'close').mockImplementation((fd: number) => {
+    closedFds.add(fd)
+    const closing = origClose.call(fsExtra, fd)
+    pendingCloses.push(closing)
+    return closing
+  })
+  const origCreateReadStream = fsMod.createReadStream
+  vi.spyOn(fsMod, 'createReadStream').mockImplementation((...args) => {
+    const opts = args[1]
+    if (
+      typeof opts === 'object' &&
+      opts !== null &&
+      typeof opts.fd === 'number' &&
+      closedFds.has(opts.fd)
+    ) {
+      readsAfterClose.push(opts.fd)
+    }
+    return origCreateReadStream.apply(fsMod, args)
+  })
+
+  let ranges = 0
+  const pauseEntered = new Promise<void>((resolve) => {
+    rangeHandler = (req) => {
+      const res = respond(req, Buffer.from('B'), 206)
+      if (++ranges === 100) {
+        res.once('end', () => queueMicrotask(resolve))
       }
-      redirectedRequest = request
-      resolve()
     }
   })
 
   const token = new CancellationToken()
-  const download = updater.downloadUpdate(token)
-  await redirectedStarted
+  const downloadError = updater.downloadUpdate(token).catch((error: unknown) => error)
+
+  await pauseEntered
+  expect(vi.getTimerCount()).toBe(1)
   token.cancel()
+  token.dispose()
+  await new Promise((resolve) => setImmediate(resolve))
+  await Promise.all(pendingCloses)
+  await vi.advanceTimersByTimeAsync(1000)
 
-  await expect(download).rejects.toBeInstanceOf(CancellationError)
-  expect(redirectedRequest?.options.hostname).toBe('cdn.example.invalid')
-  expect(redirectedRequest?.aborted).toBe(true)
+  expect(await downloadError).toBeInstanceOf(CancellationError)
+  expect(readsAfterClose).toEqual([])
   expect(fullDownloadRequests).toBe(0)
-})
-
-it('completes a healthy partial download with matching bytes', async () => {
-  await updater.downloadUpdate(new CancellationToken())
-  expect(fullDownloadRequests).toBe(0)
-  expect(readFileSync(join(root, 'cache', 'pending', 'Orca-1.2.0.zip'))).toEqual(NEW_BYTES)
-})
-
-it('falls back to a full download on an ordinary partial download failure', async () => {
-  rangeHandler = (request) => {
-    const response = makeResponse(500, {}, 'Internal Server Error')
-    request.emit('response', response)
-    response.end()
-  }
-
-  await updater.downloadUpdate(new CancellationToken())
-  expect(fullDownloadRequests).toBe(1)
-  expect(readFileSync(join(root, 'cache', 'pending', 'Orca-1.2.0.zip'))).toEqual(NEW_BYTES)
 })

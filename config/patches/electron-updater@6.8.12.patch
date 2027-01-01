@@ -214,7 +214,7 @@ diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differen
 diff --git a/out/differentialDownloader/multipleRangeDownloader.js b/out/differentialDownloader/multipleRangeDownloader.js
 --- a/out/differentialDownloader/multipleRangeDownloader.js
 +++ b/out/differentialDownloader/multipleRangeDownloader.js
-@@ -129,7 +129,15 @@ const MAX_REDIRECTS = 10;
+@@ -129,7 +129,25 @@ const MAX_REDIRECTS = 10;
  function requestRange(differentialDownloader, target, range, onResponse, reject) {
      const { httpExecutor } = differentialDownloader;
      const send = (requestOptions, redirectCount) => {
@@ -222,11 +222,22 @@ diff --git a/out/differentialDownloader/multipleRangeDownloader.js b/out/differe
 +            reject(new builder_util_runtime_1.CancellationError());
 +            return;
 +        }
-         const request = httpExecutor.createRequest(requestOptions, (response) => onResponse(response, request));
-+        differentialDownloader.cancelRequest = () => {
++        const clearCancel = () => {
++            if (differentialDownloader.cancelRequest === cancel) {
++                differentialDownloader.cancelRequest = null;
++            }
++        };
++        const cancel = () => {
++            clearCancel();
 +            reject(new builder_util_runtime_1.CancellationError());
 +            request.abort();
 +        };
+-        const request = httpExecutor.createRequest(requestOptions, (response) => onResponse(response, request));
++        const request = httpExecutor.createRequest(requestOptions, (response) => {
++            response.once("end", clearCancel);
++            onResponse(response, request);
++        });
++        differentialDownloader.cancelRequest = cancel;
          // an event listener: whatever goes wrong is passed to reject, a throw would escape as an uncaught exception
          request.on("redirect", (_statusCode, _method, redirectUrl) => {
              var _a;
