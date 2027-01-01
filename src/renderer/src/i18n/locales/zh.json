@@ -34445,7 +34445,6 @@
     "settingsView": {
       "project": "项目",
       "standaloneBot": "无（独立）",
-      "projectUnavailable": "项目不可用",
       "secretGrantDetail": "允许此 bot 在所有者批准的运行中使用此项目密钥。",
       "computerOnHostFoot": "它的连接器、工具和文件位于 {{host}} 上。可在设置 › Bots 中找到 {{host}} 上所有 bots 的设置",
       "computerFoot": "它的连接器、工具和文件位于此电脑上",

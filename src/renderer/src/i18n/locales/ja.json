@@ -35434,7 +35434,6 @@
     "settingsView": {
       "project": "プロジェクト",
       "standaloneBot": "なし（スタンドアロン）",
-      "projectUnavailable": "プロジェクトは利用不可",
       "secretGrantDetail": "ボットのオーナーが承認した実行で、このボットがこのプロジェクトシークレットを使用できるようにします。",
       "computerOnHostFoot": "コネクター、ツール、ファイルは {{host}} にあります。{{host}} のすべてのボットの設定は「設定 › Bots」にあります。",
       "computerFoot": "コネクター、ツール、ファイルはこのコンピュータにあります。",

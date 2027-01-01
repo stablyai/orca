@@ -35222,7 +35222,6 @@
     "settingsView": {
       "project": "Projeto",
       "standaloneBot": "Nenhum (autônomo)",
-      "projectUnavailable": "Projeto indisponível",
       "secretGrantDetail": "Permitir que este bot use este segredo do projeto em execuções aprovadas pelo proprietário do bot.",
       "backToItems": "Voltar para Início",
       "itemsStale": {

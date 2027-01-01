@@ -35252,7 +35252,6 @@
     "settingsView": {
       "project": "Projekt",
       "standaloneBot": "Keines (eigenständig)",
-      "projectUnavailable": "Projekt nicht verfügbar",
       "secretGrantDetail": "Diesem Bot erlauben, dieses Projekt-Secret bei vom Bot-Eigentümer genehmigten Ausführungen zu verwenden.",
       "computerOnHostFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}. Einstellungen für alle Bots von {{host}} findest du unter Einstellungen › Bots.",
       "computerFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf diesem Computer.",
