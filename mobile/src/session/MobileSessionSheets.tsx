@@ -226,7 +226,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         title={t('session.sheets.discardChanges', 'Discard changes')}
         message={t(
           'session.sheets.discardMessage',
-          'Replace the phone draft with the latest desktop file?'
+          'Replace the phone draft with the latest file from your computer?'
         )}
         confirmLabel={t('session.sheets.discard', 'Discard')}
         destructive

@@ -99,6 +99,11 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
   const colors = useMobileColors()
   const lineNumber = mobileDiffLineNumber(line)
   const canComment = onSelectLine !== undefined && canCommentOnLine(line)
+  const selectLine = () => {
+    if (canComment && line.newLineNumber !== undefined) {
+      onSelectLine(line.newLineNumber)
+    }
+  }
   const { segments: displaySegments, truncated: lineTruncated } = useMemo(
     () => clipMobileCodeLineSegments(line.text, line.segments, displayLimit),
     [displayLimit, line.segments, line.text]
@@ -126,7 +131,10 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
         : {})}
     >
       {/* Pinned while the file scrolls sideways, so it repaints the row's tint over an opaque ground. */}
-      <View style={[styles.pinned, styles.pinnedLeft]}>
+      <View
+        style={[styles.pinned, styles.pinnedLeft]}
+        onClick={canComment ? selectLine : undefined}
+      >
         <View style={[styles.gutter, ...ground]}>
           <Text
             style={[
@@ -154,11 +162,7 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
       <Pressable
         style={({ pressed }) => [styles.code, pressed && canComment && styles.codePressed]}
         disabled={!canComment}
-        onPress={() => {
-          if (canComment && line.newLineNumber !== undefined) {
-            onSelectLine?.(line.newLineNumber)
-          }
-        }}
+        onPress={selectLine}
         accessibilityRole={canComment ? 'button' : 'text'}
         accessibilityState={canComment ? { selected } : undefined}
         accessibilityLabel={

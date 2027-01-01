@@ -3,6 +3,7 @@ import type {
   TerminalKittyFileRequest,
   TerminalKittyFileResult
 } from '#shared/terminal/images/terminal-kitty-file'
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '#shared/terminal/images/terminal-inline-images-settings'
 
 const MAX_TERMINAL_CHARS = 8 * 1024 * 1024
@@ -30,10 +31,13 @@ type ParserWithStreams = HeadlessEmulator['responderParser'] & {
 
 type KittyCommand = ReadonlyMap<string, string>
 
+type ScreenPlacements = Record<TerminalBufferKind, Map<string, string>>
+
 type RetainedImage = {
   command: KittyCommand
   payload: string
-  placements: Map<string, string>
+  /** The addon keeps placements per screen, so a rebuilt screen gets back only its own. */
+  placements: ScreenPlacements
   /** Set while the bytes are only a path; the pane's own read supplies them. */
   unreadFile?: string
   owner: KittyPlaceholderImages
@@ -99,7 +103,11 @@ export class KittyPlaceholderImages {
   /** The image whose payload is arriving; undefined while the control data still is. */
   private receiving: RetainedImage | null | undefined
 
-  constructor(parser: ParserWithStreams) {
+  private readonly activeScreen: () => TerminalBufferKind
+
+  constructor(emulator: Pick<HeadlessEmulator, 'responderParser' | 'isAlternateScreen'>) {
+    this.activeScreen = () => (emulator.isAlternateScreen ? 'alternate' : 'normal')
+    const parser: ParserWithStreams = emulator.responderParser
     parser._core?._inputHandler?._parser?.registerApcHandler({ final: 'G' }, this)
     const reset = (): boolean => {
       this.dispose()
@@ -107,6 +115,12 @@ export class KittyPlaceholderImages {
     }
     parser.registerEscHandler({ final: 'c' }, reset)
     parser.registerCsiHandler({ intermediates: '!', final: 'p' }, reset)
+    parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
+      if (params.some((mode) => mode === 47 || mode === 1047 || mode === 1049)) {
+        this.images.forEach((image) => image.placements.alternate.clear())
+      }
+      return false
+    })
   }
 
   start(): void {
@@ -158,16 +172,16 @@ export class KittyPlaceholderImages {
   }
 
   /**
-   * Commands that rebuild the named images, without replies: the newest the addon has room for.
+   * Commands that rebuild one screen's named images, without replies: the newest the addon has room for.
    * `ids` are the low 24 bits, all a cell's colour holds; a diacritic carries the rest.
    */
-  replayCommands(ids: ReadonlySet<number>): string[] {
+  replayCommands(ids: ReadonlySet<number>, screen: TerminalBufferKind): string[] {
     let freePixels = MAX_REPLAY_PIXELS
     const newestFirst = [...this.images.values()].toReversed().flatMap((image) => {
       if (!ids.has(Number(image.command.get('i')) & 0xffffff) || image.unreadFile !== undefined) {
         return []
       }
-      const placements = [...image.placements.values()].filter((placement) => {
+      const placements = [...image.placements[screen].values()].filter((placement) => {
         const pixels = placedPixels(image, parseCommand(placement))
         const fits = pixels <= freePixels
         freePixels -= fits ? pixels : 0
@@ -233,7 +247,7 @@ export class KittyPlaceholderImages {
     const image: RetainedImage = {
       command,
       payload: '',
-      placements: new Map(),
+      placements: { normal: new Map(), alternate: new Map() },
       owner: this,
       replayable:
         id !== undefined &&
@@ -267,6 +281,9 @@ export class KittyPlaceholderImages {
     const id = command.get('i') ?? ''
     const previous = this.images.get(id)
     if (previous) {
+      // A new upload replaces only the placements of the screen it arrives on.
+      const otherScreen = this.activeScreen() === 'normal' ? 'alternate' : 'normal'
+      image.placements[otherScreen] = previous.placements[otherScreen]
       this.release(previous)
     }
     if (!image.replayable) {
@@ -290,8 +307,9 @@ export class KittyPlaceholderImages {
   }
 
   private place(image: RetainedImage, command: KittyCommand): void {
-    if (image.placements.size < MAX_TERMINAL_IMAGES) {
-      image.placements.set(command.get('p') ?? '0', controlFor(command, PLACEMENT_KEYS))
+    const placements = image.placements[this.activeScreen()]
+    if (placements.size < MAX_TERMINAL_IMAGES) {
+      placements.set(command.get('p') ?? '0', controlFor(command, PLACEMENT_KEYS))
     }
   }
 
@@ -309,9 +327,9 @@ export class KittyPlaceholderImages {
     }
     const placement = command.get('p')
     if (placement === undefined) {
-      image.placements.clear()
+      image.placements[this.activeScreen()].clear()
     } else {
-      image.placements.delete(placement)
+      image.placements[this.activeScreen()].delete(placement)
     }
     if (selector === 'I') {
       this.releaseUnplaced([image])
@@ -320,7 +338,7 @@ export class KittyPlaceholderImages {
 
   private releaseUnplaced(images: Iterable<RetainedImage>): void {
     for (const image of images) {
-      if (image.placements.size === 0) {
+      if (image.placements.normal.size + image.placements.alternate.size === 0) {
         this.release(image)
       }
     }

@@ -262,6 +262,10 @@ export function endLayoutFramePositions(key: string = LOCAL_LAYOUT_STREAM): void
   const entry = streamOf(key)
   entry.position = null
   entry.stream = 'ended'
+  // Later replies are the restarted main's, so its first frame must be drawn before they run.
+  if (key === LOCAL_LAYOUT_STREAM) {
+    entry.epoch = undefined
+  }
   release(entry, () => true)
 }
 
