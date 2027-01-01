@@ -133,7 +133,15 @@ const LIVE_LINES: Step[] = [
   shortReply('Running them now.'),
   tool
 ]
+const THINKING_RETURNS: Step[] = [
+  shortReply('Checking.'),
+  { play: 'roster' },
+  { play: 'image' },
+  compacted,
+  shortReply('Running them now.')
+]
 const TURNS: Record<string, Step[]> = {
+  'Thinking returns after rows land above it': THINKING_RETURNS,
   'live lines under every kind of row': LIVE_LINES,
   'plain, list and heading endings': ENDING_TURNS[0]!.steps,
   'quote, table and code endings': ENDING_TURNS[1]!.steps,
@@ -194,6 +202,8 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   commandGaps: number[]
   /** The same once the turn ends, with its fold opened. */
   settledGaps: number[]
+  /** How long Thinking took to return to rest after a row landed above it. */
+  thinkingReturns: { step: string; ms: number }[]
 }> {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
@@ -273,6 +283,9 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   let lastReply: string | null = null
   const replies: string[] = []
   const commandGaps: number[] = []
+  const thinkingReturns: { step: string; ms: number }[] = []
+  let returnWatch: { step: string; movedAt: number | null } | null = null
+  const bottomGap = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
   const commandGap = (reply: string) => {
     const lastBlock = scroller.querySelector(
       `[data-native-chat-find-entry="${reply}"] > :last-child`
@@ -387,6 +400,17 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       foldsBefore = folds
       tops = null
     }
+    if (returnWatch) {
+      const box = column.querySelector('[data-native-chat-activity-line]')?.getBoundingClientRect()
+      const gap = bottomGap()
+      returnWatch.movedAt ??= box && gap > 5 ? performance.now() : null
+      const inView = box && box.bottom <= scroller.getBoundingClientRect().bottom + 1
+      if (inView && returnWatch.movedAt !== null && gap <= 1) {
+        const ms = performance.now() - returnWatch.movedAt
+        thinkingReturns.push({ step: returnWatch.step, ms })
+        returnWatch = null
+      }
+    }
     ticks += 1
     probe.style.height = `${1 + (ticks % 2)}px`
     if (recording) {
@@ -397,6 +421,12 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   for (const [index, played] of steps.entries()) {
     const id = `step-${index}`
     step = `${id} ${played.play}`
+    const line = column.querySelector('[data-native-chat-activity-line]')
+    const watches = ['roster', 'image', 'compacted', 'say'].includes(played.play)
+    returnWatch =
+      watches && bottomGap() <= 1 && line?.textContent?.includes('Thinking')
+        ? { step, movedAt: null }
+        : null
     if (played.play === 'say') {
       lastReply = id
       for (let end = played.chunk ?? 60; end < played.words.length; end += played.chunk ?? 60) {
@@ -476,6 +506,10 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       last = space
       await wait(60)
     }
+    if (returnWatch?.movedAt !== null && returnWatch) {
+      thinkingReturns.push({ step: returnWatch.step, ms: performance.now() - returnWatch.movedAt })
+    }
+    returnWatch = null
     workingSpace = Math.max(workingSpace, isWorking ? space : 0)
     if (played.play === 'tool' && lastReply !== null) {
       replies.push(lastReply)
@@ -511,7 +545,8 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     overlaps: [...overlaps].map(([at, px]) => `${px.toFixed(1)} px at ${at}`),
     liveLineFrames,
     commandGaps,
-    settledGaps
+    settledGaps,
+    thinkingReturns
   }
 }
 
@@ -583,6 +618,10 @@ for (const [name, steps] of Object.entries(TURNS)) {
       }
       if (steps === SHORT_REPLIES) {
         expect(played.commandGaps).toHaveLength(5)
+      }
+      expect(played.thinkingReturns.filter((ret) => ret.ms > 400)).toEqual([])
+      if (steps === THINKING_RETURNS) {
+        expect(played.thinkingReturns).toHaveLength(4)
       }
     })
   }

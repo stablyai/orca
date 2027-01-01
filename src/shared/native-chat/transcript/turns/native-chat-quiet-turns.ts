@@ -22,7 +22,6 @@ import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../row-content/native-chat-row-content'
-import { nativeChatTextDrawsNothing } from '../row-content/native-chat-first-drawn'
 import { NATIVE_CHAT_STREAMING_ID } from '../streaming/native-chat-streaming'
 import { fromOtherAgent, opensWithoutAsking } from './native-chat-turn-opened-without-asking'
 import type { NativeChatQuietAnswers } from './native-chat-acting-turns'
@@ -341,25 +340,11 @@ export function nativeChatReplyMayGrow(row: NativeChatMessage): boolean {
     : row.state !== 'completed'
 }
 
-/** A reply still growing whose text draws nothing yet. */
-export function nativeChatReplyUndrawn(row: NativeChatMessage): boolean {
-  return (
-    row.role === 'assistant' &&
-    nativeChatReplyMayGrow(row) &&
-    row.blocks.every(
-      (block) =>
-        isTextBlock(block) &&
-        block.presentation === undefined &&
-        nativeChatTextDrawsNothing(block.text)
-    )
-  )
-}
-
 type HeldReplyTurns = {
   working: (index: number) => boolean
   botAnswers: boolean
-  /** Also hold a reply until its text draws, where the row it would take stays in view meanwhile. */
-  untilDrawn?: boolean
+  /** Also hold a reply while this holds, where the row it would take stays in view meanwhile. */
+  holdUndrawn?: (row: NativeChatMessage) => boolean
 }
 
 /** The newest row that could be a reply still held back, or -1, and whether a thought follows it.
@@ -388,13 +373,13 @@ export function nativeChatHeldReplyCandidate(rows: readonly NativeChatMessage[])
  *  unless the reply already is the whole marker. */
 export function nativeChatHeldReply(
   rows: readonly NativeChatMessage[],
-  { working, botAnswers, untilDrawn = false }: HeldReplyTurns,
+  { working, botAnswers, holdUndrawn }: HeldReplyTurns,
   { at: newest, thoughtAfter } = nativeChatHeldReplyCandidate(rows)
 ): number {
   if (newest === -1 || !working(newest)) {
     return -1
   }
-  if (untilDrawn && nativeChatReplyUndrawn(rows[newest]!)) {
+  if (holdUndrawn?.(rows[newest]!)) {
     return newest
   }
   if (!nativeChatReplyMayEndQuiet(rows[newest]!, botAnswers)) {

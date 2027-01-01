@@ -26,7 +26,7 @@ import {
   startNativeChatTextReveal,
   type NativeChatTextReveal
 } from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
-import { nativeChatFirstDrawnEnd } from '#shared/native-chat/transcript/row-content/native-chat-first-drawn'
+import { nativeChatFirstDrawnEnd } from './native-chat-first-drawn'
 import {
   createNativeChatRevealScheduler,
   documentInputPending

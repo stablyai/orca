@@ -1,4 +1,6 @@
-import { endsNativeChatWord } from './native-chat-text-reveal'
+import { isTextBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { endsNativeChatWord } from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
+import { nativeChatReplyMayGrow } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 
 const OPENING_FENCE = /^[\s>]*(?:`{3,}[^`\n]*|~{3,}[^\n]*)(?:\n\s*|$)/
 // A backslash draws itself or the mark it escapes, unless the line ends there.
@@ -11,7 +13,7 @@ function firstDrawnAt(text: string): number {
   return at < text.length ? at : -1
 }
 
-export function nativeChatTextDrawsNothing(text: string): boolean {
+function nativeChatTextDrawsNothing(text: string): boolean {
   return firstDrawnAt(text) === -1
 }
 
@@ -22,4 +24,18 @@ export function nativeChatFirstDrawnEnd(text: string): number {
     end += 1
   }
   return end
+}
+
+/** A reply still growing whose text draws nothing yet. */
+export function nativeChatReplyUndrawn(row: NativeChatMessage): boolean {
+  return (
+    row.role === 'assistant' &&
+    nativeChatReplyMayGrow(row) &&
+    row.blocks.every(
+      (block) =>
+        isTextBlock(block) &&
+        block.presentation === undefined &&
+        nativeChatTextDrawsNothing(block.text)
+    )
+  )
 }

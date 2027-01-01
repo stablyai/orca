@@ -93,7 +93,10 @@ export function nativeChatLiveTurnAnswered(
   key: string | undefined,
   turnKeys: readonly (string | undefined)[]
 ): boolean {
-  return nativeChatLiveTurnOutput(rows, key, turnKeys).first !== -1
+  return (
+    key !== undefined &&
+    rows.some((row, at) => turnKeys[at] === key && NATIVE_CHAT_OUTPUT_ROLES.has(row.role))
+  )
 }
 
 /** Where the live turn's output starts and ends, or -1: a reply still held back is no answer only

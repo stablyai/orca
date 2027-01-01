@@ -3,6 +3,7 @@ import {
   drawsOnlyQuietMarker,
   nativeChatUndrawnQuietAnswers
 } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { nativeChatReplyUndrawn } from '../../markdown/native-chat-first-drawn'
 import type { NativeChatQuietAnswers } from '#shared/native-chat/transcript/turns/native-chat-acting-turns'
 import type { NativeChatLeavingTurns } from '../turns/use-native-chat-quiet-turn-leave'
 import {
@@ -56,7 +57,7 @@ export function nativeChatUndrawnAnswerSlots(
   const unfolded = input.unfoldBotUpdates === true
   const undrawn = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
     ...turns,
-    untilDrawn: true,
+    holdUndrawn: nativeChatReplyUndrawn,
     working: (index) => turns.workingRows[index]!
   })
   const leavingRows = turns.leaving.rows

@@ -20,6 +20,7 @@ import {
   nativeChatHeldReplyCandidate,
   nativeChatReplyMayGrow
 } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { nativeChatReplyUndrawn } from '../../markdown/native-chat-first-drawn'
 import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
@@ -148,7 +149,7 @@ export function useNativeChatTranscriptTail(
           input.unresolvedRowIds?.has(rows[index]!.id)
         ),
       botAnswers,
-      untilDrawn: true
+      holdUndrawn: nativeChatReplyUndrawn
     },
     candidate
   )
