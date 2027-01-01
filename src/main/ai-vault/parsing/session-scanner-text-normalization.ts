@@ -1,4 +1,5 @@
 import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
+import { botGroupTurnWords } from '#shared/bots/groups/bot-group-turn-words'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -54,6 +55,12 @@ export function extractMessageText(value: unknown): string | null {
 
 export function extractContentText(value: unknown): string | null {
   return normalizeContentText(value, SESSION_TITLE_TEXT_LIMIT)
+}
+
+/** A bot's chat is sent its other chats' last replies, and a group its history, around the person's
+ *  words. Kept here, those words of other chats would make this one answer a search for them. */
+export function withoutOtherChats(prompt: string): string {
+  return botGroupTurnWords(withoutRecentChatsForTitle(prompt))
 }
 
 export function normalizeTitleText(value: string): string | null {

@@ -108,10 +108,13 @@ const OTHER_CHATS_OPENINGS = [
   '[Orca: your other chats active in the last',
   '[Orca: your live work now',
   '[Orca: you have no live work now',
-  '[Orca: Worker status is unavailable',
-  'You are responding in the shared group',
-  'This thread is titled'
+  '[Orca: Worker status is unavailable'
 ]
+// A room's header follows the instructions in an automation's run, so it has no anchor.
+const OTHER_CHATS_MATCH = `user_text: (${[
+  ...OTHER_CHATS_OPENINGS.map((opening) => `^${quoteFtsTerm(opening)}`),
+  quoteFtsTerm('You are responding in the shared group')
+].join(' OR ')})`
 const FILES_REPAIR_SQL =
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
@@ -201,7 +204,7 @@ const FILES_REPAIR_SQL =
     'other_chats_context_files_version',
     `sessions.id IN (
     SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
-    WHERE messages_fts MATCH 'user_text: (${OTHER_CHATS_OPENINGS.map((opening) => `^${quoteFtsTerm(opening)}`).join(' OR ')})'
+    WHERE messages_fts MATCH '${OTHER_CHATS_MATCH}'
   )`
   ) +
   // Claude titles opening with editor context, and Codex titles holding a `!` command's record.
