@@ -1,0 +1,130 @@
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { useTranslate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { usePaneHeaderTabSources, usePaneHeaderTitle } from './use-pane-header-title'
+import { focusPaneAfterActivation } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import { cn } from '@/lib/class-names'
+import { basename } from '@/lib/path'
+
+type PaneListProps = {
+  tabId: string
+  worktreeId: string
+  executionHostId?: string
+  onActivate: (tabId: string, leafId: string) => void
+  dismiss: () => void
+}
+
+export function TerminalTabPaneList({
+  tabId,
+  worktreeId,
+  executionHostId,
+  onActivate,
+  dismiss
+}: PaneListProps) {
+  const layout = useAppStoreEntry('terminalLayoutsByTabId', tabId)
+  const folderPath = useWorktreeById(worktreeId)?.path ?? ''
+  const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
+  if (layout?.root?.type !== 'split') {
+    return null
+  }
+  const manager = findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()
+  const current = manager?.getActivePane()?.leafId ?? layout.activeLeafId
+  return (
+    <div className="-mx-1.5 -mb-1.5 max-h-[min(50vh,20rem,calc(var(--radix-tooltip-content-available-height)-5rem))] overflow-y-auto overscroll-contain border-t border-border pt-1.5 scrollbar-sleek">
+      {collectLeafIds(layout.root).map((leafId, index) => (
+        <PaneRow
+          key={leafId}
+          current={current === leafId}
+          executionHostId={executionHostId}
+          titleInputs={{
+            tabId,
+            leafId,
+            paneId: manager?.getNumericIdForLeaf(leafId) ?? -(index + 1),
+            folderPath,
+            userTitle: layout.titlesByLeafId?.[leafId],
+            tabSources
+          }}
+          onSelect={() => {
+            dismiss()
+            onActivate(tabId, leafId)
+            focusPaneAfterActivation(tabId, leafId, { followExpansion: true })
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+function PaneRow({
+  titleInputs,
+  current,
+  executionHostId,
+  onSelect
+}: {
+  titleInputs: Parameters<typeof usePaneHeaderTitle>[0]
+  current: boolean
+  executionHostId?: string
+  onSelect: () => void
+}) {
+  const t = useTranslate()
+  const { title, source, subLabel, agentType } = usePaneHeaderTitle(titleInputs)
+  const shell = titleInputs.tabSources.shell
+  const program = agentType
+    ? getAgentLabel(agentType)
+    : shell
+      ? basename(shell)
+      : t('tabHoverCard.terminal', 'Terminal')
+  const folder = basename(titleInputs.folderPath)
+  const description = source === 'agent' && folder ? folder : title
+  const context = agentType ? folder : subLabel
+  const detail =
+    context && context !== program && context !== description ? `${program} · ${context}` : program
+  return (
+    <HoverCard openDelay={400} closeDelay={0}>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          aria-current={current || undefined}
+          data-tab-pane-id={titleInputs.leafId}
+          className={cn(
+            'flex w-full items-center gap-2 rounded-sm px-1.5 py-1.5 text-left text-xs hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
+            current && 'bg-muted font-medium'
+          )}
+          onClick={onSelect}
+        >
+          <span
+            aria-hidden
+            className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground"
+          >
+            {agentType ? (
+              <AgentIcon agent={agentType} size={14} executionHostId={executionHostId} />
+            ) : (
+              <ShellIcon shell={shell} />
+            )}
+          </span>
+          <span className="truncate leading-4" dir="auto">
+            {description}
+          </span>
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent
+        role="tooltip"
+        side="right"
+        sideOffset={12}
+        variant="row-details"
+        className="pointer-events-none z-[100]"
+      >
+        <div dir="auto" className="font-medium">
+          {description}
+        </div>
+        <div className="mt-1 text-muted-foreground">{detail}</div>
+      </HoverCardContent>
+    </HoverCard>
+  )
+}

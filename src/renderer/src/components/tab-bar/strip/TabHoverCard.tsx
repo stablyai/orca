@@ -15,7 +15,9 @@ export function TabHoverCard({
   icon,
   programName,
   description,
+  panes,
   alert,
+  singleLine = false,
   programNameIsProse = false
 }: {
   children: ReactNode
@@ -24,7 +26,9 @@ export function TabHoverCard({
   programName: string
   /** A function is read only while the card is open. */
   description?: string | (() => string)
-  /** Controls below the program row; the card then stays open under the pointer. */
+  singleLine?: boolean
+  panes?: (dismiss: () => void) => ReactNode
+  /** Interactive content below the program row keeps the card open under the pointer. */
   alert?: ReactNode | ((dismiss: () => void) => ReactNode)
   /** The program row is a sentence or name list, so it wraps at words instead of anywhere. */
   programNameIsProse?: boolean
@@ -58,8 +62,12 @@ export function TabHoverCard({
     }
   }, [gap, select])
   // Remove the portal before navigation can start rendering a slower destination.
-  const dismiss = () => flushSync(() => setOpen(false))
-  const interactive = alert !== undefined && alert !== null
+  const dismiss = () =>
+    flushSync(() => {
+      setGap(null)
+      setOpen(false)
+    })
+  const interactive = panes != null || alert != null
 
   return (
     <Tooltip
@@ -109,6 +117,7 @@ export function TabHoverCard({
         align="start"
         sideOffset={4}
         data-tab-hover-card="true"
+        aria-label={interactive ? title : undefined}
         onEscapeKeyDown={() => setGap(null)}
         // Why: React bubbles portal events to the tab strip, whose handlers would act on the tab.
         onContextMenu={stopTabStripEvent}
@@ -119,22 +128,34 @@ export function TabHoverCard({
       >
         <div className="space-y-2 text-left">
           <div className="space-y-1">
-            <div className="break-words font-medium" data-tab-hover-card-title>
+            <div
+              className={singleLine ? 'truncate font-medium' : 'break-words font-medium'}
+              data-tab-hover-card-title
+            >
               {title}
             </div>
             <TabHoverCardDescription description={description} />
           </div>
-          <div
-            className="flex items-center gap-2 text-muted-foreground"
-            data-tab-hover-card-program
-          >
-            <span className="flex h-4 min-w-4 shrink-0 items-center justify-center" aria-hidden>
-              {icon}
-            </span>
-            <span className={`min-w-0 ${programNameIsProse ? 'break-words' : 'break-all'}`}>
-              {programName}
-            </span>
-          </div>
+          {panes ? (
+            panes(dismiss)
+          ) : (
+            <div
+              className="flex items-start gap-1.5 text-muted-foreground leading-4"
+              data-tab-hover-card-program
+            >
+              <span
+                className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center [&>*]:mr-0!"
+                aria-hidden
+              >
+                {icon}
+              </span>
+              <span
+                className={`min-w-0 ${singleLine ? 'truncate' : programNameIsProse ? 'break-words' : 'break-all'}`}
+              >
+                {programName}
+              </span>
+            </div>
+          )}
           {typeof alert === 'function' ? alert(dismiss) : alert}
         </div>
       </TooltipContent>

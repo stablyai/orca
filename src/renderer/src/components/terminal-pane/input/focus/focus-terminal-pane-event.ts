@@ -54,10 +54,15 @@ export function handleFocusTerminalPaneDetail(
     }
     return
   }
-  const expandedPaneId = detail.collapseExpandedPane ? expandedPaneIdRef.current : null
+  const expandedPaneId = expandedPaneIdRef.current
   if (expandedPaneId !== null && expandedPaneId !== resolution.numericPaneId) {
-    // Toggling the expanded pane collapses it, as moving to another pane does.
-    toggleExpandPane(expandedPaneId)
+    if (detail.followExpansion) {
+      toggleExpandPane(resolution.numericPaneId)
+      return
+    }
+    if (detail.collapseExpandedPane) {
+      toggleExpandPane(expandedPaneId)
+    }
   }
   manager.setActivePane(resolution.numericPaneId, { focus: true })
   if (detail.collapseExpandedPane) {
