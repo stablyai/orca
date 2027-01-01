@@ -225,7 +225,7 @@ export class ClaudeRunningPaneMoves {
     }
     const row = this.panes
       .statusRowsOf(recorded)
-      .find((candidate) => conversationAgentOf(candidate.agentType) === 'claude')
+      .find((candidate) => conversationAgentOf(candidate.agentType, candidate.harness) === 'claude')
     if (row?.structuredHost) {
       return null
     }

@@ -581,3 +581,11 @@ it('tells the window when the stop gate held a background Claude for its prompt 
   await moves.move(change('restart'))
   await vi.waitFor(() => expect(held).toHaveBeenCalledWith('pty-a', 'wt-1'))
 })
+
+it('recognizes a custom Claude status row by its harness when listing panes to move', () => {
+  const { run } = claudeMoveFixture()
+  const { moves, entries } = run([['pty-a', '01', 'sess-a']])
+  entries[0]!.row.agentType = 'claude-custom-harness'
+  entries[0]!.row.harness = 'claude'
+  expect(moves.paneOf(entries[0]!.pty)?.session?.id).toBe('sess-a')
+})
