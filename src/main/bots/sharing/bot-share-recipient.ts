@@ -15,7 +15,7 @@ import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 /** Where a received package came from, as the cloud and archive reader verified it. Never rewritten:
  *  Report and the copy's record name this version, whatever the review left out of it. */
-export type BotShareSource = Readonly<{
+type BotShareSource = Readonly<{
   shareId: string
   packageId: string
   versionId: string
@@ -26,7 +26,7 @@ export type BotShareSource = Readonly<{
 }>
 
 /** A file of the new home, by its package path; `MEMORY.md` is the home's complete index. */
-export type BotRecipientFile = Readonly<{ path: string; text: string }>
+type BotRecipientFile = Readonly<{ path: string; text: string }>
 
 export type BotRecipientContent = Readonly<{
   kind: 'recipient'

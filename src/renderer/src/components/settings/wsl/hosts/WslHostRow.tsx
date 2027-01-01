@@ -31,19 +31,22 @@ import {
   ORCAD_UPDATE_LEGACY_CHATS_CODE
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
-import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
-import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/WslMoveNotFoundLine'
+import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/move-status/WslMoveOrchestratorStatusLine'
+import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/move-status/WslMoveNotFoundLine'
 import {
   wslMoveOrchestratorLine,
   type WslMoveLineHost
-} from '../../../wsl-move/wsl-move-orchestrator-copy'
+} from '../../../wsl-move/move-status/wsl-move-orchestrator-copy'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
-} from '../../../wsl-move/wsl-move-orchestrator-status'
-import { wslFailureWithoutCommand } from '../../../wsl-move/wsl-failure-reason'
-import { openWslMoveDialogFor, useWslMoveMovableCount } from '../../../wsl-move/wsl-move-entry'
-import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
+} from '../../../wsl-move/move-status/wsl-move-orchestrator-status'
+import { wslFailureWithoutCommand } from '../../../wsl-move/move-status/wsl-failure-reason'
+import {
+  openWslMoveDialogFor,
+  useWslMoveMovableCount
+} from '../../../wsl-move/start-move/wsl-move-entry'
+import { WslMoveHostRowOffer } from '../../../wsl-move/start-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
 import {
   wslHostDeferredUpdateAction,
@@ -59,7 +62,7 @@ import {
 } from '@/runtime/hosts/wsl/wsl-host-set-aside'
 import { WslHostOrcaAccountNotice } from './WslHostOrcaAccountNotice'
 
-export function getWslHostRowStatus(
+function getWslHostRowStatus(
   status: WslHostStatus | undefined,
   unavailable: boolean,
   t: Translate = translate

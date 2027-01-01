@@ -1,16 +1,10 @@
 import React, { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { WorktreeTitleInlineRenameEditor } from './worktree-title-rename-editor-preload'
 
-const WorktreeTitleInlineRenameEditor = lazy(() =>
-  import('./WorktreeTitleInlineRenameEditor').then((module) => ({
-    default: module.WorktreeTitleInlineRenameEditor
-  }))
-)
-
-export type WorktreeTitleRenameCommit = { kind: 'cancel' } | { kind: 'save'; displayName: string }
+type WorktreeTitleRenameCommit = { kind: 'cancel' } | { kind: 'save'; displayName: string }
 
 export function getWorktreeTitleRenameCommit(
   currentDisplayName: string,
@@ -23,7 +17,7 @@ export function getWorktreeTitleRenameCommit(
   return { kind: 'save', displayName: trimmed }
 }
 
-export function isWorktreeTitleTruncated(
+function isWorktreeTitleTruncated(
   element: Pick<HTMLElement, 'clientWidth' | 'scrollWidth'>
 ): boolean {
   return element.scrollWidth > element.clientWidth

@@ -9,11 +9,11 @@ import { SettingsSection } from '../../../settings/settings-screen-frame'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { CustomKey } from '../../key-input/terminal-custom-keys'
-import { customKeyBytes, withVisibleOrder } from './terminal-key-row-entries'
+import { withVisibleOrder } from './terminal-key-row-entries'
 import type { TerminalKeySettingsProps } from './terminal-key-settings-props'
 import { stylesSheet } from './terminal-shortcut-settings-styles'
 
-const CUSTOM_KEY_ROW_HEIGHT = 60
+const CUSTOM_KEY_ROW_HEIGHT = 48
 
 /** Your own keys on the row: swipe one to remove or delete it, drag to reorder. */
 export function TerminalCustomKeysSection({
@@ -66,14 +66,9 @@ export function TerminalCustomKeysSection({
           onReorder={reorderCustomKeys}
           renderRow={(key) => (
             <View style={styles.reorderRowContent}>
-              <View style={styles.rowContent}>
-                <Text style={[styles.rowLabel, styles.rowLabelEmphasis]} numberOfLines={1}>
-                  {key.label}
-                </Text>
-                <Text style={styles.rowSublabel} numberOfLines={1}>
-                  {customKeyBytes(key)}
-                </Text>
-              </View>
+              <Text style={[styles.rowLabel, styles.rowContent]} numberOfLines={1}>
+                {key.label}
+              </Text>
             </View>
           )}
         />
@@ -81,6 +76,7 @@ export function TerminalCustomKeysSection({
         shownKeys.map((key) => (
           <SwipeRowActions
             key={key.id}
+            trailingRemoves
             // Remove takes it off the row (Add a key brings it back); Delete forgets it.
             trailing={[
               {

@@ -1,6 +1,6 @@
 import { restartStoppedAttach } from '@/lib/browser/guest/browser-page-deferred-attach'
 import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
-import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { queueKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
@@ -24,11 +24,12 @@ import type {
   BrowserPageUrlSetter,
   BrowserTabPageState
 } from '../describe-page/browser-page-types'
+import { setWebviewAddress } from './set-webview-address'
 import type { MutableRefObject } from 'react'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 
-export type NavigateBrowserPageToUrlArgs = {
+type NavigateBrowserPageToUrlArgs = {
   url: string
   browserTabId: string
   worktreeId: string
@@ -92,9 +93,7 @@ export function navigateBrowserPageToUrl({
         webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
       }
     }
-    issueBrowserGuestNavigation(webview, () => {
-      webview.src = targetUrl
-    })
+    issueBrowserGuestNavigation(webview, () => setWebviewAddress(webview, targetUrl))
     if (targetUrl !== ORCA_BROWSER_BLANK_URL) {
       focusWebviewNow()
     }

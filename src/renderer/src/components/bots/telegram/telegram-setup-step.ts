@@ -34,7 +34,7 @@ export type TelegramSetupStep =
       error: string | null
     }
 
-export type TelegramSetupAction =
+type TelegramSetupAction =
   | { type: 'reset' }
   | { type: 'pairing_started'; pairing: ConnectorTelegramPairingStartResult }
   | { type: 'expires_updated'; expiresAt: number }
@@ -106,7 +106,7 @@ export function telegramBotOpenUrl(botUsername: string): string {
   return `https://t.me/${encodeURIComponent(botUsername.replace(/^@+/, ''))}`
 }
 
-export type TelegramPollLoopResult =
+type TelegramPollLoopResult =
   | { ok: true; value: ConnectorTelegramPairingPollResult }
   | { ok: false; error: string }
 

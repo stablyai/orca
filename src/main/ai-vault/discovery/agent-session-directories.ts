@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { basename, join, normalize } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 
 function comparablePath(path: string): string {

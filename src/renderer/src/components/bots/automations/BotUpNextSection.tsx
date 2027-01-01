@@ -34,7 +34,7 @@ const LOOKED_TIME = { hour: 'numeric', minute: '2-digit' } as const
 const LOOKED_DATE = { month: 'short', day: 'numeric' } as const
 
 /** "Looked 4:12 PM" today, "Looked yesterday 4:12 PM", then "Looked Oct 29". */
-export function lookedText(at: number, now = Date.now()): string {
+function lookedText(at: number, now = Date.now()): string {
   const day = lookedDay(at, now)
   if (day === 'earlier') {
     return translate('bots.upNext.looked', 'Looked {{time}}', {

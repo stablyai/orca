@@ -1,7 +1,7 @@
 // Shared output formatting for per-app chat CLI commands (`orca slack`, `orca lark`, ...).
-import type { CoreChatVerb } from '../../shared/connectors/chat-app-registry'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { formatFileSize } from '../../shared/text/format-bytes'
+import type { CoreChatVerb } from '#shared/connectors/chat-app-registry'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 export type RefView = { ref: string; label: string }
 type MessageFile = { id: string; name: string; type?: string; size?: number }
@@ -12,6 +12,8 @@ export type ActionResult = {
   queued?: true
   url?: string
   note?: string
+  /** A staged file waits on this machine, by this name, until the person accepts it. */
+  offered?: string
   messages?: (RefView & {
     author: string
     app?: true

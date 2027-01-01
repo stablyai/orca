@@ -1,4 +1,4 @@
-import { TERMINAL_RUNTIME_CAPABILITIES } from '../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { TERMINAL_RUNTIME_CAPABILITIES } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { expect, it } from 'vitest'
 import {
   assertNotificationReplyTerminalSupport,

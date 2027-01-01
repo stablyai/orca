@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FileOpen, WorktreeSelector } from './files-target-params'
 
-export const RUNTIME_FILE_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
+const RUNTIME_FILE_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
 
 export function isValidRuntimeFileBase64(value: unknown): value is string {
   return (

@@ -2,7 +2,7 @@
 // right against both halves.
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { useIntlLocale } from '@/i18n/use-translate'
-import { middleEllipsis } from '../../../../../shared/text/middle-ellipsis'
+import { middleEllipsis } from '#shared/text/middle-ellipsis'
 
 let measureContext: CanvasRenderingContext2D | null | undefined
 
@@ -18,6 +18,12 @@ function textWidth(text: string, { font, letterSpacing }: MeasuredFont): number 
   // The context is shared and ignores "normal", so reset it explicitly rather than keep the last value.
   measureContext.letterSpacing = letterSpacing === 'normal' ? '0px' : letterSpacing
   return measureContext.measureText(text).width
+}
+
+function measuredFont(style: CSSStyleDeclaration): MeasuredFont {
+  const font =
+    style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  return { font, letterSpacing: style.letterSpacing }
 }
 
 export function MiddleEllipsisLabel({
@@ -37,13 +43,13 @@ export function MiddleEllipsisLabel({
       return
     }
     const measure = (width: number): void => {
-      const style = getComputedStyle(element)
+      const { font, letterSpacing } = measuredFont(getComputedStyle(element))
       setBox((previous) =>
         previous?.width === width &&
-        previous.font === style.font &&
-        previous.letterSpacing === style.letterSpacing
+        previous.font === font &&
+        previous.letterSpacing === letterSpacing
           ? previous
-          : { width, font: style.font, letterSpacing: style.letterSpacing }
+          : { width, font, letterSpacing }
       )
     }
     const observer = new ResizeObserver(([entry]) => measure(entry?.contentRect.width ?? 0))

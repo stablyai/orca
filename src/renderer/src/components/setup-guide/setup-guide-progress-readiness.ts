@@ -9,7 +9,7 @@ export type SetupScriptProbeState = {
   hasSetupScript: boolean
 }
 
-export type SetupGuideProgressReadinessInput = {
+type SetupGuideProgressReadinessInput = {
   refreshEnabled: boolean
   settingsLoaded: boolean
   preflightStatusChecked: boolean

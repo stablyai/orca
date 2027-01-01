@@ -1,14 +1,14 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 import type {
   WindowOwnershipSnapshot,
   WindowWorkspaceRef
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   readWindowKeyArgument,
   readWindowKindArgument
-} from '../../../shared/window-ownership/window-identity-arguments'
+} from '#shared/window-ownership/window-identity-arguments'
 import {
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
@@ -37,13 +37,13 @@ import {
   type OwnershipSendNotesSettledNotice,
   type OwnershipSendNotesToAgentRequest,
   type WindowDropHighlight
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   FLOATING_DRAG_ROW_PLATFORMS,
   OWNERSHIP_FLOATING_ROW_CHANNEL,
   OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL,
   type FloatingRowEvent
-} from '../../../shared/window-ownership/floating-drag-row-contract'
+} from '#shared/window-ownership/floating-drag-row-contract'
 import type { WindowOwnershipApi } from './ownership-api'
 
 export const ownershipApi: WindowOwnershipApi = {
@@ -76,7 +76,7 @@ export const ownershipApi: WindowOwnershipApi = {
       callback(state)
     return subscribeToIpc(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, listener)
   },
-  listOtherWindowTabs: () => ipcRenderer.invoke('ownership:listOtherWindowTabs'),
+  listOtherWindowTabs: (alsoIn) => ipcRenderer.invoke('ownership:listOtherWindowTabs', alsoIn),
   onChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowOwnershipSnapshot): void =>
       callback(snapshot)

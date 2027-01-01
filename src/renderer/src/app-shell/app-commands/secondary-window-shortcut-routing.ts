@@ -124,7 +124,7 @@ type ShortcutState = Pick<
   'keybindings' | 'terminalShortcutPolicy' | 'floatingWorkspaceShortcutsActive' | 'pluginCommands'
 >
 
-export type SecondaryWindowShortcutRouter = (
+type SecondaryWindowShortcutRouter = (
   event: KeyboardEvent,
   detected: DetectedDoubleTap | null,
   state: ShortcutState

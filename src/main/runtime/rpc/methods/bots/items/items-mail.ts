@@ -3,12 +3,12 @@
 // note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
 // changes only show the passive chat note without waking the bot.
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { botItemEventId, type BotItemActor } from '../../../../../../shared/bots/items/bot-items'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
-import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/items/bot-item-mail-sender'
+import type { Bot } from '#shared/bot-types'
+import { botItemEventId, type BotItemActor } from '#shared/bots/items/bot-items'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
+import { nativeChatBotNoteAskedItems } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { isAnother, whomByAccess } from '../../../../../bots/turns/bot-read-for'
 import { botMailSession, botMailSessionStillCurrent } from '../../../../../bots/chats/bot-mail-chat'
 import {
@@ -26,12 +26,13 @@ import {
   getAgentSessionAttachmentStore
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentReferences } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import type { BotItemNoteBy } from '../../../../../../shared/bots/items/bot-item-note'
-import { normalizeBotItemOwner } from '../../../../../../shared/bots/items/bot-item-owner'
+import type { BotItemNoteBy } from '#shared/bots/items/bot-item-note'
+import { normalizeBotItemOwner } from '#shared/bots/items/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
   botItemMailImages,
+  botItemMailPayloadChanges,
   botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
@@ -224,6 +225,21 @@ export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   owed: BotItemMail
 ): Promise<boolean> {
+  // Settling an answered question must not tell a waiting worker its coordinator stopped before the answer's mail lands.
+  const releases = answeredChatQuestions(owed.changes).map(({ sessionId }) =>
+    runtime.parts.bots.holdQuestionSession(sessionId)
+  )
+  try {
+    return await mailBotItemChanges(runtime, owed)
+  } finally {
+    releases.forEach((release) => release())
+  }
+}
+
+async function mailBotItemChanges(
+  runtime: OrcaRuntimeService,
+  owed: BotItemMail
+): Promise<boolean> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = botItemMailId(owed.id)
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
@@ -310,11 +326,13 @@ export async function sendBotItemMail(
       ({ event }) => event.actor.kind === 'owner' && !event.actor.person
     )
     const payload = JSON.stringify({
-      botItems: owed.changes.map(({ event, item }) => ({
+      botItems: botItemMailPayloadChanges(owed.changes).map(({ event, item }) => ({
         uid: item.uid,
         number: item.number,
         eventId: botItemEventId(event.id),
-        kind: event.kind
+        kind: event.kind,
+        closed: event.data.closed,
+        ...(event.actor.kind === 'owner' ? { byPerson: true } : {})
       })),
       ...(itemOwner ? { itemOwner } : {}),
       ...(ownerSourced ? { ownerSourced: true } : {}),

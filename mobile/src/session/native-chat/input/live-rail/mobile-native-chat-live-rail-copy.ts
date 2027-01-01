@@ -1,9 +1,9 @@
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import {
   workerActivityBadgeLabel,
   workerDockActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+} from '#shared/orchestration/workers/worker-activity-badge'
 import { mobileAgentChildRowName } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import type {
   LiveRailPill,

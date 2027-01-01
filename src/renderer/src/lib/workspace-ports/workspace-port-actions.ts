@@ -29,19 +29,19 @@ import {
   type WorkspacePortScanPublisher
 } from './workspace-port-scan-refresh'
 import { browserUrlForPort } from './workspace-port-urls'
-import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { canOpenWorkspaceBrowserTabOnRuntime } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { useAppStore } from '@/store/index'
 import { openWorkspacePortInStreamedBrowser } from './workspace-port-remote-browser-open'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
   WorkspacePortKillResult,
   WorkspacePortScanResult
-} from '../../../../shared/workspace/ports/workspace-ports'
-import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/workspace/ports/workspace-ports'
+import type { LocalhostWorktreeLabelRoute } from '#shared/workspace/ports/localhost-worktree-labels'
+import { errorMessage } from '#shared/errors/error-message'
 import { sleep } from '#shared/timers/sleep'
 
 const WORKSPACE_PORT_STOP_SETTLE_MS = 500
@@ -247,7 +247,7 @@ export async function refreshWorkspacePortScanAfterStop(
   if (!first) {
     return { ok: true }
   }
-  args.setWorkspacePortScanRefreshing(true)
+  args.setWorkspacePortScanRefreshing(first.key, true)
   try {
     let firstScan: WorkspacePortScanResult
     try {
@@ -285,7 +285,7 @@ export async function refreshWorkspacePortScanAfterStop(
     return { ok: true }
   } finally {
     first.release()
-    args.setWorkspacePortScanRefreshing(false)
+    args.setWorkspacePortScanRefreshing(first.key, false)
   }
 }
 

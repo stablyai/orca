@@ -7,7 +7,7 @@ const SCREEN_SWITCH = /\x1b(?:\[\?([\d;]*)([hl])|\[(3)J|c)/g
 const UNFINISHED_SEQUENCE = /\x1b(?:\[(?:\?[\d;]*|3)?)?$/
 const ALTERNATE_SCREEN_MODES = new Set(['47', '1047', '1049'])
 
-export type DrainedOutputScreen = {
+type DrainedOutputScreen = {
   /** A full-screen program was already open when the first record was written. */
   startsInAlternate: boolean
   /** A clear in a full-screen program leaves the rows below it alone. */

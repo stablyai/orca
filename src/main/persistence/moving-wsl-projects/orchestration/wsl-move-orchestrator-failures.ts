@@ -4,6 +4,7 @@
  * Failures that paused nothing (the host unreachable or out of date) back off on their own.
  */
 import type {
+  WslMoveOpenTerminals,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
@@ -13,10 +14,10 @@ import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-sta
 /** Delay after failed attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [30 * 60_000, 6 * 60 * 60_000] as const
 /** A first pause that failed and was undone is often a passing clash with something just opened. */
-export const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 2 * 60_000
+const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 2 * 60_000
 export const WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS.length + 1
 /** Delay once the attempts are spent, when something merely changed meanwhile. */
-export const WSL_MOVE_ORCHESTRATOR_DAILY_RETRY_MS = 24 * 60 * 60_000
+const WSL_MOVE_ORCHESTRATOR_DAILY_RETRY_MS = 24 * 60 * 60_000
 /** Delay after the nth failure in a row that paused nothing; the last repeats, never parks. */
 export const WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS = [
   5 * 60_000,
@@ -118,12 +119,19 @@ function uncountedWait(
 
 export function failedAttempt(
   record: WslMoveOrchestratorRecord,
-  failure: { reason: string; error?: string; detail?: string; undone?: true },
+  failure: {
+    reason: string
+    error?: string
+    detail?: string
+    openTerminals?: WslMoveOpenTerminals
+    undone?: true
+  },
   now: number,
   appVersion: string,
   paused: boolean
 ): WslMoveOrchestratorRecord {
   const { reason, error, detail } = failure
+  const open = failure.openTerminals ? { openTerminals: failure.openTerminals } : {}
   const attempts = record.attempts + 1
   // Once the attempts are spent, each pause costs a day.
   if (
@@ -158,7 +166,8 @@ export function failedAttempt(
       reason,
       retries: retries + 1,
       ...(error ? { error } : {}),
-      ...(detail ? { detail } : {})
+      ...(detail ? { detail } : {}),
+      ...open
     }
     return withWslMoveOrchestratorState(record, next, now)
   }
@@ -169,7 +178,7 @@ export function failedAttempt(
   if (isSpent && (record.oneMoreTryUsed || !wslMoveOnlyChanged(failure))) {
     return withWslMoveOrchestratorState(
       record,
-      { kind: 'parked', reason: 'attempts-exhausted' },
+      { kind: 'parked', reason: 'attempts-exhausted', ...open },
       now,
       { ...counted, oneMoreTryUsed: true }
     )
@@ -181,7 +190,13 @@ export function failedAttempt(
       : WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
   return withWslMoveOrchestratorState(
     record,
-    { kind: 'backoff', nextAttemptAt: now + delay, reason, ...(detail ? { detail } : {}) },
+    {
+      kind: 'backoff',
+      nextAttemptAt: now + delay,
+      reason,
+      ...(detail ? { detail } : {}),
+      ...open
+    },
     now,
     counted
   )

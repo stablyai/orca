@@ -20,7 +20,7 @@ export function isAccessibilityTreeMethod(method: string): boolean {
   return ACCESSIBILITY_TREE_METHODS.has(method)
 }
 
-export function isPasswordInputDescribeNodeResult(raw: unknown): boolean {
+function isPasswordInputDescribeNodeResult(raw: unknown): boolean {
   if (!isPlainRecord(raw) || !isPlainRecord(raw.node)) {
     return false
   }

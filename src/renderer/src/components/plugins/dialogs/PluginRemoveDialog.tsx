@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import { joinSentences } from '../../../../../shared/text/sentence-joining'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import {

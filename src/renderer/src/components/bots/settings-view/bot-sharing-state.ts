@@ -3,7 +3,7 @@ import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { BotShareLink } from '../sharing/use-bot-share-link'
 
-export type BotSharingState = {
+type BotSharingState = {
   /** Teammates with access or invited, by name; a declined one no longer counts. */
   teammates: string[]
   /** Its copy link is live; undefined while that isn't known yet. */

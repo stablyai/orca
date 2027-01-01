@@ -27,7 +27,7 @@ import {
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 
 /** The host a grant reads from, spelled as the editor's route for that host. */
-export function docPreviewGrantFileOwner(owner: DocPreviewGrantOwner): FileArtifactOwner {
+function docPreviewGrantFileOwner(owner: DocPreviewGrantOwner): FileArtifactOwner {
   return {
     executionHostId: toRuntimeExecutionHostId(owner.environmentId),
     runtimeEnvironmentId: owner.environmentId

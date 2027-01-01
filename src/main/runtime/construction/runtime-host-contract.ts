@@ -11,6 +11,7 @@ import type { RuntimeBrowser } from '../browser/runtime-browser-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { RuntimeMachineName } from '../hosts/platform-probe/runtime-machine-name'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { Late } from '../parts/late'
 import type { RuntimeInputs } from '../parts/runtime-inputs'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
@@ -24,6 +25,8 @@ import type { RuntimeStore } from './runtime-store-contract'
 
 /** The store, the inputs, and what identifies this runtime. */
 export type RuntimeHost = {
+  /** No window here: a headless server. */
+  servesWithoutWindow(): boolean
   readonly runtimeId: `${string}-${string}-${string}-${string}-${string}`
   readonly startedAt: number
   readonly store: RuntimeStore | null
@@ -63,6 +66,7 @@ export type RuntimeHostDeps = {
   inputs: RuntimeInputs
   window: RuntimeWindow
 
+  ptyHost: Late<PtyHost, 'ptyController'>
   records: Late<TerminalRecords, 'leaves' | 'windowTabs'>
   events: Late<RuntimeEvents, 'mobileNotifications'>
   agents: Late<PaneAgents, 'agentProjections'>

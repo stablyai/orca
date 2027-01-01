@@ -15,7 +15,7 @@ import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-
 
 const AGENT_RESTART_SEED_READ_TIMEOUT_MS = 5_000
 
-export type ProviderTerminalBuffersHost = {
+type ProviderTerminalBuffersHost = {
   getController(): RuntimePtyController | null
   getLifecycleGeneration(ptyId: string): number
   /** False too once the PTY's generation is forgotten. */

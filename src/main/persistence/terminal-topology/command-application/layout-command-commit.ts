@@ -1,20 +1,17 @@
 // Apply routed-partition commands first while carrying in-memory editor views through saved-session loads.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
   LayoutCommandResult,
   LayoutEffects
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import {
-  paneKeyOf,
-  type WorkspaceLayout
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { paneKeyOf, type WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { TerminalLeafMoveRequest } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import {

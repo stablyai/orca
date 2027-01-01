@@ -14,10 +14,10 @@ export const NATIVE_CHAT_ORCA_STOP_COPY = {
   unnamedServer: 'the remote server'
 } as const
 
-export type NativeChatOrcaStopCopyId = keyof typeof NATIVE_CHAT_ORCA_STOP_COPY
+type NativeChatOrcaStopCopyId = keyof typeof NATIVE_CHAT_ORCA_STOP_COPY
 export type NativeChatOrcaStopSay = (id: NativeChatOrcaStopCopyId, machine?: string) => string
 
-export const sayNativeChatOrcaStopEnglish: NativeChatOrcaStopSay = (id, machine) =>
+const sayNativeChatOrcaStopEnglish: NativeChatOrcaStopSay = (id, machine) =>
   machine === undefined
     ? NATIVE_CHAT_ORCA_STOP_COPY[id]
     : NATIVE_CHAT_ORCA_STOP_COPY[id].replace('{{machine}}', () => machine)

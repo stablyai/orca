@@ -15,7 +15,7 @@ const OWNERSHIP_PROOF_MAX_BACKOFF_MS = 1_000
 
 let ownerIdentity: Promise<ProviderProcessIdentityRead> | undefined
 
-export type ProviderOwnershipLaunchRows = {
+type ProviderOwnershipLaunchRows = {
   owner: ProviderProcessRow
   leader: ProviderProcessRow
   watcher: ProviderProcessRow

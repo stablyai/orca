@@ -1,6 +1,6 @@
 import { windowsProcessTreeAddon } from './windows-process-table'
 
-export type WindowsSuspendedSpawn =
+type WindowsSuspendedSpawn =
   | { ok: true; pid: number; process: unknown; brokeAway: boolean; assigned: boolean }
   | { ok: false; step: string; code: number }
 

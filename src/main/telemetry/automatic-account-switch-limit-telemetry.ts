@@ -17,8 +17,7 @@ import type {
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason,
   AutomaticAccountSwitchRuntime,
-  AutomaticAccountSwitchSurface,
-  AutomaticAccountSwitchingSettingSource
+  AutomaticAccountSwitchSurface
 } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import {
   clampAutomaticSwitchHop,
@@ -68,6 +67,38 @@ type Limit = {
 )
 const DEFAULT_MAX_DEDUPED_LIMIT_KEYS = 512
 
+type AttemptDecision = AutomaticAccountSwitchReason | 'moved'
+
+/** What one decision is reported as: why, which skip that was, and how the attempt ended. */
+function classifyAttempt(
+  decision: AttemptDecision,
+  external: boolean | undefined,
+  skip: Pick<AutomaticAccountSwitchSkip, 'reason'> | undefined,
+  threw: boolean
+) {
+  const reason: AttemptDecision =
+    external && !skip && decision !== 'moved' && !threw ? 'external_login' : decision
+  const skipReason =
+    skip && skip.reason !== 'stays-on-profile'
+      ? skip.reason
+      : reason === 'external_login' ||
+          reason === 'source_unknown' ||
+          reason === 'not_eligible' ||
+          reason === 'chain_limit' ||
+          reason === 'child_work_active'
+        ? reason
+        : undefined
+  const outcome: AutomaticAccountSwitchAttemptProps['outcome'] =
+    reason === 'moved'
+      ? 'moved'
+      : skipReason
+        ? 'skipped'
+        : reason === 'person_or_newer_work' || reason === 'unnamed'
+          ? 'superseded'
+          : 'failed'
+  return { reason, skipReason, outcome }
+}
+
 /** Bounded FIFO deduper so each (run, limit event) emits at most once without unbounded growth. */
 export class AutomaticSwitchLimitReachedDeduper {
   private readonly seen = new Map<string, Limit>()
@@ -105,24 +136,27 @@ export class AutomaticSwitchLimitReachedDeduper {
   }
 
   private reportLimit(limit: Limit): boolean {
-    if (limit.surface === 'chat' && !limit.switchingOn(limit.provider)) {
-      return false
-    }
+    const enabled =
+      limit.surface === 'terminal'
+        ? limit.automaticSwitchingEnabled
+        : limit.switchingOn(limit.provider)
     if (!limit.reported) {
+      // Keep the existing chat sample scoped to hosts with the main switch on.
+      if (limit.surface === 'chat' && !enabled && !limit.switchingOn()) {
+        return false
+      }
       limit.reported = true
-      trackAutomaticAccountSwitchLimitReached(
-        limit.surface === 'terminal' ? limit : { ...limit, automaticSwitchingEnabled: true }
-      )
+      trackAutomaticAccountSwitchLimitReached({ ...limit, automaticSwitchingEnabled: enabled })
       limit.repeatAccount = undefined
     }
-    return true
+    return enabled
   }
 
   attempt(
     id: string,
     cut: HostUsageLimitCut,
     now: number,
-    decision: AutomaticAccountSwitchReason | 'moved',
+    decision: AttemptDecision,
     hop = 0,
     skip?: Pick<AutomaticAccountSwitchSkip, 'reason'> & {
       room?: AutomaticAccountSwitchCooldownRoom
@@ -144,26 +178,7 @@ export class AutomaticSwitchLimitReachedDeduper {
     ) {
       return
     }
-    const reason =
-      limit.external && !skip && decision !== 'moved' && !threw ? 'external_login' : decision
-    const skipReason =
-      skip && skip.reason !== 'stays-on-profile'
-        ? skip.reason
-        : reason === 'external_login' ||
-            reason === 'source_unknown' ||
-            reason === 'not_eligible' ||
-            reason === 'chain_limit' ||
-            reason === 'child_work_active'
-          ? reason
-          : undefined
-    const outcome =
-      reason === 'moved'
-        ? 'moved'
-        : skipReason
-          ? 'skipped'
-          : reason === 'person_or_newer_work' || reason === 'unnamed'
-            ? 'superseded'
-            : 'failed'
+    const { reason, skipReason, outcome } = classifyAttempt(decision, limit.external, skip, threw)
     if (
       previous === reason &&
       outcome === limit.outcome &&
@@ -244,17 +259,6 @@ export class AutomaticSwitchLimitReachedDeduper {
   }
 }
 
-export function trackAutomaticAccountSwitchingSettingChanged(
-  enabled: boolean,
-  source: AutomaticAccountSwitchingSettingSource
-): void {
-  try {
-    track('automatic_account_switching_setting_changed', { enabled, source })
-  } catch {
-    // Telemetry never breaks settings persistence.
-  }
-}
-
 export function noteChatUsageLimitReached(
   deduper: AutomaticSwitchLimitReachedDeduper,
   id: string,
@@ -295,21 +299,4 @@ export function noteChatUsageLimitReached(
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',
     switchingOn: (provider) => auto?.isAutomaticAccountSwitchingOn?.(provider) === true
   })
-}
-
-export function trackAutomaticAccountSwitchingSettingUpdate(
-  before: { automaticAccountSwitching?: boolean },
-  after: { automaticAccountSwitching?: boolean },
-  updates: { automaticAccountSwitching?: boolean | null; experimentalAccountSwitching?: boolean },
-  source: AutomaticAccountSwitchingSettingSource = 'settings'
-): void {
-  const touched =
-    updates.automaticAccountSwitching !== undefined ||
-    updates.experimentalAccountSwitching === false
-  if (
-    touched &&
-    (before.automaticAccountSwitching === true) !== (after.automaticAccountSwitching === true)
-  ) {
-    trackAutomaticAccountSwitchingSettingChanged(after.automaticAccountSwitching === true, source)
-  }
 }

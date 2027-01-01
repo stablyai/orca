@@ -38,7 +38,7 @@ import {
 
 export { resolveCheckMailAudience, type CheckMailAudience }
 
-export type RunMailboxAudienceReader = {
+type RunMailboxAudienceReader = {
   audience: CheckMailAudience
   filterMessages: (messages: readonly MessageRow[]) => MessageRow[]
   selectDeliveryIds: (limit: number, wakeTypes?: MessageType[]) => AudienceDeliverySelection

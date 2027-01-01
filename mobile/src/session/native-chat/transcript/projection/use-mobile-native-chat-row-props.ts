@@ -21,8 +21,6 @@ export type MobileNativeChatTurnRow = {
   turnStatusAbove?: boolean
   /** Between the row's words and its steps. */
   turnStatusWithin?: boolean
-  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
-  turnStatusLive?: true
   turnExpanded: boolean
   turnKey?: string
   /** The row is the user message its turn starts from, whether or not the turn folds. */
@@ -42,6 +40,8 @@ export type MobileNativeChatTurnRow = {
   /** The space between the row's turn line and the rest of it. */
   turnStatusGap?: number
   foldedAway?: boolean
+  /** A step of a turn that ended while the reader was up in it: it folds once they leave. */
+  keptOpen?: true
   hasReceipt?: boolean
   openReasoning?: ReadonlySet<string>
   mayStillGrow: boolean

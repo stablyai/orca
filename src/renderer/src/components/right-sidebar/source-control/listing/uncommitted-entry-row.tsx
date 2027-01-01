@@ -1,13 +1,13 @@
 import React from 'react'
 import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinGitFilePath } from '@/lib/path'
+import { getGitPathDisplay, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { ActionButton } from './action-button'
 import { ConflictBadge } from './conflict-badge'
 import {
@@ -24,8 +24,8 @@ import {
   canUnstageStatusEntry,
   getConflictResolutions,
   type ConflictResolution
-} from '../../../../../../shared/source-control/listing/source-control-entry-actions'
-import { isSubmoduleWorktreeOnlyChange } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-entry-actions'
+import { isSubmoduleWorktreeOnlyChange } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { toPermanentSourceControlRowOpenEvent, type SourceControlRowOpenEvent } from './split-open'
 import {
   getSourceControlRowHighlightClass,
@@ -36,7 +36,7 @@ import {
   getSubmoduleWorktreeOnlyTooltip
 } from './row-layout'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 
 export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   entryKey,
@@ -83,10 +83,11 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
 }): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const fileName = basename(entry.path)
-  const parentDir = dirname(entry.path)
-  const dirPath = parentDir === '.' ? '' : parentDir
+  const { fileName, dirPath } = getGitPathDisplay(entry.path)
   const isUnresolvedConflict = entry.conflictStatus === 'unresolved'
+  // A change made after the resolution was staged, or the resolution unstaged again, still has to be staged.
+  const showsConflictBadge =
+    isUnresolvedConflict || (entry.conflictStatus === 'resolved_locally' && entry.area === 'staged')
   const isSubmoduleWorktreeOnly = isSubmoduleWorktreeOnlyChange(entry)
   const conflictLabel = entry.conflictKind
     ? getLocalizedConflictKindLabel(entry.conflictKind, t)
@@ -218,7 +219,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <span className="tabular-nums">{commentCount}</span>
           </span>
         )}
-        {entry.conflictStatus ? (
+        {showsConflictBadge ? (
           <ConflictBadge entry={entry} />
         ) : (
           <>
@@ -235,7 +236,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           className={cn(
             SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS,
             // Leaves the conflict badge's slot free so its tooltip stays reachable.
-            entry.conflictStatus && 'pr-7 pl-1'
+            showsConflictBadge && 'pr-7 pl-1'
           )}
         >
           {conflictResolutions.map((resolution) => (

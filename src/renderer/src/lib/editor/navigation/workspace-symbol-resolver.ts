@@ -2,9 +2,9 @@ import type {
   SearchFileResult,
   SearchOptions,
   SearchResult
-} from '../../../../../shared/file-search/code-search-types'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+} from '#shared/file-search/code-search-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { isTestCodePath } from '#shared/git/status/test-code-path'
 import { isRuntimeFileSearchTextWithinLimit } from '@/runtime/files/search/runtime-file-search-bounds'
 import { createParsedLineReader } from './parsed-source-lines'
@@ -36,12 +36,12 @@ export type WorkspaceSymbolHit = {
   lineContent: string
 }
 
-export type WorkspaceSymbolSearchHost = {
+type WorkspaceSymbolSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
 }
 
-export type SearchWorkspaceSymbolsRequest = {
+type SearchWorkspaceSymbolsRequest = {
   worktreePath: string
   query: string
   /** Applies to each search, separately to object functions, so the final hits always include the first ones. */
@@ -80,7 +80,7 @@ function isTestFile(relativePath: string, family: LanguageFamilyId): boolean {
 }
 
 /** Scores how closely a symbol name matches `query` (0 = no match, higher = better). */
-export function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
+function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
   const query = rawQuery.trim()
   if (!query || !symbolName) {
     return 0

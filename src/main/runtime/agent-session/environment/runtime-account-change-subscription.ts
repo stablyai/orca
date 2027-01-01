@@ -1,4 +1,4 @@
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from './runtime-account-snapshot'
@@ -7,7 +7,7 @@ import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,
   type AccountUsageUpdate
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+} from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 
 /** Republishes the account stream on usage, data-account and account-name changes. */
 export function subscribeRuntimeAccountChanges(

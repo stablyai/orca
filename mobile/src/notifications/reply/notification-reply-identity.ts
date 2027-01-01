@@ -1,5 +1,5 @@
 import type * as Notifications from 'expo-notifications'
-import { sha256 } from '../../../../src/shared/hashing/sha256'
+import { sha256 } from '#shared/hashing/sha256'
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
 import { readNativeNotificationData } from '../payload-identity/native-notification-data'
 

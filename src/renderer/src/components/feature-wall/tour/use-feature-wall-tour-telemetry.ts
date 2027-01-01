@@ -8,13 +8,13 @@ import type { EventProps } from '#shared/telemetry/telemetry-event-classificatio
 import type { FeatureWallOpenSourceTelemetry } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { track } from '@/diagnostics/telemetry/telemetry'
 
-export type FeatureWallTourTelemetryState = {
+type FeatureWallTourTelemetryState = {
   open: boolean
   openedAtMs: number
   exitAction: FeatureWallExitAction
 }
 
-export function createFeatureWallTourTelemetryState(): FeatureWallTourTelemetryState {
+function createFeatureWallTourTelemetryState(): FeatureWallTourTelemetryState {
   return {
     open: false,
     openedAtMs: 0,
@@ -22,7 +22,7 @@ export function createFeatureWallTourTelemetryState(): FeatureWallTourTelemetryS
   }
 }
 
-export function openFeatureWallTourTelemetrySession(
+function openFeatureWallTourTelemetrySession(
   state: FeatureWallTourTelemetryState,
   nowMs: number
 ): boolean {
@@ -35,7 +35,7 @@ export function openFeatureWallTourTelemetrySession(
   return true
 }
 
-export function buildFeatureWallClosedTelemetry(
+function buildFeatureWallClosedTelemetry(
   state: FeatureWallTourTelemetryState,
   nowMs: number,
   source: FeatureWallOpenSourceTelemetry,
@@ -62,7 +62,7 @@ export function buildFeatureWallClosedTelemetry(
   }
 }
 
-export function markFeatureWallTourExitAction(
+function markFeatureWallTourExitAction(
   state: FeatureWallTourTelemetryState,
   exitAction: FeatureWallExitAction
 ): void {

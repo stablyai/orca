@@ -2,7 +2,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { PaletteRetryButton } from '../rows/worktree-jump-palette-row-content'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { wslNotRunningRefusalDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 /** A stopped or unverifiable distro's refusal text, which names it; null for any other failure. */
 export function taskSearchWslRefusal(error: unknown): string | null {
@@ -11,26 +11,34 @@ export function taskSearchWslRefusal(error: unknown): string | null {
 
 export function WorktreeJumpPaletteTaskSearchStatus({
   loading,
+  searchingChats,
   failures,
   wslRefusals,
   onRetry
 }: {
   loading: boolean
+  searchingChats: boolean
   failures: readonly string[]
   /** Not-running refusals, which name the stopped distro; their Retry starts it. */
   wslRefusals: readonly string[]
   onRetry: () => void
 }) {
   const t = useTranslate()
-  if (!loading && !failures.length) {
+  if (!loading && !searchingChats && !failures.length) {
     return null
   }
   return (
     <div className="mx-3 my-2 flex items-center gap-2 text-xs text-muted-foreground" role="status">
-      {loading ? (
+      {loading || searchingChats ? (
         <>
           <LoadingSpinner className="size-3.5" />
-          <span>{t('worktreeJumpPalette.taskSearchLoading', 'Searching tasks…')}</span>
+          <span>
+            {!searchingChats
+              ? t('worktreeJumpPalette.taskSearchLoading', 'Searching tasks…')
+              : loading
+                ? t('worktreeJumpPalette.taskAndChatSearchLoading', 'Searching tasks and chats…')
+                : t('worktreeJumpPalette.chatSearchLoading', 'Searching chats…')}
+          </span>
         </>
       ) : (
         <>

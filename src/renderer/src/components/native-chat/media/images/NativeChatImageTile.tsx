@@ -18,7 +18,7 @@ import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   classifyRemoteImageRefBlock,
   isApprovedRemoteChatImageUrl
-} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+} from '#shared/native-chat/media/remote-chat-image-url'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import {
   ImageLabelChip,

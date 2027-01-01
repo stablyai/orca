@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppStoreActions } from './actions'
 import { useAppStore } from './index'
 import { subscribeRecordEntry } from './keyed-subscriptions/record-entry-subscriptions'

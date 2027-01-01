@@ -12,9 +12,9 @@ import { errorMessage } from '#shared/errors/error-message'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 
-export type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
+type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
 
-export type StructuredSessionRecoveryResolutionDeps = {
+type StructuredSessionRecoveryResolutionDeps = {
   store: AgentSessionRecordStore
   probeRecord: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   now: () => number

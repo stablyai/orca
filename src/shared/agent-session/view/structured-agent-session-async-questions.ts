@@ -80,7 +80,14 @@ export function shownStructuredAgentSessionAsyncQuestions(
             sourceRowId: awaiting.itemId,
             callSlot: 0,
             timestamp: null,
-            questions: [{ question: awaiting.text, multiSelect: false, options: [] }],
+            questions: [
+              {
+                question: awaiting.text,
+                multiSelect: false,
+                ...(awaiting.singlePick && awaiting.header ? { header: awaiting.header } : {}),
+                options: awaiting.singlePick ? (awaiting.options ?? []) : []
+              }
+            ],
             responseMode: 'message' as const
           }
         ]

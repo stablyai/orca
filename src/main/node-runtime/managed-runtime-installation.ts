@@ -7,8 +7,8 @@ import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation,
   ManagedRuntimeProgram
-} from '../../shared/agent-launch/installation/managed-runtime-install'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
@@ -16,7 +16,11 @@ import {
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
-import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import {
+  installFailureForClients,
+  installFailureText,
+  installRuntimeRelease
+} from './managed-runtime-release-install'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import {
   ManagedRuntimeAutoUpdater,
@@ -305,7 +309,12 @@ export class ManagedRuntimeInstallation {
       } else {
         this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
-        finish({ phase: 'failed', error: this.autoUpdater.failureText(text, before) })
+        const failure = deadline.aborted ? null : installFailureForClients(error)
+        finish({
+          phase: 'failed',
+          error: this.autoUpdater.failureText(text, before),
+          ...(failure && { failure })
+        })
       }
     } finally {
       run.unwatch?.()

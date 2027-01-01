@@ -1,6 +1,6 @@
 import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { z } from 'zod'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
+import { parseBotAddress } from '#shared/bot-roster'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
@@ -33,7 +33,7 @@ import {
 import {
   type ClientAskPayload,
   PeerMailMessageType
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
@@ -148,7 +148,7 @@ export async function sendClientAsk(args: {
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
   const forgetAsk = recordAsk(id, type.data, conversation.conversation_id)
-  if (type.data === 'question') {
+  if (type.data === 'question' || type.data === 'handoff') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
     // recorded first, as `send --on` does, and forgotten if the queue refuses it.
     recordPeerQuestionOut(db, {
@@ -157,7 +157,8 @@ export async function sendClientAsk(args: {
       environmentId,
       peerFingerprint: client.fingerprint,
       asker: caller.address,
-      threadId: params.threadId
+      threadId: params.threadId,
+      handoff: type.data === 'handoff'
     })
   }
   try {

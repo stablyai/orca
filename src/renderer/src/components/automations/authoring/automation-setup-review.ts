@@ -19,7 +19,7 @@ type SetupReviewSaveContext = {
 }
 
 /** Runs create from the automation's base, so approve the orca.yaml there, not the project checkout's. */
-export function approveAutomationSetup(
+function approveAutomationSetup(
   repoId: string,
   hostId: ExecutionHostId | undefined,
   baseBranch: string | null | undefined,

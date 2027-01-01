@@ -3,7 +3,7 @@ import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import type { DaemonSpawner } from '../../launch/daemon-spawner'
 
-export const DEFERRED_EMPTY_PROOF_TIMEOUT_MS = 3_000
+const DEFERRED_EMPTY_PROOF_TIMEOUT_MS = 3_000
 
 const activeStartupSpawners = new Set<DaemonSpawner>()
 const abandonedSpawners = new Set<DaemonSpawner>()

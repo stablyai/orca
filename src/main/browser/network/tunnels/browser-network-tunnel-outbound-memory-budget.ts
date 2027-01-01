@@ -1,5 +1,5 @@
-export const BROWSER_NETWORK_TUNNEL_HOST_MAX_OUTBOUND_BYTES = 32 * 1024 * 1024
-export const BROWSER_NETWORK_TUNNEL_PROCESS_MAX_OUTBOUND_BYTES = 128 * 1024 * 1024
+const BROWSER_NETWORK_TUNNEL_HOST_MAX_OUTBOUND_BYTES = 32 * 1024 * 1024
+const BROWSER_NETWORK_TUNNEL_PROCESS_MAX_OUTBOUND_BYTES = 128 * 1024 * 1024
 
 const DEFAULT_HOST_MAX_CLAIMS = 16_384
 const DEFAULT_PROCESS_MAX_CLAIMS = 65_536
@@ -12,7 +12,7 @@ const DEFAULT_PROCESS_MAX_HOSTS = 32
 const DEFAULT_CONTROL_FRAME_RESERVE_BYTES = 64 * 1024
 const DEFAULT_CONTROL_FRAME_RESERVE_CLAIMS = 64
 
-export type BrowserNetworkTunnelOutboundSocketMemory = {
+type BrowserNetworkTunnelOutboundSocketMemory = {
   canSend: (bytes: number, alreadyRetained?: boolean) => boolean
   release: () => void
 }

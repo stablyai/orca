@@ -13,7 +13,7 @@ import type { SystemResolverHealth } from '../protocol/daemon-rpc-contract'
 // Require repeated rejection as well as an elapsed observation window.
 const REQUIRED_CONSECUTIVE_REJECTIONS = 3
 
-export type MacosLoginSessionDeathWatchOptions = {
+type MacosLoginSessionDeathWatchOptions = {
   /** Bypass the PAM cache; null means the login wrapper does not apply. */
   probeLoginSession: (signal?: AbortSignal) => Promise<LoginPreflightOutcome | null>
   readResolverHealth: (signal?: AbortSignal) => Promise<SystemResolverHealth>

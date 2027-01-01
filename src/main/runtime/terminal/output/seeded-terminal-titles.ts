@@ -8,7 +8,7 @@ import {
   normalizeTerminalTitle
 } from '#shared/agent-status/title/agent-title-status'
 
-export type SeededTerminalTitlesHost = {
+type SeededTerminalTitlesHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLeaves(ptyId: string): readonly RuntimeLeafRecord[]
   getOrCreateTracker(ptyId: string): RuntimePtyTitleTrackerEntry['tracker']

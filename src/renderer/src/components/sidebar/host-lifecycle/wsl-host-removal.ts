@@ -5,10 +5,21 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { workspaceOwnerHostId } from '@/lib/workspace/ownership/workspace-row-owner-host'
+import {
+  dismissWslHostRefusalUnlessKept,
+  wslHostRefusalToast
+} from '@/runtime/hosts/wsl/wsl-host-refusal-toast'
 import { wslHostStopReasonMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 
+type WslHostRemovalOutcome = {
+  /** Its server may still run, so the host stays listed for another try. */
+  kept: boolean
+  /** A message already said how the removal ended. */
+  told: boolean
+}
+
 /** Stop terminals/server, remove records and refresh hosts; report anything still running that keeps the distro alive. */
-async function removeWslHostImpl(environmentId: string): Promise<void> {
+async function removeWslHostImpl(environmentId: string): Promise<WslHostRemovalOutcome> {
   const api = window.api.runtimeEnvironments?.wslHosts
   if (!api) {
     throw new Error(
@@ -19,6 +30,7 @@ async function removeWslHostImpl(environmentId: string): Promise<void> {
     )
   }
   const serverStop = await api.remove({ environmentId })
+  dismissWslHostRefusalUnlessKept(environmentId, serverStop)
   const state = useAppStore.getState()
   // Clear activation so the removed host stops receiving workspace calls, though its records remain listed.
   if (
@@ -28,11 +40,17 @@ async function removeWslHostImpl(environmentId: string): Promise<void> {
     state.setActiveWorktree(null)
   }
   state.setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
-  warnWslHostServerStop(serverStop)
+  return {
+    kept: !serverStop.stopped && serverStop.kept === true,
+    told: warnWslHostServerStop(environmentId, serverStop)
+  }
 }
 
 /** Says what a WSL host's Remove left behind; true when it warned. Shared by every Remove entry. */
-export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined): boolean {
+export function warnWslHostServerStop(
+  environmentId: string,
+  serverStop: WslHostServerStop | undefined
+): boolean {
   if (serverStop?.stopped === true && serverStop.keptForOtherDesktops?.length) {
     // Another Orca on this computer shares the server, so only this Orca let go of it.
     // Several unnamed peers all read "another Orca"; say it once.
@@ -61,6 +79,11 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
     )
     return true
   }
+  if (serverStop.kept && serverStop.reasonCode === 'removeChatsRunning') {
+    // Its own words: removing again never drops a host whose chat still runs.
+    toast.warning(wslHostStopReasonMessage(serverStop), wslHostRefusalToast(environmentId))
+    return true
+  }
   if (serverStop.kept) {
     // A stop Orca couldn't prove keeps the host listed, so Remove can retry it.
     toast.warning(
@@ -69,7 +92,7 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
         'Orca didn’t remove the host yet: {{value0}} Remove it again to retry; if Orca still can’t stop its server, it removes the host anyway. Or connect it to keep it.',
         { value0: wslHostStopReasonMessage(serverStop) }
       ),
-      { duration: Infinity }
+      wslHostRefusalToast(environmentId)
     )
     return true
   }
@@ -85,7 +108,7 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
   return true
 }
 
-export async function removeWslHost(environmentId: string): Promise<void> {
+export async function removeWslHost(environmentId: string): Promise<WslHostRemovalOutcome> {
   return runEnclosingWorktreeRemoval({ hostId: toRuntimeExecutionHostId(environmentId) }, () =>
     removeWslHostImpl(environmentId)
   )

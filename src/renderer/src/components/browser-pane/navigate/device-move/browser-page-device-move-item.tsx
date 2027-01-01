@@ -22,7 +22,7 @@ import {
   browserPageMoveTooltip
 } from './browser-page-device-move-copy'
 
-export type BrowserPageDeviceMoveTarget = {
+type BrowserPageDeviceMoveTarget = {
   browserPageId: string
   worktreeId: string
   environmentId: string
@@ -80,7 +80,7 @@ export function BrowserPageDeviceMoveItem({
   )
 }
 
-export function BrowserPageDeviceMoveMenuItem({
+function BrowserPageDeviceMoveMenuItem({
   destination,
   hostLabel,
   onSelect

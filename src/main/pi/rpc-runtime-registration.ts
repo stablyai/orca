@@ -1,4 +1,4 @@
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,

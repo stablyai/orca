@@ -70,6 +70,13 @@ it('names each text an older move left as its host does, and keeps other hostsâ€
   expect(new Set(kept.map(({ id }) => id)).size).toBe(3)
 })
 
+it('keeps an empty unsaved draft and leaves out files without a draft', () => {
+  move('move-1', 'retained')
+  const kept = list(false, [draft(''), { ...draft('clean'), dirtyDraftContent: undefined }])
+  expect(kept).toHaveLength(1)
+  expect(kept[0]?.file.dirtyDraftContent).toBe('')
+})
+
 it('leaves out what a move brought along itself, except other hostsâ€™ files', () => {
   move('move-1', 'retained')
   expect(list(true, [draft('one'), sshDraft]).map(({ file }) => file.dirtyDraftContent)).toEqual([

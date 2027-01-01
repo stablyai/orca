@@ -10,7 +10,8 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
  *  `attachment`: the stored file it names must be claimed by one of the teammate's own chats.
  *  `self`: bound to the caller's own connection (its Relay credential, its uploads, its phone).
  *  `bot-folder`: a read in the shared bot's home folder: the selector must name that folder, and the
- *  path must resolve (symlinks followed) inside it; nothing that follows symlinks out is allowed. */
+ *  path must resolve (symlinks followed) inside it; nothing that follows symlinks out is allowed.
+ *  `automation`: the automation it names must be one the teammate made on the shared bot, and stay on it. */
 export type BotShareMethodAccess =
   | { kind: 'chat'; sessionId: (params: unknown) => string | undefined }
   | { kind: 'bot'; botId: (params: unknown) => string | undefined }
@@ -18,6 +19,7 @@ export type BotShareMethodAccess =
   | { kind: 'self' }
   | { kind: 'attachment'; path: (params: unknown) => string | undefined }
   | { kind: 'bot-folder'; read: (params: unknown) => BotFolderRead | undefined }
+  | { kind: 'automation'; named: (params: unknown) => NamedAutomation | undefined }
 
 /** What a folder read names: the workspace selector, a path in it (absent for whole-folder reads), and
  *  whether it asks to follow symlinks. */
@@ -58,6 +60,25 @@ export const SHARE_BY_BOT_FOLDER: BotShareMethodAccess = {
   read: (params) => BotFolderParams.safeParse(params).data
 }
 
+/** The automation a call names, and the bot an edit moves it to. */
+type NamedAutomation = { id: string; toBotId?: string }
+const AutomationParams = lazyZodSchema(() =>
+  z.looseObject({
+    id: z.string().optional(),
+    automationId: z.string().optional(),
+    updates: z.looseObject({ bot: BotParams.optional() }).optional()
+  })
+)
+
+export const SHARE_BY_AUTOMATION: BotShareMethodAccess = {
+  kind: 'automation',
+  named: (params) => {
+    const named = AutomationParams.safeParse(params).data
+    const id = named?.id ?? named?.automationId
+    return id === undefined ? undefined : { id, toBotId: named?.updates?.bot?.botId }
+  }
+}
+
 /** The methods that name nothing: each needs its view in `botShareScopedView`, or the build fails. */
 export const BOT_SHARE_SCOPED_METHODS = [
   'bots.list',
@@ -74,7 +95,8 @@ export const BOT_SHARE_SCOPED_METHODS = [
   'bots.lark.state',
   'bots.plugin.state',
   'bots.teams.offered',
-  'google.status'
+  'google.status',
+  'automation.list'
 ] as const
 export type BotShareScopedMethod = (typeof BOT_SHARE_SCOPED_METHODS)[number]
 export const SHARE_SCOPED: BotShareMethodAccess = { kind: 'scoped' }

@@ -95,6 +95,8 @@ export type RuntimeClientEvent =
   /** Activity's read / clear / unread marks changed on this host; clients read what changed since their revision. Old clients drop it. */
   /** `accountId`: a workspace teammate's own marks moved, delivered to that teammate alone. */
   | { type: 'activityMarksChanged'; accountId?: string }
+  /** This host's done, snoozed or closed threads changed; desktops read them again. Old clients drop it. */
+  | { type: 'threadsChanged' }
   /** A paired computer handed back replies to this host's agents' asks; their cards re-read. Old clients drop it. */
   | { type: 'peerMailReturned' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */

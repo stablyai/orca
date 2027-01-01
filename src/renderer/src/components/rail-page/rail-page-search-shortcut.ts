@@ -39,7 +39,7 @@ function isSearchControlVisible(control: HTMLInputElement | HTMLButtonElement | 
   )
 }
 
-export type RailPageSearchShortcutContext = {
+type RailPageSearchShortcutContext = {
   target: EventTarget | null
   root: HTMLElement | null
   input: HTMLInputElement | null
@@ -50,7 +50,7 @@ export type RailPageSearchShortcutContext = {
 }
 
 /** Whether a matched ⌘F should focus this page's search. Pure so the rules are testable. */
-export function shouldFocusRailPageSearch({
+function shouldFocusRailPageSearch({
   target,
   root,
   input,

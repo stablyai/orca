@@ -8,7 +8,7 @@ import {
 } from '../../git/refs/resolution/exact-ref-probe'
 import { iterateLines } from '#shared/text/line-iteration'
 
-export type PullRequestGitExec = (
+type PullRequestGitExec = (
   args: string[],
   options?: { maxBuffer?: number; timeoutMs?: number }
 ) => Promise<{ stdout: string; stderr?: string }>
