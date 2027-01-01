@@ -85,6 +85,7 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'session',
     listingNamesConfiguredModel: true,
     inPrivateFolder: true,
+    listsOnDemand: true,
     argsInSessionFolder: (_folder, args) => [...args, '--no-session-persistence']
   },
   instructions: deliverCodeBuddyInstructions,
