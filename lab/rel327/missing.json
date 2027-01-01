@@ -1,24 +1,16 @@
 {
- "atOnce": 2,
- "rule": "rule-nonode.txt",
+ "atOnce": 1,
+ "rule": "rule-nonode.txt: again with the fix",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "Q",
-   "build": 53068120237,
-   "version": "1.4.329-hourly.202701010300",
-   "n": "-card"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "Q",
-   "build": 53033639802,
-   "version": "1.4.329-hourly.202612311100",
-   "n": "-main"
+   "part": "K",
+   "cases": "4 10 13 14",
+   "build": 53086935120,
+   "version": "1.4.329-hourly.202701010400",
+   "n": "-fix"
   }
  ]
 }
