@@ -17,7 +17,7 @@ import {
 } from './workspace-unread-flag'
 import { forgetMarkerRaise, holdFlagAgain, noteMarkerRaisesOpened } from './workspace-marker-raises'
 import { isWorkspaceFlagSet, onScreenHostId } from './workspace-unread-flag-reads'
-import { paneKeyTabId } from './workspace-live-markers'
+import { isTabMarkedUnreadByUser, paneKeyTabId } from './workspace-live-markers'
 import { workspaceAgentPaneKeys } from './workspace-agent-pane-index'
 import {
   workspaceMarkerTabIdsForHost,
@@ -56,7 +56,10 @@ export const createWorkspaceAttentionSlice: StateCreator<
   const markTabUnread = (tabId: string, reason: AgentAttentionUnreadReason): void => {
     holdFlagAgain(set, tabId)
     const state = get()
-    if (state.unreadTerminalTabs[tabId]) {
+    if (
+      state.unreadTerminalTabs[tabId] &&
+      (reason !== 'manual-mark-unread' || isTabMarkedUnreadByUser(state, tabId))
+    ) {
       return
     }
     // Terminal tab IDs and structured-chat unified IDs both own markers; SortableTab/findRenamableUnifiedTab use the same pair.
@@ -164,7 +167,34 @@ export const createWorkspaceAttentionSlice: StateCreator<
       }
       markCompletionUnread(subjectKey, reason)
     },
-    readOnScreenAttention: ({ workspaceIds, targets }, { screenArrived, markersRead }) => {
+    setTabUnreadByUser: ({ worktreeId, tabId, sessionId }, isUnread) => {
+      if (isUnread) {
+        markWorkspaceUnreadFlag(set, get, worktreeId, true)
+        markTabUnread(tabId, 'manual-mark-unread')
+        return
+      }
+      const paneTabId = sessionId === undefined ? tabId : chatPaneAddressTabId(sessionId)
+      const removed = removeAndDismiss([tabId], { ofTabs: [paneTabId] })
+      settleWorkspaceUnreadFlag(set, get, worktreeId, 'markers')
+      // A completion can outlive its agent's status row; its host still needs the read.
+      const paneKeys = new Set([
+        ...(removed?.paneKeys ?? []),
+        ...workspaceAgentPaneKeys(get(), worktreeId).filter(
+          (paneKey) => paneKeyTabId(paneKey) === paneTabId
+        )
+      ])
+      if (paneKeys.size > 0) {
+        get().acknowledgeAgents([...paneKeys], undefined, 'explicit')
+      }
+    },
+    readOnScreenAttention: (
+      { workspaceIds, targets: shown },
+      { screenArrived, returnedTabIds, markersRead }
+    ) => {
+      // Marking a tab on screen would otherwise be undone by the next scan, or by another split.
+      const targets = shown.filter(
+        ({ tabId }) => returnedTabIds?.has(tabId) || !isTabMarkedUnreadByUser(get(), tabId)
+      )
       // Arriving fulfils "come back to this", even while other tabs still hold markers.
       if (screenArrived) {
         const state = get()

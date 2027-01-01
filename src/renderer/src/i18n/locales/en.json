@@ -26192,6 +26192,10 @@
           "regeneratingTitle": "Regenerating Title…",
           "regenerateTitleFailed": "Couldn't regenerate tab title"
         },
+        "TabUnreadMenuItem": {
+          "markRead": "Mark as Read",
+          "markUnread": "Mark as Unread"
+        },
         "BrowserTab": {
           "moveToSplit": "Move to split",
           "closeOthers": "Close others",

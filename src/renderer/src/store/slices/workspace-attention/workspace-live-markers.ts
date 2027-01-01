@@ -28,6 +28,14 @@ export function markerTabAddressId(tab: MarkerTab): string {
   return tab.sessionId === null ? tab.id : chatPaneAddressTabId(tab.sessionId)
 }
 
+/** The user marked this tab unread, so only coming back to it or Mark as read clears it. */
+export function isTabMarkedUnreadByUser(
+  sources: { unreadTerminalTabs: MarkerRecord },
+  tabId: string
+): boolean {
+  return sources.unreadTerminalTabs[tabId] === 'manual-mark-unread'
+}
+
 /** Pane keys are `${tabId}:${leafId}` and tab ids never contain ":". */
 export function paneKeyTabId(paneKey: string): string | null {
   const separator = paneKey.indexOf(':')

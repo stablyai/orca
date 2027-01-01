@@ -1,4 +1,5 @@
 import {
+  focusedAutoAckTabIds,
   onScreenWorkspaceIds,
   resolveAutoAckTabTargets,
   type AutoAckTabTarget
@@ -31,7 +32,10 @@ import {
   isWorkspaceFlagSet,
   onScreenHostId
 } from '@/store/slices/workspace-attention/workspace-unread-flag-reads'
-import { paneKeyTabId } from '@/store/slices/workspace-attention/workspace-live-markers'
+import {
+  isTabMarkedUnreadByUser,
+  paneKeyTabId
+} from '@/store/slices/workspace-attention/workspace-live-markers'
 import { chatPaneAddressTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 import type { ClientWorkspaceViewReporter } from './client-workspace-view-report'
@@ -55,7 +59,11 @@ type OnScreenAttentionEnvironment = {
   viewReporter?: ClientWorkspaceViewReporter
 }
 
-function hasMarkersOnScreen(s: AppState, targets: readonly AutoAckTabTarget[]): boolean {
+function hasMarkersOnScreen(
+  s: AppState,
+  targets: readonly AutoAckTabTarget[],
+  returnedTabIds: ReadonlySet<string>
+): boolean {
   // A chat's pane keys name its conversation address; its tab id may be another chat's address.
   const paneTabIds = new Set(
     targets.map(({ tabId, sessionId }) =>
@@ -64,8 +72,11 @@ function hasMarkersOnScreen(s: AppState, targets: readonly AutoAckTabTarget[]): 
   )
   const onScreen = (paneKey: string): boolean => paneTabIds.has(paneKeyTabId(paneKey) ?? '')
   return (
-    targets.some(({ tabId }) => Boolean(s.unreadTerminalTabs[tabId])) ||
-    Object.keys(s.unreadAgentCompletionPanes).some(onScreen)
+    targets.some(
+      ({ tabId }) =>
+        Boolean(s.unreadTerminalTabs[tabId]) &&
+        (returnedTabIds.has(tabId) || !isTabMarkedUnreadByUser(s, tabId))
+    ) || Object.keys(s.unreadAgentCompletionPanes).some(onScreen)
   )
 }
 
@@ -92,6 +103,9 @@ export function startOnScreenAttentionScan(
   let lastStartPageShown = false
   // The screen last read, or null when none has been read since the window or workspace left.
   let lastReadScreenKey: string | null = null
+  // That screen's tabs, shown and focused: a change in one split is not a return to the others.
+  let lastShownTabIds: ReadonlySet<string> = new Set()
+  let lastFocusedTabIds: ReadonlySet<string> = new Set()
 
   // `force` re-scans after a presence signal the store never sees.
   let pendingPresenceReads: readonly AgentSubjectRead[] | undefined
@@ -153,12 +167,18 @@ export function startOnScreenAttentionScan(
     lastUnreadAgentCompletionPanes = s.unreadAgentCompletionPanes
 
     // Why: tab-active only proxies "seen"; gate on window visible+focused so away-time transitions don't silently clear the bold signal.
-    const workspaceIds = isOrcaWindowForegroundFocused() ? onScreenWorkspaceIds(s) : []
+    const windowFocused = isOrcaWindowForegroundFocused()
+    const workspaceIds = windowFocused ? onScreenWorkspaceIds(s) : []
     // An editor, browser or empty workspace has no targets but still reads its flag on arrival.
     const targets = workspaceIds.length === 0 ? [] : resolveAutoAckTabTargets(s)
     env.viewReporter?.update(s, workspaceIds, targets)
     if (workspaceIds.length === 0) {
       lastReadScreenKey = null
+      // Switching apps leaves the window, not the tab: a mark on the open tab outlives it.
+      if (windowFocused) {
+        lastShownTabIds = new Set()
+        lastFocusedTabIds = new Set()
+      }
       return
     }
     const screenKey = [
@@ -167,6 +187,12 @@ export function startOnScreenAttentionScan(
       ...targets.map((target) => `${target.worktreeId}:${target.tabId}`)
     ].join('\n')
     const arrived = screenKey !== lastReadScreenKey
+    const shownTabIds = new Set(targets.map(({ tabId }) => tabId))
+    const focusedTabIds = new Set(focusedAutoAckTabIds(s))
+    const returnedTabIds = new Set([
+      ...[...shownTabIds].filter((tabId) => !lastShownTabIds.has(tabId)),
+      ...[...focusedTabIds].filter((tabId) => !lastFocusedTabIds.has(tabId))
+    ])
     const reads =
       options?.reads ??
       captureAgentSubjectReads(
@@ -185,7 +211,7 @@ export function startOnScreenAttentionScan(
     if (!options?.presenceConfirmed && !isPresenceConfirmed()) {
       const records = readAgentAttentionTurnRecords(s)
       const hasAttention =
-        hasMarkersOnScreen(s, targets) ||
+        hasMarkersOnScreen(s, targets, returnedTabIds) ||
         (arrived &&
           workspaceIds.some((workspaceId) =>
             isWorkspaceFlagSet(s, workspaceId, onScreenHostId(s, workspaceId))
@@ -209,6 +235,8 @@ export function startOnScreenAttentionScan(
 
     // Why before the writes below: they re-enter this scan synchronously, which must not see an arrival again.
     lastReadScreenKey = screenKey
+    lastShownTabIds = shownTabIds
+    lastFocusedTabIds = focusedTabIds
     pendingPresenceReads = undefined
     // Only movement to another agent lapses explicit unread protection; empty views or closing the panel alone do not count.
     if (targets.length > 0 && !floatingPanelClosed) {
@@ -232,7 +260,7 @@ export function startOnScreenAttentionScan(
       }
     }
 
-    const markersRead = hasMarkersOnScreen(store.getState(), targets)
+    const markersRead = hasMarkersOnScreen(store.getState(), targets, returnedTabIds)
     for (const target of targets) {
       // Reread after each acknowledgement: synchronous store re-entry may already have handled later targets.
       acknowledgeViewedAutoAckTarget(store.getState(), target, {
@@ -242,7 +270,10 @@ export function startOnScreenAttentionScan(
     }
     store
       .getState()
-      .readOnScreenAttention({ workspaceIds, targets }, { screenArrived: arrived, markersRead })
+      .readOnScreenAttention(
+        { workspaceIds, targets },
+        { screenArrived: arrived, returnedTabIds, markersRead }
+      )
   }
   // Why: run once on mount to catch a restored session that already has agents on the visible tab.
   maybeAck({ force: true })

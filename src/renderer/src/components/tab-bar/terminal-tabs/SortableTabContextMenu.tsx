@@ -14,6 +14,7 @@ import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMen
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { TabUnreadMenuItem } from '../pane-actions/TabUnreadMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { useRegenerateTabTitle } from './use-regenerate-tab-title'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
@@ -48,6 +49,8 @@ type SortableTabContextMenuProps = {
   renameBlockedReason?: string | null
   onSetTabColor: (tabId: string, color: string | null) => void
   onTogglePin: () => void
+  /** Unset for a tab that owns no unread marker (a group room). */
+  isUnread?: boolean
   /** Only terminal-backed agent tabs can switch view; structured chats have no terminal beneath them. */
   canToggleViewMode?: boolean
   /** Select the destination label/icon from the tab’s current chat/terminal view. */
@@ -79,6 +82,7 @@ export function SortableTabContextMenu({
   renameBlockedReason,
   onSetTabColor,
   onTogglePin,
+  isUnread,
   canToggleViewMode = false,
   isChatView = false,
   onToggleViewMode,
@@ -160,6 +164,14 @@ export function SortableTabContextMenu({
             ? t('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
             : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
         </ContextMenuItem>
+      ) : null}
+      {isUnread !== undefined ? (
+        <TabUnreadMenuItem
+          worktreeId={tab.worktreeId}
+          tabId={tab.id}
+          sessionId={nativeChat?.sessionId}
+          isUnread={isUnread}
+        />
       ) : null}
       {onAllowAutoClose ? (
         <ContextMenuItem onSelect={onAllowAutoClose}>
