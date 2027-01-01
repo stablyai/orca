@@ -9,14 +9,17 @@ import {
   type NativeChatToolCallBlock
 } from '../native-chat-types'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
+import { nativeChatWorkRunMember } from '../transcript/folding/native-chat-work-run'
 import { isNativeChatThought } from '../transcript/row-content/native-chat-narration'
 import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent,
   type NativeChatRowContent
 } from '../transcript/row-content/native-chat-row-content'
-import { drawsOnlyQuietMarker } from '../transcript/turns/native-chat-quiet-turns'
-import { NATIVE_CHAT_STREAMING_ID } from '../transcript/streaming/native-chat-streaming'
+import {
+  drawsOnlyQuietMarker,
+  nativeChatReplyMayGrow
+} from '../transcript/turns/native-chat-quiet-turns'
 import type { AgentSessionTurnActivity } from '../../agent-session/agent-session-wire'
 import {
   describeNativeChatActiveTurnLabel,
@@ -37,17 +40,12 @@ export type NativeChatLiveTail =
       afterTool?: boolean
       /** The call that step ended with. */
       call?: NativeChatToolCallBlock
+      /** That call's run still ends the transcript, so its header draws the pause. */
+      inRun?: boolean
       id?: string
       startedAt?: number
       thoughts: readonly number[]
     }
-
-/** A transcript holds only whole messages; a journal's reply grows until its agent ends it. */
-function replyMayGrow(row: NativeChatMessage): boolean {
-  return row.journalRevision === undefined
-    ? row.id === NATIVE_CHAT_STREAMING_ID
-    : row.state !== 'completed'
-}
 
 /** A system note, or a message the agent has not taken, ends nothing. */
 function endsNoStep(row: NativeChatMessage): boolean {
@@ -81,7 +79,7 @@ function endsOnText(
 /** The newest row's text is still the live end. A silent turn's marker is its end, so Thinking does
  *  not come back under it. */
 function holdsLiveEnd(row: NativeChatMessage): boolean {
-  return replyMayGrow(row) || drawsOnlyQuietMarker(row)
+  return nativeChatReplyMayGrow(row) || drawsOnlyQuietMarker(row)
 }
 
 function lastToolStepId(row: NativeChatMessage, { tools }: NativeChatRowContent): string {
@@ -109,18 +107,31 @@ function newestOpenCall(
   )?.call
 }
 
-/** Reads back over the live turn's last run, one row at a time; a row's content is already derived. */
+/** Reads back over the live turn's last run, one row at a time; a row's content is already derived.
+ *  `heldReply` (`nativeChatHeldReply`) takes no row yet, so what came before it is still the live end. */
 export function nativeChatLiveTail(
   rows: readonly NativeChatMessage[],
-  inLiveTurn: (index: number) => boolean
+  inLiveTurn: (index: number) => boolean,
+  {
+    heldReply = -1,
+    receipts
+  }: { heldReply?: number; receipts?: { has: (rowId: string) => boolean } } = {}
 ): NativeChatLiveTail {
   let lastStep:
-    | { id: string; afterTool?: boolean; call?: NativeChatToolCallBlock; startedAt?: number }
+    | {
+        id: string
+        afterTool?: boolean
+        call?: NativeChatToolCallBlock
+        inRun?: boolean
+        startedAt?: number
+      }
     | undefined
   let agentId: string | null = null
   const thoughts: number[] = []
   let opener: number | undefined
   let parted = false
+  /** A row that no run takes sits at or below the one being read. */
+  let runEnded = false
   const openerStep = (): typeof lastStep => {
     const first = rows[opener ?? -1]
     return first && { id: first.id, startedAt: first.timestamp ?? undefined }
@@ -129,6 +140,10 @@ export function nativeChatLiveTail(
   const unresolved: (readonly NativeChatBlock[])[] = []
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index]!
+    if (index === heldReply) {
+      continue
+    }
+    runEnded ||= receipts?.has(row.id) === true
     if (isAgentSessionWakeupBoundary(row)) {
       lastStep ??= { id: row.id }
       break
@@ -166,6 +181,8 @@ export function nativeChatLiveTail(
     const { runningCall, hasText, hasImages } = content
     const hasTools = content.tools.length > 0
     const textLast = endsOnText(row, content)
+    runEnded ||=
+      nativeChatRowRendersContent(row.blocks) && nativeChatWorkRunMember(row, false, false) === null
     if (newest && textLast && holdsLiveEnd(row)) {
       return { kind: 'reply' }
     }
@@ -180,10 +197,12 @@ export function nativeChatLiveTail(
       note.startedAt = Math.max(note.startedAt, row.completedAt ?? 0)
     }
     if (hasTools && !(newest && textLast)) {
+      const call = row.blocks.findLast(isToolCallBlock)
       lastStep ??= {
         id: lastToolStepId(row, content),
         afterTool: true,
-        call: row.blocks.findLast(isToolCallBlock)
+        call,
+        inRun: !parted && !runEnded && call !== undefined
       }
     }
     const toPairLater = blocksToPairLater(row, content)

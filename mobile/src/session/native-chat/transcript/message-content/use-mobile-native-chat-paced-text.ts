@@ -70,7 +70,7 @@ export function useMobileNativeChatPacedText(
       text,
       streaming,
       list?.drawn.get(rowKey),
-      list?.begun.has(rowKey) === true,
+      list?.begun.has(rowKey) ? 0 : undefined,
       FRAMES.now(),
       REVEAL_MS
     )

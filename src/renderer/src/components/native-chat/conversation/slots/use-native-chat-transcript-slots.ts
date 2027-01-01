@@ -98,6 +98,8 @@ type UseNativeChatTranscriptSlotsInput = Omit<
       retry?: AgentSessionTurnRetryActivity | null
       waitingFor?: string | null
       delivering?: boolean
+      /** The reply that takes no row yet, or -1 (`nativeChatHeldReply`). */
+      heldReply: number
     }
   }
 
@@ -204,7 +206,15 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     forkOffer,
     timedRows
   } = input
-  const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
+  const {
+    tailRow,
+    stopping = false,
+    activityText,
+    retry = null,
+    waitingFor,
+    delivering,
+    heldReply
+  } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
@@ -232,8 +242,10 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
         working,
         unresolvedRowIds?.has(structureRows[index]!.id)
       )
-    return working ? nativeChatLiveTail(structureRows, inLiveTurn) : NOT_WORKING
-  }, [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds])
+    return working
+      ? nativeChatLiveTail(structureRows, inLiveTurn, { heldReply, receipts })
+      : NOT_WORKING
+  }, [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds, heldReply, receipts])
   const newest = liveTail.kind === 'quiet' ? liveTail.thoughts.at(-1) : undefined
   const thinking = newest !== undefined && structureRows[newest]!.state !== 'completed'
   const heldUp =
@@ -259,8 +271,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     }),
     [seenStep, pauseDraws, pauseThoughtId]
   )
-  const { shownPauses } = liveStep
-  const startedAt = liveStep.previousPauseStart ?? liveStep.startedAt
+  const { shownPauses, startedAt } = liveStep
   // A retry started the clock over, so what ended before it stands as a pause of its own.
   const pause = useMemo(() => {
     const sharesClock = ({ id, state }: NativeChatMessage): boolean =>
@@ -269,10 +280,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
       ? liveTail.thoughts.filter((index) => sharesClock(structureRows[index]!))
       : NO_THOUGHTS
   }, [liveTail, shownPauses, startedAt, structureRows])
-  const draws =
-    tailRow === 'activity' &&
-    (liveStep.previousPauseStart !== undefined ||
-      !nativeChatLiveLineYields({ ...line, thinking }, liveTail))
+  const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
   // Their words can grow between saves; nothing else of the transcript is read here.
   const thoughtRows = pause.length > 0 ? messages : NO_ROWS
   const [turnWatch] = useState(createNativeChatTurnWatch)
