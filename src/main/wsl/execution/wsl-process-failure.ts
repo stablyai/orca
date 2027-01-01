@@ -32,10 +32,8 @@ const WSL_ERROR_BY_NUMBER = new Map<string, WslHostWslError>([
 ])
 
 /** The code after `Wsl/Service/...`: WSL translates the words around it, never the code. */
-export function readWslErrorCode(output: string): WslHostWslError {
-  const code = [...readWslHostDiagnostic(output).matchAll(/\bWsl(?:\/\w+)*\/(\w+)/g)]
-    .at(-1)?.[1]
-    .toLowerCase()
+export function readWslErrorCode(stdout: string, stderr = ''): WslHostWslError {
+  const code = lastWslCode(stdout) ?? lastWslCode(stderr)
   if (!code) {
     return 'none'
   }
@@ -44,6 +42,12 @@ export function readWslErrorCode(output: string): WslHostWslError {
     WSL_HOST_WSL_ERROR_VALUES.find((value) => value === code) ??
     'other'
   )
+}
+
+function lastWslCode(output: string): string | undefined {
+  return [...readWslHostDiagnostic(output).matchAll(/\bWsl(?:\/\w+)*\/(\w+)/g)]
+    .at(-1)?.[1]
+    .toLowerCase()
 }
 
 /** Why a guest command failed: its stderr, else wsl.exe's own error, else the exit status. */
