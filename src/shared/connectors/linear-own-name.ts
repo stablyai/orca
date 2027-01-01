@@ -6,6 +6,28 @@ export type LinearOwnNameWork =
   | { op: 'issue'; issue: string; comments?: true }
   | { op: 'search'; query?: string; team?: string; limit: number; after?: string }
   | { op: 'teams' }
+  // `writeId`: the id Linear keeps it under, so the same one sent again makes no second.
+  | { op: 'comment'; issue: string; body: string; writeId: string; replyTo?: string }
+  | {
+      op: 'create'
+      team: string
+      title: string
+      body?: string
+      state?: string
+      assignee?: string
+      labels?: string[]
+      priority?: number
+      writeId: string
+    }
+  | {
+      op: 'set'
+      issue: string
+      state?: string
+      /** Null: nobody. */
+      assignee?: string | null
+      addLabels?: string[]
+      removeLabels?: string[]
+    }
 
 /** As many comments as an issue is read with, the newest. */
 export const LINEAR_OWN_NAME_COMMENTS_MAX = 100
@@ -49,6 +71,10 @@ export const LinearOwnNameIssues = lazyZodSchema(() =>
   // `next`: the `after` of the page that follows.
   z.object({ issues: z.array(Issue), more: z.boolean(), next: z.string().optional() })
 )
+export const LinearOwnNameComment = lazyZodSchema(() =>
+  z.object({ issue: Issue, comment: z.object({ id: z.string(), url: z.string() }) })
+)
+export const LinearOwnNameChange = lazyZodSchema(() => z.object({ before: Issue, issue: Issue }))
 export const LinearOwnNameTeams = lazyZodSchema(() => z.object({ teams: z.array(Team) }))
 
 /** `result`: as the work's own schema reads it. */
