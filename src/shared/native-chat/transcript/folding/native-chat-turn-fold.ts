@@ -30,6 +30,10 @@ import { isStoppedBeforeStartBlock } from '../pending-sends/native-chat-stopped-
 import { nativeChatRowRendersProse } from './native-chat-trailing-run'
 import { isGeneratedImageOperation, isImageOperation } from '../images/native-chat-generated-image'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
+import {
+  normalizeBackgroundTaskKind,
+  normalizeBackgroundTaskState
+} from '../../input/task-lists/native-chat-background-task-row'
 import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
@@ -56,6 +60,10 @@ export type NativeChatTurnFoldRow = {
   draws: boolean
   /** Spawn/task rows outlive their turn and may be the only outcome report; never fold them. */
   outlivesTurn: boolean
+  /** Background task rows do not stand as post-reply work in answer detection. */
+  backgroundTask?: boolean
+  commandFailedAt?: number
+  saidAt?: number
   /** System failures compete as final answers so failed turns end on visible errors. */
   reportsFailure: boolean
   /** Plans and turn notices remain visible independently of the agent's answer. */
@@ -102,6 +110,47 @@ function reportsOnFinishedReply(block: NativeChatBlock): boolean {
   return block.type === 'text' && block.failure?.kind === 'permissionCheckUnavailable'
 }
 
+/** A command that finished or was stopped is a step of its turn; one still running or lost has no outcome there. */
+export function finishedBackgroundCommand(block: NativeChatBlock): boolean {
+  if (!isBackgroundTaskBlock(block) || normalizeBackgroundTaskKind(block.kind) !== 'command') {
+    return false
+  }
+  const state = normalizeBackgroundTaskState(block.state)
+  return state === 'done' || state === 'idle'
+}
+
+/** Whether a row stays outside its closed turn, and the latest end time when only failed command(s) keep it out. */
+function rowTaskPersistence(message: NativeChatMessage): {
+  outlivesTurn: boolean
+  backgroundTask: boolean
+  commandFailedAt?: number
+} {
+  let outlivesTurn = isNativeChatOrcaCard(message)
+  let backgroundTask = false
+  let nonFailedOutlives = outlivesTurn
+  let failedAt: number | undefined
+  for (const block of message.blocks) {
+    if (isSubagentGroupBlock(block) || isStoppedBeforeStartBlock(block)) {
+      outlivesTurn = nonFailedOutlives = true
+    } else if (isBackgroundTaskBlock(block)) {
+      backgroundTask = true
+      if (!finishedBackgroundCommand(block)) {
+        outlivesTurn = true
+        if (
+          normalizeBackgroundTaskKind(block.kind) === 'command' &&
+          normalizeBackgroundTaskState(block.state) === 'blocked' &&
+          block.settledAt !== undefined
+        ) {
+          failedAt = failedAt === undefined ? block.settledAt : Math.max(failedAt, block.settledAt)
+        } else {
+          nonFailedOutlives = true
+        }
+      }
+    }
+  }
+  return { outlivesTurn, backgroundTask, commandFailedAt: nonFailedOutlives ? undefined : failedAt }
+}
+
 function lastCallFailed(tools: readonly NativeChatBlock[]): boolean | undefined {
   const last = pairToolBlocks(tools).findLast(({ call }) => call !== undefined)
   if (!last?.call) {
@@ -135,6 +184,7 @@ export function nativeChatTurnFoldRow(
   return {
     ...facts,
     outlivesTurn: facts.outlivesTurn || showsApp,
+    commandFailedAt: showsApp ? undefined : facts.commandFailedAt,
     replyEnd,
     turnKey,
     // An opener keys its own turn, so another key means the message joined a running one.
@@ -167,14 +217,8 @@ function deriveTurnFoldRow(
     draws:
       hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
-    outlivesTurn:
-      isNativeChatOrcaCard(message) ||
-      message.blocks.some(
-        (block) =>
-          isSubagentGroupBlock(block) ||
-          isBackgroundTaskBlock(block) ||
-          isStoppedBeforeStartBlock(block)
-      ),
+    ...rowTaskPersistence(message),
+    saidAt: message.timestamp ?? undefined,
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.
     reportsFailure: message.blocks.some(
       (block) =>
@@ -365,8 +409,8 @@ export function nativeChatTurnAnswerRows(
     }
     if (row.draws && row.role === 'reasoning') {
       lastThought.set(row.turnKey, index)
-    } else if (row.draws && !row.outlivesTurn) {
-      // Durable task/roster cards outlive the turn and do not stand as post-reply work.
+    } else if (row.draws && !row.outlivesTurn && !row.backgroundTask) {
+      // Durable task/roster cards do not stand as post-reply work, even when an ended command folds.
       if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
         beforeMarker.set(index, previous)
       }
@@ -455,15 +499,29 @@ export function nativeChatTurnFold({
   const foldedRows = new Set<number>()
   const foldableTurnKeys = new Set<string>()
   const keptFailures = new Set<number>()
-  for (let index = 0; index < rows.length; index++) {
+  const latestReplyAt = new Map<string, number>()
+  for (let index = rows.length - 1; index >= 0; index--) {
     const row = rows[index]!
     const { turnKey } = row
+    if (turnKey === undefined) {
+      continue
+    }
+    const laterReply = latestReplyAt.get(turnKey) ?? -Infinity
+    const answeredFailure = row.commandFailedAt !== undefined && laterReply >= row.commandFailedAt
+    if (
+      row.role === 'assistant' &&
+      row.rendersProse &&
+      !row.quietMarker &&
+      row.saidAt !== undefined &&
+      row.saidAt > laterReply
+    ) {
+      latestReplyAt.set(turnKey, row.saidAt)
+    }
     // User anchors, durable task/roster reports and turn explanations remain outside the fold.
     if (
-      turnKey === undefined ||
       row.role === 'user' ||
       !row.draws ||
-      row.outlivesTurn ||
+      (row.outlivesTurn && !answeredFailure) ||
       row.explainsTurn ||
       !settledTurnKeys.has(turnKey)
     ) {

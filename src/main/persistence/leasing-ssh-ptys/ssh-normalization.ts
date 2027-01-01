@@ -14,7 +14,7 @@ import { normalizeSshPendingPtyKill } from '#shared/remote-runtime/ssh/ssh-pendi
 import { getLegacyManagedOrcadOwnerEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
-export type LegacySshTarget = SshTarget & {
+type LegacySshTarget = SshTarget & {
   remoteWorkspaceSyncEnabled?: unknown
   remoteWorkspaceSyncGracePeriodSeconds?: unknown
   experimentalPtySourceCreditV1?: unknown
@@ -218,7 +218,7 @@ export function normalizeSshRemotePtyLease(value: unknown): SshRemotePtyLease | 
   }
 }
 
-export const SSH_PTY_OWNER_LEASE_MAX_LENGTH = 512
+const SSH_PTY_OWNER_LEASE_MAX_LENGTH = 512
 export const ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH = 4096
 
 export function normalizeSshPtyConsumerRecovery(

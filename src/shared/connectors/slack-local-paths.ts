@@ -1,17 +1,20 @@
 // Slack readers cannot open private host paths; reduce recognized targets without file I/O.
 
+import { isProseUrlTerminator } from '../text/prose-url-boundary'
 import {
   CJK_TEXT,
   DELIMITED_PATH_BEFORE_PROSE,
   HOME_PREFIX,
   PATH_BEFORE_PROSE,
   REFERENCE,
+  REFERENCE_BEFORE_URL,
   SPACED_ACCOUNT,
   STARTS_LOCAL,
   STILL_PRIVATE
 } from './slack-local-path-patterns'
 
 const URL_STOP = /[\s<>"'\x60]/
+const STARTS_CJK_WORD = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u
 const MARKDOWN_URL_STOP = /\s/
 const TRAILING_PUNCTUATION = /[.,;:!?]/
 const MAX_MARKDOWN_TARGET_CHARS = 4096
@@ -207,13 +210,49 @@ function markdownReferenceEnd(
   return undefined
 }
 
-function remoteUrlEnd(text: string, start: number): number {
+function urlRunEnd(text: string, start: number): number {
   for (let index = start; index < text.length; index++) {
     if (URL_STOP.test(text[index])) {
       return index
     }
   }
   return text.length
+}
+
+// Chinese and Japanese put no space after a URL. Curly quotes, dashes and ellipses occur in other languages' URLs, so they count only before such text.
+function endsUrlInProse(text: string, index: number): boolean {
+  const char = text[index]
+  return (
+    char > '\x7f' &&
+    isProseUrlTerminator(char) &&
+    (char >= '\u3000' || STARTS_CJK_WORD.test(text.slice(index + 1, index + 3)))
+  )
+}
+
+// A link's destination stays whole, also when the link is glued to another URL.
+function remoteUrlEnd(
+  text: string,
+  start: number,
+  runEnd: number,
+  validation: MarkdownValidation
+): number {
+  for (let index = start; index < runEnd; index++) {
+    if (endsUrlInProse(text, index)) {
+      return index
+    }
+    if (text.startsWith('](', index)) {
+      const link = markdownReferenceEnd(text, index + 2, index + 2, validation)
+      index = link ? link.end - 1 : index
+    }
+  }
+  return runEnd
+}
+
+function hasReferenceBetween(text: string, start: number, end: number): boolean {
+  const scan = new RegExp(REFERENCE)
+  scan.lastIndex = start
+  const next = scan.exec(text)
+  return next !== null && next.index < end
 }
 
 function escapedAt(text: string, index: number): boolean {
@@ -308,25 +347,68 @@ export function redactLocalPaths(text: string, insideDelimiters = false): string
   const parts: string[] = []
   let copied = 0
   const validation: MarkdownValidation = {}
-  for (let match = scan.exec(text); match; match = scan.exec(text)) {
+  // Where the unbroken text around the last URL ends.
+  let runEnd = 0
+  const skipRemoteUrl = (urlStart: number): void => {
+    const start = scan.lastIndex
+    if (start > runEnd) {
+      runEnd = urlRunEnd(text, start)
+    }
+    const link = text.slice(0, urlStart).trimEnd().endsWith('](')
+      ? markdownReferenceEnd(text, start, urlStart, validation)
+      : undefined
+    scan.lastIndex = remoteUrlEnd(text, Math.min(link?.end ?? start, runEnd), runEnd, validation)
+  }
+  let gluedScan: RegExp | undefined
+  // A path glued to a URL stops at the next URL, so that no text is read again for every URL.
+  const nextMatch = (): RegExpExecArray | null => {
+    if (scan.lastIndex < runEnd) {
+      gluedScan ??= new RegExp(REFERENCE_BEFORE_URL)
+      gluedScan.lastIndex = scan.lastIndex
+      const glued = gluedScan.exec(text)
+      if (!glued || glued.index < runEnd) {
+        scan.lastIndex = gluedScan.lastIndex
+        return glued
+      }
+      scan.lastIndex = glued.index
+    }
+    return scan.exec(text)
+  }
+  for (let match = nextMatch(); match; match = nextMatch()) {
     const groups = match.groups ?? {}
+    const label = groups.markdownLabel ?? ''
+    const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
+    const reference =
+      groups.markdown === undefined ||
+      escapedAt(text, labelStart - 1) ||
+      escapedAt(label, label.length)
+        ? undefined
+        : markdownReferenceEnd(
+            text,
+            scan.lastIndex,
+            scan.lastIndex - (groups.markdownScheme?.length ?? 0),
+            validation
+          )
+    const matchEnd = reference?.end ?? scan.lastIndex
+    // A match glued to a URL may not run on over a path that is redacted on its own: that can show its account name.
+    if (
+      match.index < runEnd &&
+      matchEnd > runEnd &&
+      ((groups.markdown !== undefined && scan.lastIndex > runEnd) ||
+        hasReferenceBetween(text, runEnd, matchEnd))
+    ) {
+      const stop = reference ? Math.min(runEnd, labelStart + label.length) : runEnd
+      parts.push(text.slice(copied, match.index), redactLocalPaths(text.slice(match.index, stop)))
+      copied = stop
+      scan.lastIndex = runEnd
+      continue
+    }
     if (groups.markdown !== undefined) {
-      const label = groups.markdownLabel ?? ''
-      const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
       const replacement = redactLabel(label)
       if (replacement !== label) {
         parts.push(text.slice(copied, labelStart), replacement)
         copied = labelStart + label.length
       }
-      const reference =
-        escapedAt(text, labelStart - 1) || escapedAt(label, label.length)
-          ? undefined
-          : markdownReferenceEnd(
-              text,
-              scan.lastIndex,
-              scan.lastIndex - (groups.markdownScheme?.length ?? 0),
-              validation
-            )
       if (reference?.titleStart !== undefined) {
         const title = text.slice(reference.titleStart, reference.end)
         const redactedTitle = redactLocalPaths(title)
@@ -335,11 +417,15 @@ export function redactLocalPaths(text: string, insideDelimiters = false): string
           copied = reference.end
         }
       }
-      scan.lastIndex = reference?.end ?? remoteUrlEnd(text, scan.lastIndex)
+      if (reference) {
+        scan.lastIndex = reference.end
+      } else {
+        skipRemoteUrl(match.index)
+      }
       continue
     }
     if (groups.remote !== undefined) {
-      scan.lastIndex = remoteUrlEnd(text, scan.lastIndex)
+      skipRemoteUrl(match.index)
       continue
     }
     let end = scan.lastIndex

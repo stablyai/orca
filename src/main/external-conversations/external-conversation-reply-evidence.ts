@@ -51,7 +51,7 @@ const isLost = ({ dispatchState, recovered }: AgentJournalSubmission): boolean =
   dispatchState === 'unknown' && recovered === true
 
 // The machine lost track of the request across a restart: it may have finished.
-export const UNCONFIRMED: ConnectorFailure = { category: 'unconfirmed' }
+const UNCONFIRMED: ConnectorFailure = { category: 'unconfirmed' }
 
 export const keyOf = (row: Unfilled) => ({ account: row.account, deliveryId: row.deliveryId })
 

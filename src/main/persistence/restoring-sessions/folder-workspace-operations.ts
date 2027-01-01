@@ -268,6 +268,8 @@ export class FolderWorkspacePersistenceOperations {
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(['folderWorkspaces'], {
       ...folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath }),
+      // Folder updates never change id, projectGroupId, connectionId, or executionHostId.
+      preservesRoutingCatalog: true,
       background: setsOnly(BACKGROUND_WORKSPACE_FIELDS, updates)
     })
     return workspace
@@ -317,7 +319,8 @@ export class FolderWorkspacePersistenceOperations {
       typeof order === 'number' && Number.isFinite(order)
         ? order
         : getNextProjectGroupOrder(siblingRepos, normalizedGroupId)
-    this.operations.scheduleSave(['repos'])
+    // Moving a repo between sidebar groups leaves its id and execution host unchanged.
+    this.operations.scheduleSave(['repos'], { preservesRoutingCatalog: true })
     return this.operations.hydrateRepo(repo)
   }
 }

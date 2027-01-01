@@ -25,7 +25,8 @@ export function NameSheet({
   create,
   rename,
   pin,
-  onClose
+  onClose,
+  onUnsavedChange
 }: {
   view: NameSheetView
   writes: ExplorerWrites
@@ -33,6 +34,7 @@ export function NameSheet({
   rename: HostMutationHandle<RenameVars, void>
   pin: () => WritePin
   onClose: () => void
+  onUnsavedChange: (unsaved: boolean) => void
 }) {
   const t = useMobileTranslation()
   const { hostId, target, onCreated, onMoved } = writes
@@ -101,7 +103,8 @@ export function NameSheet({
         onCreated(relativePath, type, mounted.current)
       }
     },
-    onRenamed: onClose
+    onRenamed: onClose,
+    onUnsavedChange
   })
 
   const title = renaming

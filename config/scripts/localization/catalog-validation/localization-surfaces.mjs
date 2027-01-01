@@ -34,6 +34,7 @@ const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
   'commands',
   'antigravity-slash-command-descriptions.ts'
 )
+const BOT_WISH_COPY = path.join('src', 'shared', 'bots', 'wishes', 'bot-wish-card.ts')
 const NATIVE_CHAT_SHARED_FORMATTERS = [
   path.join('src', 'shared', 'bots', 'soul-memory', 'bot-memory-updated-note.ts'),
   path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
@@ -63,6 +64,13 @@ const NATIVE_CHAT_SHARED_FORMATTERS = [
   )
 ]
 
+// Share bot's page titles and safety-check words.
+const BOT_SHARE_COPY = [
+  'bot-share-flag-copy.ts',
+  'bot-share-pages.ts',
+  'bot-share-review-pages.ts'
+].map((name) => path.join('src', 'shared', 'bots', 'sharing', name))
+
 const BOT_RESULTS_LIST = path.join('src', 'shared', 'automations', 'bot-results-choices.ts')
 
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
@@ -82,6 +90,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'items', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
+      BOT_WISH_COPY,
       path.join('src', 'shared', 'bots', 'settings', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'create', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'connectors', 'bot-app-lines.ts'),
@@ -118,6 +127,7 @@ export const LOCALIZATION_SURFACES = {
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
       BOT_RESULTS_LIST,
+      ...BOT_SHARE_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
@@ -165,6 +175,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'look-around', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'core', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
+      BOT_WISH_COPY,
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
       path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
@@ -211,6 +222,7 @@ export const LOCALIZATION_SURFACES = {
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
       BOT_RESULTS_LIST,
+      ...BOT_SHARE_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
