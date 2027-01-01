@@ -38,7 +38,7 @@ import {
   type LookAroundRun
 } from '../automations/bot-background-run-history'
 import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
-import { botGroupTurnWords, isBotGroupTurnText } from '../groups/bot-group-turn-words'
+import { botGroupTurnWords, isBotGroupTurnText } from '#shared/bots/groups/bot-group-turn-words'
 import type { BotShareRoles } from '../team-share/bot-share-roles'
 import { isUntaggedUserMessage, itemsOfTurnsWith, ownerOnlyTurns } from '../turns/bot-turn-rows'
 import { typedInOrcaAsStamped } from '../turns/bot-typed-in-orca'

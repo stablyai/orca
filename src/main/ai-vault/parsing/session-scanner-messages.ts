@@ -3,7 +3,9 @@ import {
   getAgentRowPrimaryText
 } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { getOrcaDispatchBriefPointerDispatchId } from '#shared/orchestration/workers/dispatch-brief-pointer'
+import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
 import type { AiVaultSessionPreviewMessage } from '#shared/ai-vault/contracts/ai-vault-types'
+import { botGroupTurnWords } from '#shared/bots/groups/bot-group-turn-words'
 import { timestampIso } from './session-scanner-accumulator'
 import {
   extractFullFirstUserPromptText,
@@ -64,12 +66,25 @@ export function addSessionText(
   addSessionContent(accumulator, args.role, args.text, args.timestamp, args)
 }
 
+/** A bot's chat is sent its other chats' last replies, and a group its history, before the person's
+ *  words. Kept here, those words of other chats would make this one answer a search for them. */
+function withoutOtherChats(message: DecodedSessionMessage): DecodedSessionMessage {
+  const [first, ...rest] = message.blocks
+  if (message.role !== 'user' || first?.kind !== 'text') {
+    return message
+  }
+  const text = botGroupTurnWords(withoutRecentChatsForTitle(first.text))
+  return text === first.text ? message : { ...message, blocks: [{ ...first, text }, ...rest] }
+}
+
 export function addDecodedSessionMessage(
   accumulator: SessionAccumulator,
-  message: DecodedSessionMessage,
+  stored: DecodedSessionMessage,
   options?: SessionMessageOptions,
-  display: DecodedSessionMessage = message
+  shown: DecodedSessionMessage = stored
 ): boolean {
+  const message = withoutOtherChats(stored)
+  const display = shown === stored ? message : withoutOtherChats(shown)
   const textParts = display.blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
   const userPrompt = message.role === 'user' && options?.seedFirstUserPrompt !== false
   if (userPrompt && !accumulator.firstUserPrompt && shouldCaptureFullFirstUserPrompt()) {
