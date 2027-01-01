@@ -4,7 +4,6 @@ const CJK = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3
 const CJK_PUNCTUATION = String.raw`\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20`
 // CJK prose runs straight into the `@`; after any other letter it is an email or a handle.
 const MENTION_START = new RegExp(String.raw`(^|[^\p{L}\p{N}_.@]|${CJK})@`, 'gu')
-const WEB_SEPARATOR = new RegExp(String.raw`(?:${CJK}|[?&+,])`, 'u')
 // A link from its first path, query or fragment mark on; a plain `owner=@Alice` has none.
 const LINK_TAIL = /[/?#&]\S*/gu
 // Stop at CJK punctuation and link closers, keeping paired parentheses inside a URL.
@@ -46,8 +45,7 @@ function profileLinkPrefixes(text: string): Set<number> | undefined {
 }
 
 /** Every `@` in `text` that could start a mention, with the end of the word before its separator.
- *  `inLink`: a `/`, `=` or `#` glues it into a link (`example.org/@Alice`, `?to=@x`), or it follows
- *  CJK text or a query separator in a web address (`https://x.org/?q=review+@Alice`). */
+ *  `inLink`: the `@` is inside an HTTP(S) address or attached to a bare link (`example.org/@Alice`). */
 export function* mentionStarts(
   text: string
 ): Generator<{ start: number; wordEnd: number; inLink: boolean }> {
@@ -59,9 +57,7 @@ export function* mentionStarts(
     if (prefixes?.has(start)) {
       continue
     }
-    const inLink =
-      (/[/=#]/u.test(separator) && inLinkTail(wordEnd)) ||
-      (WEB_SEPARATOR.test(separator) && inWebAddress(wordEnd))
+    const inLink = inWebAddress(start) || (/[/=#]/u.test(separator) && inLinkTail(wordEnd))
     yield { start, wordEnd, inLink }
   }
 }
