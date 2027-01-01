@@ -12,6 +12,7 @@ import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { hostTrash } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
@@ -131,7 +132,8 @@ async function moveOpenWindowsFolder(
     let moved = false
     try {
       await move().catch(async () => {
-        // Its agents have ended by now. Teammates' terminals in this folder hold it too.
+        // An agent whose workers still run has not ended yet. Teammates' terminals hold the folder too.
+        await getStructuredAgentSessionHost()?.endAgentsIn(workspace)
         await runtime.parts.stops.stopTerminalsForWorktree(workspace, {
           list: 'every',
           resolvedWorktreeId: workspace,
