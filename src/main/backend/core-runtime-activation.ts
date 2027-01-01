@@ -63,11 +63,11 @@ export async function activateBackendRuntime(
   const { time: timed, report } = createOrcadStartupTimingForHost(host.onProgress)
   // Overlap login-shell probing with imports and store startup.
   const loginEnvironment = timed('login-env', adoptWslHostLoginEnvironmentLogged)
-  const { ready: daemonStartup } = await prepareBackendDaemon(
+  const { ready: daemonStartup, waitReady: waitDaemonStartup } = await prepareBackendDaemon(
     loginEnvironment,
     timed,
     registerCleanup,
-    host.helperRuntime?.beforeDaemonSpawn
+    host
   )
   // A failed profile open must release a pending cold launch before daemon cleanup waits for it.
   if (host.helperRuntime) {
@@ -233,7 +233,7 @@ export async function activateBackendRuntime(
   const chatJournal = await startOrcadAgentSessionRecordStoreOpen(profileStore)
 
   // Install the daemon provider before PTY handlers can route their first call.
-  await daemonStartup
+  await waitDaemonStartup()
   if (host.elevatedTerminalRestart && getDaemonProvider()) {
     const { signal, confirm } = host.elevatedTerminalRestart
     await timed('administrator-terminals', async () => {

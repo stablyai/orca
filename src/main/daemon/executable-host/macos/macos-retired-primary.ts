@@ -20,6 +20,7 @@ import { macDaemonJobLabel } from './macos-daemon-job-label'
 import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
+  canInspectMacPrimaries,
   isRetiredMacDaemonEndpointRetired,
   recoverRetiredMacDaemonJob,
   retiredMacDaemonHoldsTerminalHost
@@ -37,12 +38,6 @@ export type RetiredMacPrimary = {
   owner: DaemonEndpointIdentity
   /** Its terminal host protects it, so the confirmation says it keeps running and Restart leaves it. */
   kept?: boolean
-}
-
-function canInspectMacPrimaries(): boolean {
-  return (
-    process.platform === 'darwin' && process.type === 'browser' && getAppEnvironment().isPackaged()
-  )
 }
 
 function blocksPrimaryLaunch(protocol: number, suffix: RetiredMacPrimary['suffix']): boolean {
