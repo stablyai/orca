@@ -51,21 +51,19 @@ async function terminalIn(cwd: string): Promise<() => Promise<void>> {
   return stop
 }
 
-function runtimeWith(sleep: () => Promise<void>, sleepTeammates = async () => {}) {
+function runtimeWith(stop: () => Promise<void>) {
   const calls: string[] = []
   const parts = {
-    stops: { sleepEveryListForWorktree: sleepTeammates },
     window: { headlessServer: false },
     commands: {
       acquireFileWatcherRemoval: async () => ({
         finish: async (moved: boolean) => void calls.push(moved ? 'forgets' : 'watches again')
       })
     },
-    workspaces: {
-      sleepWorkspaces: async () => {
-        calls.push('sleeps')
-        await sleep()
-        return []
+    stops: {
+      stopTerminalsForWorktree: async (_id: string, { list }: { list: string }) => {
+        calls.push(`stops ${list}`)
+        await stop()
       }
     }
   }
@@ -100,14 +98,7 @@ describe.runIf(process.platform === 'win32')('moving a bot folder on Windows', (
     const { runtime, calls } = runtimeWith(await terminalIn(join(home, folder)))
     await moveBotFolderToTrash(runtime, bot)
     expect(recycled()).toBe(true)
-    expect(calls).toEqual(['sleeps', 'forgets'])
-  })
-
-  it("stops a teammate's terminal too, then moves it", async () => {
-    const { runtime, calls } = runtimeWith(async () => {}, await terminalIn(home))
-    await moveBotFolderToTrash(runtime, bot)
-    expect(recycled()).toBe(true)
-    expect(calls).toEqual(['sleeps', 'forgets'])
+    expect(calls).toEqual(['stops every', 'forgets'])
   })
 
   it('closes the skills watcher, and stops no terminal for it', async () => {
@@ -129,6 +120,6 @@ describe.runIf(process.platform === 'win32')('moving a bot folder on Windows', (
       data: { botFailure: { code: 'deleteRecycleBinFailed' } }
     })
     expect(readdirSync(home).sort()).toEqual(['SOUL.md', 'skills'])
-    expect(calls).toEqual(['sleeps', 'watches again'])
+    expect(calls).toEqual(['stops every', 'watches again'])
   })
 })

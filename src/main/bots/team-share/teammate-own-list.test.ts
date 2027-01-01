@@ -18,8 +18,14 @@ import {
   sessions,
   type Tabs
 } from './teammate-tabs.test-support'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  configureRemoteAiVaultSessionDelete,
+  removeAiVaultSessionPathPermanently
+} from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { botHomeFolder } from '../workspaces/bot-home'
+import { moveBotFolderToTrash } from '../workspaces/bot-home-removal'
 import type { TabListPerson } from './teammate-rules'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -456,24 +462,6 @@ describe('teammate terminals', () => {
   const live = (r: Rig, ptyId: string) =>
     r.runtime.parts.records.ptysById.get(ptyId)?.connected === true
 
-  /** The daemon also lists what runs and proves a stop, as a sleep asks. */
-  const sleepsOnTheHost = (r: Rig) => {
-    const { ptysById } = r.runtime.parts.records
-    r.runtime.parts.ptyHost.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null,
-      listProcesses: async () =>
-        [...ptysById.values()]
-          .filter((pty) => pty.connected)
-          .map(({ ptyId, worktreeId }) => ({ id: ptyId, worktreeId, cwd: '', title: '' })),
-      stopAndWait: async (ptyId: string) => {
-        await r.runtime.parts.exits.onPtyExit(ptyId, 0)
-        return true
-      }
-    })
-  }
-
   it('stops or closes all of a Home’s terminals in the caller’s own list alone', async () => {
     const r = await rig()
     const { owners, mates } = await bothTerminals(r)
@@ -512,24 +500,40 @@ describe('teammate terminals', () => {
     expect(live(r, matesLast.ptyId)).toBe(true)
   })
 
-  it('sleeps every person’s terminals in a Home that is to be moved, and none in another folder', async () => {
+  it('ends every person’s terminals in a deleted bot’s folder that Windows holds, and changes nothing else', async () => {
     const r = await rig({ home: 'other' })
     startTerminalsOnTheHost(r)
-    const opened = {
-      owners: await openTerminal(r, 'owner-desk', r.home),
-      mates: await openTerminal(r, 'mate-desk', r.home),
-      others: await openTerminal(r, 'other-desk', r.home),
-      elsewhere: await openTerminal(r, 'owner-desk', r.workspace)
-    }
+    const inHome = [
+      await openTerminal(r, 'owner-desk', r.home),
+      await openTerminal(r, 'mate-desk', r.home),
+      await openTerminal(r, 'other-desk', r.home)
+    ]
+    const elsewhere = await openTerminal(r, 'owner-desk', r.workspace)
     await chatTabCommandsSettled()
-    sleepsOnTheHost(r)
-    await r.runtime.parts.stops.sleepEveryListForWorktree(r.home)
-    expect(Object.entries(opened).map(([name, { ptyId }]) => [name, live(r, ptyId)])).toEqual([
-      ['owners', false],
-      ['mates', false],
-      ['others', false],
-      ['elsewhere', true]
-    ])
+    const bot = r.profile.getBots()[0]!
+    await mkdir(botHomeFolder(bot), { recursive: true })
+    const runs = () => inHome.filter(({ ptyId }) => live(r, ptyId)).length
+    const tries: number[] = []
+    configureRemoteAiVaultSessionDelete({
+      removePath: async () => {
+        tries.push(runs())
+        throw new Error('EBUSY')
+      }
+    })
+    const notices = vi.spyOn(r.runtime.parts.workspaces, 'notifyWorkspaceSleep')
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      await expect(moveBotFolderToTrash(r.runtime, bot)).rejects.toThrow()
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      configureRemoteAiVaultSessionDelete({ removePath: removeAiVaultSessionPathPermanently })
+    }
+    expect(tries).toEqual([3, 0])
+    expect(live(r, elsewhere.ptyId)).toBe(true)
+    // Not asleep: its next message starts an agent, and a terminal opens there again.
+    expect(notices).not.toHaveBeenCalled()
+    expect(live(r, (await openTerminal(r, 'owner-desk', r.home)).ptyId)).toBe(true)
   })
 })
 

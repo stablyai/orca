@@ -114,6 +114,9 @@ export async function moveBotFolderToTrash(runtime: OrcaRuntimeService, bot: Bot
   }
 }
 
+/** How long the terminals in a bot's folder get to end, all together. */
+const TERMINAL_STOPS_MS = 12_000
+
 /** Windows moves no folder that holds a running process' working folder, a watched folder or an open file.
  *  Watchers close first, as they come back; what runs there is stopped only once the move is refused. */
 async function moveOpenWindowsFolder(
@@ -123,18 +126,18 @@ async function moveOpenWindowsFolder(
   move: () => Promise<void>
 ): Promise<void> {
   const workspace = folderWorkspaceKey(bot.folderWorkspaceId)
-  const self = { kind: 'self' } as const
   await suspendBotOwnSkillsSync(bot.id, path, async () => {
     const watchers = await runtime.parts.commands.acquireFileWatcherRemoval(path)
     let moved = false
     try {
       await move().catch(async () => {
-        // Waits until its terminals and agents have ended. Opening the bot again wakes them if this fails too.
-        await runtime.parts.workspaces.sleepWorkspaces({
-          targets: [{ worktreeId: workspace, terminalHost: self, chatHosts: [self] }]
+        // Its agents have ended by now. Teammates' terminals in this folder hold it too.
+        await runtime.parts.stops.stopTerminalsForWorktree(workspace, {
+          list: 'every',
+          resolvedWorktreeId: workspace,
+          resolvedConnectionId: null,
+          deadline: Date.now() + TERMINAL_STOPS_MS
         })
-        // That sleeps the owner's terminals only; a teammate's in this folder holds it too.
-        await runtime.parts.stops.sleepEveryListForWorktree(workspace)
         await move()
       })
       moved = true
