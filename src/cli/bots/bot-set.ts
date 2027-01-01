@@ -20,7 +20,10 @@ function invalid(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit {
+export function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit {
+  if (flags.has('all-bots')) {
+    invalid('--all-bots only goes with --code-work or --questions.')
+  }
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
