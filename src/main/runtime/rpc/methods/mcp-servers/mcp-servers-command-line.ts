@@ -1,6 +1,6 @@
 // What a command line may do to the host's MCP server list: add and remove, each with approval. Any
 // caller that isn't a person's window or phone counts as one, a caller of unknown identity included.
-import { isNamedAfterKey, visibleText } from '#shared/mcp-servers/mcp-server-shown-target'
+import { shownMcpServerTarget, visibleText } from '#shared/mcp-servers/mcp-server-shown-target'
 import { BotToolUrl, type BotToolServer } from '#shared/bot-tools'
 import type { McpServer } from '#shared/mcp-servers/mcp-servers'
 import { fieldsSubstitute } from '#shared/mcp/agent-mcp-config-entry'
@@ -48,17 +48,24 @@ export function addForCommandLine(
 ): Promise<McpServer[]> {
   refuseFromLook(params, context)
   const leftOut: string[] = []
+  const nameMade: BotToolServer[] = []
   const read =
     'config' in params
       ? [resolveBotToolInput(params.config)]
-      : mcpServersOfPaste(params.source, params.name, (name) =>
-          leftOut.push(visibleText(name) || 'the unnamed entry')
+      : mcpServersOfPaste(
+          params.source,
+          params.name,
+          (name) => leftOut.push(visibleText(name) || 'the unnamed entry'),
+          (server) => nameMade.push(server)
         )
   const given = read.map(asRead)
   const namedByCaller = 'source' in params && params.name !== undefined && given.length === 1
-  if (!namedByCaller && given.some(isNamedAfterKey)) {
+  // A name made from a command could show what the preview hides. An address's comes from its host.
+  const hides = (server: BotToolServer) =>
+    !('url' in server) && shownMcpServerTarget(server).hidden.length > 0
+  if (!namedByCaller && nameMade.some(hides)) {
     throw new Error(
-      'Nothing was changed: the server’s name comes from an argument that may hold a key. Name it with --name, or differently in an mcpServers block.'
+      'Nothing was changed: a server without a name has a start command that may hold a key, so it gets no name from it. Name it with --name, or in an mcpServers block.'
     )
   }
   leftOut.push(...given.filter(isFilledIn).map(({ name }) => name))

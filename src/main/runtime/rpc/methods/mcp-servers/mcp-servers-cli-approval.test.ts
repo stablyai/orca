@@ -464,14 +464,14 @@ it('shows the address that is saved and contacted, and says how much of it is hi
 it('takes no name from a word that may hold a key, and no value an agent would fill in', async () => {
   const unnamed = JSON.stringify({ command: 'npx', args: ['--api-key', 'HUSHVALUE', 'docs'] })
   const typed = ['npx --api-key HUSHVALUE docs', 'docs sk-HUSH12345', 'uv run sk-HUSH12345']
-  // "Copy as path" quotes go only after the name is made.
-  const quoted = { command: '"C:\\srv\\docs.exe"', args: ['--api-key', 'HUSHVALUE'] }
-  for (const source of [...typed, unnamed, JSON.stringify(quoted)]) {
+  // Also where the name made from it would be harmless, and where quotes go only after it is made.
+  const other = 'npx docs --api-key HUSHVALUE'
+  const quoted = JSON.stringify({ command: '"C:/a b/sk-HUSH12345/index "' })
+  for (const source of [...typed, unnamed, other, quoted]) {
     const { approve, text } = await call('add', { source })
     expect([approve, text.includes('--name'), /hush/i.test(text)]).toEqual([undefined, true, false])
     expect((await call('add', { source, name: 'docs' })).was).toBe('approval_required')
   }
-  expect((await call('add', { source: 'npx docs --api-key HUSHVALUE' })).text).toContain('- docs: ')
   // A given name is the caller's own, also where the hidden address ends in it.
   const database = { source: 'docs postgres://me:HUSH@db/acme', name: 'acme' }
   expect((await call('add', database)).was).toBe('approval_required')

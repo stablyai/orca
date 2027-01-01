@@ -267,7 +267,9 @@ export function parseMcpServersPaste(
   source: string,
   platform: NodeJS.Platform,
   t?: CopyTranslate,
-  onLeftOut: OnLeftOut = () => {}
+  onLeftOut: OnLeftOut = () => {},
+  /** Told of each server that has no name of its own, so Orca made one up. */
+  onNameMade: (server: BotToolServer) => void = () => {}
 ): BotToolServer[] {
   const text = source.trim()
   let servers: PastedServer[]
@@ -294,6 +296,13 @@ export function parseMcpServersPaste(
   const taken = new Set(chosen.keys())
   const seen = new Set([...chosen.values()].map((server) => agentMcpServerMergeKey('', server)))
   const kept: BotToolServer[] = []
+  const keep = (server: BotToolServer, configName: string | null): void => {
+    kept.push(server)
+    // One without a letter or digit gives no name (`mcpServerNameFromConfigName`).
+    if (!/[a-z\d]/i.test(configName ?? '')) {
+      onNameMade(server)
+    }
+  }
   for (const { server, namedByPaste, keyed, configName, disabled } of servers) {
     const replaced = namedByPaste && chosen.get(server.name) !== server
     if (configName !== null && (replaced || disabled)) {
@@ -301,7 +310,7 @@ export function parseMcpServersPaste(
     }
     if (namedByPaste) {
       if (chosen.get(server.name) === server) {
-        kept.push(server)
+        keep(server, configName)
       }
       continue
     }
@@ -311,7 +320,7 @@ export function parseMcpServersPaste(
       seen.add(key)
       const name = freeBotToolName(server.name, taken)
       taken.add(name)
-      kept.push({ ...server, name })
+      keep({ ...server, name }, configName)
     }
   }
   if (kept.length === 0) {

@@ -1,8 +1,7 @@
 // What a server runs or reaches, as text that may land in a log. Each word of a start command is
 // shown exactly as it runs or, when it may hold a key, left out whole: a cut inside a word is a
 // guess, and a wrong one shows the key or hides something else unnoticed.
-import { botToolNameFromCommand, type BotToolServer } from '../bot-tools'
-import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
+import type { BotToolServer } from '../bot-tools'
 
 const KEY_NAME = String.raw`(?:key|token|secret|pass|pwd|credential|auth(?!ors?\b)|bearer|cookie|(?<![a-z])pat(?![a-z]))[\w.-]*`
 const KEY_FLAG = new RegExp(`^-[^=\\s]*${KEY_NAME}$`, 'i')
@@ -75,27 +74,6 @@ export function shownMcpServerTarget(server: BotToolServer): { text: string; hid
       : shownWord(word)
   )
   return { text: words.join(' '), hidden }
-}
-
-/** Whether its name was made up from a word that may hold a key, as from the first in `docs KEY`. */
-export function isNamedAfterKey(server: BotToolServer): boolean {
-  if ('url' in server) {
-    return false
-  }
-  const words = [server.command, ...server.args]
-  // Replaced, not left out: what a word says depends on the one before it. Neither stand-in makes a name.
-  const plain = words.map((word, i) =>
-    mayHoldKey(words, i) ? (word.startsWith('-') ? '-=' : '=') : word
-  )
-  const nameOf = ([command, ...args]: string[], quote: string): string =>
-    botToolNameFromCommand([`${quote}${command}${quote}`, ...args])
-  // The name was made before a pasted Windows path lost its quotes, which change it.
-  const quoted = withoutPastedWindowsPathWrapping(`"${server.command}"`) === server.command
-  return (quoted ? ['', '"'] : ['']).some((quote) => {
-    const made = nameOf(words, quote)
-    // A taken name of 64 letters is cut for its `-2`.
-    return server.name.startsWith(made.slice(0, 56)) && made !== nameOf(plain, quote)
-  })
 }
 
 /** The names of a server's headers or environment values, never the values. */
