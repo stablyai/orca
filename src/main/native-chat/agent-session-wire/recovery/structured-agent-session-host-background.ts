@@ -104,6 +104,12 @@ export function start(
     onRecovered: (id) => limit?.recovered(id),
     logger: context.deps.logger
   })
+  const settled = (id: string) => {
+    limit?.switchSettled(id)
+    return delivery.reobserveTurnEnd(id)
+  }
+  const pending = (id: string) =>
+    conversationDelivery.hasPendingWake(id) || runtimeState.hasDeliveryWork(id)
   limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
@@ -131,10 +137,7 @@ export function start(
     },
     ...usageLimitContinueHostCalls(host, context.now, context.deps),
     publish: delivery.publishStatus,
-    accountSwitch: createAccountSwitchController(context, host, readLoaded, (id) => {
-      limit?.switchSettled(id)
-      return delivery.reobserveTurnEnd(id)
-    }),
+    accountSwitch: createAccountSwitchController(context, host, readLoaded, settled, pending),
     agentBusy: (id, filter) => {
       const child = context.sessions.get(id)?.child
       return (

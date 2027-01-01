@@ -181,7 +181,8 @@ export class AutomaticSwitchLimitReachedDeduper {
       surface: 'chat' as const,
       runtime: limit.runtime,
       hop: clampAutomaticSwitchHop(hop),
-      onward: Boolean(cut.signedOut || hop),
+      onward: Boolean(cut.modelRefused || cut.signedOut || hop),
+      ...(cut.modelRefused && { onward_cause: 'model-unavailable' as const }),
       ...(cut.signedOut && { onward_cause: cut.signedOut.cause ?? ('signed-out' as const) }),
       ...(previous && { previous })
     }

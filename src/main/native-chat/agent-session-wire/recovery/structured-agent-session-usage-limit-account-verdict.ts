@@ -192,7 +192,9 @@ export function accountHoldVerdict({
     demand?: demandEval.AccountQuotaDemand
   ) => number | undefined
 }): UsageLimitAccountVerdict {
-  const dk = demand ? `${demand.provider}:${demand.scope}:${demand.integration ?? ''}` : undefined
+  const dk = demand
+    ? `${demand.provider}:${demand.scope}:${demand.integration ?? ''}:${demand.model ?? ''}`
+    : undefined
   if (dk !== undefined && hold.demand !== undefined && hold.demand !== dk) {
     hold.heldUntil = hold.unknownReset = hold.spentSeenAt = hold.refreshedFor = undefined
     hold.bootstrapSince = undefined

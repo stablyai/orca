@@ -1,3 +1,4 @@
+import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -23,7 +24,7 @@ export type StructuredAgentSessionSendControl = {
   targetSelection?: StructuredAgentSessionTargetSelection
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
-  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
+  usageLimitContinuation?: AgentJournalSubmission['usageLimitContinuation']
 }
 
 export type StructuredAgentSessionTargetSelection = {

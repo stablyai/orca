@@ -1,25 +1,14 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
-import {
-  createAgyHarness,
-  root,
-  tracked
-} from './automatic-antigravity-account-switch.test-support'
-import { expect, it, vi } from 'vitest'
+import { createAgyHarness, root } from './automatic-antigravity-account-switch.test-support'
+import { expect, it } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
-import { restoreReplacementModel } from '../../acp/options/acp-new-session-model'
-import { applyAcpSessionOption } from '../../acp/options/acp-session-option-write'
-import { AcpStructuredOptions } from '../../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
-import { readTestJournalSnapshot } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
@@ -29,10 +18,12 @@ import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { claudeAndCodexDeclared } from '../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
-import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
-import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
+import {
+  agyModelRefusalRecorder,
+  recordAgySourceCooldowns
+} from './automatic-switch-source-recording'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import {
   DESTINATION,
@@ -42,6 +33,7 @@ import {
   storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
 
+import { runModelRefusalFallback } from './automatic-antigravity-model-refusal.test-fixture'
 it.each([
   ['/bin', 'b', [], 0],
   ['/other', 'a', ['person_or_newer_work'], 1]
@@ -54,6 +46,25 @@ it.each([
 )
 
 const MODEL = 'gemini-4-neon-high'
+it('allows another chat using a different model in the same group on C', async () => {
+  const h = await createAgyHarness()
+  h.setPaused(['b'])
+  const mark = agyModelRefusalRecorder(h.settings, (patch) => Object.assign(h.settings(), patch))
+  mark('c', MODEL, 'previous', NOW, NOW)
+  const other = await h.makeCut('other-chat', 'a', 'gemini-flash')
+  const refused = await h.makeCut(THREAD, 'a', MODEL)
+  await h.runSwitch([refused, other])
+  expect(h.vault().selectedAccountId).toBe('c')
+  const hold = switchTargetHold('antigravity', h.settings, () => null)
+  expect(hold('c', { provider: 'antigravity', scope: 'gemini', model: MODEL }, NOW)).toBe(NOW + DAY)
+  expect(
+    hold('c', { provider: 'antigravity', scope: 'gemini', model: 'gemini-flash' }, NOW)
+  ).toBeUndefined()
+  expect(
+    hold('c', { provider: 'antigravity', scope: 'gemini', model: MODEL }, NOW + DAY)
+  ).toBeUndefined()
+})
+
 it('moves past a spent selection without charging it for the late chat', async () => {
   const h = await createAgyHarness({ selectedAccountId: 'b' })
   const cut = await h.makeCut(THREAD, 'a', MODEL)
@@ -77,289 +88,21 @@ it.each([
   expect(h.vault().selectedAccountId).toBe(selected)
 })
 
-type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
+it.each([
+  'ten',
+  'a-first',
+  'b-first',
+  'restart',
+  'worker',
+  'mail',
+  'twice',
+  'manual',
+  'long-quota'
+] as const)('keeps the original reset through a missing model (%s)', async (scenario) => {
+  await runModelRefusalFallback(scenario)
+})
 
-function failReplacementModelOnB(mode: 'missing' | 'timeout', inherited: boolean) {
-  const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
-  const other = { modelId: 'other-model', name: 'Other' }
-  const availableModels = mode === 'timeout' ? [other, { modelId: MODEL, name: MODEL }] : [other]
-  options.adoptSession({ models: { currentModelId: other.modelId, availableModels } }, 'new')
-  const signal = new AbortController().signal
-  const never = () => new Promise<never>(() => {})
-  const connection = { exited: false, closed: false, setModel: never, setConfigOption: never }
-  return restoreReplacementModel(
-    {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads spec, resume, intendedOptions, and connection exited/closed.
-      launch: {
-        spec: ANTIGRAVITY_LAUNCH_SPEC,
-        resume: { cursor: JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL }) }
-      } as unknown as ReplacementInput['launch'],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads exited and closed on connection.
-      connection: connection as unknown as ReplacementInput['connection'],
-      options,
-      acquire: { options: inherited ? {} : { model: MODEL } },
-      deps: {},
-      signal
-    },
-    ANTIGRAVITY_LAUNCH_SPEC.conversationBackend,
-    (key, value) =>
-      applyAcpSessionOption(
-        { spec: ANTIGRAVITY_LAUNCH_SPEC, connection, options },
-        { key, value },
-        { agent: ANTIGRAVITY_LAUNCH_SPEC.agent, timeoutMs: 10, signal }
-      )
-  )
-}
-
-async function runModelRefusalFallback(
-  scenario: 'fallback-to-c' | 'unconfirmed-refusal' | 'reset-during-prepare',
-  inherited = false
-) {
-  let [now, vaultReads, prepareFired] = [NOW, 0, false]
-  const cutReset = scenario === 'reset-during-prepare' ? NOW + 5_000 : RESET
-  const h = await createAgyHarness({
-    now: () => now,
-    onVaultRead: () => void (vaultReads += 1),
-    onFlushState: () => {
-      if (
-        scenario === 'reset-during-prepare' &&
-        !prepareFired &&
-        h.vault().selectedAccountId === 'b'
-      ) {
-        prepareFired = true
-        now = cutReset + 100
-      }
-    },
-    onSwitched: () => AGY_HOST_SELECTION.note(h.vault())
-  })
-  AGY_HOST_SELECTION.note(h.vault())
-  const { home } = await h.makeCut(THREAD, 'a', MODEL)
-
-  const baseAgents = claudeAndCodexDeclared()
-  const agents = new StructuredAgentRegistry([
-    ...baseAgents.registrations(),
-    {
-      definition: acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC),
-      adapter: baseAgents.registration('codex')!.adapter
-    }
-  ])
-  const selectedId = () => h.vault().selectedAccountId ?? undefined
-  const delivered: { id: string; account: string | undefined; model: string | undefined }[] = []
-  const adapter: AutomaticSwitchAdapter = {
-    provider: 'antigravity',
-    label: 'Antigravity',
-    after: () => automaticAccountSwitchAfter(h.settings(), 'antigravity'),
-    idle: () => true,
-    stateKey: () => selectedId() ?? '',
-    ...onwardAdapterMethods('antigravity', h.settings, selectedId),
-    switch: (request) => h.switchRequest(request, now)
-  }
-  const rig = await createQueuedMessageTestRig({
-    restartable: true,
-    reportsModel: MODEL,
-    accountKey: () => selectedId() ?? '',
-    acquiredAccountHome: () => home,
-    now: () => now,
-    attach: {
-      agent: 'antigravity',
-      provider: 'antigravity',
-      accountHome: home,
-      options: inherited ? {} : { model: MODEL },
-      providerHandle: undefined
-    },
-    hostDeps: { agents, launchAccountHome: async () => home },
-    wrapAdapter: (scripted) => ({
-      ...scripted,
-      usageLimitWork: () => (selectedId() === 'b' ? { command: true, schedule: false } : undefined),
-      acquire: async (input) => {
-        const res = await scripted.acquire(input)
-        const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
-        return res.link
-          ? { ...res, link: { ...res.link, handle: { ...res.link.handle, resumeCursor: cursor } } }
-          : res
-      },
-      open: async (input) => {
-        if (selectedId() === 'b') {
-          const mode = scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing'
-          await failReplacementModelOnB(mode, inherited)
-        }
-        return scripted.open(input)
-      },
-      dispatch: async (input) => {
-        delivered.push({
-          id: input.clientMessageId,
-          account: selectedId(),
-          model: input.executionOptions?.model
-        })
-        return scripted.dispatch(input)
-      }
-    }),
-    usageLimitAutoContinue: {
-      accountWitness: () => selectedId() ?? '',
-      launchAccountId: () => selectedId(),
-      isAccountSwitchingEnabled: () => true,
-      isEnabled: () => true,
-      isAutomaticAccountSwitchingOn: () => h.settings().automaticAccountSwitching === true,
-      isWorkspaceAsleep: () => false,
-      subscribe: () => () => {},
-      automaticSwitchAdapters: new Map([['antigravity', adapter]])
-    }
-  })
-  try {
-    const { host, store } = rig
-    await eventually(() =>
-      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-    )
-    await host.tabs.setSessionTabVisibility(SESSION, true)
-    const { journal } = await host.conversation(SESSION)
-    const fence = store.getRecord(SESSION)!.lease.runtimeFence
-    const turn = {
-      provider: 'legacy' as const,
-      agent: 'antigravity',
-      sessionId: SESSION,
-      recordId: 'turn-1'
-    }
-    const turnItemId = agentJournalItemKey(turn)
-    now += 10
-    await journal.appendItem(
-      turn,
-      {
-        kind: 'turn',
-        turnId: 'turn-1',
-        providerTurnId: 'turn-1',
-        state: 'completed',
-        outcome: 'failure',
-        startedAt: NOW,
-        completedAt: NOW + 1
-      },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    await journal.appendItem(
-      { provider: 'orca', clientMessageId: 'turn-1-limit' },
-      {
-        kind: 'status',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: cutReset } }),
-          { surface: 'row' }
-        )
-      },
-      { fence, turnScope: { kind: 'turn', turnItemId } }
-    )
-
-    // Wait for a full sweep rather than returning early while a background rerun is still running.
-    const listVisible = vi.spyOn(store, 'listVisibleSessionIds')
-    const tick = async (step = 100) => {
-      now += step
-      await eventually(async () => {
-        const before = listVisible.mock.calls.length
-        const pass = host.usageLimitContinue.tick()
-        const started = listVisible.mock.calls.length > before
-        await pass
-        expect(started).toBe(true)
-      })
-    }
-    // An interrupted manual pick left the login on A, so its limit still permits a switch.
-    h.vault().pendingManualSelection = 'b'
-    await tick(0)
-    expect(h.vault().selectedAccountId).toBe('b')
-    expect(h.vault().pendingManualSelection).toBeUndefined()
-    vaultReads = 0
-    // Second sweep sends the continuation on B, whose launch fails to select the model and releases the lease.
-    await tick()
-
-    if (scenario === 'fallback-to-c') {
-      await eventually(async () => {
-        if (h.vault().selectedAccountId !== 'c') {
-          await tick(0)
-        }
-        expect(h.vault().selectedAccountId).toBe('c')
-      })
-      await tick()
-      await eventually(() => expect(delivered).toHaveLength(1))
-      await rig.settleAccepted(delivered[0].id, delivered[0].id)
-      const events = () => tracked.filter((e) => e.event === 'automatic_account_switch_continued')
-      expect(events().map((e) => e.props.reason)).toEqual(['continue_failed'])
-      const userItemId = agentJournalSubmissionKey(delivered[0].id)
-      const current = store.getRecord(SESSION)!.lease.runtimeFence
-      await journal.appendItem(
-        { ...turn, recordId: 'turn-2' },
-        { kind: 'turn', turnId: 'turn-2', state: 'running', userItemId },
-        { fence: current, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-      await eventually(() => expect(events()).toHaveLength(2))
-      // An extra sweep must not send a second continuation or move away from C.
-      await tick()
-      expect(delivered.map(({ account, model }) => ({ account, model }))).toEqual([
-        { account: 'c', model: inherited ? undefined : MODEL }
-      ])
-      expect(h.vault().selectedAccountId).toBe('c')
-      const findEvent = (event: string) =>
-        tracked.find((e) => e.event === event && e.props.onward_cause === 'model-unavailable')
-          ?.props
-      const [onwardAttempt, onwardContinued] = [
-        findEvent('automatic_account_switch_attempt'),
-        findEvent('automatic_account_switch_continued')
-      ]
-      expect(onwardAttempt).toEqual({
-        provider: 'antigravity',
-        surface: 'chat',
-        runtime: 'local',
-        outcome: 'moved',
-        onward: true,
-        onward_cause: 'model-unavailable',
-        hop: 2,
-        previous: 'moved'
-      })
-      expect(onwardContinued).toEqual({
-        commands_running: true,
-        provider: 'antigravity',
-        surface: 'chat',
-        hop: 2,
-        onward_cause: 'model-unavailable',
-        result: 'turn_started',
-        recover_ms_bucket: '<10s'
-      })
-      expect(validate('automatic_account_switch_attempt', onwardAttempt!).ok).toBe(true)
-      expect(validate('automatic_account_switch_continued', onwardContinued!).ok).toBe(true)
-    } else {
-      await eventually(async () => {
-        expect(store.getRecord(SESSION)?.lease.claimStatus).toBe('released')
-        expect(
-          (await readTestJournalSnapshot(journal)).submissions.some(
-            (s) => s.origin === 'host' && s.dispatchState === 'rejected'
-          )
-        ).toBe(true)
-      })
-      if (scenario === 'reset-during-prepare') {
-        // The refusal can be recorded after a sweep has already started.
-        await eventually(async () => {
-          if (!prepareFired) {
-            await tick(0)
-          }
-          expect(prepareFired).toBe(true)
-        })
-      }
-      await tick()
-      await tick()
-      expect(h.vault().selectedAccountId).toBe('b')
-      expect(h.vault().pendingAutomaticSelection).toBeUndefined()
-      expect(await h.tokenContents()).toBe(DESTINATION)
-      expect(delivered).toEqual([])
-      expect(scenario === 'unconfirmed-refusal' ? vaultReads : prepareFired).toBe(
-        scenario === 'unconfirmed-refusal' ? 0 : true
-      )
-    }
-
-    // Account B keeps its quota (no cooldown) and stays signed in in all scenarios.
-    expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': cutReset })
-    const accountB = h.vault().accounts.find((a) => a.id === 'b')
-    expect([accountB?.credentials, accountB?.signedOutAt]).toEqual([DESTINATION, undefined])
-  } finally {
-    await rig.dispose()
-  }
-}
-
-it('moves from B to C and continues once with the same model when B refuses the model, leaving B signed in without a cooldown', async () => {
+it('moves from B to C and continues once with the same model when B refuses the model, leaving B signed in for other models', async () => {
   await runModelRefusalFallback('fallback-to-c')
 })
 
@@ -371,7 +114,7 @@ it('stays on B with zero vault inventories or sends when B fails an option write
   await runModelRefusalFallback('unconfirmed-refusal')
 })
 
-it('writes no selection when the original reset is reached while preparing the move off B', async () => {
+it('continues on a fitting account when the reset passes during preparation', async () => {
   await runModelRefusalFallback('reset-during-prepare')
 })
 

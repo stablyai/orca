@@ -13,6 +13,8 @@ import {
 } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
+  dismissAutomaticAccountSwitchCuts,
+  automaticAccountSwitchAfter,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
@@ -38,6 +40,7 @@ import {
   isProvenChargeCut,
   cutMarks,
   renewals,
+  type AutomaticSwitchAdapter,
   type AutomaticAccountSwitchCut
 } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -269,6 +272,61 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
     deps.saveState(patch)
   }
   return deps.settings()
+}
+
+export function clearAgyModelRefusals(s: AutomaticAccountSwitchSettings, id: string) {
+  const marks = codec.indexProviderCooldowns('antigravity', s.accountCooldowns?.antigravity)
+  const refused = marks.get(`m:${id}`)?.filter((m) => m.bucket.startsWith('a.model.'))
+  if (!refused?.length) {
+    return
+  }
+  const rest = { ...s.accountCooldowns?.antigravity }
+  for (const { key } of refused) {
+    delete rest[key]
+  }
+  return {
+    ...dismissAutomaticAccountSwitchCuts(s, ['antigravity']),
+    accountCooldowns: { ...s.accountCooldowns, antigravity: rest }
+  }
+}
+
+export function agyModelRefusalRecorder(
+  settings: () => AutomaticAccountSwitchSettings,
+  save: (patch: AccountSwitchStatePatch) => void
+): NonNullable<AutomaticSwitchAdapter['recordModelRefusal']> {
+  return (account, model, cutId, at, now) => {
+    const s = settings()
+    const payer = codec.hostCooldownPayer('antigravity', account)
+    const key =
+      payer && codec.encodeAccountCooldownKey('antigravity', payer, codec.modelBucket(model))
+    if (!key) {
+      return false
+    }
+    const until = at + 24 * 60 * 60_000
+    const previous = s.accountCooldowns?.antigravity
+    const floor = automaticAccountSwitchAfter(s, 'antigravity')
+    if (floor >= at || until <= now) {
+      return Number.isFinite(floor)
+    }
+    const handled = readAutomaticAccountSwitchHandledCuts(s, 'antigravity')
+    const walk = readHandledSwitchRoot(handled, cutId)
+    const drop = walk.present && (!walk.visited.has(account) || walk.stopped)
+    if (drop || (previous?.[key] ?? 0) < until) {
+      save({
+        accountCooldowns: {
+          ...s.accountCooldowns,
+          antigravity: { ...previous, [key]: Math.max(previous?.[key] ?? 0, until) }
+        },
+        ...(drop && {
+          automaticAccountSwitchHandledCuts: {
+            ...s.automaticAccountSwitchHandledCuts,
+            antigravity: [...handled].filter((e) => e !== cutId && !e.startsWith(`${cutId}:`))
+          }
+        })
+      })
+    }
+    return true
+  }
 }
 
 /** Prunes removed saved account cooldown marks while preserving shared system keys. */

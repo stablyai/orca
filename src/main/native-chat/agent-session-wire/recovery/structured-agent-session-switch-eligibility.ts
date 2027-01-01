@@ -171,10 +171,15 @@ export function eligibleAccountSwitchCut(
 /** Per-step verdict key: separates onward failures on the same root turn from earlier committed hops. */
 export const switchVerdictCutKey = (
   id: string,
-  cut: { turnItemId: string; resetsAt?: number; signedOut?: { at: number } }
+  cut: {
+    turnItemId: string
+    resetsAt?: number
+    signedOut?: { at: number }
+    modelRefused?: { at: number }
+  }
 ): string =>
-  cut.signedOut
-    ? `${automaticSwitchCutIdentity(id, cut)}:onward:${cut.signedOut.at}`
+  cut.modelRefused || cut.signedOut
+    ? `${automaticSwitchCutIdentity(id, cut)}:onward:${(cut.modelRefused ?? cut.signedOut)?.at}`
     : automaticSwitchCutIdentity(id, cut)
 
 /** The cuts a switch decided; those it deferred join `deferredKeys`, with no verdict yet. */

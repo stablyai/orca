@@ -96,6 +96,9 @@ export const cooldownHolds = (s: CS | LocalCooldown, p: P, k: string, r: Reading
   }
   const bucket = local ? k : decodeKey(p, k)?.bucket
   if (p === 'antigravity') {
+    if (bucket?.startsWith('a.model.')) {
+      return true
+    }
     const at = local ? s.refusedAt : fin(fb) ? fb - DEFAULT_ACCOUNT_COOLDOWN_MS : undefined
     return !fin(at) || !r || r.updatedAt <= at + AGY_REFUSAL_COALESCE_MS || !agyRoom(r, now, bucket)
   }

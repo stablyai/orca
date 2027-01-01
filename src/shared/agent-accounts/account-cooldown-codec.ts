@@ -47,7 +47,11 @@ function safePart(v: string, dec: boolean): string | undefined {
     return undefined
   }
 }
+export const modelBucket = (model: string) => `a.model.${safePart(model, false) ?? ''}`
 const validB = (p: P, t: string) => {
+  if (p === 'antigravity' && t.startsWith('a.model.')) {
+    return !!safePart(t.slice(8), true)
+  }
   const cx = t === 'x.credits' || ((m) => m > 0 && m <= 525_600)(Number(CODEX_W.exec(t)?.[1] ?? 0))
   return t === 'all' || (p === 'claude' ? CL_B.has(t) : p === 'antigravity' ? AGY_B.test(t) : cx)
 }
@@ -142,7 +146,7 @@ export function matchCooldownUntil(p: P, ps: readonly Payer[], cd: CD, now: numb
     latest = isFiniteNumber(u) && u > now ? Math.max(latest, u) : latest
   }
   const idxOf = indexProviderCooldowns
-  const dyn = c && (c.get(cd) ?? c.set(cd, idxOf(p, cd, agy ? ':a.id.' : ':x.w.')).get(cd))
+  const dyn = c && (c.get(cd) ?? c.set(cd, idxOf(p, cd, agy ? ':a.' : ':x.w.')).get(cd))
   for (const x of ps) {
     ;(FIXED[p] ?? ['all']).forEach((b) => hit(encKey(p, x, b), b))
     const [isSys, id] = [x.kind === 'system', x.kind === 'system' ? '' : canon(p, x.id)]

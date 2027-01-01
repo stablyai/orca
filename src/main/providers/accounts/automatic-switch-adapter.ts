@@ -290,6 +290,13 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  recordModelRefusal?(
+    account: string,
+    model: string,
+    cutId: string,
+    at: number,
+    now: number
+  ): boolean
   liveAccount?(
     id: string | null | undefined,
     model: string | undefined,

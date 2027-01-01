@@ -26,7 +26,7 @@ import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-a
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import {
   isSignedOutContinueAllowed,
-  modelFallbackBlocked
+  rememberModelRefusal
 } from '../../../providers/accounts/automatic-switch-onward'
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
@@ -181,13 +181,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
 
   private activeCut = (id: string, read: HostUsageLimitCut | null) => {
-    if (read && modelFallbackBlocked(read, this.deps.host.usageLimitAutoContinue, this.deps.now)) {
+    const record = this.deps.host.store.getRecord(id)
+    const auto = this.deps.host.usageLimitAutoContinue
+    if (read?.modelRefused && !rememberModelRefusal(record, read, auto, this.deps.now())) {
       return null
     }
-    return activeUsageLimitCut(
-      this.deps.host.store.getRecord(id),
-      read && timedQuota(this.deps, id, read)
-    )
+    return activeUsageLimitCut(record, read && timedQuota(this.deps, id, read))
   }
 
   private publishScheduled = (): Promise<void> =>

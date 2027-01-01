@@ -163,6 +163,7 @@ export type AgySwitchCandidateResolution =
   | { reason: AutomaticAccountSwitchSkipReason }
 
 export function createAgyCandidatePicker(
+  selected: string,
   backups: readonly { account: StoredAntigravityAccount }[],
   settings: AccountSwitchSettings,
   target: RateLimitRuntimeTarget,
@@ -172,12 +173,15 @@ export function createAgyCandidatePicker(
 ) {
   const marks = codec.indexProviderCooldowns('antigravity', settings.accountCooldowns?.antigravity)
   const cache = new Map<string, AgySwitchCandidateResolution>()
-  return (group: AgyQuotaGroup, visited?: ReadonlySet<string>) => {
-    const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
+  return (group: AgyQuotaGroup, visited?: ReadonlySet<string>, model?: string, waitBefore = 0) => {
+    const key = JSON.stringify([group, model, waitBefore, ...(visited ?? [])])
     let picked = cache.get(key)
     if (!picked) {
       picked = resolveAgySwitchCandidate(backups, settings, marks, group, target, now, staleMs, {
         isCurrent,
+        model,
+        waitBefore,
+        selected,
         visited
       })
       if (picked) {
@@ -196,9 +200,22 @@ function resolveAgySwitchCandidate(
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
-  options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
+  options?: {
+    model?: string
+    waitBefore?: number
+    selected: string
+    isCurrent?: () => boolean
+    visited?: ReadonlySet<string>
+  }
 ): AgySwitchCandidateResolution | undefined {
-  const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  const model = options?.model
+  const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group, model })
+  const refused = (id?: string) =>
+    !!model &&
+    !!id &&
+    marks.get(`m:${id}`)?.some((m) => m.until > now && m.bucket === codec.modelBucket(model))
+  const waitBefore = refused(options?.selected) ? Infinity : (options?.waitBefore ?? 0)
+  let earliest: { at: number; resolution: AgySwitchCandidateResolution } | undefined
   const flags = { coolingDown: false }
   const later: { unknown?: AgySwitchCandidateResolution; spent?: AgySwitchCandidateResolution } = {}
   for (const { account } of backups) {
@@ -212,22 +229,32 @@ function resolveAgySwitchCandidate(
     const payer = codec.hostCooldownPayer('antigravity', account.id)
     const saved = payer && marks.get(codec.cooldownPayerMapKey(payer))
     const usage = evaluatePayerDemand(demand, stored, now, { staleMs })
-    if (
-      saved?.some(
-        ({ key, bucket }) =>
-          bucketAppliesToDemand('antigravity', bucket, demand) &&
-          cooldownHolds(settings, 'antigravity', key, stored, now)
-      ) ||
-      (usage.status === 'spent' && usage.freshUntil !== undefined)
-    ) {
+    if (refused(account.id)) {
       flags.coolingDown = true
       continue
     }
+    const until =
+      saved?.reduce(
+        (end, { key, bucket, until }) =>
+          bucketAppliesToDemand('antigravity', bucket, demand) &&
+          cooldownHolds(settings, 'antigravity', key, stored, now)
+            ? Math.max(end, until)
+            : end,
+        0
+      ) ?? 0
     const resolution = {
       candidate: {
         accountId: account.id,
         label: getOptionalEmailAccountInlineLabel(account, 'Google account')
       }
+    }
+    if (until || (usage.status === 'spent' && (waitBefore || usage.freshUntil !== undefined))) {
+      flags.coolingDown = true
+      const at = Math.max(until, usage.freesAt ?? 0)
+      if (at < waitBefore && usage.freesAt !== null && at && (!earliest || at < earliest.at)) {
+        earliest = { at, resolution }
+      }
+      continue
     }
     if (usage.status === 'room') {
       return resolution
@@ -235,7 +262,11 @@ function resolveAgySwitchCandidate(
     // Switching never reads Antigravity usage, so an old full reading only moves the account last.
     later[usage.status] ??= resolution
   }
-  return later.unknown ?? later.spent ?? { reason: pickAutomaticSwitchSkipReason(flags) }
+  return (
+    later.unknown ??
+    later.spent ??
+    earliest?.resolution ?? { reason: pickAutomaticSwitchSkipReason(flags) }
+  )
 }
 
 export async function restoreAgySwitchOnFailure(

@@ -138,6 +138,8 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
   switchOnly?: true
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */
+  afterModelRefusal?: true
+  modelRefused?: Pick<HostUsageLimitFailedContinue, 'at' | 'fence' | 'model'>
   signedOut?: HostUsageLimitFailedContinue
   /** True when the saved failure detail names a per-model Codex limit. */
   codexModelLimit?: true
@@ -271,10 +273,11 @@ export async function readMigratedSavedUsageLimitCut(
   return bounded ? { kind: 'bounded' } : { kind: 'read', cut }
 }
 
-export const attemptIdentity = (cut: HostUsageLimitCut & SwitchReset) =>
-  cut.signedOut
-    ? JSON.stringify([switchFreeIdentity(cut), cut.signedOut.at, cut.signedOut.fence])
-    : switchFreeIdentity(cut)
+export function attemptIdentity(cut: HostUsageLimitCut & SwitchReset) {
+  const failure = cut.modelRefused ?? cut.signedOut
+  const root = switchFreeIdentity(cut)
+  return failure ? JSON.stringify([root, failure.at, failure.fence]) : root
+}
 
 /** Completes a running root turn as a usage-limit failure if its usage-limit status row already committed. */
 export async function repairRunningUsageLimitTurn(

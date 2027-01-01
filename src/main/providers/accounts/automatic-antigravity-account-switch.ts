@@ -127,6 +127,7 @@ export async function switchAntigravityAfterLimit(
       deps
     )
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
+      snapshot.selectedAccountId,
       snapshot.backups,
       settings,
       hostTarget,
@@ -179,7 +180,12 @@ export async function switchAntigravityAfterLimit(
       const resolution = onwardState.exhausted
         ? { reason: 'no-other-account' as const }
         : snapshot.backups.length
-          ? pickCandidate(group, visited)
+          ? pickCandidate(
+              group,
+              visited,
+              'model' in entry ? entry.model : undefined,
+              cut.afterModelRefusal ? onward?.resetsAt : undefined
+            )
           : { reason: snapshot.noBackupReason }
       if (!resolution || !stillValid()) {
         return run.settle(input.stop?.('person_or_newer_work'))
@@ -239,7 +245,7 @@ export async function switchAntigravityAfterLimit(
           handled: readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
           reasons,
           accountCount: snapshot.accountCount,
-          triggerHop: onwardState.hop,
+          triggerHop: cut.modelRefused ? 2 : onwardState.hop,
           candidateAccountId: candidate.accountId
         }
       )
@@ -255,7 +261,7 @@ export async function switchAntigravityAfterLimit(
         ...resets,
         eligibleCuts,
         reasons,
-        onwardMeta: onward ? onwardState : undefined,
+        onwardMeta: onward ? onwardState : cut.modelRefused ? { hop: 2 } : undefined,
         waiting,
         homePath,
         entryDeadlineAt,

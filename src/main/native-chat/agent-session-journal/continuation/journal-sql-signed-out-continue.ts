@@ -167,23 +167,29 @@ function resolveSwitchedContinueRoot(
   }
   const fence = state.itemFence(ptr.turnItemId)
   const base = {
-    ...(head.cause === 'model-unavailable' && {
+    ...(ptr.afterModelRefusal && { afterModelRefusal: true as const }),
+    ...((head.cause === 'model-unavailable' || ptr.afterModelRefusal) && {
       launchAccount: state.itemLaunchAccount(ptr.turnItemId)
+    }),
+    ...(head.cause === 'model-unavailable' && {
+      modelRefused: { at: head.at, fence: head.fence, model: head.input.options?.model }
     }),
     turnItemId: ptr.turnItemId,
     ...(fence !== undefined && { fence }),
     turnEndedAt: rootItem.recoveredAt ?? rootTurn.completedAt,
-    signedOut: {
-      at: head.at,
-      ...(head.fence !== undefined && { fence: head.fence }),
-      ...(head.cause !== 'signed-out' && {
-        cause: head.cause,
-        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model })
-      }),
-      ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
-      ...noSubscriptionStop(state, head, ptr.turnItemId),
-      ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
-    }
+    signedOut:
+      head.cause === 'model-unavailable'
+        ? undefined
+        : {
+            at: head.at,
+            ...(head.fence !== undefined && { fence: head.fence }),
+            ...(head.cause !== 'signed-out' && {
+              cause: head.cause
+            }),
+            ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
+            ...noSubscriptionStop(state, head, ptr.turnItemId),
+            ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
+          }
   }
   const origLimit = readJournalSqlTurnUsageLimit(state, ptr.turnItemId, floor)
   if (origLimit) {

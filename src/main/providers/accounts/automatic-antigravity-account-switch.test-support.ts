@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { validate } from '../../telemetry/validator'
+import { expect, afterEach, beforeEach, vi } from 'vitest'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import type * as telemetryClient from '../../telemetry/client'
@@ -61,3 +62,47 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
+
+export function expectModelRecoveryTelemetry() {
+  const findEvent = (event: string) =>
+    tracked.find((e) => e.event === event && e.props.onward_cause === 'model-unavailable')?.props
+  const [onwardAttempt, onwardContinued] = [
+    findEvent('automatic_account_switch_attempt'),
+    findEvent('automatic_account_switch_continued')
+  ]
+  expect(onwardAttempt).toEqual({
+    provider: 'antigravity',
+    surface: 'chat',
+    runtime: 'local',
+    outcome: 'moved',
+    onward: true,
+    onward_cause: 'model-unavailable',
+    hop: 2,
+    previous: 'moved'
+  })
+  expect(onwardContinued).toEqual({
+    commands_running: true,
+    provider: 'antigravity',
+    surface: 'chat',
+    hop: 2,
+    onward_cause: 'model-unavailable',
+    result: 'turn_started',
+    recover_ms_bucket: '<10s'
+  })
+  expect(validate('automatic_account_switch_attempt', onwardAttempt!).ok).toBe(true)
+  expect(validate('automatic_account_switch_continued', onwardContinued!).ok).toBe(true)
+}
+
+export type ModelRefusalScenario =
+  | 'ten'
+  | 'restart'
+  | 'worker'
+  | 'mail'
+  | 'manual'
+  | 'twice'
+  | 'long-quota'
+  | 'a-first'
+  | 'b-first'
+  | 'fallback-to-c'
+  | 'unconfirmed-refusal'
+  | 'reset-during-prepare'

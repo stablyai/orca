@@ -9,7 +9,6 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
-import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticAccountSwitchCut,
@@ -51,7 +50,8 @@ export function createAccountSwitchController(
   context: StructuredAgentSessionMutationContext,
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>,
-  reobserveTurnEnd: (id: string) => void | Promise<void>
+  reobserveTurnEnd: (id: string) => void | Promise<void>,
+  deliveryPending?: (id: string) => boolean
 ) {
   const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
   const warn = (error: unknown) =>
@@ -102,7 +102,6 @@ export function createAccountSwitchController(
       const current =
         record !== undefined &&
         active() &&
-        !modelFallbackBlocked(cut, auto, context.now) &&
         !verdicts.cancelling(id, cut) &&
         (acquireCommit?.provider !== record.provider || !acquireCommit.signal?.aborted) &&
         live !== null &&
@@ -174,6 +173,15 @@ export function createAccountSwitchController(
         const processedKeys = new Set<string>()
         let movedAny = false
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
+          // An already admitted Continue must finish launching on the login it was sent to.
+          if (
+            batch.some((c) => c.cut.modelRefused) &&
+            [...context.sessions.keys()].some(
+              (id) => deliveryPending?.(id) && store.getRecord(id)?.provider === provider
+            )
+          ) {
+            continue
+          }
           const currentAfter = adapter.after()
           const candidates = batch.filter((candidate) => {
             const current = candidate.cut.turnEndedAt > currentAfter && check(candidate)

@@ -470,7 +470,12 @@ export type AgentJournalSubmission = {
   origin?: 'client' | 'host'
   /** The usage-limited turn this automatic send goes on with. */
   continuesTurnItemId?: string
-  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
+  usageLimitContinuation?: {
+    turnItemId: string
+    resetsAt: number
+    resetFromSwitch: true
+    afterModelRefusal?: true
+  }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the
    *  card, host-only, and publishing them here would need a strip. A newer build's kind is kept as

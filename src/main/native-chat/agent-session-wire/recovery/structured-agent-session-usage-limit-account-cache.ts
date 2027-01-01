@@ -13,7 +13,6 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
-import { failedContinueFence } from '../../../providers/accounts/automatic-switch-onward'
 import {
   isAccountHoldSchedulable,
   withMovedCutReset
@@ -228,13 +227,18 @@ export function timedQuota(
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
   if (
     !failed ||
-    (auto.launchAccountId?.(record) !== failed && followMove(deps, id, cut)) ||
+    (!cut.afterModelRefusal &&
+      auto.launchAccountId?.(record) !== failed &&
+      followMove(deps, id, cut)) ||
     (deps.accountSwitch?.active() &&
       adapter &&
       (cut.turnEndedAt ?? 0) > adapter.after() &&
       adapter.onwardAccount?.(`${id}:${switchFreeIdentity(cut)}`, record, failed))
   ) {
     return cut
+  }
+  if (cut.afterModelRefusal && cut.launchAccount && cut.resetsAt !== undefined) {
+    return { ...cut, signedOut: undefined }
   }
   return {
     turnItemId: failure.turnItemId,
@@ -263,9 +267,8 @@ export function followMove(
   }
   const source = usageLimitCutLaunch(
     record,
-    cut.signedOut?.cause === 'model-unavailable'
-      ? failedContinueFence(record, cut)
-      : (cut.signedOut?.fence ?? cut.fence)
+    cut.signedOut?.fence ?? cut.fence,
+    cut.signedOut ? undefined : cut.launchAccount
   ).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (

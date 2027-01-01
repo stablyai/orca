@@ -1,3 +1,5 @@
+import { agyRecordResumeCursor } from '../../../antigravity/accounts/agy-quota-group'
+import { readAgyConversationBackend } from '../../../antigravity/sessions/agy-conversation-backend'
 import { canonicalCooldownPayerId } from '#shared/agent-accounts/account-cooldown-codec'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
@@ -215,6 +217,9 @@ export class UsageLimitAccountHolds {
       scheduleHeld: childWorkActive && host.adapter?.usageLimitWork?.(id)?.schedule === true
     })
     const demand = record ? recordQuotaDemand(record, group) : undefined
+    if (record && demand?.provider === 'antigravity' && !demand.model) {
+      demand.model = readAgyConversationBackend(agyRecordResumeCursor(record) ?? undefined)?.model
+    }
     if (record) {
       this.providers.set(id, record.provider)
     }

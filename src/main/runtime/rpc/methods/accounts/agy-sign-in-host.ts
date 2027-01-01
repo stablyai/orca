@@ -1,3 +1,5 @@
+import { clearAgyModelRefusals } from '../../../../providers/accounts/automatic-switch-source-recording'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
 import { isAbsolute } from 'node:path'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
@@ -104,6 +106,14 @@ export function createAgySignInHost(
       await loginChange.forgetAgyLoginRead()
       const saved = completedIntent === 'changeAccount' ? await selection.saveCurrent() : true
       await reconcileAgyLoginWatchAfterInAppSignIn()
+      const account = saved && AGY_HOST_SELECTION.target()
+      if (account) {
+        const store = runtime.parts.host.requireStore()
+        const patch = clearAgyModelRefusals(store.getSettings(), account)
+        if (patch) {
+          store.updateSettings?.(patch)
+        }
+      }
       void loginChange.refreshAntigravityUsageAfterSignIn(runtime, outgoing)
       if (!saved) {
         throw new Error("agy's current login wasn't saved")
