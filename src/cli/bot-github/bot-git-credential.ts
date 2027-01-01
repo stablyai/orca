@@ -3,6 +3,7 @@
 // git that works today goes on as it is; only then does the Orca app's sign-in.
 import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
+import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'
 import { BOT_GIT_PARAMETERS } from '#shared/bots/connectors/bot-github-stand-in-env'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
@@ -21,7 +22,9 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
   if (operation !== 'get') {
     const store = operation === 'store'
     // Orca's is kept nowhere. A refused one may still be the person's own, under the same name.
-    if (!store || fields.get('username') !== TOKEN_USER_NAME) {
+    const isOrcas = fields.get('username') === TOKEN_USER_NAME
+    // A connected account's goes to no other helper, not even to be forgotten.
+    if (!isOrcas || (!store && !usesOnlyConnected(await ask(null)))) {
       await personsGit(store ? 'approve' : 'reject', request)
     }
     return
@@ -32,7 +35,7 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
     answer(connected.token)
     return
   }
-  if (connected.as === 'nobody' && connected.never) {
+  if (usesOnlyConnected(connected)) {
     refuse(connected.message)
     return
   }
@@ -56,6 +59,12 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
   } else if (signIn.as === 'nobody') {
     refuse(signIn.message)
   }
+}
+
+function usesOnlyConnected(
+  signIn: BotGitHubSignIn
+): signIn is Exclude<BotGitHubSignIn, { as: 'computer' | 'app' }> {
+  return signIn.as === 'account' || (signIn.as === 'nobody' && signIn.never === true)
 }
 
 function answer(token: string): void {

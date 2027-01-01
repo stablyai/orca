@@ -97,7 +97,8 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
       .array(
         z.object({
           botId: z.string(),
-          as: WorksAs,
+          /** Absent where its host can't tell. */
+          as: WorksAs.optional(),
           /** An account can be connected to this bot there. */
           mayConnect: z.literal(true).optional().catch(undefined)
         })

@@ -15,6 +15,8 @@ import {
 } from './github-account-client'
 import type { GitHubAccounts, GitHubAccountUser } from './github-accounts'
 
+const CONFIRM_WITHIN_MS = 15 * 60_000
+
 type Connecting = {
   botId: string
   code: GitHubDeviceCode
@@ -60,7 +62,7 @@ export class GitHubAccountConnects {
 
   async state(connectId: string): Promise<BotGitHubConnectState> {
     const one = this.open.get(connectId)
-    if (!one || !this.isWanted(one.botId, connectId)) {
+    if (!one || this.now() >= one.code.expiresAt || !this.isWanted(one.botId, connectId)) {
       this.cancel(connectId)
       return { kind: 'ended', reason: 'expired' }
     }
@@ -70,14 +72,13 @@ export class GitHubAccountConnects {
 
   private async ask(connectId: string, one: Connecting): Promise<BotGitHubConnectState> {
     const { code } = one
+    if (one.user) {
+      return { kind: 'signed-in', login: one.user.login }
+    }
+    if (this.now() < one.askAgainAt) {
+      return { kind: 'waiting' }
+    }
     if (!one.tokens) {
-      if (this.now() >= code.expiresAt) {
-        this.open.delete(connectId)
-        return { kind: 'ended', reason: 'expired' }
-      }
-      if (this.now() < one.askAgainAt) {
-        return { kind: 'waiting' }
-      }
       // GitHub out of reach for a moment doesn't end the code.
       const answer = await askGitHubTokens(this.http, code.deviceCode).catch(() => null)
       if (answer?.kind === 'refused') {
@@ -90,15 +91,23 @@ export class GitHubAccountConnects {
         return { kind: 'waiting' }
       }
       one.tokens = answer.tokens
+      // From here the person has as long again to say yes.
+      code.expiresAt = this.now() + CONFIRM_WITHIN_MS
     }
-    one.user ??= (await gitHubUserOf(this.http, one.tokens.token).catch(() => null)) ?? undefined
-    return one.user ? { kind: 'signed-in', login: one.user.login } : { kind: 'waiting' }
+    one.askAgainAt = this.now() + code.intervalMs
+    const user = await gitHubUserOf(this.http, one.tokens.token).catch(() => undefined)
+    if (user === null) {
+      this.cancel(connectId)
+      return { kind: 'ended', reason: 'failed' }
+    }
+    one.user = user
+    return user ? { kind: 'signed-in', login: user.login } : { kind: 'waiting' }
   }
 
   /** The person said yes to the account they saw; false once there is none to take. */
   async use(connectId: string): Promise<boolean> {
     const one = this.open.get(connectId)
-    if (!one?.tokens || !one.user) {
+    if (!one?.tokens || !one.user || this.now() >= one.code.expiresAt) {
       return false
     }
     const isConnected = await this.accounts.connect(one.botId, one.user, one.tokens, () =>

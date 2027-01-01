@@ -82,8 +82,8 @@ const GH_MISSING_OWN_NAME =
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
-const GITHUB_STOPPED =
-  'Its sign-in stopped working. Your owner has to connect it again on your GitHub page, under Connectors.'
+const gitHubStopped = (account: string): string =>
+  `The sign-in of ${account} stopped working. Your owner has to connect it again on your GitHub page, under Connectors.`
 const LINEAR_STOPPED =
   'Its sign-in stopped working. Your owner has to sign in to Linear again in Settings › Integrations.'
 export const LINEAR_NO_KEY =
@@ -209,19 +209,20 @@ function gitHubService(
   { gh, ownNames, ownerGitHubLogins = [], server }: LocalSignIns
 ): BotConnectorService {
   const as = ownNames?.github
-  const shownAs = as === 'bot' ? 'orca-bots' : typeof as === 'object' ? as.account : undefined
+  const connected = typeof as === 'object' ? as : undefined
+  const shownAs = as === 'bot' ? 'orca-bots' : connected?.account
   const signedIn =
     as === 'bot'
       ? gh === 'signed-out'
-      : shownAs
-        ? gh !== 'missing'
-        : as !== 'stopped' && gh === 'signed-in'
+      : connected
+        ? !connected.stopped && gh !== 'missing'
+        : gh === 'signed-in'
   const signedOutGap = gh === 'signed-out' ? ghSignedOutGap(server ?? null) : GH_UNREAD
   const missingGap = shownAs ? GH_MISSING_OWN_NAME : GH_MISSING
   return {
     source: 'github',
     tool: 'gh',
-    actsAs: as === 'bot' ? 'bot' : 'owner',
+    actsAs: shownAs ? 'bot' : 'owner',
     ...(shownAs ? { shownAs } : {}),
     ...(ownNames && !shownAs && as !== 'owner' ? { accountUnknown: true as const } : {}),
     ...(shownAs && ownerGitHubLogins.length > 0
@@ -232,7 +233,13 @@ function gitHubService(
     signedIn,
     ...(signedIn
       ? {}
-      : { gap: as === 'stopped' ? GITHUB_STOPPED : gh === 'missing' ? missingGap : signedOutGap }),
+      : {
+          gap: connected?.stopped
+            ? gitHubStopped(connected.account)
+            : gh === 'missing'
+              ? missingGap
+              : signedOutGap
+        }),
     wakes: bot.github !== null
   }
 }

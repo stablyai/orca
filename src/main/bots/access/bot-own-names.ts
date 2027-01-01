@@ -109,7 +109,7 @@ function gitHubName(
       return undefined
     }
     if (as) {
-      return as.kind === 'stopped' ? 'stopped' : { account: `@${as.name}` }
+      return { account: `@${as.name}`, ...(as.kind === 'stopped' ? { stopped: true } : {}) }
     }
   }
   if (onServer || !takesAppSignIn(agent) || !gitHub.mayWorkAsApp(bot)) {

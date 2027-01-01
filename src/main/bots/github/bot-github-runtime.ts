@@ -140,15 +140,19 @@ class BotGitHub {
     if (!this.isOn()) {
       return {}
     }
-    const connected = await this.accounts.byBot()
+    // Accounts that can't be read leave the name open; the person can still connect one again.
+    const connected = await this.accounts.byBot().catch(() => null)
     const all = await Promise.all(
-      bots.map(async (bot) => ({
-        botId: bot.id,
-        as: connectedName(bot, connected) ?? (await gitHubWorksAs(deps, bot)),
-        ...(this.mayConnect(bot) ? { mayConnect: true as const } : {})
-      }))
+      bots.map(async (bot) => {
+        const as = connected && (connectedName(bot, connected) ?? (await gitHubWorksAs(deps, bot)))
+        return {
+          botId: bot.id,
+          ...(as ? { as } : {}),
+          ...(this.mayConnect(bot) ? { mayConnect: true as const } : {})
+        }
+      })
     )
-    const worksAs = all.flatMap(({ as, ...bot }) => (as ? [{ ...bot, as }] : []))
+    const worksAs = all.filter((bot) => bot.as || bot.mayConnect)
     return worksAs.length > 0 ? { worksAs } : {}
   }
 

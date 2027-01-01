@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { CredentialRecordFile } from '../../credentials/credential-record-file'
+import { CredentialDecryptionError } from '../../credentials/integration-credential-file'
 import { connectorStateFolder } from '../core/profile-state-root'
 import {
   gitHubUserOf,
@@ -106,7 +107,14 @@ export class GitHubAccounts {
     isWanted: () => boolean
   ): Promise<boolean> {
     return this.file.serialized(async () => {
-      const others = without(await this.read(), botId)
+      // A file that can't be opened any more holds nothing worth keeping from a new sign-in.
+      const accounts = await this.read().catch((error: unknown) => {
+        if (error instanceof CredentialDecryptionError) {
+          return {}
+        }
+        throw error
+      })
+      const others = without(accounts, botId)
       if (!isWanted()) {
         return false
       }
