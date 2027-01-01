@@ -3,6 +3,8 @@ import { useAppStore } from '@/store/index'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { executeWorktreeCreation } from './worktree-creation-flow-execute'
 import { makeVisiblePendingWorktreeCreation } from './pending-worktree-creation.test-fixture'
+import type { CreateWorktreeCall } from '@/store/slices/worktrees/create/worktree-create-payload'
+import { buildLocalWorktreeCreateArgs } from '@/store/slices/worktrees/create/worktree-create-payload'
 
 const create = vi.fn()
 
@@ -16,6 +18,57 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+async function createOptionsForRoute(
+  agentLaunchRoute: 'structured-native-chat' | 'terminal-tui'
+): Promise<CreateWorktreeCall['options']> {
+  const createWorktree = vi.fn(async (_call: CreateWorktreeCall): Promise<never> => {
+    throw new Error('stop after capturing create options')
+  })
+  const entry = makeVisiblePendingWorktreeCreation('creation-1')
+  useAppStore.setState({
+    createWorktree,
+    pendingWorktreeCreations: {
+      'creation-1': {
+        ...entry,
+        request: {
+          ...entry.request,
+          agent: 'codex',
+          agentLaunchRoute,
+          canSwitchToChat: true,
+          executionHostId: 'local'
+        }
+      }
+    }
+  })
+
+  await executeWorktreeCreation(
+    'creation-1',
+    useAppStore.getState().pendingWorktreeCreations['creation-1'].request
+  )
+  return createWorktree.mock.calls[0]?.[0].options
+}
+
+it('marks an explicit structured chat as the agent started after worktree creation', async () => {
+  const options = await createOptionsForRoute('structured-native-chat')
+
+  expect(options?.agentStartedLater).toBe('codex')
+})
+
+it('does not mark a terminal TUI agent as started after worktree creation', async () => {
+  const options = await createOptionsForRoute('terminal-tui')
+
+  expect(options?.agentStartedLater).toBeUndefined()
+})
+
+it('forwards a later-started agent through the local worktree create payload', () => {
+  const args = buildLocalWorktreeCreateArgs(
+    { repoId: 'repo', name: 'New', options: { agentStartedLater: 'codex' } },
+    { name: 'New' }
+  )
+
+  expect(args.agentStartedLater).toBe('codex')
 })
 
 it.each([

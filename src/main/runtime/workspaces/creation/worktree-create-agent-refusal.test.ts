@@ -14,6 +14,8 @@ import { ManagedWorktreeCreation } from './managed-worktree-creation'
 import { refuseWindowsOnlyCreateAgent } from './worktree-create-agent-refusal'
 import { startRuntimeLocalWorktreeTerminals } from '../startup/runtime-local-worktree-terminal-startup'
 import { startLocalCreateTerminals } from '../../../workspaces/creation/local/local-create-terminals'
+import { buildLocalCreateResult } from '../../../workspaces/creation/local/local-create-result'
+import { waitForStructuredSetupTerminal } from './structured-setup-wait'
 
 vi.mock('../../../wsl/filesystem/wsl-guest-windows-drive-path', async (original) => ({
   ...(await original<object>()),
@@ -170,4 +172,115 @@ it('holds a remote create until a wait-for-setup runner finishes for its later a
     didSpawnSetup: true,
     setupTerminalHandle: 'setup-terminal'
   })
+})
+
+it('does not observe or wait for immediate setup, sequenced startup, or a promised chat', async () => {
+  let waited = false
+  const observed: boolean[] = []
+  const start = async (extra: Record<string, unknown>) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies every request field and port the no-wait branches read.
+    const args = {
+      repo: { id: 'repo' },
+      worktree: { id: 'worktree', path: '/repo' },
+      ...extra,
+      ports: {
+        canSpawn: true,
+        createTerminal: async () => ({ handle: 'startup', worktreeId: 'worktree', title: null }),
+        pasteDraft: () => {},
+        sendFollowup: () => {},
+        provision: async (options: { observeSetupCompletion?: boolean }) => {
+          observed.push(options.observeSetupCompletion === true)
+          return { setupSpawned: true, setupTerminalHandle: 'setup-terminal' }
+        },
+        waitForSetupTerminalCompletion: () => {
+          waited = true
+          return Promise.resolve({ exitCode: 0 })
+        },
+        activate: () => {}
+      }
+    } as never
+    return await startRuntimeLocalWorktreeTerminals(args)
+  }
+
+  await start({
+    request: { agentStartedLater: 'claude' },
+    setup: { runnerScriptPath: '/repo/setup-runner.sh', waitForAgentStartup: false, envVars: {} }
+  })
+  await start({
+    request: { agentStartedLater: 'claude' },
+    promisedAgentChat: true,
+    setup: { runnerScriptPath: '/repo/setup-runner.sh', waitForAgentStartup: true, envVars: {} }
+  })
+  await start({
+    request: { agentStartedLater: 'claude' },
+    startup: { command: 'claude', env: {} },
+    setup: { runnerScriptPath: '/repo/setup-runner.sh', waitForAgentStartup: true, envVars: {} }
+  })
+
+  expect(waited).toBe(false)
+  expect(observed).not.toContain(true)
+})
+
+it('does not return host-provisioned setup and default tabs to the renderer', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the result builder reads only the supplied setup flag and timing method from this local create context.
+  const context = {
+    args: {},
+    timing: { finish: () => ({}) }
+  } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies each prepared and staged value that result assembly reads.
+  const created = {
+    worktree: { id: 'worktree' },
+    lineage: {},
+    addResult: {},
+    baseFallback: undefined,
+    staleBase: undefined,
+    taskFolder: null,
+    includeCopyWarning: undefined,
+    preparedSetup: {
+      setup: { runnerScriptPath: '/repo/setup-runner.sh' },
+      defaultTabs: { tabs: [] },
+      companionWarnings: []
+    },
+    stagedStartup: { didSpawnSetup: true, terminalsProvisioned: true }
+  } as never
+
+  const result = buildLocalCreateResult(context, created)
+
+  expect(result.setup).toBeUndefined()
+  expect(result.defaultTabs).toBeUndefined()
+})
+
+it('treats setup observation failure as completion evidence rather than a launch failure', async () => {
+  const waiting = waitForStructuredSetupTerminal(
+    {
+      waitForSetupTerminalCompletion: async () => {
+        throw new Error('terminal disappeared')
+      }
+    },
+    'setup-terminal'
+  )
+
+  await expect(waiting).resolves.toBeUndefined()
+})
+
+it('stops observing setup after the structured wait timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    let signal: AbortSignal | undefined
+    const waiting = waitForStructuredSetupTerminal(
+      {
+        waitForSetupTerminalCompletion: (_handle, waitSignal) => {
+          signal = waitSignal
+          return new Promise(() => {})
+        }
+      },
+      'setup-terminal'
+    )
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await expect(waiting).resolves.toBeUndefined()
+    expect(signal?.aborted).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })
