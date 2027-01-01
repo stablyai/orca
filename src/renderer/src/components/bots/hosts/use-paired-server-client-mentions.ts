@@ -17,7 +17,11 @@ import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createPairedServerHostStore } from '#shared/bots/hosts/paired-server-host-store'
 import { botMentionServer } from './bot-mention-server'
-import { resolvePairedServerClients, type PairedServerHostRead } from './paired-server-host-match'
+import {
+  outboundServersOfHost,
+  resolvePairedServerClients,
+  type PairedServerHostRead
+} from './paired-server-host-match'
 import { readsPairedServerAsks } from './paired-server-read-hosts'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
@@ -134,5 +138,27 @@ export function usePairedServerClientHosts(
       localHostId: LOCAL_EXECUTION_HOST_ID,
       environmentId
     })
+  }, [reads, hostId, environmentId])
+}
+
+const NO_OUTBOUND: ReadonlyMap<ExecutionHostId, string> = new Map()
+
+/** For a chat on a paired server: the other servers that server is paired to outbound, mapped from
+ *  this app's host id to that server's own environment id. Empty for a chat on this computer. */
+export function usePairedServerOutboundHosts(
+  hostId: ExecutionHostId | null
+): ReadonlyMap<ExecutionHostId, string> {
+  const environmentId = hostId ? botMentionServer(hostId) : null
+  const reads = usePairedServerHosts(environmentId !== null)
+  return useMemo(() => {
+    if (!hostId || !environmentId) {
+      return NO_OUTBOUND
+    }
+    const outbound = outboundServersOfHost(
+      reads.get(LOCAL_EXECUTION_HOST_ID),
+      reads.get(hostId),
+      hostId
+    )
+    return outbound.size > 0 ? outbound : NO_OUTBOUND
   }, [reads, hostId, environmentId])
 }

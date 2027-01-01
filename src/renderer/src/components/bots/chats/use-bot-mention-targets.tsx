@@ -18,14 +18,16 @@ import type { NativeChatBotMentionTarget } from '../../native-chat/native-chat-r
 import { BotAvatar } from '../avatars/BotAvatar'
 import { useBotHostLabels } from '../hosts/use-bot-host-label'
 import {
-  botMentionServer,
-  botMentionServerHost,
   collidingBotMentionNames,
   deriveBotMentionHostBadge,
-  resolveBotMentionTargetHost,
+  resolvePairedServerMentionHost,
+  selectRemoteMentionBots,
   shouldShowBotMentionChipHost
 } from '#shared/bots/chats/bot-mention-targets'
-import { usePairedServerClientHosts } from '../hosts/use-paired-server-client-mentions'
+import {
+  usePairedServerClientHosts,
+  usePairedServerOutboundHosts
+} from '../hosts/use-paired-server-client-mentions'
 
 const listedHosts = (): string => readBotHostIds().filter(readBotHostListed).join('\n')
 const NO_HOST_IDS: readonly ExecutionHostId[] = []
@@ -52,18 +54,21 @@ export function useBotMentionTargets(
   // The hosts that have answered their bot list, so a bot missing from one is gone.
   const listed = useSyncExternalStore(subscribeToBotChanges, listedHosts, listedHosts)
   const clientHosts = usePairedServerClientHosts(hostId)
+  const outboundHosts = usePairedServerOutboundHosts(hostId)
   const reachableBots = useMemo(() => {
     if (!enabled || hostId === null) {
       return []
     }
     const here = bots.filter((bot) => bot.hostId === hostId)
-    if (hostId === LOCAL_EXECUTION_HOST_ID) {
-      return [...here, ...bots.filter((bot) => botMentionServer(bot.hostId) !== null)]
-    }
-    return clientHosts.size > 0
-      ? [...here, ...bots.filter((bot) => clientHosts.has(bot.hostId))]
-      : here
-  }, [bots, enabled, hostId, clientHosts])
+    const remote = selectRemoteMentionBots({
+      bots,
+      activeHost: hostId,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      clientHosts,
+      outboundServers: outboundHosts
+    })
+    return remote.length > 0 ? [...here, ...remote] : here
+  }, [bots, enabled, hostId, clientHosts, outboundHosts])
   const collidingNames = useMemo(
     () =>
       collidingBotMentionNames(
@@ -99,12 +104,13 @@ export function useBotMentionTargets(
       : '')
   return useCallback(
     (id: string, server?: string, client?: string) => {
-      const host = resolveBotMentionTargetHost(
-        hostId,
+      const host = resolvePairedServerMentionHost({
+        activeHost: hostId,
+        localHostId: LOCAL_EXECUTION_HOST_ID,
         clientHosts,
-        { server, client },
-        botMentionServerHost
-      )
+        outboundServers: outboundHosts,
+        mention: { server, client }
+      })
       if (!enabled || host === null) {
         return undefined
       }
@@ -126,6 +132,16 @@ export function useBotMentionTargets(
         ...(hostBadge ? { hostLabel: hostBadge.label } : {})
       }
     },
-    [bots, enabled, hostId, listed, clientHosts, collidingNames, hostLabels, localLabel]
+    [
+      bots,
+      enabled,
+      hostId,
+      listed,
+      clientHosts,
+      outboundHosts,
+      collidingNames,
+      hostLabels,
+      localLabel
+    ]
   )
 }

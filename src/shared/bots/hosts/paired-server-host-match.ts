@@ -1,5 +1,7 @@
 // Matches paired servers across hosts by host key, never by one host's environment id.
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '../../remote-runtime/relay/relayed-wsl-host-id'
+import { isWslOrcadEnvironmentId } from '../../remote-runtime/wsl-hosts/wsl-host-environment-id'
 import type { PairedServerListItem } from '../../rpc-contract/paired-server-asks-params'
 
 export type PairedServerHostRead = {
@@ -65,4 +67,66 @@ export function resolvePairedServerClients<HostKey extends string = ExecutionHos
     ? pairedServerKeyOf(p.reads.get(p.localHostId), p.environmentId)
     : (p.directServerKey ?? null)
   return serverKey ? hostsPairedToServer(p.reads, serverKey, p.serverHostId) : emptyClients()
+}
+
+/** Other servers `serverHost` is paired to outbound, mapped from Desktop's host id to `serverHost`'s
+ *  own environment id for `--on <server>`. Excludes shared agents, WSL hosts, self, and duplicate keys. */
+export function outboundServersOfHost(
+  local: PairedServerHostRead | undefined,
+  serverHost: PairedServerHostRead | undefined,
+  serverHostId: ExecutionHostId
+): ReadonlyMap<ExecutionHostId, string> {
+  if (!local || !serverHost) {
+    return emptyClients<ExecutionHostId>()
+  }
+  const selfKey =
+    local.servers
+      .find((entry) => toRuntimeExecutionHostId(entry.environmentId) === serverHostId)
+      ?.serverKey?.trim() || null
+  const outboundByKey = new Map<string, string>()
+  for (const entry of serverHost.servers) {
+    const key = entry.serverKey?.trim() ?? ''
+    if (
+      !key ||
+      !entry.environmentId ||
+      entry.sharedAgentName ||
+      parseRelayedWslHostEnvironmentId(entry.environmentId) !== null ||
+      isWslOrcadEnvironmentId(entry.environmentId)
+    ) {
+      continue
+    }
+    if (!outboundByKey.has(key)) {
+      outboundByKey.set(key, entry.environmentId)
+    }
+  }
+  if (outboundByKey.size === 0) {
+    return emptyClients<ExecutionHostId>()
+  }
+  const outbound = new Map<ExecutionHostId, string>()
+  const seenKeys = new Set<string>()
+  const seenRemoteEnvIds = new Set<string>()
+  for (const entry of local.servers) {
+    const key = entry.serverKey?.trim() ?? ''
+    if (
+      !key ||
+      !entry.environmentId ||
+      entry.sharedAgentName ||
+      parseRelayedWslHostEnvironmentId(entry.environmentId) !== null ||
+      (selfKey !== null && key === selfKey) ||
+      seenKeys.has(key)
+    ) {
+      continue
+    }
+    const desktopHostId = toRuntimeExecutionHostId(entry.environmentId)
+    if (desktopHostId === serverHostId) {
+      continue
+    }
+    const remoteEnvironmentId = outboundByKey.get(key)
+    if (remoteEnvironmentId && !seenRemoteEnvIds.has(remoteEnvironmentId)) {
+      seenKeys.add(key)
+      seenRemoteEnvIds.add(remoteEnvironmentId)
+      outbound.set(desktopHostId, remoteEnvironmentId)
+    }
+  }
+  return outbound.size > 0 ? outbound : emptyClients<ExecutionHostId>()
 }
