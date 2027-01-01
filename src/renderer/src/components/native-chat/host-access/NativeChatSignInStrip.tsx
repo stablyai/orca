@@ -1,3 +1,4 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
@@ -48,8 +49,15 @@ export function useAntigravityChatSignInStrip(
 ): NativeChatSignInStripState | null {
   const view = useAntigravityChatSignIn(host)
   const method = useAntigravityChatAuthDetection(host)?.method
+  const savedAccountSelected = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) =>
+      host?.kind === 'local' &&
+      rateLimits.antigravityTarget?.runtime !== 'wsl' &&
+      (rateLimits.antigravityAccounts?.some((account) => account.selected) ?? false)
+  )
   const prompt = host ? antigravityChatSignInPrompt(view, { sessionActive }) : null
-  if (!host || prompt === null) {
+  if (!host || prompt === null || (prompt !== 'signingIn' && savedAccountSelected)) {
     return null
   }
   return prompt === 'signingIn' || isAntigravityGoogleMethod(method)

@@ -135,6 +135,8 @@ class ImportQuestion extends Error {
   }
 }
 
+export class AntigravityProfileMismatchError extends Error {}
+
 export async function prepareAccountProfile(
   userData: string,
   id: string,
@@ -235,7 +237,7 @@ async function syncAccountProfile(
         row.profileOwnerMismatch = true
         await store.write(vault)
       }
-      throw new Error(PROFILE_MISMATCH)
+      throw new AntigravityProfileMismatchError(PROFILE_MISMATCH)
     }
     const changed = next && (next.contents !== row.credentials || row.profileOwnerMismatch)
     if (changed) {
@@ -303,7 +305,7 @@ export async function prepareProfileUsage(read: ProfileUsageRead) {
       const live = await file.read()
       const saved = parseAntigravityNativeCredential(read.credentials)
       if (live && !matchesProfileOwner(read.row, saved, live)) {
-        throw new Error(PROFILE_MISMATCH)
+        throw new AntigravityProfileMismatchError(PROFILE_MISMATCH)
       }
       read.folder = live?.contents ?? null
       const expiry = saved.accessTokenExpiresAt

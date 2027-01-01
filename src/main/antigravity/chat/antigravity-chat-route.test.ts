@@ -1,8 +1,10 @@
-import { readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionSignInCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AcpHostBackendInput } from '../../acp/launch/acp-launch-contract'
 import { AcpAuthRequiredError } from '../../acp/transport/acp-errors'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
@@ -13,12 +15,24 @@ import {
 } from './antigravity-chat-route'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import * as selection from '../accounts/agy-account-selection'
+import * as accountHost from '../accounts/native-account-host'
+import { AntigravityAccountService } from '../accounts/native-account-service'
+import { credential, harness } from '../accounts/native-account-test-fixtures'
+import { ANTIGRAVITY_LEGACY_TOKEN_FILE } from '../credentials/native-credential-slot'
+import {
+  antigravityProfileAppDataDir,
+  antigravityProfileDir
+} from '../profiles/antigravity-profile-paths'
 import { prepareChatProfile } from '../profiles/antigravity-profile-session'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../acp/antigravity-acp-launch-spec'
 import {
   forgetAntigravityHostAcpChecks,
   readyAntigravityHostAcpVersion
 } from '../acp/antigravity-host-acp'
+import {
+  AgentSessionAcquisitionRefusal,
+  launchPreparationFailure
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { connectorFailure } from '../../external-conversations/external-conversation-failure'
 import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
@@ -209,6 +223,58 @@ it('refuses unverifiable saved-account launches separately from outdated agy', a
   // A bot's chat app must not tell its people to send again into the same refusal.
   expect(connectorFailure(failure, 'antigravity').category).toBe('not_set_up')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'refuses a profile signed in as another account as notSignedIn for chat and Slack',
+  async () => {
+    using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+    const dir = await mkdtemp(join(tmpdir(), 'agy-mismatch-'))
+    tempHomes.push(dir)
+    const h = harness(credential('a'))
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    const service = new AntigravityAccountService(
+      h.store,
+      { ...h.backend, readForImport: h.backend.read },
+      Date.now,
+      undefined,
+      () => true,
+      dir
+    )
+    await service.prepareProfile(a)
+    using _host = vi.spyOn(accountHost, 'getAntigravityAccountService').mockResolvedValue(service)
+    const tokenPath = join(
+      antigravityProfileAppDataDir(antigravityProfileDir(dir, a)),
+      ANTIGRAVITY_LEGACY_TOKEN_FILE
+    )
+    await writeFile(tokenPath, credential('b'))
+    const refusal: unknown = await prepareChatProfile({ key: a, target: a }, '1.6.2').catch(
+      (e) => e
+    )
+    expect(refusal).toBeInstanceOf(AgentSessionAcquisitionRefusal)
+    const failure = providerStartupFailureFact(refusal)
+    expect(failure).toMatchObject({
+      kind: 'notSignedIn',
+      account: 'managed',
+      detail: { audience: 'person' }
+    })
+    expect(failure.detail?.text).toMatch(/sign in again/i)
+    expect(
+      agentSessionFailureWords(failure, { agentName: 'Antigravity', surface: 'row' }).text
+    ).toContain('Settings → Accounts → Antigravity')
+    expect(connectorFailure(failure, 'antigravity').category).toBe('signed_out')
+    expect(
+      agentSessionSignInCommand('Antigravity', { account: failure.account, remote: true })
+    ).toBeNull()
+    await writeFile(tokenPath, 'not-json')
+    const unreadable: unknown = await prepareChatProfile({ key: a, target: a }, '1.6.2').catch(
+      (e) => e
+    )
+    expect(providerStartupFailureFact(launchPreparationFailure(unreadable))).toMatchObject({
+      kind: 'launchPreparationFailed',
+      detail: { text: expect.stringMatching(/could not be read safely/i) }
+    })
+  }
+)
 
 it('does not let a superseded command probe overwrite a newer command auth result', async () => {
   credentialPresence = 'present'

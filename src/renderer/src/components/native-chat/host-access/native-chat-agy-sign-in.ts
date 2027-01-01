@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
@@ -41,8 +42,20 @@ export function useNativeChatAgySignIn(
 ): NativeChatSignIn | null {
   const antigravity = agent === 'antigravity'
   const detection = useAntigravityChatAuthDetection(antigravity ? target : null)
+  const savedAccountSelected = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) =>
+      antigravity &&
+      target.kind === 'local' &&
+      rateLimits.antigravityTarget?.runtime !== 'wsl' &&
+      (rateLimits.antigravityAccounts?.some((entry) => entry.selected) ?? false)
+  )
   const method = detection?.method
-  const needsSignIn = antigravity && (account === 'system' || isAntigravityGoogleMethod(method))
+  const needsSignIn =
+    antigravity &&
+    account !== 'managed' &&
+    !savedAccountSelected &&
+    (account === 'system' || isAntigravityGoogleMethod(method))
   const hasFailure = failure != null || failureRows > 0
   const follow = needsSignIn || (antigravity && hasFailure)
   const view = useAntigravityChatSignIn(follow ? target : null)
