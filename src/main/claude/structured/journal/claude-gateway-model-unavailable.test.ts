@@ -43,14 +43,25 @@ it('recognizes a provider refusing the model a chat switches back to', () => {
   for (const error of [
     `API error: 400 ${words} · model not changed`,
     `API error: 400 The supported API model names are a-one, but you passed ${model} · model not changed`,
-    `API error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"${words}"}} · model not changed`,
     'API error: 400 Model not exist · model not changed',
     `Model '${model}' not found`
   ]) {
     expect(refused(error), error).toMatchObject(gone)
   }
   for (const error of [
+    'API error: 400 The supported API model names are a-one, but you passed claude-opus-5-5 · model not changed',
+    "Model 'claude-opus-5-5' not found"
+  ]) {
+    const named = new ClaudeAssistantFailures().refusedModel(error, 'opus')
+    expect(named?.detail?.text, error).toBe('Opus 5.5')
+  }
+  const reply = new ClaudeAssistantFailures(undefined, () => 'opus').notice(
+    refusalFrame(text.replace(model, 'claude-opus-5-5'))
+  )
+  expect(reply?.text).toContain('Opus 5.5')
+  for (const error of [
     'API error: 400 max_tokens is too large · model not changed',
+    'API error: 400 {"metadata":{"message":"Model not exist."},"detail":"Invalid API key"} · model not changed',
     `API error: 403 ${words} · model not changed`,
     'API error: 500 Model not exist · model not changed',
     'Network error. Please check your internet connection · model not changed'

@@ -49,14 +49,16 @@ export function claudeGatewayModelRefusal(frame: Record<string, unknown>) {
   }
 }
 
-/** Whether Claude's `set_model` error says the provider has no such model. */
-export function isClaudeModelSwitchRefusal(error: string): boolean {
-  // Claude drops the sentence's final period here; older versions quote the JSON body.
-  const words = error
-    .replace(/^API error: 400 (?:\{.*?"message":\s*")?/, 'API Error: 400 ')
-    .replace(/(?:"[,}].*)?(?: \u00b7 model not changed)?$/, '')
-  return (
-    /^Model '[^']+' not found$/.test(words) ||
-    [words, `${words}.`].some((text) => text === MODEL_NOT_EXIST || UNSUPPORTED_MODEL.test(text))
-  )
+/** The refusal in Claude's `set_model` error, with the model it names; null for any other error. */
+export function claudeModelSwitchRefusal(error: string): { model?: string } | null {
+  const notFound = /^Model '([^']+)' not found$/.exec(error)
+  if (notFound) {
+    return { model: notFound[1] }
+  }
+  // Claude drops the sentence's final period. It quotes a body only when it found no message in it.
+  const text = error
+    .replace(/^API error: /, 'API Error: ')
+    .replace(/\.?(?: \u00b7 model not changed)?$/, '')
+  const unsupported = UNSUPPORTED_MODEL.exec(text) ?? UNSUPPORTED_MODEL.exec(`${text}.`)
+  return unsupported || `${text}.` === MODEL_NOT_EXIST ? { model: unsupported?.[1] } : null
 }

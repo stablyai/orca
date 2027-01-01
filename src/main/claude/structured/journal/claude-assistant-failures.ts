@@ -34,7 +34,7 @@ import { track } from '../../../telemetry/client'
 import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
 import {
   claudeGatewayModelRefusal,
-  isClaudeModelSwitchRefusal
+  claudeModelSwitchRefusal
 } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
@@ -246,7 +246,7 @@ export class ClaudeAssistantFailures {
     if ((message.parent_tool_use_id ?? null) === null) {
       const refusal = claudeGatewayModelRefusal(message)
       if (message.error === 'model_not_found' || refusal) {
-        const model = this.model?.() ?? refusal?.model
+        const model = refusal?.model ?? this.model?.()
         if (
           model &&
           !refusal &&
@@ -362,10 +362,12 @@ export class ClaudeAssistantFailures {
     if (cliTooOld) {
       return agentSessionFailureFact('modelUnavailable', { cliTooOld, account: this.account?.() })
     }
-    return isClaudeModelSwitchRefusal(text)
+    const refusal = claudeModelSwitchRefusal(text)
+    return refusal
       ? agentSessionFailureFact('modelUnavailable', {
           account: this.account?.(),
-          detail: providerDiagnostic(savedModelLabel('claude', model), 'log'),
+          // The pick can be an alias such as `opus`; the refusal names what it stands for.
+          detail: providerDiagnostic(savedModelLabel('claude', refusal.model ?? model), 'log'),
           modelConfirmedGone: true
         })
       : undefined
