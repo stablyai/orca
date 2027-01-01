@@ -66,7 +66,7 @@ function start() {
     deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
     deleteBotAutomations: async () => {},
     installArrivedChat: async (_chat: ArrivedChat, _worktree: string) => {},
-    dropArrivedChat: async (_chat: ArrivedChat) => {},
+    dropOtherArrivedChats: async (_moveId: string, _left: ArrivedChat[]) => {},
     botsRoot: () => join(root, 'bots'),
     slackIconsRoot: () => join(root, 'icons'),
     shareRolesFile: () => join(root, 'roles.json'),
@@ -332,7 +332,9 @@ describe('a bot that moves here', () => {
     first.deps.installArrivedChat = install('two')
     expect(await first.arrivals.open(move)).toBe('arrived')
     expect([first.live().length, installed]).toEqual([1, ['new true 0']])
-    expect(first.arrivals.chatsOf(move.moveId).map(({ sessionId }) => sessionId)).toEqual(['two'])
+    expect((await first.arrivals.chatsOf(move.moveId)).map(({ sessionId }) => sessionId)).toEqual([
+      'two'
+    ])
     await first.stop()
 
     const second = start()
@@ -348,13 +350,49 @@ describe('a bot that moves here', () => {
     const { deps, arrivals } = start()
     await arrivals.arrive(move, input)
     await arrivals.keepChat(move.moveId, chatOf('one'))
-    const dropped: string[] = []
-    deps.dropArrivedChat = async ({ sessionId }) => void dropped.push(sessionId)
+    const left: unknown[] = []
+    deps.dropOtherArrivedChats = async (...args) => void left.push(args)
     deps.installArrivedChat = async () => {
       throw new Error('a cancelled chat was installed')
     }
     expect(await arrivals.cancel(move)).toBe('cancelled')
-    expect(dropped).toEqual(['one'])
+    expect(left).toEqual([[move.moveId, []]])
     await expect(arrivals.keepChat(move.moveId, chatOf('two'))).rejects.toThrow('bot_move_changed')
+  })
+
+  it.each(['open', 'cancel'] as const)(
+    'acts on no %s whose save failed, also when a chat asks meanwhile',
+    async (act) => {
+      const first = start()
+      const folder = await arrive(first)
+      let asked: Promise<unknown> | undefined
+      const state = act === 'open' ? 'arrived' : 'cancelled'
+      failSaveOf(first.store, state, () => (asked = first.arrivals.settled(move.moveId)))
+      await expect(first.arrivals[act](move)).rejects.toThrow('disk full')
+      expect(await asked).toBe(false)
+      expect([first.live(), homes(), existsSync(join(folder, 'SOUL.md'))]).toEqual([[], [], true])
+      const other = act === 'open' ? 'cancel' : 'open'
+      expect(await first.arrivals[other](move)).toBe(other === 'open' ? 'arrived' : 'cancelled')
+    }
+  )
+
+  it('has its workspace on disk before a chat names it', async () => {
+    const first = start()
+    await arrive(first)
+    await first.arrivals.keepChat(move.moveId, chatOf('one'))
+    let named = ''
+    first.deps.installArrivedChat = async (_chat, worktree) => {
+      named = worktree
+      // Everything after this point is lost, as in a hard stop.
+      await first.stop()
+      throw new Error('stopped')
+    }
+    await first.arrivals.open(move)
+    const second = start()
+    second.deps.installArrivedChat = async (_chat, worktree) => {
+      expect(worktree).toBe(named)
+    }
+    await second.arrivals.resume()
+    expect(named).toBe(`id:folder:${second.bots.list()[0]?.folderWorkspaceId}`)
   })
 })

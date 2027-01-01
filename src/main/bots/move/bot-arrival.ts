@@ -85,8 +85,9 @@ export function botArrivals(
 ) {
   const settling = new Map<string, Promise<void>>()
 
+  /** In the queue, so never a state whose save may still fail. */
   const rowOf = (moveId: string) =>
-    requireBotStore(deps().getStore()).parts.bots.getBotOfferRow('botArrival', moveId)
+    queue(async (store) => store.parts.bots.getBotOfferRow('botArrival', moveId))
 
   const read = (store: BotStore, input: BotMoveIdentity) => {
     const move = BotMoveIdentity.parse(input)
@@ -154,11 +155,13 @@ export function botArrivals(
           entry.folderPath === folderPath
       )
     const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
+    // Before any chat names it: the chats save on their own.
+    await persistBotStore(store)
     return { ...bot, folderWorkspaceId }
   }
 
   /** The chats that could not be installed. They stay kept, and the old computer keeps them locked. */
-  const installChats = async ({ chats = [] }: BotArrivalState, folderWorkspaceId: string) => {
+  const installChats = async ({ move, chats = [] }: BotArrivalState, folderWorkspaceId: string) => {
     const left: typeof chats = []
     for (const chat of chats) {
       try {
@@ -168,6 +171,8 @@ export function botArrivals(
         left.push(chat)
       }
     }
+    // An installed chat has its own receipt, so a stop before the record is saved loses nothing.
+    await deps().dropOtherArrivedChats?.(move.moveId, left)
     return left.length ? left : undefined
   }
 
@@ -184,18 +189,16 @@ export function botArrivals(
     })
   }
 
-  const giveUp = async ({ move, state, chats = [] }: BotArrivalState, home: Home) => {
+  const giveUp = async ({ move, state }: BotArrivalState, home: Home) => {
     await deps().filesystem.removeTree(home.path)
-    for (const chat of chats) {
-      await deps().dropArrivedChat?.(chat)
-    }
+    await deps().dropOtherArrivedChats?.(move.moveId, [])
     await queue((store) => save(store, { move, state }))
   }
 
   /** What a decided move still has to do; what fails here is done at the next ask or start. */
   const settle = (moveId: string) =>
     runKeyedSerializedOperation(settling, moveId, async () => {
-      const row = rowOf(moveId)
+      const row = await rowOf(moveId)
       if (!row || row.state === 'arriving') {
         return
       }
@@ -276,11 +279,11 @@ export function botArrivals(
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
     cancel: (move: BotMoveIdentity) => decide(move, 'cancelled'),
     decision: (move: BotMoveIdentity) => queue(async (store) => answerOf(read(store, move).row)),
-    chatsOf: (moveId: string) => rowOf(moveId)?.chats ?? [],
+    chatsOf: async (moveId: string) => (await rowOf(moveId))?.chats ?? [],
     /** Adds a chat whose file is kept here, or takes its newer copy. */
     keepChat: (moveId: string, chat: ArrivedChat) =>
       queue(async (store) => {
-        const row = rowOf(moveId)
+        const row = store.parts.bots.getBotOfferRow('botArrival', moveId)
         if (row?.state !== 'arriving') {
           throw new Error('bot_move_changed')
         }
@@ -290,7 +293,7 @@ export function botArrivals(
     /** Tries its missing chats again, and says whether the bot is live here. */
     settled: async (moveId: string) => {
       await settle(moveId)
-      const row = rowOf(moveId)
+      const row = await rowOf(moveId)
       return row?.state === 'arrived' && !row.home
     },
     /** At start: a decided move that a stop cut. */

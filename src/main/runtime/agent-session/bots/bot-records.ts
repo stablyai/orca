@@ -41,9 +41,9 @@ export function createBotRecords(
       const { installBotChat } = await import('../../rpc/methods/chat-move-install')
       await installBotChat({ runtime: host.service }, chat, worktree)
     },
-    dropArrivedChat: async (chat) => {
-      const { dropBotChat } = await import('../../rpc/methods/chat-move-install')
-      await dropBotChat({ runtime: host.service }, chat)
+    dropOtherArrivedChats: async (moveId, left) => {
+      const { dropOtherBotChats } = await import('../../rpc/methods/chat-move-install')
+      await dropOtherBotChats({ runtime: host.service }, moveId, left)
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,

@@ -621,6 +621,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   }
   const path = join(dest, 'chat-moves', `in-${file.id}`)
   const sent = await readFile(path)
+  await database.checkReceivedChat({ path, file, sessionId, installationId: 'machine' })
   await expect(install('chat-move-swept', file, true)).rejects.toThrow('chat_move_invalid_file')
   expect(store.getRecord('chat-move-swept')).toBeFalsy()
   await writeFile(path, sent)
@@ -656,8 +657,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   )
   await truncate(path, file.byteLength - 8)
   await expect(install('chat-move-cut')).rejects.toThrow('chat_move_invalid_file')
-  expect(store.getRecord('chat-move-damaged')).toBeFalsy()
-  expect(store.getRecord('chat-move-cut')).toBeFalsy()
+  expect(['chat-move-damaged', 'chat-move-cut'].some((id) => store.getRecord(id))).toBe(false)
 })
 
 it('recovers lost move answers, including when the destination moved on and was deleted', async () => {

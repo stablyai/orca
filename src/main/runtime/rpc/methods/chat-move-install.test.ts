@@ -8,9 +8,8 @@ import {
   importChatFile,
   stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
-import { ChatMoveTrialPassed } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create-founding'
 import type { RpcContext } from '../core'
-import { copyMovedChat, installBotChat, keepBotChat } from './chat-move-install'
+import { copyMovedChat, dropOtherBotChats, installBotChat, keepBotChat } from './chat-move-install'
 
 const mocks = vi.hoisted(() => ({
   host: vi.fn(),
@@ -159,72 +158,79 @@ describe("a bot's chat", () => {
     const kept: unknown[] = []
     const answers = { chat: 'absent' }
     const arrivals = {
-      chatsOf: () => kept,
-      keepChat: async (_move: string, chat: unknown) => void kept.splice(0, 1, chat)
+      chatsOf: async () => [...kept],
+      keepChat: vi.fn(async (_move: string, chat: unknown) => void kept.splice(0, 1, chat))
     }
+    const checkReceivedChat = vi.fn(async () => {})
     const host = {
       serialize: async (_id: string, run: () => Promise<unknown>) => run(),
       deps: {
         store: { moveChat: async () => answers.chat },
-        journalDatabase: { stateDirectory: root }
+        journalDatabase: { stateDirectory: root, checkReceivedChat }
       }
     }
     mocks.host.mockResolvedValue(host)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these calls read only the arrivals and the mocked host
     const ctx = { runtime: { parts: { bots: { records: { arrivals } } } } } as unknown as RpcContext
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keeping a chat reads only the host's folder here
-    return { ctx, host: host as never, kept, answers }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keeping a chat reads only the host's database here
+    return { ctx, host: host as never, arrivals, answers, checkReceivedChat }
   }
+  const files = (botMove: string) => readdir(join(root, 'chat-arrivals', botMove))
   const importing = (end: () => unknown) =>
-    mocks.commit.mockImplementation(({ prepared }) => {
-      const { file, trial } = prepared.attachParams.move
-      return importChatFile(root, file, async () => end(), trial)
-    })
+    mocks.commit.mockImplementation(({ prepared }) =>
+      importChatFile(root, prepared.attachParams.move.file, async () => end())
+    )
 
-  it('is refused before the decision when a trial import fails, and a newer copy replaces the old', async () => {
-    const { ctx, host, kept } = computer()
+  it('is refused when it could not be installed, and two newer copies at once leave one file', async () => {
+    const { ctx, host, checkReceivedChat } = computer()
     const broken = await received()
-    importing(() => {
-      throw new Error('chat_move_invalid_file')
-    })
+    checkReceivedChat.mockRejectedValueOnce(new Error('chat_move_invalid_file'))
     await expect(keepBotChat(ctx, host, broken)).rejects.toThrow('chat_move_invalid_file')
-    expect(kept).toEqual([])
 
-    importing(() => {
-      throw new ChatMoveTrialPassed()
-    })
-    const old = await received()
-    await keepBotChat(ctx, host, old)
-    await keepBotChat(ctx, host, { ...old, label: 'Desk' })
-    const newer = await received()
-    await keepBotChat(ctx, host, newer)
-    expect(await readdir(join(root, 'chat-arrivals'))).toEqual([newer.file.id])
-    expect(mocks.commit).toHaveBeenCalledTimes(3)
+    const { botMove } = broken
+    const copies = [await received(), await received(), await received()]
+    await keepBotChat(ctx, host, { ...copies[0]!, botMove })
+    await keepBotChat(ctx, host, { ...copies[0]!, botMove, label: 'Desk' })
+    await Promise.all(copies.slice(1).map((copy) => keepBotChat(ctx, host, { ...copy, botMove })))
+    expect(await files(botMove)).toEqual([copies[2]!.file.id])
+    expect(mocks.commit).not.toHaveBeenCalled()
   })
 
-  it('keeps its file through a clean-up and a failed install, and drops it once installed', async () => {
+  it('leaves no file behind that its move does not name', async () => {
+    const { ctx, host, arrivals } = computer()
+    const chat = await received()
+    arrivals.keepChat.mockRejectedValueOnce(new Error('disk full'))
+    await expect(keepBotChat(ctx, host, chat)).rejects.toThrow('disk full')
+    await expect(files(chat.botMove)).rejects.toThrow('ENOENT')
+    // A stop between keeping a file and naming it.
+    await mkdir(join(root, 'chat-arrivals', chat.botMove), { recursive: true })
+    await writeFile(join(root, 'chat-arrivals', chat.botMove, randomUUID()), 'unnamed')
+    const next = { ...(await received()), botMove: chat.botMove }
+    await keepBotChat(ctx, host, next)
+    expect(await files(chat.botMove)).toEqual([next.file.id])
+  })
+
+  it('keeps its file through a clean-up and a failed install', async () => {
     const { ctx, host, answers } = computer()
     const chat = await received()
-    importing(() => {
-      throw new ChatMoveTrialPassed()
-    })
     await keepBotChat(ctx, host, chat)
     const other = Buffer.from('other')
     const sha256 = createHash('sha256').update(other).digest('hex')
     const file = { id: randomUUID(), byteLength: other.length, sha256 }
     await stageChatChunk(root, file, 0, other.toString('base64'))
-
     importing(() => {
       throw new Error('disk full')
     })
     await expect(installBotChat(ctx, chat, 'id:folder:home')).rejects.toThrow('disk full')
-    expect(await readFile(join(root, 'chat-arrivals', chat.file.id), 'utf8')).toBe('rows')
-
+    expect(await readFile(join(root, 'chat-arrivals', chat.botMove, chat.file.id), 'utf8')).toBe(
+      'rows'
+    )
     importing(() => ({ ok: true }))
     await installBotChat(ctx, chat, 'id:folder:home')
-    expect(await readdir(join(root, 'chat-arrivals'))).toEqual([])
     answers.chat = 'arrived'
     await installBotChat(ctx, chat, 'id:folder:home')
-    expect(mocks.commit).toHaveBeenCalledTimes(3)
+    expect(mocks.commit).toHaveBeenCalledTimes(2)
+    await dropOtherBotChats(ctx, chat.botMove, [])
+    await expect(files(chat.botMove)).rejects.toThrow('ENOENT')
   })
 })
