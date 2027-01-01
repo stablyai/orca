@@ -108,6 +108,24 @@ export class AntigravityAccountService {
         )
   }
 
+  profileLogin(accountId?: string) {
+    const userDataDir = this.privateUserData
+    if (!userDataDir) {
+      return undefined
+    }
+    return {
+      userDataDir,
+      accountId,
+      withVaultWrite: <T>(operation: (store: AntigravityAccountStore) => Promise<T>) =>
+        this.withVaultWrite(() => operation(this.store))
+    }
+  }
+
+  signInProfile = async (intent?: string, accountId?: string) =>
+    this.privateUserData
+      ? this.profileLogin(await profiles.chatSignInAccountId(this.store, intent, accountId))
+      : undefined
+
   prepareProfile(id: string, purpose?: 'chat' | 'terminal') {
     const root = this.privateUserData
     if (!root) {

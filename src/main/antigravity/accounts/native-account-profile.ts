@@ -29,6 +29,21 @@ export function privateAccountLogin(vault: AntigravityAccountVault) {
   return { accountId, email, subject, authMethod }
 }
 
+export async function chatSignInAccountId(
+  store: AntigravityAccountStore,
+  intent?: string,
+  accountId?: string
+): Promise<string | undefined> {
+  if (accountId || intent === 'changeAccount') {
+    return accountId
+  }
+  const vault = await store.read()
+  const row = vault.accounts.find((account) => account.id === vault.selectedAccountId)
+  return row && (row.profileOwnerMismatch || (row.signedOutAt ?? -1) >= row.updatedAt)
+    ? row.id
+    : undefined
+}
+
 export async function selectPrivateAccount(
   store: AntigravityAccountStore,
   id: string | null,
@@ -72,6 +87,8 @@ export async function selectPrivateAccount(
 }
 
 class ProfileImportRequired extends Error {}
+
+export class AntigravityProfileMismatchError extends Error {}
 
 export async function prepareAccountProfile(
   userData: string,
@@ -152,7 +169,9 @@ async function syncAccountProfile(
         row.profileOwnerMismatch = true
         await store.write(vault)
       }
-      throw new Error('Sign in again with the original Antigravity account.')
+      throw new AntigravityProfileMismatchError(
+        'Sign in again with the original Antigravity account.'
+      )
     }
     const changed = next && next.contents !== row.credentials
     if (changed) {
@@ -219,7 +238,9 @@ export async function prepareProfileUsage(read: ProfileUsageRead) {
       const live = await file.read()
       const saved = parseAntigravityNativeCredential(read.credentials)
       if (live && !matchesProfileOwner(read.row, saved, live)) {
-        throw new Error('Sign in again with the original Antigravity account.')
+        throw new AntigravityProfileMismatchError(
+          'Sign in again with the original Antigravity account.'
+        )
       }
       read.folder = live?.contents ?? null
       const expiry = saved.accessTokenExpiresAt

@@ -9,7 +9,12 @@ import {
 export const savedAgyMinimum = (platform: NodeJS.Platform = process.platform) =>
   sharedMinimum(platform)
 
-export function requireSavedAgyVersion(version?: string | null, platform = process.platform) {
+export function requireSavedAgyVersion(
+  version?: string | null,
+  platform = process.platform,
+  tooOld = ({ minimumVersion }: { version: string; minimumVersion: string }) =>
+    new Error(`Update agy to ${minimumVersion} or newer to use saved accounts.`)
+) {
   const minimum = savedAgyMinimum(platform)
   if (!version || !isValidAppVersion(version)) {
     countAgy('unreadable_version')
@@ -17,7 +22,7 @@ export function requireSavedAgyVersion(version?: string | null, platform = proce
   }
   if (!hasReachedAppVersion(version, minimum)) {
     countAgy('old_cli')
-    throw new Error(`Update agy to ${minimum} or newer to use saved accounts.`)
+    throw tooOld({ version, minimumVersion: minimum })
   }
 }
 
