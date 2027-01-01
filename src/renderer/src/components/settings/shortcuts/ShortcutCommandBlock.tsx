@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef } from 'react'
 import { isDigitIndexActionId } from '../../../../../shared/keybindings/definitions'
-import { isKeybindingPotentialTerminalConflict } from '../../../../../shared/keybindings/effective'
+import { isKeybindingPotentialTerminalConflict } from '#shared/keybindings/effective'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
 import { isDoubleTapBinding } from '../../../../../shared/keybindings/normalization'
 import type {
@@ -9,7 +9,7 @@ import type {
   KeybindingInput
 } from '../../../../../shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
-import { Checkbox } from '../../ui/checkbox'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ShortcutBindingSubRow } from './ShortcutBindingSubRow'

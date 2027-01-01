@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultSettings } from '../orca-profiles/constants'
+import type { GlobalSettings } from '../settings/global-settings-types'
 import {
   isValidGlobalSettingValue,
   sanitizeLoadedGlobalSettings,
@@ -42,14 +43,20 @@ describe('terminalFirstShortcutExceptions setting', () => {
     expect(kept.settings.terminalFirstShortcutExceptions).toEqual(['tab.newTerminal', 'tab.close'])
 
     const repaired = sanitizeLoadedGlobalSettings(
-      { ...defaults, terminalFirstShortcutExceptions: ['not.an.action'] },
+      {
+        ...defaults,
+        terminalFirstShortcutExceptions: ['not.an.action']
+      } as unknown as GlobalSettings,
       defaults
     )
     expect(repaired.repaired).toBe(true)
     expect(repaired.settings.terminalFirstShortcutExceptions).toEqual([])
 
     const wrongType = sanitizeLoadedGlobalSettings(
-      { ...defaults, terminalFirstShortcutExceptions: 'tab.newTerminal' as unknown as string[] },
+      {
+        ...defaults,
+        terminalFirstShortcutExceptions: 'tab.newTerminal'
+      } as unknown as GlobalSettings,
       defaults
     )
     expect(wrongType.repaired).toBe(true)
