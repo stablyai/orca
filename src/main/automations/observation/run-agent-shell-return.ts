@@ -38,6 +38,8 @@ export async function readRunAgentShellReturn(
   }
   const launch = launches.getLaunchStatementForPty(ptyId, agent)
   const identity = agents.readPaneAgentIdentity(run.terminalPaneKey)
+  // In a reused terminal an earlier run's agent ended before this run was sent.
+  const sentAt = run.dispatchedAt ?? run.startedAt ?? run.createdAt
   if (identity) {
     // A held launch is starting an agent again.
     if (!identity.ended || launch) {
@@ -46,7 +48,6 @@ export async function readRunAgentShellReturn(
     if (!identity.resumeKept) {
       return 'quit'
     }
-    const sentAt = run.dispatchedAt ?? run.startedAt ?? run.createdAt
     return (await agents.checkTerminalAgentPresence(handle, sentAt)) === 'exited' ? 'failed' : null
   }
   // An agent that never reports status looks the same whether it worked or failed to start.
@@ -57,8 +58,8 @@ export async function readRunAgentShellReturn(
   ) {
     return null
   }
-  const evidence = pty.launchEvidence
-  const exitCode = evidence?.kind === 'gone' ? evidence.exitCode : undefined
+  const evidence = pty.launchEvidence?.kind === 'gone' ? pty.launchEvidence : undefined
+  const exitCode = (evidence?.exitedAt ?? 0) >= sentAt ? evidence?.exitCode : undefined
   if (exitCode === undefined || isUserQuitExitStatus(exitCode)) {
     return 'quit'
   }
