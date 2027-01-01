@@ -45,6 +45,7 @@ export function createEncryptedApiKeyFileStore({
     path: string
     signature: string
     value: string
+    kind: ApiKeyEnvelope['kind']
   }
 
   let cachedApiKey: CachedApiKey | null = null
@@ -188,9 +189,15 @@ export function createEncryptedApiKeyFileStore({
       current.signature !== null &&
       cachedApiKey !== null &&
       cachedApiKey.path === keyPath &&
-      cachedApiKey.signature === current.signature &&
-      !(isDesktopCoreOwnerBackend() && liveAvailable === false)
+      cachedApiKey.signature === current.signature
     ) {
+      if (
+        cachedApiKey.kind === 'encrypted' &&
+        liveAvailable === false &&
+        isDesktopCoreOwnerBackend()
+      ) {
+        throw secretUnavailableError(`${providerLabel} API key could not be decrypted`)
+      }
       return cachedApiKey.value
     }
 
@@ -211,10 +218,11 @@ export function createEncryptedApiKeyFileStore({
         return null
       }
       let raw: Buffer | null = null
+      let envelope: ApiKeyEnvelope
       let value: string
       try {
         raw = await readFile(keyPath)
-        const envelope = decodeApiKeyEnvelope(raw)
+        envelope = decodeApiKeyEnvelope(raw)
         value = await readEnvelope(envelope, liveAvailable)
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code
@@ -248,7 +256,7 @@ export function createEncryptedApiKeyFileStore({
         return null
       }
       if (after.signature === before.signature) {
-        cachedApiKey = { path: keyPath, signature: before.signature, value }
+        cachedApiKey = { path: keyPath, signature: before.signature, value, kind: envelope.kind }
         return value
       }
       if (attempt === 1) {

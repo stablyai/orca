@@ -131,7 +131,7 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
     } catch (error) {
       if (isDesktopCoreOwnerBackend()) {
         if (isSecretUnavailableError(error)) {
-          throw error
+          throw new Error('OpenAI API key could not be decrypted', { cause: error })
         }
         if (
           available === false &&

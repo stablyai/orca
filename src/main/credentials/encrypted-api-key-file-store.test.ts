@@ -101,7 +101,9 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     const readErr = await summarizeOpenAiCompatibleSpeechProvider().catch((e: unknown) => e)
     expect(isSecretUnavailableError(readErr)).toBe(true)
 
-    // Case 2: status itself reports locked (electronSyncAvailable: false).
+    // Case 2: the key store locks after the provider is already cached.
+    setSecretStore(baseStore)
+    expect(await readOpenAiCompatibleSpeechProvider()).toEqual(provider)
     setSecretStore({
       ...baseStore,
       isEncryptionAvailable: () => false,
