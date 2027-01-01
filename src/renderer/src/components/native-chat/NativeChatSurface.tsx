@@ -6,6 +6,7 @@ import {
   SyntaxColorSchemeContext
 } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
+import { useNativeChatOwnMessageSide } from './appearance/use-native-chat-own-message-side'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
   NativeChatFindFoldContext,
@@ -47,6 +48,7 @@ export function NativeChatSurface({
     linkActionRequest,
     closeLinkActions
   } = surface
+  const ownMessageSide = useNativeChatOwnMessageSide()
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
     <div
@@ -70,6 +72,7 @@ export function NativeChatSurface({
       )}
       style={appearance}
       data-native-chat-scheme={appearance.colorScheme}
+      data-native-chat-own-messages={ownMessageSide}
     >
       <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>

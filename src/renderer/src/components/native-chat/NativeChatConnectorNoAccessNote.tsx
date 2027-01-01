@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
 import { connectorNoAccessView } from '#shared/connectors/connector-message-asker-view'
+import { NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS } from './appearance/native-chat-appearance-style'
 import { useNativeChatDisclosure } from './messages/disclosure/native-chat-disclosure-store'
 import { CONNECTOR_SOURCE_ICONS } from './NativeChatConnectorAskerTag'
 
@@ -27,12 +28,12 @@ export function NativeChatConnectorNoAccessNote({
   }
   const SourceIcon = CONNECTOR_SOURCE_ICONS[asker.source]
   return (
-    <div className="flex max-w-[80%] flex-col items-end gap-1.5">
+    <div className={cn('flex max-w-[80%] flex-col gap-1.5', NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS)}>
       <Button
         type="button"
         variant="ghost"
         size="xs"
-        className="-mr-1.5"
+        className="-mr-1.5 in-data-[native-chat-own-messages=left]:mr-0 in-data-[native-chat-own-messages=left]:-ml-1.5"
         aria-expanded={disclosure.open}
         aria-controls={listId}
         onClick={() => disclosure.setOpen(!disclosure.open)}
@@ -43,9 +44,12 @@ export function NativeChatConnectorNoAccessNote({
         />
       </Button>
       {disclosure.open ? (
-        <div id={listId} className="flex flex-col items-end gap-2">
+        <div id={listId} className={cn('flex flex-col gap-2', NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS)}>
           {view.lines.map((line) => (
-            <div key={line.key} className="flex max-w-full flex-col items-end gap-0.5">
+            <div
+              key={line.key}
+              className={cn('flex max-w-full flex-col gap-0.5', NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS)}
+            >
               <Badge variant="chatContextSender" title={line.title}>
                 <span
                   aria-hidden
@@ -60,7 +64,7 @@ export function NativeChatConnectorNoAccessNote({
                 <span aria-hidden>·</span>
                 <span>{view.noAccessLabel}</span>
               </Badge>
-              <div className="max-w-full border-r-2 border-border pr-2.5 text-sm break-words whitespace-pre-wrap text-chat-foreground-faint">
+              <div className="max-w-full border-r-2 border-border pr-2.5 text-sm break-words whitespace-pre-wrap text-chat-foreground-faint in-data-[native-chat-own-messages=left]:border-r-0 in-data-[native-chat-own-messages=left]:border-l-2 in-data-[native-chat-own-messages=left]:pr-0 in-data-[native-chat-own-messages=left]:pl-2.5">
                 {line.text}
               </div>
             </div>

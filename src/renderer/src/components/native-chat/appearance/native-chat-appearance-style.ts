@@ -47,6 +47,9 @@ function appendWindowsCodeFallbacksBeforeMonospace(stack: string): string {
       : `${stack}, ${extra}, monospace`
 }
 
+/** Lines a column of the person's own messages up on the side the chat root names. */
+export const NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS =
+  'items-end in-data-[native-chat-own-messages=left]:items-start'
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
 // One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */

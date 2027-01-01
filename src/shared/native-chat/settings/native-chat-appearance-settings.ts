@@ -3,6 +3,8 @@ import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-
 import type { NativeChatProviderChoices } from './native-chat-providers'
 import type { PromptSuggestionPredictorConfig } from '../prompt-suggestions/prompt-suggestion-predictor-config'
 
+export type NativeChatOwnMessageSide = 'right' | 'left'
+
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
   fontFamily?: string
@@ -16,6 +18,8 @@ export type NativeChatAppearanceSettings = {
   width?: 'comfortable' | 'wide' | 'full'
   /** Chat contrast, 50–150; absent = 100. */
   contrast?: number
+  /** Side the person's own messages sit on; absent = right. */
+  ownMessageSide?: NativeChatOwnMessageSide
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
 }
@@ -122,6 +126,7 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'lineHeight',
   'width',
   'contrast',
+  'ownMessageSide',
   'matchTerminalInterface'
 ])
 
@@ -172,6 +177,8 @@ export function normalizeNativeChatAppearanceSettings(
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+  const ownMessageSide =
+    'ownMessageSide' in value && value.ownMessageSide === 'left' ? value.ownMessageSide : undefined
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
@@ -182,6 +189,7 @@ export function normalizeNativeChatAppearanceSettings(
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
+    ...(ownMessageSide ? { ownMessageSide } : {}),
     ...(matchTerminalInterface ? { matchTerminalInterface } : {})
   }
   return Object.keys(normalized).length ? normalized : undefined
@@ -198,6 +206,7 @@ export function resolveNativeChatAppearanceSettings(
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
+    ownMessageSide: normalized?.ownMessageSide ?? 'right',
     matchTerminalInterface: normalized?.matchTerminalInterface ?? false
   }
 }

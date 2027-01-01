@@ -42,6 +42,7 @@ import {
   NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS,
   nativeChatTranscriptOuterClass
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
+import { useNativeChatOwnMessageSide } from '@/components/native-chat/appearance/use-native-chat-own-message-side'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
 import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -95,6 +96,7 @@ export default function PendingNativeChatCreation({
   )
   const options = usePendingNativeChatOptions(entry, executionHostId, sourceWorktreeId)
   const appearanceStyle = useNativeChatStoreAppearanceStyle()
+  const ownMessageSide = useNativeChatOwnMessageSide()
   const composerRef = React.useRef<NativeChatComposerHandle>(null)
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
   const status = entry?.status
@@ -288,6 +290,7 @@ export default function PendingNativeChatCreation({
             )}
             style={appearanceStyle}
             data-native-chat-scheme={appearanceStyle.colorScheme}
+            data-native-chat-own-messages={ownMessageSide}
           >
             <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
               <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
