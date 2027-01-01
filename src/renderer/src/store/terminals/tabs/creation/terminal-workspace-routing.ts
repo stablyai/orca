@@ -14,6 +14,7 @@ import { getFolderWorkspaceConnectionId } from '@/lib/workspace/ownership/folder
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import {
   getIndexedWorktreeMap,
   getIndexedWorktreesById
@@ -97,21 +98,21 @@ export const WORKTREE_ROUTING_STATE_FIELDS = [
 type WorktreeRoutingState = Pick<AppState, (typeof WORKTREE_ROUTING_STATE_FIELDS)[number]>
 
 function resolveRepoForWorktree(state: WorktreeRoutingState, worktreeId: string): Repo | null {
-  const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId)
-  const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), worktreeId)
-  if (rows.length > 0) {
-    // Why: narrowed picker callers omit getKnownWorktreeById, so select the host's row from the index.
-    const worktree = hostId
-      ? findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), worktreeId, hostId)
-      : rows.length === 1
-        ? rows[0]
-        : null
-    return worktree ? (findRepoOfTwinSafeWorktree(state.repos, worktree) ?? null) : null
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const rows = getIndexedWorktreesById(worktreesByRepo, worktreeId)
+  if (rows.length === 0) {
+    const repos = getIndexedReposById(state.repos, getRepoIdFromWorktreeId(worktreeId))
+    return repos.length === 1 ? repos[0] : null
   }
-  const matchingRepos = state.repos.filter(
-    (repo) => repo.id === getRepoIdFromWorktreeId(worktreeId)
-  )
-  return matchingRepos.length === 1 ? matchingRepos[0] : null
+  // A lone row may carry no host stamp; only same-id rows need the resolved host.
+  const hostId = rows.length > 1 ? getResolvedExecutionHostIdForWorktree(state, worktreeId) : null
+  const worktree =
+    rows.length === 1
+      ? rows[0]
+      : hostId
+        ? findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, hostId)
+        : null
+  return worktree ? (findRepoOfTwinSafeWorktree(state.repos, worktree) ?? null) : null
 }
 
 export function worktreeUsesRemoteConnection(
