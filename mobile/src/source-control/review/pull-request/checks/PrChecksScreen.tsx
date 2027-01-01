@@ -11,7 +11,10 @@ import {
 } from 'lucide-react-native'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileStateView
+} from '../../../../components/feedback/MobileStateView'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -138,6 +141,11 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
     >
       {!data ? (
         <NotReady tab={tab} />
+      ) : data.checksError ? (
+        <MobileLoadErrorState
+          error={data.checksError}
+          onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
+        />
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + spacing.lg }}>
           <ChecksSummary
@@ -149,10 +157,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
             live={tab.polling}
             t={t}
           />
-          {data.checksError ? <Text style={styles.note}>{data.checksError}</Text> : null}
-          {data.checks.length === 0 && !data.checksError ? (
-            <EmptyChecks pr={data.pr} t={t} />
-          ) : null}
+          {data.checks.length === 0 ? <EmptyChecks pr={data.pr} t={t} /> : null}
           {[
             { label: t('pullRequest.screens.failing', 'Failing'), checks: failing },
             { label: t('pullRequest.checkStatus.cancelled', 'Cancelled'), checks: cancelled }
@@ -444,7 +449,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   liveDot: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.statusGreen },
   liveText: { ...type.meta, color: colors.textSecondary },
   notes: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
-  note: { ...type.footnote, color: colors.statusRed, paddingHorizontal: spacing.lg },
   error: { ...type.footnote, color: colors.statusRed },
   // A fact about the host, not a failure.
   footnote: { ...type.footnote, color: colors.textMuted }
