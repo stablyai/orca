@@ -1,6 +1,6 @@
 import { MAX_RESTORE_TAIL_SEED_CHARS } from '#shared/terminal/replay/terminal-scrollback-limits'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
-import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from '../terminal-ansi-normalization'
+import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING,
@@ -99,8 +99,6 @@ export function restartTerminalTail(record: RestorableTerminalTailRecord): void 
   record.tailBuffer = EMPTY_TAIL_LINE_RING
   record.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
   record.tailPartialLine = ''
-  record.tailPendingAnsi = ''
-  record.tailRedrawCursor = null
   record.tailPreview = null
   record.tailLinesTotal += MAX_TAIL_LINES
 }
@@ -136,8 +134,7 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     null,
     normalized.hasVerticalControl
   )
-  const pending = normalized.pendingAnsi.replace(PENDING_CURSOR_JUMP, '')
-  if (tail.lines.length === 0 && tail.partialLine.length === 0 && !pending) {
+  if (tail.lines.length === 0 && tail.partialLine.length === 0) {
     return null
   }
   const transcript = appendCompletedTerminalTranscript(

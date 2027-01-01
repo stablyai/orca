@@ -39,7 +39,7 @@ export type PtySpawnResult = TerminalLaunchResult & {
   wslDistro?: string | null
   /** Daemon reattach ANSI screen restore for xterm. */
   snapshot?: string
-  /** An escape the snapshot ends inside of; it continues in the output after it. */
+  /** An escape the snapshot ends inside of. */
   pendingEscapeTailAnsi?: string
   /** Restore xterm size before snapshot replay so cursor coordinates match. */
   snapshotCols?: number

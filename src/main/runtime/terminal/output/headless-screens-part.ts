@@ -148,7 +148,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     const { sequence, lossSequence = Infinity } = synchronized
     if (pty && lossSequence < (pty.tailOwedThrough ?? 0) && sequence <= copyEnd) {
       // The end never came live: this copy is stored anew, even if some of it still comes.
-      pty.tailOwedThrough = undefined
+      pty.tailOwedThrough = providerSnapshotLead(providerSequence) > 0 ? undefined : 0
       const records = [pty, ...this.deps.records.getLeavesForPty(ptyId)]
       records.forEach(restartTerminalTail)
     } else if (pty && providerSnapshotLead(providerSequence) > 0) {
@@ -236,12 +236,13 @@ export class HeadlessScreensPart implements HeadlessScreens {
   /** Seeds what reads and lists show after a restore, without waking waiters, orchestration or output clocks. */
   seedTerminalRestoreTail(
     ptyId: string,
-    restore: { text?: string; isScreen?: boolean; pendingEscape?: string; lastTitle?: string }
+    restore: { text?: string; cutEscape?: string; lastTitle?: string }
   ): void {
-    const owed = this.deps.records.ptysById.get(ptyId)?.tailOwedThrough !== undefined
-    const { text = '', isScreen, pendingEscape = '' } = restore
-    if (text + pendingEscape && !(isScreen && owed)) {
-      this.seedRestoredTail(ptyId, text, isScreen, pendingEscape)
+    const owed = this.deps.records.ptysById.get(ptyId)?.tailOwedThrough
+    const isScreen = restore.cutEscape !== undefined
+    if (restore.text && !(isScreen && owed)) {
+      // Zero: the lines start anew with this copy, so live output goes on inside its cut escape.
+      this.seedRestoredTail(ptyId, restore.text, isScreen, owed === 0 ? restore.cutEscape : '')
     }
     if (restore.lastTitle) {
       // A title main already tracked live outranks the saved one.
@@ -256,16 +257,13 @@ export class HeadlessScreensPart implements HeadlessScreens {
   seedTailFromAttachScreen(ptyId: string): void {
     const screen = this.headlessRetention.attachScreens.get(ptyId)
     if (screen) {
-      this.seedRestoredTail(ptyId, screen.data, true, screen.pendingEscapeTailAnsi)
+      const text = savedScreenText(screen.data)
+      // An escape cut at the end of the screen continues in the output after it.
+      this.seedRestoredTail(ptyId, text + (screen.pendingEscapeTailAnsi ?? ''))
     }
   }
 
-  private seedRestoredTail(
-    ptyId: string,
-    text: string,
-    isScreen = false,
-    pendingEscape = ''
-  ): void {
+  private seedRestoredTail(ptyId: string, text: string, isScreen = false, escape = ''): void {
     // Adoption can seed twice, with a new leaf joining in between.
     const existing = this.deps.records.ptysById.get(ptyId)
     if (
@@ -275,10 +273,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     ) {
       return
     }
-    // An escape cut at the end of a screen continues in the output after it.
-    const seed = buildRestoredTerminalTailSeed(
-      (isScreen ? savedScreenText(text) : text) + pendingEscape
-    )
+    const seed = buildRestoredTerminalTailSeed((isScreen ? savedScreenText(text) : text) + escape)
     if (!seed) {
       return
     }
