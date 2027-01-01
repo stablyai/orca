@@ -31,8 +31,17 @@ function ThemeWallpaperHintCard({
   const [preview, setPreview] = useState<{ previous: number | undefined } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [hovered, setHovered] = useState(false)
   // Why: the opacity control stays editable while the toast is open; Undo must not clobber a newer value.
   const previewOwnsOpacity = preview !== null && currentOpacity === WALLPAPER_PREVIEW_OPACITY
+  // Why own timer: sonner's duration would dismiss mid-preview and strand the lowered opacity.
+  useEffect(() => {
+    if (preview !== null || hovered) {
+      return
+    }
+    const timer = setTimeout(onClose, HINT_DURATION_MS)
+    return () => clearTimeout(timer)
+  }, [preview, hovered, onClose])
   const title = preview
     ? t('components.themeWallpaperHint.shownTitle', 'Wallpaper shown')
     : blockers.opacity && blockers.effects
@@ -117,6 +126,8 @@ function ThemeWallpaperHintCard({
       data-toast-card
       data-theme-wallpaper-hint
       role="status"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       className="flex w-[min(380px,calc(100vw-96px))] max-w-full flex-col gap-2.5 rounded-lg border border-(--notice-border) bg-popover px-4 py-3.5 text-sm leading-5 text-popover-foreground shadow-notice"
     >
       <div className="min-w-0">
@@ -155,7 +166,11 @@ function ThemeWallpaperHintCard({
         <Button type="button" variant="outline" size="sm" onClick={openAppearanceSettings}>
           {t('components.themeWallpaperHint.openAppearanceSettings', 'Open appearance settings')}
         </Button>
-        {preview ? null : (
+        {preview ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            {t('components.themeWallpaperHint.keep', 'Keep')}
+          </Button>
+        ) : (
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             {t('components.themeWallpaperHint.notNow', 'Not now')}
           </Button>
@@ -171,7 +186,8 @@ export function showThemeWallpaperHintToast(blockers: WallpaperBlockers): void {
   }
   toast.custom(() => <ThemeWallpaperHintCard blockers={blockers} onClose={onClose} />, {
     id: HINT_TOAST_ID,
-    duration: HINT_DURATION_MS,
+    // The card runs its own timer so a preview keeps Undo on screen until the user is done.
+    duration: Infinity,
     closeButton: false,
     dismissible: true
   })
