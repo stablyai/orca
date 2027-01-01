@@ -64,9 +64,28 @@ export async function startShapedTcpProxy(options: {
     }
   }
 
+  const clearTimer = (fifo: DirectionFifo): void => {
+    if (fifo.timer) {
+      clearTimeout(fifo.timer)
+      fifo.timer = null
+    }
+  }
+
+  function flushFifo(fifo: DirectionFifo): void {
+    clearTimer(fifo)
+    fifo.nextAt = 0
+    while (fifo.queue.length > 0) {
+      fifo.queue.shift()!.deliver()
+    }
+  }
+
   function enqueue(fifo: DirectionFifo, bytes: number, isUp: boolean, deliver: () => void): number {
     if (!shaping) {
-      deliver()
+      if (fifo.queue.length === 0) {
+        deliver()
+      } else {
+        fifo.queue.push({ dueAt: 0, deliver })
+      }
       return 0
     }
     const now = Date.now()
@@ -149,12 +168,7 @@ export async function startShapedTcpProxy(options: {
           }
         }
       })
-      client.once('close', () => {
-        if (!backend.destroyed) {
-          backend.destroy()
-        }
-        settleGate(gate, true)
-      })
+      client.once('close', () => (!backend.destroyed && backend.destroy(), settleGate(gate, true)))
       return
     }
     bridgeSocket(client)
@@ -170,8 +184,8 @@ export async function startShapedTcpProxy(options: {
     setShaping: (enabled) => {
       shaping = enabled
       if (!enabled) {
-        upstream.nextAt = 0
-        downstream.nextAt = 0
+        flushFifo(upstream)
+        flushFifo(downstream)
       }
     },
     armPreAuthGate: () => {
@@ -184,10 +198,9 @@ export async function startShapedTcpProxy(options: {
     getStats: () => ({ upstreamBytes, maxUpstreamWaitMs: Math.round(maxUpstreamWaitMs) }),
     async close() {
       clearGate()
-      for (const t of [upstream.timer, downstream.timer]) {
-        if (t) {
-          clearTimeout(t)
-        }
+      for (const f of [upstream, downstream]) {
+        clearTimer(f)
+        f.queue.length = 0
       }
       sockets.forEach((s) => s.destroy())
       sockets.clear()

@@ -1,9 +1,11 @@
 // Test-owned paired OrcaRuntimeRpcServer controller behind ShapedTcpProxy for slow Home Chat E2E.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import esbuild from 'esbuild'
+import { createElectronHomeIsolation } from '../../../desktop/electron-fixtures/electron-home-isolation'
 import {
   startShapedTcpProxy,
   type PreAuthGateObservation,
@@ -25,6 +27,8 @@ export type {
   WorkerDockGate
 } from './slow-chat-journal-seed'
 
+type GatePred<T> = (g: T) => boolean
+
 export type SlowChatHost = {
   readonly pairingUrl: string
   readonly atlasSessionId: string
@@ -33,15 +37,9 @@ export type SlowChatHost = {
   readonly events: readonly SlowChatHostEvent[]
   setPolicy: (patch: Partial<SlowChatPolicy>) => void
   setWaitingNeedsYouPill: (active: boolean) => void
-  waitForHistory: (p?: (g: HistoryGate) => boolean, timeoutMs?: number) => Promise<HistoryGate>
-  waitForSubscribe: (
-    p?: (g: SubscribeGate) => boolean,
-    timeoutMs?: number
-  ) => Promise<SubscribeGate>
-  waitForWorkerDock: (
-    p?: (g: WorkerDockGate) => boolean,
-    timeoutMs?: number
-  ) => Promise<WorkerDockGate>
+  waitForHistory: (p?: GatePred<HistoryGate>, timeoutMs?: number) => Promise<HistoryGate>
+  waitForSubscribe: (p?: GatePred<SubscribeGate>, timeoutMs?: number) => Promise<SubscribeGate>
+  waitForWorkerDock: (p?: GatePred<WorkerDockGate>, timeoutMs?: number) => Promise<WorkerDockGate>
   armPreAuthDockGate: () => Promise<PreAuthGateObservation>
   releaseAllPending: () => void
   dispose: () => Promise<void>
@@ -86,13 +84,7 @@ function createGateQueue<T>(label: string) {
         return Promise.resolve(existing)
       }
       return new Promise<T>((resolve, reject) => {
-        const waiter = {
-          predicate,
-          resolve: (item: T) => {
-            clearTimeout(timer)
-            resolve(item)
-          }
-        }
+        const waiter = { predicate, resolve: (item: T) => (clearTimeout(timer), resolve(item)) }
         const timer = setTimeout(() => {
           const idx = waiters.indexOf(waiter)
           if (idx !== -1) {
@@ -114,152 +106,179 @@ export async function startSlowChatHost(options?: {
   const outDir = path.join(process.cwd(), 'out/main')
   mkdirSync(outDir, { recursive: true })
   const bundlePath = path.join(outDir, `slow-chat-host-${randomUUID().slice(0, 8)}.cjs`)
-  esbuild.buildSync({
-    entryPoints: [
-      path.join(
-        process.cwd(),
-        'tests/e2e/remote/paired-runtime/client-hosts/slow-chat-host-process.ts'
-      )
-    ],
-    outfile: bundlePath,
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    packages: 'external',
-    define: { 'import.meta.env': '{"MODE":"test"}' },
-    tsconfig: path.join(process.cwd(), 'config/tsconfig.node.json'),
-    logLevel: 'silent'
-  })
+  const baseDir = options?.baseDir || os.tmpdir()
+  mkdirSync(baseDir, { recursive: true })
+  const userDataPath = mkdtempSync(path.join(baseDir, 'orca-slow-chat-host-'))
 
-  const child: ChildProcess = spawn(process.execPath, [bundlePath], {
-    cwd: process.cwd(),
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: {
-      ...process.env,
-      ...(options?.baseDir ? { ORCA_SLOW_CHAT_BASE_DIR: options.baseDir } : {})
-    }
-  })
-
-  let stderr = ''
-  child.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')))
-
-  const events: SlowChatHostEvent[] = []
-  const historyQ = createGateQueue<HistoryGate>('agentSession.history')
-  const subscribeQ = createGateQueue<SubscribeGate>('agentSession.subscribe')
-  const dockQ = createGateQueue<WorkerDockGate>('orchestration.workerDockSubscribe')
+  let child: ChildProcess | null = null
+  let proxy: ShapedTcpProxy | null = null
   const send = (message: Record<string, unknown>): void => {
-    if (child.connected) {
+    if (child?.connected) {
       child.send(message)
     }
   }
-
-  const ready = await new Promise<{
-    serverPort: number
-    pairingUrl: string
-    atlasSessionId: string
-    notebookSessionId: string
-  }>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL')
-      reject(new Error(`Slow chat host timed out starting:\n${stderr}`))
-    }, 60_000)
-    const onExit = (code: number | null): void => {
-      clearTimeout(timer)
-      reject(new Error(`Slow chat host exited (${String(code)}) before ready:\n${stderr}`))
-    }
-    child.once('exit', onExit)
-
-    child.on('message', (raw: unknown) => {
-      const m = asRec(raw)
-      const type = str(m, 'type')
-      if (type === 'ready') {
-        clearTimeout(timer)
-        child.off('exit', onExit)
-        resolve({
-          serverPort: num(m, 'serverPort'),
-          pairingUrl: str(m, 'pairingUrl'),
-          atlasSessionId: str(m, 'atlasSessionId'),
-          notebookSessionId: str(m, 'notebookSessionId')
-        })
-      } else if (type === 'startup_error') {
-        clearTimeout(timer)
-        child.off('exit', onExit)
-        reject(new Error(`Slow chat host startup failed: ${str(m, 'message')}\n${stderr}`))
-      } else if (type === 'host.event') {
-        events.push({
-          at: num(m, 'at'),
-          event: str(m, 'event'),
-          ...(m.detail ? { detail: asRec(m.detail) } : {})
-        })
-      } else if (type === 'history.gate') {
-        const id = num(m, 'id')
-        historyQ.push({
-          id,
-          sessionId: str(m, 'sessionId'),
-          direction: str(m, 'direction'),
-          segment: num(m, 'segment'),
-          release: () => send({ type: 'history.release', id })
-        })
-      } else if (type === 'subscribe.gate') {
-        const id = num(m, 'id')
-        let closed = false
-        subscribeQ.push({
-          id,
-          sessionId: str(m, 'sessionId'),
-          emitCurrent: (o) =>
-            send({
-              type: 'subscribe.emitCurrent',
-              id,
-              ...(o?.withWorkerDock !== undefined ? { withWorkerDock: o.withWorkerDock } : {})
-            }),
-          emitDelta: () => send({ type: 'subscribe.emitDelta', id }),
-          disconnect: () => ((closed = true), send({ type: 'subscribe.disconnect', id })),
-          isClosed: () => closed
-        })
-      } else if (type === 'workerDock.gate') {
-        const attempt = num(m, 'attempt')
-        dockQ.push({
-          attempt,
-          emitRunningWorkers: (count = 3) =>
-            send({ type: 'workerDock.emitRunningWorkers', attempt, count }),
-          close: () => send({ type: 'workerDock.close', attempt })
-        })
-      }
-    })
-  })
-
-  const proxy = await startShapedTcpProxy({
-    targetPort: ready.serverPort,
-    bytesPerSecond: options?.bytesPerSecond ?? 350_000,
-    oneWayLatencyMs: options?.oneWayLatencyMs ?? 110
-  })
-
-  return {
-    pairingUrl: rewritePairingOfferPort(ready.pairingUrl, ready.serverPort, proxy.port),
-    atlasSessionId: ready.atlasSessionId,
-    notebookSessionId: ready.notebookSessionId,
-    proxy,
-    events,
-    setPolicy: (patch) => send({ type: 'setPolicy', patch }),
-    setWaitingNeedsYouPill: (active) => send({ type: 'setWaitingNeedsYouPill', active }),
-    waitForHistory: historyQ.wait,
-    waitForSubscribe: subscribeQ.wait,
-    waitForWorkerDock: dockQ.wait,
-    armPreAuthDockGate: () => proxy.armPreAuthGate(),
-    releaseAllPending: () => (proxy.releasePreAuthGate(), send({ type: 'releaseAllPending' })),
-    async dispose() {
-      proxy.releasePreAuthGate()
-      send({ type: 'dispose' })
-      await new Promise<void>((resolve) => {
-        if (child.exitCode !== null || child.signalCode !== null) {
-          resolve()
-          return
+  let cleanupPromise: Promise<void> | null = null
+  const cleanup = (): Promise<void> =>
+    (cleanupPromise ??= (async () => {
+      proxy?.releasePreAuthGate()
+      if (child) {
+        try {
+          send({ type: 'dispose' })
+        } catch {}
+        const proc = child
+        if (proc.exitCode === null && proc.signalCode === null) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(() => (proc.kill('SIGKILL'), resolve()), 8_000)
+            proc.once('exit', () => (clearTimeout(timer), resolve()))
+          })
         }
-        const timer = setTimeout(() => (child.kill('SIGKILL'), resolve()), 8_000)
-        child.once('exit', () => (clearTimeout(timer), resolve()))
-      })
-      await proxy.close()
+      }
+      await proxy?.close().catch(() => undefined)
       rmSync(bundlePath, { force: true })
+      rmSync(userDataPath, { recursive: true, force: true })
+    })())
+
+  try {
+    esbuild.buildSync({
+      entryPoints: [
+        path.join(
+          process.cwd(),
+          'tests/e2e/remote/paired-runtime/client-hosts/slow-chat-host-process.ts'
+        )
+      ],
+      outfile: bundlePath,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      packages: 'external',
+      define: { 'import.meta.env': '{"MODE":"test"}' },
+      tsconfig: path.join(process.cwd(), 'config/tsconfig.node.json'),
+      logLevel: 'silent'
+    })
+
+    const { env } = createElectronHomeIsolation({
+      inheritedEnv: Object.fromEntries(
+        Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')
+      ),
+      launchEnv: {},
+      extraEnv: { ORCA_SLOW_CHAT_USER_DATA_DIR: userDataPath },
+      userDataDir: userDataPath
+    })
+    const proc = spawn(process.execPath, [bundlePath], {
+      cwd: process.cwd(),
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      env
+    })
+    child = proc
+
+    let stderr = ''
+    proc.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')))
+
+    const events: SlowChatHostEvent[] = []
+    const historyQ = createGateQueue<HistoryGate>('agentSession.history')
+    const subscribeQ = createGateQueue<SubscribeGate>('agentSession.subscribe')
+    const dockQ = createGateQueue<WorkerDockGate>('orchestration.workerDockSubscribe')
+
+    const ready = await new Promise<{
+      serverPort: number
+      pairingUrl: string
+      atlasSessionId: string
+      notebookSessionId: string
+    }>((resolve, reject) => {
+      const done = (): void => (clearTimeout(timer), void proc.off('exit', onExit))
+      const timer = setTimeout(
+        () => (proc.kill('SIGKILL'), reject(new Error(`Slow chat host timed out:\n${stderr}`))),
+        60_000
+      )
+      const onExit = (code: number | null): void => (
+        clearTimeout(timer),
+        reject(new Error(`Slow chat host exited (${String(code)}) before ready:\n${stderr}`))
+      )
+      proc.once('exit', onExit)
+      proc.on('message', (raw: unknown) => {
+        const m = asRec(raw)
+        const type = str(m, 'type')
+        if (type === 'ready') {
+          done()
+          resolve({
+            serverPort: num(m, 'serverPort'),
+            pairingUrl: str(m, 'pairingUrl'),
+            atlasSessionId: str(m, 'atlasSessionId'),
+            notebookSessionId: str(m, 'notebookSessionId')
+          })
+        } else if (type === 'startup_error') {
+          done()
+          reject(new Error(`Slow chat host startup failed: ${str(m, 'message')}\n${stderr}`))
+        } else if (type === 'host.event') {
+          events.push({
+            at: num(m, 'at'),
+            event: str(m, 'event'),
+            ...(m.detail ? { detail: asRec(m.detail) } : {})
+          })
+        } else if (type === 'history.gate') {
+          const id = num(m, 'id')
+          historyQ.push({
+            id,
+            sessionId: str(m, 'sessionId'),
+            direction: str(m, 'direction'),
+            segment: num(m, 'segment'),
+            release: () => send({ type: 'history.release', id })
+          })
+        } else if (type === 'subscribe.gate') {
+          const id = num(m, 'id')
+          let closed = false
+          subscribeQ.push({
+            id,
+            sessionId: str(m, 'sessionId'),
+            emitCurrent: (o) =>
+              send({
+                type: 'subscribe.emitCurrent',
+                id,
+                ...(o?.withWorkerDock !== undefined ? { withWorkerDock: o.withWorkerDock } : {})
+              }),
+            emitDelta: () => send({ type: 'subscribe.emitDelta', id }),
+            disconnect: () => ((closed = true), send({ type: 'subscribe.disconnect', id })),
+            isClosed: () => closed
+          })
+        } else if (type === 'workerDock.gate') {
+          const attempt = num(m, 'attempt')
+          dockQ.push({
+            attempt,
+            emitRunningWorkers: (count = 3) =>
+              send({ type: 'workerDock.emitRunningWorkers', attempt, count }),
+            close: () => send({ type: 'workerDock.close', attempt })
+          })
+        }
+      })
+    })
+
+    const startedProxy = await startShapedTcpProxy({
+      targetPort: ready.serverPort,
+      bytesPerSecond: options?.bytesPerSecond ?? 350_000,
+      oneWayLatencyMs: options?.oneWayLatencyMs ?? 110
+    })
+    proxy = startedProxy
+
+    return {
+      pairingUrl: rewritePairingOfferPort(ready.pairingUrl, ready.serverPort, startedProxy.port),
+      atlasSessionId: ready.atlasSessionId,
+      notebookSessionId: ready.notebookSessionId,
+      proxy: startedProxy,
+      events,
+      setPolicy: (patch) => send({ type: 'setPolicy', patch }),
+      setWaitingNeedsYouPill: (active) => send({ type: 'setWaitingNeedsYouPill', active }),
+      waitForHistory: historyQ.wait,
+      waitForSubscribe: subscribeQ.wait,
+      waitForWorkerDock: dockQ.wait,
+      armPreAuthDockGate: () => startedProxy.armPreAuthGate(),
+      releaseAllPending: () => (
+        startedProxy.releasePreAuthGate(),
+        send({ type: 'releaseAllPending' })
+      ),
+      dispose: cleanup
     }
+  } catch (error) {
+    await cleanup()
+    throw error
   }
 }
