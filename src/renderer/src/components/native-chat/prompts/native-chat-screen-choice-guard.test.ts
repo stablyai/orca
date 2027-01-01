@@ -27,11 +27,11 @@ it('sends a screen-read choice only while the terminal still shows the same menu
     { label: 'No', send: '2' }
   ])
 
-  const sendRawVerified = vi.fn(async () => true)
+  const sendChoice = vi.fn(async () => true)
   const send = {
     sendAnswer: () => ({ settleAfterMs: 0 }),
     sendRaw: () => {},
-    sendRawVerified,
+    sendChoice,
     cancelPending: () => {},
     cancelAsk: async () => false,
     cancel: () => {}
@@ -39,12 +39,12 @@ it('sends a screen-read choice only while the terminal still shows the same menu
   const { result } = renderHook(() =>
     useScreenChoiceGuardedSend(send, { kind: 'approval', approval }, screen)
   )
-  expect(await result.current.sendRawVerified('2')).toBe(true)
+  expect(await result.current.sendChoice('2')).toBe(true)
 
   await write(menu(['No', 'Yes']))
-  expect(await result.current.sendRawVerified('2')).toBe(false)
+  expect(await result.current.sendChoice('2')).toBe(false)
   await write('\x1b[2J\x1b[H$ ')
-  expect(await result.current.sendRawVerified('2')).toBe(false)
-  expect(sendRawVerified).toHaveBeenCalledTimes(1)
+  expect(await result.current.sendChoice('2')).toBe(false)
+  expect(sendChoice).toHaveBeenCalledTimes(1)
   terminal.dispose()
 })

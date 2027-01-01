@@ -116,10 +116,10 @@ export function useScreenChoiceGuardedSend(
     }
     return {
       ...send,
-      sendRawVerified: (raw, requireStartupDialog) =>
+      sendChoice: (raw, requireStartupDialog) =>
         terminalScreen &&
         parseTerminalChoicePrompt(terminalScreen.read())?.screenMenu === screenMenu
-          ? send.sendRawVerified(raw, requireStartupDialog)
+          ? send.sendChoice(raw, requireStartupDialog)
           : Promise.resolve(false)
     }
   }, [send, screenMenu, terminalScreen])
