@@ -5,6 +5,10 @@ import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBo
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  quickCommandPinKey,
+  useQuickCommandPin
+} from '@/store/terminals/quick-commands/quick-command-pin'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 
@@ -131,6 +135,9 @@ export function TabBarQuickCommandsButton({
 
   const totalVisible = repoCommands.length + globalCommands.length
   const hasAnyCommands = totalVisible > 0
+  const pin = useQuickCommandPin(
+    repoId && hasAnyCommands ? quickCommandPinKey(executionHostId, worktreeId, groupId) : null
+  )
   const noopOverflowOpenChange = useMemo(() => () => {}, [])
   const handlesEmptyOverflowShortcut =
     Boolean(repoId) && !hasAnyCommands && Boolean(onOverflowMenuOpenChange)
@@ -195,12 +202,13 @@ export function TabBarQuickCommandsButton({
 
   return (
     <>
-      {hasAnyCommands ? (
+      {pin ? (
         <TabBarQuickCommandsMenu
           isFocused={isFocused}
           repoCommands={repoCommands}
           globalCommands={globalCommands}
           mostRecent={mostRecent}
+          pin={pin}
           addHosts={hosts}
           hostLoadFailed={remoteHostLoadFailed}
           hostOwnershipPending={remoteHostPending}

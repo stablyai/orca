@@ -13,6 +13,7 @@ import {
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import type { QuickCommandPin } from '@/store/terminals/quick-commands/quick-command-pin'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTabBarQuickCommandsShortcut } from './tab-bar-quick-commands-shortcut'
 import type {
@@ -33,6 +34,7 @@ type TabBarQuickCommandsMenuProps = {
   repoCommands: readonly HostedTerminalQuickCommand[]
   globalCommands: readonly HostedTerminalQuickCommand[]
   mostRecent: HostedTerminalQuickCommand | null
+  pin: QuickCommandPin
   addHosts: readonly TerminalQuickCommandHost[]
   hostLoadFailed: boolean
   hostOwnershipPending: boolean
@@ -49,6 +51,7 @@ export function TabBarQuickCommandsMenu({
   repoCommands,
   globalCommands,
   mostRecent,
+  pin,
   addHosts,
   hostLoadFailed,
   hostOwnershipPending,
@@ -59,6 +62,12 @@ export function TabBarQuickCommandsMenu({
   onRunCommand
 }: TabBarQuickCommandsMenuProps): React.JSX.Element {
   const t = useTranslate()
+  // Only the split button follows the pin. The menu keeps its recent selection and list order.
+  const primary = pin.commandKey
+    ? (repoCommands.find((entry) => entry.key === pin.commandKey) ??
+      globalCommands.find((entry) => entry.key === pin.commandKey) ??
+      mostRecent)
+    : mostRecent
   const openMenuShortcutCombos = useShortcutKeyComboDetails('tab.openQuickCommandsMenu')
   const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
@@ -123,15 +132,15 @@ export function TabBarQuickCommandsMenu({
         <TooltipTrigger asChild>
           <button
             type="button"
-            onClick={() => mostRecent && onRunCommand(mostRecent)}
-            disabled={!mostRecent}
+            onClick={() => primary && onRunCommand(primary)}
+            disabled={!primary}
             className={cn(innerButtonBase, 'gap-1.5 rounded-l-md rounded-r-none px-1.5')}
             aria-label={
-              mostRecent
+              primary
                 ? t(
                     'auto.components.tab.bar.TabBarQuickCommandsButton.b775303755',
                     'Run quick command: {{value0}}',
-                    { value0: mostRecent.command.label }
+                    { value0: primary.command.label }
                   )
                 : t(
                     'auto.components.tab.bar.TabBarQuickCommandsButton.85482c57bc',
@@ -142,26 +151,26 @@ export function TabBarQuickCommandsMenu({
             <Play className="size-3 shrink-0" fill="currentColor" strokeWidth={0} />
             {/* Why: keyed to the strip's width, not focus, so narrow split groups stay icon-only without reflowing. */}
             <span className="max-w-[160px] truncate text-[12px] font-medium @max-[480px]/tab-strip:hidden">
-              {mostRecent?.command.label ??
+              {primary?.command.label ??
                 t('auto.components.tab.bar.TabBarQuickCommandsButton.7b1c9d6ae1', 'Run')}
             </span>
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
-          {mostRecent
-            ? isTerminalAgentQuickCommand(mostRecent.command)
+          {primary
+            ? isTerminalAgentQuickCommand(primary.command)
               ? t(
                   'auto.components.tab.bar.TabBarQuickCommandsButton.77ac113df0',
                   'Start {{value0}}: {{value1}}',
                   {
-                    value0: getAgentLabel(mostRecent.command.agent),
-                    value1: getTerminalQuickCommandBody(mostRecent.command)
+                    value0: getAgentLabel(primary.command.agent),
+                    value1: getTerminalQuickCommandBody(primary.command)
                   }
                 )
               : t(
                   'auto.components.tab.bar.TabBarQuickCommandsButton.37e1bb90ce',
                   'Run: {{value0}}',
-                  { value0: getTerminalQuickCommandBody(mostRecent.command) }
+                  { value0: getTerminalQuickCommandBody(primary.command) }
                 )
             : t(
                 'auto.components.tab.bar.TabBarQuickCommandsButton.85482c57bc',
@@ -217,6 +226,7 @@ export function TabBarQuickCommandsMenu({
               repoCommands={repoCommands}
               globalCommands={globalCommands}
               mostRecent={mostRecent}
+              pin={pin}
               addHosts={addHosts}
               hostLoadFailed={hostLoadFailed}
               hostOwnershipPending={hostOwnershipPending}

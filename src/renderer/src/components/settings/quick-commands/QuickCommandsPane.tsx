@@ -354,6 +354,7 @@ export function QuickCommandsPane({
             </div>
           ) : null}
           <QuickCommandsList
+            hostId={selectedHostId}
             commands={commands}
             visibleCommands={visibleCommands}
             hasQuery={query.trim().length > 0}

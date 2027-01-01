@@ -1,6 +1,7 @@
 import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import { prepareGroupPinRemoval } from '@/store/terminals/quick-commands/quick-command-pin'
 import { createDraftOverlay } from '../../status-transaction/draft-overlay'
 import {
   landsOnEmptiedWorktree,
@@ -149,7 +150,8 @@ export function createTabsCloseActions(
       )
       const terminalEntityId = tab.contentType === 'terminal' ? tab.entityId : null
 
-      const closeHere = (): void =>
+      const closeHere = (): void => {
+        let clearPin: (() => void) | undefined
         settleAttentionRemovedBy(set, get, () =>
           set((current) => {
             let closed: Tab | undefined
@@ -183,6 +185,7 @@ export function createTabsCloseActions(
             let nextActiveGroupIdByWorktree = current.activeGroupIdByWorktree
             const currentLayout = current.layoutByWorktree[worktreeId]
             if (group && wasLastTab && currentLayout && nextGroups.length > 1) {
+              clearPin = prepareGroupPinRemoval(current, worktreeId, group.id)
               nextGroups = nextGroups.filter((candidate) => candidate.id !== group.id)
               const collapsed = collapseWorktreeGroupLayout(
                 currentLayout,
@@ -238,6 +241,8 @@ export function createTabsCloseActions(
             }
           })
         )
+        clearPin?.()
+      }
       // Main closes an editor, browser, chat, room or simulator tab first; its frame drops it.
       if (
         closeContentTabThroughLayoutOwner(get, tab, {

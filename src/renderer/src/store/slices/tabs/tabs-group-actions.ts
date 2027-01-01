@@ -1,4 +1,5 @@
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import { prepareGroupPinRemoval } from '@/store/terminals/quick-commands/quick-command-pin'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { TabSplitTarget, TabsSlice } from './tabs-slice-contract'
 import { activeSurfacePatchMatchesState, buildActiveSurfacePatch } from './tabs-surface'
@@ -236,6 +237,7 @@ export function createTabsGroupActions(
       if (!group || ownsTab) {
         return false
       }
+      const clearPin = prepareGroupPinRemoval(state, worktreeId, groupId)
       set((current) => {
         const remainingGroups = (current.groupsByWorktree[worktreeId] ?? []).filter(
           (candidate) => candidate.id !== groupId
@@ -273,6 +275,7 @@ export function createTabsGroupActions(
             : {})
         }
       })
+      clearPin()
       sendEmptyGroupClosed(get(), worktreeId, groupId)
       return true
     },

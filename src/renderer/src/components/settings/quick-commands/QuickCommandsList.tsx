@@ -1,4 +1,20 @@
 import { Check, Copy, Pencil, TerminalSquare, Trash2 } from 'lucide-react'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { terminalQuickCommandMatchesWorkspaceProject } from '#shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import { QuickCommandPinButton } from '@/components/terminal-quick-commands/QuickCommandPinButton'
+import { getHostedTerminalQuickCommandKey } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
+import {
+  quickCommandPinKey,
+  useQuickCommandPin
+} from '@/store/terminals/quick-commands/quick-command-pin'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type {
   TerminalQuickCommand,
@@ -7,6 +23,7 @@ import type {
 import {
   getTerminalQuickCommandBody,
   getTerminalQuickCommandScope,
+  isTerminalQuickCommandComplete,
   isTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -50,11 +67,13 @@ function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate
 function QuickCommandRow({
   command,
   repoById,
+  pinButton,
   onEdit,
   onRemove
 }: {
   command: TerminalQuickCommand
   repoById: Map<string, QuickCommandRepo>
+  pinButton: React.ReactNode
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
@@ -118,6 +137,7 @@ function QuickCommandRow({
       <div className="w-12 shrink-0 text-right text-[11px] text-muted-foreground">
         {getRunModeLabel(command, t)}
       </div>
+      {pinButton}
       {/* Touch devices cannot hover, so keep actions visible there. */}
       <div className="flex shrink-0 items-center gap-0.5 transition-opacity can-hover:opacity-0 group-hover/qc:opacity-100 group-focus-within/qc:opacity-100">
         <Button
@@ -207,6 +227,7 @@ function QuickCommandsEmptyState({
 }
 
 export function QuickCommandsList({
+  hostId,
   commands,
   visibleCommands,
   hasQuery,
@@ -214,6 +235,7 @@ export function QuickCommandsList({
   onEdit,
   onRemove
 }: {
+  hostId: ExecutionHostId
   commands: TerminalQuickCommand[]
   visibleCommands: TerminalQuickCommand[]
   hasQuery: boolean
@@ -221,6 +243,43 @@ export function QuickCommandsList({
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
+  const worktreeId = useAppStoreKey('activeWorktreeId')
+  const groupId = useAppStoreEntry('activeGroupIdByWorktree', worktreeId)
+  const hasGroup = useAppStoreEntry('groupsByWorktree', worktreeId, (groups) =>
+    groups?.some((group) => group.id === groupId)
+  )
+  const targetHostId = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    getExecutionHostIdForWorktree(state, worktreeId)
+  )
+  const repoId = worktreeId ? getRepoIdFromWorktreeId(worktreeId) : null
+  // The active workspace can belong to a shared host whose repos aren't managed in Settings.
+  const hasRepo = useAppStoreKey('repos', (repos) => repos.some((repo) => repo.id === repoId))
+  const projectHostSetups = useProjectHostSetupProjection().setups
+  const pin = useQuickCommandPin(
+    worktreeId &&
+      groupId &&
+      hasGroup &&
+      repoId &&
+      hasRepo &&
+      (hostId === LOCAL_EXECUTION_HOST_ID || hostId === targetHostId)
+      ? quickCommandPinKey(targetHostId, worktreeId, groupId)
+      : null
+  )
+  const pinButton = (command: TerminalQuickCommand): React.JSX.Element | null =>
+    pin &&
+    isTerminalQuickCommandComplete(command) &&
+    terminalQuickCommandMatchesWorkspaceProject(command, {
+      commandHostId: hostId,
+      targetHostId,
+      targetRepoId: repoId,
+      projectHostSetups
+    }) ? (
+      <QuickCommandPinButton
+        pin={pin}
+        commandKey={getHostedTerminalQuickCommandKey(hostId, command.id)}
+        label={command.label}
+      />
+    ) : null
   if (visibleCommands.length === 0) {
     return <QuickCommandsEmptyState hasCommands={commands.length > 0} hasQuery={hasQuery} />
   }
@@ -238,6 +297,7 @@ export function QuickCommandsList({
           key={command.id}
           command={command}
           repoById={repoById}
+          pinButton={pinButton(command)}
           onEdit={onEdit}
           onRemove={onRemove}
         />

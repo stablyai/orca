@@ -4,6 +4,7 @@ import { DropdownMenuContent } from '@/components/ui/dropdown-menu'
 import { TabBarQuickCommandsList } from './TabBarQuickCommandsList'
 import { TabBarQuickCommandItem } from './TabBarQuickCommandItem'
 import { useTranslate } from '@/i18n/use-translate'
+import type { QuickCommandPin } from '@/store/terminals/quick-commands/quick-command-pin'
 import {
   isImeCompositionKeyDown,
   useImeEnterGestureOwnership
@@ -23,6 +24,7 @@ export function TabBarQuickCommandsMenuContent({
   repoCommands,
   globalCommands,
   mostRecent,
+  pin,
   addHosts,
   hostLoadFailed,
   hostOwnershipPending,
@@ -41,6 +43,7 @@ export function TabBarQuickCommandsMenuContent({
   repoCommands: readonly HostedTerminalQuickCommand[]
   globalCommands: readonly HostedTerminalQuickCommand[]
   mostRecent: HostedTerminalQuickCommand | null
+  pin: QuickCommandPin
   addHosts: readonly TerminalQuickCommandHost[]
   hostLoadFailed: boolean
   hostOwnershipPending: boolean
@@ -157,6 +160,7 @@ export function TabBarQuickCommandsMenuContent({
     <TabBarQuickCommandItem
       key={entry.key}
       entry={entry}
+      pin={pin}
       showHostLabel={addHosts.length > 1}
       selected={entry.key === commandValue}
       position={filteredVisibleCommands.indexOf(entry) + 1}
@@ -224,16 +228,38 @@ export function TabBarQuickCommandsMenuContent({
             ? event.target.closest<HTMLButtonElement>('[data-quick-command-add]')
             : null
         // Radix cancels Tab and only assigns focus to its own menu items.
-        if (showSearch && event.key === 'Tab') {
+        if (event.key === 'Tab') {
           if (isImeCompositionKeyDown(event) || event.ctrlKey || event.metaKey || event.altKey) {
             return
           }
           const searchInput = searchInputRef.current
-          const nextTarget = addButton
-            ? (addButtons[addButtons.indexOf(addButton) + (event.shiftKey ? -1 : 1)] ?? searchInput)
-            : event.target === searchInput && !event.shiftKey
-              ? addButtons[0]
+          // Include the highlighted command's star without hiding Add when a search has no matches.
+          const pinButton = content.querySelector<HTMLButtonElement>(
+            '[role="option"][aria-selected="true"] [data-quick-command-pin]'
+          )
+          const source = searchInput ?? content
+          const focusedPin =
+            event.target instanceof Element
+              ? event.target.closest<HTMLButtonElement>('[data-quick-command-pin]')
               : null
+          // Pointer movement can highlight another row while focus stays on the old star.
+          if (focusedPin && focusedPin !== pinButton) {
+            event.preventDefault()
+            source.focus()
+            return
+          }
+          if (!showSearch && !pinButton) {
+            return
+          }
+          const buttons = pinButton ? [pinButton, ...addButtons] : addButtons
+          const current = focusedPin ?? addButton
+          let nextTarget: HTMLElement | undefined
+          if (current) {
+            const step = event.shiftKey ? -1 : 1
+            nextTarget = buttons[buttons.indexOf(current) + step] ?? source
+          } else if (event.target === source && (!event.shiftKey || pinButton)) {
+            nextTarget = event.shiftKey ? buttons.at(-1) : buttons[0]
+          }
           if (nextTarget) {
             event.preventDefault()
             nextTarget.focus()
