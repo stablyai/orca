@@ -13,7 +13,7 @@ export type MobileNativeChatNoticeView = {
   view?: 'chat' | 'group'
   continuation?: Pick<
     MobileStructuredInterruptedContinue,
-    'continueAvailable' | 'offeredTurnItemId' | 'continueNow'
+    'continueAvailable' | 'offeredTurnItemId' | 'cameAlong' | 'continueNow'
   >
   /** Opens a host terminal tab in the chat's workspace running `command`. */
   onRunInTerminal?: (command: string) => void
