@@ -349,7 +349,14 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let lastWorkSignature: string | undefined
       let undecidedIn: string | undefined
-      const journalChanged = createKeyedTrailingEdgeCoalescer(() => wake(), JOURNAL_WAKE)
+      const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
+        changes += 1
+        wake()
+      }, JOURNAL_WAKE)
+      // Counted before the bundled wake, so an answer saved during the last read is not missed.
+      let journalEvents = 0
+      const isLatestRead = (before: number, eventsBefore: number) =>
+        before === changes && eventsBefore === journalEvents
       const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
@@ -376,7 +383,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             }
             if (event.type === 'snapshot' || event.type === 'reset') {
               lastWorkSignature = event.page ? batchWorkSignature(event.page) : undefined
-              changes += 1
+              journalEvents += 1
               journalChanged.schedule(send.sessionId)
               return
             }
@@ -387,7 +394,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                 lastWorkSignature = signature
               }
               if (batchChangesTurnEvidence(event, workChanged)) {
-                changes += 1
+                journalEvents += 1
                 journalChanged.schedule(send.sessionId)
               }
             }
@@ -417,6 +424,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       try {
         while (!ended) {
           const before = changes
+          const eventsBefore = journalEvents
           // A journal that can't be read can't tell which turn was the run's.
           let end = await readRunTurn(
             host,
@@ -434,7 +442,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             end = unavailable('unread')
           }
           if (end === 'unverifiable') {
-            if (unprovenExpired && before === changes) {
+            if (unprovenExpired && isLatestRead(before, eventsBefore)) {
               return {
                 outcome: 'failure',
                 message: '',

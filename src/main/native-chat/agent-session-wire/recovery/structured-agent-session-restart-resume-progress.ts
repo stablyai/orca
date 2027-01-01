@@ -11,7 +11,7 @@ type Phase = NonNullable<AgentSessionStatusSummary['restartResume']>['phase']
 export function createRestartResumeProgress(
   sessions: ReadonlyMap<string, StructuredAgentSessionRestartOfferSession>,
   publish: ((sessionId: string) => void) | undefined,
-  { onReserved }: RestartContinuationOptions = {}
+  { onReserved, onVerdict }: RestartContinuationOptions = {}
 ) {
   const operationId = randomUUID()
   const owned = new Map<string, StructuredAgentSessionRestartOfferSession>()
@@ -34,6 +34,9 @@ export function createRestartResumeProgress(
       }
     },
     set(sessionId: string, phase: Phase): void {
+      if (phase === 'continued' || phase === 'refused' || phase === 'unconfirmed') {
+        onVerdict?.(sessionId)
+      }
       if (!active) {
         return
       }

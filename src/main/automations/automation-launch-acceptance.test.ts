@@ -402,7 +402,8 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     'clear',
     'limit',
     'stopped',
-    'slow-other'
+    'slow-other',
+    'slow-refused'
   ])('restart proof %s', async (mode) => {
     const { f, saved, success, cleanup } = await restartBotRun(mode, (rig, once) =>
       quittingBotRuns('chat', false, rig, once)

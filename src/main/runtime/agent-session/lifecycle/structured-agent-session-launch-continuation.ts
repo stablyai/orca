@@ -75,7 +75,8 @@ const KEPT_REBIND_CONCURRENCY = 4
 
 export async function continueStructuredAgentSessionsAtLaunch(
   deps: StructuredAgentSessionLaunchContinuationDeps,
-  onReserved: (rows: StructuredAgentSessionResumeCandidate[]) => void = () => {}
+  onReserved: (rows: StructuredAgentSessionResumeCandidate[]) => void = () => {},
+  onVerdict?: (sessionId: string) => void
 ): Promise<StructuredAgentSessionLaunchContinuation> {
   const listedKept = (await deps.keptRunning?.().catch(() => null)) ?? new Set<string>()
   // Kept chats reattach beside the offers below, which never wait on them; one whose agent ended
@@ -96,7 +97,7 @@ export async function continueStructuredAgentSessionsAtLaunch(
       }
     }
   )
-  const continued = continueColdChats(deps, listedKept, onReserved)
+  const continued = continueColdChats(deps, listedKept, onReserved, onVerdict)
   // A kept agent that ended before its reattach takes the ordinary crash cut, after the offers.
   const goneCut: Promise<ReadonlySet<string>> = Promise.all([rebinds, continued.catch(() => null)])
     .then(async () => {
@@ -124,7 +125,8 @@ export async function continueStructuredAgentSessionsAtLaunch(
 async function continueColdChats(
   deps: StructuredAgentSessionLaunchContinuationDeps,
   kept: ReadonlySet<string>,
-  onReserved: (rows: StructuredAgentSessionResumeCandidate[]) => void
+  onReserved: (rows: StructuredAgentSessionResumeCandidate[]) => void,
+  onVerdict?: (sessionId: string) => void
 ): Promise<StructuredAgentSessionLaunchContinuation> {
   const finished = deps.finishedWhileDetached?.() ?? new Set<string>()
   const heldByLastRun = deps.store
@@ -185,7 +187,7 @@ async function continueColdChats(
       undefined,
       // Only the run that just ended cut what this start may continue on its own; with that run
       // unknown, only what this start itself recorded from a crash.
-      { automatic: true, onReserved, recordedSince: since ?? deps.startedAt }
+      { automatic: true, onReserved, onVerdict, recordedSince: since ?? deps.startedAt }
     )
     const continued = new Set(
       answer.continued.flatMap((outcome) =>
@@ -259,6 +261,7 @@ export class StructuredAgentSessionLaunchContinuationOnce {
   private readonly settled = Promise.withResolvers<StructuredAgentSessionLaunchContinuation>()
   private readonly ran = Promise.withResolvers<StructuredAgentSessionLaunchContinuation>()
   private readonly reserved = Promise.withResolvers<StructuredAgentSessionResumeCandidate[]>()
+  private readonly verdicts = new Map<string, PromiseWithResolvers<void>>()
   private answered = false
   /** Paired clients that followed the run to its outcome; each is answered once, apart from the window. */
   private readonly answeredCallers = new Set<string>()
@@ -270,11 +273,17 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     return this.settled.promise
   }
 
-  /** `done`, without waiting on other chats' agents when this start did not take the chat. */
+  /** `done` for one chat: at once when this start did not take it, else at its own verdict. */
   async doneWith(sessionId: string): Promise<void> {
     if ((await this.taken).some((row) => row.sessionId === sessionId)) {
-      await this.done
+      await Promise.race([this.done, this.verdictOf(sessionId).promise])
     }
+  }
+
+  private verdictOf(sessionId: string): PromiseWithResolvers<void> {
+    const verdict = this.verdicts.get(sessionId) ?? Promise.withResolvers<void>()
+    this.verdicts.set(sessionId, verdict)
+    return verdict
   }
 
   /** Settles once a run with a host continued, a retried restoration's included, or with nothing
@@ -334,7 +343,9 @@ export class StructuredAgentSessionLaunchContinuationOnce {
       return
     }
     this.started = true
-    void continueStructuredAgentSessionsAtLaunch(deps, this.reserved.resolve)
+    void continueStructuredAgentSessionsAtLaunch(deps, this.reserved.resolve, (sessionId) =>
+      this.verdictOf(sessionId).resolve()
+    )
       .catch((error: unknown) => {
         console.warn('[agent-session] continuing interrupted chats at launch failed', error)
         return nothing

@@ -372,7 +372,7 @@ export async function restartBotRun(
     }
     f.second.start()
     rig.dispatch.mockImplementationOnce(async ({ clientMessageId }) => {
-      if (mode === 'refused') {
+      if (mode === 'refused' || mode === 'slow-refused') {
         return {
           state: 'rejected',
           ...agentSessionFailureWords(
@@ -405,7 +405,7 @@ export async function restartBotRun(
         continueAfterRestart: async (...args) => {
           const result = await deps.restartResume.continueAfterRestart(...args)
           launchAnswered.resolve()
-          if (mode === 'slow-other') {
+          if (mode === 'slow-other' || mode === 'slow-refused') {
             await gate.promise
           }
           return result
