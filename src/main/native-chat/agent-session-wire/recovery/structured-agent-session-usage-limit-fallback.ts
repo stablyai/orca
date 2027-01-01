@@ -45,6 +45,19 @@ import {
 /** Minutes a sent move waits on its agent switch before its chat is left as it is. */
 const FALLBACK_SWITCH_RECHECKS = 10
 
+function blockedRetryOutcome(
+  prior: UsageLimitFallbackAttempt | undefined,
+  now: number
+): 'none' | 'waiting' | undefined {
+  if (prior && prior.count >= FALLBACK_MAX_ATTEMPTS) {
+    return 'none'
+  }
+  if (prior && now < prior.at + FALLBACK_RETRY_MS) {
+    return 'waiting'
+  }
+  return undefined
+}
+
 export async function sendUsageLimitProviderFallback(args: {
   deps: UsageLimitContinueDeps
   cold: UsageLimitColdCuts
@@ -91,11 +104,9 @@ export async function sendUsageLimitProviderFallback(args: {
     attempts.set(id, prior)
   }
   const now = deps.now()
-  if (prior && prior.count >= FALLBACK_MAX_ATTEMPTS) {
-    return 'none'
-  }
-  if (prior && now < prior.at + FALLBACK_RETRY_MS) {
-    return 'waiting'
+  const blocked = blockedRetryOutcome(prior, now)
+  if (blocked) {
+    return blocked
   }
   const refused = prior?.refused ?? []
   const runsOn = runsOnEntry(record)
