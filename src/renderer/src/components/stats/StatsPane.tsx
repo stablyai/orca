@@ -170,6 +170,11 @@ function StatsPaneContent({
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
+  const [tabPickedInView, setTabPickedInView] = useState<number | null>(null)
+  const pickUsageTab = (tab: UsageTab): void => {
+    setActiveUsageTab(tab)
+    setTabPickedInView(view)
+  }
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
   const usageOptions = hostName
     ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
@@ -254,7 +259,7 @@ function StatsPaneContent({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               {usageOptions.map((option) => (
-                <DropdownMenuItem key={option.id} onSelect={() => setActiveUsageTab(option.id)}>
+                <DropdownMenuItem key={option.id} onSelect={() => pickUsageTab(option.id)}>
                   <span className="flex min-w-0 items-center gap-2">
                     <UsageAnalyticsOptionIcon tab={option.id} />
                     <span className="truncate">{option.label}</span>
@@ -279,9 +284,9 @@ function StatsPaneContent({
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
-            <UsageOverviewPane onViewPromptCache={() => setActiveUsageTab('promptCache')} />
+            <UsageOverviewPane onViewPromptCache={() => pickUsageTab('promptCache')} />
           ) : activeUsageTab === 'promptCache' ? (
-            <PromptCacheStatsSection view={view} />
+            <PromptCacheStatsSection view={view} requested={tabPickedInView === view} />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (

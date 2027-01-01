@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { promptCacheProviderViews, promptCacheUnmeasuredRuns } from './prompt-cache-stats-model'
+import {
+  promptCacheProviderViews,
+  promptCacheReadIntent,
+  promptCacheUnmeasuredRuns
+} from './prompt-cache-stats-model'
 import { formatSharePercent } from './usage-formatters'
 import type { PromptCacheBreakdown } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 
@@ -42,4 +46,10 @@ it('writes a share the way its locale does, and never rounds a partial hit to 0%
   expect(formatSharePercent(0.99999, 'en-US')).toBe('99.99%')
   expect(formatSharePercent(0.00001, 'en-US')).toBe('0.01%')
   expect(formatSharePercent(0.5, 'en-US')).toBe('50%')
+})
+
+it('lets only the first read a person asked for wake an idle host', () => {
+  expect(promptCacheReadIntent(true, 0)).toEqual({ wake: true })
+  expect(promptCacheReadIntent(true, 1)).toEqual({ background: true })
+  expect(promptCacheReadIntent(false, 0)).toEqual({ background: true })
 })

@@ -20,7 +20,11 @@ import {
   formatPromptCacheRate,
   formatPromptCacheSaved
 } from './prompt-cache-format'
-import { promptCacheProviderViews, promptCacheUnmeasuredRuns } from './prompt-cache-stats-model'
+import {
+  promptCacheProviderViews,
+  promptCacheReadIntent,
+  promptCacheUnmeasuredRuns
+} from './prompt-cache-stats-model'
 import { PromptCacheItemsTable } from './PromptCacheItemsTable'
 import { formatAutomationTokens } from './usage-formatters'
 
@@ -129,9 +133,12 @@ export function usePromptCacheBreakdown(view: number, requested = false): Loaded
   React.useEffect(() => {
     let cancelled = false
     const round = { target, view, count: rechecks }
-    callRuntimeRpc<unknown>(target, 'automation.promptCacheStats', undefined, {
-      background: !requested || rechecks > 0
-    }).then(
+    callRuntimeRpc<unknown>(
+      target,
+      'automation.promptCacheStats',
+      undefined,
+      promptCacheReadIntent(requested, rechecks)
+    ).then(
       (result) => {
         if (!cancelled) {
           setLoaded({ kind: 'loaded', breakdown: parsePromptCacheBreakdown(result) })
@@ -255,10 +262,17 @@ export function PromptCacheStatsTable({
 }
 
 /** Prompt cache hit rates on the shown host, per provider and split by workers, bots and automations. */
-export function PromptCacheStatsSection({ view }: { view: number }): React.JSX.Element {
+export function PromptCacheStatsSection({
+  view,
+  requested
+}: {
+  view: number
+  /** The person picked this tab in this view; a later view's remount is automatic. */
+  requested: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const loaded = usePromptCacheBreakdown(view)
+  const loaded = usePromptCacheBreakdown(view, requested)
   return (
     <section className="space-y-3">
       <p className="text-xs text-muted-foreground">

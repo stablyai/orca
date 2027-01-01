@@ -11,6 +11,14 @@ import {
 /** Providers Orca reads cache numbers for, always listed so a missing one reads as no runs. */
 export const LISTED_PROVIDERS = ['claude', 'codex', 'grok', 'antigravity']
 
+/** A person's read may wake the shown host though another one is focused; rechecks and remounts never do. */
+export function promptCacheReadIntent(
+  requested: boolean,
+  rechecks: number
+): { wake: true } | { background: true } {
+  return requested && rechecks === 0 ? { wake: true } : { background: true }
+}
+
 export type PromptCacheProviderView = {
   agent: string
   total: PromptCacheSummary
