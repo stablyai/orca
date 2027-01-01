@@ -37,6 +37,10 @@ export function NewWorkspaceComposerDialog({
           event.preventDefault()
           const content = event.currentTarget as HTMLElement
           getWorkspaceComposerInitialFocusTarget(content)?.focus({ preventScroll: true })
+          // Until the project is connected the name field is disabled; keep keys out of the terminal behind.
+          if (!content.contains(document.activeElement)) {
+            content.focus({ preventScroll: true })
+          }
         }}
         onCloseAutoFocus={() => {
           if (wasDismissed()) {
