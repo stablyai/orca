@@ -1,3 +1,4 @@
+import { useBotItemCommentNotificationDraft } from './use-bot-item-comment-notification-draft'
 // The item page's comment box, docked at the bottom: it sends with the chat composer's arrow, and a sent
 // comment shows in Activity at once while it goes (one that fails stays there with Retry). Closing the
 // panel or the app keeps each item's draft, photos too. Offline, Comment waits. While the agent's
@@ -132,6 +133,7 @@ export function MobileBotItemCommentBox({
   const wasBack = useBoxWasBack(boxHidden === true)
   const key = botItemAskCardKey(hostKey, bot.id, item.uid)
   const draftKey = botItemCommentDraftKey(key)
+  useBotItemCommentNotificationDraft(hostId, item.uid, draftKey)
   const text = useMobileNativeChatDraft(draftKey)
   const editor = useMemo(() => botItemCommentEditor(draftKey), [draftKey])
   const quote = question && !replyMark.hidden ? question : null
