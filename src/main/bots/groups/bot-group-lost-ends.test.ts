@@ -99,13 +99,11 @@ it('settles crashed running turns via cold open while keeping idle seats closed'
     const { groups, store } = setup({
       parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
     })
-    const group = {
-      ...room('release'),
-      members: [
-        { botId: 'scout', sessionId: idleSeat },
-        { botId: 'guide', sessionId: crashedSeat }
-      ]
-    }
+    const members = [
+      { botId: 'scout', sessionId: idleSeat },
+      { botId: 'guide', sessionId: crashedSeat }
+    ]
+    const group = { ...room('release'), members }
     store.put(group)
     const post = store.append(
       {
@@ -130,7 +128,11 @@ it('settles crashed running turns via cold open while keeping idle seats closed'
     store.update({ ...post, turns: [{ ...post.turns[0]!, placed: true as const }] })
 
     const openSpy = vi.spyOn(rig.host.deps.journalDatabase, 'openSession')
-    await noteLostGroupEnds(groups, () => true, async () => {})
+    await noteLostGroupEnds(
+      groups,
+      () => true,
+      async () => {}
+    )
 
     expect(rig.host.hasSession(idleSeat)).toBe(false)
     expect(rig.host.hasSession(crashedSeat)).toBe(true)
