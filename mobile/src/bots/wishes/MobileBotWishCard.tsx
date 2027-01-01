@@ -116,7 +116,7 @@ export function MobileBotWishCard({
     [card]
   )
   const rests = botWishRests(wish)
-  const { askedBy, status, fit, today } = wish
+  const { askedBy, status, today } = wish
   const title = capitalized(wish.title)
   const about = today || rests ? botWishListTitle(wish, t) : botWishFileName(wish.file, t)
   const context =
@@ -161,9 +161,7 @@ export function MobileBotWishCard({
       onPress={undefined}
     >
       <View style={styles.context}>
-        {shown && fit !== 'fits' && !today ? (
-          <Text style={styles.text}>{card.sentence}</Text>
-        ) : null}
+        {shown && !today ? <Text style={styles.text}>{card.sentence}</Text> : null}
         {shown && texts.length > 0 ? (
           <View style={[markdown.codeBlock, styles.change]}>
             {texts.map(({ caption, lines, closed }) => (
