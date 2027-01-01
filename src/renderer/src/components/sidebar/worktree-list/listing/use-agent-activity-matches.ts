@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { readAgentSendTargetWorktreeId } from './use-agent-send-target'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
@@ -102,15 +103,20 @@ export function readAgentActivityMatches(state: AppState): ReadonlySet<string> |
   if (!choices.length || currentWindowProjectScope()?.kind === 'tab') {
     return undefined
   }
+  const statuses = readRuntimeStatuses()
   return createActivityMatcher(
     choices,
     getIndexedAllWorktrees(selectWorktreesByRepo(state)),
     selectFolderWorkspaces(state),
-    selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses())
+    selectSidebarChildrenByParentIdentity(state, statuses),
+    readAgentSendTargetWorktreeId(state, statuses)
   )(state)
 }
 
-export function revealActivityFilteredWorktree(state: AppState, worktree: Worktree): void {
+export function revealActivityFilteredWorktree(
+  state: AppState,
+  worktree: Pick<Worktree, 'id' | 'hostId'>
+): void {
   const matches = readAgentActivityMatches(state)
   if (matches && !matches.has(getWorktreeHostIdentity(worktree))) {
     setAgentActivityFilter([])

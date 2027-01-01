@@ -5,6 +5,30 @@ import type { AppState } from '@/store/types'
 import { deriveRunningAgentSendTargets } from '@/lib/agent-session/messaging/running-agent-targets'
 import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
 
+export function readAgentSendTargetWorktreeId(
+  state: AppState,
+  statuses: RuntimeStatuses
+): string | null {
+  const mode = state.agentSendPopoverTargetMode
+  if (!mode) {
+    return null
+  }
+  const guarded = selectSendApprovalGuardEnvironmentIds(statuses)
+  const targets = deriveRunningAgentSendTargets(
+    {
+      agentStatusByPaneKey: state.agentStatusByPaneKey,
+      tabsByWorktree: state.tabsByWorktree,
+      unifiedTabsByWorktree: state.unifiedTabsByWorktree,
+      terminalLayoutsByTabId: state.terminalLayoutsByTabId,
+      ptyIdsByTabId: state.ptyIdsByTabId,
+      runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
+      sendApprovalGuardEnvironmentIds: guarded
+    },
+    mode.worktreeId
+  )
+  return targets.some((target) => target.status === 'eligible') ? mode.worktreeId : null
+}
+
 function createAgentSendTargetSelector() {
   let prevMode: AppState['agentSendPopoverTargetMode']
   let prevEpoch = -1
@@ -57,19 +81,7 @@ function createAgentSendTargetSelector() {
     prevPtys = state.ptyIdsByTabId
     prevTitles = state.runtimePaneTitlesByTabId
     prevGuarded = guarded
-    const targets = deriveRunningAgentSendTargets(
-      {
-        agentStatusByPaneKey: state.agentStatusByPaneKey,
-        tabsByWorktree: state.tabsByWorktree,
-        unifiedTabsByWorktree: state.unifiedTabsByWorktree,
-        terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-        ptyIdsByTabId: state.ptyIdsByTabId,
-        runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
-        sendApprovalGuardEnvironmentIds: guarded
-      },
-      mode.worktreeId
-    )
-    prevResult = targets.some((target) => target.status === 'eligible') ? mode.worktreeId : null
+    prevResult = readAgentSendTargetWorktreeId(state, statuses)
     return prevResult
   }
 }

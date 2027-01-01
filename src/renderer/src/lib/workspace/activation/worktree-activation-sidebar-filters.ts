@@ -11,7 +11,11 @@ import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 
-type ActivityReveal = (state: ReturnType<typeof useAppStore.getState>, worktree: Worktree) => void
+type WorkspaceIdentity = Pick<Worktree, 'id' | 'hostId'>
+type ActivityReveal = (
+  state: ReturnType<typeof useAppStore.getState>,
+  worktree: WorkspaceIdentity
+) => void
 let revealActivityFilteredWorkspace: ActivityReveal | undefined
 
 /** The sidebar owns its activity projection, but activation can precede mounting its list. */
@@ -21,6 +25,14 @@ export function installActivityFilterReveal(reveal: ActivityReveal): () => void 
     if (revealActivityFilteredWorkspace === reveal) {
       revealActivityFilteredWorkspace = undefined
     }
+  }
+}
+
+// Folder workspaces have no Git project or creation filters to lift.
+export function liftActivityFilterHidingFolder(workspace: WorkspaceIdentity): void {
+  const state = useAppStore.getState()
+  if (!selectSidebarShowingAgents(state)) {
+    revealActivityFilteredWorkspace?.(state, workspace)
   }
 }
 
