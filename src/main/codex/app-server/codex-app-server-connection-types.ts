@@ -75,12 +75,16 @@ export type CodexAppServerConnection = {
   markAuthRetired?: () => void
   /** True once this connection's shared server had its auth retired. */
   readonly authRetired?: boolean
+  /** The app-server's latest auth result, from any chat on it, was a 401. */
+  lastTurnSignedOut?: boolean
   /** The last close's separate root and workload observations. */
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
   readonly processTreeUnproven?: boolean
   /** The proven launch account binding of the server serving this connection, when pooled. */
   readonly launchAccount?: CodexLaunchAccountBinding
+  /** Key of the login its app-server started on (see `readCodexLaunchLoginKey`); null: unknown. */
+  readonly launchLogin?: Promise<string | null>
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
     /** Stable per-app-server daemon relay id, preserved across Orca restarts while the server lives. */
