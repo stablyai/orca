@@ -1,0 +1,39 @@
+{
+  "note": "release check, rule in RULE.md",
+  "version": "1.4.330-hourly.202701011601",
+  "commit": "612bafd56bb7b142ea2f842f3cd4c94e307884b9",
+  "trial": [
+    {
+      "os": "windows-2025",
+      "sessions": "86001 v329+hourly:20:nolook:fit; 86002 v329+hourly:20:nolook:fit; 86003 v329+hourly:20:nolook:fit; 86101 hourly+v329:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "86004 v329+hourly:20:nolook:fit; 86005 v329+hourly:20:nolook:fit; 86006 v329+hourly:20:nolook:fit; 86102 hourly+v329:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "86007 v329+hourly:20:nolook:fit; 86008 v329+hourly:20:nolook:fit; 86009 v329+hourly:20:nolook:fit; 86103 hourly+v329:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "86010 v329+hourly:20:nolook:fit; 86011 v329+hourly:20:nolook:fit; 86012 v329+hourly:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "sessions": "85001 v329+hourly:20:nolook:fit; 85002 v329+hourly:20:nolook:fit; 85003 v329+hourly:20:nolook:fit; 85101 hourly+v329:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "sessions": "85004 v329+hourly:20:nolook:fit; 85005 v329+hourly:20:nolook:fit; 85006 v329+hourly:20:nolook:fit; 85102 hourly+v329:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "sessions": "85007 v329+hourly:20:nolook:fit; 85008 v329+hourly:20:nolook:fit; 85009 v329+hourly:20:nolook:fit; 85103 hourly+v329:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "sessions": "85010 v329+hourly:20:nolook:fit; 85011 v329+hourly:20:nolook:fit; 85012 v329+hourly:20:nolook:fit"
+    }
+  ]
+}

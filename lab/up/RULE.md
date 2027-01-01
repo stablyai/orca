@@ -690,3 +690,18 @@ step times. Only otherwise the nine counted sessions run, with the trial's numbe
 Trial, run 53149202768, not counted. 20 terminals: load still 4.0 after 3 minutes, so it ended as planned before the new app opened. 10 terminals: load 2.3 after 3 minutes, launchd's service took over, verify 3.0 s, copy and
 signature reads under 0.25 s each. So the nine counted sessions run with 10 terminals, and the new app opens after the 3 minutes even if the load is above 1.5. One change that only records: the watch of the first start now lasts
 until the terminals are open, because the service starts later than it ended.
+
+## Release check: v1.4.329 to the first hourly with #94242 (2027-01-01)
+
+#94242 is merged as 90c5efa652b3. The first published hourly that contains it is v1.4.330-hourly.202701011601, commit 612bafd56bb7; the job reads the commit from the release and stops if it is another. Linux x64 and Windows x64, packages as published.
+
+`v329+hourly`, 12 sessions per system, with the rule and setup of "Release check: v1.4.329 to main 508d2810a541": output that fits, 20 terminals, 20 lines a second before, during and after the update.
+
+- PASS, per system: all 12 sessions finished with 0 dead shells, 0 terminals under 4,900 unbroken lines up to their last one, and 0 missing, repeated, misplaced or foreign lines.
+- FAIL: anything else in a finished session. Then v1.4.329 to v1.4.329 runs in the same lab before the hourly is blamed.
+- A session that stops for a reason outside Orca is repeated once; until then that system is UNDECIDED.
+
+`hourly+v329`, 3 sessions per system, is the downgrade. Reported in full; only a dead shell or a service that doesn't start blocks.
+
+Two differences from the earlier check: published packages instead of a lab build, and updates on the app's own setting "notify", so that the hourly doesn't download a newer one during a session.
+`node release-judge.mjs --hourly <dirs>`, `node release-judge.mjs --downgrade <dirs>`.

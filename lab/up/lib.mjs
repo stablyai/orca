@@ -185,7 +185,10 @@ export const newProfile = (name) => {
         sidebarSectionsIntro: 'dismissed',
         aiVaultSearch: { enabled: true },
         // The app's own setting against a download by itself in the middle of a session.
-        ...(process.env.SIGNED && { automaticUpdateMode: 'notify', automaticUpdates: false }),
+        ...((process.env.SIGNED || process.env.RELEASES) && {
+          automaticUpdateMode: 'notify',
+          automaticUpdates: false
+        }),
         // As for people already on the compiled programs; else a stable to hourly switch starts one round without them.
         bunAotRolloutEnrolledChannels: { stable: true, next: true },
         telemetry: { optedIn: false, installId: randomUUID(), existedBeforeTelemetryRelease: false }

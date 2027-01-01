@@ -1,0 +1,93 @@
+# SCRATCH, never merged, nothing published: lab/up/RULE.md, "Release check: v1.4.329 to the first hourly with #94242"
+name: scratch release check
+on:
+  push:
+    branches: [nwparker/scratch-real-upgrade]
+    paths: [lab/up/release-check.json]
+permissions: { contents: read }
+env: { ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { b: '${{ steps.m.outputs.b }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - id: m
+        run: echo "b=$(jq -c . lab/up/release-check.json)" >> "$GITHUB_OUTPUT"
+  trial:
+    needs: plan
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 8,
+        matrix: { job: '${{ fromJSON(needs.plan.outputs.b).trial }}' }
+      }
+    name: trial ${{ matrix.job.os }} ${{ strategy.job-index }}
+    runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - name: Fetch and check the builds
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ fromJSON(needs.plan.outputs.b).version }}
+          COMMIT: ${{ fromJSON(needs.plan.outputs.b).commit }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
+          mkdir -p $L/out $L/p $L/tool
+          GOT=$(gh release view "v$V" -R stablyai/orca-hourly --json body -q .body | grep -oE 'stablyai/orca/commit/[0-9a-f]{40}' | head -1 | sed 's|.*/||')
+          [ "$GOT" = "$COMMIT" ] || { echo "v$V is built from $GOT, not $COMMIT"; exit 1; }
+          echo "$V is $GOT" | tee $L/out/commits.txt
+          for v in 1.4.329 "$V"; do
+            D=$L/dl/$v; R=stablyai/orca; [ $v = 1.4.329 ] || R=stablyai/orca-hourly; mkdir -p $D
+            if [ "$RUNNER_OS" = Windows ]; then
+              gh release download v$v -R $R -p orca-windows-setup.exe -D $L/rel
+              "$L/rel/orca-windows-setup.exe" //S
+              P="$(cygpath "$LOCALAPPDATA")/Programs/Orca"
+              # The second one installs over the first, as an update does; done once the installer has gone and the program is the new one.
+              for i in $(seq 120); do
+                sleep 2
+                tasklist //FI "IMAGENAME eq orca-windows-setup.exe" | grep -qi setup && continue
+                [ -f "$P/Uninstall Orca.exe" ] && powershell -NoProfile -Command "(Get-Item '$(cygpath -w "$P/Orca.exe")').VersionInfo.ProductVersion" | grep -q "^${v%%-*}" && break
+              done
+              sleep 5; ls "$P"; cp -r "$P" $D/app; [ -f $D/app/Orca.exe ]
+            else
+              gh release download v$v -R $R -p "orca-ide_${v}_amd64.deb" -D $L/rel
+              dpkg-deb -x $L/rel/*.deb $L/rel/x; mv $L/rel/x/opt/Orca $D/app; [ -x $D/app/orca-ide ]
+            fi
+            rm -r $L/rel
+          done
+          cp lab/up/* $L/tool/; cd $L/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
+          if [ "$RUNNER_OS" = Windows ]; then echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts; else echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts > /dev/null; fi
+      - if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox rsync libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libsecret-1-0 > $OUT/apt.log 2>&1
+          sudo mkdir -p /pkg /opt/Orca
+          for d in $LAB/dl/*; do v=$(basename $d); sudo mv $d/app /pkg/$v; sudo chown -R root:root /pkg/$v; sudo chmod 4755 /pkg/$v/chrome-sandbox; done
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - name: Run
+        shell: bash
+        env:
+          SESSIONS: ${{ matrix.job.sessions }}
+          DIAGNOSE: '1'
+          V: ${{ fromJSON(needs.plan.outputs.b).version }}
+        run: |
+          cd "$LAB/tool"; export RELEASES="{\"hourly\":\"$V\"}"
+          while read -r s; do node takeover.mjs $s < /dev/null || true; done < <(tr ';' '\n' <<< "$SESSIONS")
+          ls "$OUT"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'trial-${{ matrix.job.os }}-${{ strategy.job-index }}',
+            path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}",
+            retention-days: 14
+          }

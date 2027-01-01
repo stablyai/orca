@@ -64,7 +64,9 @@ async function session(spec) {
     pair = named.length === 2,
     // SIGNED: {"a": "1.4.330-adhoc.…"}; only releases run then, and launchd must run the service.
     signed = process.env.SIGNED && JSON.parse(process.env.SIGNED),
-    version = (v) => signed?.[v] ?? (v === 'v329' ? '1.4.329' : `1.4.327-lab.${v}`)
+    // RELEASES: the same map for published builds on Linux and Windows, where nothing else changes.
+    released = process.env.RELEASES && JSON.parse(process.env.RELEASES),
+    version = (v) => signed?.[v] ?? released?.[v] ?? (v === 'v329' ? '1.4.329' : `1.4.327-lab.${v}`)
   const from = version(pair ? named[0] : build),
     to = pair ? version(named[1]) : side === 'same' ? from : `${from}2`
   const id = [round, side, size, nolook, what].filter(Boolean).join('-'),
