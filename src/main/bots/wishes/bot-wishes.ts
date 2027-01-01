@@ -9,6 +9,7 @@ import { applyBotMemoryChange, botMemoryChange, botMemoryDate } from '#shared/bo
 import type { Bot } from '#shared/bot-types'
 import { whoAsked } from '#shared/bots/access/bot-acts-for'
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
 import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-history'
 import { BOT_WISH_LIMITS, type BotWish, type BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
@@ -364,11 +365,14 @@ export class BotWishes {
     const unnamed = whoAsked(wish.people).filter((one) => one.kind === 'person' && !one.name)
     const names = unnamed.flatMap((one) => {
       const share = shares.find(
-        (entry) => entry.kind === 'account' && entry.accountId === teammateOf(one)?.accountId
+        (entry) =>
+          entry.kind === 'account' &&
+          botShareJoined(entry) &&
+          entry.accountId === teammateOf(one)?.accountId
       )
       return botAccountDisplayName(share) ?? []
     })
-    return { ...wish, askedBy: [...new Set([wish.askedBy ?? [], names].flat())].join(', ') || null }
+    return wish.askedBy ? wish : { ...wish, askedBy: [...new Set(names)].join(', ') || null }
   }
 
   /** None once the bot is gone, even if its wishes could not be deleted. */
@@ -399,22 +403,36 @@ export class BotWishes {
 
 const MAX_CHANGED_LINES = 256
 const linesOf = (text = ''): string[] => text.split(/\r?\n/)
-const without = (lines: string[], kept: string[]): string[] => {
-  const all = new Set(kept)
-  return lines.filter((line) => !all.has(line))
+
+/** An edit without the same beginning and the same end, the rest in its order. */
+function middleOf(edit: StoredWish['edits'][number]) {
+  const [old, next] = [linesOf(edit.old), linesOf(edit.next)]
+  const shorter = Math.min(old.length, next.length)
+  let start = 0
+  while (start < shorter && old[start] === next[start]) {
+    start += 1
+  }
+  let end = 0
+  while (end < shorter - start && old.at(-1 - end) === next.at(-1 - end)) {
+    end += 1
+  }
+  return {
+    removed: old.slice(start, old.length - end),
+    added: next.slice(start, next.length - end)
+  }
 }
 
 /** What a yes really changed: some of what a request names may have been there already. Past the bound,
- *  all that it names but the lines it keeps. */
+ *  all that it names between the same beginning and end. */
 function changedLines(edits: StoredWish['edits'], text?: { before: string; after: string }) {
   const hunks = diffArrays(linesOf(text?.before), linesOf(text?.after), {
     maxEditLength: MAX_CHANGED_LINES
   })
-  const old = edits.flatMap((edit) => linesOf(edit.old))
-  const next = edits.flatMap((edit) => linesOf(edit.next))
-  const named = { added: without(next, old), removed: without(old, next) }
   const of = (kind: 'added' | 'removed') =>
-    (hunks?.flatMap((hunk) => (hunk[kind] ? hunk.value : [])) ?? named[kind])
+    (
+      hunks?.flatMap((hunk) => (hunk[kind] ? hunk.value : [])) ??
+      edits.flatMap((edit) => middleOf(edit)[kind])
+    )
       .filter((line) => line.trim())
       .map((line) => ({ line, after: null }))
   return { added: of('added'), removed: of('removed') }

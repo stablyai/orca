@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { toast } from 'sonner'
 import { openBotHome } from '@/lib/bot-catalog'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
 import type { BotWish } from '#shared/bots/wishes/bot-wish'
@@ -24,6 +25,10 @@ export function WishNeedRow({ bot, wish }: { bot: Bot; wish: BotWish }): React.J
       action={{
         label: t('bots.needs.open', 'Open'),
         onOpen: () => {
+          const uid = botWishKey(wish.id)
+          if (inGroup && routeBotOpen(bot, { kind: 'item', uid })) {
+            return
+          }
           // A group's panel has no page for another bot's wish.
           if (inGroup && !openBotHome(bot)) {
             toast.error(
@@ -34,7 +39,7 @@ export function WishNeedRow({ bot, wish }: { bot: Bot; wish: BotWish }): React.J
             )
             return
           }
-          openBotItem(bot, botWishKey(wish.id))
+          openBotItem(bot, uid)
         }
       }}
     />

@@ -17,7 +17,6 @@ import {
   isMethodMissing,
   isMethodUnknownToRelay
 } from '#shared/older-versions/hosts-before'
-import { hasErrorCode } from '#shared/errors/errno-code'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
@@ -420,18 +419,9 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   return rows
 }
 
-/** The approved requests that changed its SOUL.md, newest first; none from a host too old to keep them, or
- *  for somebody who may not decide them. */
+/** The approved requests that changed its SOUL.md, newest first. */
 export const readBotSoulHistory = (bot: BotRef): Promise<BotMemoryHistoryView[]> =>
-  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(
-    ({ rows }) => rows,
-    (error: unknown) => {
-      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330) || hasErrorCode(error, 'not_found')) {
-        return []
-      }
-      throw error
-    }
-  )
+  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(({ rows }) => rows)
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
