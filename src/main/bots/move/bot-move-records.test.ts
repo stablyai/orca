@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -552,7 +552,7 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   here.coming.add('scout')
   await here.stores.webhooks.start()
   here.coming.clear()
-  expect(() => here.stores.webhooks.putMoved(its, root)).toThrow('signed_out')
+  expect(() => here.stores.webhooks.putMoved(its, root)).toThrow('unreadable')
   // A call for its automation that came by another bot's hook, and hasn't run.
   const shared = { ...call('shared'), hookId: 'wh_bbbbbbbbbbbbbbbb', automationId: 'routed' }
   old.stores.webhooks.putMoved(
@@ -624,4 +624,8 @@ it.each([
   }
   await expect(read(old.restarted())).rejects.toThrow()
   await expect(checkMovedRecords(here.restarted(), 'scout', file)).rejects.toThrow()
+  // Nor is the file written over when the move was decided before Orca started again.
+  const late = writeMovedRecords(here.restarted(), move, file, {}, here.home.id, here.uploads)
+  await expect(late).rejects.toThrow()
+  expect(readFileSync(join(here.files, name), 'utf8')).toBe('{')
 })
