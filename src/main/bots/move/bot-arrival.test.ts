@@ -248,4 +248,38 @@ describe('a bot that moves here', () => {
     expect(await arrivals.cancel(move)).toBe('cancelled')
     expect(store.getBotsIncludingPending().map(({ name }) => name)).toEqual(['Other', 'Offered'])
   })
+
+  it.each(['a link', 'a file'])(
+    'refuses a memory that is %s while the move can still be called off',
+    async (kind) => {
+      const first = start()
+      const memory = join(await arrive(first), 'memory')
+      if (kind === 'a link') {
+        symlinkSync(join(root, 'nowhere'), memory)
+      } else {
+        writeFileSync(memory, 'no folder')
+      }
+      await expect(first.arrivals.open(move)).rejects.toThrow('bot_move_folder_unusable')
+      expect(await first.arrivals.cancel(move)).toBe('cancelled')
+      expect([first.live(), homes(), waiting()]).toEqual([[], [], []])
+    }
+  )
+
+  it('refuses a name that would make the saved bot unreadable', async () => {
+    const { store, arrivals } = start()
+    for (const name of ['   ', 'two\nlines', 'a'.repeat(65)]) {
+      await expect(arrivals.arrive(move, { ...input, name })).rejects.toThrow()
+    }
+    expect(store.parts.bots.getBotArrivals()).toEqual([])
+  })
+
+  it('goes live when the bots folder is a link to another place', async () => {
+    mkdirSync(join(root, 'elsewhere', 'real'), { recursive: true })
+    symlinkSync(join(root, 'elsewhere', 'real'), join(root, 'bots'))
+    const first = start()
+    await arrive(first)
+    expect(readdirSync(join(root, 'elsewhere')).sort()).toEqual(['arriving-bots', 'real'])
+    expect(await first.arrivals.open(move)).toBe('arrived')
+    expect(textOf('elsewhere', 'real', 'scout', 'SOUL.md')).toBe('I am Scout')
+  })
 })

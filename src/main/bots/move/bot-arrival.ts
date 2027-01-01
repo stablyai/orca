@@ -2,11 +2,11 @@
 // the bots folder under an id made here, and the move's record. The decision is on disk before anything
 // follows from it, so a restart does the steps still missing and never decides again.
 import { randomUUID } from 'node:crypto'
-import { lstat, rename } from 'node:fs/promises'
+import { lstat, realpath, rename, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
-import { BOT_NAME_MAX_LENGTH } from '#shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
@@ -57,13 +57,24 @@ function nameHere(store: BotStore, name: string): string {
 /** Nothing is there, not even a link that leads nowhere. */
 const isFree = (path: string) => lstat(path).then(() => false, isDefinitiveAbsence)
 
+/** What a go-live cannot get past, now or at any later start, is refused while nothing is decided. */
+async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
+  const isFolder = async (at: string) => (await lstat(at)).isDirectory()
+  const memory = join(path, 'memory')
+  if (!(await isFolder(path)) || !((await isFree(memory)) || (await isFolder(memory)))) {
+    throw new Error('bot_move_folder_unusable')
+  }
+  // A rename can't leave its disk.
+  if ((await stat(path)).dev !== (await stat(botsRoot)).dev) {
+    throw new Error('bot_move_other_disk')
+  }
+}
+
 export function botArrivals(
   deps: () => BotControllerDependencies,
   /** The bots queue: one move, or one change of a bot, at a time. */
   queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>
 ) {
-  const waitingFolder = ({ id }: Home) => join(dirname(deps().botsRoot()), 'arriving-bots', id)
-
   const read = (store: BotStore, input: BotMoveIdentity) => {
     const move = BotMoveIdentity.parse(input)
     const row = store.parts.bots.getBotOfferRow('botArrival', move.moveId)
@@ -90,7 +101,7 @@ export function botArrivals(
 
   /** Renames the folder into the bots folder. Once it is gone from its first place, it is the saved one. */
   const putInPlace = async (store: BotStore, row: BotArrivalState, home: Home): Promise<string> => {
-    const from = waitingFolder(home)
+    const from = home.path
     if (await isFree(from)) {
       if (home.folder) {
         return home.folder
@@ -104,7 +115,6 @@ export function botArrivals(
       folder = `${slug}-${n}`
     }
     await save(store, { ...row, home: { ...home, folder } })
-    await deps().filesystem.makeDirectory(root)
     await rename(from, join(root, folder))
     return folder
   }
@@ -150,7 +160,7 @@ export function botArrivals(
       if (row.state === 'arrived') {
         await goLive(store, { ...row, home })
       } else {
-        await deps().filesystem.removeTree(waitingFolder(home))
+        await deps().filesystem.removeTree(home.path)
         await save(store, { move: row.move, state: row.state })
       }
     } catch (error) {
@@ -166,10 +176,11 @@ export function botArrivals(
         return row.state
       }
       if (state === 'arrived') {
-        if (!row?.home || (await isFree(waitingFolder(row.home)))) {
+        if (!row?.home || (await isFree(row.home.path))) {
           return 'absent'
         }
         assertFree(store, move.botId, row.home.bot.name)
+        await assertCanGoLive(row.home.path, deps().botsRoot())
       }
       const decided = { ...row, move, state }
       await save(store, decided)
@@ -190,17 +201,23 @@ export function botArrivals(
         }
         let home = row?.home
         if (!home) {
-          const { firstRun: _, ...bot } = newBotRecord(ArrivingBot.parse(settings), Date.now())
-          assertFree(store, move.botId, bot.name)
+          const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
+          const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
+          // The next start drops a bot it can't read.
+          BotSchema.parse({ ...bot, folder: botFolderName(bot.name), folderWorkspaceId: 'new' })
+          assertFree(store, bot.id, bot.name)
           if (store.parts.bots.getBotArrivals().some((other) => other.move.botId === move.botId)) {
             throw new Error('bot_move_bot_exists')
           }
-          home = { id: randomUUID(), bot: { ...bot, id: move.botId } }
+          const { botsRoot, filesystem } = deps()
+          await filesystem.makeDirectory(botsRoot())
+          // Beside the real bots folder, which may be a link to another disk.
+          const beside = dirname(await realpath(botsRoot()))
+          home = { path: join(beside, 'arriving-bots', randomUUID()), bot }
           await save(store, { move, state: 'arriving', home })
         }
-        const folder = waitingFolder(home)
-        await deps().filesystem.makeDirectory(folder)
-        return { folder }
+        await deps().filesystem.makeDirectory(home.path)
+        return { folder: home.path }
       }),
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),

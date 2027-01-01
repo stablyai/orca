@@ -19,6 +19,6 @@ export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
 export type BotArrivalState = {
   move: BotMoveIdentity
   state: 'arriving' | 'arrived' | 'cancelled'
-  /** What is not finished yet: the bot, its first folder's id made here, and its name among the bots. */
-  home?: { id: string; bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; folder?: string }
+  /** What is not finished yet: the bot, the folder it waits in, and that one's name among the bots. */
+  home?: { path: string; bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; folder?: string }
 }
