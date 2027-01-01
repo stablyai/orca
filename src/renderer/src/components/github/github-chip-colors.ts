@@ -1,5 +1,5 @@
 import type React from 'react'
-import { contrastRatio, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
+import { contrastRatio, over, type Rgba } from '#shared/color/rgba-contrast'
 
 export function colorHex(color: string): string {
   if (typeof color !== 'string' || !color) {
