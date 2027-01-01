@@ -172,7 +172,9 @@ function startSaver(id: string, getState: () => AppState, connected: () => boole
     flush,
     stop: registerPureClientOverlayFlush(flush, (environmentId) => environmentId === id)
   })
-  sync.sync(getState(), liveStreams.has(id))
+  if (liveStreams.has(id)) {
+    sync.sync(getState(), true)
+  }
 }
 
 export function installPureClientOverlaySavers(store: FramesStore): () => void {

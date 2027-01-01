@@ -1,8 +1,6 @@
 // Incrementally push desktop-only view content (local webview pages, unsaved editor drafts, shown tabs) for a
 // frozen pure-client paired server to main's separate desktop overlay store, debounced per tab.
 
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
-import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { AppState } from '@/store/types'
 import type {
   PureClientDesktopBrowserTabMeta,
@@ -114,22 +112,6 @@ export function createPureClientDesktopOverlaySync(
   const sentAnnotations = new Map<string, TrackedAnnotations>()
   const sentSelection = new Map<string, PureClientTabSelection>()
 
-  const initial = lastSeen && heldDraftEntries(lastSeen, environmentId).drafts
-  if (initial?.size) {
-    lastSeen = null
-    const workspaceKeys = [...new Set([...initial.values()].map((file) => file.worktreeId))]
-    const host = toRuntimeExecutionHostId(environmentId)
-    const read = window.api?.session?.get?.(host, { workspaceKeys }).catch(() => null)
-    void read?.then((saved) => {
-      for (const entry of workspaceKeys.flatMap((id) => saved?.openFilesByWorktree?.[id] ?? [])) {
-        const key = pureClientDraftTabKey(entry.worktreeId, entry.filePath)
-        const draft = entry.dirtyDraftContent
-        if (pendingState === options?.initialState && draft !== undefined && initial.has(key)) {
-          sentDrafts.set(key, { draft, entry, inTab: !initial.get(key)?.waiting })
-        }
-      }
-    })
-  }
   const clearTimer = (): void => {
     if (timer !== null) {
       clearTimeout(timer)
@@ -385,7 +367,6 @@ export function createPureClientDesktopOverlaySync(
       void flush(state)
     },
     sync: (state, force = false) => {
-      force &&= Boolean(lastSeen || !options?.initialState || !window.api?.session?.get)
       if (!force && shallow(lastSeen, overlayFields(state))) {
         return
       }
