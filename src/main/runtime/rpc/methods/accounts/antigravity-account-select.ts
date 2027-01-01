@@ -151,14 +151,16 @@ export async function applyAntigravityAccountSelection(
   const changed = switched.previous !== undefined || repaired
   const terminalFrom =
     switched.previous !== undefined ? switched.previous : (verified.pendingFrom ?? null)
+  const outgoingAccountId =
+    switched.previous !== undefined ? switched.outgoingAccountId : (verified.pendingFrom ?? null)
+  const outgoingQuotaHits =
+    guard?.quotaHits?.length && outgoingAccountId === guard.source ? guard.quotaHits : undefined
   // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
   void (
     changed
       ? rateLimits?.refreshForAntigravityAccountChange(target, {
-          outgoingAccountId:
-            switched.previous !== undefined
-              ? switched.outgoingAccountId
-              : (verified.pendingFrom ?? null),
+          outgoingAccountId,
+          ...(outgoingQuotaHits ? { outgoingQuotaHits } : {}),
           ...(guard ? { skipFetch: true } : {})
         })
       : rateLimits?.syncAntigravityAccountsSnapshot(target)

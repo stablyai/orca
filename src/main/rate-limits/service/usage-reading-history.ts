@@ -32,11 +32,16 @@ export class UsageReadingHistory {
   }
 
   recordAntigravity(accounts: readonly AntigravityAccountUsage[]): void {
-    this.store?.recordAntigravityAccounts(LOCAL_USAGE_READINGS_HOST_ID, accounts)
+    const observed = accounts.filter(
+      (account) => !account.rateLimits?.usageMetadata?.projectedQuotaHit
+    )
+    if (observed.length > 0) {
+      this.store?.recordAntigravityAccounts(LOCAL_USAGE_READINGS_HOST_ID, observed)
+    }
   }
 
   record(limits: ProviderRateLimits | null | undefined, explicitAccountKey?: string | null): void {
-    if (isUnattributedAntigravityReading(limits)) {
+    if (isUnattributedAntigravityReading(limits) || limits?.usageMetadata?.projectedQuotaHit) {
       return
     }
     if (

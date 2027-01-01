@@ -14,6 +14,11 @@ import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-o
 import type { AntigravityLoginResolver } from './native-account-state'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
+  applyAntigravityQuotaLimitHits,
+  sameAntigravityRateLimits,
+  type AntigravityOutgoingQuotaHit
+} from './antigravity-quota-limit-usage'
+import {
   antigravityCredentialLoginKey,
   antigravityOAuthGrant,
   buildAntigravityAccountUsageList,
@@ -307,20 +312,36 @@ export async function seedAntigravityCachedUsage(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
   accountId: string,
-  limits: ProviderRateLimits
+  limits: ProviderRateLimits | null,
+  quotaHits?: readonly AntigravityOutgoingQuotaHit[] | null
 ): Promise<AntigravityAccountUsage[]> {
   const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
   const vault = await runWrite(async () => {
     const latest = await deps.store.read()
-    if (limits.status === 'ok') {
-      const saved = latest.accounts.find((entry) => entry.id === accountId)
-      const existing = saved ? storedAntigravityReading(saved, target) : null
-      if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
-        const account = { id: saved.id, email: resolveStoredAntigravityEmail(saved) }
-        const stamped = { ...limits, usageMetadata: { ...limits.usageMetadata, account } }
-        saved.usage = withStoredAntigravityReading(saved, target, stamped, 'active')
-        await deps.store.write(latest)
+    const saved = latest.accounts.find((entry) => entry.id === accountId)
+    if (!saved) {
+      return latest
+    }
+    const existing = storedAntigravityReading(saved, target)
+    const incoming = limits?.status === 'ok' ? limits : null
+    const incomingIsNewer = Boolean(
+      incoming && (!existing || existing.updatedAt < incoming.updatedAt)
+    )
+    const base = incomingIsNewer ? incoming : existing
+    let next: ProviderRateLimits | null = incomingIsNewer ? incoming : null
+    let projected = false
+    if (quotaHits && quotaHits.length > 0) {
+      const overlaid = applyAntigravityQuotaLimitHits(base, quotaHits)
+      if (overlaid && !sameAntigravityRateLimits(existing, overlaid)) {
+        next = overlaid
+        projected = true
       }
+    }
+    if (next) {
+      const account = { id: saved.id, email: resolveStoredAntigravityEmail(saved) }
+      const stamped = { ...next, usageMetadata: { ...next.usageMetadata, account } }
+      saved.usage = withStoredAntigravityReading(saved, target, stamped, 'active', projected)
+      await deps.store.write(latest)
     }
     return latest
   })

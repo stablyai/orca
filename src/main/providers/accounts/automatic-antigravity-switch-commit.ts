@@ -3,6 +3,7 @@ import {
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
 } from '#shared/settings/host-owned-settings'
+import type { AntigravityOutgoingQuotaHit } from '../../antigravity/accounts/antigravity-quota-limit-usage'
 import {
   isAgyCredentialSignedIn,
   type AgyQuotaGroup
@@ -20,11 +21,12 @@ import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/acco
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
 import { isTerminal } from './automatic-antigravity-switch-deferral'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import {
+  isProvenChargeCut,
+  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 import {
   boundedSwitchAwait,
@@ -171,6 +173,45 @@ export function commitAgySwitchSelection(args: {
       chosen &&
       isAgyCredentialSignedIn(chosen.parsed, at)
     let selectP: ReturnType<typeof applyAntigravityAccountSelection> | undefined
+    const seenHitIds = new Set<string>()
+    const quotaHits: AntigravityOutgoingQuotaHit[] = []
+    if (args.group !== 'all') {
+      const nowAt = deps.now()
+      const candidates = [trigger, ...args.eligibleCuts.map((e) => e.trigger)]
+      for (const candidateCut of candidates) {
+        const id = quotaCuts.agyCutId(candidateCut)
+        if (seenHitIds.has(id) || !args.handledHops.has(id)) {
+          continue
+        }
+        seenHitIds.add(id)
+        const quotaCut = agyQuotaCut(candidateCut)
+        const cutWindow = candidateCut.onward ? candidateCut.onward.window : candidateCut.cut.window
+        if (
+          !quotaCut ||
+          candidateCut.spentHost ||
+          !isProvenChargeCut(candidateCut) ||
+          cutWindow === 'credits'
+        ) {
+          continue
+        }
+        const explicitResetsAt =
+          typeof quotaCut.resetsAt === 'number' &&
+          Number.isFinite(quotaCut.resetsAt) &&
+          quotaCut.resetsAt > quotaCut.turnEndedAt
+            ? quotaCut.resetsAt
+            : null
+        if (explicitResetsAt === null && !cutWindow) {
+          continue
+        }
+        quotaHits.push({
+          group: args.group,
+          ...(cutWindow ? { window: cutWindow } : {}),
+          explicitResetsAt,
+          fallbackResetsAt: cutCooldownResetAt(quotaCut, nowAt),
+          at: Math.min(quotaCut.turnEndedAt, nowAt)
+        })
+      }
+    }
     try {
       selectP = applyAntigravityAccountSelection(
         deps.runtime,
@@ -179,6 +220,7 @@ export function commitAgySwitchSelection(args: {
         {
           source,
           kind: isTerminal({ trigger }) ? 'terminal' : 'chat',
+          ...(quotaHits.length > 0 ? { quotaHits } : {}),
           prepare: async () => {
             const at = deps.now()
             beforeState = deps.settings()

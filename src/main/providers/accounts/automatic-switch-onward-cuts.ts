@@ -73,6 +73,7 @@ export function buildOnwardSwitchCut(
       signedOutAt: cut.signedOut.at,
       ...(cut.signedOut.cause ? { cause: cut.signedOut.cause } : {}),
       ...(cut.signedOut.resetsAt !== undefined ? { resetsAt: cut.signedOut.resetsAt } : {}),
+      ...(cut.signedOut.window !== undefined ? { window: cut.signedOut.window } : {}),
       ...(cut.signedOut.noSubscription ? { noSubscription: cut.signedOut.noSubscription } : {})
     }
   }

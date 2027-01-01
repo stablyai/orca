@@ -10,6 +10,7 @@ import {
   getAntigravityAccountService,
   getAntigravityAccountVaultPath
 } from '../../../antigravity/accounts/native-account-host'
+import type { AntigravityOutgoingQuotaHit } from '../../../antigravity/accounts/antigravity-quota-limit-usage'
 import {
   AntigravityAccountsUnreadableError,
   readAntigravityUsageSnapshot,
@@ -54,7 +55,8 @@ export type AntigravityAccountUsageRecorder = {
   seedCachedUsage(
     target: RateLimitRuntimeTarget,
     accountId: string,
-    limits: ProviderRateLimits
+    limits: ProviderRateLimits | null,
+    quotaHits?: readonly AntigravityOutgoingQuotaHit[] | null
   ): Promise<AntigravityAccountUsage[]>
   readInactiveCandidates?(
     target: RateLimitRuntimeTarget,
@@ -116,9 +118,9 @@ export function createAntigravityAccountUsageRecorderForService(
         'skip',
         signal
       )) ?? null,
-    seedCachedUsage: async (target, accountId, limits) =>
+    seedCachedUsage: async (target, accountId, limits, quotaHits) =>
       (await service.runPromptFreeUsageOp(
-        (deps) => seedAntigravityCachedUsage(deps, target, accountId, limits),
+        (deps) => seedAntigravityCachedUsage(deps, target, accountId, limits, quotaHits),
         'skip'
       )) ?? [],
     readInactiveCandidates: async (target, signal) =>
@@ -248,7 +250,7 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         signal
       )
     },
-    async seedCachedUsage(target, accountId, limits) {
+    async seedCachedUsage(target, accountId, limits, quotaHits) {
       const resolved = await resolveVaultTarget(target)
       if (!resolved || !(await credentialFileExists(resolved.vaultPath))) {
         return []
@@ -257,7 +259,8 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
       return createAntigravityAccountUsageRecorderForService(service).seedCachedUsage(
         resolved.serviceTarget,
         accountId,
-        limits
+        limits,
+        quotaHits
       )
     },
     async readInactiveCandidates(target, signal) {

@@ -11,6 +11,7 @@ import { providerUsageLimitEnding } from './provider-usage-limit-ending'
 const QUOTA_NOTICE_LEAD =
   /^\u26a0 (?:(?:Individual|Third-party|Weekly) quota reached|(?:5-hour|Weekly) (?:third-party )?(?:(?:usage|quota) )?limit reached|(?:Third-party (?:usage|quota)|Usage|Quota) limit reached|You have exhausted your (?:quota|capacity) on this model|Your organization's prepaid balance is insufficient|Your usage limit has been reached|Your AI credits balance is too low to continue)\b/
 const WEEKLY_QUOTA = /\bweekly (?:(?:third-party )?(?:(?:usage|quota) )?limit|quota) reached\b/i
+const SESSION_QUOTA = /\b5-hour (?:third-party )?(?:(?:usage|quota) )?limit reached\b/i
 // agy's lines are far shorter; a longer chunk is the model's reply.
 const MAX_NOTICE_LENGTH = 2_048
 
@@ -34,5 +35,12 @@ export function antigravityQuotaFailure(
   }
   const wait = providerResetWaitMs(words)
   const resetsAt = wait === undefined ? undefined : usageLimitResetsAt(Math.round(at + wait), at)
-  return providerUsageLimitEnding(WEEKLY_QUOTA.test(words), resetsAt)
+  const ending = providerUsageLimitEnding(WEEKLY_QUOTA.test(words), resetsAt)
+  if (!ending.usageLimit?.window && SESSION_QUOTA.test(words)) {
+    return {
+      ...ending,
+      usageLimit: { ...ending.usageLimit, window: 'session' as const }
+    }
+  }
+  return ending
 }

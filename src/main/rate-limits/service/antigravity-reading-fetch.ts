@@ -17,6 +17,10 @@ import type {
 } from '../providers/antigravity/antigravity-account-usage'
 import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
+import {
+  sameAntigravityRateLimits,
+  type AntigravityOutgoingQuotaHit
+} from '../../antigravity/accounts/antigravity-quota-limit-usage'
 import { AntigravityAccountsUnreadableError } from '../../antigravity/accounts/native-account-usage-reading'
 import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
 import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
@@ -35,6 +39,7 @@ export type AntigravityFetchOptions = {
 }
 export type AntigravitySwitchOptions = {
   outgoingAccountId?: string | null
+  outgoingQuotaHits?: readonly AntigravityOutgoingQuotaHit[] | null
   awaitFetch?: boolean
   skipFetch?: boolean
   origin?: AntigravityUsageRefreshOrigin
@@ -211,16 +216,17 @@ export async function seedAndReadAntigravitySwitchSnapshot(options: {
   target: RateLimitRuntimeTarget
   outgoingId: string | null
   previous: ProviderRateLimits | null
+  outgoingQuotaHits?: readonly AntigravityOutgoingQuotaHit[] | null
   stillOwnsTarget: () => boolean
 }): Promise<AntigravityAccountUsage[] | null> {
-  const { recorder, target, outgoingId, previous, stillOwnsTarget } = options
-  if (
-    outgoingId &&
-    previous?.status === 'ok' &&
-    previous.usageMetadata?.account?.id === outgoingId
-  ) {
+  const { recorder, target, outgoingId, previous, outgoingQuotaHits, stillOwnsTarget } = options
+  const matchingPrevious =
+    outgoingId && previous?.status === 'ok' && previous.usageMetadata?.account?.id === outgoingId
+      ? previous
+      : null
+  if (outgoingId && (matchingPrevious || (outgoingQuotaHits && outgoingQuotaHits.length > 0))) {
     try {
-      await recorder.seedCachedUsage(target, outgoingId, previous)
+      await recorder.seedCachedUsage(target, outgoingId, matchingPrevious, outgoingQuotaHits)
     } catch {
       // Caching is best-effort; still refresh for the new account.
     }
@@ -251,8 +257,7 @@ export function sameAntigravityAccountList(
       entry.displayName === other.displayName &&
       entry.active === other.active &&
       entry.selected === other.selected &&
-      entry.rateLimits?.updatedAt === other.rateLimits?.updatedAt &&
-      entry.rateLimits?.status === other.rateLimits?.status
+      sameAntigravityRateLimits(entry.rateLimits, other.rateLimits)
     )
   })
 }

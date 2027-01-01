@@ -109,6 +109,9 @@ export function detectAntigravityTerminalUsageLimit(
       ...(quota.usageLimit?.resetsAt !== undefined && {
         resetsAt: quota.usageLimit.resetsAt
       }),
+      ...(quota.usageLimit?.window !== undefined && {
+        window: quota.usageLimit.window
+      }),
       group: agyQuotaGroup(row.model)
     }
   }

@@ -20,6 +20,8 @@ export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
   rateLimits: ProviderRateLimits
   source?: StoredAntigravityUsageSource
+  /** Set when a confirmed quota refusal overlaid this reading; excluded from usage history charts. */
+  projected?: true
 }
 
 /** Digest of any login's grant, which agy's token refreshes keep; never the token itself. */
@@ -127,7 +129,8 @@ export function sanitizeStoredAntigravityUsage(
           wslDistro: entry.target.runtime === 'wsl' ? entry.target.wslDistro : null
         },
         rateLimits,
-        ...(source ? { source } : {})
+        ...(source ? { source } : {}),
+        ...(entry.projected === true ? { projected: true as const } : {})
       })
     }
   }
@@ -206,14 +209,23 @@ export function storedAntigravityReading(
   platform: NodeJS.Platform = process.platform
 ): ProviderRateLimits | null {
   const entry = account.usage?.find((item) => isSameAntigravityUsageTarget(item.target, target))
-  return entry && isTrustedStoredAntigravityUsage(entry, target, platform) ? entry.rateLimits : null
+  if (!entry || !isTrustedStoredAntigravityUsage(entry, target, platform)) {
+    return null
+  }
+  return entry.projected
+    ? {
+        ...entry.rateLimits,
+        usageMetadata: { ...entry.rateLimits.usageMetadata, projectedQuotaHit: true }
+      }
+    : entry.rateLimits
 }
 
 export function withStoredAntigravityReading(
   account: StoredAntigravityAccount,
   target: RateLimitRuntimeTarget,
   rateLimits: ProviderRateLimits,
-  source: StoredAntigravityUsageSource
+  source: StoredAntigravityUsageSource,
+  projected = false
 ): StoredAntigravityUsage[] {
   const normalizedTarget: RateLimitRuntimeTarget =
     target.runtime === 'wsl'
@@ -221,7 +233,12 @@ export function withStoredAntigravityReading(
       : { runtime: 'host', wslDistro: null }
   return [
     ...(account.usage ?? []).filter((entry) => !isSameAntigravityUsageTarget(entry.target, target)),
-    { target: normalizedTarget, rateLimits, source }
+    {
+      target: normalizedTarget,
+      rateLimits,
+      source,
+      ...(projected ? { projected: true as const } : {})
+    }
   ]
 }
 

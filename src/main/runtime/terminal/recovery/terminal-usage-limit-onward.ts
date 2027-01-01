@@ -93,7 +93,8 @@ export function takeTerminalOnward(
     ...pending,
     signedOutAt: at,
     cause,
-    ...(cause === 'quota' && limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
+    ...(cause === 'quota' && limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
+    ...(cause === 'quota' && limit.window !== undefined && { window: limit.window })
   }
 }
 
@@ -152,7 +153,7 @@ function rememberTerminalOnward(
 
 type TerminalSwitchOnward = Pick<
   ActiveTerminalOnward,
-  'originalId' | 'originalCut' | 'signedOutAt' | 'cause' | 'resetsAt' | 'noSubscription'
+  'originalId' | 'originalCut' | 'signedOutAt' | 'cause' | 'resetsAt' | 'window' | 'noSubscription'
 >
 
 function withTerminalOnwardCut(
@@ -164,7 +165,7 @@ function withTerminalOnwardCut(
   if (!onward || !onwardAccountId) {
     return base
   }
-  const { signedOutAt, cause, resetsAt, noSubscription } = onward
+  const { signedOutAt, cause, resetsAt, window, noSubscription } = onward
   return {
     ...base,
     id: onward.originalId,
@@ -175,6 +176,7 @@ function withTerminalOnwardCut(
       signedOutAt,
       ...(cause ? { cause } : {}),
       ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(window !== undefined ? { window } : {}),
       ...(noSubscription ? { noSubscription } : {})
     }
   }

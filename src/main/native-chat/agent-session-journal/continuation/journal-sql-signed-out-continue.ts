@@ -42,7 +42,12 @@ const isFailedTurn = (
   agentTurnVerdict({ state: turn!.state, outcome: readAgentJournalTurnOutcome(turn!) }) ===
     'failure'
 
-type Failure = { cause: HostUsageLimitOnwardCause; resetsAt?: number; noSubscription?: boolean }
+type Failure = {
+  cause: HostUsageLimitOnwardCause
+  resetsAt?: number
+  window?: HostUsageLimitCut['window']
+  noSubscription?: boolean
+}
 
 function turnSignedOut(
   state: JournalSqlStatusContext,
@@ -182,7 +187,8 @@ function resolveSwitchedContinueRoot(
       }),
       ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
       ...noSubscriptionStop(state, head, ptr.turnItemId),
-      ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
+      ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt }),
+      ...(head.window !== undefined && { window: head.window })
     }
   }
   const origLimit = readJournalSqlTurnUsageLimit(state, ptr.turnItemId, floor)
@@ -224,7 +230,11 @@ export function readJournalSqlSignedOutContinue(
     boundary.kind === 'user'
       ? undefined
       : quota
-        ? { cause: 'quota', resetsAt: quota.resetsAt }
+        ? {
+            cause: 'quota',
+            resetsAt: quota.resetsAt,
+            ...(quota.window !== undefined && { window: quota.window })
+          }
         : (turnSignedOut(state, id, floor) ??
           (isAgyTurn(id) && readJournalSqlTurnPredictionDenied(state, id, floor)
             ? { cause: 'prediction-denied' }

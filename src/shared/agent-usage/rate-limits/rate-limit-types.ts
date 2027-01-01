@@ -133,6 +133,8 @@ export type UsageRateLimitMetadata = {
   /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
    *  reading then carries no plan windows. Older hosts omit it. */
   chatBilledMethod?: AntigravityChatBilledMethod
+  /** Antigravity: set when a confirmed quota refusal overlaid this stored reading; excluded from usage history charts. */
+  projectedQuotaHit?: true
 }
 
 export type AntigravityChatBilledMethod = 'gemini-api-key' | 'agent-platform'

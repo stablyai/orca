@@ -4,6 +4,7 @@ import type {
   AntigravityAccountVault,
   StoredAntigravityAccount
 } from '../accounts/native-account-store'
+import type { AntigravityOutgoingQuotaHit } from '../accounts/antigravity-quota-limit-usage'
 import type { AntigravityUsageReadDeps } from '../accounts/native-account-usage-reading'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import { antigravityOAuthGrant } from '../accounts/native-account-usage-schema'
@@ -94,6 +95,7 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
 export type AntigravitySelectionGuard = {
   source: string
   kind?: AntigravitySelectionKind
+  quotaHits?: readonly AntigravityOutgoingQuotaHit[]
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {

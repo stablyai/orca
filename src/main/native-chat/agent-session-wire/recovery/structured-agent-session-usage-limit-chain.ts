@@ -111,6 +111,8 @@ export type HostUsageLimitFailedContinue = {
   model?: string
   /** Latest failure's quota reset time when `cause === 'quota'` reported one. */
   resetsAt?: number
+  /** Latest failure's quota window when `cause === 'quota'` named one. */
+  window?: AgentSessionUsageLimit['window']
   /** Latest failed continuation turn id when the onward failure ended a turn. */
   turnItemId?: string
   /** With `'signed-out'`: the login works, but its account has no plan. */

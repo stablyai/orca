@@ -177,6 +177,7 @@ export type AutomaticAccountSwitchCut = {
     signedOutAt: number
     cause?: AutomaticSwitchOnwardCause
     resetsAt?: number
+    window?: AgentSessionUsageLimit['window']
     noSubscription?: NoSubscriptionStop
   }
 }

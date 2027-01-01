@@ -74,9 +74,13 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
       '\n⚠ 5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to reset. Resets in 3h.\n',
       'step-6'
     )
-  ).toEqual({ resetsAt: AT + 3 * HOUR })
+  ).toEqual({ window: 'session', resetsAt: AT + 3 * HOUR })
   expect(limitOf('\n⚠ 5-hour usage limit reached. Resets in 2h.\n', 'step-7')).toEqual({
+    window: 'session',
     resetsAt: AT + 2 * HOUR
+  })
+  expect(limitOf('\n⚠ 5-hour usage limit reached.\n', 'step-7b')).toEqual({
+    window: 'session'
   })
   expect(limitOf('\n⚠ Third-party quota reached. Resets in 118h52m39s.\n', 'step-8')).toEqual({
     resetsAt: AT + 118 * HOUR + 52 * 60_000 + 39_000
@@ -96,7 +100,7 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
       '\n⚠ 5-hour usage limit reached. Try again in a few minutes. Resets in 2h.\n',
       'step-11'
     )
-  ).toEqual({ resetsAt: AT + 2 * HOUR })
+  ).toEqual({ window: 'session', resetsAt: AT + 2 * HOUR })
   expect(
     limitOf(
       "\n⚠ Your organization's prepaid balance is insufficient. Contact your administrator to add funds.\n",

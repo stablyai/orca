@@ -1,3 +1,4 @@
+import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
 import type {
   AutomaticAccountSwitchCut,
@@ -75,6 +76,7 @@ export type ActiveTerminalOnward = PendingTerminalOnward & {
   signedOutAt: number
   cause?: AutomaticSwitchOnwardCause
   resetsAt?: number
+  window?: AgentSessionUsageLimitWindow
   noSubscription?: NoSubscriptionStop
 }
 
