@@ -10,10 +10,28 @@ export const EFFECT_FREE_WORKER_DONE_CHECKPOINT = JSON.stringify({
 })
 
 const REPLAY_NUDGE_KEY = '__orcaReplayNudge'
+const HANDOVER_ITEM_RECOVERY_KEY = '__orcaHandoverItemRecovery'
 
 export type MutationReplayNudge =
   | { kind: 'messages'; targets: { to: string; type: string }[] }
   | { kind: 'federation'; runId?: string; environmentId?: string }
+
+export type HandoverItemTransferRecovery = {
+  operationId: string
+  botId: string
+  sourceChatId: string
+  sourceChatTitle: string | null
+  targetChatId: string
+  targetSessionId: string
+  targetChatTitle: string | null
+  subject: string
+  item: {
+    uid: string
+    number: number
+    title: string
+    chatId: string
+  }
+}
 
 const CALLER_ORCA_SESSION_ID_KEY = '__orcaCallerOrcaSessionId'
 // A paired Orca's address names its conversation, so one Run's receipt never answers another's.
@@ -108,7 +126,7 @@ export function shouldObserveCompletedMutation(
   params: unknown,
   receipt: unknown
 ): boolean {
-  if (readMutationReplayNudge(receipt) || readWorkerDoneReplayNudge(method, params, receipt)) {
+  if (hasReplayObservationMetadata(receipt) || readWorkerDoneReplayNudge(method, params, receipt)) {
     return true
   }
   if (!isTerminalPromptMutation(method, params)) {
@@ -169,12 +187,78 @@ export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge |
     : undefined
 }
 
+export function attachHandoverItemRecovery<T>(
+  receipt: T,
+  recovery: HandoverItemTransferRecovery
+): T {
+  return receipt && typeof receipt === 'object' && !Array.isArray(receipt)
+    ? { ...receipt, [HANDOVER_ITEM_RECOVERY_KEY]: recovery }
+    : receipt
+}
+
+export function readHandoverItemRecovery(
+  receipt: unknown
+): HandoverItemTransferRecovery | undefined {
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
+    return undefined
+  }
+  const container: Record<string, unknown> = Object.fromEntries(Object.entries(receipt))
+  const value = container[HANDOVER_ITEM_RECOVERY_KEY]
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined
+  }
+  const obj: Record<string, unknown> = Object.fromEntries(Object.entries(value))
+  const rawItem = obj.item
+  if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+    return undefined
+  }
+  const item: Record<string, unknown> = Object.fromEntries(Object.entries(rawItem))
+  if (
+    typeof obj.operationId !== 'string' ||
+    typeof obj.botId !== 'string' ||
+    typeof obj.sourceChatId !== 'string' ||
+    (obj.sourceChatTitle !== null && typeof obj.sourceChatTitle !== 'string') ||
+    typeof obj.targetChatId !== 'string' ||
+    typeof obj.targetSessionId !== 'string' ||
+    (obj.targetChatTitle !== null && typeof obj.targetChatTitle !== 'string') ||
+    typeof obj.subject !== 'string' ||
+    typeof item.uid !== 'string' ||
+    typeof item.number !== 'number' ||
+    !Number.isSafeInteger(item.number) ||
+    typeof item.title !== 'string' ||
+    typeof item.chatId !== 'string'
+  ) {
+    return undefined
+  }
+  return {
+    operationId: obj.operationId,
+    botId: obj.botId,
+    sourceChatId: obj.sourceChatId,
+    sourceChatTitle: obj.sourceChatTitle,
+    targetChatId: obj.targetChatId,
+    targetSessionId: obj.targetSessionId,
+    targetChatTitle: obj.targetChatTitle,
+    subject: obj.subject,
+    item: {
+      uid: item.uid,
+      number: item.number,
+      title: item.title,
+      chatId: item.chatId
+    }
+  }
+}
+
+export function hasReplayObservationMetadata(receipt: unknown): boolean {
+  return Boolean(readMutationReplayNudge(receipt) || readHandoverItemRecovery(receipt))
+}
+
 export function stripMutationReplayNudge(receipt: unknown): unknown {
   if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
     return receipt
   }
   const result = { ...(receipt as Record<string, unknown>) }
   delete result[REPLAY_NUDGE_KEY]
+  delete result[HANDOVER_ITEM_RECOVERY_KEY]
   return result
 }
 

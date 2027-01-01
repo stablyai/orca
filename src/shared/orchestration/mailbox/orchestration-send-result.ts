@@ -36,6 +36,13 @@ export type OrchestrationHandoverItemTransferFailure = {
   reason: string
 }
 
+export type OrchestrationHandoverItemTransferUncertain = {
+  number: number
+  uid: string
+  code: string
+  reason: string
+}
+
 export type OrchestrationHandoverReceipt = {
   /** True only when the target chat confirmed accepting the handover turn (false when queued or pending). */
   delivered: boolean
@@ -54,6 +61,8 @@ export type OrchestrationHandoverReceipt = {
   transferredItem?: OrchestrationHandoverTransferredItem
   /** Present when the turn was delivered, queued, or submitted, but the requested --item was not moved. */
   itemNotTransferred?: OrchestrationHandoverItemTransferFailure
+  /** Present when the turn was delivered, but the item store could not confirm whether --item moved. */
+  itemTransferUncertain?: OrchestrationHandoverItemTransferUncertain
 }
 
 export type OrchestrationSendResult = {

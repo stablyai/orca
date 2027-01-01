@@ -4,6 +4,7 @@ import type { RpcContext } from '../../../core'
 import { peerQuestionNotice } from './receive-peer-question-notice'
 import { handBackReplayTargets } from '../../../../orchestration/db/messages/helper-mailbox-hand-back'
 import {
+  readHandoverItemRecovery,
   readMutationReplayNudge,
   readWorkerDoneReplayNudge,
   stripMutationReplayNudge
@@ -21,6 +22,9 @@ export function replayAcceptedSend(
 ): { receipt: unknown } | undefined {
   const { runtime, replayedMutationReceipt, orchestrationMutation } = context
   if (params.type === ORCHESTRATION_SEND_HANDOVER_TYPE && replayedMutationReceipt !== undefined) {
+    if (readHandoverItemRecovery(replayedMutationReceipt)) {
+      return undefined
+    }
     return { receipt: stripMutationReplayNudge(replayedMutationReceipt) }
   }
   const legacyReplayNudge = readWorkerDoneReplayNudge(

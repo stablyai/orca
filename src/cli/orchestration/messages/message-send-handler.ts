@@ -310,6 +310,8 @@ type SendFields = {
   transferredItem?: number
   itemNotTransferred?: number
   itemNotTransferredReason?: string
+  itemTransferUncertain?: number
+  itemTransferUncertainReason?: string
   recordedOnItem?: number
   recordedOnTask?: string
   messageIds?: string[]
@@ -337,9 +339,11 @@ function formatFullHandoverReceipt(
       : 'one-way, no reply expected'
   const itemNote = handover.transferredItem
     ? `; transferred item #${handover.transferredItem.number}`
-    : handover.itemNotTransferred
-      ? `; item #${handover.itemNotTransferred.number} not transferred: ${handover.itemNotTransferred.reason}`
-      : ''
+    : handover.itemTransferUncertain
+      ? `; item #${handover.itemTransferUncertain.number} transfer unconfirmed: ${handover.itemTransferUncertain.reason}`
+      : handover.itemNotTransferred
+        ? `; item #${handover.itemNotTransferred.number} not transferred: ${handover.itemNotTransferred.reason}`
+        : ''
   return `Handed over to ${label} (${status}${itemNote})`
 }
 
@@ -384,6 +388,12 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
         ? {
             itemNotTransferred: value.handover.itemNotTransferred.number,
             itemNotTransferredReason: value.handover.itemNotTransferred.reason
+          }
+        : {}),
+      ...(value.handover.itemTransferUncertain
+        ? {
+            itemTransferUncertain: value.handover.itemTransferUncertain.number,
+            itemTransferUncertainReason: value.handover.itemTransferUncertain.reason
           }
         : {}),
       ...common

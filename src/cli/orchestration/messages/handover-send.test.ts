@@ -291,6 +291,61 @@ describe('orchestration send --type handover CLI', () => {
     expect(queuedFormatted).toContain('queued behind active turn')
     expect(queuedFormatted).toContain('item #7 not transferred')
     expect(queuedFormatted).toContain('will not transfer automatically')
+
+    // Uncertain item transfer after confirmed delivery renders itemTransferUncertain, NOT itemNotTransferred.
+    const uncertainReceipt = {
+      handover: {
+        delivered: true,
+        botId: 'ranger',
+        botName: 'Ranger',
+        fromChatId: '11111111-1111-4111-8111-111111111111',
+        targetChatId: '44444444-4444-4444-8444-444444444444',
+        targetSessionId: '44444444-4444-4444-8444-444444444444',
+        targetChatTitle: 'Systems Architecture',
+        clientMessageId: 'msg_uncertain_1',
+        itemTransferUncertain: {
+          number: 7,
+          uid: 'item-uid-7',
+          code: 'items_unavailable',
+          reason: 'DB worker timed out after write.'
+        }
+      },
+      next: 'Handed over to Systems Architecture. Warning: could not confirm whether item #7 transferred (DB worker timed out after write.). Check `orca bot item show 7` before taking any action.'
+    }
+    const uncertainClient = mockClient(
+      [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY, ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY],
+      uncertainReceipt
+    ).client
+    await runSend(uncertainClient, [
+      ['from', 'orca_session_id:11111111-1111-4111-8111-111111111111'],
+      ['to', 'bot:Ranger'],
+      ['chat', '44444444-4444-4444-8444-444444444444'],
+      ['item', '7'],
+      ['type', 'handover'],
+      ['subject', 'Uncertain transfer handover']
+    ])
+    const uncertainView = printOrchestrationResultMock.mock.calls[2]![2]
+    expect(uncertainView.fields(uncertainReceipt)).toMatchObject({
+      handedOverTo: '44444444-4444-4444-8444-444444444444',
+      delivery: 'delivered',
+      itemTransferUncertain: 7,
+      itemTransferUncertainReason: 'DB worker timed out after write.'
+    })
+    expect(uncertainView.fields(uncertainReceipt).itemNotTransferred).toBeUndefined()
+
+    await runSend(uncertainClient, [
+      ['from', 'orca_session_id:11111111-1111-4111-8111-111111111111'],
+      ['to', 'bot:Ranger'],
+      ['chat', '44444444-4444-4444-8444-444444444444'],
+      ['item', '7'],
+      ['type', 'handover'],
+      ['subject', 'Uncertain transfer handover'],
+      ['full', true]
+    ])
+    const uncertainFormatter = printResultMock.mock.calls[2]![2]
+    const uncertainFormatted = uncertainFormatter(uncertainReceipt)
+    expect(uncertainFormatted).toContain('item #7 transfer unconfirmed')
+    expect(uncertainFormatted).not.toContain('not transferred')
   })
 
   it('documents --type handover in CLI spec notes and flag help', () => {

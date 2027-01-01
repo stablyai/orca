@@ -139,12 +139,20 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   until its item closes), a status to it is refused: reply to it instead. A
   reply can follow an earlier acceptance, and each reply wakes the asker.
   To move a topic one-way to another chat of the **same bot** so that sibling
-  chat continues visibly with the owner with no reply loop, send
+  chat continues visibly with the person for that chat (the owner or that
+  chat's teammate) with no reply loop, send
   `ORCA orchestration send --to bot:<your name> --chat <id|new> --type handover [--item <n>] --subject '<topic>' --body '<brief>'`
-  (add `--item <n>` to transfer open item ownership once the target chat confirms
-  accepting the turn; if `queued` or `pending`, ownership stays unchanged, the
-  receipt reports `itemNotTransferred`, and Orca does not automatically retry the
-  transfer — verify acceptance and reassign separately without resending).
+  (or `--to orca_session_id:<id>` using the bare ID after stripping the
+  `chat:` prefix printed by `ORCA bot chats`). Add `--item <n>` to transfer
+  open item ownership once the target chat confirms accepting the turn. If
+  `queued` or `pending`, ownership stays unchanged, the receipt reports
+  `itemNotTransferred`, and Orca does not automatically retry the transfer:
+  confirm this handover (matching its subject) ran via
+  `ORCA agent read <targetSessionId>` and check `ORCA bot item show <n>` before
+  reassigning separately, or leave ownership unchanged until the receiving chat
+  or an authorized operator confirms receipt; never resend. If delivery succeeded with `itemTransferUncertain`, check
+  `ORCA bot item show <n>` (or retry with the same `--retry-request` ID once
+  available) without resending or blindly reassigning.
 
 Never:
 

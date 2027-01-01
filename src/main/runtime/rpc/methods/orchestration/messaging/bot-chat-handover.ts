@@ -7,9 +7,7 @@ import { botHomeActsFor } from '#shared/bots/chats/bot-home-of'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { errorMessage } from '#shared/errors/error-message'
 import type {
-  OrchestrationHandoverItemTransferFailure,
   OrchestrationHandoverReceipt,
-  OrchestrationHandoverTransferredItem,
   OrchestrationSendResult
 } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
@@ -25,13 +23,13 @@ import {
 import { isBotOwnChat } from '../../../../../bots/chats/bot-own-chat'
 import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { teammateTabListKey } from '../../../../../bots/team-share/teammate-rules'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { createCanonicalOrcaSessionResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../../core'
+import { attachHandoverItemRecovery } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import {
   forgetHandoverOperationId,
   HANDOVER_OUTCOME_UNKNOWN_REFUSALS,
@@ -46,9 +44,13 @@ import {
   formatBotChatHandoverMessage
 } from './bot-chat-handover-format'
 import {
+  recoverUncertainHandoverItemOnReplay,
+  settleHandoverItemTransfer,
+  type HandoverDeliveryState
+} from './bot-chat-handover-item-settle'
+import {
   HANDOVER_NOTHING_SENT,
   resolveHandoverTarget,
-  transferHandoverItemAfterDelivery,
   validateHandoverItem,
   type AuthorizedHandoverSource,
   type PlannedHandoverTarget
@@ -211,8 +213,6 @@ async function materializeHandoverTarget(
   return { ...planned, createdChat: false }
 }
 
-type HandoverDeliveryState = 'accepted' | 'queued' | 'pending'
-
 async function deliverHandoverTurn(
   context: RpcContext,
   source: AuthorizedHandoverSource,
@@ -281,62 +281,6 @@ async function deliverHandoverTurn(
     )
   }
   return { sessionId: delivered.sessionId, outcome }
-}
-
-async function settleHandoverItemTransfer(
-  context: RpcContext,
-  source: AuthorizedHandoverSource,
-  item: HandoverCheckpointItem,
-  target: ResolvedHandoverTarget,
-  subject: string,
-  operationId: string,
-  deliveryState: HandoverDeliveryState
-): Promise<{
-  transferredItem?: OrchestrationHandoverTransferredItem
-  itemNotTransferred?: OrchestrationHandoverItemTransferFailure
-}> {
-  if (deliveryState === 'queued') {
-    return {
-      itemNotTransferred: {
-        number: item.number,
-        uid: item.uid,
-        code: 'delivery_queued',
-        reason:
-          'Handover turn is queued behind an active turn in the target chat and not yet accepted; item ownership is unchanged and will not transfer automatically when accepted. Check the target chat and reassign the item separately once accepted without resending the handover.'
-      }
-    }
-  }
-  if (deliveryState === 'pending') {
-    return {
-      itemNotTransferred: {
-        number: item.number,
-        uid: item.uid,
-        code: 'delivery_pending',
-        reason:
-          'Turn acceptance in the target chat is still pending; item ownership is unchanged and will not transfer automatically when accepted. Check the target chat and reassign the item separately once accepted without resending the handover.'
-      }
-    }
-  }
-  try {
-    const transferredItem = await transferHandoverItemAfterDelivery(
-      context,
-      source,
-      item,
-      target,
-      subject,
-      operationId
-    )
-    return { transferredItem }
-  } catch (error) {
-    return {
-      itemNotTransferred: {
-        number: item.number,
-        uid: item.uid,
-        code: error instanceof BotItemError ? error.code : 'item_transfer_failed',
-        reason: errorMessage(error)
-      }
-    }
-  }
 }
 
 async function prepareHandoverAttempt(
@@ -411,6 +355,9 @@ export async function deliverBotChatHandover(
   context: RpcContext,
   params: HandoverParams
 ): Promise<OrchestrationSendResult> {
+  if (context.replayedMutationReceipt !== undefined) {
+    return recoverUncertainHandoverItemOnReplay(context, context.replayedMutationReceipt)
+  }
   const source = await authorizeHandoverSource(context)
   const resumed = context.pendingMutationCheckpoint !== undefined
   const attempt = await prepareHandoverAttempt(context, source, params)
@@ -434,15 +381,15 @@ export async function deliverBotChatHandover(
     delivered.outcome.kind === 'sent' && delivered.outcome.submission?.dispatchState !== 'accepted'
   const deliveryState: HandoverDeliveryState = queued ? 'queued' : pending ? 'pending' : 'accepted'
   const itemOutcome = item
-    ? await settleHandoverItemTransfer(
+    ? await settleHandoverItemTransfer({
         context,
         source,
         item,
-        target,
-        params.subject,
+        target: { chatId: target.chatId, sessionId: delivered.sessionId, title: target.title },
+        subject: params.subject,
         operationId,
         deliveryState
-      )
+      })
     : {}
   const handover: OrchestrationHandoverReceipt = {
     delivered: deliveryState === 'accepted',
@@ -459,19 +406,38 @@ export async function deliverBotChatHandover(
     ...(itemOutcome.transferredItem ? { transferredItem: itemOutcome.transferredItem } : {}),
     ...(itemOutcome.itemNotTransferred
       ? { itemNotTransferred: itemOutcome.itemNotTransferred }
+      : {}),
+    ...(itemOutcome.itemTransferUncertain
+      ? { itemTransferUncertain: itemOutcome.itemTransferUncertain }
       : {})
   }
-  const receipt: OrchestrationSendResult = {
+  const baseReceipt: OrchestrationSendResult = {
     handover,
     next: botChatHandoverReceiptNext({
       targetChatId: target.chatId,
+      targetSessionId: delivered.sessionId,
       targetChatTitle: target.title,
       queued,
       pending,
       transferredItemNumber: itemOutcome.transferredItem?.number,
-      itemNotTransferred: itemOutcome.itemNotTransferred
+      itemNotTransferred: itemOutcome.itemNotTransferred,
+      itemTransferUncertain: itemOutcome.itemTransferUncertain
     })
   }
+  const receipt =
+    item && itemOutcome.itemTransferUncertain && context.orchestrationMutation
+      ? attachHandoverItemRecovery(baseReceipt, {
+          operationId,
+          botId: source.bot.id,
+          sourceChatId: source.chatId,
+          sourceChatTitle: source.chatTitle,
+          targetChatId: target.chatId,
+          targetSessionId: delivered.sessionId,
+          targetChatTitle: target.title,
+          subject: params.subject,
+          item
+        })
+      : baseReceipt
   context.recordMutationReceipt?.(receipt)
   forgetHandoverOperationId(cacheKey)
   return receipt

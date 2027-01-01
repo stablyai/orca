@@ -652,6 +652,8 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     expect(deliveredText).toContain(`Requested item transfer: #${rangerItem.number}`)
     expect(deliveredText).toContain('Revise storage architecture spec')
     expect(deliveredText).toContain(`orca bot item show ${rangerItem.number}`)
+    expect(deliveredText).toContain('the person this chat is for')
+    expect(deliveredText).not.toContain('with your owner')
     expect(deliveredText).not.toContain('now owned by this chat')
     expect(deliveredText).not.toContain('Transferred item:')
     expect(deliveredText).toContain('stablyai/orca#99415')
@@ -866,9 +868,18 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
       }
     })
     expect(receipt.handover.itemNotTransferred?.reason).not.toMatch(/remained on the sending chat/i)
+    expect(receipt.handover.itemNotTransferred?.reason).toContain(`orca agent read ${RANGER_CHAT}`)
+    expect(receipt.handover.itemNotTransferred?.reason).toContain(
+      `orca bot item show ${itemNumber}`
+    )
+    expect(receipt.handover.itemNotTransferred?.reason).toMatch(/cannot verify acceptance/i)
+    expect(receipt.handover.itemNotTransferred?.reason).toMatch(/do not resend/i)
     expect(receipt.handover.transferredItem).toBeUndefined()
     expect(receipt.next).toMatch(/pending/i)
+    expect(receipt.next).toContain(`orca agent read ${RANGER_CHAT}`)
+    expect(receipt.next).toContain(`orca bot item show ${itemNumber}`)
     expect(receipt.next).toMatch(/will not transfer automatically/i)
+    expect(receipt.next).toMatch(/leave .*ownership unchanged/i)
     expect(items.get(uid)?.chatId).toBe(RANGER_THREAD)
     expect(items.events(uid, 0, 20).map((e) => e.kind)).toEqual(['made'])
 
@@ -958,12 +969,339 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
       }
     })
     expect(receipt.handover.itemNotTransferred?.reason).not.toMatch(/remained on the sending chat/i)
+    expect(receipt.handover.itemNotTransferred?.reason).toContain(`orca agent read ${RANGER_CHAT}`)
+    expect(receipt.handover.itemNotTransferred?.reason).toContain(
+      `orca bot item show ${itemNumber}`
+    )
+    expect(receipt.handover.itemNotTransferred?.reason).toMatch(/cannot verify acceptance/i)
+    expect(receipt.handover.itemNotTransferred?.reason).toMatch(/do not resend/i)
     expect(receipt.handover.transferredItem).toBeUndefined()
     expect(receipt.next).toMatch(/queued/i)
+    expect(receipt.next).toContain(`orca agent read ${RANGER_CHAT}`)
+    expect(receipt.next).toContain(`orca bot item show ${itemNumber}`)
     expect(receipt.next).toMatch(/ownership is unchanged/i)
     expect(receipt.next).toMatch(/will not transfer automatically/i)
+    expect(receipt.next).toMatch(/leave .*ownership unchanged/i)
     expect(items.get(uid)?.chatId).toBe(RANGER_THREAD)
     expect(items.events(uid, 0, 20).map((e) => e.kind)).toEqual(['made'])
+  })
+
+  it('recovers a committed item transfer immediately when store.reassign rejects once with items_unavailable after committing', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Lost worker reply after commit',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const itemNumber = items.get(uid)!.number
+    const baseRemote = memoryBotItemsRemote(items)
+    const seenKeys: (string | undefined)[] = []
+    let calls = 0
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
+      ...baseRemote,
+      reassign: async (...args) => {
+        calls += 1
+        seenKeys.push(args[3]?.idempotencyKey)
+        if (calls === 1) {
+          // Commit lands in SQLite, then the DB worker response is lost.
+          await baseRemote.reassign(...args)
+          throw new BotItemError(
+            'items_unavailable',
+            'Lost DB worker response; write may have landed.'
+          )
+        }
+        return baseRemote.reassign(...args)
+      }
+    })
+
+    const receipt = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(itemNumber),
+      type: 'handover',
+      subject: 'Immediate recovery on lost reply'
+    })
+
+    expect(calls).toBe(2)
+    expect(seenKeys[0]).toBeTruthy()
+    expect(seenKeys[1]).toBe(seenKeys[0])
+    expect(receipt.handover).toMatchObject({
+      delivered: true,
+      targetChatId: RANGER_CHAT,
+      transferredItem: {
+        number: itemNumber,
+        uid,
+        title: 'Lost worker reply after commit',
+        previousChatId: RANGER_THREAD
+      }
+    })
+    expect(receipt.handover.transferredItem?.eventId).toMatch(/^e\d+$/)
+    expect(receipt.handover.itemNotTransferred).toBeUndefined()
+    expect(receipt.handover.itemTransferUncertain).toBeUndefined()
+    expect(items.get(uid)?.chatId).toBe(RANGER_CHAT)
+    expect(items.events(uid, 0, 20).filter((e) => e.kind === 'reassigned')).toHaveLength(1)
+  })
+
+  it('reports itemTransferUncertain when items_unavailable persists and upgrades the durable receipt on replay without resending', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Sustained items_unavailable commit',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const itemNumber = items.get(uid)!.number
+    const baseRemote = memoryBotItemsRemote(items)
+    let workerUnavailable = true
+    let committedFirstWrite = false
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
+      ...baseRemote,
+      reassign: async (...args) => {
+        if (workerUnavailable) {
+          if (!committedFirstWrite) {
+            committedFirstWrite = true
+            await baseRemote.reassign(...args)
+          }
+          throw new BotItemError('items_unavailable', 'DB worker timed out after write.')
+        }
+        return baseRemote.reassign(...args)
+      }
+    })
+
+    const requestId = '55555555-6666-4777-8888-999999999999'
+    const params = {
+      from: `orca_session_id:${RANGER_THREAD}`,
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(itemNumber),
+      type: 'handover' as const,
+      subject: 'Uncertain item transfer recovery'
+    }
+    const rpcRequest = {
+      id: requestId,
+      authToken: 'test-auth-token',
+      method: 'orchestration.send',
+      orchestrationRequestId: requestId,
+      params
+    }
+    const sessionCaller = caller(RANGER_THREAD)
+    const invoke = (mutation: Parameters<Parameters<OrchestrationMutationExecutor['run']>[2]>[0]) =>
+      harness.call('orchestration.send', params, {
+        runtime: mail.runtime,
+        orchestrationCaller: sessionCaller,
+        orchestrationMutation: mutation?.identity,
+        recordMutationReceipt: mutation?.recordReceipt,
+        checkpointMutationReceipt: mutation?.checkpointReceipt,
+        pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+        markMutationEffectPossible: mutation?.markEffectPossible,
+        replayedMutationReceipt: mutation?.replayedReceipt
+      })
+
+    // Attempt 1: turn delivers, commit lands, but both initial & immediate recovery fail with items_unavailable.
+    const first = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequest,
+      params,
+      invoke,
+      'fp-cli-uncertain',
+      sessionCaller
+    )
+
+    expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+    expect(first).toMatchObject({
+      handover: {
+        delivered: true,
+        targetChatId: RANGER_CHAT,
+        itemTransferUncertain: {
+          number: itemNumber,
+          uid,
+          code: 'items_unavailable',
+          reason: expect.stringMatching(/timed out/i)
+        }
+      },
+      next: expect.stringContaining(`orca bot item show ${itemNumber}`)
+    })
+    expect(first).not.toMatchObject({ handover: { itemNotTransferred: expect.anything() } })
+    expect(first).not.toMatchObject({ handover: { transferredItem: expect.anything() } })
+    expect(first).not.toHaveProperty('__orcaHandoverItemRecovery')
+    if (first && typeof first === 'object' && 'next' in first && typeof first.next === 'string') {
+      expect(first.next).toMatch(/do not resend/i)
+      expect(first.next).toMatch(/blindly reassign/i)
+    }
+
+    // Attempt 2: DB worker returns (even if bot is paused!) -> same-request retry recovers transferredItem without resending!
+    workerUnavailable = false
+    mail.bots[0]!.paused = true
+    const recovered = await new OrchestrationMutationExecutor(mail.runtime).run(
+      { ...rpcRequest, orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION },
+      params,
+      invoke,
+      'fp-cli-uncertain',
+      sessionCaller
+    )
+    mail.bots[0]!.paused = false
+
+    expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+    expect(recovered).toMatchObject({
+      handover: {
+        delivered: true,
+        targetChatId: RANGER_CHAT,
+        transferredItem: {
+          number: itemNumber,
+          uid,
+          previousChatId: RANGER_THREAD
+        }
+      },
+      mutation: { requestId, replayed: true }
+    })
+    expect(recovered).not.toMatchObject({ handover: { itemTransferUncertain: expect.anything() } })
+    expect(recovered).not.toMatchObject({ handover: { itemNotTransferred: expect.anything() } })
+    expect(items.events(uid, 0, 20).filter((e) => e.kind === 'reassigned')).toHaveLength(1)
+
+    // Attempt 3: upgraded durable receipt replays cleanly without invoking the handler again.
+    const settledReplay = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequest,
+      params,
+      () => {
+        throw new Error('settled handover receipt should replay without observing again')
+      },
+      'fp-cli-uncertain',
+      sessionCaller
+    )
+    expect(settledReplay).toMatchObject({
+      handover: { delivered: true, transferredItem: { number: itemNumber, uid } },
+      mutation: { requestId, replayed: true }
+    })
+  })
+
+  it('keeps itemTransferUncertain while DB stays unavailable and resolves to definite itemNotTransferred if uncommitted item moved concurrently', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const concurrentChat = '88888888-8888-4888-8888-888888888888'
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Uncommitted then moved concurrently',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const itemNumber = items.get(uid)!.number
+    const baseRemote = memoryBotItemsRemote(items)
+    let workerUnavailable = true
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
+      ...baseRemote,
+      reassign: async (...args) => {
+        if (workerUnavailable) {
+          throw new BotItemError('items_unavailable', 'DB worker unreachable.')
+        }
+        return baseRemote.reassign(...args)
+      }
+    })
+
+    const requestId = '66666666-7777-4888-8999-000000000000'
+    const params = {
+      from: `orca_session_id:${RANGER_THREAD}`,
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(itemNumber),
+      type: 'handover' as const,
+      subject: 'Uncommitted uncertain then concurrent move'
+    }
+    const rpcRequest = {
+      id: requestId,
+      authToken: 'test-auth-token',
+      method: 'orchestration.send',
+      orchestrationRequestId: requestId,
+      params
+    }
+    const sessionCaller = caller(RANGER_THREAD)
+    const invoke = (mutation: Parameters<Parameters<OrchestrationMutationExecutor['run']>[2]>[0]) =>
+      harness.call('orchestration.send', params, {
+        runtime: mail.runtime,
+        orchestrationCaller: sessionCaller,
+        orchestrationMutation: mutation?.identity,
+        recordMutationReceipt: mutation?.recordReceipt,
+        checkpointMutationReceipt: mutation?.checkpointReceipt,
+        pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+        markMutationEffectPossible: mutation?.markEffectPossible,
+        replayedMutationReceipt: mutation?.replayedReceipt
+      })
+
+    // Attempt 1: DB down -> uncertain.
+    const first = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequest,
+      params,
+      invoke,
+      'fp-cli-uncertain-2',
+      sessionCaller
+    )
+    expect(first).toMatchObject({
+      handover: {
+        delivered: true,
+        itemTransferUncertain: { number: itemNumber, code: 'items_unavailable' }
+      }
+    })
+
+    // Attempt 2: DB still down -> stays uncertain without resending.
+    const stillUncertain = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequest,
+      params,
+      invoke,
+      'fp-cli-uncertain-2',
+      sessionCaller
+    )
+    expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+    expect(stillUncertain).toMatchObject({
+      handover: {
+        delivered: true,
+        itemTransferUncertain: { number: itemNumber, code: 'items_unavailable' }
+      },
+      mutation: { requestId, replayed: true }
+    })
+
+    // Attempt 3: DB returns, but another actor moved the item to concurrentChat -> settles to definite itemNotTransferred without overwriting concurrentChat.
+    items.reassign(
+      uid,
+      { kind: 'bot', botId: 'ranger', name: 'Ranger', chatId: concurrentChat },
+      rangerActor,
+      {},
+      2_000
+    )
+    workerUnavailable = false
+    const settled = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequest,
+      params,
+      invoke,
+      'fp-cli-uncertain-2',
+      sessionCaller
+    )
+    expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+    expect(settled).toMatchObject({
+      handover: {
+        delivered: true,
+        targetChatId: RANGER_CHAT,
+        itemNotTransferred: { number: itemNumber, uid, code: 'item_changed' }
+      },
+      mutation: { requestId, replayed: true }
+    })
+    expect(settled).not.toMatchObject({ handover: { itemTransferUncertain: expect.anything() } })
+    expect(items.get(uid)?.chatId).toBe(concurrentChat)
   })
 
   it('reports transferredItem even when post-commit store.get fails after reassign succeeds', async () => {

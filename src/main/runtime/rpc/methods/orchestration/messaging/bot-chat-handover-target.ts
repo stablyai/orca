@@ -276,9 +276,14 @@ export async function validateHandoverItem(
   }
 }
 
+export type HandoverItemTransferSource = Pick<
+  AuthorizedHandoverSource,
+  'bot' | 'chatId' | 'chatTitle' | 'actor' | 'rootOf'
+>
+
 export async function transferHandoverItemAfterDelivery(
   context: RpcContext,
-  source: AuthorizedHandoverSource,
+  source: HandoverItemTransferSource,
   validated: HandoverCheckpointItem,
   target: { chatId: string; sessionId: string; title: string | null },
   subject: string,

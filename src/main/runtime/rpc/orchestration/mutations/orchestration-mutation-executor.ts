@@ -21,10 +21,10 @@ import {
   EFFECT_FREE_WORKER_DONE_CHECKPOINT,
   getPendingWorkerStartRecovery,
   hashCanonical,
+  hasReplayObservationMetadata,
   isCheckpointResumedMutation,
   isResumablePendingWorkerDone,
   markReplayedPromptIncarnationReplaced,
-  readMutationReplayNudge,
   readPromptBasePayloadHash,
   readPendingCheckpoint,
   readPromptBindingPayloadHash,
@@ -158,7 +158,7 @@ export class OrchestrationMutationExecutor {
       if (
         receipt !== expectedReceipt ||
         method !== 'orchestration.send' ||
-        !readMutationReplayNudge(result)
+        !hasReplayObservationMetadata(result)
       ) {
         db.mutationReceipts.completeMutationReceipt({ ...identity, receipt, expectedReceipt })
       }
