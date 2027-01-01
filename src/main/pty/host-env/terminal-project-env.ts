@@ -33,6 +33,8 @@ function isForwardableWslEnvKey(
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && env[key] === requestedEnv[key]
 }
 
+const PROXY_ENV_KEY_SET = new Set(PROXY_ENVIRONMENT_KEYS.map((key) => key.toUpperCase()))
+
 /** wsl.exe imports only the variables WSLENV names. */
 function forwardProjectEnvToWsl(
   projectEnv: Record<string, string>,
@@ -62,13 +64,26 @@ export function forwardLaunchEnvToWsl(
     launch?.agent === 'claude' || launch?.agent === 'claude-agent-teams'
       ? launch.agentEnv
       : undefined
-  const keys = Object.keys(requestedEnv)
+  // 显式代理变量会同步到另一个大小写别名，WSL 也需要转发这个合成出来的别名。
+  const requested: Record<string, string> = { ...requestedEnv }
+  for (const [key, value] of Object.entries(requestedEnv)) {
+    const upper = key.toUpperCase()
+    if (!PROXY_ENV_KEY_SET.has(upper)) {
+      continue
+    }
+    for (const alias of PROXY_ENVIRONMENT_KEYS) {
+      if (alias.toUpperCase() === upper && !Object.hasOwn(requestedEnv, alias)) {
+        requested[alias] = value
+      }
+    }
+  }
+  const keys = Object.keys(requested)
     .filter((key) => {
       const upper = key.toUpperCase()
       if (
         WSLENV_EXCLUDED_KEYS.has(upper) ||
         upper.startsWith('ORCA_') ||
-        !isForwardableWslEnvKey(key, requestedEnv, env)
+        !isForwardableWslEnvKey(key, requested, env)
       ) {
         return false
       }
@@ -101,8 +116,6 @@ export async function resolveTerminalProjectEnv(
   return env
 }
 
-const PROXY_ENV_KEY_SET = new Set(PROXY_ENVIRONMENT_KEYS.map((key) => key.toUpperCase()))
-
 /** 显式代理变量的大小写别名保持一致；只显式给出一个别名时，另一个别名跟随它。 */
 function applyExplicitProxyAliases(
   target: Record<string, string> | undefined,
@@ -114,9 +127,14 @@ function applyExplicitProxyAliases(
   const explicit = new Map<string, string>()
   for (const [key, value] of Object.entries(explicitEnv)) {
     const upper = key.toUpperCase()
-    if (PROXY_ENV_KEY_SET.has(upper) && !explicit.has(key)) {
-      explicit.set(key, value)
+    if (!PROXY_ENV_KEY_SET.has(upper)) {
+      continue
     }
+    // 与 buildLaunchProxyEnv 一致：非 Windows 忽略混合大小写键。
+    if (process.platform !== 'win32' && key !== upper && key !== upper.toLowerCase()) {
+      continue
+    }
+    explicit.set(key, value)
   }
   if (explicit.size === 0) {
     return
@@ -150,8 +168,14 @@ function overrideProjectProxyEnv(
   }
   const explicitProxyKeys = new Set(
     Object.keys(explicitEnv ?? {})
+      .filter((key) => {
+        const upper = key.toUpperCase()
+        if (!PROXY_ENV_KEY_SET.has(upper)) {
+          return false
+        }
+        return process.platform === 'win32' || key === upper || key === upper.toLowerCase()
+      })
       .map((key) => key.toUpperCase())
-      .filter((key) => PROXY_ENV_KEY_SET.has(key))
   )
   const projectProxyKeys = Object.keys(projectEnv).filter((key) =>
     PROXY_ENV_KEY_SET.has(key.toUpperCase())

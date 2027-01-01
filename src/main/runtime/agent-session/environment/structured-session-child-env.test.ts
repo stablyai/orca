@@ -142,3 +142,31 @@ it('keeps an account proxy variable explicit over the project proxy', () => {
   expect(merged.env.HTTPS_PROXY).toBe('http://project.example.com:3128')
   expect(merged.env.https_proxy).toBe('http://project.example.com:3128')
 })
+
+it('ignores mixed-case proxy keys as explicit provenance on non-Windows', () => {
+  const overlay = structuredAgentLaunchEnv(
+    'codex',
+    {
+      httpProxyUrl: 'http://global.example.com:8080',
+      httpProxyBypassRules: 'global.internal'
+    },
+    { Http_Proxy: 'http://mixed.example.com:7000' },
+    'linux'
+  )
+
+  const merged = mergeSessionEnvironment(
+    {
+      HTTP_PROXY: 'http://project.example.com:3128',
+      HTTPS_PROXY: 'http://project.example.com:3128',
+      http_proxy: 'http://project.example.com:3128',
+      https_proxy: 'http://project.example.com:3128'
+    },
+    { ...overlay },
+    [],
+    'linux',
+    overlay
+  )
+
+  expect(merged.env.HTTP_PROXY).toBe('http://project.example.com:3128')
+  expect(merged.env.http_proxy).toBe('http://project.example.com:3128')
+})

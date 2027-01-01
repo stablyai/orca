@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { injectTerminalProjectEnv } from './terminal-project-env'
+import { forwardLaunchEnvToWsl, injectTerminalProjectEnv } from './terminal-project-env'
 
 const projectProxy = {
   HTTP_PROXY: 'http://project.example.com:3128',
@@ -65,4 +65,16 @@ it('mirrors a single explicit proxy alias to the other spelling before project d
   expect(env.HTTP_PROXY).toBe('http://launch.example.com:9000')
   expect(env.http_proxy).toBe('http://launch.example.com:9000')
   expect(env.HTTPS_PROXY).toBe('http://project.example.com:3128')
+})
+
+it('lists the synthesized explicit proxy alias in WSLENV', () => {
+  const spawnOptions = { env: { ...globalProxy } }
+  const explicitEnv = { HTTP_PROXY: 'http://launch.example.com:9000' }
+
+  injectTerminalProjectEnv(projectProxy, spawnOptions, spawnOptions.env, explicitEnv)
+  forwardLaunchEnvToWsl(explicitEnv, spawnOptions.env ?? {})
+
+  const wslenv = spawnOptions.env?.WSLENV ?? ''
+  expect(wslenv.split(':')).toContain('HTTP_PROXY/u')
+  expect(wslenv.split(':')).toContain('http_proxy/u')
 })
