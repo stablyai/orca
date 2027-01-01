@@ -4,7 +4,7 @@ import {
   hostedReviewPushTargetLookupsInFlight
 } from './hosted-review-push-target'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { getActiveExecutionHostIdForWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -18,7 +18,7 @@ export function createEnsureHostedReviewPushTarget(
     if (!ownerTarget) {
       return
     }
-    const executionHostId = getRuntimeTargetHostId(ownerTarget)
+    const executionHostId = getActiveExecutionHostIdForWorktree(get(), worktreeId)
     const worktree = get().getKnownWorktreeById(worktreeId, executionHostId)
     if (!worktree || worktree.pushTarget) {
       return
