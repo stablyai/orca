@@ -46,8 +46,23 @@ export function editorBufferSiblingViewIds(
   return editorBufferViewIds(index, editorBufferIdOfView(index, viewId))
 }
 
-export function isLastEditorBufferView(index: EditorBufferViewIndex, viewId: string): boolean {
-  return editorBufferSiblingViewIds(index, viewId).every((id) => id === viewId)
+type OpenBufferViews = EditorBufferViewIndex & {
+  openFiles: readonly Pick<OpenFile, 'id' | 'hostBrowse'>[]
+}
+
+/** The views unsaved text can live on in: an Explorer Host tab is never saved, so it holds none. */
+export function textKeepingSiblingViewIds(
+  state: OpenBufferViews,
+  viewId: string
+): readonly string[] {
+  return editorBufferSiblingViewIds(state, viewId).filter(
+    (id, _, { length }) =>
+      length === 1 || !state.openFiles.some((file) => file.id === id && file.hostBrowse === true)
+  )
+}
+
+export function isLastEditorBufferView(state: OpenBufferViews, viewId: string): boolean {
+  return textKeepingSiblingViewIds(state, viewId).every((id) => id === viewId)
 }
 
 /** The index that puts each tab on the record `recordIdOf` names, with no joins. */

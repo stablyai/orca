@@ -16,7 +16,7 @@ import {
   unseenMovedText
 } from '../../slices/editor/hydration/moved-project-edits'
 import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
-import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
+import { textKeepingSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import type { AppState } from '../../types'
@@ -221,9 +221,10 @@ export function buildLayoutFrameStorePatch(
     builtFileIds.has(id) || stillShown.has(id) || pendingEntities.has(id) || editorElsewhere(id)
   const { editorBufferIdOf = {}, editorBufferViews = {} } = state
   const isInOtherView = ({ id }: OpenFile): boolean =>
-    editorBufferSiblingViewIds({ editorBufferIdOf, editorBufferViews }, id).some(
-      (view) => view !== id && isDrawn(view)
-    )
+    textKeepingSiblingViewIds(
+      { openFiles: state.openFiles, editorBufferIdOf, editorBufferViews },
+      id
+    ).some((view) => view !== id && isDrawn(view))
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []

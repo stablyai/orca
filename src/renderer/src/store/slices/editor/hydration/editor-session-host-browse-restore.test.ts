@@ -22,6 +22,7 @@ import { remapOpenEditorTabsForPathChange } from '@/lib/editor/file-operations/r
 import { editorMoveOwnerFromContext } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { needsSavePromptOnClose } from '../buffers/editor-buffer-close-rule'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
@@ -234,6 +235,60 @@ it('a Host file renamed from another workspace stays out of the save', async () 
     '/home/allen/NOTES.md'
   ])
   expect(filesSavedByMain()).toEqual([WORKSPACE_FILE])
+})
+
+it('unsaved text in a writable tab is asked about although a Host tab shows the same file', async () => {
+  const store = prepareStore()
+  await openWorkspaceAndHostFiles(store)
+  const ownWorktreeId = 'repo-2::/home/allen'
+  store.setState((state) => ({
+    repos: [...state.repos, { ...state.repos[0]!, id: 'repo-2', path: '/home/allen' }],
+    worktreesByRepo: {
+      ...state.worktreesByRepo,
+      'repo-2': [makeWorktree({ id: ownWorktreeId, repoId: 'repo-2', path: '/home/allen' })]
+    }
+  }))
+  store.getState().openFile(
+    {
+      filePath: HOST_FILE,
+      relativePath: 'README.md',
+      worktreeId: ownWorktreeId,
+      language: 'markdown',
+      mode: 'edit',
+      runtimeEnvironmentId: null
+    },
+    { preview: false, suppressActiveRuntimeFallback: true }
+  )
+  await main?.settle()
+  const writable = store.getState().openFiles.find((file) => file.worktreeId === ownWorktreeId)!
+  store.getState().setEditorDraft(writable.id, 'unsaved')
+  store.getState().markFileDirty(writable.id, true)
+
+  // The two share one buffer, and only the writable tab's text is ever saved.
+  expect(store.getState().openFiles.find((file) => file.hostBrowse)?.isDirty).toBe(true)
+  expect(needsSavePromptOnClose(store.getState(), writable.id)).toBe(true)
+})
+
+it('a Host link to a file already open writable leaves its path and access alone', async () => {
+  const store = prepareStore()
+  await openWorkspaceAndHostFiles(store)
+  const before = store.getState().openFiles[0]
+  store.getState().openFile(
+    {
+      filePath: WORKSPACE_FILE,
+      relativePath: WORKSPACE_FILE,
+      worktreeId: WORKTREE_ID,
+      language: 'typescript',
+      mode: 'edit',
+      readOnly: true,
+      hostBrowse: true,
+      terminalArtifactGrantId: 'grant-1',
+      runtimeEnvironmentId: null
+    },
+    { preview: true, suppressActiveRuntimeFallback: true }
+  )
+  await main?.settle()
+  expect(store.getState().openFiles[0]).toEqual(before)
 })
 
 it('a Host file reopened writable is saved by the paired server that holds its tab', async () => {

@@ -227,7 +227,8 @@ export function sendReusedEditorTabToLayoutOwner(
     ? serverLayoutApplyRoute(file.runtimeEnvironmentId, tab.worktreeId)
     : null
   const serverLayout = server?.serverLayout?.()
-  const serverTab = serverLayout?.tabs.find((entry) => entry.id === server?.serverTabId(tab.id))
+  const serverTabId = server?.serverTabId(tab.id)
+  const serverTab = serverLayout?.tabs.find((entry) => entry.id === serverTabId)
   if (
     content.file &&
     !content.view &&

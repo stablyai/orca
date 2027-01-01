@@ -85,8 +85,14 @@ export function FileExplorerHostList({
       // Tree shortcuts (Delete, rename, paste) act on the hidden tree's selection.
       data-ignore-file-explorer-keys="true"
     >
-      {browser.canNavigateUp ? (
-        <button type="button" className={ROW_CLASS} onClick={browser.navigateUp}>
+      {browser.hasParent ? (
+        // Stays while loading: without it a double-click's second half would hit the next row.
+        <button
+          type="button"
+          className={ROW_CLASS}
+          disabled={!browser.canNavigateUp}
+          onClick={browser.navigateUp}
+        >
           <CornerLeftUp className="size-3 shrink-0 text-muted-foreground" />
           <span className="truncate">
             {t('fileExplorer.host.parentDirectory', 'Parent directory')}

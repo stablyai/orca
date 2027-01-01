@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import { useAppStore } from '@/store'
+import { createDesktopEditorEntityIdResolver } from './server-layout-editor-ids'
+import { translateRemoteClientLayoutCommand } from './server-remote-client-apply'
 import {
   ENV,
   LEAF_ID,
@@ -71,5 +75,27 @@ describe('server layout apply routing', () => {
     expect(ws?.change === 'records' && ws.workspace?.browserPagesByWorkspace).toBeUndefined()
     expect(translator.serverLayout(WT)?.browserPagesByWorkspace).toBeUndefined()
     expect(translator.serverLayout(WT)?.editorDrafts).toBeUndefined()
+  })
+
+  it('a renamed Host file, which no server record names, comes back under the id this window gave it', () => {
+    const idOf = (path: string) => ownedEditorFileId(path, WT, ENV)
+    const layout = serverLayout([])
+    const command = translateRemoteClientLayoutCommand(
+      {
+        type: 'renameEditorFiles',
+        renames: [{ fileId: idOf('/out/x.txt'), newFileId: idOf('/out/y.txt') }]
+      },
+      WT,
+      {
+        environmentId: ENV,
+        serverTabId: (id) => id,
+        desktopTabId: (id) => id,
+        redraw: () => {},
+        serverLayout: () => layout
+      },
+      useAppStore.getState()
+    )
+    const renamed = command?.type === 'renameEditorFiles' ? command.renames[0]!.newFileId : ''
+    expect(createDesktopEditorEntityIdResolver(layout, ENV)(renamed)).toBe(idOf('/out/y.txt'))
   })
 })

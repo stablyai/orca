@@ -13,6 +13,10 @@ export function refreshExistingOpenFile(args: {
   operationProvenance: OpenFile['operationProvenance']
 }): OpenFile | null {
   const { existing, file, options, runtimeEnvironmentId, operationProvenance } = args
+  // Why: a Host-mode open only focuses a writable tab; a link's path and grant must not replace its own.
+  if (file.hostBrowse === true && existing.readOnly !== true) {
+    return null
+  }
   const updatedPreview = args.isPreview ? existing.isPreview : false
   const nextExternalSshTargetId = file.externalSshTargetId ?? existing.externalSshTargetId
   const refreshExternalSshProvenance = file.externalSshTargetId !== undefined
@@ -32,13 +36,13 @@ export function refreshExistingOpenFile(args: {
   const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
   // Why: a Host-mode open only focuses an existing View Log tab; it must not end its
   // live tail or make it session-only.
-  const hostOpenOfReadOnlyTab = file.hostBrowse === true && nextReadOnly === true
-  const nextLiveTail = hostOpenOfReadOnlyTab
+  const isHostOpen = file.hostBrowse === true
+  const nextLiveTail = isHostOpen
     ? existing.liveTail
     : file.liveTail === true && nextReadOnly === true
       ? true
       : undefined
-  const nextHostBrowse = hostOpenOfReadOnlyTab && existing.hostBrowse === true ? true : undefined
+  const nextHostBrowse = isHostOpen ? existing.hostBrowse : undefined
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||

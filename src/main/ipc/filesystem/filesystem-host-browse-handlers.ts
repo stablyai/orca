@@ -32,13 +32,16 @@ export async function resolveHostBrowseEntry(
   const { root } = parse(targetPath)
   const isLetteredShare = isUncBrowsePath(realPath) && !isUncBrowsePath(targetPath)
   const realRoot = workspaceRoot ? await realpath(workspaceRoot).catch(() => null) : null
+  // Both are spelled as on disk, so another case past the drive is another folder, which Windows allows.
+  const driveEnd = parse(realRoot ?? '').root.length
+  const isSameCase = realPath.slice(driveEnd).startsWith((realRoot ?? '').slice(driveEnd))
   return {
     kind: target.isDirectory() ? 'directory' : target.isFile() ? 'file' : 'unsupported',
     realPath: isLetteredShare
       ? withMappedDriveLetter(realPath, root, await realpath(root))
       : realPath,
     workspaceRelativePath:
-      realRoot && (await isDescendantOrEqualAsync(realPath, realRoot))
+      realRoot && isSameCase && (await isDescendantOrEqualAsync(realPath, realRoot))
         ? relativePathInsideRoot(realRoot, realPath)
         : null
   }

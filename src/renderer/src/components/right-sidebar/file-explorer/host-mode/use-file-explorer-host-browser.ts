@@ -31,6 +31,7 @@ export type FileExplorerHostBrowser = {
   /** `loading` without flicker, for visible spinners. */
   showLoading: boolean
   error: string | null
+  hasParent: boolean
   canNavigateUp: boolean
   navigate: (dirPath: string) => void
   navigateUp: () => void
@@ -170,7 +171,8 @@ export function useFileExplorerHostBrowser({
   const parent = currentPath
     ? parentHostBrowsePath(currentPath, listing?.pathFlavor ?? 'posix')
     : null
-  const canNavigateUp = !loading && currentPath !== null && parent !== currentPath
+  const hasParent = currentPath !== null && parent !== currentPath
+  const canNavigateUp = !loading && hasParent
 
   const navigateUp = useCallback(() => {
     if (canNavigateUp && parent) {
@@ -269,6 +271,7 @@ export function useFileExplorerHostBrowser({
       loading,
       showLoading,
       error,
+      hasParent,
       canNavigateUp,
       navigate,
       navigateUp,
@@ -280,6 +283,7 @@ export function useFileExplorerHostBrowser({
       loading,
       showLoading,
       error,
+      hasParent,
       canNavigateUp,
       navigate,
       navigateUp,
