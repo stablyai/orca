@@ -116,7 +116,7 @@ export async function startInstallLockHolder(
     // Require two extra sessions beside the holder so MaxSessions 1-2 keep today's rules.
     const timeout = AbortSignal.timeout(HOLDER_ANSWER_TIMEOUT_MS)
     const probeSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
-    const probeCmd = `echo ${HOLDER_PROBE_READY}; IFS= read -r _`
+    const probeCmd = `echo; echo ${HOLDER_PROBE_READY}; IFS= read -r _`
     const spare = await conn.exec(probeCmd, { signal: probeSignal }).catch(() => null)
     let ok = false
     if (spare) {

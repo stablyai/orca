@@ -63,7 +63,7 @@ export function installLockHolderCommand(lockDir: string, owner: InstallLockOwne
     `if ( exec 8<${holder} && flock -x -n 8 ) 2>/dev/null; then exit 0; fi;`,
     `${ownsLock} || exit 0;`,
     `printf '%s' "$$" > ${quotePosixShell(`./${HOLDER_PID_FILENAME}`)} 2>/dev/null || exit 0;`,
-    `echo ${INSTALL_LOCK_HOLDER_READY};`,
+    `echo; echo ${INSTALL_LOCK_HOLDER_READY};`,
     `IFS= read -r holder_go && [ "$holder_go" = ${INSTALL_LOCK_HOLDER_MARK} ] && ${ownsLock} || exit 0;`,
     `printf ${HOLDER_MARKER} >&9 || exit 0;`,
     `echo ${INSTALL_LOCK_HOLDER_HELD};`,

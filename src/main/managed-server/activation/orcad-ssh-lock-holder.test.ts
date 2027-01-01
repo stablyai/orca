@@ -696,4 +696,24 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       }
     )
   })
+
+  it('starts the holder when login stdout prints text without a trailing newline', async () => {
+    const remoteHome = makeTempDir('orca-ssh-banner-no-nl-')
+    const lockDir = orcadActivationFenceLockDir(LINUX_HOST, remoteHome)
+    const base = createShSshTransport()
+    const conn: OrcadHostTransport = {
+      ...base.conn,
+      exec: (command, opts) => base.conn.exec(`printf 'welcome'; ${command}`, opts)
+    }
+    await withOrcadActivationLock(
+      { conn, host: LINUX_HOST, remoteHome, signal: AbortSignal.timeout(2_000) },
+      async () => {
+        expect(readFileSync(join(lockDir, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('held')
+      },
+      () => {
+        throw new Error('should acquire lock')
+      }
+    )
+    await vi.waitFor(() => expect(base.openChannels.size).toBe(0))
+  })
 })
