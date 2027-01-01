@@ -394,16 +394,22 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     const [owed] = rig.items.owedMail(0).mails
     expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
     const stoppedIn = async (messageId: string) => {
-      const turn = {
+      const turn: Parameters<typeof readStoppedItem>[1] = {
         botId: BOT_ID,
         sessionId: HOME,
         access: { kind: 'people', accounts: null },
         agent: undefined,
         from: {
           kind: 'agent',
-          orchestration: { message: 'mail-notice', messages: [{ messageId }] }
+          senders: [],
+          orchestration: {
+            message: 'mail-notice',
+            mailbox: HOME,
+            dispatchId: null,
+            messages: [{ messageId, runId: '', from: '' }]
+          }
         }
-      } as never
+      }
       return (await readStoppedItem(rig.runtime, turn, () => (chatId) => chatId)([])).next?.title
     }
     expect(await stoppedIn(botItemMailId(owed!.id))).toBeUndefined()
