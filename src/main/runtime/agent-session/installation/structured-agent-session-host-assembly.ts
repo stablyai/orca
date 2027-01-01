@@ -327,6 +327,7 @@ export async function installOnJournal(
     | undefined
   let stopAccountRecovery: (() => void) | undefined
   let stopTurnAttention: (() => void) | undefined
+  let stopLifecycleEvents: (() => void) | undefined
   let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let stopCustomAcpSync: (() => void) | undefined
@@ -337,6 +338,7 @@ export async function installOnJournal(
     stopCodexProofPruning()
     turnAttention?.stop()
     stopTurnAttention?.()
+    stopLifecycleEvents?.()
     const namingStopped = providerNaming.stop()
     detachCatalog?.()
     stopCustomAcpSync?.()
@@ -365,6 +367,23 @@ export async function installOnJournal(
         includePrompts: true,
         includeRaisedTogether: true,
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
+      })
+    }
+    if (deps.onStructuredTurnLifecycle) {
+      const installed = host
+      const onLifecycle = deps.onStructuredTurnLifecycle
+      stopLifecycleEvents = installed.subscribeTurnCompletions({
+        id: 'host-agent-lifecycle',
+        includePrompts: true,
+        includeRaisedTogether: true,
+        emit: (event) => {
+          if (event.type === 'end') {
+            return
+          }
+          const sessionId =
+            event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
+          onLifecycle(event, installed.readStatusSummary(sessionId) ?? null)
+        }
       })
     }
     installAgentSessionAttachments({

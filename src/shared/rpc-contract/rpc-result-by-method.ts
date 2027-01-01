@@ -32,6 +32,7 @@ import type { LinearRpcResults } from './linear/linear-rpc-results'
 import type { LinkPreviewRpcResults } from './link-preview/link-preview-rpc-results'
 import type { McpServerRpcResults } from './mcp-servers-rpc-results'
 import type { OrchestrationRpcResults } from './orchestration/orchestration-rpc-results'
+import type { OutboundWebhookRpcResults } from './outbound-webhooks/outbound-webhooks-rpc-results'
 import type { PairedServerAskRpcResults } from './paired-server-asks-rpc-results'
 import type { PluginRpcResults } from './plugins/plugin-rpc-results'
 import type { PreflightRpcResults } from './preflight/preflight-rpc-results'
@@ -101,6 +102,7 @@ export type RpcResultByMethod = AccountRpcResults &
   ThreadRpcResults &
   OrcaAccountRpcResults &
   OrchestrationRpcResults &
+  OutboundWebhookRpcResults &
   PairedServerAskRpcResults &
   PairingRpcResults &
   PluginRpcResults &

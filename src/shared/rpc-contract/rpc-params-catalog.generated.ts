@@ -929,6 +929,13 @@ import {
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
+  OutboundWebhookDeleteParams,
+  OutboundWebhookListParams,
+  OutboundWebhookRegisterParams,
+  OutboundWebhookTestParams,
+  OutboundWebhookUpdateParams
+} from './outbound-webhooks/outbound-webhooks-params'
+import {
   PairedServerAskDecideParams,
   PairedServerAskListParams,
   PairedServerServersParams,
@@ -2493,6 +2500,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'orchestration.workerTranscript': WorkerTranscriptParams,
+  'outboundWebhooks.delete': OutboundWebhookDeleteParams,
+  'outboundWebhooks.list': OutboundWebhookListParams,
+  'outboundWebhooks.register': OutboundWebhookRegisterParams,
+  'outboundWebhooks.test': OutboundWebhookTestParams,
+  'outboundWebhooks.update': OutboundWebhookUpdateParams,
   'pairedServerAsks.decide': PairedServerAskDecideParams,
   'pairedServerAsks.list': PairedServerAskListParams,
   'pairedServerAsks.servers': PairedServerServersParams,

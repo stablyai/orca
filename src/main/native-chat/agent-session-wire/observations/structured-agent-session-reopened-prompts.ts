@@ -1,4 +1,5 @@
 import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
+import type { AgentSessionPromptKind } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import {
   onlyQuestions,
   PROMPT_ATTENTION_HOLD_MS,
@@ -16,7 +17,12 @@ export class ReopenedPrompts {
   // `open`: the prompts the chat was opened with, still open and not asked again yet.
   private readonly chats = new Map<
     string,
-    { chat: Chat; open: string[]; onlyQuestions?: boolean }
+    {
+      chat: Chat
+      open: string[]
+      onlyQuestions?: boolean
+      promptKinds?: Readonly<Record<string, AgentSessionPromptKind>>
+    }
   >()
 
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -30,13 +36,17 @@ export class ReopenedPrompts {
     >
   ) {}
 
-  observe(chat: Chat, { pendingPromptIds, summary }: StructuredAgentSessionStatusState): void {
+  observe(
+    chat: Chat,
+    { pendingPromptIds, pendingPromptKinds, summary }: StructuredAgentSessionStatusState
+  ): void {
     const known = this.chats.get(chat.sessionId)?.open
     const open = pendingPromptIds.filter((id) => !known || known.includes(id))
     this.chats.set(chat.sessionId, {
       chat,
       open,
-      onlyQuestions: summary.attentionAsksOnlyQuestions
+      onlyQuestions: summary.attentionAsksOnlyQuestions,
+      promptKinds: pendingPromptKinds
     })
   }
 
@@ -61,7 +71,14 @@ export class ReopenedPrompts {
       const promptId = known?.open.splice(0)[0]
       if (known && promptId !== undefined) {
         const asks = onlyQuestions(known.onlyQuestions)
-        const prompt = { ...known.chat, raisedAt, promptId, ...asks }
+        const promptKind = known.promptKinds?.[promptId]
+        const prompt = {
+          ...known.chat,
+          raisedAt,
+          promptId,
+          ...(promptKind ? { promptKind } : {}),
+          ...asks
+        }
         this.subscribers.broadcast({ type: 'prompt', prompt }, 'reopened')
       }
     }, PROMPT_ATTENTION_HOLD_MS)

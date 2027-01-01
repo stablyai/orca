@@ -9,6 +9,8 @@ import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descri
 import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
+import type { RuntimeEventsPart } from '../../../events/runtime-events-part'
+import type { WebhookDeviceAuthProvider } from '../../../events/outbound-webhooks/outbound-webhook-service'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -32,6 +34,7 @@ type HostPairingIdentityDeps = {
       bots: Pick<RuntimeBotsPart, 'records' | 'phoneAccess'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       browser: Pick<RuntimeBrowserPart, 'republishClientHostedBrowserRows'>
+      events: Pick<RuntimeEventsPart, 'outboundWebhooks'>
     }
   }
   pairedDevicesChanged: (change: PairedDevicesChange) => void
@@ -44,6 +47,7 @@ export class HostPairingIdentity {
   private keypair: E2EEKeypair | null = null
   private failure: PairingOfferUnavailable | null = null
   private descriptor: RuntimeHostDescriptor | null = null
+  private authRevision = 0
 
   constructor(private readonly deps: HostPairingIdentityDeps) {}
 
@@ -92,14 +96,51 @@ export class HostPairingIdentity {
   /** Reads the pairing identity and serves it (or its failure) from here on. */
   load(): PairingIdentityInitialization {
     const identity = this.initialize()
+    ++this.authRevision
     this.registry = identity.ok ? identity.deviceRegistry : null
     this.shareDevices = identity.ok ? identity.botShareDevices : null
     this.keypair = identity.ok ? identity.e2eeKeypair : null
     setThisComputerKey(this.publicKeyB64)
     this.failure = identity.ok ? null : identity.failure
+    const authProvider: WebhookDeviceAuthProvider = {
+      getRevision: () => this.authRevision,
+      peekStatus: (deviceId) =>
+        this.registry ? this.registry.peekWebhookDeviceStatus(deviceId) : 'indeterminate',
+      readFreshSnapshot: async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const registry = this.registry
+          const revisionBefore = this.authRevision
+          if (!registry || !registry.isReadable()) {
+            return { generation: revisionBefore, statusFor: () => 'indeterminate' }
+          }
+          const snapshot = await registry.readWebhookAuthSnapshotAsync()
+          if (this.registry === registry && this.authRevision === revisionBefore) {
+            return { generation: revisionBefore, statusFor: snapshot.statusFor }
+          }
+        }
+        return { generation: this.authRevision, statusFor: () => 'indeterminate' }
+      }
+    }
+    this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(authProvider)
+    if (this.registry?.isReadable()) {
+      void this.deps.runtime.parts.events.outboundWebhooks
+        .reconcileDeviceAccess()
+        .catch((error) =>
+          console.warn('[outbound-webhooks] Startup device reconciliation failed:', error)
+        )
+    }
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
+        const nextRevision = ++this.authRevision
+        this.deps.runtime.parts.events.outboundWebhooks.notePairingStateChanged(nextRevision)
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
+        if (this.registry?.isReadable()) {
+          void this.deps.runtime.parts.events.outboundWebhooks
+            .reconcileDeviceAccess()
+            .catch((error) =>
+              console.warn('[outbound-webhooks] Device change reconciliation failed:', error)
+            )
+        }
       }
       this.deps.pairedDevicesChanged(change)
     })

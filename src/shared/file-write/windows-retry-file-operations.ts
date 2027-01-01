@@ -28,8 +28,14 @@ export function renameFileWithWindowsRetry(
 }
 
 // A synchronous writer may invalidate the payload during backoff, but never between check and rename.
-export async function retryWindowsRenameWithBackoff(tryRename: () => boolean): Promise<boolean> {
+export async function retryWindowsRenameWithBackoff(
+  tryRename: () => boolean,
+  beforeAttempt?: () => Promise<boolean>
+): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
+    if (beforeAttempt && !(await beforeAttempt())) {
+      return false
+    }
     try {
       return tryRename()
     } catch (error) {

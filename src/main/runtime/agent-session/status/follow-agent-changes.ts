@@ -1,10 +1,20 @@
 import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { onHostShutdown } from '../../../host/host-shutdown-state'
+import {
   followAgentPhasesForBots,
   followWorktreeLifecycleForBots
 } from '../../../bots/core/bot-change-notices'
 import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
+import { resolveOutboundWorkspaceLocation } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
+import { getActiveTerminalOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
+import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeParts } from '../../parts/runtime-part-list'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import {
@@ -27,6 +37,108 @@ export function followAgentChanges(parts: RuntimeParts): void {
   agentTransitions.subscribeHostLists((change) =>
     phoneAlerts.terminalAgentPhonePush.observe(change)
   )
+  // Start persisted outbound webhooks immediately on runtime boot and attach terminal turn news.
+  void events.outboundWebhooks.start()
+  const prepareTerminalLifecycle = (
+    paneKey: string,
+    worktreeId: string,
+    connectionId: string | null
+  ) => {
+    if (!events.outboundWebhooks.hasPotentialRecipients()) {
+      return null
+    }
+    const isOwnerPane = agentTransitions.isOwnerWorkPane?.(paneKey, worktreeId) !== false
+    if (!isOwnerPane) {
+      return null
+    }
+    const pty = parts.records.getPtyRecordForPaneKey(paneKey)
+    const terminalHandle = pty
+      ? parts.records.terminalHandles.issuePty(pty)
+      : (parts.records.getTerminalHandleForPaneKey(paneKey) ?? undefined)
+    const wireWorkspaceId = toWireWorkspaceId(worktreeId)
+    const executionHostId = connectionId
+      ? getConnectionExecutionHostId(connectionId)
+      : LOCAL_EXECUTION_HOST_ID
+    const location = resolveOutboundWorkspaceLocation({
+      store: host.store,
+      rawWorkspaceId: wireWorkspaceId,
+      executionHostId
+    })
+    return {
+      paneKey,
+      worktreeId,
+      workspaceId: location.workspaceId,
+      executionHostId: location.executionHostId,
+      terminalHandle,
+      orchestration: getActiveTerminalOrchestrationCorrelation(
+        orchestration.openedDb,
+        terminalHandle,
+        paneKey
+      )
+    }
+  }
+  const publishPreparedTerminalLifecycle = (
+    prepared: NonNullable<ReturnType<typeof prepareTerminalLifecycle>>,
+    row: Parameters<typeof events.agentLifecycle.publishTerminalNews>[0]['row']
+  ): void => {
+    events.agentLifecycle.publishTerminalNews({
+      hostId: host.runtimeId,
+      executionHostId: prepared.executionHostId,
+      workspaceId: prepared.workspaceId,
+      terminalHandle: prepared.terminalHandle,
+      row,
+      orchestration: prepared.orchestration
+    })
+  }
+  const terminalLifecycleNews = new TerminalAgentTurnNews({
+    readHookRow: (paneKey) => agents.agentTransitions.latestRow(paneKey),
+    everyLeadTurn: true,
+    prepare: ({ paneKey, worktreeId, row }) => {
+      try {
+        return prepareTerminalLifecycle(paneKey, worktreeId, row.connectionId)
+      } catch (error) {
+        console.warn('[outbound-webhooks] Failed to prepare terminal lifecycle event:', error)
+        return null
+      }
+    },
+    deliver: (prepared, row) => {
+      if (!prepared || !events.outboundWebhooks.hasPotentialRecipients()) {
+        return
+      }
+      try {
+        if (agentTransitions.isOwnerWorkPane?.(prepared.paneKey, prepared.worktreeId) === false) {
+          return
+        }
+        publishPreparedTerminalLifecycle(prepared, row)
+      } catch (error) {
+        console.warn('[outbound-webhooks] Failed to publish terminal lifecycle event:', error)
+      }
+    },
+    stopped: ({ paneKey, worktreeId, row }) => {
+      try {
+        const prepared = prepareTerminalLifecycle(paneKey, worktreeId, row.connectionId)
+        if (!prepared) {
+          return
+        }
+        publishPreparedTerminalLifecycle(prepared, row)
+      } catch (error) {
+        console.warn(
+          '[outbound-webhooks] Failed to publish stopped terminal lifecycle event:',
+          error
+        )
+      }
+    },
+    setTimer: startUnrefTimeout,
+    onHostStop: onHostShutdown
+  })
+  onHostShutdown(() => terminalLifecycleNews.dispose())
+  agentTransitions.subscribeHostLists((change) => {
+    try {
+      terminalLifecycleNews.observe(change)
+    } catch (error) {
+      console.warn('[outbound-webhooks] Terminal lifecycle observer failed:', error)
+    }
+  })
   followAgentsForBots(parts)
   // A paired computer that comes back is asked again at once, not after its unreachable backoff.
   inputs.orchestrationEnvironmentTransport?.onEnvironmentVerified?.((environmentId) =>

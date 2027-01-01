@@ -17,8 +17,11 @@ import { WorkspaceChangeNotices } from '../workspaces/catalog/workspace-change-n
 import { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-worktree-lifecycle-events'
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
 import { RuntimeWorkspaceNavigation } from '../workspaces/startup/runtime-workspace-navigation'
+import { onHostShutdown } from '../../host/host-shutdown-state'
 import type { RuntimeEvents, RuntimeEventsDeps } from './runtime-events-contract'
 import { StructuredPromptSettlements } from './structured-prompt-settlements'
+import { AgentLifecyclePublisher } from './outbound-webhooks/agent-lifecycle-publisher'
+import { OutboundWebhookService } from './outbound-webhooks/outbound-webhook-service'
 
 export class RuntimeEventsPart implements RuntimeEvents {
   /** First, because the fields below send on it. */
@@ -39,6 +42,8 @@ export class RuntimeEventsPart implements RuntimeEvents {
   readonly promptSettlements = new StructuredPromptSettlements(
     this.mobileNotifications.reconcileStructuredPromptAttention.bind(this.mobileNotifications)
   )
+  readonly agentLifecycle = new AgentLifecyclePublisher()
+  readonly outboundWebhooks: OutboundWebhookService
   readonly agentList = new AgentListVerdictMirror((paneKeys) => this.emitAgentListChanged(paneKeys))
   readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
     getNotifier: () => this.deps.window.notifier,
@@ -51,6 +56,13 @@ export class RuntimeEventsPart implements RuntimeEvents {
     : new WorktreeRowsChanges((event) => this.emitClientEvent(event))
 
   constructor(private readonly deps: RuntimeEventsDeps) {
+    const profileDirectory = deps.host.store?.getProfileStorageDirectory?.() ?? ''
+    this.outboundWebhooks = new OutboundWebhookService({
+      profileDirectory,
+      hostId: () => deps.host.runtimeId
+    })
+    this.agentLifecycle.subscribe((event) => this.outboundWebhooks.dispatchEvent(event))
+    onHostShutdown(() => this.outboundWebhooks.dispose())
     this.workspaceChanges = new WorkspaceChangeNotices({
       getNotifier: () => deps.window.notifier,
       emitClientEvent: (event) => this.emitClientEvent(event),

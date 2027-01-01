@@ -26,6 +26,7 @@ import {
 } from '../journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionAwaitedQuestion, AgentSessionStatusSummary } from '../agent-session-wire'
+import type { AgentSessionPromptKind } from './agent-session-turn-completion-wire'
 import { structuredAgentSessionAwaitedPrompt } from './structured-agent-session-awaited-prompt'
 import { agentJournalLinkageFields } from '../journal/agent-session-journal-producer'
 import { itemBlocks } from './structured-agent-session-item-blocks'
@@ -232,6 +233,7 @@ export function projectStructuredAgentSessionStatusState(
   owesWork: boolean
   /** Item ids of the approvals and questions waiting on the user: what makes the status `attention`. */
   pendingPromptIds: string[]
+  pendingPromptKinds?: Readonly<Record<string, AgentSessionPromptKind>>
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
   const botLatestRequest = botSession ? structuredAgentSessionBotRequestOf(items) : undefined
@@ -289,6 +291,7 @@ export function projectStructuredAgentSessionStatusState(
     )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
+  const pendingPromptKinds = pendingPromptKindsOf(pending)
   return {
     latestRequest,
     owesWork:
@@ -300,6 +303,7 @@ export function projectStructuredAgentSessionStatusState(
         scope
       ),
     pendingPromptIds: pending.map((item) => item.itemId),
+    ...(pendingPromptKinds ? { pendingPromptKinds } : {}),
     summary: {
       status,
       ...(commandOnly ? { commandOnly: true as const } : {}),
@@ -313,4 +317,20 @@ export function projectStructuredAgentSessionStatusState(
       ...structuredAgentSessionAwaitedPrompt(pending)
     }
   }
+}
+
+/** Per-prompt category for currently pending questions and approvals in the same projection. */
+export function pendingPromptKindsOf(
+  pending: readonly AgentJournalRenderItem[]
+): Readonly<Record<string, AgentSessionPromptKind>> | undefined {
+  if (pending.length === 0) {
+    return undefined
+  }
+  const kinds: Record<string, AgentSessionPromptKind> = {}
+  for (const item of pending) {
+    if (item.body.kind === 'question' || item.body.kind === 'approval') {
+      kinds[item.itemId] = item.body.kind
+    }
+  }
+  return Object.keys(kinds).length > 0 ? kinds : undefined
 }

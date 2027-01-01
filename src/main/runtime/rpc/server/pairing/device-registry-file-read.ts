@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hardenExistingSecureFile, isUnreadableError } from '#shared/secure-storage/secure-file'
-import { corruptRegistryCopyExists } from './device-registry-corruption'
+import {
+  corruptRegistryCopyExists,
+  corruptRegistryCopyExistsAsync
+} from './device-registry-corruption'
 import { isPairedRemoteClientDevice, type DeviceEntry } from './device-entry'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { normalizeLoadedDeviceRow } from './device-registry-row-validation'
@@ -21,47 +24,77 @@ export type DeviceRegistryFileRead = {
   corruptFilePending: boolean
 }
 
+function parseDeviceRegistryJson(raw: string, doubtful: boolean): DeviceRegistryFileRead {
+  const parsed: unknown = JSON.parse(raw)
+  if (!Array.isArray(parsed)) {
+    throw new Error('Device registry is not an array')
+  }
+  const devices = parsed
+    .map(normalizeLoadedDeviceRow)
+    .filter((device): device is DeviceEntry => device !== null)
+  // Why: a dropped row may still be some client's credential; set the file aside like a corrupt one.
+  const droppedRows = devices.length !== parsed.length
+  return {
+    devices,
+    unreadable: false,
+    doubtful: doubtful || droppedRows,
+    lostRows: droppedRows,
+    corruptFilePending: droppedRows
+  }
+}
+
+function registryReadFailure(error: unknown, doubtful: boolean): DeviceRegistryFileRead {
+  if (isFileMissing(error)) {
+    return {
+      devices: [],
+      unreadable: false,
+      doubtful,
+      lostRows: false,
+      corruptFilePending: false
+    }
+  }
+  // Permission failure is not emptiness; saving here could erase every paired credential.
+  const unreadable = isUnreadableError(error)
+  // Corruption cannot prove revocation to a keyed client.
+  return {
+    devices: [],
+    unreadable,
+    doubtful: true,
+    lostRows: true,
+    corruptFilePending: !unreadable
+  }
+}
+
 export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFileRead {
   // Quarantined copies block revocation verdicts until removed, even if no rewrite landed.
   const doubtful = corruptRegistryCopyExists(registryPath)
   try {
     hardenExistingSecureFile(registryPath)
-    const parsed: unknown = JSON.parse(readFileSync(registryPath, 'utf-8'))
-    if (!Array.isArray(parsed)) {
-      throw new Error('Device registry is not an array')
-    }
-    const devices = parsed
-      .map(normalizeLoadedDeviceRow)
-      .filter((device): device is DeviceEntry => device !== null)
-    // Why: a dropped row may still be some client's credential; set the file aside like a corrupt one.
-    const droppedRows = devices.length !== parsed.length
-    return {
-      devices,
-      unreadable: false,
-      doubtful: doubtful || droppedRows,
-      lostRows: droppedRows,
-      corruptFilePending: droppedRows
-    }
+    return parseDeviceRegistryJson(readFileSync(registryPath, 'utf-8'), doubtful)
   } catch (error) {
-    if (isFileMissing(error)) {
-      return {
-        devices: [],
-        unreadable: false,
-        doubtful,
-        lostRows: false,
-        corruptFilePending: false
-      }
-    }
-    // Permission failure is not emptiness; saving here could erase every paired credential.
-    const unreadable = isUnreadableError(error)
-    // Corruption cannot prove revocation to a keyed client.
-    return {
-      devices: [],
-      unreadable,
-      doubtful: true,
-      lostRows: true,
-      corruptFilePending: !unreadable
-    }
+    return registryReadFailure(error, doubtful)
+  }
+}
+
+/** Pure read-only async counterpart of `readDeviceRegistryFile` for hot webhook authorization checks. */
+export async function readDeviceRegistryFileAsync(
+  registryPath: string
+): Promise<DeviceRegistryFileRead> {
+  let raw: string | null = null
+  let readError: unknown = null
+  try {
+    raw = await readFile(registryPath, 'utf-8')
+  } catch (error) {
+    readError = error
+  }
+  const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
+  if (readError !== null || raw === null) {
+    return registryReadFailure(readError, doubtful)
+  }
+  try {
+    return parseDeviceRegistryJson(raw, doubtful)
+  } catch (error) {
+    return registryReadFailure(error, doubtful)
   }
 }
 

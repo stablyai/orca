@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { renameSync } from 'node:fs'
-import { chmod, mkdir, open, rename, rm, type FileHandle } from 'node:fs/promises'
+import { chmod, mkdir, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { retryWindowsRenameWithBackoff } from '../file-write/windows-retry-file-operations'
 import {
@@ -10,10 +10,12 @@ import {
   writeSecureFile,
   type SecureFileDurability
 } from './secure-file'
-import { writeRestrictedWindowsFile } from './secure-path-windows-acl'
+import { restrictWindowsFileAsync, writeRestrictedWindowsFile } from './secure-path-windows-acl'
 
 type SecureWriteAsyncOptions = {
   durable?: SecureFileDurability
+  /** Optional async gate run after staging and re-checked before each Windows compatible-mode rename retry. */
+  beforePublish?: () => Promise<boolean>
   shouldPublish?: () => boolean
   onPublished?: () => void
 }
@@ -29,9 +31,30 @@ export async function writeSecureFileAsync(
     if (options.durable === 'compatible') {
       return writeWindowsStagedFileAsync(targetPath, contents, options)
     }
+    if (options.beforePublish && !(await options.beforePublish())) {
+      return false
+    }
     return writeSecureFile(targetPath, contents, options)
   }
   return writeStagedFile(targetPath, contents, options, renameSync)
+}
+
+/** Verifies (and re-hardens if needed) that an existing file on disk is restricted to the current user without sync fs. */
+export async function verifyExistingSecureFileAsync(targetPath: string): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return restrictWindowsFileAsync(targetPath)
+  }
+  try {
+    const before = await stat(targetPath)
+    if ((before.mode & 0o077) === 0) {
+      return true
+    }
+    await chmod(targetPath, 0o600)
+    const after = await stat(targetPath)
+    return (after.mode & 0o077) === 0
+  } catch {
+    return false
+  }
 }
 
 /** POSIX only. Unconditional publication can also move the rename off the main thread. */
@@ -66,6 +89,10 @@ async function writeStagedFile(
       }
     } finally {
       await handle.close()
+    }
+    if (options.beforePublish && !(await options.beforePublish())) {
+      await rm(tmpFile, { force: true })
+      return false
     }
     if (options.shouldPublish && !options.shouldPublish()) {
       await rm(tmpFile, { force: true })
@@ -113,7 +140,7 @@ async function writeWindowsStagedFileAsync(
       options.onPublished?.()
       recordPublishedSecureFile(targetPath, restricted)
       return true
-    })
+    }, options.beforePublish)
     if (!published) {
       await rm(tmpFile, { force: true })
       return false

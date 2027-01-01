@@ -99,6 +99,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'task-id': '--task-id <id>        Task id to include in orchestration payload JSON',
   'task-title': '--task-title <text>    Concise title for an orchestration task',
   'dispatch-id': '--dispatch-id <id>    Dispatch id to include in orchestration payload JSON',
+  'execution-host':
+    '--execution-host <id> Execution host id filter (e.g. local, ssh:<id>, runtime:<id> from `orca worktree list --json`)',
   'files-modified': '--files-modified <csv> Comma-separated files for orchestration payload JSON',
   'report-path': '--report-path <path>  Report path to include in orchestration payload JSON',
   phase: '--phase <text>        Worker phase to include in orchestration payload JSON',
@@ -157,5 +159,14 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
-  format: '--format <png|jpeg>    Screenshot image format'
+  format: '--format <png|jpeg>    Screenshot image format',
+  'grant-webhooks':
+    '--grant-webhooks       Allow the paired runtime client to register, list, update, test and delete outbound webhooks',
+  events: '--events <csv>         Comma-separated agent lifecycle event types',
+  'active-only': '--active-only          Show only active enabled webhooks',
+  'rotate-secret': '--rotate-secret        Generate and save a new signing secret',
+  'secret-stdin': '--secret-stdin         Read custom whsec_ signing secret from stdin',
+  'operation-id': '--operation-id <id>    Caller-scoped idempotency key for webhook registration',
+  'clear-filters': '--clear-filters        Explicitly clear all event filters on the webhook',
+  'clear-name': '--clear-name           Clear the webhook display name'
 }

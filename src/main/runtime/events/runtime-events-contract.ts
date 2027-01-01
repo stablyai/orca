@@ -18,6 +18,8 @@ import type { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/run
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
 import type { RuntimeWorkspaceNavigation } from '../workspaces/startup/runtime-workspace-navigation'
 import type { StructuredPromptSettlements } from './structured-prompt-settlements'
+import type { AgentLifecyclePublisher } from './outbound-webhooks/agent-lifecycle-publisher'
+import type { OutboundWebhookService } from './outbound-webhooks/outbound-webhook-service'
 
 /** The client event bus and the change notices sent on it. */
 export type RuntimeEvents = {
@@ -25,6 +27,8 @@ export type RuntimeEvents = {
   readonly worktreeLifecycleEvents: RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>
   readonly mobileNotifications: RuntimeMobileNotificationController
   readonly promptSettlements: StructuredPromptSettlements
+  readonly agentLifecycle: AgentLifecyclePublisher
+  readonly outboundWebhooks: OutboundWebhookService
   readonly emitClientEvent: (event: RuntimeClientEvent) => void
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps falls back to host marks. */
   readonly agentList: AgentListVerdictMirror

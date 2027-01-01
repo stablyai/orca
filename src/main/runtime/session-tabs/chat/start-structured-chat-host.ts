@@ -1,4 +1,7 @@
+import { isOwnerWork, workPersonOfSession } from '../../../bots/team-share/work-person'
 import { scheduleLazyCompileCacheRelease } from '../../../shutdown-hooks/compile-cache-release'
+import { resolveOutboundWorkspaceLocation } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
+import { getActiveChatOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
@@ -126,6 +129,37 @@ function sessionEventDeps(
       await backfillInstalledBotBackgroundChats(() => bots.wiredBots())
     },
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
-    settleStructuredPrompts: (state) => events.promptSettlements.settle(state)
+    settleStructuredPrompts: (state) => events.promptSettlements.settle(state),
+    onStructuredTurnLifecycle: (event, summary) => {
+      if (event.type === 'end' || !events.outboundWebhooks.hasPotentialRecipients()) {
+        return
+      }
+      try {
+        const scope = event.type === 'prompt' ? event.prompt.scope : event.completion.scope
+        const sessionId =
+          event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
+        if (!isOwnerWork(workPersonOfSession(host.service, sessionId))) {
+          return
+        }
+        const location = resolveOutboundWorkspaceLocation({
+          store: host.store,
+          rawWorkspaceId: scope.workspaceId,
+          executionHostId: scope.executionHostId
+        })
+        events.agentLifecycle.publishStructuredTurnEvent({
+          hostId: host.runtimeId,
+          executionHostId: location.executionHostId,
+          event,
+          summary,
+          workspaceId: location.workspaceId,
+          orchestration: getActiveChatOrchestrationCorrelation(orchestration.openedDb, sessionId)
+        })
+      } catch (error) {
+        console.warn(
+          '[outbound-webhooks] Failed to publish structured turn lifecycle event:',
+          error
+        )
+      }
+    }
   } satisfies Partial<ChatHostBootstrap>
 }

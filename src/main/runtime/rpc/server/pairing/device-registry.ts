@@ -1,4 +1,5 @@
 // Per-device revocable tokens isolate compromises; persist with hardened metadata-style permissions.
+import { join } from 'node:path'
 import { planDeviceKeyFork } from './device-key-fork'
 import {
   isExchangeSignIn,
@@ -24,6 +25,7 @@ import {
 } from './delegated-mobile-devices'
 import { sameOrcaAccount } from './paired-device-typist'
 import {
+  hasPairedAncestors,
   mobilePairingConnectionModeOf,
   findPrincipalDevice,
   findTokenDevice,
@@ -34,7 +36,14 @@ import {
   type DeviceKeyLookup,
   withPushRegistration
 } from './device-entry'
+import { readDeviceRegistryFileAsync } from './device-registry-file-read'
+import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
+
+export type WebhookDeviceAuthStatus = 'authorized' | 'revoked' | 'indeterminate'
+export type WebhookDeviceAuthSnapshot = {
+  statusFor: (deviceId: string) => WebhookDeviceAuthStatus
+}
 
 type Store = DeviceRegistryStore
 type Offers = DeviceRegistryOffers
@@ -42,6 +51,7 @@ type Sightings = DeviceRegistrySightings
 
 /** The devices paired with this host: who may sign in, what each may do, and what is known about it. */
 export class DeviceRegistry {
+  private readonly registryPath: string
   private readonly sessionTokens = new DeviceSessionTokens()
   private readonly notices = new PairedDeviceNotices()
   private readonly store: DeviceRegistryStore
@@ -50,6 +60,7 @@ export class DeviceRegistry {
   private readonly offers: DeviceRegistryOffers
 
   constructor(userDataPath: string) {
+    this.registryPath = join(userDataPath, DEVICE_REGISTRY_FILENAME)
     const { sessionTokens, notices } = this
     const unsaved = new UnsavedDeviceChanges()
     this.store = new DeviceRegistryStore(userDataPath, sessionTokens, unsaved, notices)
@@ -66,6 +77,30 @@ export class DeviceRegistry {
 
   isReadable: Store['isReadable'] = (...args) => this.store.isReadable(...args)
   getDevice: Store['getDevice'] = (...args) => this.store.getDevice(...args)
+
+  /** Synchronous in-memory webhook authorization verdict for zero-await pre-dial and commit gates. */
+  peekWebhookDeviceStatus(deviceId: string): WebhookDeviceAuthStatus {
+    if (!this.store.isReadable()) {
+      return 'indeterminate'
+    }
+    return evaluateWebhookDeviceStatus(deviceId, this.store.devices, this.store.provesAbsence())
+  }
+
+  /** Pure read-only async webhook authorization check against disk without mutating DeviceRegistryStore state. */
+  async readWebhookAuthSnapshotAsync(): Promise<WebhookDeviceAuthSnapshot> {
+    if (!this.store.isReadable()) {
+      return { statusFor: () => 'indeterminate' }
+    }
+    const disk = await readDeviceRegistryFileAsync(this.registryPath)
+    if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+      return { statusFor: () => 'indeterminate' }
+    }
+    const provesAbsence = this.store.provesAbsence() && !disk.doubtful
+    return {
+      statusFor: (deviceId: string): WebhookDeviceAuthStatus =>
+        evaluateWebhookDeviceStatus(deviceId, disk.devices, provesAbsence)
+    }
+  }
 
   /** Fires when a save, label refresh, or adopted external edit changes a listed phone or runtime grant. */
   setOnPairedDevicesChanged(listener: ((change: PairedDevicesChange) => void) | null): void {
@@ -300,4 +335,29 @@ export class DeviceRegistry {
     this.store.adoptExternalEdits()
     return findPrincipalDevice(this.store.devices, principal)
   }
+}
+
+function evaluateWebhookDeviceStatus(
+  deviceId: string,
+  devices: readonly DeviceEntry[],
+  provesAbsence: boolean
+): WebhookDeviceAuthStatus {
+  const matches = devices.filter((device) => device.deviceId === deviceId)
+  if (matches.length === 0) {
+    return provesAbsence ? 'revoked' : 'indeterminate'
+  }
+  const explicitlyDisallowed = matches.some(
+    (device) =>
+      device.scope !== 'runtime' ||
+      device.ticket === true ||
+      !(device.grants?.includes('outbound-webhooks') ?? false)
+  )
+  if (explicitlyDisallowed) {
+    return 'revoked'
+  }
+  // A missing ancestor cannot prove revocation when a retained quarantine backup makes absence uncertain.
+  if (!matches.every((device) => hasPairedAncestors(device, devices))) {
+    return provesAbsence ? 'revoked' : 'indeterminate'
+  }
+  return 'authorized'
 }
