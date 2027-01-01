@@ -58,7 +58,7 @@ function withErrorMessages(language: MonarchLanguage): MonarchLanguage {
         ],
         // `#{}` in a string can hold quotes of its own. An unclosed quote ends with its line.
         [
-          /~?(["'])(?:\\.|#\{(?:[^"'{}]|\{[^"'{}]*\}|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\}|(?!\1|#\{)[^\\])*(?:\1|(?:#\{.*|\\)?$)/,
+          /~?(["'])(?:\\.|#\{(?:[^"'{}]|\{(?:[^"'{}]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\}|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\}|(?!\1|#\{)[^\\])*(?:\1|(?:#\{.*|\\)?$)/,
           'string'
         ],
         [/url\((?=[^(]*\))/, { token: 'meta', next: '@urldeclaration' }],
