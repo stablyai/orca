@@ -166,11 +166,23 @@ it('identifies full context for a gateway input-token refusal without a held com
     )
   ).toEqual(['contextFull'])
   expect(
+    failuresAfterCompaction(null, `API Error: 500 ${gatewayRefusal}\nSee the gateway log`, {
+      api_error_status: 500
+    })
+  ).toEqual(['contextFull'])
+  expect(
     failuresAfterCompaction(
       null,
       `API Error: 500 ${gatewayRefusal}`,
       { api_error_status: 500 },
       true
+    )
+  ).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(
+      null,
+      `500 Error calling acompletion for non-Anthropic model: BadRequestError: OpenAIException - Input exceeds the context limit (1048568 tokens). Please shorten the input.`,
+      { api_error_status: 500 }
     )
   ).toEqual(['contextFull'])
 })
@@ -180,10 +192,9 @@ it('leaves other 500s, overloads, rate limits and per-time-unit token limits as 
     'API Error: 500 Internal server error',
     'API Error: 529 Overloaded',
     'API Error: 429 input token limit is 1048576 per minute',
-    'API Error: 500 input token limit is 1048576 per minute',
-    'API Error: 500 input token limit is 1048576 TPM',
-    'API Error: 500 input token limit is 1048576/min',
-    'API Error: 500 input token limit is 1048576 tokens per day',
+    'API Error: 500 input token limit is 30,000 per minute',
+    'API Error: 500 input token limit is 30000 (TPM)',
+    'API Error: 500 input token limit is 1.5M TPM',
     'API Error: 500 rate limit: input tokens per minute exceeded'
   ]
   for (const text of texts) {

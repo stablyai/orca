@@ -139,9 +139,7 @@ function gatewayInputLimitFull(
   message: Record<string, unknown>
 ): ReturnType<typeof claudeResultFailure> {
   // Claude 2.1.358 separates the failure from its compaction detail with a middle dot.
-  const error = claudeText(message.result)
-    ?.slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS)
-    .split(/\s\u00b7\s/, 1)[0]
+  const error = claudeText(message.result)?.split(/\s\u00b7\s/, 1)[0]
   if (claudeResultOutcome(message) !== 'failure' || error === undefined) {
     return null
   }

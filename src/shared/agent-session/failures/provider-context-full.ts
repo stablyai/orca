@@ -31,10 +31,11 @@ const CONTEXT_FULL_MESSAGES = [
   /^Codex ran out of room in the model's context window(?:$|[.!])/i
 ]
 
-/** A gateway answers the provider's input-token refusal with a 500; only that refusal matches. */
-// A limit per time unit (per minute, TPM, /min) is a rate limit, not the context window.
-const GATEWAY_INPUT_TOKEN_LIMIT =
-  /\binput token limit is \d+\b(?!\s*(?:tokens?\s+)?(?:per\b|\/|tpm\b))/i
+/** A gateway answers the provider's input-token refusal with a 500; only these sentences match. */
+const GATEWAY_INPUT_LIMIT_MESSAGES = [
+  /\binput token limit is \d+(?=\.?[ \t]*$|\.\s)/im,
+  /\binput exceeds the context limit \(\d+ tokens\)/i
+]
 
 /** Only provider error fields belong here, never transcript text, usage reports or stderr. */
 export function providerInputTokenLimitFailure(
@@ -47,7 +48,9 @@ export function providerInputTokenLimitFailure(
     typeof error.message === 'string'
       ? error.message.slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
       : ''
-  return GATEWAY_INPUT_TOKEN_LIMIT.test(message) ? agentSessionFailureFact('contextFull') : null
+  return GATEWAY_INPUT_LIMIT_MESSAGES.some((pattern) => pattern.test(message))
+    ? agentSessionFailureFact('contextFull')
+    : null
 }
 
 /** Only provider error fields belong here, never transcript text, usage reports or stderr. */
