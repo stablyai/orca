@@ -52,13 +52,15 @@ export async function readRunAgentShellReturn(
   const reportsStatus =
     normalizeAgentHookWriteTarget(agent) && isAgentStatusHooksEnabledForAgent(settings, agent)
   const evidence = pty.launchEvidence?.kind === 'gone' ? pty.launchEvidence : undefined
-  const exitCode = evidence?.exitCode
+  const sentAt = run.dispatchedAt ?? run.startedAt ?? 0
+  // In a reused terminal an earlier run's launch ended before this run was sent.
+  const exitCode = (evidence?.exitedAt ?? 0) >= sentAt ? evidence?.exitCode : undefined
   if (exitCode === undefined || isUserQuitExitStatus(exitCode)) {
     return reportsStatus ? 'quit' : null
   }
   // Finished work can exit 1 too; only the shell's own statuses prove a command it could not run or saw killed.
   const provesDeath = exitCode >= 126 && exitCode <= 159 && exitCode !== 128
-  // No hook tells a hand-restarted agent from the one that died.
+  // No hook tells an agent restarted by hand during this run from the one that died.
   if (!reportsStatus && (!provesDeath || evidence?.laterCommandFinished)) {
     return null
   }

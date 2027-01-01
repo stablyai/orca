@@ -272,13 +272,15 @@ it.each([
   // Ctrl-Z, then a failed command: the agent may come back.
   { exits: [146, 1], reported: false, ends: 'completed' },
   { exits: [1, 0], reported: false, ends: 'dispatch_failed' },
+  // Ended before this run was sent to the reused terminal.
+  { exits: [1], reported: false, sentAt: SENT_AT + 1, ends: 'completed' },
   { exits: [137], reported: false, hooks: false, ends: 'dispatch_failed' },
   // Without hooks a finished run can exit 1, and an agent restarted by hand can finish after a kill.
   { exits: [1], reported: false, hooks: false, ends: 'completed' },
   { exits: [137, 0], reported: false, hooks: false, ends: 'completed' }
 ])(
-  'judges the exit of the agent, not of a later command: $exits, reported: $reported, hooks: $hooks',
-  async ({ exits, reported, hooks = true, ends }) => {
+  'judges the exit of the agent, not of a later command: $exits, reported: $reported, hooks: $hooks, sent: $sentAt',
+  async ({ exits, reported, hooks = true, sentAt = SENT_AT, ends }) => {
     vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
     onTestFinished(() => {
       vi.useRealTimers()
@@ -310,7 +312,12 @@ it.each([
     const finished: Parameters<typeof makeEvidence>[0] = [
       { state: 'done', stateStartedAt: SENT_AT + 1, lastAssistantMessage: 'The report.' }
     ]
-    const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-a' }
+    const run = {
+      ...makeRun(),
+      dispatchedAt: sentAt,
+      terminalPaneKey: paneKey,
+      terminalPtyId: 'pty-a'
+    }
     let waits = 0
     const observed = await createRuntimeAutomationRunTerminalObserver(
       {
