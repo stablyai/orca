@@ -386,11 +386,12 @@ it.each(['standard', 'clamped', 'small', 'legacy'])(
       const size = host === 'clamped' ? 20 : requestedSize
       const page = Number(url.searchParams.get('page'))
       const body = JSON.stringify(changes.slice((page - 1) * size, page * size))
-      const headers = host === 'clamped' ? `HTTP/2 200 OK\r\nX-Next-Page: ${page + 1}\r\n\r\n` : ''
+      const headers = `HTTP/2 200 OK\r\nX-Next-Page: ${page + 1}\r\n\r\n`
       return { stdout: headers + body, stderr: '' }
     })
 
-    const files = await fetchMRFiles(repoPath, { host, path: 'team/app' }, 43)
+    const { files, filesIncomplete } = await fetchMRFiles(repoPath, { host, path: 'team/app' }, 43)
+    expect(filesIncomplete).toBe(true)
     expect(files).toHaveLength(300)
     expect(files.at(-1)?.path).toBe('file-300')
   }
@@ -402,7 +403,12 @@ it('keeps the merge request files already read when a later page fails', async (
     .mockResolvedValueOnce({ stdout: JSON.stringify(firstPage), stderr: '' })
     .mockRejectedValue(new Error('HTTP 500'))
 
-  const files = await fetchMRFiles(repoPath, { host: 'paged.example', path: 'team/app' }, 43)
+  const { files, filesIncomplete } = await fetchMRFiles(
+    repoPath,
+    { host: 'paged.example', path: 'team/app' },
+    43
+  )
+  expect(filesIncomplete).toBe(true)
   expect(files).toHaveLength(100)
 })
 
@@ -416,8 +422,13 @@ it('keeps a large merge request inside the 8 MiB reply phones accept', async () 
     return { stdout: JSON.stringify(changes.slice((page - 1) * 100, page * 100)), stderr: '' }
   })
 
-  const files = await fetchMRFiles(repoPath, { host: 'large.example', path: 'team/app' }, 43)
+  const { files, filesIncomplete } = await fetchMRFiles(
+    repoPath,
+    { host: 'large.example', path: 'team/app' },
+    43
+  )
   expect(files).toHaveLength(300)
+  expect(filesIncomplete).toBeUndefined()
   expect(files.slice(0, 100).every((file) => file.diff === diff)).toBe(true)
   expect(files.at(-1)?.additions).toBe(1)
   expect(Buffer.byteLength(JSON.stringify(files))).toBeLessThan(8 * 1024 * 1024)

@@ -31510,6 +31510,9 @@
       "turns_other": "{{count}} turns"
     }
   },
+  "gitlab": {
+    "filesIncomplete": "This file list may be incomplete. Check the merge request in GitLab."
+  },
   "github": {
     "viewed": {
       "markFile": "Mark {{path}} as viewed",
