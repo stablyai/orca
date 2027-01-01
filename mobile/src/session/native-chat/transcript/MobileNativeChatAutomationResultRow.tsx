@@ -14,7 +14,10 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { scaledType } from './messages/mobile-native-chat-message-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 import { mobileNativeChatFirstLine } from './kit/mobile-native-chat-first-line'
-import { MobileNativeChatItemSourceContext } from './projection/mobile-native-chat-item-read'
+import {
+  MobileNativeChatItemSourceContext,
+  MobileNativeChatRootItemSourceContext
+} from './projection/mobile-native-chat-item-read'
 import { useMobileNativeChatVisualRenderer } from '../visual/MobileNativeChatVisual'
 import { useMobileNativeChatVisualSource } from '../visual/mobile-native-chat-visual-read'
 
@@ -66,7 +69,10 @@ export function MobileAutomationResultDetails({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const prose = useNativeChatProseText(fontScale)
-  const client = useContext(MobileNativeChatItemSourceContext)?.client ?? null
+  const rowSource = useContext(MobileNativeChatItemSourceContext)
+  // Runs grouped in one sheet are drawn outside any row.
+  const rootSource = useContext(MobileNativeChatRootItemSourceContext)
+  const client = (rowSource ?? rootSource)?.client ?? null
   // The pages are in the run's own chat, not the one shown.
   const renderVisual =
     useMobileNativeChatVisualRenderer(

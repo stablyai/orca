@@ -281,16 +281,23 @@ function withoutDirectiveLines(text: string, drops: (line: string) => boolean): 
     .replace(/\r$/, '')
 }
 
+/** The lines that name a visual, outside fenced code blocks. */
+export function nativeChatVisualDirectiveLines(text: string): string[] {
+  let fence: string | null = null
+  return text.split('\n').filter((line) => {
+    const step = fenceStep(fence, line.replace(/\r$/, ''))
+    fence = step.fence
+    return !step.code && parseNativeChatVisualDirectiveLine(line) !== null
+  })
+}
+
 /** Collect visual filenames referenced outside fenced code blocks in message text. */
 export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
     return
   }
-  let fence: string | null = null
-  for (const line of text.split('\n')) {
-    const step = fenceStep(fence, line.replace(/\r$/, ''))
-    fence = step.fence
-    const parsed = step.code ? null : parseNativeChatVisualDirectiveLine(line)
+  for (const line of nativeChatVisualDirectiveLines(text)) {
+    const parsed = parseNativeChatVisualDirectiveLine(line)
     if (parsed) {
       out.add(parsed.file)
     }

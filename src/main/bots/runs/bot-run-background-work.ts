@@ -15,7 +15,10 @@ import {
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { rootAssistantProseWithPages } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
-import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import {
+  nativeChatVisualDirectiveLines,
+  withoutNativeChatVisualDirectiveLines
+} from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   hasBackgroundWorkSince,
   type LiveBackgroundWorkListener,
@@ -86,13 +89,18 @@ export function runTurnMessage(
   return (outcome === 'success' ? reply.botProse : undefined) || reply.prose || ''
 }
 
-/** Set only where the answer holds a page its words leave out; words said before a page stay. */
+/** Set only where the answer holds a page its words leave out; every word of `message` stays. */
 export function pagesBeside(message: string, drawn: string): { messageWithPages?: string } {
   if (!drawn.trim() || drawn === message) {
     return {}
   }
-  const onlyPages = withoutNativeChatVisualDirectiveLines(drawn).trim() === ''
-  return { messageWithPages: message.trim() && onlyPages ? `${message}\n\n${drawn}` : drawn }
+  const words = message.trim()
+  if (withoutNativeChatVisualDirectiveLines(drawn).includes(words)) {
+    return { messageWithPages: drawn }
+  }
+  // A page can outrank words said before it, so the page's own reading may have left some out.
+  const pages = nativeChatVisualDirectiveLines(drawn)
+  return pages.length > 0 ? { messageWithPages: [message, ...pages].join('\n\n') } : {}
 }
 
 type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
