@@ -6,6 +6,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import {
   areGitStatusEntriesEqual,
   areTrackedConflictMapsEqual,
+  conflictOfOpenedFile,
   reconcileOpenFilesForStatus
 } from './git-status-reconciliation'
 import {
@@ -250,15 +251,19 @@ export function createGitStatusActions(
       for (const fileId of framedFileIds) {
         void flushEditorFrames(get(), fileId).then((flushed) => {
           if (flushed) {
-            set((s) => ({
-              openFiles: reconcileOpenFilesForStatus(
-                s.openFiles,
-                worktreeId,
-                s.gitStatusByWorktree[worktreeId] ?? [],
-                false,
-                (file) => file.id !== fileId
-              )
-            }))
+            set((s) => {
+              const entries = s.gitStatusByWorktree[worktreeId] ?? []
+              return {
+                openFiles: s.openFiles.map((file) => {
+                  if (file.id !== fileId || file.conflict) {
+                    return file
+                  }
+                  const entry = entries.findLast(({ path }) => path === file.relativePath)
+                  const conflict = conflictOfOpenedFile(file, entry)
+                  return conflict ? { ...file, conflict } : file
+                })
+              }
+            })
           }
         })
       }
