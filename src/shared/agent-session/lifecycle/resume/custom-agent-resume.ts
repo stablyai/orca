@@ -1,3 +1,4 @@
+import { CLAUDE_ACCOUNT_PIN_ENV } from '../../../agent-accounts/claude/claude-account-pin'
 import {
   configKeepsOwnClaudeLogin,
   CUSTOM_CLAUDE_OWN_LOGIN_ENV,
@@ -77,9 +78,17 @@ export function customAgentKeepsOwnClaudeLogin(
   )
 }
 
-/** What a saved record keeps of a launch. A custom agent's is only its id and whether it had its own
- *  login: its resume reads the rest from Settings, so no copy of its environment (which may hold
- *  tokens) is saved. */
+/** The account a move pinned the terminal to, which no Settings can rebuild. */
+function claudeAccountPinEnvOf(
+  env: Record<string, string> | null | undefined
+): Record<string, string> {
+  const pin = env?.[CLAUDE_ACCOUNT_PIN_ENV]
+  return pin ? { [CLAUDE_ACCOUNT_PIN_ENV]: pin } : {}
+}
+
+/** What a saved record keeps of a launch. A custom agent's is only its id, whether it had its own
+ *  login and the terminal's account pin: its resume reads the rest from Settings, so no copy of its
+ *  environment (which may hold tokens) is saved. */
 export function savedLaunchConfigOf(
   agentType: string | undefined,
   launchConfig: SleepingAgentLaunchConfig | undefined,
@@ -95,7 +104,8 @@ export function savedLaunchConfigOf(
     agentArgs: '',
     agentEnv: {
       [CUSTOM_CLI_AGENT_ID_ENV]: id,
-      ...(ownLogin && { [CUSTOM_CLAUDE_OWN_LOGIN_ENV]: '1' })
+      ...(ownLogin && { [CUSTOM_CLAUDE_OWN_LOGIN_ENV]: '1' }),
+      ...claudeAccountPinEnvOf(launchConfig?.agentEnv)
     }
   }
 }
@@ -141,6 +151,7 @@ export function withCustomAgentLaunch<T extends ResumeLaunch>(
     return {
       ...launch,
       ...configured,
+      agentEnv: { ...configured.agentEnv, ...claudeAccountPinEnvOf(launch.agentEnv) },
       ...(mode &&
         mode !== 'bypassPermissions' && {
           agentArgs: withoutFullAccessArgs('claude', configured.agentArgs, shell),
