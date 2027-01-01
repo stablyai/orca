@@ -1,5 +1,5 @@
 import { isWorktreePaletteQueryTooLarge } from './worktree-palette-query-bounds'
-import { normalizePaletteText } from './normalized-text'
+import { normalizePalettePhrase } from './normalized-text'
 import { PALETTE_TYPO_MIN_LENGTH } from './typo-distance'
 
 export const PALETTE_QUERY_MAX_TOKENS = 16
@@ -80,10 +80,6 @@ export function createPaletteQueryToken(text: string, index: number): PaletteQue
     isSingleLatinCharacter: characters.length === 1 && LATIN_OR_DIGIT.test(text),
     repoBranch: parseRepoBranch(text)
   }
-}
-
-export function normalizePalettePhrase(text: string): string {
-  return normalizePaletteText(text).normalized.replace(/ +/g, ' ').trim()
 }
 
 /** Fold per keystroke and split only whitespace so identifier punctuation survives within tokens. */
