@@ -110,3 +110,12 @@ it('shows no more of what directly follows a key after an escape', () => {
     expect(redactString(`log\\n${npm}${next}`)).not.toContain('secretTail99')
   }
 })
+
+it('hides the password of a URL whose user holds a key after an escape', () => {
+  const npm = ['npm', MIXED.slice(0, 36)].join('_')
+  for (const user of [`%20${npm}`, `a%20${npm}`, `%20${npm}%20`, `%20${npm}%20${npm}`]) {
+    const shown = redactString(`redis://${user}:secretTail99@cache`)
+    expect(shown).toBe('redis://[redacted]@cache')
+    expect(redactString(shown)).toBe(shown)
+  }
+})
