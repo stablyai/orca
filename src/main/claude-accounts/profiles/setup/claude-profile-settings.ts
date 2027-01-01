@@ -10,10 +10,12 @@ import {
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { createHash } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { privateProfileFiles } from './claude-profile-sharing'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -266,10 +268,10 @@ export async function syncClaudeProfileSettings(
         !isBlankFileContent(current.text ?? '') &&
         kept !== read
       ) {
-        const broken = readFileSync(target)
+        const broken = await readFile(target)
         const digest = createHash('sha256').update(broken).digest('hex')
         const copy = `${target}.corrupt-${digest.slice(0, 16)}`
-        writeFileAtomically(copy, broken, { mode: 0o600 })
+        await writePluginFileAtomically(copy, broken, { mode: 0o600 })
         console.warn(`[claude-accounts] Claude settings did not parse; kept a copy at ${copy}`)
         kept = read
         continue
