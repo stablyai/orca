@@ -30857,6 +30857,24 @@
         "hostRestarted": "The host restarted during the attachment upload.",
         "overLimit": "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit"
       }
+    },
+    "turnHistory": {
+      "title": "Turn history",
+      "position": "Edit turn {{number}}",
+      "compare": "Compare with",
+      "prompt": "Prompt",
+      "select": "Choose a prompt",
+      "none": "No comparison",
+      "help": "Recorded edits only. Shell changes may be missing, and concurrent edits cannot always be separated.",
+      "latest": "Latest edit turn",
+      "retry": "Could not load earlier turns. Retry",
+      "earlier": "Load earlier turns",
+      "path": "Changed file",
+      "missing": "This turn is outside the loaded history. Load earlier turns or choose another prompt.",
+      "noPrompt": "Prompt unavailable",
+      "unchanged": "No recorded edits to this path in this turn.",
+      "noLines": "No patch lines recorded for this edit.",
+      "more": "Show more edits"
     }
   },
   "quitAndStopAllSessions": {
