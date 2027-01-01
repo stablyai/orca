@@ -37,14 +37,14 @@ function statusClassName(thread: SidebarThread, mark: ThreadMark | undefined): s
 /** Activity's thread card, in the words of the row it opens from. */
 export function ThreadHoverCard({
   thread,
-  facts: { title, forked, workspace, agent, status, mark },
+  facts: { title, forked, workspace, elsewhere, agent, status, mark },
   suppressed,
   children
 }: {
   thread: SidebarThread
   facts: Pick<
     ReturnType<typeof useThreadRowFacts>,
-    'title' | 'forked' | 'workspace' | 'agent' | 'status' | 'mark'
+    'title' | 'forked' | 'workspace' | 'elsewhere' | 'agent' | 'status' | 'mark'
   >
   suppressed: boolean
   children: ReactElement
@@ -54,7 +54,7 @@ export function ThreadHoverCard({
       thread={thread}
       facts={{
         title: forked ? <ForkMarkedName name={title} /> : title,
-        workspace,
+        workspace: [workspace, elsewhere].filter(Boolean).join(' · '),
         agent,
         agentIcon: <ThreadAgentIcon thread={thread} />,
         status,
