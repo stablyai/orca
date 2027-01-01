@@ -125,7 +125,7 @@ export function SharedBotInviteDialog({
                 )}
           </Fact>
           <Fact icon={Eye}>
-            {isTeamShareId(request.shareId)
+            {request.agentCard?.membersSeeOwnChats
               ? t(
                   'bots.share.invite.membersSeeOwnChats',
                   'People who can change {{name}} see all of its chats. Others see only their own.',
