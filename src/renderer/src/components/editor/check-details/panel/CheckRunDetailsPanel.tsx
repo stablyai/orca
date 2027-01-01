@@ -2,13 +2,14 @@ import React from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type * as GitHubChecks from '#shared/github/checks/check-types'
+import { isFailedCheckState } from '#shared/source-control/checks/pr-check-step-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCheckRunDetailsFixWithAI } from '../actions/check-run-details-fix-with-ai'
 import { CheckRunAnnotations } from './CheckRunAnnotations'
 import { CheckRunDetailsHeader } from './CheckRunDetailsHeader'
 import { CheckRunJobs } from './CheckRunJobs'
 import { CheckRunOutput } from './CheckRunOutput'
-import { isFailureState, type CheckStatusLike } from './check-run-status-label'
+import type { CheckStatusLike } from './check-run-status-label'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useCheckDetailsReadingPosition } from '../reading/use-check-details-reading-position'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -64,7 +65,7 @@ export function CheckRunDetailsPanel({
   const failedJobs =
     details?.jobs.filter((job) => {
       const state = job.conclusion ?? job.status
-      return isFailureState(state)
+      return isFailedCheckState(state)
     }) ?? []
   const jobs = details?.jobs ?? []
   const hasOutput = Boolean(details?.title || details?.summary || details?.text)
@@ -117,7 +118,7 @@ export function CheckRunDetailsPanel({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4">
-            {(isFailureState(detailsStatusCheck.conclusion)
+            {(isFailedCheckState(detailsStatusCheck.conclusion)
               ? ['jobs', 'output', 'annotations']
               : ['output', 'annotations', 'jobs']
             ).map((section) => {
