@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { customChatFoldedWordsMatch } from '@/components/agent/custom-chat-picker'
+import { customChatFoldedWordsMatch } from '@/components/agent/picker-catalog/custom-chat-picker'
 import { searchAgentPickerEntries } from '@/lib/agent-catalog/agent-picker-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -188,7 +188,7 @@ export function AutomationListFilterMenu({
     ...searchAgentPickerEntries(getAgentCatalog(), agentQuery),
     ...customAgents.flatMap(({ id, name }) =>
       isBotAgent(id) && customChatFoldedWordsMatch(`${name} ${id}`, agentQuery)
-        ? [{ id, label: name }]
+        ? [{ id, label: getAgentLabel(id) }]
         : []
     )
   ]
