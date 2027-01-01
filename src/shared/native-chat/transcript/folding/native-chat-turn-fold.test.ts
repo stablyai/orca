@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '../../../agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
@@ -78,15 +79,9 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
   ])
 })
 
-it('keeps a tool call on its own turn when the agent starts two turns in a row by itself', () => {
-  const bodies: [string, string | null, AgentJournalItemBody][] = [
-    ['turn-1', null, { kind: 'turn', turnId: '1', state: 'completed', userItemId: 'turn-1' }],
-    ['call-1', 'turn-1', toolCall('call-1')],
-    ['answer-1', 'turn-1', answer('First answer')],
-    ['turn-2', null, { kind: 'turn', turnId: '2', state: 'completed', userItemId: 'turn-2' }],
-    ['call-2', 'turn-2', toolCall('call-2')],
-    ['answer-2', 'turn-2', answer('Second answer')]
-  ]
+type TurnItem = [itemId: string, turnItemId: string | null, body: AgentJournalItemBody]
+
+function projectTurnItems(bodies: TurnItem[]) {
   const items = bodies.map(([itemId, turnItemId, body], index) => ({
     itemId,
     sequence: index + 1,
@@ -95,7 +90,60 @@ it('keeps a tool call on its own turn when the agent starts two turns in a row b
     body,
     turnScope: turnItemId ? ({ kind: 'turn', turnItemId } as const) : ({ kind: 'thread' } as const)
   }))
-  const rows = projectNativeChatTranscriptMessages(projectStructuredItemsToNativeChat(items))
+  return {
+    items,
+    rows: projectNativeChatTranscriptMessages(projectStructuredItemsToNativeChat(items))
+  }
+}
+
+it("keeps a bot's last words before a quiet marker, but not a later silent wakeup's progress", () => {
+  const boundary: AgentJournalItemBody = {
+    kind: 'message',
+    role: 'system',
+    blocks: [
+      {
+        type: 'text',
+        text: '',
+        providerFrame: {
+          ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+          payload: { head: '', byteLength: 0, digest: '', truncated: false }
+        }
+      }
+    ]
+  }
+  const { rows } = projectTurnItems([
+    ['turn', null, { kind: 'turn', turnId: '1', state: 'completed', userItemId: 'turn' }],
+    ['progress', 'turn', answer('Checking')],
+    ['call-1', 'turn', toolCall('call-1')],
+    ['answer', 'turn', answer('Done')],
+    ['call-2', 'turn', toolCall('call-2')],
+    ['marker', 'turn', answer('NO_REPLY')],
+    ['wakeup', 'turn', boundary],
+    ['wakeup-progress', 'turn', answer('CI 1')],
+    ['call-3', 'turn', toolCall('call-3')],
+    ['wakeup-marker', 'turn', answer('NO_REPLY')]
+  ])
+  const { foldedRows } = nativeChatTurnFold({
+    rows: rows.map((message) => nativeChatTurnFoldRow(message, 'turn', undefined, true)),
+    settledTurnKeys: new Set(['turn']),
+    expandedTurnKeys: new Set()
+  })
+  const texts = rows
+    .filter((_, index) => !foldedRows.has(index))
+    .flatMap(({ blocks }) => blocks.flatMap((block) => (block.type === 'text' ? block.text : [])))
+  expect(texts.filter((text) => text && text !== 'NO_REPLY')).toEqual(['Done'])
+})
+
+it('keeps a tool call on its own turn when the agent starts two turns in a row by itself', () => {
+  const bodies: TurnItem[] = [
+    ['turn-1', null, { kind: 'turn', turnId: '1', state: 'completed', userItemId: 'turn-1' }],
+    ['call-1', 'turn-1', toolCall('call-1')],
+    ['answer-1', 'turn-1', answer('First answer')],
+    ['turn-2', null, { kind: 'turn', turnId: '2', state: 'completed', userItemId: 'turn-2' }],
+    ['call-2', 'turn-2', toolCall('call-2')],
+    ['answer-2', 'turn-2', answer('Second answer')]
+  ]
+  const { rows, items } = projectTurnItems(bodies)
   const { turnKeys } = nativeChatTurnMembership(rows, { items, submissions: [] })
   expect(
     rows.map(({ blocks }, index) => [

@@ -320,6 +320,48 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('imports the original image prompt and keeps gateway notes out of the journal', async () => {
+    const chat = await adoptedChat('image-prompt', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN display_metadata TEXT')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_metadata)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    const user = (n: number, content: string, ask?: string) =>
+      insert.run(
+        providerSessionId,
+        'user',
+        content,
+        BASE_TS + n,
+        JSON.stringify({ typed_ask: ask })
+      )
+    const note = '[Note: the user is replying from the mobile app.]'
+    const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, null)
+    user(2, `Read the chart\n[screenshot detail=high]\n${note}`, 'Read the chart')
+    user(3, `\u0000json:${JSON.stringify([image, { type: 'text', text: note }])}`, '')
+    user(4, `Attachment\n[screenshot]\n${note}`, 'Compare both charts')
+    user(5, `Quoting a note\n${note}`)
+    const audio = '[audio omitted: not kept in saved history]'
+    user(6, audio, '')
+    const longAsk = 'x'.repeat(65_537)
+    const longParts = [{ type: 'text', text: longAsk }, image, { type: 'text', text: note }]
+    user(7, `\u0000json:${JSON.stringify(longParts)}`, longAsk)
+
+    await chat.refresh()
+    const texts = (await listAllJournalBodies(chat.opened.journal)).map(bodyText)
+    expect(texts.pop()?.slice(-8)).toBe('\n[image]')
+    expect(texts).toEqual([
+      'Ready',
+      'Read the chart\n[screenshot detail=high]',
+      '[image]',
+      'Compare both charts',
+      `Quoting a note\n${note}`,
+      audio
+    ])
+  })
+
   it('imports the request in a Hermes compaction without recording the handoff as user speech', async () => {
     const chat = await adoptedChat('handoff', [['1', 'Ready']])
     const { db, providerSessionId } = chat
@@ -357,6 +399,66 @@ describe('Hermes at-rest history refresh', () => {
       '[image]\nRead this too',
       '[image]\nAnd this',
       `Quoting a marker\n\n${end}`
+    ])
+  })
+
+  it('keeps a Hermes steer with its own words, including when only the sidecar has them', async () => {
+    const chat = await adoptedChat('steer', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN display_kind TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN api_content TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN _compressed_summary INTEGER DEFAULT 0')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    const marker = (text: string) =>
+      `[OUT-OF-BAND USER MESSAGE — delivered once]\n${text}\n[/OUT-OF-BAND USER MESSAGE]`
+    const steer = (n: number, text: string, sidecar: string | null) =>
+      insert.run(providerSessionId, 'user', text, BASE_TS + n, 'steer', sidecar)
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, null, null)
+    insert.run(providerSessionId, 'user', 'List all messages', BASE_TS + 2, null, null)
+    steer(3, marker('Only unread'), marker('Stale'))
+    steer(4, 'List all messages', `Private prefix\n${marker('Include senders')}\nPrivate suffix`)
+    insert.run(providerSessionId, 'user', marker('Quoted'), BASE_TS + 5, null, null)
+    steer(6, 'Keep this', 'Private context')
+    const parts = [{ type: 'text', text: marker('Include dates') }]
+    steer(7, `\u0000json:${JSON.stringify(parts)}`, null)
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY]\n\n${marker('Earlier')}\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\n`
+    steer(8, `${summary}${marker('Later')}`, null)
+    insert.run(providerSessionId, 'user', 'Sort by date', BASE_TS + 9, null, null)
+    steer(9, `${summary}Sort by date`, `${summary}Sort by date\n${marker('Newest first')}`)
+    // Older sidecar corrections inherited both the prompt's slot and its timestamp.
+    db.prepare(
+      `UPDATE messages SET display_order = 2, timestamp = ?, message_uid = 'row-' || id
+       WHERE session_id = ? AND content = 'List all messages'`
+    ).run(BASE_TS + 2, providerSessionId)
+    db.prepare('UPDATE messages SET display_order = 9 WHERE timestamp = ?').run(BASE_TS + 9)
+    // Compaction carries a copy of each correction. Hermes gave copies from before UIDs different ones.
+    db.exec('UPDATE messages SET display_order = 100 + id WHERE display_order IS NULL')
+    db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content, display_order, message_uid)
+       SELECT session_id, role, content, timestamp, display_kind, api_content, display_order, 'copy-' || id
+       FROM messages WHERE session_id = ? AND display_kind = 'steer' ORDER BY id`
+    ).run(providerSessionId)
+    db.prepare(
+      `UPDATE messages SET active = 0, compacted = 1
+       WHERE session_id = ? AND display_kind = 'steer' AND message_uid NOT LIKE 'copy-%'`
+    ).run(providerSessionId)
+    db.exec("UPDATE messages SET _compressed_summary = 1 WHERE content LIKE '[CONTEXT %'")
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      'List all messages',
+      'Only unread',
+      'Include senders',
+      marker('Quoted'),
+      'Keep this',
+      'Include dates',
+      'Later',
+      'Sort by date',
+      'Newest first'
     ])
   })
 

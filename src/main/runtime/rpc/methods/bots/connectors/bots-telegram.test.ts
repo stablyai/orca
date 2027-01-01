@@ -259,6 +259,20 @@ describe('bots.telegram.* RPCs', () => {
     expect(bot).toMatchObject({ telegramBots: [link], members: [member] })
   })
 
+  it.each([false, true])('links a teammate’s bot only while no team has it: %s', async (onTeam) => {
+    const ctx = makeCtx(host)
+    Reflect.set(ctx, 'callerScope', { kind: 'bot-share', accountId: 'mate', botId: bot.id })
+    const shareRoles = { accessOf: () => 'full', onlyOwnerConnects: () => onTeam }
+    Reflect.set(ctx.runtime.parts.bots.records, 'shareRoles', shareRoles)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+    const params = { botId: bot.id, token: TOKEN } as never
+    const connected = await method('bots.telegram.connectToken').handler(params, ctx)
+    expect(connected).toMatchObject({ ok: !onTeam })
+    expect([host.getCredential('777001') !== null, bot.telegramBots?.length ?? 0]).toEqual(
+      onTeam ? [false, 0] : [true, 1]
+    )
+  })
+
   it('keeps a link made anew while a removal whose caller lost access still clears up', async () => {
     const updateBot = async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
       bot = { ...bot, ...updater(bot) }

@@ -4,8 +4,14 @@ import { findLinkInText, soleLinkField } from '../../text/link-in-text'
 import { openItemUrl } from '../../text/open-item-url'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
-// The generic scanner needs a scheme; without one, a later https link wins over a bare one.
-const SCHEMELESS_GITHUB_IN_TEXT_RE = /(^|[\s<|"'`\p{Ps}\p{Pi}])([*_~]*)((?:www\.)?github\.com\/)/giu
+// URL treats CJK full stops as dots inside a host. Keep them out of the leading
+// punctuation so that e.g. work。github.com stays one host.
+const GITHUB_HOST_PREFIX = /(?:www[.\u3002\uFF0E\uFF61])?github[.\u3002\uFF0E\uFF61]com\//
+const SCHEMELESS_GITHUB_START_RE = new RegExp(`^${GITHUB_HOST_PREFIX.source}`, 'i')
+const SCHEMELESS_GITHUB_IN_TEXT_RE = new RegExp(
+  String.raw`(^|[\s<|"'\x60\p{Ps}\p{Pi}\u3001\uFF0C\uFF01\uFF1F\uFF1A\uFF1B\uFF64])([*_~]*)(${GITHUB_HOST_PREFIX.source})`,
+  'giu'
+)
 
 export type RepoSlug = {
   owner: string
@@ -34,7 +40,7 @@ function matchGitHubItemPath(url: URL): RegExpExecArray | null {
 
 // A scheme-less github.com/... paste names the same page as its https:// URL.
 export function isSchemelessGitHubUrl(value: string): boolean {
-  return /^(?:www\.)?github\.com\//i.test(value)
+  return SCHEMELESS_GITHUB_START_RE.test(value)
 }
 
 function parseHttpUrl(value: string): URL | null {
