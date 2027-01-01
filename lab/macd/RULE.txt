@@ -700,3 +700,22 @@ SLOWSTART  Added before its run, asked for by the coordinator. PR #102176 at 21e
           Run 53189439998, attempt 1: arm64 held every line. Intel: script fault in `first`, the freeze came too late, so `good` had no mark to read; its other lines held. Prepared in case the
           Intel repeat faults too, before that result was read: the freeze is a small compiled watcher instead of a pgrep loop, known to be looking before the launch; it prints how long after the
           service's start it stopped it. Nothing that is judged changes. On this CI Mac only.
+          RESULT  Attempt 2, Intel only, same lab commit d459c4814172 with the old freeze: all 113 lines held, read by the coordinator. So SLOWSTART is met on macOS 15 arm64 (attempt 1) and Intel
+          (attempt 2), on the PR's own head 21e45ba8e3cd. Attempt 1's Intel fault stays on record: Bun answered before the pgrep loop stopped it, most likely; its passes were not timed.
+          #102176 is merged as 54678f21162a. The new freeze has not run yet.
+
+SLOWSTART HOURLY  Added before its run, asked for by the coordinator. Step 2: the published signed app. Subject: the first hourly that contains 54678f21162a and has both Bun files; its tag and commit
+          are written here before the run. One macOS 15 arm64 and one Intel CI Mac, one round, one profile, opted in, this chip's switch on through the test profile's policy file. The app, its
+          signature checks and its published Bun file are unpatched; the file is served from this Mac as in the other hourly rules. Nothing of launchctl is replaced.
+          Each start is a real app start with no service running: the app quits, the service gets SIGTERM. Bun is frozen by freeze.c, which looks before the app is opened.
+          In this order, all lines must hold:
+          clean            Bun; no mark, no marker.
+          first miss       frozen: Node; one "failed reason=deadline; using Node" in the log; mark, no marker; the same Bun copy is kept (inode and times), not fetched again.
+          good start       Bun from that same copy; mark gone, no marker.
+          miss again       as first miss.     second in a row  frozen: Node; one more such line; marker there.
+          after it         Node, no such line, marker still there.
+          Every start: under launchd, signed as Orca; a new terminal answers. With Node no Bun process of this profile; no Bun job under either label except the serving one.
+          A freeze that came too late or a service that didn't stop is a script fault, not a result. Recorded, not judged: ms to an answering terminal, ms from Bun's start to its freeze.
+          TELEMETRY is off, so no row is made and none can leave. after_slow_start, failure_counted and the other fields are therefore NOT seen here; there is no earlier way to capture rows in the
+          signed app. The mark that goes at a good start is the same branch that sets after_slow_start, and step 1 saw the rows.
+          Not covered: macOS 26, real slowness, a job that never runs, whether PostHog accepts the rows.
