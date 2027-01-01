@@ -58,26 +58,13 @@ export async function runInitializationTransaction(
     }
     operation.releaseGrant = state.executionHostGrants.retain(executionHostKey).release
     authority.current(operation)
-    const previous = authority.placements.getPlacement(record.browserPageId)
-    if (previous) {
-      if (!sameInitializationPlacement(previous, input.expected)) {
-        throw new Error('browser_page_placement_stale')
-      }
-      authority.retirePlacement(record.browserPageId, previous)
-    }
-    const deferred =
-      input.deferred === true &&
-      state.lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY)
+    retirePreviousPlacement(operation, authority)
     await waitForClientPageCreationResult(
-      issueInitializationCommand(operation, () => authority.current(operation), {
-        type: 'createPage',
-        browserProfileId: input.browserProfileId,
-        ...browserHostClientProfileFor(state.lease, input.browserProfileId),
-        executionHostKey,
-        workspaceId: input.workspaceId,
-        initialUrl: input.url,
-        ...(deferred ? { deferred: true } : {})
-      }),
+      issueInitializationCommand(
+        operation,
+        () => authority.current(operation),
+        createPageCommand(operation, executionHostKey)
+      ),
       clientPageCreationTimeout(input.creationTimeoutMs)
     )
     authority.current(operation)
@@ -97,28 +84,13 @@ export async function runInitializationTransaction(
       record.expected = placement
       operation.phase = 'published'
       input.publish(placement, completedUrl, executionHostKey)
-      if (
-        record.closed ||
-        operation.detached ||
-        operation.controller.signal.aborted ||
-        admission.connectionToken !== state.connectionToken
-      ) {
-        throw new Error('browser_client_page_initialization_stale')
-      }
+      assertStillWanted(operation)
       published = true
       input.completed?.(completedUrl)
       operation.releaseGrant = undefined
       record.target = undefined
     } catch (error) {
-      if (authority.grants.get(record.browserPageId) === grant) {
-        authority.grants.delete(record.browserPageId)
-      }
-      const current = authority.placements.getPlacement(record.browserPageId)
-      if (current === placement) {
-        authority.placements.completePageRetirement(
-          authority.placements.beginPageRetirement(record.browserPageId, placement)
-        )
-      }
+      withdrawPublishedPage(record.browserPageId, grant, authority)
       throw error
     }
     return 'published'
@@ -141,5 +113,62 @@ export async function runInitializationTransaction(
         operation.releaseGrant = undefined
       }
     }
+  }
+}
+
+function retirePreviousPlacement(
+  { record, admission }: Initialization,
+  authority: InitializationTransactionAuthority
+): void {
+  const previous = authority.placements.getPlacement(record.browserPageId)
+  if (!previous) {
+    return
+  }
+  if (!sameInitializationPlacement(previous, admission.input.expected)) {
+    throw new Error('browser_page_placement_stale')
+  }
+  authority.retirePlacement(record.browserPageId, previous)
+}
+
+function createPageCommand({ admission }: Initialization, executionHostKey: string) {
+  const { state, input } = admission
+  const deferred =
+    input.deferred === true &&
+    state.lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY)
+  return {
+    type: 'createPage' as const,
+    browserProfileId: input.browserProfileId,
+    ...browserHostClientProfileFor(state.lease, input.browserProfileId),
+    executionHostKey,
+    workspaceId: input.workspaceId,
+    initialUrl: input.url,
+    ...(deferred ? { deferred: true } : {})
+  }
+}
+
+/** Publishing tells others about the page, who may close it or drop its host at once. */
+function assertStillWanted({ record, admission, detached, controller }: Initialization): void {
+  if (
+    record.closed ||
+    detached ||
+    controller.signal.aborted ||
+    admission.connectionToken !== admission.state.connectionToken
+  ) {
+    throw new Error('browser_client_page_initialization_stale')
+  }
+}
+
+function withdrawPublishedPage(
+  browserPageId: string,
+  grant: BrowserClientPageExecutionHostGrant,
+  { grants, placements }: InitializationTransactionAuthority
+): void {
+  if (grants.get(browserPageId) === grant) {
+    grants.delete(browserPageId)
+  }
+  if (placements.getPlacement(browserPageId) === grant.placement) {
+    placements.completePageRetirement(
+      placements.beginPageRetirement(browserPageId, grant.placement)
+    )
   }
 }
