@@ -54,4 +54,6 @@ export type MobileNativeChatTurnDisclosureResult = {
   turnEnds: number
   /** Folds the turns kept open for the reader; undefined while there are none. */
   onStepsLeft: (() => void) | undefined
+  /** Quiet-turn item notes that record a real terminal completion (done/canceled). */
+  quietCompletionIds: ReadonlySet<string>
 }

@@ -1,8 +1,15 @@
 // A bot turn's item notes draw as one Items card where its first note sat, each item once as it ended:
 // In progress then Done reads Done. The later notes draw nothing.
+import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
-import { foldBotItemNotes } from '#shared/bots/items/bot-item-note-runs'
+import { foldBotItemNotes, isBotItemMail } from '#shared/bots/items/bot-item-note-runs'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatBotNoteAskedItems } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { isImageOperation } from '#shared/native-chat/transcript/images/native-chat-generated-image'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import { nativeChatRowRendersProse } from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
+import { drawsOnlyQuietMarker } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 
 const hiddenRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
 const mergedRows = new WeakMap<
@@ -47,6 +54,46 @@ function isPersonMessage(row: NativeChatMessage): boolean {
   return row.role === 'user' && !row.from && !row.automationRun
 }
 
+function isNoteSegmentBreak(row: NativeChatMessage): boolean {
+  return isPersonMessage(row) || isBotItemMail(row)
+}
+
+function noteHasWaitingAsk(note: BotItemNoteView): boolean {
+  return nativeChatBotNoteAskedItems(note).some(
+    ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
+  )
+}
+
+function noteHasTerminalStatus(note: BotItemNoteView): boolean {
+  const statusUids = new Set<string>()
+  const latestStatus = new Map<string, string>()
+  for (const entry of note.entries) {
+    if (entry.event === 'status') {
+      statusUids.add(entry.uid)
+    }
+    latestStatus.set(entry.uid, entry.status)
+  }
+  for (const uid of statusUids) {
+    const status = latestStatus.get(uid)
+    if (status === 'done' || status === 'canceled') {
+      return true
+    }
+  }
+  return false
+}
+
+function hasVisibleAssistantProse(row: NativeChatMessage): boolean {
+  if (
+    row.role !== 'assistant' ||
+    drawsOnlyQuietMarker(row) ||
+    !nativeChatRowRendersProse(row) ||
+    row.blocks.some(isImageOperation)
+  ) {
+    return false
+  }
+  return !isQuietBotResult(deriveNativeChatRowContent(row.blocks).markdown)
+}
+
 // Unmatched worker links keep their own line even when this turn also changes the same item.
 export function groupsWithBotTurn(note: BotItemNoteView): boolean {
   return note.by === 'bot' && !note.run && note.entries.some((entry) => entry.event !== 'linked')
@@ -68,7 +115,8 @@ export function foldBotTurnNotes<T extends readonly NativeChatMessage[]>(
   let segment = 0
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!
-    if (isPersonMessage(row)) {
+    // Item mail separates the asking turn from its follow-up wake turn even without distinct turn keys.
+    if (isNoteSegmentBreak(row)) {
       segment += 1
     }
     const note = row.botItemNote
@@ -100,4 +148,110 @@ export function foldBotTurnNotes<T extends readonly NativeChatMessage[]>(
     }
   }
   return out
+}
+
+/** Moves a bot's open ask card after the last visible assistant prose in the same turn segment
+ *  so the user reads the bot's explanation before the card and any in-place answer. */
+export function orderBotTurnAsks(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[]
+): { rows: readonly NativeChatMessage[]; turnKeys: readonly (string | undefined)[] } {
+  if (rows.length < 2) {
+    return { rows, turnKeys }
+  }
+  const movedAfter = new Map<number, number[]>()
+  const moved = new Set<number>()
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!
+    const note = row.botItemNote
+    const turnKey = turnKeys[index]
+    if (!note || note.by !== 'bot' || turnKey === undefined || !noteHasWaitingAsk(note)) {
+      continue
+    }
+    let target = -1
+    for (let j = index + 1; j < rows.length; j += 1) {
+      const next = rows[j]!
+      if (
+        turnKeys[j] !== turnKey ||
+        isNoteSegmentBreak(next) ||
+        isAgentSessionReplyBoundary(next) ||
+        (next.role === 'user' && next.automationRun !== undefined)
+      ) {
+        break
+      }
+      if (hasVisibleAssistantProse(next)) {
+        target = j
+      }
+    }
+    if (target === -1) {
+      continue
+    }
+    moved.add(index)
+    const bucket = movedAfter.get(target)
+    if (bucket) {
+      bucket.push(index)
+    } else {
+      movedAfter.set(target, [index])
+    }
+  }
+  if (moved.size === 0) {
+    return { rows, turnKeys }
+  }
+  const nextRows: NativeChatMessage[] = []
+  const nextTurnKeys: (string | undefined)[] = []
+  for (let index = 0; index < rows.length; index += 1) {
+    if (!moved.has(index)) {
+      nextRows.push(rows[index]!)
+      nextTurnKeys.push(turnKeys[index])
+    }
+    const bucket = movedAfter.get(index)
+    if (bucket) {
+      for (const movedIndex of bucket) {
+        nextRows.push(rows[movedIndex]!)
+        nextTurnKeys.push(turnKeys[movedIndex])
+      }
+    }
+  }
+  return { rows: nextRows, turnKeys: nextTurnKeys }
+}
+
+const NO_IDS: ReadonlySet<string> = new Set()
+
+/** Bot item notes whose real final status is done/canceled in a settled quiet turn (or after item
+ *  mail when unscoped and no longer working). Never inferred from silence or stop alone. */
+export function quietItemMailCompletionIds(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  quietTurns: ReadonlySet<string> | undefined,
+  isWorking: boolean
+): ReadonlySet<string> {
+  if (rows.length === 0) {
+    return NO_IDS
+  }
+  let afterItemMail = false
+  let ids: Set<string> | null = null
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!
+    if (isPersonMessage(row)) {
+      afterItemMail = false
+      continue
+    }
+    if (isBotItemMail(row)) {
+      afterItemMail = true
+      continue
+    }
+    const note = row.botItemNote
+    if (!note || note.by !== 'bot' || noteHasWaitingAsk(note) || !noteHasTerminalStatus(note)) {
+      continue
+    }
+    const turnKey = turnKeys[index]
+    const verifiedQuiet =
+      turnKey !== undefined ? quietTurns?.has(turnKey) === true : afterItemMail && !isWorking
+    if (!verifiedQuiet) {
+      continue
+    }
+    ids ??= new Set()
+    ids.add(row.id)
+  }
+  return ids ?? NO_IDS
 }

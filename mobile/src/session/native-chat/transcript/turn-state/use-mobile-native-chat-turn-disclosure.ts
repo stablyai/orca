@@ -5,7 +5,11 @@ import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-ch
 import { useCallback, useMemo } from 'react'
 import { useMobileNativeChatTurnEnd } from './use-mobile-native-chat-turn-end'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
-import { foldBotTurnNotes } from '../projection/mobile-bot-item-note-turns'
+import {
+  foldBotTurnNotes,
+  orderBotTurnAsks,
+  quietItemMailCompletionIds
+} from '../projection/mobile-bot-item-note-turns'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatReasoningDisclosureKey,
@@ -67,17 +71,23 @@ export function useMobileNativeChatTurnDisclosure({
     partialTurnKey
   } = useMemo(() => {
     const membership = enabled ? nativeChatTurnMembership(messages, turnJournal) : null
-    const turnKeys = membership
+    const rawTurnKeys = membership
       ? nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
       : NO_TURN_KEYS
     const ordered = membership
       ? nativeChatRowsInDrawOrder(messages, membership.drawOrder)
       : messages
     noteMobileNativeChatSetupRowsSubset(ordered, messages)
+    const folded = foldBotTurnNotes(
+      ordered,
+      rawTurnKeys,
+      isWorking ? membership?.liveTurnKey : undefined
+    )
+    const reordered = orderBotTurnAsks(folded, rawTurnKeys)
     return {
       ordered,
-      rows: foldBotTurnNotes(ordered, turnKeys, isWorking ? membership?.liveTurnKey : undefined),
-      turnKeys,
+      rows: reordered.rows,
+      turnKeys: reordered.turnKeys,
       liveTurnKey: membership?.liveTurnKey,
       partialTurnKey: membership?.partialTurnKey,
       unresolvedRowIds: membership?.unresolvedRowIds
@@ -117,6 +127,13 @@ export function useMobileNativeChatTurnDisclosure({
     completedByTurn,
     turnDiffs,
     partialTurnKey
+  )
+  const quietCompletionIds = useMemo(
+    () =>
+      enabled
+        ? quietItemMailCompletionIds(rows, turnKeys, quiet?.turns, isWorking)
+        : new Set<string>(),
+    [enabled, isWorking, quiet?.turns, rows, turnKeys]
   )
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
@@ -288,6 +305,7 @@ export function useMobileNativeChatTurnDisclosure({
         ...(fold.foldedRows.has(index) || drawn.undrawnRows.has(index) ? { foldedAway: true } : {}),
         ...(fold.keptOpenRows.has(index) ? { keptOpen: true as const } : {}),
         ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
+        ...(quietCompletionIds.has(message.id) ? { quietCompletion: true as const } : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
@@ -333,6 +351,7 @@ export function useMobileNativeChatTurnDisclosure({
       turnSummaries,
       fold,
       receipts,
+      quietCompletionIds,
       rows,
       latestAssistantId,
       waitingOnYou,
@@ -353,6 +372,7 @@ export function useMobileNativeChatTurnDisclosure({
     onToggleTurn,
     turnEnds,
     onStepsLeft: keptOpenTurnKeys.size > 0 ? closeKeptTurns : undefined,
+    quietCompletionIds,
     resolveRow,
     listMessages: waiting.listMessages,
     waitingRows: waiting.waitingRows,
