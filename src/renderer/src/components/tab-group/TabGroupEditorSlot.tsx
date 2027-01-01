@@ -10,6 +10,7 @@ import {
   hasActiveDiffCommentDraft,
   useHasActiveDiffCommentDraft
 } from '../diff-comments/active-diff-comment-drafts'
+import { trackLastUsedNoteBox } from '../diff-comments/note-edit-focus'
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
@@ -117,6 +118,9 @@ export function TabGroupEditorSlot({
   const attachSlotNode = useCallback(
     (node: HTMLDivElement | null) => {
       slotNodeRef.current = node
+      if (node) {
+        trackLastUsedNoteBox(node)
+      }
       attachEditorFileDropOwner(node)
     },
     [attachEditorFileDropOwner]

@@ -69,10 +69,10 @@ export function focusFrontPane(
       }
       return
     }
-    const diffNode = document.querySelector(`${scope} .monaco-diff-editor`)?.parentElement
-    const noteBox = diffNode && lastUsedNoteBox(diffNode)
+    const editorSlot = document.querySelector<HTMLElement>(scope)
+    const noteBox = editorSlot && lastUsedNoteBox(editorSlot)
     if (noteBox) {
-      // Never the source instead: the rest of the note would be typed into the file.
+      // Never the source instead: the rest of the note would be typed into the document.
       noteBox.focus({ preventScroll: true })
       return
     }
