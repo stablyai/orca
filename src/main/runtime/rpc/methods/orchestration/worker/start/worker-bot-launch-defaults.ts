@@ -45,15 +45,12 @@ export async function withoutBotLaunchChoicesOffHost(args: {
   } catch {
     // The terminal's own launch reports a host that cannot be resolved.
   }
-  const { model, effort } = launch.preferences
-  if (modelFromBotChat) {
-    // Refuses an effort the caller named, which cannot apply without a model.
-    return resolveWorkerLaunchPreferences({
-      agent,
-      effort: effortFromBotChat ? undefined : effort
-    })
-  }
-  return { preferences: { model }, receipt: createWorkerLaunchReceipt({ agent, model }) }
+  const { model, effort, agentCopy } = launch.preferences
+  // Refuse an explicit effort without a model. The copy still owns the terminal command.
+  const settled = modelFromBotChat
+    ? resolveWorkerLaunchPreferences({ agent, effort: effortFromBotChat ? undefined : effort })
+    : { preferences: { model }, receipt: createWorkerLaunchReceipt({ agent, model }) }
+  return agentCopy ? { ...settled, preferences: { ...settled.preferences, agentCopy } } : settled
 }
 
 /** A fresh worker a bot's chat starts runs on that chat's agent, model and effort, unless the start names its own. */

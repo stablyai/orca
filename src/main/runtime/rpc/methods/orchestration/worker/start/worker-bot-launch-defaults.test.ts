@@ -408,3 +408,12 @@ it('starts workers as the bot chat copy unless a different agent is selected', a
     effort: undefined
   })
 })
+
+it('keeps the copy when a terminal on another host cannot take the inherited choices', async () => {
+  const agentCopy = 'claude.work'
+  const start = { chat: OPUS_HIGH, agentCopy, chatSupported: false, onNativeHost: false }
+  const inherited = await startFromChat(start)
+  expect(inherited.terminal?.launchPreferences).toEqual({ agentCopy })
+  const named = await startFromChat({ ...start, flags: { model: 'opus' } })
+  expect(named.terminal?.launchPreferences).toEqual({ agentCopy, model: 'opus' })
+})
