@@ -2,6 +2,7 @@ import { basename, getRelativePathInsideRoot } from '@/lib/path'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import type { AppState } from '@/store/types'
 import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useMemo } from 'react'
@@ -75,12 +76,15 @@ const commands = {
 }
 
 /** Read fixed-identity actions via getState; key section wrappers on primitive routing so store writes never rebuild them. */
-export function useSourceControlStoreActions(activeRepo: Repo | null) {
+export function useSourceControlStoreActions(
+  activeRepo: Repo | null,
+  activeWorktree: Pick<Worktree, 'hostId'> | null
+) {
   const { executionHostId, placementWorkspaceId, runtimeEnvironmentId } =
     sourceControlRouting(useSourceControlScope())
-  // A folder section names its host; only the active panel falls back to the selected copy.
+  // The store matches rows by their own host; the selected host can be the paired server of an SSH row.
   const selectedHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
-  const worktreeHostId = executionHostId ?? selectedHostId ?? undefined
+  const worktreeHostId = executionHostId ?? activeWorktree?.hostId ?? selectedHostId ?? undefined
   // A paired server owns the repo of an SSH worktree, so the worktree's host would not find it.
   const repoHostId = activeRepo ? getRepoExecutionHostId(activeRepo) : undefined
 
