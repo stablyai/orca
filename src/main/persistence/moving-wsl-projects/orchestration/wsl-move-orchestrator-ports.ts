@@ -8,6 +8,7 @@ import type {
 import type {
   WslHostFailedStep,
   WslHostHang,
+  WslHostWslError,
   WslHostFailureReason,
   WslSharedServerKind
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
@@ -51,6 +52,7 @@ export type WslMoveHostReadiness =
       setupError?: string
       step?: WslHostFailedStep
       hang?: WslHostHang
+      wslError?: WslHostWslError
       sharedServer?: WslSharedServerKind
       maybeStopped?: true
       slept?: true
@@ -82,6 +84,7 @@ export type WslMoveOrchestratorEvent =
       reason: WslHostFailureReason
       step?: WslHostFailedStep
       hang?: WslHostHang
+      wslError?: WslHostWslError
       sharedServer?: WslSharedServerKind
     }
   | { kind: 'backoff-over-a-day' }
