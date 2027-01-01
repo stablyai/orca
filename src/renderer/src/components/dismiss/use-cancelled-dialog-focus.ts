@@ -4,6 +4,7 @@ import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation
 import { useAppStore } from '@/store'
 import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
+import { getFrontOpenDialog, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
@@ -15,6 +16,11 @@ export function returnFocusAfterCancel(
   returnFocusFromBody(opener)
   // On macOS a terminal takes the keyboard back one frame later.
   if (opener && isTerminalImeInputContextRefocusPending(opener)) {
+    return
+  }
+  // A dialog still open under this one keeps the keyboard, also when its opener can no longer take it.
+  if (isModalBackdropShown()) {
+    returnFocusFromBody(getFrontOpenDialog())
     return
   }
   const state = useAppStore.getState()
