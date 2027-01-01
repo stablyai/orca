@@ -75,10 +75,8 @@ export function useNativeChatFind(
   const conversation = tab?.conversation
   const focusOwner = useMemo(() => ({ key, conversation }), [key, conversation])
   // Kept with the chat tab: a released view returns with Find open on the same query.
-  // Scoped to the conversation so a terminal chat moved to another pane does not inherit Find state.
-  const scope = conversation === undefined ? '' : `@${conversation}`
-  const [isOpen, setIsOpen] = useNativeChatViewState(`find-open${scope}`, false)
-  const [query, setQuery] = useNativeChatViewState(`find-query${scope}`, '')
+  const [isOpen, setIsOpen] = useNativeChatViewState('find-open', false)
+  const [query, setQuery] = useNativeChatViewState('find-query', '')
   const barRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)

@@ -241,7 +241,6 @@ export function useTerminalPaneChatState({
       expectedLayoutLeafIds
     },
     chat: {
-      unifiedTabId,
       chatLeafId,
       isChatViewMode,
       effectiveChatViewMode,
