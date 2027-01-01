@@ -96,16 +96,13 @@ function revokeUnpairedRelayInvite(
   host.queueRelayDeviceRevoke(binding)
 }
 
-export async function mintAutomaticMobilePairingOffer(
-  host: AutomaticMobilePairingHost,
-  args: AutomaticMobilePairingArgs,
-  generation: number
-): Promise<MobilePairingOffer> {
-  const prerequisites = host.validatePrerequisites(args)
-  if (!prerequisites.available) {
-    return prerequisites
-  }
-  const registry = prerequisites.deviceRegistry
+type PendingOffer = ReturnType<DeviceRegistry['getPendingDevice']>
+
+/** The unscanned code that could be shown again, and whether a new one must replace it and the others. */
+function findPendingOffer(
+  registry: DeviceRegistry,
+  args: AutomaticMobilePairingArgs
+): { pending: PendingOffer; needsRotation: boolean } {
   const pending = args.accountPhone
     ? null
     : registry.getPendingDevice('mobile', args.offerTtlMs, [], args.createdByDeviceId)
@@ -127,6 +124,19 @@ export async function mintAutomaticMobilePairingOffer(
     (pending != null &&
       (pending.deviceId === args.rotateFromDeviceId || pending.relayBinding === undefined))
   )
+  return { pending, needsRotation }
+}
+
+export async function mintAutomaticMobilePairingOffer(
+  host: AutomaticMobilePairingHost,
+  args: AutomaticMobilePairingArgs,
+  generation: number
+): Promise<MobilePairingOffer> {
+  const prerequisites = host.validatePrerequisites(args)
+  if (!prerequisites.available) {
+    return prerequisites
+  }
+  const { pending, needsRotation } = findPendingOffer(prerequisites.deviceRegistry, args)
   const reusingPending = !needsRotation && pending != null
   const candidateDeviceId = reusingPending ? pending.deviceId : randomUUID()
   const pendingToken = reusingPending ? pending.token : null
