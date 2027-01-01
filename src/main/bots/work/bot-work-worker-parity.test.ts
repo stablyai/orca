@@ -3,10 +3,15 @@ import { access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { prepareWorkerStartCard } from '../../runtime/orchestration/workers/launch/worker-start-card'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_WORK_METHODS } from '../../runtime/rpc/methods/bots/work/bots-work'
 import SyncDatabase from '../../sqlite/sync-database'
@@ -299,13 +304,13 @@ describe('the work record through the bots DB worker', () => {
     const wtGoneDir = join(root, 'wt-gone')
 
     const repo = makeRepo({ id: 'repo-1', path: repoDir })
-    const showWorkspace = vi.fn(async () => ({
+    const showWorkspace = async () => ({
       displayName: 'full-meta',
       branch: 'feat/done',
       head: '1'.repeat(40),
       linkedPR: null,
       suppressedGitHubPR: null
-    }))
+    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspaceReader reads only repo, PR cache, and meta lookups.
     const linkStore = {
       getRepos: () => [repo],
@@ -361,22 +366,173 @@ describe('the work record through the bots DB worker', () => {
     }
 
     const active = await record.listActive(BOT.id)
-    expect(showWorkspace).not.toHaveBeenCalled()
     expect(
       active
-        .map((item) => ({ dispatchId: item.dispatchId, prNumber: item.pr?.number ?? null }))
+        .map((item) => ({
+          dispatchId: item.dispatchId,
+          prNumber: item.pr?.number ?? null,
+          workspace: item.workspace
+        }))
         .sort((a, b) => a.dispatchId.localeCompare(b.dispatchId))
     ).toEqual([
-      { dispatchId: 'd-done', prNumber: 42 },
-      { dispatchId: 'd-run', prNumber: 43 }
+      { dispatchId: 'd-done', prNumber: 42, workspace: 'wt-done (feat/done)' },
+      { dispatchId: 'd-run', prNumber: 43, workspace: 'wt-run (feat/run)' }
     ])
     expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId).sort()).toEqual([
       'd-done',
       'd-run'
     ])
+    const raw = new SyncDatabase(path)
+    try {
+      const closed = raw
+        .prepare('SELECT dispatch_id, close_reason FROM bot_work WHERE closed_at IS NOT NULL')
+        .all()
+      expect(closed).toEqual([{ dispatch_id: 'd-gone', close_reason: 'workspace_gone' }])
+    } finally {
+      raw.close()
+    }
 
-    await record.list(BOT.id)
-    expect(showWorkspace).toHaveBeenCalled()
+    const listed = await record.list(BOT.id)
+    expect(listed.find((item) => item.dispatchId === 'd-done')?.workspace).toBe(
+      'wt-done (full-meta)'
+    )
+  })
+
+  it('reopens superseded rows on follow-ups without demoting current', async () => {
+    const path = storePath()
+    const work = workerBotWork(path)
+    opened.push(work)
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const createDispatch = (spec: string, followUpOf?: string): string => {
+        const task = db.tasks.createTask({ runId: 'run_legacy_local', spec })
+        return db.workerStarts.createStartingWorkerDispatch({
+          creator: { kind: 'system' },
+          maxDepth: 50,
+          taskId: task.id,
+          followUpOf,
+          startOptions: { agent: 'codex' }
+        }).dispatch.id
+      }
+      const dA0 = createDispatch('thread-a root')
+      const dA1 = createDispatch('thread-a hop-1', dA0)
+      const dACur = createDispatch('thread-a current')
+      const dB0 = createDispatch('thread-b root')
+      const dBCur = createDispatch('thread-b current')
+      const threadB = { source: 'slack', externalId: 'T1:C1:2.0' } as const
+      const sessionId = testOrcaSessionId('00000000-0000-4000-8000-000000000042')
+      const workerById = new Map<string, BotWorkWorker>([
+        [dA0, { ...worker(dA1), state: 'completed', worktreeId: BOT_HOME }],
+        [dACur, { ...worker(dACur), state: 'completed', worktreeId: BOT_HOME }],
+        [dB0, { ...worker(dB0), state: 'completed', worktreeId: BOT_HOME }],
+        [dBCur, { ...worker(dBCur), state: 'completed', worktreeId: BOT_HOME }]
+      ])
+      let turnThread: typeof THREAD | typeof threadB = THREAD
+      const record = new BotWorkRecord({
+        store: () => work.store,
+        workers: async (ids) => new Map(ids.map((id) => [id, workerById.get(id) ?? null])),
+        workspaces: () => async () => null,
+        conversationTitle: () => null,
+        turnAddress: async () => ({ botId: BOT.id, address: turnThread })
+      })
+      await record.started({ botId: BOT.id, address: THREAD }, start(dA0))
+      await record.started({ botId: BOT.id, address: THREAD }, start(dACur))
+      await record.started({ botId: BOT.id, address: threadB }, start(dB0))
+      await record.started({ botId: BOT.id, address: threadB }, start(dBCur))
+      // Retires both superseded folder rows (dA0 and dB0) with close_reason = 'superseded'.
+      expect(await record.listActive(BOT.id)).toEqual([])
+      expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId).sort()).toEqual(
+        [dACur, dBCur].sort()
+      )
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareWorkerStartCard reads only bots.records, bots.botWork, and orchestration.getOrchestrationDb.
+      const runtime = {
+        parts: {
+          bots: { records: { list: () => [BOT] }, botWork: record },
+          orchestration: { getOrchestrationDb: () => db }
+        }
+      } as unknown as OrcaRuntimeService
+      const caller = {
+        address: formatOrcaSessionAddress(sessionId),
+        terminalHandle: null,
+        paneKey: null,
+        orcaSessionId: sessionId,
+        sessionId,
+        workspaceId: BOT_HOME
+      }
+      const flush = async () => {
+        for (let turn = 0; turn < 6; turn += 1) {
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+      }
+
+      // 1) Open-terminal/chat follow-up (reusedTerminal: true) on multi-hop lineage dA0 -> dA1 -> dA2.
+      const dA2 = createDispatch('thread-a hop-2', dA1)
+      workerById.set(dA0, { ...worker(dA2), state: 'working', worktreeId: BOT_HOME })
+      const cardA = await prepareWorkerStartCard(runtime, caller)
+      cardA({
+        ready: true,
+        reusedTerminal: true,
+        dispatchId: dA2,
+        taskId: `task-${dA2}`,
+        workerAddress: 'term_a',
+        task: 'thread-a hop-2',
+        followUp: { of: dA1, reopened: false }
+      })
+      await flush()
+      expect((await work.store.live(BOT.id, THREAD))?.dispatchId).toBe(dACur)
+      expect((await record.listActive(BOT.id)).map((item) => item.dispatchId)).toEqual([dA2])
+
+      // 2) Reopened/fresh-terminal follow-up (reusedTerminal: false) reopens dB0 before started().
+      turnThread = threadB
+      record.handedOver(sessionId, { origin: 'connector' })
+      const dB1 = createDispatch('thread-b reopen', dB0)
+      workerById.set(dB0, { ...worker(dB1), state: 'working', worktreeId: BOT_HOME })
+      const cardB = await prepareWorkerStartCard(runtime, caller)
+      cardB({
+        ready: true,
+        reusedTerminal: false,
+        dispatchId: dB1,
+        taskId: `task-${dB1}`,
+        workerAddress: 'term_b',
+        task: 'thread-b reopen',
+        followUp: { of: dB0, reopened: true }
+      })
+      await flush()
+      expect((await work.store.live(BOT.id, threadB))?.dispatchId).toBe(dBCur)
+      expect((await work.store.addressRows(BOT.id, threadB)).map((row) => row.dispatchId)).toEqual([
+        dBCur,
+        dB0
+      ])
+      expect((await record.listActive(BOT.id)).map((item) => item.dispatchId).sort()).toEqual(
+        [dA2, dB1].sort()
+      )
+
+      // 3) Rows closed for non-superseded reasons never reopen.
+      const reasons = [
+        'task_gone',
+        'stopped',
+        'workspace_gone',
+        'owner_reset',
+        'start_failed'
+      ] as const
+      const otherIds: string[] = []
+      for (const reason of reasons) {
+        const id = `d-closed-${reason}`
+        const addr = { source: 'slack', externalId: `T1:C1:${reason}` } as const
+        const row = await work.store.makeCurrent({ botId: BOT.id, address: addr, ...start(id) })
+        await work.store.makeCurrent({ botId: BOT.id, address: addr, ...start(`${id}-cur`) })
+        await work.store.close(row!, reason)
+        otherIds.push(id)
+      }
+      expect(await record.reopenSuperseded(otherIds)).toBe(0)
+      const remainingLive = new Set((await work.store.liveRows(BOT.id)).map((r) => r.dispatchId))
+      for (const id of otherIds) {
+        expect(remainingLive.has(id)).toBe(false)
+      }
+    } finally {
+      db.close()
+    }
   })
 })
 

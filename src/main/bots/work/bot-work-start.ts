@@ -12,12 +12,18 @@ import type { BotWorkHost } from './bot-work-store'
 export function prepareBotWorkerStart(
   runtime: {
     bots: { list: () => readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] }
-    botWork: Pick<BotWorkRecord, 'turnOf' | 'started'>
+    botWork: Pick<BotWorkRecord, 'turnOf' | 'started'> &
+      Partial<Pick<BotWorkRecord, 'reopenSuperseded'>>
     /** 'local', or the paired server a Dispatch runs on. */
     hostOf: (dispatchId: string) => BotWorkHost
   },
   callerSession: { sessionId: string; workspaceId: string } | undefined
-): (start: { taskId: string; dispatchId: string }) => Promise<void> {
+): (start: {
+  taskId: string
+  dispatchId: string
+  reusedTerminal?: boolean
+  followUpDispatchIds?: readonly string[]
+}) => Promise<void> {
   const turn = Promise.resolve()
     .then(async (): Promise<BotTurnAddress | null> => {
       const bot = botOfHome(runtime.bots, callerSession)
@@ -33,10 +39,17 @@ export function prepareBotWorkerStart(
       )
     })
     .catch(warnUnrecorded)
-  return ({ taskId, dispatchId }) =>
+  return ({ taskId, dispatchId, reusedTerminal, followUpDispatchIds }) =>
     turn
       .then(async (address) => {
-        if (address) {
+        if (
+          followUpDispatchIds &&
+          followUpDispatchIds.length > 0 &&
+          runtime.bots.list().length > 0
+        ) {
+          await runtime.botWork.reopenSuperseded?.(followUpDispatchIds)
+        }
+        if (address && !reusedTerminal) {
           const host = runtime.hostOf(dispatchId)
           await runtime.botWork.started(address, { taskId, dispatchId, host })
         }

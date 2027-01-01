@@ -72,6 +72,13 @@ export class BotWorkRecord {
     await store.makeCurrent(bind)
   }
 
+  /** Reopens superseded rows for a continued worker lineage without touching any current row. */
+  reopenSuperseded(dispatchIds: readonly string[]): Promise<number> {
+    return dispatchIds.length === 0
+      ? Promise.resolve(0)
+      : this.deps.store().reopenSuperseded(dispatchIds)
+  }
+
   /** Whether the record still holds any worker the bot started. */
   hasStarted(botId: string): Promise<boolean> {
     return this.deps.store().hasAny(botId)

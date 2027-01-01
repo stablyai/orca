@@ -240,6 +240,26 @@ export class BotWorkStore {
     }
   }
 
+  /** Reopens superseded rows for a continued worker lineage without touching any current row. */
+  reopenSuperseded(dispatchIds: readonly string[]): number {
+    const unique = [...new Set(dispatchIds)]
+    if (unique.length === 0) {
+      return 0
+    }
+    return Number(
+      this.db
+        .prepare(
+          `UPDATE bot_work
+              SET closed_at = NULL, close_reason = NULL
+            WHERE dispatch_id IN (SELECT value FROM json_each(?))
+              AND closed_at IS NOT NULL
+              AND close_reason = 'superseded'
+              AND current = 0`
+        )
+        .run(JSON.stringify(unique)).changes
+    )
+  }
+
   /** This Dispatch becomes the address's current row, in one transaction: the current row, unless it
    *  is already this Dispatch's, steps aside, still live. Concurrent starts each land, newest last. */
   makeCurrent(input: BotWorkBind, now = Date.now()): BotWorkRow | null {

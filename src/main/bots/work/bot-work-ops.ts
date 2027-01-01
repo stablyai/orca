@@ -13,6 +13,7 @@ export const BOT_WORK_OPS = [
   'bind',
   'close',
   'closeBatch',
+  'reopenSuperseded',
   'makeCurrent',
   'pruneClosed'
 ] as const satisfies readonly (keyof BotWorkStore)[]

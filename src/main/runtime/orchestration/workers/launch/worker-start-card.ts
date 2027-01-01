@@ -9,6 +9,8 @@ import type { AgentMessageSender } from '#shared/agent-session/journal/agent-ses
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import { parseWorkerTerminalPriorOwnerIds } from '../../db/pane-key-match'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   sessionCallerOf,
@@ -144,10 +146,66 @@ export async function prepareWorkerStartCard(
     if (groups) {
       void groups.recordWorker(operationId, args.dispatchId).catch(logStartCardFailure)
     }
-    if (!args.reusedTerminal) {
-      void botWork(args)
+    const followUpDispatchIds =
+      (args.followUp || args.reusedTerminal) && runtime.parts.bots.records.list().length > 0
+        ? followUpLineageIds(
+            () => runtime.parts.orchestration.getOrchestrationDb(),
+            args.dispatchId,
+            args.followUp?.of
+          )
+        : undefined
+    if (!args.reusedTerminal || followUpDispatchIds) {
+      void botWork({
+        taskId: args.taskId,
+        dispatchId: args.dispatchId,
+        reusedTerminal: args.reusedTerminal,
+        followUpDispatchIds
+      })
     }
   }
+}
+
+/** Dispatch ids in a continued worker's lineage, covering follow-ups and terminal reuse. */
+function followUpLineageIds(
+  getDb: () => OrchestrationDb,
+  dispatchId: string,
+  followUpOf?: string
+): string[] {
+  const seen = new Set<string>()
+  const queue = followUpOf ? [dispatchId, followUpOf] : [dispatchId]
+  const enqueue = (id: string | null | undefined): void => {
+    if (id && !seen.has(id)) {
+      queue.push(id)
+    }
+  }
+  try {
+    const db = getDb()
+    for (let i = 0; i < queue.length && seen.size < 100; i += 1) {
+      const id = queue[i]!
+      if (seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      enqueue(db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id)
+      const resource =
+        db.workerTerminals.getWorkerTerminalResourceByOwner(id) ??
+        db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(id)
+      if (resource) {
+        enqueue(resource.origin_dispatch_id)
+        enqueue(resource.owner_dispatch_id)
+        const priors = parseWorkerTerminalPriorOwnerIds(resource.prior_owner_dispatch_ids) ?? []
+        for (const prior of priors) {
+          enqueue(prior)
+        }
+      }
+    }
+  } catch (error) {
+    logStartCardFailure(error)
+    for (const id of queue) {
+      seen.add(id)
+    }
+  }
+  return [...seen]
 }
 
 function logStartCardFailure(error: unknown): void {
