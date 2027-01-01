@@ -1,121 +1,179 @@
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
-import { translate } from '@/i18n/i18n'
 import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
+import type { CreatePrIntentRunToken } from './create-pr-intent-flow'
 import { saveEditorsBeforeStage } from '../commit/git-path-mutation-editor-hold'
+import type { SourceControlOperationTarget } from '../listing/operation-target'
+import type { SourceControlCommitAction } from '../commit/use-commit-action'
+import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
+import type { CreatePrIntentNotice } from '../commit/commit-area-types'
 import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
 import {
-  runCreatePrIntentCommitStep,
-  type CreatePrIntentCommitStepContext
-} from './create-pr-intent-commit-step'
-import { remoteStepFailedNotice, updatingBranchNotice } from './create-pr-intent-remote-notice'
+  autostashConflictNotice,
+  commitFailedNotice,
+  committingNotice,
+  generateFailedNotice,
+  generatingMessageNotice,
+  remoteStepFailedNotice,
+  reviewMessageNotice,
+  reviewStagedNotice,
+  saveFailedNotice,
+  updatingBranchNotice
+} from './create-pr-intent-notices'
+import type { CreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot'
+import type { SourceControlCreatePrIntentCommitMessage } from './use-create-pr-intent-commit-message'
 
-type BranchPrepContext = CreatePrIntentCommitStepContext & {
+type BranchPrepContext = {
+  generateCommitMessageForCreatePrIntent: SourceControlCreatePrIntentCommitMessage['generateCommitMessageForCreatePrIntent']
+  handleCommit: SourceControlCommitAction['handleCommit']
+  operationStore: SourceControlWorktreeOperationState['operationStore']
+  operationTarget: SourceControlOperationTarget
   runRemoteAction: SourceControlRemoteActionRunner['runRemoteAction']
+  setCreatePrIntentNotice: (notice: CreatePrIntentNotice | null) => void
+  snapshot: CreatePrIntentRunSnapshot
+  token: CreatePrIntentRunToken
+  updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
 }
 
-/** Prepare a committed fast-forward-current branch; false stops the intent with only caller finally cleanup remaining. */
+/**
+ * Prepare a committed fast-forward-current branch; false stops the intent with only caller finally cleanup remaining.
+ * Every wait stays here: an async helper would yield between a stale check and the step it guards.
+ */
 export async function runCreatePrIntentBranchPrep(context: BranchPrepContext): Promise<boolean> {
-  const { snapshot } = context
-  if (!(await snapshot.refreshIntentSnapshot())) {
+  const { operationStore, operationTarget, setCreatePrIntentNotice: setNotice, snapshot } = context
+  const { abortIfStale, refreshIntentSnapshot, stageLatestIntentPaths } = snapshot
+
+  if (!(await refreshIntentSnapshot())) {
     return false
   }
-  if (!snapshot.memberProof && snapshot.entries.length > 0 && !(await saveOpenEdits(context))) {
-    return false
+
+  if (!snapshot.memberProof && snapshot.entries.length > 0) {
+    try {
+      await saveOpenEdits(operationTarget)
+    } catch (error) {
+      if (!abortIfStale()) {
+        setNotice(saveFailedNotice(error))
+      }
+      return false
+    }
+    if (abortIfStale() || !(await refreshIntentSnapshot('save'))) {
+      return false
+    }
   }
+
   // Fast-forward behind-only before commit to avoid creating divergence; ff-only never auto-merges.
   const updating = isBehindOnlyUpstream(snapshot.upstreamStatus)
-  if (updating && !(await fastForwardBranch(context))) {
+  if (updating) {
+    setNotice(updatingBranchNotice())
+    const result = await context.runRemoteAction('fast_forward', { target: operationTarget })
+    if (abortIfStale() || result.status === 'superseded') {
+      return false
+    }
+    if (result.status !== 'ok') {
+      setNotice(remoteStepFailedNotice(result))
+      return false
+    }
+    // The edits are in the stash with unmerged paths left; continuing would commit or publish without them.
+    if (result.autostashConflict === true) {
+      setNotice(autostashConflictNotice())
+      return false
+    }
+    if (!(await refreshIntentSnapshot('fast-forward'))) {
+      return false
+    }
+  }
+
+  const member = snapshot.memberProof
+  const pending = member ? snapshot.entries.filter(isStageableStatusEntry) : []
+  if (member && pending.length > 0) {
+    const staged = hasStagedEntry(snapshot)
+    if (member.refreshed || updating || staged || !operationStore.getState().draft.trim()) {
+      // Bulk stage returns no proof of which blobs were added. Let the user review the resulting index.
+      if (await stageLatestIntentPaths()) {
+        setNotice(reviewStagedNotice())
+      }
+      return false
+    }
+    member.selectedPaths = pending.map((entry) => entry.path)
+  } else {
+    if (!(await stageLatestIntentPaths())) {
+      return false
+    }
+    if (!hasStagedEntry(snapshot)) {
+      return true
+    }
+  }
+
+  let message = operationStore.getState().draft.trim()
+  if (!message) {
+    setNotice(generatingMessageNotice())
+    const generated = await context.generateCommitMessageForCreatePrIntent(context.token)
+    if (abortIfStale()) {
+      return false
+    }
+    message = acceptGeneratedMessage(context, generated)
+    if (!message) {
+      return false
+    }
+  }
+
+  setNotice(committingNotice())
+  const committed = await context.handleCommit(message, {
+    memberProof: snapshot.memberProof,
+    skipStagedSnapshotCheck: true,
+    skipActiveConflictCheck: true,
+    target: operationTarget
+  })
+  if (abortIfStale()) {
     return false
   }
-  const changes = await collectChangesToCommit(context, updating)
-  if (changes !== 'ready') {
-    return changes === 'none'
+  if (!committed) {
+    const { commitError, commitMayBeDone } = operationStore.getState()
+    if (commitError && commitMayBeDone) {
+      setNotice({ tone: 'destructive', message: commitError })
+      return false
+    }
+    // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
+    if ((await refreshIntentSnapshot('commit-failed')) && !member) {
+      await stageLatestIntentPaths('commit-failed')
+    }
+    if (!abortIfStale()) {
+      setNotice(commitFailedNotice(operationStore.getState().commitError))
+    }
+    return false
   }
-  return runCreatePrIntentCommitStep(context)
+  return refreshIntentSnapshot()
 }
 
 /** The pull request must hold the edits on screen, as with the Stage buttons. */
-async function saveOpenEdits({
-  operationTarget,
-  setCreatePrIntentNotice,
-  snapshot
-}: BranchPrepContext): Promise<boolean> {
-  const { worktreeId, worktreePath, target: repoTarget, connectionId } = operationTarget
-  try {
-    await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all', {
-      includeStaged: true
-    })
-  } catch (error) {
-    if (!snapshot.abortIfStale()) {
-      setCreatePrIntentNotice({
-        tone: 'destructive',
-        message: extractIpcErrorMessage(error, EDITOR_NOT_SAVED_MESSAGE)
-      })
-    }
-    return false
-  }
-  return !snapshot.abortIfStale() && snapshot.refreshIntentSnapshot('save')
+function saveOpenEdits({
+  worktreeId,
+  worktreePath,
+  target: repoTarget,
+  connectionId
+}: SourceControlOperationTarget): Promise<unknown> {
+  return saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all', {
+    includeStaged: true
+  })
 }
 
-async function fastForwardBranch({
-  operationTarget,
-  runRemoteAction,
-  setCreatePrIntentNotice,
-  snapshot
-}: BranchPrepContext): Promise<boolean> {
-  setCreatePrIntentNotice(updatingBranchNotice())
-  const result = await runRemoteAction('fast_forward', { target: operationTarget })
-  if (snapshot.abortIfStale() || result.status === 'superseded') {
-    return false
-  }
-  if (result.status !== 'ok') {
-    setCreatePrIntentNotice(remoteStepFailedNotice(result))
-    return false
-  }
-  // The edits are in the stash with unmerged paths left; continuing would commit or publish without them.
-  if (result.autostashConflict === true) {
-    setCreatePrIntentNotice({
-      tone: 'destructive',
-      message: translate(
-        'auto.components.right.sidebar.SourceControl.createPrIntentAutostashConflict',
-        'Your uncommitted changes conflict with the updated branch. Resolve the conflicts, then retry Create PR.'
-      )
-    })
-    return false
-  }
-  return snapshot.refreshIntentSnapshot('fast-forward')
+function hasStagedEntry(snapshot: CreatePrIntentRunSnapshot): boolean {
+  return snapshot.entries.some((entry) => entry.area === 'staged')
 }
 
-/** Stages for the commit, or selects a task folder member's reviewed paths for it. */
-async function collectChangesToCommit(
-  { operationStore, setCreatePrIntentNotice, snapshot }: BranchPrepContext,
-  updated: boolean
-): Promise<'ready' | 'none' | 'stop'> {
-  const member = snapshot.memberProof
-  const hasStaged = (): boolean => snapshot.entries.some((entry) => entry.area === 'staged')
-  const pending = member ? snapshot.entries.filter(isStageableStatusEntry) : []
-  if (!member || pending.length === 0) {
-    if (!(await snapshot.stageLatestIntentPaths())) {
-      return 'stop'
-    }
-    return hasStaged() ? 'ready' : 'none'
+/** Puts a usable message in the draft; '' when the user has to act first, with a notice. */
+function acceptGeneratedMessage(
+  { operationStore, setCreatePrIntentNotice, updateCommitDraft }: BranchPrepContext,
+  generated: Awaited<ReturnType<BranchPrepContext['generateCommitMessageForCreatePrIntent']>>
+): string {
+  if (!generated.ok || !generated.message) {
+    setCreatePrIntentNotice(generateFailedNotice(generated.reason === 'settings'))
+    return ''
   }
-  const staged = hasStaged()
-  if (!member.refreshed && !updated && !staged && operationStore.getState().draft.trim()) {
-    member.selectedPaths = pending.map((entry) => entry.path)
-    return 'ready'
+  // The user typed a message while ours was written.
+  if (operationStore.getState().draft.trim()) {
+    setCreatePrIntentNotice(reviewMessageNotice())
+    return ''
   }
-  // Bulk stage returns no proof of which blobs were added. Let the user review the resulting index.
-  if (await snapshot.stageLatestIntentPaths()) {
-    setCreatePrIntentNotice({
-      tone: 'muted',
-      message: translate(
-        'auto.components.right.sidebar.SourceControl.createPrIntentReviewStaged',
-        'Review the staged changes, then retry Create PR.'
-      )
-    })
-  }
-  return 'stop'
+  updateCommitDraft(generated.message)
+  return generated.message
 }

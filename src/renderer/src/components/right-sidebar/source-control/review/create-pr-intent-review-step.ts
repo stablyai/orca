@@ -9,12 +9,14 @@ import {
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { CreatePrIntentNotice } from '../commit/commit-area-types'
 import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
-import { remoteStepFailedNotice, updatingBranchNotice } from './create-pr-intent-remote-notice'
+import {
+  remoteStepFailedNotice,
+  remoteStepProgressNotice,
+  type CreatePrIntentRemoteStep
+} from './create-pr-intent-notices'
 import type { CreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot'
 import type { SourceControlCreatePrIntentProbes } from './use-create-pr-intent-probes'
 import type { SourceControlCreatePrIntentReview } from './use-create-pr-intent-review'
-
-type RemoteStep = Exclude<ReturnType<typeof resolveCreatePrIntentRemoteStep>, 'blocked' | 'none'>
 
 type ReviewStepContext = {
   allowForcePush?: boolean
@@ -28,15 +30,20 @@ type ReviewStepContext = {
   token: CreatePrIntentRunToken
 }
 
-/** Create the review, after the one remote step that unblocks it if needed; never merge or rewrite history without an explicit request. */
+/**
+ * Create the review, after the one remote step that unblocks it if needed; never merge or rewrite history without an explicit request.
+ * Every wait stays here: an async helper would yield between a stale check and the step it guards.
+ */
 export async function runCreatePrIntentReviewStep(context: ReviewStepContext): Promise<void> {
-  const { setCreatePrIntentNotice, snapshot } = context
+  const { setCreatePrIntentNotice: setNotice, snapshot, token } = context
+  const { abortIfStale, refreshIntentSnapshot } = snapshot
+
   const eligibility = await readEligibility(context)
-  if (snapshot.abortIfStale()) {
+  if (abortIfStale()) {
     return
   }
   if (!eligibility) {
-    setCreatePrIntentNotice({
+    setNotice({
       tone: 'destructive',
       message: translate(
         'auto.components.right.sidebar.SourceControl.d7492cafce',
@@ -45,19 +52,57 @@ export async function runCreatePrIntentReviewStep(context: ReviewStepContext): P
     })
     return
   }
-  if (await createReviewIfEligible(context, eligibility)) {
+  if (shouldAttemptCreateHostedReviewForIntent(eligibility)) {
+    await context.createHostedReviewForCreatePrIntent(token, eligibility)
+    // Records a stale run, so its notice is cleared.
+    abortIfStale()
     return
   }
   if (eligibility.blockedReason === 'existing_review') {
-    setCreatePrIntentNotice(null)
+    setNotice(null)
     return
   }
-  const remoteStep = await chooseRemoteStep(context, eligibility)
-  if (!remoteStep || !(await runRemoteStep(context, remoteStep))) {
+
+  const branchAhead =
+    eligibility.blockedReason === 'no_upstream'
+      ? await context.refreshBranchCompareForCreatePrIntent(token)
+      : undefined
+  if (abortIfStale()) {
     return
   }
+  const remoteStep = chooseRemoteStep(context, eligibility, branchAhead)
+  if (!remoteStep) {
+    return
+  }
+
+  setNotice(remoteStepProgressNotice(remoteStep))
+  const result = await context.runRemoteAction(remoteStep, {
+    memberProof: snapshot.memberProof,
+    target: context.operationTarget,
+    baseRef: token.baseRef
+  })
+  if (abortIfStale() || result.status === 'superseded') {
+    return
+  }
+  if (result.status !== 'ok') {
+    setNotice(remoteStepFailedNotice(result))
+    return
+  }
+  if (!(await refreshIntentSnapshot())) {
+    return
+  }
+  await context.refreshBranchCompareForCreatePrIntent(token)
+  if (abortIfStale()) {
+    return
+  }
+
   const updatedEligibility = await readEligibility(context)
-  if (snapshot.abortIfStale() || (await createReviewIfEligible(context, updatedEligibility))) {
+  if (abortIfStale()) {
+    return
+  }
+  if (updatedEligibility && shouldAttemptCreateHostedReviewForIntent(updatedEligibility)) {
+    await context.createHostedReviewForCreatePrIntent(token, updatedEligibility)
+    abortIfStale()
     return
   }
   // Prefer actionable blocked-reason guidance over a generic stop, including unavailable lookups.
@@ -66,7 +111,7 @@ export async function runCreatePrIntentReviewStep(context: ReviewStepContext): P
     undefined,
     snapshot.upstreamStatus
   )
-  setCreatePrIntentNotice({
+  setNotice({
     tone: blockedNotice ? 'destructive' : 'muted',
     message:
       blockedNotice ??
@@ -89,41 +134,16 @@ function readEligibility({
   })
 }
 
-async function createReviewIfEligible(
-  { createHostedReviewForCreatePrIntent, snapshot, token }: ReviewStepContext,
-  eligibility: HostedReviewCreationEligibility | null
-): Promise<boolean> {
-  if (!eligibility || !shouldAttemptCreateHostedReviewForIntent(eligibility)) {
-    return false
-  }
-  await createHostedReviewForCreatePrIntent(token, eligibility)
-  // Records a stale run, so its notice is cleared.
-  snapshot.abortIfStale()
-  return true
-}
-
-/** Null when no remote step can be taken for the user; a notice says why unless the run went stale. */
-async function chooseRemoteStep(
-  {
-    allowForcePush = true,
-    refreshBranchCompareForCreatePrIntent,
-    setCreatePrIntentNotice,
-    snapshot,
-    token
-  }: ReviewStepContext,
-  eligibility: HostedReviewCreationEligibility
-): Promise<RemoteStep | null> {
-  const branchAhead =
-    eligibility.blockedReason === 'no_upstream'
-      ? await refreshBranchCompareForCreatePrIntent(token)
-      : undefined
-  if (snapshot.abortIfStale()) {
-    return null
-  }
+/** Null when no remote step can be taken for the user; a notice says why. */
+function chooseRemoteStep(
+  { allowForcePush = true, setCreatePrIntentNotice, snapshot, token }: ReviewStepContext,
+  eligibility: HostedReviewCreationEligibility,
+  branchCommitsAhead: number | undefined
+): CreatePrIntentRemoteStep | null {
   const remoteStep = resolveCreatePrIntentRemoteStep({
     upstreamStatus: snapshot.upstreamStatus,
     hostedReviewCreation: eligibility,
-    branchCommitsAhead: branchAhead,
+    branchCommitsAhead,
     hasCurrentBranch: Boolean(token.branch)
   })
   if (remoteStep === 'blocked' || remoteStep === 'none') {
@@ -158,68 +178,4 @@ function needsSyncMessage(): string {
     'auto.components.right.sidebar.SourceControl.createPrIntentNeedsSync',
     'Sync this branch before creating a review.'
   )
-}
-
-/** False stops the intent. */
-async function runRemoteStep(
-  {
-    operationTarget,
-    refreshBranchCompareForCreatePrIntent,
-    runRemoteAction,
-    setCreatePrIntentNotice,
-    snapshot,
-    token
-  }: ReviewStepContext,
-  remoteStep: RemoteStep
-): Promise<boolean> {
-  setCreatePrIntentNotice(remoteStepProgressNotice(remoteStep))
-  const result = await runRemoteAction(remoteStep, {
-    memberProof: snapshot.memberProof,
-    target: operationTarget,
-    baseRef: token.baseRef
-  })
-  if (snapshot.abortIfStale() || result.status === 'superseded') {
-    return false
-  }
-  if (result.status !== 'ok') {
-    setCreatePrIntentNotice(remoteStepFailedNotice(result))
-    return false
-  }
-  if (!(await snapshot.refreshIntentSnapshot())) {
-    return false
-  }
-  await refreshBranchCompareForCreatePrIntent(token)
-  return !snapshot.abortIfStale()
-}
-
-// Keep translation keys literal so catalog verification can find them statically.
-function remoteStepProgressNotice(remoteStep: RemoteStep): CreatePrIntentNotice {
-  switch (remoteStep) {
-    case 'publish':
-      return {
-        tone: 'muted',
-        message: translate(
-          'auto.components.right.sidebar.SourceControl.createPrIntentPublishing',
-          'Publishing branch…'
-        )
-      }
-    case 'force_push':
-      return {
-        tone: 'muted',
-        message: translate(
-          'auto.components.right.sidebar.SourceControl.createPrIntentForcePushing',
-          'Force pushing with lease…'
-        )
-      }
-    case 'fast_forward':
-      return updatingBranchNotice()
-    case 'push':
-      return {
-        tone: 'muted',
-        message: translate(
-          'auto.components.right.sidebar.SourceControl.createPrIntentPushing',
-          'Pushing commits…'
-        )
-      }
-  }
 }
