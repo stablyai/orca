@@ -15222,7 +15222,6 @@
           "restartAsWslHost": {
             "button": "WSL 호스트로 다시 시작",
             "title": "WSL 호스트로 다시 시작할까요?",
-            "description": "{{host}}에서 실행 중인 모든 터미널과 에이전트(SSH 호스트가 연 것 포함)를 종료한 뒤 Orca 서버를 WSL 호스트로 다시 시작합니다.",
             "cancel": "취소",
             "action": "터미널 종료 후 다시 시작"
           },
@@ -36593,7 +36592,8 @@
       "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
       "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
+      "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
     }
   },
   "plugins": {
