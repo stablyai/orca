@@ -35316,6 +35316,7 @@
       "reconnecting": "正在重新连接…",
       "credentialsUnreadable": "无法读取凭据",
       "credentialsUnreadableOwner": "无法读取 {{host}} 上已保存的凭据。所有者需要在该电脑上重新设置。",
+      "ownerConnects": "只有这个 bot 的所有者可以连接此应用。",
       "failedToStart": "启动失败"
     },
     "errors": {
@@ -35908,7 +35909,11 @@
       "viewing": "正在查看 {{name}} 的工作区",
       "back": "返回",
       "backTip": "返回（Esc）",
-      "title": "人员"
+      "title": "人员",
+      "workspaceFailed": "无法加载 {{name}} 的工作区。请返回并重新打开。",
+      "workspaceLoading": "正在加载 {{name}} 的工作区…",
+      "workspaceNoHome": "{{name}} 还没有主聊天。对方打开 {{bot}} 后，主聊天就会开始。",
+      "workspaceNoTabs": "{{name}} 没有打开的标签页"
     },
     "offline": "离线",
     "telegram": {
