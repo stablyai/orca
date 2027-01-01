@@ -290,7 +290,7 @@ export function useHostWorktreeDelete(args: {
     ]
   )
   const startNext = useCallback(
-    () => void lineRef.current?.startNext(isAsking, decideDelete),
+    (line = lineRef.current) => void line?.startNext(isAsking, decideDelete),
     [decideDelete, isAsking]
   )
 
@@ -342,6 +342,8 @@ export function useHostWorktreeDelete(args: {
         return
       }
       const sameConnection = sameConnectionCheck(request.desktopClient)
+      // An answer saved late, after a switch, must not start the next computer's line.
+      const line = lineRef.current
       const checking: ArchiveHookTrustRequest = { ...request, checking: true }
       setArchiveTrustRequest(checking)
       const approvedArchiveHash = request.prompt.contentHash
@@ -367,7 +369,7 @@ export function useHostWorktreeDelete(args: {
           ? new Error(trustSaveMessage(null))
           : unreadError(decision, request, held)
         reportUnreachable(request.item, request, error)
-        startNext()
+        startNext(line)
         return
       }
       try {
@@ -390,7 +392,7 @@ export function useHostWorktreeDelete(args: {
         return
       } finally {
         // Saved first, so the next one reads this answer.
-        startNext()
+        startNext(line)
       }
       const runOnly = alwaysTrust && !request.prompt.versionOnly ? undefined : approvedArchiveHash
       await removeWorktree(
