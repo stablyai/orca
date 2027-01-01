@@ -27450,6 +27450,7 @@
     },
     "loadingActivity": "正在加载活动…",
     "loadingBots": "正在加载 bots…",
+    "loadingThreads": "正在加载对话…",
     "startupWorktreeRefresh": {
       "loading": "正在发现工作区…"
     },
