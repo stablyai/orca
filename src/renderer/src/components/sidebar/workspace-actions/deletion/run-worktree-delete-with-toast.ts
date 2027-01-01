@@ -38,6 +38,48 @@ function viewWorktreeDiff(
   state.setRightSidebarOpen(true)
 }
 
+// The failure's buttons open the delete dialog, so the user sees the files as they are now.
+function askDeleteAgainUnlessReplaced({
+  currentRow,
+  refusedRow,
+  checkoutId,
+  deleteWithoutRow,
+  onDeleted
+}: {
+  currentRow: () => Worktree | undefined
+  refusedRow: Worktree | undefined
+  checkoutId: WorktreeRemovalTarget['checkoutId']
+  deleteWithoutRow: () => void
+  onDeleted: WorktreeDeleteWithToastOptions['onForceDeleted']
+}): (skip: boolean) => void {
+  // The script itself may have re-added the worktree; one that appears after its failure is refused.
+  const failedRow = currentRow() ?? refusedRow
+  return (skip) => {
+    const row = currentRow()
+    if (!row && skip) {
+      // Without a row there is no dialog to open, so nothing here confirms losing changed files.
+      deleteWithoutRow()
+      return
+    }
+    if (!row || !isSameWorktreeCopy(row, failedRow)) {
+      showWorkspaceListChangedToast()
+      return
+    }
+    const confirmed = toWorktreeDeleteIdentities([
+      { ...row, checkoutId: failedRow?.checkoutId ?? checkoutId ?? undefined }
+    ])
+    void import('./delete-worktree-flow').then(({ runWorktreeBatchDelete }) =>
+      runWorktreeBatchDelete(confirmed, {
+        forceConfirm: true,
+        skipArchive: skip,
+        // Waives the script only: the host still refuses changed files and offers Force Delete.
+        ...(skip ? { forceOnConfirm: false } : {}),
+        onDeleted: (deleted) => deleted.forEach((entry) => onDeleted?.(entry))
+      })
+    )
+  }
+}
+
 export function runWorktreeDeleteWithToast(
   target: WorktreeRemovalTarget,
   worktreeName: string,
@@ -79,35 +121,6 @@ export function runWorktreeDeleteWithToast(
       openWslOfflineWorkspaceForget(useAppStore.getState(), row, distro)
     }
   }
-  // The buttons open the delete dialog, so the user sees the files as they are now.
-  const askAfterScriptFailure = (): ((skip: boolean) => void) => {
-    // The script itself may have re-added the worktree; one that appears after its failure is refused.
-    const failedRow = currentRow() ?? refusedRow
-    return (skip) => {
-      const row = currentRow()
-      if (!row && skip) {
-        // Without a row there is no dialog to open, so nothing here confirms losing changed files.
-        void retryFromToast({ force: false, skipArchive: true })
-        return
-      }
-      if (!row || !isSameWorktreeCopy(row, failedRow)) {
-        showWorkspaceListChangedToast()
-        return
-      }
-      const confirmed = toWorktreeDeleteIdentities([
-        { ...row, checkoutId: failedRow?.checkoutId ?? target.checkoutId ?? undefined }
-      ])
-      void import('./delete-worktree-flow').then(({ runWorktreeBatchDelete }) =>
-        runWorktreeBatchDelete(confirmed, {
-          forceConfirm: true,
-          skipArchive: skip,
-          // Waives the script only: the host still refuses changed files and offers Force Delete.
-          ...(skip ? { forceOnConfirm: false } : {}),
-          onDeleted: (deleted) => deleted.forEach((entry) => options.onForceDeleted?.(entry))
-        })
-      )
-    }
-  }
   const showFailureToast = (
     error: string,
     state: ReturnType<typeof getDeleteStateForWorktreeHost>
@@ -132,7 +145,15 @@ export function runWorktreeDeleteWithToast(
             { distro: offlineDistro }
           )
         : error
-    const ask = state?.canWaiveArchiveHook ? askAfterScriptFailure() : undefined
+    const ask = state?.canWaiveArchiveHook
+      ? askDeleteAgainUnlessReplaced({
+          currentRow,
+          refusedRow,
+          checkoutId: target.checkoutId,
+          deleteWithoutRow: () => void retryFromToast({ force: false, skipArchive: true }),
+          onDeleted: options.onForceDeleted
+        })
+      : undefined
     return showLazyDeleteWorktreeFailureToast({
       error: shownError,
       canForceDelete: state?.canForceDelete ?? false,
