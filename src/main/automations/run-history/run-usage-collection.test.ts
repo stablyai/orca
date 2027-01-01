@@ -105,6 +105,7 @@ it('marks a measured run in a reused chat as continuing its session, and one in 
     const usage = await collectAutomationRunUsage({
       automation: { ...AUTOMATION, reuseSession: true },
       run: CHAT_RUN,
+      turnEndedAt: BOT_RUN_COMPLETED_AT,
       claudeUsage: { getAutomationRunUsage: async () => known },
       codexUsage: null
     })
