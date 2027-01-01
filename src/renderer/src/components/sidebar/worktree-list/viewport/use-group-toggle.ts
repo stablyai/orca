@@ -6,6 +6,7 @@ import {
 } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { createLineageToggleHandlerCache } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
+import type { WorktreeListVirtualizer } from './use-virtualizer'
 import { HOST_STICKY_PINNED_HEIGHT, type ActiveStickyIndexes } from './virtual-rows'
 
 // Collapsing a section changes total height, so snapshot the anchor first or the viewport jumps.
@@ -14,9 +15,10 @@ export function useGroupToggleWithScrollAnchor(args: {
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
   activeStickyRef: React.RefObject<ActiveStickyIndexes>
   renderRows: readonly RenderRow[]
+  virtualizer: WorktreeListVirtualizer['virtualizer']
   toggleGroup: (key: string) => void
 }) {
-  const { scrollRef, scrollAnchorRef, activeStickyRef, renderRows, toggleGroup } = args
+  const { scrollRef, scrollAnchorRef, activeStickyRef, renderRows, virtualizer, toggleGroup } = args
   const recordCurrentScrollAnchor = useCallback(() => {
     scrollRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
   }, [scrollRef])
@@ -31,12 +33,19 @@ export function useGroupToggleWithScrollAnchor(args: {
       // the user's project at the top; a host collapse also removes it, leaving the pinned host.
       const { groupIndex, hostIndex } = activeStickyRef.current
       const group = groupIndex === null ? undefined : renderRows[groupIndex]
-      if (group?.type === 'header' && toggledKeys.includes(group.collapseKey ?? group.key)) {
+      if (
+        groupIndex !== null &&
+        group?.type === 'header' &&
+        toggledKeys.includes(group.collapseKey ?? group.key)
+      ) {
+        const scrollTop = anchor.scrollTop ?? 0
+        const start = virtualizer.measurementsCache[groupIndex]?.start ?? 0
         // Once collapsed it is no longer pinned, so scroll its own row to where it was pinned.
+        // A heading still on its way to the slot stays where it is.
         scrollAnchorRef.current = {
           key: getRenderRowKey(group),
-          offset: hostIndex === null ? 0 : -HOST_STICKY_PINNED_HEIGHT,
-          scrollTop: anchor.scrollTop
+          offset: Math.min(hostIndex === null ? 0 : -HOST_STICKY_PINNED_HEIGHT, scrollTop - start),
+          scrollTop
         }
         return
       }
@@ -58,7 +67,7 @@ export function useGroupToggleWithScrollAnchor(args: {
         ]
       }
     },
-    [activeStickyRef, recordCurrentScrollAnchor, renderRows, scrollAnchorRef]
+    [activeStickyRef, recordCurrentScrollAnchor, renderRows, scrollAnchorRef, virtualizer]
   )
   const toggleGroupWithScrollAnchor = useCallback(
     (groupKey: string) => {
