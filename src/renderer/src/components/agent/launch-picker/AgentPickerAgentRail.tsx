@@ -5,10 +5,10 @@ import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { AgentDefaultContextMenu } from './agent-combobox-items'
+import { AgentDefaultContextMenu } from '../agent-combobox-items'
 import { AgentPickerRailTab, type AgentPickerRailVariant } from './AgentPickerRailTab'
 import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
-import type { AgentPickerChoice } from './agent-picker-search-rows'
+import type { AgentPickerChoice } from '../agent-picker-search-rows'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']

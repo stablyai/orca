@@ -9,14 +9,14 @@ import type {
   AgentPickerModel,
   AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
-import { sayStartPageSessionOption } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
-import { rowLabel } from './launch-menu/agent-menu-row-presentation'
-import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
+import { sayStartPageSessionOption } from '../../native-chat/session/options/controls/native-chat-session-option-labels-text'
+import { rowLabel } from '../launch-menu/agent-menu-row-presentation'
+import { agentSurfaceName } from '../AgentLaunchPickerTriggerLabel'
 import {
   agentLaunchSetupState,
   agentLaunchSetupSummaryParts,
   usePickedAgentModel
-} from './agent-launch-setup-state'
+} from '../agent-launch-setup-state'
 
 type LaunchSummary = { model?: string; options: string[]; parts: string[] }
 

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { retryAgentPickerCatalog } from './agent-launch-picker-acquisition'
+import { retryAgentPickerCatalog } from '../agent-launch-picker-acquisition'
 import {
   expiresAgentModelListing,
   keepsRicherAgentModelListing

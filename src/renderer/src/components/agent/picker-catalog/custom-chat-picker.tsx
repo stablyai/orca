@@ -3,8 +3,8 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
-import { DynamicAgentIcon } from './icons/AgentIcon'
-import type { AgentPickerChoice } from './agent-picker-search-rows'
+import { DynamicAgentIcon } from '../icons/AgentIcon'
+import type { AgentPickerChoice } from '../agent-picker-search-rows'
 import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'

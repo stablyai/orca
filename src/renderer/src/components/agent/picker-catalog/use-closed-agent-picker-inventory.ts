@@ -4,7 +4,7 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
-import type { createAgentPickerInventorySource } from './agent-picker-inventory-source'
+import type { createAgentPickerInventorySource } from '../agent-picker-inventory-source'
 import {
   useListedAgentPickerAnswer,
   useSavedAgentPickerAnswers,

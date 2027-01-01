@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Check, Workflow, Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
-import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
-import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
-import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
-import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
+import { useScrollRevealScrollbar } from '../launch-picker/agent-picker-rail-scroll'
+import { NativeChatSessionOptionRows } from '../../native-chat/session/options/controls/NativeChatSessionOptionRows'
+import { NativeChatSessionSpeedButton } from '../../native-chat/session/options/controls/NativeChatSessionSpeedButton'
+import { sayNativeChatSessionOptionTranslated as say } from '../../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
   effortLevelUnderUltracode,
   effortSliderLevels,

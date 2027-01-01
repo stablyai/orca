@@ -1,4 +1,4 @@
-import { AgentPermissionMenu } from './launch-settings/AgentPermissionMenu'
+import { AgentPermissionMenu } from '../launch-settings/AgentPermissionMenu'
 import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,

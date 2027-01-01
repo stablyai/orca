@@ -6,9 +6,9 @@ import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { shallow } from '@/store/shallow'
 import { cn } from '@/lib/class-names'
-import { markScrollEdges, revealAgent } from './agent-picker-rail-scroll'
+import { markScrollEdges, revealAgent } from '../launch-picker/agent-picker-rail-scroll'
 import { AgentModelPickerBotsIcon } from './AgentModelPickerBotsIcon'
-import { useAgentModelRail, type AgentModelJump } from './use-agent-model-rail'
+import { useAgentModelRail, type AgentModelJump } from '../use-agent-model-rail'
 
 type AgentModelPickerRailProps = {
   listRef: RefObject<HTMLDivElement | null>

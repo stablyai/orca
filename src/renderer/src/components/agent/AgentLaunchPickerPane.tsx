@@ -1,8 +1,8 @@
 import { useRef, type ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchModelList, AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
-import { AgentLaunchOpenIn, offeredSurface } from './AgentLaunchOpenIn'
-import { customChatEffort } from './custom-chat-picker'
+import { AgentLaunchOpenIn, offeredSurface } from './launch-setup/AgentLaunchOpenIn'
+import { customChatEffort } from './picker-catalog/custom-chat-picker'
 import type {
   AgentPickerChoice,
   CustomChatTab,
