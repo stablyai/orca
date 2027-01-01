@@ -12,7 +12,10 @@ import { accountPlace, accountPlaceNames, systemDefaultPlace } from '../../accou
 import type { AccountsSnapshot, ProviderRateLimits } from '../../accounts/accounts-snapshot'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../accounts/usage/codex-reset-credit'
 import { getCodexAccountDisplayDetail } from '#shared/agent-accounts/codex-account-display-label'
-import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
+import {
+  getUsageWindowSections,
+  hasWindowsOrPrepaidBalance
+} from '#shared/agent-usage/display/usage-provider-windows'
 
 export type HomeUsageCard = {
   /** Usage provider id rendered by this card (e.g. 'claude', 'codex', 'grok', 'cursor'). */
@@ -41,6 +44,17 @@ export type HomeUsageSection = {
   /** When the active login's usage was last fetched (managed providers); null for 'other' where cards track their own. */
   updatedAt: number | null
   cards: HomeUsageCard[]
+}
+
+export function hasPercentageUsageMeter(sections: readonly HomeUsageSection[]): boolean {
+  return sections.some((section) =>
+    section.cards.some(
+      (card) =>
+        card.metered &&
+        card.limits != null &&
+        getUsageWindowSections(card.limits).some((section) => section.window !== null)
+    )
+  )
 }
 
 const PROVIDERS: readonly ProviderKey[] = ['claude', 'codex']

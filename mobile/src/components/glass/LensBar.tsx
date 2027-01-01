@@ -278,6 +278,7 @@ export function LensBar(props: LensBarProps) {
         collapsable={false}
         style={layout}
         accessibilityRole={props.accessibilityRole}
+        accessibilityLabel={props.accessibilityLabel}
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout
           setSize((was) => (was.width === width && was.height === height ? was : { width, height }))

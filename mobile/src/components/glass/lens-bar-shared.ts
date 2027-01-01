@@ -16,6 +16,7 @@ export type LensBarProps = {
   barRef?: (node: unknown) => void
   onLayout?: (event: LayoutChangeEvent) => void
   accessibilityRole: 'tabbar' | 'tablist' | 'radiogroup'
+  accessibilityLabel?: string
   /** The selected item, or -1 for none. */
   selected: number
   count: number

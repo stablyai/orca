@@ -44,6 +44,7 @@ export function LensBar(props: LensBarProps) {
       style={layout}
       onLayout={props.onLayout}
       accessibilityRole={props.accessibilityRole}
+      accessibilityLabel={props.accessibilityLabel}
     >
       {/* Only this swells: scaled, the names and icons over it would go soft. */}
       <View ref={lens.refs.ground} pointerEvents="none" style={[styles.ground, paint]}>
