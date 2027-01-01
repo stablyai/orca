@@ -1,7 +1,7 @@
 // Shared CLI engine for per-app chat commands (`orca slack`, `orca lark`, ...): dispatch, attach, and errors.
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { isRefOf } from '../../shared/connector-place-names'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { isRefOf } from '#shared/connector-place-names'
 import {
   CHAT_APPS,
   CORE_CHAT_VERBS,
@@ -9,7 +9,7 @@ import {
   wrongSourceRefusal,
   type ChatAppSource,
   type CoreChatVerb
-} from '../../shared/connectors/chat-app-registry'
+} from '#shared/connectors/chat-app-registry'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -56,7 +56,7 @@ export type ChatActParams = {
   args: ConnectorActionArgs
 }
 
-export type ChatAppCliRegistration<ExtraVerb extends string = never> = {
+type ChatAppCliRegistration<ExtraVerb extends string = never> = {
   readonly source: ChatAppSource
   readonly command: string
   readonly verbs: readonly CoreChatVerb[]
@@ -89,8 +89,12 @@ function isCoreNonAttachVerb(verb: string): verb is CoreNonAttachVerb {
   return verb !== 'attach' && isCoreChatVerb(verb)
 }
 
-function refuseWrongSource(source: ChatAppSource, input: string | undefined): void {
-  const refusal = wrongSourceRefusal(source, input)
+function refuseWrongSource(
+  source: ChatAppSource,
+  input: string | undefined,
+  options?: { findsNames: boolean }
+): void {
+  const refusal = wrongSourceRefusal(source, input, options)
   if (refusal !== null) {
     throw new RuntimeClientError(refusal.code, refusal.message)
   }
@@ -241,7 +245,8 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
       const ref = reg.refOf
         ? reg.refOf(verb, flags, refFlag)
         : getRequiredStringFlag(flags, refFlag)
-      refuseWrongSource(reg.source, ref)
+      // find takes a name, and a channel may be called ENG-42.
+      refuseWrongSource(reg.source, ref, { findsNames: verb === 'find' })
       const out = getPresentStringFlag(flags, 'out')
       const args = reg.actionArgs
         ? await reg.actionArgs(verb, flags, cwd)

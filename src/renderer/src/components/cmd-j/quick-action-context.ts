@@ -18,7 +18,7 @@ import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 
-export type CmdJUnavailableReason =
+type CmdJUnavailableReason =
   | 'loading'
   | 'no-active-workspace'
   | 'ssh-disconnected'
@@ -58,7 +58,7 @@ export type CmdJQuickActionContext = {
   activeEditorReloadFileId?: string | null
 }
 
-export function resolveCmdJActiveGroupId(
+function resolveCmdJActiveGroupId(
   state: Pick<AppState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>,
   worktreeId: string | null,
   snapshot?: CmdJActiveGroupSnapshot | null

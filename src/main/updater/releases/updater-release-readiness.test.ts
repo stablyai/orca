@@ -14,7 +14,7 @@ vi.mock('electron', () => ({
   app: appState,
   net: { request: netRequestMock }
 }))
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ isPackaged: () => appState.isPackaged })
 }))

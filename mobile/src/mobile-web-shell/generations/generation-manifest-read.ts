@@ -8,7 +8,7 @@ import { MANIFEST_FILE_NAME } from './generation-asset-path'
 import { joinUri } from './generation-cache-uri'
 import type { StagedGeneration } from './generation-store'
 import type { GenerationFileSystem } from './generation-store-file-system'
-import { parseJsonOrNull } from '../../../../src/shared/json/parse-json-or-null'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 // Use the forward-compatible reader on disk too; newer desktop fields must not force redownload every launch.
 export function parseGenerationManifest(text: string): MobileWebBundleManifestRead | null {

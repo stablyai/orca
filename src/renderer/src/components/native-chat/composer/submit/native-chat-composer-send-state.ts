@@ -10,7 +10,7 @@ import {
 import type { Translate } from '../../../../i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 
-export type NativeChatComposerSendState = {
+type NativeChatComposerSendState = {
   /** Why Send is disabled, when the user can do something about it. */
   sendBlockedReason: string | null
   /** Nothing may be sent yet: an upload, a paste being saved, or the host holds it. */

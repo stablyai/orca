@@ -165,7 +165,7 @@ export function nativeChatMentionEmptyText(inRoom: boolean, query = ''): string 
 }
 
 /** What the polite live region says about the `@` rows: pickable bots, and files when listed. */
-export function nativeChatMentionCountText(bots: number, files: number | null): string {
+function nativeChatMentionCountText(bots: number, files: number | null): string {
   const botText =
     bots === 0
       ? translate('components.native-chat.composer.noBots', 'No bots')

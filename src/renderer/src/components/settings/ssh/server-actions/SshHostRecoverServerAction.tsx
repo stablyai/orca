@@ -51,7 +51,7 @@ export function canRecoverSshHostServer(
 }
 
 /** The command the refusal names, for the user to run on the host by hand. */
-export function staleLockReclaimCommandFrom(detail: string): string | null {
+function staleLockReclaimCommandFrom(detail: string): string | null {
   return (
     detail
       .match(/`([^`]*)`/g)

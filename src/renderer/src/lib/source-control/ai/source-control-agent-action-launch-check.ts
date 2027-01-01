@@ -9,7 +9,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 
 /** Validate user-fixable agent/arguments/input; the host’s agent.launch owns prompt delivery, never predictions here. */
-export type SourceControlLaunchCheckResult = { ok: true } | { ok: false; error: string }
+type SourceControlLaunchCheckResult = { ok: true } | { ok: false; error: string }
 
 /** Where the agent runs, as the launch resolves it. */
 export type SourceControlLaunchHost = {

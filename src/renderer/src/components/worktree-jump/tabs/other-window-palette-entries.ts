@@ -30,7 +30,7 @@ import {
 } from '@/lib/workspace/display/worktree-default-display-name'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 
-export type BuildOtherWindowPaletteEntriesArgs = {
+type BuildOtherWindowPaletteEntriesArgs = {
   readonly overview: readonly OtherWindowTabOverview[]
   readonly resolveWorktree: (
     worktreeId: string,

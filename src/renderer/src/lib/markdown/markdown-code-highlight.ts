@@ -10,12 +10,12 @@ import {
 } from '../syntax-highlighting/pierre-highlights-loader'
 import { isChromiumAccessibilityActive } from './chromium-accessibility-state'
 
-export type MarkdownCodeSpan = {
+type MarkdownCodeSpan = {
   text: string
   style?: string
 }
 
-export type MarkdownCodeStyleSpec = {
+type MarkdownCodeStyleSpec = {
   readonly id: number
   readonly light: string | undefined
   readonly dark: string | undefined

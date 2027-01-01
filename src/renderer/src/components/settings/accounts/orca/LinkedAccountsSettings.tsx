@@ -16,7 +16,7 @@ import {
   cancelConnectorConnect,
   startConnectorConnect,
   useConnectorConnect
-} from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/connector-connect-state'
 import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
 import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
 import { BOT_SLACK_SIGN_IN_OFF } from '#shared/connector-bot-slack-contract'
@@ -128,7 +128,7 @@ function LinkedAccountsSection({
       rawDiscordTrip && !discordLinkAllowed
         ? { ...rawDiscordTrip, canLink: false }
         : rawDiscordTrip,
-    // Linked by pressing "It's me" in Teams, never from here.
+    // Linked by pressing "Link Orca account" in Teams, never from here.
     teams: null
   } satisfies Record<ConnectorLinkSource, LinkedAccountsTrip>
 

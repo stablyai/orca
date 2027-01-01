@@ -13,7 +13,7 @@ export type BotReadAuthority =
   | { kind: 'environment-unavailable'; environmentId: string }
 
 /** Captured synchronously before a read is sent, so a re-pair during it cannot retarget it. */
-export function captureBotReadAuthority(target: RuntimeClientTarget): BotReadAuthority {
+function captureBotReadAuthority(target: RuntimeClientTarget): BotReadAuthority {
   // This app's own runtime: the target lib/bot-hosts resolved is the whole authority.
   if (target.kind === 'local') {
     return target

@@ -92,7 +92,7 @@ function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
 }
 
 /** Which lookup answers a card: the chat repo's, or one routed through another repo on the chat's host. */
-export type GitHubPeekSource =
+type GitHubPeekSource =
   | { kind: 'repo'; repo: Repo }
   | { kind: 'routed'; authorityKey: HostAuthorityKey; routing?: 'known' }
 

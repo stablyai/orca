@@ -1,4 +1,4 @@
-import { classifyRemotePairingHostname } from '../../../../src/shared/remote-runtime/pairing/remote-pairing-address'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import { openAuthenticatedDirectEndpoint } from './mobile-direct-endpoint-probe'
 import type { MobileEndpointHysteresis } from '../connection/mobile-endpoint-hysteresis'
 import { isDirectMeaningfullyFaster, sampleRoundTripMs } from './mobile-direct-path-latency'

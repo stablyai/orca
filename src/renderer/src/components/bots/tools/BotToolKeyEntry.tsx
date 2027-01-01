@@ -17,7 +17,7 @@ import type { BotConnectorFix } from '../connectors/bot-connector-row-parts'
 import { botToolErrorMessage, readBotToolDetails, saveBotTool } from './bot-tools-client'
 import { BotToolSecretRows } from './BotToolSecretRows'
 
-export type BotToolKeyFix = {
+type BotToolKeyFix = {
   line: string
   /** Enter key; kept on the Connectors list while its rows are open on the page. */
   fix: BotConnectorFix

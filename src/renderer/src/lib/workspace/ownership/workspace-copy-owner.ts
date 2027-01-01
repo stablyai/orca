@@ -142,7 +142,7 @@ export function resolveRecordOwner(
 }
 
 /** A host's copy, also before it lists: an unlisted SSH copy takes its server from repo setup, as its record would. */
-export function resolveOwnerOnHost(
+function resolveOwnerOnHost(
   state: WorktreeOperationRouteState,
   workspaceId: string,
   hostId: ExecutionHostId

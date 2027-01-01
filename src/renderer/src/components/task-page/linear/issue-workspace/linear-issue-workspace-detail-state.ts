@@ -18,7 +18,7 @@ import type {
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
 
-export function mergeLinearIssueComments(
+function mergeLinearIssueComments(
   fetched: LinearComment[],
   optimistic: LinearComment[]
 ): LinearComment[] {
@@ -29,7 +29,7 @@ export function mergeLinearIssueComments(
   return [...fetched, ...optimistic.filter((comment) => !fetchedIds.has(comment.id))]
 }
 
-export type LinearIssueWorkspaceDetailState = {
+type LinearIssueWorkspaceDetailState = {
   displayed: LinearIssue
   issueLoading: boolean
   comments: LinearComment[]

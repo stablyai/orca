@@ -108,7 +108,7 @@ function AccessRequestRows({
 }
 
 /** A save that failed, with Try again; every view of a Who can ask list says it this way. */
-export function BotWhoCanAskSaveFailed({
+function BotWhoCanAskSaveFailed({
   message,
   retry,
   className

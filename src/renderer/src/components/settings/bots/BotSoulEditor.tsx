@@ -14,20 +14,22 @@ import { SOUL_FILE, useSoulDraft } from './use-soul-draft'
 /** SOUL.md editorial document card: Read preview by default, Edit saves on blur and close. */
 export function BotSoulEditor({
   file,
+  editKey,
   label,
   onOpenAsFile,
   defaultMode
 }: {
   file: BotHomeFile & { disk: string }
+  editKey: string
   label: string
   onOpenAsFile?: () => void
   defaultMode?: 'read' | 'edit'
 }): React.JSX.Element {
   const t = useTranslate()
-  const soul = useSoulDraft(file)
+  const soul = useSoulDraft(file, editKey)
   const { draft, state, changedOnDisk, saveDraft } = soul
   const [mode, setMode] = useState<'read' | 'edit'>(
-    defaultMode ?? (file.disk.trim() ? 'read' : 'edit')
+    defaultMode ?? (file.disk.trim() && state !== 'unsaved' ? 'read' : 'edit')
   )
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const effectiveMode = changedOnDisk ? 'edit' : mode
@@ -46,7 +48,7 @@ export function BotSoulEditor({
   const openAsFileLabel = t('bots.settingsView.openAsFile', 'Open as file')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+    <div className="flex min-h-[360px] flex-1 flex-col gap-2.5">
       {changedOnDisk ? (
         <BotFileChangedNotice
           fileName={SOUL_FILE}
@@ -77,7 +79,7 @@ export function BotSoulEditor({
 
       <div
         className={cn(
-          'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
+          'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
           effectiveMode === 'edit'
             ? 'border border-border bg-background focus-within:border-ring'
             : 'bg-foreground/[0.035]'

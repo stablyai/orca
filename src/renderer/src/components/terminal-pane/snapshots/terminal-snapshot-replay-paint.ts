@@ -55,7 +55,7 @@ export function shouldSkipAltFrameForWidthMismatch(
 }
 
 /** First write of a snapshot replay; CAN aborts a control string the gap truncated. */
-export function buildSnapshotReplayPreamble(
+function buildSnapshotReplayPreamble(
   args: Parameters<typeof buildSnapshotReplayPrologue>[0]
 ): string {
   return `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(args)}`

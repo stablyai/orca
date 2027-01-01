@@ -23,7 +23,7 @@ import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-f
 
 const PATH_DEBOUNCE_MS = 300
 
-export type RemoteFileBrowserPathPreviewArgs = {
+type RemoteFileBrowserPathPreviewArgs = {
   resolvedPath: string
   pathFlavor: FilesystemPathFlavor
   fetchListing: FetchListing
@@ -33,7 +33,7 @@ export type RemoteFileBrowserPathPreviewArgs = {
   setFilter: Dispatch<SetStateAction<string>>
 }
 
-export type RemoteFileBrowserPathPreview = {
+type RemoteFileBrowserPathPreview = {
   preview: PreviewState | null
   handleInputChange: (raw: string) => void
   handleInputPaste: (e: ClipboardEvent<HTMLInputElement>) => void

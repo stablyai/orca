@@ -1,5 +1,6 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
+import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import { useMemo } from 'react'
 import { LINEAR_ISSUE_LIST_MAX } from '#shared/linear/issue-read-limits'
 import { useTranslate } from '@/i18n/use-translate'
@@ -93,7 +94,9 @@ export function useTaskPageLinearListSelection(
         ? linearCustomViewContentsLoading
         : linearLoading
   const activeLinearIssueError =
-    linearStatus.credentialError ??
+    (linearStatus.credentialError
+      ? taskProviderErrorText(linearStatus.credentialError, undefined, t)
+      : null) ??
     (selectedLinearProject && linearProjectTab === 'issues'
       ? (linearProjectIssuesError ??
         (linearProjectIssuesResult.errors?.length

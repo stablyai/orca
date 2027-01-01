@@ -30,7 +30,7 @@ import {
 import type { SettingsProject } from './settings-project-list'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 
-export const SETTINGS_NAV_BASE_PADDING = 12
+const SETTINGS_NAV_BASE_PADDING = 12
 export const SETTINGS_CHECKOUT_EXTRA_INDENT = 24
 
 const EMPTY_FOLDER_COUNTS: ReadonlyMap<string, number> = new Map()

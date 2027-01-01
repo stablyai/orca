@@ -2,6 +2,7 @@
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import {
   BotShareEmailSchema,
   botShareUnemailed,
@@ -10,7 +11,7 @@ import {
 } from '#shared/bots/sharing/bot-team-shares'
 
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
-export type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
+type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
 
 export type TeamSharePerson =
   | {
@@ -104,7 +105,8 @@ export function teamShareSuggestions(
   if (!BotShareEmailSchema.safeParse(email).success) {
     return []
   }
-  return (shares ?? []).some((share) => share.email === email)
+  // Who has it through the team can still be given full access.
+  return (shares ?? []).some((share) => share.email === email && !isTeamShareId(share.shareId))
     ? []
     : [{ kind: 'invite', key: email, email }]
 }

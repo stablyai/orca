@@ -1,6 +1,6 @@
 import { assert, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
@@ -47,6 +47,82 @@ it('commits a split history page in order only if both halves still match discov
     'assistant:answer 1'
   ])
 })
+
+const FILE_IMAGE = { type: 'image', fileId: 'file-synthetic-example' }
+const UNAVAILABLE_IMAGE = { type: 'image-ref' }
+
+function imageTurn(content: Record<string, unknown>[]) {
+  const items = [
+    { type: 'userMessage', id: 'u-0', content },
+    { type: 'agentMessage', id: 'a-0', text: 'answer 0' }
+  ]
+  return { ...turn(0), items }
+}
+
+async function userBlocks(c: Chat) {
+  return (await readTestJournalItems(c.journal)).flatMap(({ body }) =>
+    body.kind === 'message' && body.role === 'user' ? [body.blocks] : []
+  )
+}
+
+it.each([
+  { name: 'alone', content: [FILE_IMAGE], blocks: [UNAVAILABLE_IMAGE] },
+  {
+    name: 'after text',
+    content: [{ type: 'text', text: 'look' }, FILE_IMAGE],
+    blocks: [{ type: 'text', text: 'look' }, UNAVAILABLE_IMAGE]
+  },
+  {
+    name: 'beside images Orca can load',
+    content: [
+      { ...FILE_IMAGE, url: 'https://example.com/a.png' },
+      { type: 'localImage', path: '/tmp/b.png' },
+      { ...FILE_IMAGE, url: null },
+      { ...FILE_IMAGE, url: '' }
+    ],
+    blocks: [
+      { type: 'image-ref', url: 'https://example.com/a.png' },
+      { type: 'image-ref', path: '/tmp/b.png' },
+      UNAVAILABLE_IMAGE,
+      UNAVAILABLE_IMAGE
+    ]
+  }
+])('keeps a user image known only by its Codex file id: $name', async ({ content, blocks }) => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([imageTurn(content)])
+  await c.reopen()
+  await c.open([imageTurn(content)])
+  expect(await userBlocks(c)).toEqual([blocks])
+  expect(JSON.stringify(await readTestJournalItems(c.journal))).not.toContain(FILE_IMAGE.fileId)
+})
+
+it.each([
+  { name: 'before its reply', items: [{ type: 'agentMessage', id: 'a-0', text: 'answer 0' }] },
+  { name: 'without a reply', items: [] }
+])(
+  'never adds an image-only prompt an older Orca skipped below what followed it: $name',
+  async ({ items }) => {
+    const promptTurn = (content: Record<string, unknown>[], later: Record<string, unknown>[]) => ({
+      ...turn(0),
+      items: [{ type: 'userMessage', id: 'u-0', content }, ...items, ...later]
+    })
+    const c = await chat({ now: 1_700_000_000_000 })
+    // An older Orca saved the turn, but no row for its file-backed image.
+    await c.open([promptTurn([], []), turn(1)])
+    await c.reopen()
+    const saved = await c.texts()
+    const missed = { type: 'agentMessage', id: 'a-late', text: 'late reply' }
+    const turns = [promptTurn([FILE_IMAGE], [missed]), turn(1), turn(2)]
+    await c.open(turns, { returnedTurns: turns })
+    expect(await c.texts()).toEqual([
+      ...saved,
+      '(continued-outside)',
+      'assistant:late reply',
+      'user:ask 2',
+      'assistant:answer 2'
+    ])
+  }
+)
 
 const COMMAND = {
   type: 'commandExecution',

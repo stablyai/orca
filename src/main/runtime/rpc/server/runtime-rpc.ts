@@ -21,6 +21,7 @@ import type {
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
+import type { UnpairedDeviceAuthNotice } from '../mobile/unpaired-device-auth-throttle'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { AccountPhone, DeviceOrcaAccount, PairedDeviceTypist } from './pairing/device-entry'
 import type { DeviceRegistry } from './pairing/device-registry'
@@ -153,7 +154,7 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     this.parts.credentials.setOnPushUnregisterQueued(callback)
   }
 
-  setOnUnpairedDeviceAuthFailure(callback: (() => void) | null): void {
+  setOnUnpairedDeviceAuthFailure(callback: UnpairedDeviceAuthNotice | null): void {
     this.parts.sockets.setOnUnpairedDeviceAuthFailure(callback)
   }
 
@@ -280,7 +281,11 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
   /** Each bot's teammates with a share device on it: who already accepted its share. */
   reachedAccounts(): ReadonlyMap<string, ReadonlySet<string>> {
     const reached = new Map<string, Set<string>>()
-    for (const device of this.getBotShareDevices()?.list() ?? []) {
+    const store = this.getBotShareDevices()
+    for (const device of store?.list() ?? []) {
+      if (store?.lookupDeviceKey(device.deviceId).kind !== 'found') {
+        continue
+      }
       const accounts = reached.get(device.botId) ?? new Set<string>()
       reached.set(device.botId, accounts.add(device.accountId))
     }

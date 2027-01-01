@@ -5,7 +5,7 @@ import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/workt
 
 type WorktreeHostAliases = Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>
 
-export type UnifiedTabCreatePlacementInput = {
+type UnifiedTabCreatePlacementInput = {
   groups: readonly TabGroup[]
   tabs: readonly Tab[]
   activeGroupId: string | undefined
@@ -17,7 +17,7 @@ export type UnifiedTabCreatePlacementInput = {
   lookupWorktrees: () => readonly WorktreeHostAliases[]
 }
 
-export type UnifiedTabCreatePlacement = {
+type UnifiedTabCreatePlacement = {
   /** A live group, or undefined to let ensureGroup pick its first-group/new-root fallback. */
   groupId: string | undefined
   anchorTabId: string | undefined

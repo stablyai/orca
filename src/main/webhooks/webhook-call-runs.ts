@@ -26,7 +26,7 @@ import {
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
-export type WebhookCallRoute =
+type WebhookCallRoute =
   | { kind: 'automation'; automationId: string }
   | { kind: 'handled'; reason: string }
 

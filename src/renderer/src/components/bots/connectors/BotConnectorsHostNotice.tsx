@@ -30,7 +30,7 @@ import { BotHostSignInBlocked, useBotHostSignInFromHere } from '../hosts/bot-hos
 import { openBotConnectorsTab } from '@/lib/bots/settings/bot-settings-open'
 
 /** What the notice says for a server bot; null says nothing. */
-export type BotHostNoticeState =
+type BotHostNoticeState =
   /** `linkedTo`: the account the bot's links were made under (email null: not this window's
    *  and unnamed); null when it has none or the owner isn't known. */
   | { kind: 'signed-out'; linkedTo: { email: string | null } | null }
@@ -45,7 +45,7 @@ export type BotHostNoticeState =
   | null
 
 /** The notice for a server bot, from its host's own account, its connector and its Orca's version. */
-export function botHostNoticeState(input: {
+function botHostNoticeState(input: {
   account: OrcaAccountServerStatus | null
   connector: BotHostConnectorStatus | undefined
   /** null until the host's status is verified. */

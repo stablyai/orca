@@ -95,7 +95,7 @@ export function isResumeRunSessionStarting(run: ResumeRun | null, sessionId: str
   )
 }
 
-export function beginResumeRun(
+function beginResumeRun(
   candidates: readonly ResumeCandidate[],
   now: number,
   startedBy: ResumeRunStarter

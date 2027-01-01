@@ -4,8 +4,8 @@ import { basename } from 'node:path'
 import {
   ARTIFACT_SHARING_DISABLED_CODE,
   artifactSharingDisabledError
-} from '../../shared/artifacts/artifact-sharing-gate'
-import type { BotItem } from '../../shared/bots/items/bot-items'
+} from '#shared/artifacts/artifact-sharing-gate'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { EvalHostState } from './bot-automation-eval-host'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'

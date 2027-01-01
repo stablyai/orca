@@ -44,11 +44,9 @@ type OrchestrationIndexCache = {
 const EMPTY_SOURCE = {}
 
 // Freeze shared empties so accidental writes cannot corrupt unrelated cards.
-export const EMPTY_WORKTREE_AGENT_ORCHESTRATION: RuntimeOrchestrationRecord = Object.freeze({})
-export const EMPTY_WORKTREE_AGENT_ORCHESTRATION_INDEX: ReadonlyMap<
-  string,
-  RuntimeOrchestrationRecord
-> = new Map()
+const EMPTY_WORKTREE_AGENT_ORCHESTRATION: RuntimeOrchestrationRecord = Object.freeze({})
+const EMPTY_WORKTREE_AGENT_ORCHESTRATION_INDEX: ReadonlyMap<string, RuntimeOrchestrationRecord> =
+  new Map()
 
 // Why null-prototype: a pane key of `__proto__` is a plain data key here. On a
 // normal object the first write silently vanishes into the prototype setter,

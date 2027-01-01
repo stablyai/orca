@@ -40,7 +40,7 @@ export function withNativeChatSideChatRows(
   })
 }
 
-export type NativeChatSideChatCommand = {
+type NativeChatSideChatCommand = {
   matchesDraft: (draft: string) => boolean
   /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
   opening: (draft: string) => boolean

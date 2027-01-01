@@ -35,6 +35,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
 import {
   discardBlankReviewTexts,
+  savedReviewTextKey,
   useHasUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { PRCommentGroupView } from './comment-group'
@@ -144,12 +145,15 @@ export function useCommentsListState({
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
   const [displayMode, setDisplayMode] = useState<PRCommentsListDisplayMode>('triage')
   const [replyingCommentId, setReplyingCommentId] = useState<number | null>(null)
-  const reviewKey = checksPanelReviewStableKey(selectionContextKey ?? '')
+  const reviewKey = React.useMemo(
+    () => checksPanelReviewStableKey(selectionContextKey ?? ''),
+    [selectionContextKey]
+  )
   const [addingComment, setAddingComment] = useState<{ reviewKey: string } | null>(null)
   if (addingComment && addingComment.reviewKey !== reviewKey) {
     setAddingComment(null)
   }
-  const addCommentDraftKey = `${reviewKey}::add`
+  const addCommentDraftKey = React.useMemo(() => savedReviewTextKey(reviewKey, 'add'), [reviewKey])
   const hasUnsentComment = useHasUnsentReviewText(addCommentDraftKey)
   const isAddingComment = addingComment !== null || hasUnsentComment
   const addCommentSurfaceRef = useRef<HTMLDivElement>(null)
@@ -168,7 +172,7 @@ export function useCommentsListState({
     addGroupToSelection,
     clearSelection,
     toggleGroupSelection
-  } = usePRCommentsListSelection(comments, selectionContextKey, selectionClearRequest)
+  } = usePRCommentsListSelection(comments, reviewKey, selectionClearRequest)
   const visibleComments = React.useMemo(
     () => filterPRCommentsByAudience(comments, commentFilter, botAuthorOverrides),
     [botAuthorOverrides, commentFilter, comments]
@@ -245,7 +249,7 @@ export function useCommentsListState({
   }
 
   const startReply = (commentId: number): void => {
-    discardBlankReviewTexts(`${reviewKey}::reply:`)
+    discardBlankReviewTexts(savedReviewTextKey(reviewKey, 'reply:'))
     setReplyingCommentId(commentId)
   }
 

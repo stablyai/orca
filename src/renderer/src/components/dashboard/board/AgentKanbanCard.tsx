@@ -41,7 +41,7 @@ function formatStartedAgo(startedAt: number, now: number, t: Translate = transla
   })
 }
 
-/** Count from completion when present, otherwise start, matching the worktree sidebar. */
+/** Count from completion when present, otherwise start. */
 function displayTimestamp(card: DashboardCard): number {
   return card.finishedAt ?? card.startedAt
 }

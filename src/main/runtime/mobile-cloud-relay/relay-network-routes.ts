@@ -8,7 +8,7 @@ import {
 import { createRelayDataSocket } from '../rpc/transports/relay-transport'
 import { createRelayControlSocket } from './control-channel/relay-control-socket-factory'
 
-export type RelayNetworkRoutes = {
+type RelayNetworkRoutes = {
   createControlSocket: (url: string, relayJwt: string) => WebSocket
   createDataSocket: (url: string, headers?: Record<string, string>) => WebSocket
 }

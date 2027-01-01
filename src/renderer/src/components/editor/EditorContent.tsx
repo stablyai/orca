@@ -31,7 +31,7 @@ import { appStoreActions } from '@/store/actions'
 
 const noopCloseMarkdownTableOfContents = (): void => {}
 
-export function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
+function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
   let offset = 0
   for (let index = 0; index < frontMatterRaw.length; index++) {
     const code = frontMatterRaw.charCodeAt(index)

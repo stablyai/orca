@@ -20,9 +20,9 @@ import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
 import { wslMoveStartFieldsOf } from '#shared/wsl-move/wsl-move-request'
 
 /** Projects listed with a checkbox; from main's whole-distro preview, or the catalog fallback. */
-export type WslMoveCandidates = { repoIds: string[]; folderWorkspaceIds: string[] }
+type WslMoveCandidates = { repoIds: string[]; folderWorkspaceIds: string[] }
 
-export type WslMoveDialogState =
+type WslMoveDialogState =
   | { stage: 'closed' }
   | { stage: 'loading'; distro: string }
   | {
@@ -57,7 +57,7 @@ export type WslMoveDialogState =
       hidden?: boolean
     }
 
-export type WslMoveOpenRequest = {
+type WslMoveOpenRequest = {
   distro: string
   /** Opened from some projects: only they start checked. Otherwise every project does. */
   only?: WslMoveRowRef | readonly WslMoveRowRef[]
@@ -207,7 +207,7 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
 }
 
 /** Previews the current selection again, e.g. after a blocker cleared or the selection changed. */
-export async function recheckWslMove(): Promise<void> {
+async function recheckWslMove(): Promise<void> {
   const dialog = getDialog()
   if (dialog.stage !== 'preview') {
     return
@@ -311,7 +311,7 @@ export async function startWslMove(): Promise<void> {
 }
 
 /** Whether the switch has begun, after which main no longer honours a cancel. */
-export function wslMoveSwitchStarted(progress: WslMoveProgressEvent | null): boolean {
+function wslMoveSwitchStarted(progress: WslMoveProgressEvent | null): boolean {
   return (
     progress !== null &&
     (progress.step === 'switching' || progress.step === 'finishing' || progress.step === 'done')

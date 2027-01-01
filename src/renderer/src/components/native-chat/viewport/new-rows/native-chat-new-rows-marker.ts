@@ -94,7 +94,7 @@ function nativeChatLeftAt(
 }
 
 /** The first row that came while the reader was away, and the journal stretch it came in. */
-export type NativeChatMissedRows = {
+type NativeChatMissedRows = {
   /** The row, not a position: a queued message is placed again when it is handed over. */
   key: string
   /** The row's turn, whose bar stands for the missed rows while the turn is folded. */
@@ -129,7 +129,7 @@ function nativeChatMissedRows(
   return first ? { key: nativeChatSlotKey(first), turnKey: first.turnKey, after, through } : null
 }
 
-export type NativeChatNewRowsMarkerPlacement = {
+type NativeChatNewRowsMarkerPlacement = {
   /** Key of the row the marker draws in. */
   key: string
   place: 'above-row' | 'above-turn-bar'

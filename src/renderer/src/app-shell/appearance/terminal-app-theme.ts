@@ -38,7 +38,7 @@ const baseCache = new WeakMap<object, Map<boolean, 'light' | 'dark' | null>>()
 
 /** Light or dark by the terminal background; null when it can't be read. Memoized per settings
  *  object, since every dark-mode hook asks on each store change. */
-export function terminalAppThemeBase(
+function terminalAppThemeBase(
   settings: TerminalAppThemeSettings,
   systemPrefersDark: boolean
 ): 'light' | 'dark' | null {

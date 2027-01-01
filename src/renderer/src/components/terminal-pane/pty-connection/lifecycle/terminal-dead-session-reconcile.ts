@@ -10,7 +10,7 @@ export type ReconcilableBinding = {
 export type HasPty = (ptyId: string) => Promise<boolean | null>
 
 /** Only local daemon session absence can prove death; remote-runtime and SSH liveness require their owning host’s evidence. */
-export function shouldReconcileDeadSession(args: {
+function shouldReconcileDeadSession(args: {
   ptyId: string | null | undefined
   connectionId: string | null | undefined
   liveSessionIds: Set<string>

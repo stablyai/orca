@@ -6,7 +6,7 @@ import {
   type NativeChatSettledTurns,
   type NativeChatTurnStatus,
   type NativeChatTurnTimingByTurn
-} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 
 const EMPTY_TURN_TIMING_BY_TURN: NativeChatTurnTimingByTurn = Object.freeze({})
 

@@ -20,9 +20,9 @@ import {
   resolveRuntimeWorktreeByPath
 } from '../workspaces/web-runtime-worktree-catalog'
 
-export const webGitStatusAbortControllers = new Map<string, AbortController>()
+const webGitStatusAbortControllers = new Map<string, AbortController>()
 
-export async function callAbortableRuntimeStatus<TResult>(
+async function callAbortableRuntimeStatus<TResult>(
   requestToken: string,
   params: unknown
 ): Promise<TResult> {
@@ -184,8 +184,13 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         60_000
       )
     },
-    push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
-      callGitWriteRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
+    push: ({ worktreePath, publish, forceWithLease, pushLease, pushTarget }) =>
+      callGitWriteRpc('git.push', worktreePath, {
+        publish,
+        forceWithLease,
+        pushLease,
+        pushTarget
+      }),
     pull: ({ worktreePath, pushTarget, afterFetch }) =>
       callGitWriteRpc('git.pull', worktreePath, { pushTarget, afterFetch }),
     fastForward: ({ worktreePath, pushTarget }) =>

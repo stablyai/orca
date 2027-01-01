@@ -181,9 +181,19 @@ export class AcpStructuredTurns {
   get takesPromptSteer(): boolean {
     return !this.steers.held && this.flight.canPromptSteer()
   }
-  /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work. */
+  /** The agent's own rounds are running, and it runs a new prompt before the next one. */
+  get takesPromptBetweenRounds(): boolean {
+    return (
+      this.deps.dialect?.takesPromptsBetweenRounds === true &&
+      this.startsPromptNow &&
+      !this.stopped &&
+      this.deps.lane.translator.agentTurnCalls() !== null
+    )
+  }
+  /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work or
+   *  the agent runs rounds of its own. */
   get queueBoundaryState(): 'drain' | 'hold' | undefined {
-    return this.flight.queueBoundary.state
+    return this.takesPromptBetweenRounds ? 'drain' : this.flight.queueBoundary.state
   }
   syncQueueBoundary(): void {
     this.flight.queueBoundary.sync()

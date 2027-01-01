@@ -200,7 +200,19 @@ export function RightPanelCommentComposer({
       if (!textarea) {
         return
       }
-      const { selectionStart, selectionEnd, value } = textarea
+      const { value } = textarea
+      let { selectionStart, selectionEnd } = textarea
+      if ((action === 'bold' || action === 'italic') && selectionStart !== selectionEnd) {
+        // Markdown emphasis markers must touch the selected words, not the surrounding spaces.
+        const selected = value.slice(selectionStart, selectionEnd)
+        const words = selected.trim()
+        if (!words) {
+          textarea.focus()
+          return
+        }
+        selectionStart += selected.length - selected.trimStart().length
+        selectionEnd = selectionStart + words.length
+      }
       const next = applyMarkdownAction(value, selectionStart, selectionEnd, action)
       if (!replaceTextareaText(textarea, next.value, selectionStart, selectionEnd)) {
         changeImageBody(next.value)
@@ -255,6 +267,8 @@ export function RightPanelCommentComposer({
     }
   }, [body, disabled, onCancel, onSubmit, send, submitting, imagePendingRef])
   const canSubmitComment = hasBoundedCommentBodyText(body)
+  const submitDisabled = disabled || submitting || imagePending.pending || !canSubmitComment
+  const submitDisabledReason = disabled && disabledReason ? disabledReason : undefined
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -366,24 +380,36 @@ export function RightPanelCommentComposer({
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="xs"
-              aria-label={submitLabel}
-              disabled={disabled || submitting || imagePending.pending || !canSubmitComment}
-              onClick={() => void submit()}
+            {/* Disabled buttons drop pointer events and focus, so the wrapper carries the tooltip. */}
+            <span
+              className={cn(
+                'inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                submitDisabled && 'cursor-not-allowed'
+              )}
+              tabIndex={submitDisabledReason ? 0 : undefined}
+              aria-disabled={submitDisabled || undefined}
             >
-              {submitting
-                ? t(
-                    'auto.components.right.sidebar.right.panel.comment.composer.87aff03d63',
-                    'Sending...'
-                  )
-                : submitLabel}
-            </Button>
+              <Button
+                type="button"
+                size="xs"
+                aria-label={submitLabel}
+                aria-description={submitDisabledReason}
+                aria-keyshortcuts={isMac ? 'Meta+Enter' : 'Control+Enter'}
+                disabled={submitDisabled}
+                onClick={() => void submit()}
+              >
+                {submitting
+                  ? t(
+                      'auto.components.right.sidebar.right.panel.comment.composer.87aff03d63',
+                      'Sending...'
+                    )
+                  : submitLabel}
+              </Button>
+            </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {disabled && disabledReason ? (
-              <span>{disabledReason}</span>
+            {submitDisabledReason ? (
+              <span>{submitDisabledReason}</span>
             ) : (
               <span className="flex items-center gap-2">
                 <span>{submitLabel}</span>

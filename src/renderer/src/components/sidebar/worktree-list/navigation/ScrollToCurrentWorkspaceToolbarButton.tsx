@@ -41,7 +41,7 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   }
 }
 
-export type RevealCurrentControl = {
+type RevealCurrentControl = {
   label: string
   /** Why nothing can be revealed right now; null when the control works. */
   reasonText: string | null

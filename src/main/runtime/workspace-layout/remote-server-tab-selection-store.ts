@@ -81,6 +81,10 @@ export class RemoteServerTabSelectionStore {
     this.file.initialize(profileDirectory)
   }
 
+  flushPending(): Promise<void> {
+    return this.file.flushPending()
+  }
+
   ready(): Promise<void> {
     return this.file.ready()
   }

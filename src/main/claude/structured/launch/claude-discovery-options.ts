@@ -7,7 +7,7 @@ export const CLAUDE_DEFAULT_SETTING_SOURCES = ['user', 'project', 'local'] as co
 
 /** Shaped as the SDK takes them; a launch's own `extraArgs` go on top of the configured ones,
  *  except its thinking-display default, which the configured ones override. */
-export type ClaudeDiscoveryOptions = {
+type ClaudeDiscoveryOptions = {
   additionalDirectories: string[]
   /** Only the visuals plugin; absent when it doesn't load, as the SDK's default. */
   plugins?: { type: 'local'; path: string }[]

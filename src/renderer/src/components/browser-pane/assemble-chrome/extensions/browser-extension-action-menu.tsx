@@ -30,7 +30,7 @@ import {
   type BrowserExtensionMenuCheck
 } from './browser-extension-menu-check'
 
-export type BrowserExtensionMenuEntry =
+type BrowserExtensionMenuEntry =
   | {
       key: string
       label: string

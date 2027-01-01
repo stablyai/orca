@@ -14,7 +14,7 @@ export type WorkspaceCleanupRuleMatches = {
   sizeBytes: number
 }
 
-export type WorkspaceCleanupReadyPreview = {
+type WorkspaceCleanupReadyPreview = {
   matches: WorkspaceCleanupRuleMatches
   version: number
 }

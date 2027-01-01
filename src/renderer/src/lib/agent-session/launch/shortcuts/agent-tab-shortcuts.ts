@@ -20,7 +20,7 @@ import {
   readAgentLaunchPreferencesForWorktree
 } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 
-export type BoundAgentTabAction = {
+type BoundAgentTabAction = {
   agent: TuiAgent
   actionId: AgentTabActionId
 }

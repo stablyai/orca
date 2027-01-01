@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { getCodexConfigSyncStatus } from '../../codex/configuration/settings/config-sync-stall'
-import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex/codex-config-sync-types'
+import type { CodexConfigSyncStatus } from '#shared/agent-accounts/codex/codex-config-sync-types'
 import type { CodexMirroredHomeStatus } from '../../codex-accounts/runtime-home/runtime-home-service-types'
 
 /** The read-only slice of the runtime home service this channel needs. */

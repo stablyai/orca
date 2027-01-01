@@ -52,7 +52,7 @@ export function filterInitialSeededWorkspaces(
 }
 
 /** Main treats `workspaces` as a key set, so equality and oracle checks compare it order-insensitively. */
-export function withSortedViewWorkspaces(
+function withSortedViewWorkspaces(
   record: WindowViewRecord | undefined
 ): WindowViewRecord | undefined {
   return record ? { ...record, workspaces: [...record.workspaces].sort() } : undefined

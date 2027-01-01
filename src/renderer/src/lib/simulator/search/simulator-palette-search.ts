@@ -43,7 +43,7 @@ import type { Translate } from '../../../i18n/use-translate'
 
 const NO_RANGES: readonly MatchRange[] = []
 
-export const SIMULATOR_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const SIMULATOR_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 // Keep type aliases searchable but undisplayed; the icon already identifies emulator rows without redundant secondary text.
 export const SIMULATOR_TYPE_SEARCH_ALIASES = [

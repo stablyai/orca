@@ -59,7 +59,7 @@ export function toScopedAutomationHostRows(
   return rows
 }
 
-export type LegacyAutomationHostPartition = {
+type LegacyAutomationHostPartition = {
   rowsByStableKey: Map<string, AutomationHostRow[]>
   orphanCount: number
 }

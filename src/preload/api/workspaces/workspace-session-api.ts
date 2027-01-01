@@ -1,21 +1,21 @@
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { IssueInfo, PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSessionEntriesPatch,
   WorkspaceSessionEntriesPatchResult
-} from '../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
-} from '../../../shared/workspace-session/workspace-session-set'
-import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import type { ReopenedText } from '../../../shared/workspace-session/recovered-text'
-import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/workspace-session-set'
+import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { ReopenedText } from '#shared/workspace-session/recovered-text'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
 
 import type {
   BrowserHistoryEdit,

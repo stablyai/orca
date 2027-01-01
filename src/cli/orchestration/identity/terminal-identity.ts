@@ -7,12 +7,12 @@ import {
   getClientErrorCode,
   isPaneRemintUnavailableError
 } from '../../runtime/connection/client-error-code'
-import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
-import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/structured-session-marker'
+import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   injectedSessionAddress,
   readInjectedAgentSessionId
-} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { sessionAddressForHost } from './session-caller-flags'
 
 /** undefined delegates caller identity to the injected session; the host resolves /clear addresses. */

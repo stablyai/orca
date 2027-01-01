@@ -154,7 +154,9 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
               isOpen: async (started) =>
                 connectionManager!.getConnection(targetId) === conn &&
                 !conn.isDisposed() &&
-                portForwardManager!.isForwardOpen(started.id, conn)
+                portForwardManager!.isForwardOpen(started.id, conn),
+              // An ssh2 forward already listens; probing it would use up the remote's first connection.
+              listensOnStart: (started) => portForwardManager!.forwardListensOnStart(started.id)
             }
           })
         } catch (error) {

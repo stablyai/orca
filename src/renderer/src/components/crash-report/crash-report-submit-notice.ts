@@ -100,7 +100,7 @@ export function getCrashReportSubmitFailureNotice(
           )
         : translate(
             'auto.components.crash.report.submit.notice.uncheckDiagnostics',
-            'Uncheck "Attach recent diagnostic logs" and try again, or copy the details.'
+            'Uncheck "Include recent logs (redacted)" and try again, or copy the details.'
           )
       : translate(
           'auto.components.crash.report.submit.notice.checkConnection',

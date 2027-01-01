@@ -4,7 +4,7 @@ import type { AppStoreGet } from '../../types'
 import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 /** Matches the renderer's other catalog-style cache TTLs (checks, work items, Jira). */
-export const RUNTIME_CATALOG_STALE_MS = 60_000
+const RUNTIME_CATALOG_STALE_MS = 60_000
 
 let lastCatalogListedAt = 0
 

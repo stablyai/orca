@@ -10,7 +10,7 @@ import {
   type PluginWorkerReady,
   WORKER_EVENTS,
   WORKER_METHODS
-} from '../../../../shared/plugins/workers/plugin-host-protocol'
+} from '#shared/plugins/workers/plugin-host-protocol'
 import {
   pluginEvent,
   pluginOutcomeResponse,
@@ -18,7 +18,7 @@ import {
   normalizePluginErrorCode,
   readPluginEnvelope,
   type PluginEnvelope
-} from '../../../../shared/plugins/frames/plugin-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
 import {
   requestError,

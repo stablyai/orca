@@ -27,7 +27,7 @@ export type AgentCompletionDispatchMeta = {
   agentStatus?: AgentCompletionStatusSnapshot
 }
 
-export type AgentAttentionDispatchMeta = {
+type AgentAttentionDispatchMeta = {
   source: 'hook'
   agentStatus: AgentCompletionStatusSnapshot
 }

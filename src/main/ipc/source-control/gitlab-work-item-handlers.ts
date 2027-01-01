@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   normalizeGitLabMRListState,
@@ -67,6 +67,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         /** A checks-panel poll: refused rather than booting a stopped WSL distro. */
         background?: boolean
         projectRef?: ProjectRef | null
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
@@ -83,7 +84,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
           // Only the phone reads viewerDidAuthor, so desktop skips the `glab api user` lookup.
           { includeReviewDetails: args.includeReviewDetails, markViewerComments: false }
         )
-      return args.background
+      return args.background || args.wakeWslDistro === false
         ? guardWslUncPathAccess(repo.path, read, { wslDistro: localGitOptions.wslDistro })
         : read()
     }

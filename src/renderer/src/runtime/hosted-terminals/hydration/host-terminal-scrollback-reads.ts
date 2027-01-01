@@ -22,7 +22,7 @@ const DEFINITE_READ_FAILURE_CODES = [
   'terminal_scrollback_too_large'
 ]
 
-export type HostTerminalScrollbackTabState = {
+type HostTerminalScrollbackTabState = {
   layout: TerminalLayoutSnapshot | undefined
   localOnly: Record<string, string> | undefined
 }
@@ -47,7 +47,7 @@ export type HostTerminalScrollbackHydrationDeps = {
 }
 
 type HostScrollbackLeaf = { leafId: string; ref: string }
-export type HostScrollbackPlan = {
+type HostScrollbackPlan = {
   environmentId: string
   leaves: HostScrollbackLeaf[]
   /** Undefined until this client has a fresh status for the host; the read waits for one. */
@@ -260,7 +260,7 @@ export async function fetchHostScrollback(
  * history as host snapshots. SSH and paired-server panes paint as before, with no hold or read.
  * Null for a twin too: no single host owns the stored scrollback, so the pane paints locally.
  */
-export function hostScrollbackEnvironmentId(
+function hostScrollbackEnvironmentId(
   owner: RuntimeEnvironmentOwnerMatch,
   environments: readonly { id: string; orcadDeployment?: OrcadDeploymentLink | null }[] | undefined
 ): string | null {

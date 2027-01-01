@@ -1,4 +1,4 @@
-export const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
+const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
 export const CSV_SNIFF_RECORDS = 8
 
 const LINE_FEED_CODE_UNIT = 10
@@ -21,11 +21,21 @@ export function detectCsvDelimiter(
   }
   // Skip blank leading lines and keep quoted header cells within the first logical record.
   const firstRecord = findFirstNonEmptyCsvSniffRecord(text)
-  const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
-  const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
-  const commas = countDelimiterOutsideQuotes(firstRecord, ',')
+  const { tabs, semicolons, commas, unmatchedMidCellQuote } = countHeaderSeparators(firstRecord)
   const truncated = options.truncated || text.length > CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS
   const existingCount = Math.max(tabs, commas)
+  // A literal inch mark can hide every separator from the header scan. The row sampler
+  // treats quotes as syntax only at a field boundary, just like the CSV reader.
+  if (existingCount === 0 && semicolons === 0 && unmatchedMidCellQuote) {
+    const consistent = [',', ';', '\t'].filter(
+      (candidate) =>
+        firstRecord.includes(candidate) &&
+        hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, candidate, truncated))
+    )
+    if (consistent.length === 1) {
+      return consistent[0]
+    }
+  }
   if (semicolons === 0 || semicolons < existingCount) {
     const { delimiter, records } = pickCommaOrTab(text, firstRecord, commas, tabs, truncated)
     // A semicolon minority wins only over a header-only delimiter, with consistent semicolon rows.
@@ -41,7 +51,8 @@ export function detectCsvDelimiter(
   if (tabs === commas) {
     existingDelimiter = pickCommaOrTab(text, firstRecord, commas, tabs, truncated).delimiter
   }
-  const existingSamples = [sampleCsvDelimiterCounts(text, existingDelimiter, truncated)]
+  const existingRows = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
+  const existingSamples = [existingRows]
   if (existingDelimiter === ',') {
     // Commas must also hold when `;` opens fields, else quoting `Tea;"1,50"` could not hide its comma.
     existingSamples.push(
@@ -51,9 +62,16 @@ export function detectCsvDelimiter(
   const existingConsistent = existingSamples.every(hasConsistentCsvColumns)
   if (semicolons > existingCount) {
     // Header punctuation should not replace an otherwise consistent comma/tab table.
-    return existingConsistent && existingSamples.every(hasVaryingSemicolons)
-      ? existingDelimiter
-      : ';'
+    if (!existingConsistent || !existingSamples.every(hasVaryingSemicolons)) {
+      return ';'
+    }
+    if (
+      existingDelimiter === '\t' &&
+      quotedSemicolonRowsAgree(text, truncated, existingRows.length)
+    ) {
+      return ';'
+    }
+    return existingDelimiter
   }
 
   // Break a header tie only when semicolon, not the existing delimiter, forms consistent columns.
@@ -64,6 +82,20 @@ export function detectCsvDelimiter(
     return existingDelimiter
   }
   return ';'
+}
+
+function quotedSemicolonRowsAgree(text: string, truncated: boolean, rowCount: number): boolean {
+  const quoted = sampleCsvDelimiterCounts(text, '\t', truncated, { semicolonOpensField: true })
+  if (
+    quoted.length !== rowCount ||
+    !hasConsistentCsvColumns(quoted) ||
+    hasVaryingSemicolons(quoted)
+  ) {
+    return false
+  }
+  // The semicolon reader won't open a quoted field after a tab.
+  const rows = sampleCsvDelimiterCounts(text, ';', truncated)
+  return rows.length === rowCount && hasConsistentCsvColumns(rows)
 }
 
 type CommaOrTabPick = { delimiter: string; records?: CsvSniffRecord[] }
@@ -306,22 +338,33 @@ function isAsciiDigit(codeUnit: number): boolean {
   return codeUnit >= 0x30 && codeUnit <= 0x39
 }
 
-function countDelimiterOutsideQuotes(line: string, delimiter: string): number {
-  let count = 0
-  let inQuotes = false
+function countHeaderSeparators(line: string) {
+  let tabs = 0
+  let semicolons = 0
+  let commas = 0
+  let open = -1
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i]
     if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
+      if (open !== -1 && line[i + 1] === '"') {
         i += 1
       } else {
-        inQuotes = !inQuotes
+        open = open === -1 ? i : -1
       }
-      continue
-    }
-    if (!inQuotes && ch === delimiter) {
-      count += 1
+    } else if (open === -1) {
+      if (ch === '\t') {
+        tabs++
+      } else if (ch === ';') {
+        semicolons++
+      } else if (ch === ',') {
+        commas++
+      }
     }
   }
-  return count
+  return {
+    tabs,
+    semicolons,
+    commas,
+    unmatchedMidCellQuote: open > 0 && !/[,;\t]/.test(line[open - 1])
+  }
 }

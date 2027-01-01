@@ -1,11 +1,12 @@
 import type { WslRunningDistrosRead } from '../../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../../discovery/wsl-distro-holder-record'
 import type { WslOrcadLaunch } from '../wsl-orcad-launch-contract'
+import { noteQuotedError } from '../../../managed-server/activation/orcad-quoted-error'
 import { confirmsRunning } from '../liveness/wsl-orcad-liveness-evidence'
-import { offersSetAsideLeftovers, WslSetAsideRefusedError } from '../wsl-orcad-set-aside-leftovers'
+import { offersSetAsideLeftovers, WslSetAsideRefusedError } from '../wsl-set-aside-refused-error'
 import { errorMessage } from '#shared/errors/error-message'
 import { wslHostStatusDetailText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import { WslOrcadUnrecordedInstanceError } from '../wsl-orcad-instance-adoption'
+import { WslOrcadUnrecordedInstanceError } from '../wsl-orcad-unrecorded-instance-error'
 import {
   wslConnectFailedStatus,
   type WslOrcadConnectionStatus
@@ -21,6 +22,7 @@ export class WslOrcadLaunchDeferredError extends Error {
   constructor(readonly launch: WslOrcadDeferredLaunch) {
     super(launch.reason, launch.launchBlocked ? { cause: launch.launchBlocked } : undefined)
     this.name = 'WslOrcadLaunchDeferredError'
+    noteQuotedError(this, launch.quotedError)
   }
 }
 

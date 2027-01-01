@@ -2,7 +2,7 @@ import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-
 import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 
 // Hold local renames over pre-rename snapshots until host echo/new revision/expiry; unique leaf IDs key the hold.
-export const PENDING_PANE_TITLE_HOLD_MS = 15_000
+const PENDING_PANE_TITLE_HOLD_MS = 15_000
 
 type PendingRename = {
   title: string | null

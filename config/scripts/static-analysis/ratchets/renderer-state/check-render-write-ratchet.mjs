@@ -187,9 +187,11 @@ export function createFreshValueCheck(readSource) {
             file.startsWith('mobile/') ? 'mobile/src' : 'src/renderer/src',
             specifier.slice(2)
           )
-        : specifier.startsWith('.')
-          ? path.posix.join(path.posix.dirname(file), specifier)
-          : null
+        : specifier.startsWith('#shared/')
+          ? path.posix.join('src', specifier.slice(1))
+          : specifier.startsWith('.')
+            ? path.posix.join(path.posix.dirname(file), specifier)
+            : null
       const target = base && EXTENSIONS.map((ext) => base + ext).find((rel) => moduleOf(rel))
       const fn = target && moduleOf(target).functions.get(imported)
       return fn ? { fn, file: target } : null

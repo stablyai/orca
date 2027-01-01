@@ -10,7 +10,8 @@ import {
 } from './orcad-stdio-bridge'
 import {
   listenOrcadStdioBridge,
-  OrcadStdioBridgeLoginLostError
+  OrcadStdioBridgeLoginLostError,
+  type OrcadStdioBridgeDial
 } from './orcad-stdio-bridge-listener'
 
 import type { RemoteCommandChannel } from '../../install/remote-install-transport'
@@ -24,9 +25,14 @@ import type {
 export type OrcadStdioBridgeDependencies = {
   resolveBridge: (conn: OrcadHostTransport, port: number) => Promise<OrcadStdioBridge>
   checkBridge: (conn: OrcadHostTransport, bridge: OrcadStdioBridge) => Promise<unknown>
-  openChannel: (conn: OrcadHostTransport, bridge: OrcadStdioBridge) => Promise<RemoteCommandChannel>
+  openChannel: (
+    conn: OrcadHostTransport,
+    bridge: OrcadStdioBridge,
+    dial?: OrcadStdioBridgeDial
+  ) => Promise<RemoteCommandChannel>
   /** The host answered that nothing listens on orcad's port. */
   onRefused?: (channel: RemoteCommandChannel) => void
+  watchDial?: () => OrcadStdioBridgeDial
   controlSocketExists: (path: string) => Promise<boolean>
 }
 
@@ -124,11 +130,12 @@ export async function startOrcadStdioBridge(
   }
   return listenOrcadStdioBridge(
     options,
-    async () => {
+    async (dial) => {
       const resolved = await resolveBridge()
-      return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
+      return { channel: await deps.openChannel(host, resolved, dial), mode: resolved.mode }
     },
     maxChannels,
-    deps.onRefused
+    deps.onRefused,
+    deps.watchDial
   )
 }

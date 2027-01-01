@@ -16,7 +16,7 @@ import { getJiraPriorityTone } from './task-page-jira-status-tone'
 
 const MUTED_CELL = 'block truncate text-[12px] text-muted-foreground'
 
-export function noPriorityLabel(t: Translate = translate): string {
+function noPriorityLabel(t: Translate = translate): string {
   return t('auto.components.TaskPage.713179dfdc', 'No priority')
 }
 

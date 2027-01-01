@@ -21,7 +21,7 @@ const REREAD_COOLDOWN_MS = 1000
 /** How often "last call 4 min ago" labels move on. */
 export const WEBHOOK_AGO_TICK_MS = 30_000
 
-export type WebhookRead<T> =
+type WebhookRead<T> =
   | { status: 'loading' }
   /** refreshError: the latest read failed, so this is the last good answer. */
   | { status: 'ready'; value: T; refreshError: WebhookErrorCode | null }

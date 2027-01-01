@@ -53,12 +53,12 @@ export type StructuredLaunchAdmission =
 
 /** A resume asks the host about the conversation's other writers too, apart from the panes the
  *  caller closes before create. */
-export type StructuredLaunchResumeAdmission = {
+type StructuredLaunchResumeAdmission = {
   providerSessionId: string
   closingPaneKeys?: string[]
 }
 
-export type ResumeWritersAnswer = 'checked' | 'legacy' | 'unknown'
+type ResumeWritersAnswer = 'checked' | 'legacy' | 'unknown'
 
 export type HostCreateSupport =
   | Exclude<StructuredLaunchAdmission, { kind: 'unreachable' }>
@@ -140,7 +140,7 @@ export async function askHostCreateSupport(
 
 /** How long a launch on this machine waits for its answer before anything shows. Past it the
  *  launch treats the host as unable to answer, and the chat's own create keeps asking. */
-export const LOCAL_ADMISSION_WAIT_MS = 3_000
+const LOCAL_ADMISSION_WAIT_MS = 3_000
 
 /** Asks a host to admit a chat before the client commits any of it. */
 export async function admitStructuredLaunchOnHost(

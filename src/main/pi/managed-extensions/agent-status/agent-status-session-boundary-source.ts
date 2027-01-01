@@ -1,4 +1,4 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 
 import { getOmpSessionOwnerHandlerSourceLines } from './omp-session-status-owner-source'
 import {

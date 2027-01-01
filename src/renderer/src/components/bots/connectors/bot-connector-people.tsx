@@ -80,7 +80,7 @@ export function BotOwnerAvatar({
 }
 
 /** Formats a Discord 24-bit RGB role color integer as #rrggbb; 0 or unset returns null. */
-export const discordRoleColorHex = (color?: number): string | null =>
+const discordRoleColorHex = (color?: number): string | null =>
   color && color > 0 ? `#${(color & 0xffffff).toString(16).padStart(6, '0')}` : null
 
 /** A person with access: their picture, else their initials; a role as a color dot; an app or group as an icon. */

@@ -6,7 +6,7 @@ import {
   updateTomlLineScanState
 } from '../../configuration/toml/config-toml-line-scan'
 
-export type ProjectTrustLevelEntry = {
+type ProjectTrustLevelEntry = {
   /** Null when the value is not a recognised trust level; the key still exists. */
   value: 'trusted' | 'untrusted' | null
   /** Offsets of the assignment's lines within the scanned text, excluding any trailing `\r`. */

@@ -171,7 +171,7 @@ export function DeleteWorktreeLocalFilesList({
   )
 }
 
-export function DeleteWorktreeLocalFilesDetails({
+function DeleteWorktreeLocalFilesDetails({
   files
 }: {
   files: WorktreeAtRiskLocalFiles

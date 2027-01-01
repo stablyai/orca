@@ -16,7 +16,7 @@ function workspaceHostKey(state: AppState, workspaceId: string): string | null {
   return match.kind === 'resolved' ? authorityKey(match.owner) : null
 }
 
-export type WorkspaceDocAddressTarget =
+type WorkspaceDocAddressTarget =
   | { status: 'workspace-doc'; docLocation: BrowserPageDocLocation }
   | { status: 'unsupported'; message: string }
   | { status: 'not-a-workspace-doc' }
@@ -94,7 +94,9 @@ export function resolveTypedWorkspaceDocAddress(
   typed: string
 ): WorkspaceDocAddressTarget {
   // Explorer's "Copy as path" puts a Windows path in quotes.
-  const address = withoutPastedWindowsPathWrapping(typed.trim())
+  const unwrapped = withoutPastedWindowsPathWrapping(typed.trim())
+  // Windows writes ./a/b as .\a\b
+  const address = unwrapped.startsWith('.\\') ? unwrapped.replaceAll('\\', '/') : unwrapped
   return resolveWorkspaceDocAddressTarget(state, currentWorktreeId, stripDocFragment(address))
 }
 

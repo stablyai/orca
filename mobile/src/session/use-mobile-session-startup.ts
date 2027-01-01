@@ -2,6 +2,7 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect } from 'react'
 import { translate } from '../i18n/mobile-i18n'
 import { worktreeActivate } from '../host-screen/host-screen-operations'
+import { activateOpenedWorktree, activateWorktree } from '../host-screen/worktree-activation'
 import { headlessActivationNeedsHostRenderer } from '../worktree/navigation/worktree-activation-result'
 import { createInitialSessionAutoCreateState } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { withoutSessionTabHostOwnership } from './tabs/mobile-session-tab-status-clock'
@@ -20,7 +21,6 @@ export function useMobileSessionStartup(
     | 'gestureQueues'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
     | 'feedback'
     | 'subscriptions'
     | 'terminalList'
@@ -43,8 +43,6 @@ export function useMobileSessionStartup(
   const { readLastSessionTabs, watchLastSessionTabs, ensureSessionTabs } = scope.tabReconciliation
   const { setMarkdownDocs, setFileDocs } = scope.documents
   const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
-  const { sessionTabActionSheetKeyboardHideSubRef, sessionTabActionSheetRequestSeqRef } =
-    scope.deferredActions
   const { initializedHandlesRef, terminalDiagnosticsRef } = scope.streams
   const { terminalResume, clearTerminalCache } = scope.subscriptions
   const {
@@ -61,9 +59,6 @@ export function useMobileSessionStartup(
   const { fetchTerminals } = scope.terminalList
   useEffect(() => {
     // Reset reused-route state so the next workspace cannot inherit stale UI or snapshot gates.
-    sessionTabActionSheetRequestSeqRef.current += 1
-    sessionTabActionSheetKeyboardHideSubRef.current?.remove()
-    sessionTabActionSheetKeyboardHideSubRef.current = null
     clearTerminalCache()
     setSplitTerminalHandles(null)
     terminalPaneViewportsRef.current.clear()
@@ -88,7 +83,7 @@ export function useMobileSessionStartup(
     setTerminals([])
     terminalsRef.current = []
     // Paint the last strip, from memory or the phone's store, until the host's snapshot replaces it (which treats
-    // it as the previous strip). Nothing is active yet, so the body still says connecting or offline.
+    // it as the previous strip). Nothing is active yet: use-mobile-session-stored-tab opens what the phone holds.
     const lastTabs = readLastSessionTabs()
     setSessionTabs(lastTabs ? withoutSessionTabHostOwnership(lastTabs) : [])
     // A strip read from the store after this mount (a slow boot read, an in-page open) still paints while
@@ -112,8 +107,6 @@ export function useMobileSessionStartup(
     return () => {
       stopLateTabs?.()
       tabSwitchSeqRef.current += 1
-      sessionTabActionSheetRequestSeqRef.current += 1
-      sessionTabActionSheetKeyboardHideSubRef.current?.remove()
       clearPendingLiveInputCommit()
       clearDelayedActionTimers()
     }
@@ -172,12 +165,7 @@ export function useMobileSessionStartup(
       }
       if (client && created !== '1' && !isFloatingWorkspaceRoute) {
         // Hydrate tabs without navigating other paired clients into this workspace.
-        void worktreeActivate
-          .request(client, {
-            worktree: `id:${worktreeId}`,
-            notifyClients: false,
-            navigation: 'caller'
-          })
+        void activateOpenedWorktree(client, worktreeId, () => !disposed)
           .then(reportActivationOutcome)
           .catch(() => null)
       }
@@ -193,13 +181,7 @@ export function useMobileSessionStartup(
             return
           }
           void (async () => {
-            const activationResponse = await worktreeActivate
-              .request(client, {
-                worktree: `id:${worktreeId}`,
-                notifyClients: false,
-                navigation: 'caller'
-              })
-              .catch(() => null)
+            const activationResponse = await activateWorktree(client, worktreeId).catch(() => null)
             reportActivationOutcome(activationResponse)
             if (disposed) {
               return

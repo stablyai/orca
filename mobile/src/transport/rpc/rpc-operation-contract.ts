@@ -1,5 +1,5 @@
 import type { RpcAcceptedResult } from './rpc-accepted-result'
-import type { RpcMethodName } from '../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcFailure, RpcResponse, RpcSuccess } from './rpc-wire-types'
 
 // Fix method, acceptance and interpretation barrier per family so callers cannot drift in decoding or settlement order.
@@ -21,7 +21,7 @@ export type RpcSalvageReport = {
   readonly droppedCount: number
 }
 
-export type RpcReadResult<Variant extends string, Value> =
+type RpcReadResult<Variant extends string, Value> =
   | {
       readonly compatible: true
       readonly variant: Variant
@@ -34,7 +34,7 @@ export type RpcCompatibleReader<Raw, Variant extends string, Value> = (
   raw: Raw
 ) => RpcReadResult<Variant, Value>
 
-export type RpcStreamOpenerReply = RpcSuccess & { streaming: true }
+type RpcStreamOpenerReply = RpcSuccess & { streaming: true }
 
 // Leave transport rejection on the promise channel so Promise.all fails immediately instead of changing error precedence.
 export type RpcRequestOutcome<Variant extends string, Value> =
@@ -147,7 +147,7 @@ export type StreamOpenerRpcDefinition<
   read?: never
 }
 
-export type RpcReaderAcceptance =
+type RpcReaderAcceptance =
   | 'require-result-or-throw'
   | 'object-result-or-null'
   | 'success-result-or-skip'

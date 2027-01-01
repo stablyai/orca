@@ -24,7 +24,7 @@ import {
 
 const MAX_REQUESTED_REVIEWERS = 15
 
-export type ReviewerMutationContext = {
+type ReviewerMutationContext = {
   surface: ReviewersPanelSurface
   item: GitHubWorkItem
   repoPath: string | null

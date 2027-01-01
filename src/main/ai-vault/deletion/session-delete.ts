@@ -6,13 +6,13 @@ import type {
   AiVaultDeleteSessionResult,
   AiVaultSessionDeleteRemoval,
   AiVaultSessionDeleteWitness
-} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/file-access/cross-platform-path'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isAntigravityConversationOwnedOrUnknown,
   withAntigravitySlotTurn
@@ -25,7 +25,7 @@ import {
 } from './session-delete-target'
 import { tryDeleteWslUncPaths, WslDeleteValidationError } from '../../wsl/filesystem/wsl-unc-delete'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 /** Desktop moves to Trash; a plain-Node host has none, so it removes permanently after the user confirmed. */
 export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) => Promise<void>

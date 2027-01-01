@@ -26,7 +26,7 @@ import { useGitHubReplyBox } from '@/components/github/use-unsent-github-text'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-export type ConversationCommentCardContext = {
+type ConversationCommentCardContext = {
   repoPath: string | null
   repoId: string | undefined
   sourceContext?: TaskSourceContext | null
@@ -43,7 +43,7 @@ export type ConversationCommentCardContext = {
   handleReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }
 
-export function renderCommentCard(
+function renderCommentCard(
   comment: PRComment,
   isReply = false,
   ctx: ConversationCommentCardContext,

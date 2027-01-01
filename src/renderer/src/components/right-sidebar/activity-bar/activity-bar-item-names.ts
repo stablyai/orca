@@ -25,7 +25,7 @@ export function activityItemStatus(
 }
 
 /** The status word announced after the name; empty when the status needs no word. */
-export function activityItemStatusSuffix(
+function activityItemStatusSuffix(
   status: ActivityItemStatus | null | undefined,
   t: Translate = translate
 ): string {

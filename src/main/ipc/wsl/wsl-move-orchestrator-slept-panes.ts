@@ -17,7 +17,7 @@ const SLEPT_PANES_TIMEOUTS_MS: Record<WslMoveInitiator, readonly number[]> = {
   auto: [5_000, 25_000]
 }
 // A page still loading (a move's reload) has no answerer yet; wait for it, bounded.
-export const SLEPT_PANES_ANSWERER_WAIT_MS = 60_000
+const SLEPT_PANES_ANSWERER_WAIT_MS = 60_000
 
 type AnswererContents = {
   on: ((
@@ -53,7 +53,7 @@ export function noteWslMoveSleptPanesAnswerer(contents: AnswererContents): void 
 }
 
 /** True once `contents`' current page can answer; false when it did not within the wait. */
-export function waitForWslMoveSleptPanesAnswerer(
+function waitForWslMoveSleptPanesAnswerer(
   contents: unknown,
   waitMs = SLEPT_PANES_ANSWERER_WAIT_MS
 ): Promise<boolean> {

@@ -26,7 +26,7 @@ export type OpenTabSearchEntries = {
   simulatorTabs: readonly SearchableSimulatorTab[]
 }
 
-export type OpenTabSearchEntryState = Pick<
+type OpenTabSearchEntryState = Pick<
   AppState,
   | 'activeBrowserTabId'
   | 'activeFileId'
@@ -52,7 +52,7 @@ export type OpenTabSearchEntryState = Pick<
   worktree: Worktree
 }
 
-export type OpenTabSearchBrowserPageState = Pick<
+type OpenTabSearchBrowserPageState = Pick<
   OpenTabSearchEntryState,
   | 'activeBrowserTabId'
   | 'activeTabType'
@@ -104,7 +104,7 @@ export function selectOpenTabSearchBrowserPageState(
   }
 }
 
-export type OpenTabSearchAgentState = Pick<
+type OpenTabSearchAgentState = Pick<
   AppState,
   | 'agentStatusByPaneKey'
   | 'paneForegroundAgentByPaneKey'

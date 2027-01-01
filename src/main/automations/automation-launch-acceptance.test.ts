@@ -11,7 +11,7 @@ import { AutomationService } from './automation-service'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { failThenWake, hold, storeWith } from './automation-launch.test-fixture'
 
@@ -207,6 +207,43 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       expect(automationRunErrorText(failed, translate)).toBe(
         spanish.automations.runFailures.chatMoveInProgress
       )
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('retains skipped setup review when terminal prompt delivery fails', async () => {
+    const { store, automation } = await storeWith({
+      workspaceMode: 'new_per_run',
+      setupDecision: 'run',
+      setupTrustHash: 'a'.repeat(64)
+    })
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        available: () => true,
+        launch: async () => ({
+          workspaceId: 'r1::wt-new',
+          terminalSessionId: 't1',
+          setupSkippedReason: 'setup-changed',
+          setupSkippedContent: { contentHash: 'b'.repeat(64), scriptContent: 'npm ci' },
+          delivery: Promise.resolve({ error: 'Prompt not delivered' })
+        })
+      }
+    })
+    try {
+      const run = await service.runNow(automation.id)
+      const failed = await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        assert(saved)
+        expect(saved.status).toBe('dispatch_failed')
+        return saved
+      })
+      expect(failed.error).toBe('Prompt not delivered')
+      expect(failed.setupSkippedReason).toBe('setup-changed')
+      expect(failed.setupSkippedContent).toEqual({
+        contentHash: 'b'.repeat(64),
+        scriptContent: 'npm ci'
+      })
     } finally {
       service.stop()
     }

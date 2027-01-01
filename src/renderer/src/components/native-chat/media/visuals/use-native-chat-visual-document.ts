@@ -14,7 +14,7 @@ import {
   type NativeChatVisualIdentity
 } from './native-chat-visual-read-client'
 
-export type NativeChatVisualDocumentState =
+type NativeChatVisualDocumentState =
   | { status: 'loading' }
   | { status: 'ready'; document: NativeChatVisualDocument }
   | { status: 'unavailable'; retryable?: boolean }

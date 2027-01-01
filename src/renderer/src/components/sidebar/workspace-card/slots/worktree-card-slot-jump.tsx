@@ -22,7 +22,7 @@ import type { SlotLineKind } from './worktree-card-slot-signal'
 import { openSlotTarget, type SlotTarget } from './worktree-card-slot-targets'
 
 /** The slot's glyphs, so a count or menu item reads the same as the row it stands for. */
-export function SlotKindGlyph({
+function SlotKindGlyph({
   kind,
   monitoring = false,
   spinnerSize = 8

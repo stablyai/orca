@@ -40,7 +40,7 @@ export type PlainSshTerminalPhase =
 const EARLY_DATA_CHAR_LIMIT = 256 * 1024
 const SCROLLBACK_ROWS = 5_000
 
-export function plainSshOpenFailureText(
+function plainSshOpenFailureText(
   result: Extract<PlainSshTerminalOpenResult, { ok: false }>
 ): string {
   switch (result.reason) {
@@ -234,7 +234,19 @@ export function PlainSshTerminalView({
         removePlainSshPanel(targetId)
       }
     }
-    unsubscribe = api.onEvent((event) => {
+    const end = (): void => {
+      if (phase !== 'done') {
+        finish({ kind: 'ended', exitCode: 0, signal: 1 })
+      }
+    }
+    const offBackend = api.onPortLost
+      ? api.onPortLost(end)
+      : window.api.ssh.onBackendConnectionChanged?.((connected) => {
+          if (!connected) {
+            end()
+          }
+        })
+    const offEvent = api.onEvent((event) => {
       if (phase === 'opening') {
         // Exits are always kept: a session that ended before its id arrived must still end here.
         if (event.kind === 'exit') {
@@ -256,10 +268,14 @@ export function PlainSshTerminalView({
         handle(event, sessionId)
       }
     })
+    unsubscribe = () => {
+      offEvent()
+      offBackend?.()
+    }
     void api
       .open({ targetId, cols: terminal.cols, rows: terminal.rows })
       .then((result) => {
-        if (disposed) {
+        if (disposed || phase === 'done') {
           if (result.ok) {
             api.close({ sessionId: result.sessionId })
           }
@@ -287,7 +303,7 @@ export function PlainSshTerminalView({
         terminal.focus()
       })
       .catch((error: unknown) => {
-        if (!disposed) {
+        if (!disposed && phase !== 'done') {
           finish({
             kind: 'failed',
             message: errorMessage(error)

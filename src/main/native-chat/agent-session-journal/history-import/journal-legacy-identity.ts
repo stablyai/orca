@@ -5,7 +5,7 @@ import type { AgentType } from '#shared/agent-status/contracts/agent-status-type
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
 
-export type LegacyIdentityTracker = {
+type LegacyIdentityTracker = {
   /** Observe every raw line, including discarded ones, to keep decoder identities aligned. */
   identify(line: string, lineIndex: number): AgentJournalItemIdentity
 }

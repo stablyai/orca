@@ -10,7 +10,7 @@ import {
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import { restoredPaneStartPlan } from './restored-pane-start'
 
-export type SavedPaneOutputHost = {
+type SavedPaneOutputHost = {
   storedPaneBinding(leaf: RuntimeLeafRecord): string | null | undefined
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   getStore(): Pick<RuntimeStore, 'parts'> | null

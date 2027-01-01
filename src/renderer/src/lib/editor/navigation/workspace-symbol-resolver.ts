@@ -36,12 +36,12 @@ export type WorkspaceSymbolHit = {
   lineContent: string
 }
 
-export type WorkspaceSymbolSearchHost = {
+type WorkspaceSymbolSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
 }
 
-export type SearchWorkspaceSymbolsRequest = {
+type SearchWorkspaceSymbolsRequest = {
   worktreePath: string
   query: string
   /** Applies to each search, separately to object functions, so the final hits always include the first ones. */
@@ -80,7 +80,7 @@ function isTestFile(relativePath: string, family: LanguageFamilyId): boolean {
 }
 
 /** Scores how closely a symbol name matches `query` (0 = no match, higher = better). */
-export function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
+function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
   const query = rawQuery.trim()
   if (!query || !symbolName) {
     return 0

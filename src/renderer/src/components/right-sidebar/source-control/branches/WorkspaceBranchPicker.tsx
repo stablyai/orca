@@ -14,7 +14,7 @@ import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
-export type WorkspaceBranchPickerProps = {
+type WorkspaceBranchPickerProps = {
   worktreeId: string
   worktreePath: string
   hostId: ExecutionHostId

@@ -9,7 +9,7 @@ import { canReuseWorkspaceCleanupScan } from '@/store/slices/workspace-cleanup/w
 import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type WorkspaceCleanupScanLifecycle = {
+type WorkspaceCleanupScanLifecycle = {
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
 }
 

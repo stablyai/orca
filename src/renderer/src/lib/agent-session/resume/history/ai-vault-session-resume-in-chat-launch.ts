@@ -42,7 +42,7 @@ import type { StructuredAgentLaunchSettlement } from '@/lib/agent-session/launch
 import type { NativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
 /** A chat the resumed one takes the place of: it opens right after that tab. */
-export type AiVaultChatReplacement = {
+type AiVaultChatReplacement = {
   afterTabId: string
   /** Told the new tab's id once it opens. */
   focusIntent: NativeChatComposerFocusIntent

@@ -156,6 +156,9 @@ export const richMarkdownSelectionCache = new EditorViewStateCache<RichMarkdownS
 // <details> blocks the reader toggled, kept across Markdown preview remounts.
 export const markdownPreviewDetailsOpenCache = new EditorViewStateCache<boolean>()
 
+// Collapsed Markdown outline headings, kept across panel remounts.
+export const markdownTocCollapsedIdsCache = new EditorViewStateCache<ReadonlySet<string>>()
+
 // Store pdf.js user-space locations; pixel offsets drift when pane width/zoom rebuilds page layout.
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }
 export const pdfViewPositionCache = new EditorViewStateCache<PdfViewPosition>()
@@ -193,7 +196,7 @@ export function updateEditorViewStatesOfModel(
 }
 
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
-export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
+type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
 export const imagePanZoomCache = new EditorViewStateCache<ImagePanZoomSnapshot>()
 
 // A plugin custom editor's own view (scroll, zoom) as JSON text, handed back when its frame remounts.

@@ -154,7 +154,7 @@ it('sends nothing for a place in another app', async () => {
 
 it('is told to an assistant in Teams and to whoever asks for it by name, and stays out of other help', () => {
   expect(buildNonSlackChatAppLines('orca', ['teams']).join('\n')).toContain(
-    '`orca teams find`, `read`, `post`, `react` (`orca teams --help`; never post with it in the waking thread'
+    "`orca teams find`, `read`, `post`, `react`, as yourself; a request for your owner's own tool covers that request only (`orca teams --help`; never post with it in the waking thread"
   )
   expect(buildNonSlackChatAppLines('orca', ['discord']).join('\n')).not.toMatch(/teams/i)
   expect(formatGroupHelp(TEAMS_COMMAND_SPECS, ['teams'])).toContain('Post a new message')

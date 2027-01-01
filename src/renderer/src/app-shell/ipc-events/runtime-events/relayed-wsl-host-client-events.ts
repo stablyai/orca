@@ -218,7 +218,7 @@ export function createRelayedStreamFollower(
 
 /** A relayed stream's ok:false response or transport error also means the host may have stopped
  *  since it was listed; re-read once per listing so the stream is dropped instead of retried. */
-export function withRelayedStreamErrorRelist(
+function withRelayedStreamErrorRelist(
   environmentId: string,
   onError: (error: unknown) => void
 ): (error: unknown) => void {

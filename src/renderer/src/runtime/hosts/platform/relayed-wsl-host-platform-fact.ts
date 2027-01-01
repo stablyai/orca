@@ -93,7 +93,7 @@ export function relayedWslHostUnavailable(
 }
 
 /** "<distro> on <machine> is asleep", for a relayed host its machine stopped idle. */
-export function relayedWslHostAsleepMessage(
+function relayedWslHostAsleepMessage(
   view: Pick<RelayedWslHostView, 'distro' | 'pairedName'>
 ): string {
   return translate(

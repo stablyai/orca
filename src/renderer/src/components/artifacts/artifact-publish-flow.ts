@@ -14,7 +14,7 @@ import { useAppStore } from '@/store'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
-export type ArtifactPublishPreparationErrorCode =
+type ArtifactPublishPreparationErrorCode =
   | 'empty'
   | 'too-large'
   | 'unreadable'
@@ -48,9 +48,7 @@ function describeErrorCause(cause: unknown): { name?: string; code?: string } | 
   return { name: typeof cause }
 }
 
-export function validateArtifactPublishRequest(
-  request: ArtifactWriteRequest
-): ArtifactWriteRequest {
+function validateArtifactPublishRequest(request: ArtifactWriteRequest): ArtifactWriteRequest {
   if (!request.content) {
     throw new ArtifactPublishPreparationError('empty')
   }

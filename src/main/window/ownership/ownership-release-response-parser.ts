@@ -57,9 +57,7 @@ function parseSerializableHeldInputSegments(rawEntry: unknown): HeldPtyInputSegm
   return segments
 }
 
-export function parseSerializableOwnershipReleaseResponse(
-  raw: unknown
-): OwnershipReleaseResponse | null {
+function parseSerializableOwnershipReleaseResponse(raw: unknown): OwnershipReleaseResponse | null {
   if (!isPlainRecord(raw)) {
     return null
   }

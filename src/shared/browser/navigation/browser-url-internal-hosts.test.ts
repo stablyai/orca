@@ -32,6 +32,23 @@ describe('internal addresses with paths or query params', () => {
     ['github。com?q=1', 'https://github.com/?q=1'],
     // Why: a space inside a query value sent the whole address to the search engine.
     ['github.com/search?q=react hooks', 'https://github.com/search?q=react%20hooks'],
+    // Why: a space in a folder name sent the whole private path to the search engine.
+    [
+      'github.com/acme/docs/blob/main/Release Notes/v2.md',
+      'https://github.com/acme/docs/blob/main/Release%20Notes/v2.md'
+    ],
+    [
+      'github.com/docs error in src/main/index.ts',
+      'https://www.google.com/search?q=github.com%2Fdocs%20error%20in%20src%2Fmain%2Findex.ts'
+    ],
+    [
+      'github.com/acme/docs client/server',
+      'https://www.google.com/search?q=github.com%2Facme%2Fdocs%20client%2Fserver'
+    ],
+    [
+      'github.com/acme/docs/issues gitlab.com:8443/x',
+      'https://www.google.com/search?q=github.com%2Facme%2Fdocs%2Fissues%20gitlab.com%3A8443%2Fx'
+    ],
     ['你好。thanks', 'https://www.google.com/search?q=%E4%BD%A0%E5%A5%BD%E3%80%82thanks'],
     ['report.pdf?token=x', 'https://report.pdf/?token=x'],
     ['wiki.acme', 'https://wiki.acme/'],
@@ -119,5 +136,18 @@ describe('a Windows path pasted with the quotes of "Copy as path"', () => {
 
   it('does not become a file address for navigation that was not typed', () => {
     expect(normalizeBrowserNavigationUrl('"C:\\Users\\ana\\report.html"')).not.toMatch(/^file:/)
+  })
+})
+
+describe('a URL pasted with the quotes or brackets around it', () => {
+  it.each([
+    ['"https://example.com/docs"', 'https://example.com/docs'],
+    ["'http://localhost:3000'", 'http://localhost:3000/'],
+    ['<https://example.com/a?b=1>', 'https://example.com/a?b=1'],
+    ['(https://example.com/wiki/Orca_(film))', 'https://example.com/wiki/Orca_(film)'],
+    ['"https://example.com/?q=(https:)"', 'https://example.com/?q=(https:)'],
+    ['\u201chttps://example.com\u201d', 'https://example.com/']
+  ])('opens typed %s as %s', (typed, expected) => {
+    expect(normalizeBrowserNavigationUrl(typed, 'google')).toBe(expected)
   })
 })

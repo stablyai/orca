@@ -7,7 +7,7 @@ import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/t
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { NativeChatSplitDirection } from './native-chat-pane-shortcut'
 
-export type NativeChatSplitTarget =
+type NativeChatSplitTarget =
   | { kind: 'terminal-pane'; terminalTabId: string }
   | { kind: 'workspace-tab'; unifiedTabId: string; groupId: string }
 

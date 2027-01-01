@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { LinearTeam } from '#shared/linear/workspace-types'
 import type { JiraProject } from '#shared/jira/jira-types'
 import { jiraListProjects } from '@/runtime/jira/runtime-jira-client'
@@ -19,7 +19,8 @@ export function useTaskPageProviderMetadata(
     'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
   >
 ) {
-  const { providerRuntimeContextKey, linearConnected, jiraConnected } = groups.providerStatus
+  const { providerRuntimeContextKey, linearConnected, jiraConnected, jiraStatus } =
+    groups.providerStatus
   const { selectedLinearWorkspaceId, selectedJiraSiteId } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
@@ -88,6 +89,15 @@ export function useTaskPageProviderMetadata(
   ])
   const [availableJiraProjects, setAvailableJiraProjects] = useState<JiraProject[]>([])
   const [jiraProjectsLoading, setJiraProjectsLoading] = useState(false)
+  const jiraProjectsFailedRef = useRef(false)
+  const [jiraProjectsRetryNonce, setJiraProjectsRetryNonce] = useState(0)
+  const jiraCredentialReadable = jiraStatus.credentialError === undefined
+  useEffect(() => {
+    // Only a failed list reloads once the login is readable again; a loaded one may back an open issue form.
+    if (jiraCredentialReadable && jiraProjectsFailedRef.current) {
+      setJiraProjectsRetryNonce((nonce) => nonce + 1)
+    }
+  }, [jiraCredentialReadable])
   useEffect(() => {
     if (!taskResumeApplied) {
       return
@@ -98,6 +108,7 @@ export function useTaskPageProviderMetadata(
       return
     }
     let cancelled = false
+    jiraProjectsFailedRef.current = false
     setAvailableJiraProjects([])
     setJiraProjectsLoading(true)
     // Why: key on the default host, not on every setting. An unrelated setting change emptied this
@@ -113,6 +124,7 @@ export function useTaskPageProviderMetadata(
       })
       .catch(() => {
         if (!cancelled) {
+          jiraProjectsFailedRef.current = true
           console.warn('[TaskPage] Failed to fetch Jira projects')
         }
       })
@@ -130,7 +142,8 @@ export function useTaskPageProviderMetadata(
     jiraConnected,
     selectedJiraSiteId,
     taskResumeApplied,
-    jiraTaskSourceContext
+    jiraTaskSourceContext,
+    jiraProjectsRetryNonce
   ])
 
   return {

@@ -39,7 +39,7 @@ export type CmdJActionResult = CmdJQuickAction & {
   order: number
 }
 
-export type CmdJMiddleResult = CmdJSettingsResult | CmdJActionResult
+type CmdJMiddleResult = CmdJSettingsResult | CmdJActionResult
 
 /** Ranked row plus the cross-section class that decides which palette section leads. */
 export type CmdJRankedMiddleResult = CmdJMiddleResult & {
@@ -97,7 +97,7 @@ const SETTINGS_ALIASES: Record<string, string[]> = {
   privacy: ['telemetry']
 }
 
-export const CMD_J_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const CMD_J_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 export function isCmdJPaletteQueryTooLarge(
   query: string,

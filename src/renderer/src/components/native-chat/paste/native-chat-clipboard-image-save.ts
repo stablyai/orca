@@ -72,7 +72,7 @@ async function eventImageBytes(image: Blob): Promise<Uint8Array> {
 }
 
 /** `serverTooOld`: the chat's paired server keeps no attachments, so it could never take one. */
-export type NativeChatClipboardImageFailureCause = 'serverTooOld' | 'failed'
+type NativeChatClipboardImageFailureCause = 'serverTooOld' | 'failed'
 
 /** Save the clipboard image where the owner's agent can read it. Every failure is reported. */
 export async function saveNativeChatClipboardImage(

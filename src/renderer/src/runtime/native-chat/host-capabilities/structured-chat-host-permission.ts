@@ -23,7 +23,7 @@ import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/run
 import { answersAsTeammateDevice } from '../../hosts/teammate-views/teammate-view-environment'
 
 /** `unverified` and `unreachable` both hold the chat until the host confirms permissions. */
-export type StructuredChatHostPermissionVerdict =
+type StructuredChatHostPermissionVerdict =
   | ChatPermissionHostVerdict
   | { kind: 'unverified' }
   | { kind: 'unreachable'; knownDown?: true }

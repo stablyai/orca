@@ -40,7 +40,7 @@ export const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
   'wake'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
-export type ServerRemoteClientCommand = Extract<
+type ServerRemoteClientCommand = Extract<
   WindowLayoutCommand,
   { type: (typeof SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS)[number] }
 >

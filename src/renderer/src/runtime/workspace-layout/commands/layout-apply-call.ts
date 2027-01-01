@@ -28,7 +28,7 @@ function unsentRefusal(error: unknown): 'vm-asleep' | 'idle-stopped' | null {
     : null
 }
 
-export function layoutCommandForWire(command: WindowLayoutCommand) {
+function layoutCommandForWire(command: WindowLayoutCommand) {
   return command.type === 'setGroupRatios' && command.ratios.some((intent) => intent.drawn)
     ? { ...command, type: 'setDrawnGroupRatios' as const }
     : command

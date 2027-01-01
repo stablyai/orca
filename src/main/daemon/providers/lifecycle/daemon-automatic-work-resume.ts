@@ -35,7 +35,7 @@ import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-
 type LocalDaemons = { current: DaemonPtyAdapter; legacy: readonly DaemonPtyAdapter[] }
 
 /** The daemons behind the local provider; null for the in-process fallback, which has no gate. */
-export function localDaemons(provider: IPtyProvider): LocalDaemons | null {
+function localDaemons(provider: IPtyProvider): LocalDaemons | null {
   if (provider instanceof DaemonPtyAdapter) {
     return { current: provider, legacy: [] }
   }

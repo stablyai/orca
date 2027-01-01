@@ -14,7 +14,7 @@ import type {
 } from './browser-session-lazy-init'
 
 // Matches launch-time cookie-restore bound; waitForTabRegistration's 11 s default accounts for 3 s + 5 s extensions.
-export const LAZY_SESSION_INIT_BOUND_MS = 3_000
+const LAZY_SESSION_INIT_BOUND_MS = 3_000
 
 type RetainedBoundedWait<TWork> = {
   work: TWork

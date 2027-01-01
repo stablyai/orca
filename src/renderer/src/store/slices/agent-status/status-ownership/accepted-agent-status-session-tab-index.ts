@@ -7,7 +7,7 @@ import type { AgentStatusChange } from '../contracts/agent-status-contract'
 
 const EMPTY_KEYS: readonly string[] = []
 
-export function sessionTabIdOf(entry: Pick<AgentStatusEntry, 'paneKey' | 'tabId'>): string | null {
+function sessionTabIdOf(entry: Pick<AgentStatusEntry, 'paneKey' | 'tabId'>): string | null {
   return entry.tabId?.trim() || parsePaneKey(entry.paneKey)?.tabId || null
 }
 

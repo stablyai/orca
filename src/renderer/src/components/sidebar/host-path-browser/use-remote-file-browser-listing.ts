@@ -11,7 +11,7 @@ export type BrowseResult = {
 
 export type FetchListing = (dirPath: string) => Promise<BrowseResult>
 
-export type RemoteFileBrowserListing = {
+type RemoteFileBrowserListing = {
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
 }

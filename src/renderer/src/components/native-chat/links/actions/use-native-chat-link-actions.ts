@@ -84,7 +84,7 @@ export function useNativeChatLinkActions(
 
 /** One transcript's link clicks; `request` shows the shared destination popover. A group room
  *  has one popover and a link context per member, so it calls this once per member. */
-export function useNativeChatLinkClick(
+function useNativeChatLinkClick(
   context: NativeChatFileLinkContext | null,
   request: (request: LinkActionRequest) => void,
   rootRef: RefObject<HTMLElement | null>,

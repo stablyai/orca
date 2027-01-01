@@ -15,7 +15,7 @@ import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import type { SendRecipientWarning } from './recipient-routing'
 
-export type WorkerStatusNoteReceipt = {
+type WorkerStatusNoteReceipt = {
   recorded: {
     taskId: string
     dispatchId: string
@@ -63,7 +63,7 @@ function sameOrcaSession(a: string | null | undefined, b: string | null | undefi
 }
 
 /** Whether `to` addresses the worker's own coordinator (its Run, creator Dispatch, or creator chat/terminal). */
-export function isWorkerOwnCoordinatorTarget(
+function isWorkerOwnCoordinatorTarget(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   to: string

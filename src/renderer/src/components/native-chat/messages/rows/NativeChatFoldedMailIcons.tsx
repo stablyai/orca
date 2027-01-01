@@ -17,7 +17,7 @@ const SPACING_PX = 4
 export const BOT_ROW_TILE = 'size-4 rounded-full border-0 text-3xs'
 const BOT_STACK_TILE = 'size-[18px] rounded-full border-0 text-3xs'
 
-export type FoldedIconStackItem = {
+type FoldedIconStackItem = {
   key: string
   icon: React.ReactNode
 }

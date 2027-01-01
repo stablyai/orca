@@ -180,7 +180,7 @@ export function ProjectedAgentMenuItems({
           const pendingReason = terminalPendingReason(model.terminalPending, row, t)
           const rowContent = (
             <>
-              <AgentIcon agent={agent} size={14} />
+              <AgentIcon agent={agent} icon={row.icon} size={14} />
               <span className="min-w-0 flex-1 truncate">{rowLabel(row, t)}</span>
               {pendingReason ? (
                 <span className="min-w-0 shrink truncate text-xs text-muted-foreground">

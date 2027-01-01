@@ -145,7 +145,7 @@ function shadowHostEntries(
 }
 
 /** Keep primary rows in merged slices and park other claimants. Record source partition for every live key, including uncontested ones, so write returns it there; contestedSessionKeys alone identifies collisions. */
-export function extractContestedHostSessionEntries(slices: HostSessionSlices): {
+function extractContestedHostSessionEntries(slices: HostSessionSlices): {
   slices: HostSessionSlices
   shadow: HostSessionSlices
   primaryHostBySessionKey: Record<string, ExecutionHostId>

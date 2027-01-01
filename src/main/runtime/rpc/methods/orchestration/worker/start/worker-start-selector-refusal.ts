@@ -2,7 +2,7 @@ import { OrchestrationError } from '../../../../../orchestration/orchestration-e
 import { isWorkspaceSelectorNotFound } from '../../../../../workspaces/catalog/workspace-selector-candidates'
 
 /** The worker-start flag whose value named nothing. */
-export type WorkerStartFlag = '--worktree' | '--repo' | '--terminal' | '--from'
+type WorkerStartFlag = '--worktree' | '--repo' | '--terminal' | '--from'
 
 export type WorkerStartSelectorLabel = {
   flag: WorkerStartFlag

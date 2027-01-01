@@ -7,7 +7,7 @@ import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/nativ
 import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { nativeChatPlainLinkClickBehavior } from '../../links/actions/native-chat-link-click-behavior'
 
-export type ChatAttachmentClickTarget = {
+type ChatAttachmentClickTarget = {
   path: string
   /** Live unsaved paste text; always opens in the preview, never as a file link. */
   text?: string

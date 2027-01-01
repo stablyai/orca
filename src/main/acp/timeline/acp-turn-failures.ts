@@ -6,10 +6,10 @@ import {
   ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND,
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin

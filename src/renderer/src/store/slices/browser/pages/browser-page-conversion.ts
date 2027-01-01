@@ -6,6 +6,7 @@ import type {
   BrowserWorkspace
 } from '#shared/browser/workspaces/browser-workspace-types'
 import { browserPageDocLocationsEqual } from '#shared/browser/workspaces/browser-page-doc-location'
+import type { BrowserTabPageState } from '../browser-slice-contract'
 import {
   buildBrowserPage,
   findPage,
@@ -21,7 +22,19 @@ export type BrowserPageConversionTarget =
 /** Default conversion starts two-entry history. Back consumes convertedFrom and records convertedTo; Forward consumes convertedTo and restores convertedFrom. */
 export type BrowserPageConversionLeg = 'history-return' | 'history-advance'
 
-export type BrowserPageConversionPlan = {
+export function forwardConversionAfterNavigation(
+  page: BrowserPage | undefined,
+  { canGoBack, canGoForward, replacedEntry }: BrowserTabPageState
+): BrowserPage['convertedTo'] {
+  if (!page?.convertedTo || page.docLocation) {
+    return page?.convertedTo
+  }
+  // Back creates a fresh guest; any real push (or mirrored history growth) supersedes convertedTo.
+  const pushed = replacedEntry === undefined ? canGoBack || canGoForward : !replacedEntry
+  return pushed ? undefined : page.convertedTo
+}
+
+type BrowserPageConversionPlan = {
   oldPage: BrowserPage
   newPage: BrowserPage
   workspace: BrowserWorkspace

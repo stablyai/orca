@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-export const MOBILE_PAIRING_DEVICE_POLL_MS = 3000
+const MOBILE_PAIRING_DEVICE_POLL_MS = 3000
 
 function startDevicePolling(loadDevices: () => Promise<void>): () => void {
   let stopped = false

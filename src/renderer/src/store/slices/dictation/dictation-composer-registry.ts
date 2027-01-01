@@ -1,5 +1,5 @@
 /** Each returns whether the text landed; `scopeKey` is where the draft is now, if it moved. */
-export type ComposerInsert = (text: string, scopeKey?: string) => boolean
+type ComposerInsert = (text: string, scopeKey?: string) => boolean
 
 type RegisteredComposerTarget = {
   insert: ComposerInsert

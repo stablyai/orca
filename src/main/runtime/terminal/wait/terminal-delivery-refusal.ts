@@ -9,7 +9,7 @@ import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evide
 /** Why pointer plus Enter would not be typed into a settled-looking worker terminal now (dialogs and
  *  drafts are checked first); null means it would. Takes the waits' readiness ranking plus a working
  *  verdict: agents queue or steer text sent mid-turn. */
-export function terminalDeliveryRefusal(input: {
+function terminalDeliveryRefusal(input: {
   verdict: TuiIdleVerdict
   recognizedAgent: boolean
   readScreenInputVeto: () => boolean | null | undefined

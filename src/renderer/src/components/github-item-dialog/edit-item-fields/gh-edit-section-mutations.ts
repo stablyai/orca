@@ -16,14 +16,14 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 
-export type GHEditProjectRowPatch = {
+type GHEditProjectRowPatch = {
   state?: GitHubWorkItem['state']
   labels?: string[]
   labelColors?: Record<string, string>
   assignees?: string[]
 }
 
-export type GHEditMutationRun = ReturnType<typeof useImmediateMutation>['run']
+type GHEditMutationRun = ReturnType<typeof useImmediateMutation>['run']
 
 type GHEditMutationBase = {
   item: GitHubWorkItem

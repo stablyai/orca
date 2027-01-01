@@ -23,7 +23,7 @@ export type ClaudeModelSwitchConfirmationObserver = {
   dispose(): void
 }
 
-export function hasClaudeModelSwitchConfirmation(buffer: string): boolean {
+function hasClaudeModelSwitchConfirmation(buffer: string): boolean {
   const text = compactTerminalText(buffer)
   return (
     text.includes('switchmodel?') && text.includes('thisconversationiscachedforthecurrentmodel')

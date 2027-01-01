@@ -1,7 +1,7 @@
 import {
   AGENT_SESSION_HYDRATE_MAX_OWN_ROWS,
   AGENT_SESSION_HYDRATE_TARGET_TURNS
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS } from '../durable-rows/journal-row-schema'
@@ -13,7 +13,7 @@ import {
 } from '../../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { BOUNDED_FRAME_ROW_BYTES } from '../../agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../../agent-session-wire/publication/history/agent-session-item-wire-form'
-import { isStructuredAgentSessionStopNote } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
+import { isStructuredAgentSessionStopNote } from '#shared/agent-session/view/structured-agent-session-stop-note-identity'
 import {
   possibleShortenedDshSql,
   readJournalDomainClientForms
@@ -38,7 +38,7 @@ export type JournalDomainHistoryHeader = {
   boundedExact?: boolean
 }
 
-export type JournalDomainHistoryTurnTarget = { minTurnMarkers: number; maxOwnRows: number }
+type JournalDomainHistoryTurnTarget = { minTurnMarkers: number; maxOwnRows: number }
 
 export const HYDRATE_HISTORY_TURN_TARGET: JournalDomainHistoryTurnTarget = {
   minTurnMarkers: AGENT_SESSION_HYDRATE_TARGET_TURNS,

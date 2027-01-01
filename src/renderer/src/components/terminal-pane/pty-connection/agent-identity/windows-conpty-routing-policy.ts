@@ -1,14 +1,14 @@
 import { isTuiAgent, TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 
-export const HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS = 30_000
+const HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS = 30_000
 
-export type InconclusiveHookRoutingSample = {
+type InconclusiveHookRoutingSample = {
   agent: string
   at: number
 }
 
-export function agentUsesWindowsShiftEnterCsiURouting(agent: string | null | undefined): boolean {
+function agentUsesWindowsShiftEnterCsiURouting(agent: string | null | undefined): boolean {
   return isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].windowsShiftEnterEncoding === 'csi-u'
 }
 
@@ -20,7 +20,7 @@ export function agentUsesWindowsConptyCsiURouting(agent: string | null | undefin
   return config.ctrlEnterEncoding === 'csi-u' || config.windowsShiftEnterEncoding === 'csi-u'
 }
 
-export function isHookRoutingCooldownActive(
+function isHookRoutingCooldownActive(
   lastInconclusive: InconclusiveHookRoutingSample | null,
   hookAgent: string | null | undefined,
   now = Date.now()
@@ -33,7 +33,7 @@ export function isHookRoutingCooldownActive(
   )
 }
 
-export function demoteInheritedForegroundEntry(
+function demoteInheritedForegroundEntry(
   foreground: PaneForegroundAgentEntry | undefined
 ): PaneForegroundAgentEntry | null {
   if (
@@ -56,7 +56,7 @@ export function demoteInheritedForegroundEntry(
   }
 }
 
-export function shouldSkipVisibleForegroundSamplingForLiveHook(args: {
+function shouldSkipVisibleForegroundSamplingForLiveHook(args: {
   forceRoutingConfirmation: boolean
   hasLiveHookAgentIcon: boolean
   hookAgent: string | null | undefined
@@ -77,7 +77,7 @@ export function shouldSkipVisibleForegroundSamplingForLiveHook(args: {
   return !(args.isLocalWindowsConpty && agentUsesWindowsConptyCsiURouting(args.hookAgent))
 }
 
-export type VisibleForegroundSamplerDeps = {
+type VisibleForegroundSamplerDeps = {
   getBindingKey: () => string | null
   isVisible: () => boolean
   isPending: () => boolean

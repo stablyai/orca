@@ -118,7 +118,7 @@ export function pluginPanelAccessibleTitle(
 }
 
 /** The status a tab is announced with. */
-export type PanelNameStatus = (item: ActivityBarItem) => ActivityItemStatus | null | undefined
+type PanelNameStatus = (item: ActivityBarItem) => ActivityItemStatus | null | undefined
 
 /** Normalized strings a tab is announced and shown by: its accessible name, which carries the count
  *  ("Home, 1 needs you") and the status word, and its tooltip. Both are compared, since a tooltip

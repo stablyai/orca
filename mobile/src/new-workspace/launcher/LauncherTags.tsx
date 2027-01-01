@@ -1,19 +1,14 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import {
-  ChevronDown,
-  ChevronUp,
-  FileText,
-  Image as ImageIcon,
-  StickyNote,
-  X
-} from 'lucide-react-native'
+import { ChevronDown, FileText, Image as ImageIcon, StickyNote, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { SelectionIcon } from '../source-selection/presentation/SmartWorkspaceSourceField'
 import type { LauncherTag } from './LauncherBox'
 import { launcherStylesSheet, TAG_ICON_SIZE } from './launcher-styles'
+import { DisclosureChevron } from '../../components/list/DisclosureChevron'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 
 const SHOWN_FILES = 3
 
@@ -42,10 +37,12 @@ function TagIcon({ kind }: { kind: LauncherTag['kind'] }) {
 
 function Tag({
   tag,
+  place,
   locked,
   leaving
 }: {
   tag: LauncherTag
+  place: number
   locked: boolean
   leaving: (open: () => void) => () => void
 }) {
@@ -68,7 +65,8 @@ function Tag({
     </>
   )
   return (
-    <View style={styles.tag}>
+    // Once more for each place it moves to: the next one's cross lies where the last one was.
+    <ReadFirst key={place} alike style={styles.tag}>
       {tag.onPress ? (
         <Pressable
           onPress={leaving(tag.onPress)}
@@ -94,7 +92,7 @@ function Tag({
           <X size={TAG_ICON_SIZE} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }
 
@@ -115,14 +113,17 @@ export function LauncherTags({
   // Only files fold: a source or a note is never sent unseen, and an upload shows it is running.
   const files = tags.filter(isFile)
   const folded = files.length - SHOWN_FILES
-  const Chevron = open ? ChevronUp : ChevronDown
+  const shownFiles = open ? files : files.slice(0, SHOWN_FILES)
+  const others = tags.filter((tag) => !isFile(tag) && tag.kind !== 'upload')
+  const uploads = tags.filter((tag) => tag.kind === 'upload')
+  const inOrder = [...others, ...shownFiles, ...uploads]
   const row = (tag: LauncherTag) => (
-    <Tag key={tag.key} tag={tag} locked={locked} leaving={leaving} />
+    <Tag key={tag.key} tag={tag} place={inOrder.indexOf(tag)} locked={locked} leaving={leaving} />
   )
   return (
     <View style={styles.tags}>
-      {tags.filter((tag) => !isFile(tag) && tag.kind !== 'upload').map(row)}
-      {(open ? files : files.slice(0, SHOWN_FILES)).map(row)}
+      {others.map(row)}
+      {shownFiles.map(row)}
       {folded > 0 ? (
         <View style={styles.tag}>
           <Pressable
@@ -137,11 +138,13 @@ export function LauncherTags({
                 ? t('homeWorkspaces.simple.showFewer', 'Show fewer')
                 : t('homeWorkspaces.simple.more', '{{count}} more', { count: folded })}
             </Text>
-            <Chevron size={13} color={colors.textSecondary} strokeWidth={2.2} />
+            <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={180}>
+              <ChevronDown size={13} color={colors.textSecondary} strokeWidth={2.2} />
+            </DisclosureChevron>
           </Pressable>
         </View>
       ) : null}
-      {tags.filter((tag) => tag.kind === 'upload').map(row)}
+      {uploads.map(row)}
     </View>
   )
 }

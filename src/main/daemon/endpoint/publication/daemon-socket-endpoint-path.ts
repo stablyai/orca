@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync } from 'node:fs'
 import { lstat, mkdir } from 'node:fs/promises'
 import { posix } from 'node:path'
-import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { PRIVATE_DIR_MODE } from './daemon-private-file-modes'
 
@@ -13,22 +12,6 @@ export const SHORT_DAEMON_SOCKET_DIR_PREFIX = '/tmp/.orca-daemon-'
 export function shortDaemonSocketDir(runtimeDir: string, uid: number): string {
   const runtimeHash = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
   return `${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/${runtimeHash}`
-}
-
-export function resolveDaemonUnixSocketPath(
-  runtimeDir: string,
-  socketName: string,
-  platform: NodeJS.Platform = process.platform,
-  uid: number | undefined = process.getuid?.()
-): string {
-  const preferred = posix.join(runtimeDir, socketName)
-  if (
-    uid === undefined ||
-    unixSocketPathFits(preferred, platform === 'darwin' ? 'darwin' : 'linux')
-  ) {
-    return preferred
-  }
-  return posix.join(shortDaemonSocketDir(runtimeDir, uid), socketName)
 }
 
 /** For connect calls only: Windows can't wait for a busy pipe under `\\?\pipe\`, so a hung daemon's pipe reads as missing. */

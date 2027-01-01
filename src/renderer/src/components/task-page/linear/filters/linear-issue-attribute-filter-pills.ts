@@ -45,7 +45,7 @@ export function clearLinearIssueAttributeFacet(
 }
 
 /** A removable filter pill; `partial` marks a facet the transport id cap trimmed (#16879). */
-export type LinearIssueFilterPill = {
+type LinearIssueFilterPill = {
   key: LinearIssueFilterSectionKey
   label: string
   value: string

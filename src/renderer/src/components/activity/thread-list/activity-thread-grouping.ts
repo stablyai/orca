@@ -112,7 +112,7 @@ function threadSearchText(thread: AgentPaneThread): string {
   return text
 }
 
-export const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 export function isActivitySearchQueryTooLarge(
   query: string,

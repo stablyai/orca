@@ -6,12 +6,12 @@ import { translate } from '../../../i18n/mobile-i18n'
 import { terminalViewportUpdate } from '../../host-operations/mobile-terminal-operations'
 import type { MobileTerminalDiagnostics } from '../mobile-terminal-diagnostics'
 
-export const MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS = 3
+const MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS = 3
 
 // First fit is immediate to teach the host the viewport; decay retries when dimensions still disagree.
 const TERMINAL_VIEWPORT_RESUBSCRIBE_BACKOFF_MS = [0, 750, 3000] as const
 
-export type TerminalViewportDims = { readonly cols: number; readonly rows: number }
+type TerminalViewportDims = { readonly cols: number; readonly rows: number }
 
 function readPositiveDimension(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -27,7 +27,7 @@ export function readTerminalViewportDims(data: Readonly<Record<string, unknown>>
   }
 }
 
-export type TerminalViewportResubscribeDecision =
+type TerminalViewportResubscribeDecision =
   | { readonly kind: 'resubscribe'; readonly delayMs: number }
   | { readonly kind: 'converged' }
   | { readonly kind: 'hold' }
@@ -39,7 +39,7 @@ function resubscribeDelayMs(attempts: number): number {
   ]
 }
 
-export function resolveTerminalViewportResubscribe(args: {
+function resolveTerminalViewportResubscribe(args: {
   hostCols: number | null
   hostRows: number | null
   viewportMeasured: boolean
@@ -69,7 +69,7 @@ export function resolveTerminalViewportResubscribe(args: {
 }
 
 // Recheck after measuring because cached viewport mismatch may already be resolved.
-export function shouldResubscribeAfterViewportMeasure(args: {
+function shouldResubscribeAfterViewportMeasure(args: {
   hostCols: number | null
   hostRows: number | null
   measured: TerminalViewportDims
@@ -182,7 +182,7 @@ export class TerminalViewportResubscribeBudget {
   }
 }
 
-export type MutableRef<T> = { current: T }
+type MutableRef<T> = { current: T }
 
 type TerminalFitWebView = {
   awaitReady: () => Promise<unknown>
@@ -190,7 +190,7 @@ type TerminalFitWebView = {
   reflow?: (cols: number, rows: number, frame: TerminalFrame | null) => void
 }
 
-export type TerminalViewportFitPassArgs = {
+type TerminalViewportFitPassArgs = {
   handle: string
   seq: number
   hostCols: number | null

@@ -33,7 +33,7 @@ export function isPluginEnabled(plugin: Pick<PluginHostListEntry, 'status'>): bo
   )
 }
 
-export function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
+function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
   if (plugin.blockedByKillList) {
     return 'blocked'
   }

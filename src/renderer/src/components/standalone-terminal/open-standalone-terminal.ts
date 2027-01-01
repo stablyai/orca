@@ -21,7 +21,7 @@ import { installPreviewTerminalKeyHandler } from './input/preview-terminal-key-h
 import { installPreviewTerminalAppMenuClipboard } from './input/preview-terminal-app-menu-clipboard'
 import { installPreviewTerminalRightClickPaste } from './input/preview-terminal-right-click-paste'
 
-export type StandaloneTerminalArgs = {
+type StandaloneTerminalArgs = {
   container: HTMLElement
   options: ITerminalOptions & ITerminalInitOnlyOptions
   /** Owned by the caller so it can outlive a terminal the caller recreates. */

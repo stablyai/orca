@@ -46,7 +46,7 @@ const SSH_TARGET_ROW_ESTIMATE_PX = 52
 const NOT_LIST_CONTEXT = '[role="dialog"], [role="alertdialog"], [role="menu"], pre, textarea'
 
 /** Scope host select-all to list controls; React portal bubbling must not steal text selection in dialogs/menus/details. */
-export function isListOwnSelectAllTarget(list: Element, target: EventTarget | null): boolean {
+function isListOwnSelectAllTarget(list: Element, target: EventTarget | null): boolean {
   if (!(target instanceof Element) || !list.contains(target)) {
     return false
   }

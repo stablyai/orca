@@ -13,7 +13,7 @@ type ComposerIssueCommandInput = {
   artifactUrl: string | null
 }
 
-export function shouldPrepareComposerIssueCommand(input: ComposerIssueCommandInput): boolean {
+function shouldPrepareComposerIssueCommand(input: ComposerIssueCommandInput): boolean {
   return (
     input.enabled &&
     canUseIssueCommandForLinkedItemProvider(input.provider) &&

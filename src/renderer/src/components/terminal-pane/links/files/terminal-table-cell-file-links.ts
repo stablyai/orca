@@ -28,7 +28,7 @@ type TableRow = {
 
 type CellRow = WrappedLogicalLine['rows'][number] & { continuesBelow: boolean }
 
-export type TableCellFileLink = {
+type TableCellFileLink = {
   logicalLine: WrappedLogicalLine
   parsed: ParsedTerminalFileLink
   /** The path's cells on the requested row only: the next cell's text lies between its rows. */

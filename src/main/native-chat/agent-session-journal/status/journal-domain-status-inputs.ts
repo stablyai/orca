@@ -3,7 +3,7 @@ import {
   QUEUE_SENT_TIME_SQL,
   SEND_QUEUED_CARD_SQL
 } from '../database/journal-submission-window-indexes'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 

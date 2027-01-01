@@ -17,7 +17,7 @@ import type { PluginChatSignInInput } from './plugin-worker-chat-sign-ins'
 /** A worker answer that failed, with the code the worker (or the host) gave. */
 export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
 
-export type PluginWorkerPanelRequest = {
+type PluginWorkerPanelRequest = {
   name: string
   input: unknown
   panel: PluginPanelCaller

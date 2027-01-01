@@ -2,7 +2,7 @@ import { subscribeRuntimeHostConnectionState } from '@/store/slices/runtime-stat
 import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 
 /** `stopped`: a WSL host's distro stopped; only an explicit Start boots it. */
-export type NativeChatHostOutageKind = 'reconnecting' | 'offline' | 'stopped'
+type NativeChatHostOutageKind = 'reconnecting' | 'offline' | 'stopped'
 
 export type NativeChatHostOutage = {
   kind: NativeChatHostOutageKind
@@ -13,7 +13,7 @@ export type NativeChatHostOutage = {
 }
 
 /** Suppress brief reconnect blips; show offline hosts immediately. */
-export const NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS = 2_000
+const NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS = 2_000
 
 export function nativeChatHostOutageKind(
   state: RuntimeHostConnectionState
@@ -36,9 +36,9 @@ export function nativeChatHostOutageKind(
 
 type EarnedOutage = { environmentId: string; kind: NativeChatHostOutageKind } | null
 
-export type NativeChatHostOutageLatch = ReturnType<typeof createNativeChatHostOutageLatch>
+type NativeChatHostOutageLatch = ReturnType<typeof createNativeChatHostOutageLatch>
 
-export function createNativeChatHostOutageLatch() {
+function createNativeChatHostOutageLatch() {
   let earned: EarnedOutage = null
   const listeners = new Set<() => void>()
   const publish = (next: EarnedOutage) => {
@@ -59,21 +59,33 @@ export function createNativeChatHostOutageLatch() {
       }
     },
     track: (environmentId: string) => {
-      let inOutage = false
+      let awaitingAnswer = false
+      let awaitingConnection = false
       let timer: ReturnType<typeof setTimeout> | undefined
       const unsubscribe = subscribeRuntimeHostConnectionState(environmentId, (state) => {
         const kind = nativeChatHostOutageKind(state)
         if (kind === null) {
-          inOutage = false
+          const recovered = awaitingAnswer || (awaitingConnection && state === 'connected')
+          awaitingAnswer = false
+          if (state === 'connected') {
+            awaitingConnection = false
+          }
           clearTimeout(timer)
+          timer = undefined
           publish(null)
+          if (recovered && typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('orca:chat-host-recovered', { detail: environmentId })
+            )
+          }
           return
         }
         if (kind === 'offline') {
           publish({ environmentId, kind: 'offline' })
         }
-        if (!inOutage) {
-          inOutage = true
+        awaitingAnswer = true
+        awaitingConnection = true
+        if (timer === undefined) {
           timer = setTimeout(() => {
             if (!earned) {
               publish({ environmentId, kind: 'reconnecting' })

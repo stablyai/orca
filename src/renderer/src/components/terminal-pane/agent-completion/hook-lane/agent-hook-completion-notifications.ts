@@ -103,7 +103,7 @@ function syncAgentTaskCompleteTrackingEnabled(enabled: boolean): void {
   wasAgentTaskCompleteTrackingEnabled = enabled
 }
 
-export function syncAgentHookCompletionNotificationSettings(): boolean {
+function syncAgentHookCompletionNotificationSettings(): boolean {
   pruneClosedPaneCoordinators()
   const enabled = isAgentTaskCompleteTrackingEnabled()
   syncAgentTaskCompleteTrackingEnabled(enabled)
