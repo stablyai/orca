@@ -31,7 +31,8 @@ export function focusPromptCardStep(card: HTMLElement): void {
 /** More keys belong to an answer that is being typed: a Space must not press a button, nor a digit pick an option. */
 export function focusPromptCard(card: HTMLElement): void {
   const words = card.querySelector<HTMLElement>(PROMPT_CARD_TYPED_WORDS_SELECTOR)
-  if (words) {
+  // Keys meant for a draft the card replaced must not join the answer.
+  if (words && !replacesComposerMidDraft(card)) {
     focusAtEnd(words, { preventScroll: true })
   } else {
     focusPromptCardStep(card)
