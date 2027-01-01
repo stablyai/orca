@@ -35,3 +35,6 @@ DECIDED AFTER CASE 15 FAILED, before the build and any run: if the install could
  15 is now: marker of root, not readable. Limits of KEPT, and the marker itself (inode, time, mode, owner, size, number of links) is the same at the end, and no .stage- name is left in the server's folder. Put right by root.
  31 marker of the user, mode 000. Limits of GONE: repaired by itself after exactly one reinstall.
  Both on x64 and arm64. Also again on both, because the question changed: 16 (marker empty), 19 (program gone), 23 (other content and empty marker).
+
+ON MAIN (4cdb444c5a8d). Main brought a new lock under the repair: on Linux hosts a process on the host now holds it. The earlier verdicts were on the old lock, so every case runs again with the repair on main, limits as before, written before the build: 15 to 20 and 31, 21 to 24 (x64, arm64), 25 to 28 (x64).
+ 29: three starts a host, two hosts for the repair and two for main itself. All four sets must hold the same distinct commands; if the two of one build differ, it is NOT DECIDED.

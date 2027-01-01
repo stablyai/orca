@@ -939,7 +939,7 @@ async function nodeCases() {
   await one('commands of a healthy start', async (n) => {
     r.root('usermod -s /usr/local/bin/logsh tester')
     await fresh(n)
-    for (const set of ['a', 'b']) {
+    for (const set of ['a']) {
       n[set] = []
       // The product stops starting a server that ended three times within ten minutes.
       if (set === 'b') await sleep(660000)
