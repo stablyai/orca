@@ -1707,6 +1707,7 @@
     "bots.teams.setup.waiting",
     "bots.teams.unknown",
     "bots.teams.update.addAgain",
+    "bots.teams.update.files",
     "bots.teams.update.how",
     "bots.teams.update.message",
     "bots.teams.update.title",

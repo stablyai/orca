@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
-import { teamsAddAgainNote } from './bot-teams-copy'
+import { teamsAddAgainNote, teamsFilesUpdateNote } from './bot-teams-copy'
 
 type TeamsNote = { key: string; text: string; button?: { label: string; onClick: () => void } }
 
@@ -79,7 +79,7 @@ export function BotTeamsNotes({
       ? [
           {
             key: 'files',
-            text: t('bots.teams.update.title', 'Update {{name}} in Teams', { name }),
+            text: teamsFilesUpdateNote(name),
             button: filesUpdate
           }
         ]

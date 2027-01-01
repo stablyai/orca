@@ -110,7 +110,11 @@ export function BotTeamsCard({
   }
   const update = {
     label: t('bots.teams.update.button', 'Update in Teams'),
-    onClick: () => void openTeamsUpdate(bot, link.companyId, shown === 'old' ? 'name' : 'files'),
+    onClick: () =>
+      void openTeamsUpdate(bot, link.companyId, {
+        oldName: shown === 'old',
+        files: filesNeedUpdate
+      }),
     listOnly: true
   }
   const retry = {
