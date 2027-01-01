@@ -39,13 +39,13 @@ import {
   resolveWorktreeMetaWithDiscoveryBackfill
 } from './worktree-discovery-metadata'
 
-export type SshWorktreeMetaCandidate = {
+type SshWorktreeMetaCandidate = {
   id: string
   path: string
   meta: WorktreeMeta
 }
 
-export type SshWorktreeMetaIndex = Map<string, SshWorktreeMetaCandidate[]>
+type SshWorktreeMetaIndex = Map<string, SshWorktreeMetaCandidate[]>
 
 function addSshWorktreeMetaEntry(
   index: SshWorktreeMetaIndex,
@@ -105,11 +105,7 @@ export function createSshWorktreeMetaIndexForRepo(
   return index
 }
 
-export function synthesizeSshGitWorktree(
-  repo: Repo,
-  path: string,
-  meta: WorktreeMeta
-): GitWorktreeInfo {
+function synthesizeSshGitWorktree(repo: Repo, path: string, meta: WorktreeMeta): GitWorktreeInfo {
   return {
     path,
     head: '',

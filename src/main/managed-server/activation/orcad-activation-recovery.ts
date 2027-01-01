@@ -3,6 +3,7 @@ import type { ServeReadiness } from '../../server/serve-readiness'
 import {
   orcadActivationTransactionRoot,
   planOrcadTransactionRecovery,
+  type OrcadActivateTransaction,
   type OrcadActivationTransaction
 } from './orcad-activation-transaction'
 import { readOrcadActivationTransaction } from './orcad-activation-transaction-store'
@@ -14,7 +15,7 @@ import {
   orcadActivationFenceExists,
   withStaleOrcadActivationRecoveryLock
 } from './orcad-activation-lock'
-import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import { RemoteInstallLockBusyError } from '../install/install-lock/remote-install-lock'
 import {
   dataRootOwnerAdmission,
   ensureOrcadSlotServing,
@@ -29,7 +30,13 @@ import {
   type OrcadIncumbentRecoveryOptions
 } from './orcad-incumbent-recovery'
 import type { OrcadManagedRefusal } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-resume'
+import type { OrcadManagedStopRequest } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import {
+  resumeInterruptedOrcadCandidate,
+  type OrcadCandidateStartFailure
+} from './orcad-interrupted-candidate-resume'
+import type { OrcadCandidateStop } from './orcad-foreground-candidate-process'
+import type { OrcadActivationRecord } from './orcad-activation-record'
 import { errorMessage } from '#shared/errors/error-message'
 import { noteOrcadFailedStart } from './orcad-failed-starts'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
@@ -182,115 +189,127 @@ async function reconcileOrcadTransaction(
       ? await options.stopForegroundCandidate?.(transaction.candidateProcess)
       : undefined
   const plan = planOrcadTransactionRecovery(transaction, await readOrcadActivationRecord(options))
-  if (plan.action === 'refuse') {
-    return { outcome: 'refused', verdict: 'unverifiable', code: plan.code, reason: plan.reason }
+  switch (plan.action) {
+    case 'refuse':
+      return { outcome: 'refused', verdict: 'unverifiable', code: plan.code, reason: plan.reason }
+    case 'confirm-decommissioned':
+    case 'resume-stop':
+    case 'keep-serving':
+      return reconcileOrcadDecommission(options, plan)
+    case 'stabilize-committed':
+      return serveCommittedSlot(options, { activeVersion: plan.activeVersion, candidateStop })
+    case 'finish-commit':
+      return serveCommittedSlot(options, {
+        activeVersion: plan.record.active,
+        unwrittenRecord: plan.record,
+        candidateStop
+      })
+    case 'undo':
+      return transaction.operation !== 'decommission' && transaction.stopRequest
+        ? settleJournaledStop(options, transaction.operation, transaction.stopRequest)
+        : undoTransaction(options, transaction, plan)
   }
-  if (
-    plan.action === 'undo' &&
-    transaction.operation !== 'decommission' &&
-    transaction.stopRequest
-  ) {
-    const stop = await recoverFencedOrcadStop(options, transaction.stopRequest)
-    if (stop.state === 'unsettled') {
+}
+
+/** The run ended while stopping the incumbent: settle that stop, then serve the incumbent again. */
+async function settleJournaledStop(
+  options: OrcadActivationRecoveryOptions,
+  operation: 'activate' | 'rollback',
+  stopRequest: OrcadManagedStopRequest
+): Promise<OrcadActivationRecoveryResult> {
+  const stop = await recoverFencedOrcadStop(options, stopRequest)
+  if (stop.state === 'unsettled') {
+    return {
+      outcome: 'refused',
+      verdict: stop.verdict,
+      code:
+        operation === 'rollback'
+          ? 'orcad_recovery_rollback_stop_unsettled'
+          : 'orcad_recovery_update_stop_unsettled',
+      reason: stop.reason
+    }
+  }
+  // Recovery resumes the incumbent without applying the older snapshot.
+  if (options.skipIncumbentLaunch) {
+    return {
+      outcome: 'recovered',
+      resolution: 'restored-incumbent',
+      activeVersion: stopRequest.version,
+      readiness: null
+    }
+  }
+  return reconcileOrcadDecommission(options, {
+    action: 'keep-serving',
+    version: stopRequest.version
+  })
+}
+
+/** The new slot already passed its start: write its record if that is still missing, and serve it. */
+async function serveCommittedSlot(
+  options: OrcadActivationRecoveryOptions,
+  committed: {
+    activeVersion: string | null
+    unwrittenRecord?: OrcadActivationRecord
+    candidateStop: OrcadCandidateStop | undefined
+  }
+): Promise<OrcadActivationRecoveryResult> {
+  const { activeVersion, unwrittenRecord, candidateStop } = committed
+  if (!activeVersion) {
+    throw new Error('The committed activation record has no active version.')
+  }
+  if (candidateStop && candidateStop !== 'exited') {
+    // The undo path proves ownership when it quiesces; a committed slot must not be started on less.
+    const owner = await dataRootOwnerAdmission(options, orcadSlotDir(options, activeVersion))
+    if (owner.decision !== 'proceed') {
       return {
         outcome: 'refused',
-        verdict: stop.verdict,
-        code:
-          transaction.operation === 'rollback'
-            ? 'orcad_recovery_rollback_stop_unsettled'
-            : 'orcad_recovery_update_stop_unsettled',
-        reason: stop.reason
+        verdict: 'unverifiable',
+        code: owner.code,
+        reason:
+          `The committed server ${activeVersion} was not started: its journaled process could ` +
+          `not be confirmed stopped (${candidateStop}) and the profile still has an owner. ${owner.reason}`
       }
     }
-    // Recovery resumes the incumbent without applying the older snapshot.
-    if (options.skipIncumbentLaunch) {
-      return {
-        outcome: 'recovered',
-        resolution: 'restored-incumbent',
-        activeVersion: transaction.stopRequest.version,
-        readiness: null
-      }
-    }
-    return reconcileOrcadDecommission(options, {
-      action: 'keep-serving',
-      version: transaction.stopRequest.version
-    })
   }
-  if (
-    plan.action === 'confirm-decommissioned' ||
-    plan.action === 'resume-stop' ||
-    plan.action === 'keep-serving'
-  ) {
-    return reconcileOrcadDecommission(options, plan)
+  if (unwrittenRecord) {
+    await writeOrcadActivationRecord(options, unwrittenRecord)
   }
-  if (plan.action === 'stabilize-committed' || plan.action === 'finish-commit') {
-    const activeVersion = plan.action === 'finish-commit' ? plan.record.active : plan.activeVersion
-    if (!activeVersion) {
-      throw new Error('The committed activation record has no active version.')
-    }
-    if (candidateStop && candidateStop !== 'exited') {
-      // The undo path proves ownership when it quiesces; a committed slot must not be started on less.
-      const owner = await dataRootOwnerAdmission(options, orcadSlotDir(options, activeVersion))
-      if (owner.decision !== 'proceed') {
-        return {
-          outcome: 'refused',
-          verdict: 'unverifiable',
-          code: owner.code,
-          reason:
-            `The committed server ${activeVersion} was not started: its journaled process could ` +
-            `not be confirmed stopped (${candidateStop}) and the profile still has an owner. ${owner.reason}`
-        }
-      }
-    }
-    if (plan.action === 'finish-commit') {
-      await writeOrcadActivationRecord(options, plan.record)
-    }
+  return {
+    outcome: 'recovered',
+    resolution: 'committed',
+    activeVersion,
+    readiness: options.skipIncumbentLaunch
+      ? null
+      : await ensureOrcadSlotServing(
+          options,
+          await resolveOrcadSlotIdentity(options, activeVersion)
+        )
+  }
+}
+
+/** Gives a launched candidate one more chance to serve; otherwise brings the previous build back. */
+async function undoTransaction(
+  options: OrcadActivationRecoveryOptions,
+  transaction: OrcadActivationTransaction,
+  plan: Extract<ReturnType<typeof planOrcadTransactionRecovery>, { action: 'undo' }>
+): Promise<OrcadActivationRecoveryResult> {
+  const activation = transaction.operation === 'activate' ? transaction : null
+  const resumed =
+    activation && plan.launchedVersion && !options.skipIncumbentLaunch
+      ? await resumeInterruptedOrcadCandidate(options, activation)
+      : null
+  if (resumed && 'outcome' in resumed) {
+    return resumed
+  }
+  if (activation && resumed && !('startFailed' in resumed)) {
     return {
       outcome: 'recovered',
       resolution: 'committed',
-      activeVersion,
-      readiness: options.skipIncumbentLaunch
-        ? null
-        : await ensureOrcadSlotServing(
-            options,
-            await resolveOrcadSlotIdentity(options, activeVersion)
-          )
+      activeVersion: activation.candidateVersion,
+      readiness: resumed
     }
   }
-  let launchFailure: Error | undefined
-  let failedStart: OrcadFailedStart | undefined
-  let blamedReason: string | undefined
-  if (
-    !options.skipIncumbentLaunch &&
-    transaction.operation === 'activate' &&
-    plan.launchedVersion
-  ) {
-    const readiness = await resumeInterruptedOrcadCandidate(options, transaction)
-    if (readiness && 'outcome' in readiness) {
-      return readiness
-    }
-    if (readiness && 'startFailed' in readiness) {
-      const { reason, process, blamesBuild } = readiness.startFailed
-      launchFailure = readiness.startFailed.launchFailure
-      blamedReason = blamesBuild ? reason : undefined
-      failedStart = {
-        // A foreground candidate's own supervisor stops it.
-        process: transaction.candidateProcess ? null : process,
-        onStopped: async () => {
-          if (blamesBuild) {
-            await noteFailedStart(options, transaction.candidateVersion, reason)
-          }
-        }
-      }
-    } else if (readiness) {
-      return {
-        outcome: 'recovered',
-        resolution: 'committed',
-        activeVersion: transaction.candidateVersion,
-        readiness
-      }
-    }
-  }
+  const startFailed = resumed && 'startFailed' in resumed ? resumed.startFailed : undefined
   const fallbackIncumbent = await options.fallbackIncumbent?.(transaction.recordBefore)
   const recovery = await recoverOrcadIncumbent(options, {
     transactionStartedAt: transaction.startedAt,
@@ -300,28 +319,46 @@ async function reconcileOrcadTransaction(
       (plan.activeVersion ? await resolveOrcadSlotIdentity(options, plan.activeVersion) : null),
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState,
-    candidateProcess:
-      transaction.operation === 'activate' ? transaction.candidateProcess : undefined,
-    failedStart
+    candidateProcess: activation?.candidateProcess,
+    failedStart:
+      activation && startFailed ? failedCandidateStart(options, activation, startFailed) : undefined
   })
-  if (recovery.outcome === 'restored' && transaction.operation === 'activate') {
-    await options.onActivationUndone?.(transaction)
+  if (recovery.outcome === 'refused') {
+    const launchFailure = startFailed?.launchFailure
+    return { ...recovery, ...(launchFailure ? { launchFailure } : {}) }
   }
-  if (recovery.outcome === 'restored' && plan.activeVersion && blamedReason !== undefined) {
+  if (activation) {
+    await options.onActivationUndone?.(activation)
+  }
+  if (plan.activeVersion && startFailed?.blamesBuild) {
     await noteOrcadFailedStart(options, {
       transactionId: transaction.transactionId,
       build: plan.launchedVersion ?? '',
-      reason: blamedReason
+      reason: startFailed.reason
     })
   }
-  return recovery.outcome === 'refused'
-    ? { ...recovery, ...(launchFailure ? { launchFailure } : {}) }
-    : {
-        outcome: 'recovered',
-        resolution: 'restored-incumbent',
-        activeVersion: fallbackIncumbent ? null : plan.activeVersion,
-        readiness: recovery.readiness
+  return {
+    outcome: 'recovered',
+    resolution: 'restored-incumbent',
+    activeVersion: fallbackIncumbent ? null : plan.activeVersion,
+    readiness: recovery.readiness
+  }
+}
+
+function failedCandidateStart(
+  options: OrcadActivationRecoveryOptions,
+  activation: OrcadActivateTransaction,
+  { reason, process, blamesBuild }: OrcadCandidateStartFailure['startFailed']
+): OrcadFailedStart {
+  return {
+    // A foreground candidate's own supervisor stops it.
+    process: activation.candidateProcess ? null : process,
+    onStopped: async () => {
+      if (blamesBuild) {
+        await noteFailedStart(options, activation.candidateVersion, reason)
       }
+    }
+  }
 }
 
 /** A connect that starts the same Bun build again would wait out the same failure; a Node build has no record to keep. */

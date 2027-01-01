@@ -39,10 +39,50 @@ function upsertCustomAcpAgent(
   return exists ? current.map((item) => (item.id === saved.id ? saved : item)) : [...current, saved]
 }
 
+/** Takes the new version's launch and icon, and keeps what may have been edited while it downloaded. */
+function applyRegistryUpdate(
+  current: CustomAcpAgentConfig,
+  updated: CustomAcpAgentConfig
+): CustomAcpAgentConfig {
+  const { name, env, fullAccessArgs, permissionModes, loginCommand } = current
+  return {
+    ...updated,
+    name,
+    env: { ...updated.env, ...env },
+    fullAccessArgs,
+    permissionModes,
+    loginCommand
+  }
+}
+
+/** Keeps what an update brought in after the form was opened; the form still holds the old version. */
+function applyFormEdit(
+  current: CustomAcpAgentConfig | undefined,
+  opened: CustomAcpAgentConfig | null | undefined,
+  saved: CustomAcpAgentConfig
+): CustomAcpAgentConfig {
+  if (!opened || !saved.registry || current?.registry?.id !== saved.registry.id) {
+    return saved
+  }
+  const addedEnv = Object.entries(current.env ?? {}).filter(
+    ([key]) => !Object.hasOwn(opened.env ?? {}, key)
+  )
+  const { iconUrl, iconMonochrome } = saved.iconUrl === opened.iconUrl ? current : saved
+  return {
+    ...saved,
+    command: current.command,
+    args: current.args,
+    registry: current.registry,
+    env: { ...Object.fromEntries(addedEnv), ...saved.env },
+    iconUrl,
+    iconMonochrome
+  }
+}
+
 type AcpMutationTarget = {
   ownerKey: string
-  /** Null until this host's list was read: saving replaces the whole list. */
-  loadedAgents: CustomAcpAgentConfig[] | null
+  /** Saving replaces the whole list, so each save starts from what the host has now. */
+  readSaved: () => Promise<CustomAcpAgentConfig[] | null>
   update: (value: CustomAcpAgentConfig[]) => Promise<boolean>
   hostLabel: string
   environmentId: string | null
@@ -72,7 +112,7 @@ export function useCustomAcpAgentsController({
   const runtimeId = environmentId ? (verified?.runtimeId ?? undefined) : null
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
 
-  const { setting, update } = useHostSetting({
+  const { setting, update, readSaved } = useHostSetting({
     owner: hostScope.target,
     settingKey: 'customAcpAgents',
     localSettings: settings,
@@ -127,7 +167,7 @@ export function useCustomAcpAgentsController({
 
   const currentMutationTarget = (): AcpMutationTarget => ({
     ownerKey,
-    loadedAgents: setting.state === 'ready' ? setting.value : null,
+    readSaved,
     update,
     hostLabel,
     environmentId,
@@ -142,8 +182,7 @@ export function useCustomAcpAgentsController({
   ): Promise<void> => {
     const previous = writeChainByOwnerRef.current.get(dest.ownerKey) ?? Promise.resolve()
     const run = previous.then(async () => {
-      const current =
-        dest.loadedAgents && (agentsByOwnerRef.current.get(dest.ownerKey) ?? dest.loadedAgents)
+      const current = await dest.readSaved()
       const next = current && mutate(current)
       if (!next || !(await dest.update(next))) {
         throw new Error(getHostSettingUpdateFailedMessage(dest.hostLabel, t))
@@ -166,10 +205,15 @@ export function useCustomAcpAgentsController({
     return run
   }
 
-  const saveAgent = async (saved: CustomAcpAgentConfig): Promise<void> => {
-    await enqueueOwnerMutation(currentMutationTarget(), (current) =>
-      upsertCustomAcpAgent(current, saved)
-    )
+  /** `opened` is the agent as its edit form was opened. */
+  const saveAgent = async (
+    saved: CustomAcpAgentConfig,
+    opened?: CustomAcpAgentConfig | null
+  ): Promise<void> => {
+    await enqueueOwnerMutation(currentMutationTarget(), (current) => {
+      const item = current.find(({ id }) => id === saved.id)
+      return upsertCustomAcpAgent(current, applyFormEdit(item, opened, saved))
+    })
   }
 
   const removeAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {
@@ -183,21 +227,35 @@ export function useCustomAcpAgentsController({
   }
 
   const updateRegistryAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {
-    if (!agent.registry || updatingId) {
+    const { registry } = agent
+    if (!registry || updatingId) {
       return
     }
     const capturedTarget = hostScope.target
     const capturedDest = currentMutationTarget()
     setUpdatingId(agent.id)
     await installAcpRegistryAgent(capturedTarget, {
-      registryId: agent.registry.id,
-      distribution: agent.registry.distribution,
+      registryId: registry.id,
+      distribution: registry.distribution,
       ...(agent.env ? { env: agent.env } : {})
     })
       .then(async (result) => {
-        await enqueueOwnerMutation(capturedDest, (current) =>
-          upsertCustomAcpAgent(current, result.agent)
-        )
+        let updated = false
+        await enqueueOwnerMutation(capturedDest, (current) => {
+          const item = current.find(({ id }) => id === result.agent.id)
+          if (!item) {
+            // Removed while it downloaded: drop the files too, as Remove does.
+            void removeAcpRegistryRuntime(capturedTarget, registry.id).catch(() => undefined)
+          }
+          if (!item?.registry) {
+            return current
+          }
+          updated = true
+          return upsertCustomAcpAgent(current, applyRegistryUpdate(item, result.agent))
+        })
+        if (!updated) {
+          return
+        }
         toast.success(
           t('settings.chat.acpRegistry.updatedToast', 'Updated {{name}} to v{{version}}.', {
             name: result.agent.name,
@@ -206,6 +264,11 @@ export function useCustomAcpAgentsController({
         )
       })
       .catch((error: unknown) => {
+        // Removing it deletes the download's folder, so that failure is expected.
+        const known = agentsByOwnerRef.current.get(capturedDest.ownerKey)
+        if (known && !known.some(({ id }) => id === agent.id)) {
+          return
+        }
         toast.error(
           error instanceof Error
             ? error.message
