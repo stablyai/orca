@@ -180,7 +180,12 @@ function CommentRow({
           </div>
         </div>
       ) : (
-        <CommentMarkdown content={comment.body} extension={gitHubEmojiMarkdown} />
+        <CommentMarkdown
+          content={comment.body}
+          bodyImageUrls={comment.bodyImageUrls}
+          extension={gitHubEmojiMarkdown}
+          variant="document"
+        />
       )}
     </div>
   )
