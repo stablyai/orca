@@ -358,7 +358,6 @@ export function MobileNativeChatQueuedMessages({
                   items={cards}
                   itemKey={(card) => card.messageId}
                   canMove={(card) => card.hold !== 'sending'}
-                  fixedRowsHoldSlots
                   isMoveDisabled={(card) => busyIds.has(MOVE_KEY) || busyIds.has(card.messageId)}
                   rowPresentation="plain"
                   liftFromRow

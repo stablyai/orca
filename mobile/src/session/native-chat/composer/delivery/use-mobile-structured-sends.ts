@@ -34,6 +34,7 @@ import { prepareMobileStructuredSendBody } from './mobile-structured-send-body'
 
 type MobileStructuredSend = StructuredAgentSessionOptimisticMessage & {
   delivery?: 'queue-if-active'
+  targetAgent?: AgentSessionQueuedMessage['targetAgent']
   /** The queue as it read when the host answered that it holds this send; the next one has its card. */
   queuedAfter?: readonly AgentSessionQueuedMessage[] | null
 }
@@ -69,7 +70,7 @@ export type MobileStructuredSends = {
   /** Drawn in the transcript. */
   optimistic: readonly StructuredAgentSessionOptimisticMessage[]
   /** On their way to the working chat's queue: drawn there, never in the transcript. */
-  queueing: readonly StructuredAgentSessionOptimisticMessage[]
+  queueing: readonly MobileStructuredSend[]
   imagePreviewsByMessageId: Record<string, string[]>
   accept: (send: MobileStructuredSend, images?: string[]) => void
   acknowledge: (clientMessageId: string, cursor?: AgentJournalCursor) => void

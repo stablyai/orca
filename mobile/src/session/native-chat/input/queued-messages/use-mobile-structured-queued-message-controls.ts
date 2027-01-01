@@ -23,7 +23,8 @@ import {
   createStatedFailureFacts,
   mobileQueuedMessageCards,
   mobileSendingQueuedMessageCards,
-  type MobileQueuedMessageCard
+  type MobileQueuedMessageCard,
+  type MobileQueueingSend
 } from './mobile-structured-queued-message-cards'
 import {
   useMobileQueuedBatch,
@@ -97,7 +98,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   batchStopping?: boolean
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   /** This phone's sends on their way to the queue. */
-  queueing?: Parameters<typeof mobileSendingQueuedMessageCards>[0]
+  queueing?: readonly MobileQueueingSend[]
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]
   agentWorking?: boolean
@@ -158,13 +159,31 @@ export function useMobileStructuredQueuedMessageControls(args: {
     t
   ])
   const heldCards = useQueuedCommandStop(args, allCards)
-  const { chatAgent, queueing } = args
+  const { chatAgent, nextWhileMonitoring, queueing } = args
   const cards = useMemo(
     () =>
       queueing?.length
-        ? [...heldCards, ...mobileSendingQueuedMessageCards(queueing, chatAgent, t)]
+        ? [
+            ...heldCards,
+            ...mobileSendingQueuedMessageCards(queueing, queuedMessages, submissions, t, {
+              agentWorking,
+              chatAgent,
+              nextWhileMonitoring,
+              queuePaused
+            })
+          ]
         : heldCards,
-    [chatAgent, heldCards, queueing, t]
+    [
+      agentWorking,
+      chatAgent,
+      heldCards,
+      nextWhileMonitoring,
+      queuePaused,
+      queuedMessages,
+      queueing,
+      submissions,
+      t
+    ]
   )
   const resolved = useCallback(
     (accepted: boolean): boolean => {

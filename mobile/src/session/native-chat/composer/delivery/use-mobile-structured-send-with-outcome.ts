@@ -326,6 +326,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         body,
         queuedAt: Date.now(),
         delivery: sendControl.delivery,
+        targetAgent: sendControl.targetSelection?.agent,
         options: sendControl.options,
         selection: sendControl.selection,
         afterSequence: stateRef.current.cursor?.sequence,
