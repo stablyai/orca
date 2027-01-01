@@ -11,13 +11,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const requireHere = createRequire(import.meta.url)
 const updaterRequire = createRequire(requireHere.resolve('electron-updater'))
 const electronId = updaterRequire.resolve('electron')
-const { CancellationError, CancellationToken } = updaterRequire('builder-util-runtime') as {
+const runtime: {
   CancellationError: new () => Error
   CancellationToken: new () => { cancel: () => void; dispose: () => void }
-}
-const { ElectronHttpExecutor } = updaterRequire('./electronHttpExecutor') as {
+} = updaterRequire('builder-util-runtime')
+const { CancellationError, CancellationToken } = runtime
+const executorModule: {
   ElectronHttpExecutor: new () => object
-}
+} = updaterRequire('./electronHttpExecutor')
+const { ElectronHttpExecutor } = executorModule
 const OLD_BYTES = Buffer.from('A'.repeat(16) + 'B'.repeat(16))
 const NEW_BYTES = Buffer.from('A'.repeat(16) + 'C'.repeat(16))
 
@@ -41,7 +43,10 @@ class FakeRequest extends EventEmitter {
     this.emit('abort')
   }
   end(): void {
-    queueMicrotask(() => this.onEnd(this))
+    queueMicrotask(() => {
+      this.emit('close')
+      this.onEnd(this)
+    })
   }
 }
 
@@ -121,9 +126,10 @@ beforeEach(async () => {
     }
   })
 
-  const { MacUpdater: MacUpdaterCtor } = requireHere('electron-updater') as {
+  const updaterModule: {
     MacUpdater: new (options: undefined, app: object) => MacUpdater
-  }
+  } = requireHere('electron-updater')
+  const { MacUpdater: MacUpdaterCtor } = updaterModule
   updater = new MacUpdaterCtor(undefined, {
     version: '1.0.0',
     name: 'Orca',
@@ -170,7 +176,9 @@ const minute = 60_000
 
 function expectDownloadedBytes(): void {
   expect(fullDownloadRequests).toBe(0)
-  expect(readFileSync(join(root, 'cache', 'pending', 'Orca-1.2.0.zip'))).toEqual(NEW_BYTES)
+  const actual = readFileSync(join(root, 'cache', 'pending', 'Orca-1.2.0.zip'))
+  expect(actual.length).toBe(NEW_BYTES.length)
+  expect(actual.equals(NEW_BYTES)).toBe(true)
 }
 
 it.each(['before headers', 'mid-body'])(

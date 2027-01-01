@@ -276,7 +276,7 @@ diff --git a/out/electronHttpExecutor.js b/out/electronHttpExecutor.js
 +            incoming.on("data", progress);
 +            for (const event of ["end", "error", "aborted", "close"]) incoming.once(event, clear);
 +        });
-+        for (const event of ["abort", "error", "aborted", "close"]) request.once(event, clear);
++        for (const event of ["abort", "error", "aborted"]) request.once(event, clear);
      }
      /**
       * A redirect aborts `request` and `handler` sends a new one to the target. Up to `maxRedirects` redirects are followed; `redirectCount`
