@@ -1,8 +1,8 @@
 import { agentCopyIdFromOptions } from '#shared/agent-launch/catalog/agent-copies'
 import { terminalLaunchOpened } from './new-tab/launch-agent-in-new-tab-host-agents'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import {
   adoptAgentSessionLaunchVerdict,
@@ -25,7 +25,7 @@ import type {
 } from './continuation/structured-agent-launch-settlement'
 import type { StructuredPromptDeliveryResult } from '@/lib/agent-session/launch/structured-agent-session-launch-callers'
 import type { LaunchAgentInNewTabArgs } from './new-tab/launch-agent-in-new-tab-args'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { readStructuredChatHostPermissionVerdict } from '@/runtime/native-chat/host-capabilities/structured-chat-host-permission'
 import { notifyHostPermissionRefused } from '@/lib/agent-session/launch/structured-agent-session-launch-permission-notice'

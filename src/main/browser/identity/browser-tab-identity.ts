@@ -37,7 +37,7 @@ export type BrowserTabIdentity =
 
 type SiteTabIdentity = Extract<BrowserTabIdentity, { kind: 'site' }>
 
-export function googleAuthTabIdentity(): SiteTabIdentity {
+function googleAuthTabIdentity(): SiteTabIdentity {
   return { kind: 'site', userAgent: googleAuthUserAgent() }
 }
 

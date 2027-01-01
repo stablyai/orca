@@ -2,8 +2,9 @@ import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
 import type { Bot } from '#shared/bot-types'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
@@ -41,6 +42,33 @@ export function rowOnBotHost(row: AutomationListRow, host: AutomationListBotHost
   return row.catalogRef
     ? automationAuthorityCatalogKey(row.catalogRef.authority) === host.authorityKey
     : host.claimsUncataloguedRows
+}
+
+export function automationEditorBots(
+  bots: readonly Bot[],
+  options: {
+    botsEnabled: boolean
+    editingBotId: string | undefined
+    ownerHostId: ExecutionHostId | undefined
+    desktopAliasEnvironmentId: string | null
+  }
+): readonly Bot[] {
+  const { botsEnabled, editingBotId, ownerHostId, desktopAliasEnvironmentId } = options
+  if (botsEnabled && ownerHostId === undefined) {
+    return bots
+  }
+  const ownerKey = ownerHostId
+    ? automationListBotHost(ownerHostId, desktopAliasEnvironmentId).authorityKey
+    : undefined
+  return bots.filter((bot) => {
+    if (!botsEnabled && bot.id !== editingBotId) {
+      return false
+    }
+    return (
+      ownerKey === undefined ||
+      automationListBotHost(bot.hostId, desktopAliasEnvironmentId).authorityKey === ownerKey
+    )
+  })
 }
 
 /** Names the paused bot stopping each row; only a bot of the row's own computer does. */

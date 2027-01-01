@@ -15,13 +15,13 @@ import {
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
   type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 import {
   type AgentPickerRetainedSetup as RetainedSetup,
   currentAgentPickerDraft,
   launchAgentPickerDraft
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+} from '#shared/agent-launch/picker/agent-launch-picker-authority'
 import { retireAgentPickerSetups } from './agent-launch-picker-retirement'
 import {
   launchDraftSource,

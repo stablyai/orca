@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import type { AgentSessionContextUsage } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-usage'
-import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionOptionsResult } from '../../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import { selectStructuredAgentSessionContextUsage } from '../../../../../../src/shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { selectStructuredAgentSessionContextUsage } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import {
   summarizeContextUsage,
   type NativeChatContextUsageSummary
-} from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+} from '#shared/native-chat/native-chat-context-usage-summary'
 
 /** The chat's context readout, from desktop's rule; an older host's missing answer leaves the loaded window's facts. */
 export function useMobileStructuredContextUsage(

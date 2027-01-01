@@ -24,10 +24,12 @@ import {
   resolveResumeLaunchRecipe,
   UnknownResumeCopyError
 } from '../../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { normalizeAgentProviderSession } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
-  isResumableTuiAgent,
-  normalizeAgentProviderSession
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+  resumableAgentOf,
+  savedLaunchConfigOf
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
 import type { HeldPaneReopenOutcome } from '@/store/terminals/ownership/newer-daemon-hold-state'
@@ -49,8 +51,8 @@ export function findColdRestoreResumeSource(
   const sleepingRecordEntry = session.getSleepingRecordForPane(state)
   const sleepingRecord = sleepingRecordEntry?.record
   const liveEntry = entry && entry.state !== 'done' ? entry : null
-  const agent = liveEntry ? liveEntry.agentType : sleepingRecord?.agent
-  if (!agent || !isResumableTuiAgent(agent)) {
+  const agent = resumableAgentOf(liveEntry ? liveEntry.agentType : sleepingRecord?.agent)
+  if (!agent) {
     return null
   }
   const providerSession = normalizeAgentProviderSession(
@@ -104,7 +106,7 @@ export function bindBuildColdRestoreAgentResumeStartup(
         : undefined
     // A live invocation takes the decision's answer, none included; only otherwise the saved record.
     const launchConfig = entry
-      ? state.getAgentLaunchConfigForStatusEntry(entry)
+      ? savedLaunchConfigOf(entry.agentType, state.getAgentLaunchConfigForStatusEntry(entry))
       : matchingSleepingRecord?.launchConfig
     // Quote resume for the live pane’s effective Windows shell rather than the platform’s PowerShell default.
     // Why: a nested-SSH pane on a server runs on its SSH target; the pane's host names a worktree
@@ -158,6 +160,8 @@ export function bindBuildColdRestoreAgentResumeStartup(
       providerSession,
       cmdOverrides: state.settings?.agentCmdOverrides ?? {},
       ...recipe,
+      customCliAgents:
+        readAgentLaunchPreferencesForWorktree(state, session.deps.worktreeId).customCliAgents ?? [],
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,

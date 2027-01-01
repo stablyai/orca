@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { readPendingXtermWrites } from './xterm-pending-writes'
 
 /** The screen the terminal will be on once every write already submitted to xterm has parsed. */

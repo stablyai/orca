@@ -2,8 +2,8 @@ import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/
 import {
   buildPosixClaudeVSCodeHookGuardLines,
   buildWindowsClaudeVSCodeHookGuardLines
-} from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-launch/startup/claude-chat-entrypoint'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { buildWindowsAgentHookPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
   buildPosixAgentHookPostCommand,
@@ -12,7 +12,7 @@ import {
 import {
   buildPosixScrubSafeEnvRestoreLines,
   buildWindowsScrubSafeEnvRestoreLines
-} from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+} from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   buildPosixCursorReplayGuardLines,
   buildWindowsCursorReplayGuardLines

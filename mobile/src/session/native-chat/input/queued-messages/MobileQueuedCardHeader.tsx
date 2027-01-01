@@ -1,20 +1,20 @@
-import { useContext, type ComponentProps, type ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
+import { ChevronUp, Send } from 'lucide-react-native'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
 import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobile-native-chat-lower-region-context'
 import {
   QUEUE_ICON_SIZE,
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 
 export const queuedCountLabel = (count: number, t: Translate) =>
   count === 1
@@ -52,32 +52,31 @@ export function MobileQueuedCardHeader({
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
   const type = chatMetaType(useNativeChatFontScale())
-  const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
-  // Above a prompt card, keep the header to one line by omitting a blocked Send all and its reason.
-  const shownSendAll = abovePrompt && sendAll?.accessibilityHint ? undefined : sendAll
-  const controls = shownSendAll ? (
+  // Alone, Delete all fits beside the title at any text size.
+  const ownLine = largeText && (paused || sendAll !== undefined)
+  const controls = sendAll ? (
     <>
       <MobilePendingButton
-        {...shownSendAll}
+        {...sendAll}
         label={t('chat.queuedMessages.sendAll', 'Send all')}
         icon={paused && <Send size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
         labelStyle={[styles.actionLabel, type]}
         spinnerColor={colors.textPrimary}
       />
+      {/* Paused actions have no side padding. This gap shrinks on a full row, so the chevron stays inside. */}
+      {paused && !ownLine ? <View style={{ flexBasis: spacing.sm, flexShrink: 1 }} /> : null}
       {actions}
     </>
   ) : (
     actions
   )
-  // Alone, Delete all fits beside the title at any text size.
-  const ownLine = largeText && (paused || shownSendAll !== undefined)
   const stateStyle = [
     styles.headerLabel,
     type,
     paused && styles.headerLabelPaused,
     { flexShrink: 1 }
   ]
-  const reason = shownSendAll?.accessibilityHint
+  const reason = sendAll?.accessibilityHint
   const state = unsent
     ? t('chat.offlineQueue.unsent', 'Unsent')
     : paused
@@ -104,7 +103,12 @@ export function MobileQueuedCardHeader({
           // react-native-web maps aria-expanded but not accessibilityState.expanded.
           aria-expanded={foldable ? open : undefined}
           accessibilityLiveRegion="polite"
-          style={({ pressed }) => [styles.headerFold, pressed && foldable && pressedStyle]}
+          style={({ pressed }) => [
+            styles.headerFold,
+            // The gaps beside the actions take free room before the title grows.
+            paused && !ownLine && sendAll && { flexBasis: 'auto', flexShrink: 100 },
+            pressed && foldable && pressedStyle
+          ]}
           onPress={onToggle}
         >
           <Text numberOfLines={1} style={stateStyle}>
@@ -129,16 +133,22 @@ export function MobileQueuedCardHeader({
             style={({ pressed }) => [styles.foldChevron, pressed && pressedStyle]}
             onPress={onToggle}
           >
-            {open ? (
-              <ChevronDown size={QUEUE_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-            ) : (
+            <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={180}>
               <ChevronUp size={QUEUE_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-            )}
+            </DisclosureChevron>
           </Pressable>
         ) : null}
       </View>
       {ownLine && controls ? (
-        <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
+        <View
+          style={[
+            styles.headerActionsLine,
+            paused && styles.headerPaused,
+            paused && sendAll && { columnGap: spacing.sm }
+          ]}
+        >
+          {controls}
+        </View>
       ) : null}
       {reason && (
         <Text style={[styles.headerNotice, type]} accessibilityLiveRegion="polite">

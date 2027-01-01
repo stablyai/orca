@@ -1,3 +1,4 @@
+import { AGENT_LAUNCH_HANDLERS } from './agent-launch'
 import { createWorktreeWithAgent } from '../workspaces/worktree-create-agent-launch'
 import { expect, it, vi } from 'vitest'
 import { callAgentLaunch, parseCliAgent, readCliAgentLaunch } from './agent-launch-request'
@@ -17,7 +18,12 @@ it('launches an agent copy as its base agent carrying the copy id', () => {
 })
 
 it('refuses a copy launch on a host that cannot start copies, before calling it', async () => {
-  const call = vi.fn()
+  const call = vi.fn(async (method: string) => {
+    if (method !== 'status.get') {
+      throw new Error(`Unexpected RPC ${method}`)
+    }
+    return { result: { capabilities: ['agent.launch.v2', 'agent.launch.local-presentation.v1'] } }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal runs before any client method is used.
   const client = { call } as unknown as RuntimeClient
   await expect(
@@ -29,6 +35,17 @@ it('refuses a copy launch on a host that cannot start copies, before calling it'
     )
   ).rejects.toThrow('This Orca host cannot start agent copies.')
   expect(call).not.toHaveBeenCalled()
+  await expect(
+    AGENT_LAUNCH_HANDLERS['agent launch']!({
+      flags: new Map([
+        ['agent', 'claude.code-mode'],
+        ['worktree', 'id:wt']
+      ]),
+      client,
+      cwd: '/tmp',
+      json: true
+    })
+  ).rejects.toThrow('This Orca host cannot start agent copies.')
 })
 
 it('refuses a copy before the legacy worktree fallback can start its base agent', async () => {

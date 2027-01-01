@@ -3,16 +3,12 @@ import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import type {
-  Project,
-  ProjectMember,
-  ProjectUpdateArgs
-} from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { Project, ProjectMember, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { errorMessage } from '#shared/errors/error-message'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

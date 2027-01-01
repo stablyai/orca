@@ -1,3 +1,4 @@
+import { safeClaudeCopyEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
 import {
   applyAgentCopy,
   applyAgentCopyById,
@@ -33,7 +34,10 @@ export function resolveStructuredAgentCopyLaunch<
   if (!copy || copy.agent !== agent) {
     return null
   }
-  const copied = applyAgentCopy(settings, copy)
+  const copied = applyAgentCopy(
+    settings,
+    copy.agent === 'claude' && copy.env ? { ...copy, env: safeClaudeCopyEnv(copy.env) } : copy
+  )
   return {
     launchEnv: host.structuredAgentLaunchEnv(copy.agent, copied),
     commandSettings: copied,

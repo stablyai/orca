@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { LOOK_FAILURES_TO_TURN_OFF } from '../look-around/bot-look-around-failures'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'

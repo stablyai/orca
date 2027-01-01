@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
 import { WslMoveKeptEditsCard } from './WslMoveKeptEditsCard'
 import { useHoldWslSidebarAsk, useWslSidebarAskTurn } from './wsl-sidebar-ask-order'
 import {

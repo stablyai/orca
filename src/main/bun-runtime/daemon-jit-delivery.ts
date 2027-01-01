@@ -7,6 +7,7 @@ import {
   isMacDaemonJitUsable,
   onMacDaemonJitUsable
 } from '../daemon/executable-host/macos/macos-daemon-jit-usability'
+import { noteMacDaemonJitUse } from '../daemon/executable-host/macos/macos-stable-daemon-launch'
 import { releaseAssetPolicyChannelForAppVersion } from '../remote-policies/release-asset-policy-live-update'
 import {
   hasBunAotDisabledAfterFailureMarker,
@@ -42,6 +43,21 @@ const REPEATED_CHECK_DELAY_MS = 10 * MINUTE_MS
 /** These would fail the same way after every download of the version. */
 const PERMANENT_FAILURES: ReadonlySet<string> = new Set(['self_check_failed', 'signature_invalid'])
 
+let deliverNow: (() => Promise<void>) | null = null
+
+/** Fetches this version's file without the quiet delay, for a restart the user is about to make. */
+export async function deliverDaemonJitNow(): Promise<void> {
+  // Normally the first terminal shows that this Mac can use it, and the user may not have opened one yet.
+  if (daemonJitHelper()) {
+    noteMacDaemonJitUse({ macosLoginSessionWatch: true })
+  }
+  // A start with the setting off begins delivery only later.
+  if (!deliverNow && getAppEnvironment().isPackaged()) {
+    startDaemonJitDelivery()
+  }
+  await deliverNow?.()
+}
+
 let prestage: ((nextVersion: string) => Promise<void>) | null = null
 
 export async function prestageDaemonJitRuntime(nextVersion: string): Promise<void> {
@@ -64,7 +80,7 @@ async function wasLastCheck(
 /** Fetches the JIT daemon only for installs its switch selects, away from startup. */
 export function startDaemonJitDelivery(): void {
   // A temporary override must not delete downloads that the next launch can use.
-  if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+  if (deliverNow || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return
   }
   const environment = getAppEnvironment()
@@ -250,6 +266,13 @@ export function startDaemonJitDelivery(): void {
     unrefTimer(timer)
   }
 
+  deliverNow = async () => {
+    if (isWanted(current)) {
+      await installOnce(current)
+      // Only a failed Bun start needs it, so the restart does not wait.
+      void prepareFallback()
+    }
+  }
   schedule()
   onStagedBunAotPolicyFetched(schedule)
   onMacDaemonJitUsable(schedule)
@@ -278,5 +301,6 @@ export function startDaemonJitDelivery(): void {
     onStagedBunAotPolicyFetched(null)
     onMacDaemonJitUsable(null)
     prestage = null
+    deliverNow = null
   })
 }

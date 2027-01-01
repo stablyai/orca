@@ -87,7 +87,7 @@ vi.mock('../../../managed-server/activation/orcad-active-readiness', async (orig
 // The guest's answer to the serving probe: alive, ready, its pid, and how it was started.
 vi.mock('../../../managed-server/install/orcad-remote-runtime-control', async (original) => ({
   ...(await original<object>()),
-  execOrcadRemote: async () => {
+  readOrcadRemote: async () => {
     const end = '\n__ORCA_ACTIVE_PROBE_END__\n'
     const id = guest.serverId ? `ORCA_WSL_DISTRO_GUID=${guest.serverId}\n` : ''
     return `LIVE${end}{}${end}77\n__ORCA_WSL_HOST_LAUNCH__\n${id}`

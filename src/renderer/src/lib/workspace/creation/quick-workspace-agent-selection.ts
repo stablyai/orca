@@ -5,7 +5,9 @@ import {
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { resolveQuickWorkspaceAgentSelection } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -19,7 +21,7 @@ import { AGENT_COPY_OPTION_ID } from '../../../../../shared/agent-launch/catalog
 import type { AgentLaunchInputViews } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 
-export type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
+type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
 
 export function composerFolderTarget(
   isFolderWorkspaceTarget: boolean,
@@ -72,6 +74,24 @@ export function composerLaunchWorkspace(props: {
     ...(props.selectedRepoExecutionHostId
       ? { executionHostId: props.selectedRepoExecutionHostId }
       : {})
+  }
+}
+
+/** Launch options for a custom ACP chat agent, which has no terminal launch profile. */
+export function customAgentLaunchInputs(draft: AgentPickerDraft | undefined) {
+  if (!draft) {
+    return {}
+  }
+  const sessionOptions: Record<string, string> = {
+    ...(draft.choices.model ? { model: draft.choices.model } : {}),
+    ...draft.choices.options
+  }
+  if (Object.keys(sessionOptions).length === 0) {
+    return {}
+  }
+  return {
+    launchInputs: { chatSessionOptions: sessionOptions },
+    legacyLaunchInputs: { sessionOptions }
   }
 }
 
@@ -150,7 +170,7 @@ export function quickWorkspaceCopyPickerInputs(
 export function quickWorkspacePickSurface(
   picked: { agent: TuiAgent; draft?: AgentPickerDraft; surface?: AgentPickerSurface },
   copyOf: {
-    agent: TuiAgent | null
+    agent: string | null
     copyId: string | null | undefined
     surface?: AgentPickerSurface
   }
@@ -176,4 +196,33 @@ export function pickerInputsForOtherProject(
   return Object.fromEntries(
     Object.entries(inputs).map(([key, { agentArgs: _otherProject, ...views }]) => [key, views])
   )
+}
+
+/** Built-in agents follow TUI detection and preferences; a custom chat agent has neither, so its host's menu decides. */
+export function resolveComposerQuickAgentSelection(args: {
+  quickAgentOverride: string | null | undefined
+  preferredQuickAgent: TuiAgent | null
+  detectedAgentIds: Iterable<TuiAgent> | null
+  offeredAgentIds: ReadonlySet<TuiAgent> | null
+  /** Picked for this very target, so detection gaps must not swap it. */
+  pickedForTarget: boolean
+  customChatOffered: (agent: string) => boolean
+  disabledTuiAgents?: Iterable<unknown> | null
+  choicePending: (agent: TuiAgent) => boolean
+}): string | null {
+  const { quickAgentOverride, pickedForTarget, choicePending } = args
+  if (typeof quickAgentOverride === 'string' && !isTuiAgent(quickAgentOverride)) {
+    return pickedForTarget || args.customChatOffered(quickAgentOverride)
+      ? quickAgentOverride
+      : args.preferredQuickAgent
+  }
+  return resolveQuickWorkspaceAgentSelection({
+    quickAgentOverride,
+    preferredQuickAgent: args.preferredQuickAgent,
+    detectedAgentIds: args.detectedAgentIds,
+    offeredAgentIds: args.offeredAgentIds,
+    keepUnavailableOverride:
+      pickedForTarget || Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
+    disabledTuiAgents: args.disabledTuiAgents
+  }).quickAgent
 }

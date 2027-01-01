@@ -14,7 +14,7 @@ import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { Repo } from '#shared/repository/repo-types'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 
-export type AgentTerminalLaunchOptions = {
+type AgentTerminalLaunchOptions = {
   agent: TuiAgent
   prompt: string
   title?: string
@@ -31,7 +31,7 @@ export type AgentTerminalLaunchOptions = {
   onStartupPromptCarry?: (carried: boolean) => void
 }
 
-export type AgentTerminalLaunchesHost = {
+type AgentTerminalLaunchesHost = {
   getStore(): RuntimeStore | null
   resolveWorktree(selector: string): Promise<ResolvedWorktree>
   createTerminal(

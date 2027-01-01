@@ -1,11 +1,8 @@
 // A paired machine's own WSL hosts reach this window only through it: when it is removed they retire
 // with it, wherever this window still knows them from (its listing, a status, a project).
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { readRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { readRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../types'
 

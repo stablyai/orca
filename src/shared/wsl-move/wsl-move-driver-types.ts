@@ -10,7 +10,7 @@ import type {
   WslMoveFocusBeforePause,
   WslMoveInitiator
 } from './wsl-move-cutover'
-import type { WslMoveHostDrop } from './wsl-move-host-drop'
+import type { WslMoveConnectWait, WslMoveHostDrop } from './wsl-move-host-drop'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveExportReason } from './wsl-move-export-reason'
@@ -119,6 +119,8 @@ export type WslMovePreview =
       heldByHost: WslMoveRowRef[]
       /** Projects that touch the distro but cannot move, with the reason. */
       refused: WslMoveRefusedProject[]
+      /** Too much for one move with the others: a later move takes them. */
+      later?: WslMoveRowRef[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
       usableUntilRestart?: true
@@ -222,6 +224,8 @@ export type WslMoveResult =
       /** Projects that touch the distro but this move left on this computer, with the reason. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]
+      /** As for the preview. */
+      later?: WslMoveRowRef[]
     }
   | WslMoveRefusal
   | {
@@ -233,6 +237,7 @@ export type WslMoveResult =
       errorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
+      connectWait?: WslMoveConnectWait
     }
   | {
       /** It may have reached the host; the projects stay read-only until the host answers. */
@@ -242,9 +247,12 @@ export type WslMoveResult =
       errorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
+      connectWait?: WslMoveConnectWait
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]
+      /** As for the preview. */
+      later?: WslMoveRowRef[]
     }
 
 /** A project that touches the distro but a move leaves on this computer, with the reason. */

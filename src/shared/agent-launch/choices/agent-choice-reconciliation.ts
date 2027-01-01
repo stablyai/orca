@@ -13,7 +13,7 @@ import {
 import { agentPermissionChoices } from '../permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../catalog/tui-agent'
 
-export type AgentChoiceArgsInput = {
+type AgentChoiceArgsInput = {
   agent: TuiAgent
   userArgs: string
   choices: AgentDedicatedChoices

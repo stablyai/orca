@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   applyAgentCopyById,
   findAgentCopy,
@@ -15,14 +14,14 @@ import type {
 
 /** Accepted renderer intent; route and explicitness remain distinct through admission. */
 export type AgentLaunchChoice = {
-  agent: TuiAgent
+  agent: string
   route: AgentLaunchRoute
   executionHostId?: ExecutionHostId
   requestedSurface?: AgentLaunchSurface
 }
 
 export function resolveAgentMenuSelection(input: {
-  agent: TuiAgent | null
+  agent: string | null
   surface?: AgentLaunchSurface
   preferredSurface?: 'chat'
   settings: (NewTabAgentMenuSettings & AgentCopySettings) | null | undefined

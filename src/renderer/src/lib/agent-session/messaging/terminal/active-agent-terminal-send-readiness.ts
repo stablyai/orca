@@ -1,8 +1,8 @@
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { ActiveAgentNotesSendFailureCode } from './active-agent-note-send-result'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   runtimeFailureCode,
   TERMINAL_RUNTIME_FAILURE_CODES
@@ -10,13 +10,9 @@ import {
 
 export const ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS = 15000
 
-export type TerminalAgentSendReadiness =
-  | 'sendable'
-  | 'no-active-terminal'
-  | 'no-agent'
-  | 'permission'
+type TerminalAgentSendReadiness = 'sendable' | 'no-active-terminal' | 'no-agent' | 'permission'
 
-export type TerminalAgentSendReadinessResult = {
+type TerminalAgentSendReadinessResult = {
   status: TerminalAgentSendReadiness
   code?: ActiveAgentNotesSendFailureCode
 }

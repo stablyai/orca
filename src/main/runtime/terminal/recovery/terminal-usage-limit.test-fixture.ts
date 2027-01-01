@@ -74,7 +74,12 @@ export function makeClaudePty(
   const pty = { ...makePty(), incarnationId: 'process' }
   if (reattached) {
     // Hydration replays the limit before the foreground check settles.
-    recordReattachedLaunch(pty, pty.incarnationId, { launchToken: 'launch', launchConfig: config })
+    recordReattachedLaunch(
+      pty,
+      pty.incarnationId,
+      { launchToken: 'launch', launchConfig: config },
+      'main'
+    )
   } else {
     recordFreshLaunch(pty, { agent, token: 'launch', config })
   }

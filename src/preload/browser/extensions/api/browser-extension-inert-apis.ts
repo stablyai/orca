@@ -1,4 +1,4 @@
-export type BrowserExtensionInertApiContext = 'page' | 'worker' | 'content-script'
+type BrowserExtensionInertApiContext = 'page' | 'worker' | 'content-script'
 
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown

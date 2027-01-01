@@ -3,12 +3,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotGitHubRead } from '@/lib/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import { gitHubMembersOf, type Bot } from '../../../../../shared/bot-types'
-import {
-  gitHubLinkedAccounts,
-  gitHubUserFor
-} from '../../../../../shared/connector-bot-github-contract'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+import { gitHubMembersOf, type Bot } from '#shared/bot-types'
+import { gitHubLinkedAccounts, gitHubUserFor } from '#shared/connector-bot-github-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botGitHubErrorMessage } from './bot-github-copy'
 

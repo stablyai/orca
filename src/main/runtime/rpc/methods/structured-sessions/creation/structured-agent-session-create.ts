@@ -284,6 +284,7 @@ export async function commitStructuredAgentSessionCreate(args: {
 
 export async function createStructuredAgentSessionForWorktree(args: {
   runtime: OrcaRuntimeService
+  seedSource?: 'chat' | 'configured'
   ensureHost: () => Promise<StructuredAgentSessionHost>
   caller: StructuredAgentSessionCaller
   envelope: AgentSessionMutationEnvelope

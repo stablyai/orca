@@ -3,7 +3,11 @@ import {
   type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
-import { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import {
+  customAgentLaunchInputs,
+  quickWorkspacePickerInputs
+} from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { baseChatOptions, type ComposerAgentPick } from './composer-modal-data'
 
 export type ComposerAgentSelection = {
@@ -24,13 +28,15 @@ export function selectComposerAgent(
       : pick[baseChatOptions]
   const launch =
     draft && target?.hostId
-      ? quickWorkspacePickerInputs(
-          draft,
-          entry,
-          parseRoutableExecutionHostId(target.hostId)?.id,
-          agentCopy,
-          defaults
-        )
+      ? pick.agent && !isTuiAgent(pick.agent)
+        ? customAgentLaunchInputs(draft)
+        : quickWorkspacePickerInputs(
+            draft,
+            entry,
+            parseRoutableExecutionHostId(target.hostId)?.id,
+            agentCopy,
+            defaults
+          )
       : undefined
   return { pick: { ...pick, launch, [baseChatOptions]: defaults }, entry, saved: false }
 }

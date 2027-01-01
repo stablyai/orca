@@ -273,6 +273,10 @@ export class ManagedWorktreeCreation {
       branch: worktree.branch,
       ...createdWorktreeLifecycleIdentity(worktree)
     })
+    // Last, because a phone cuts a long text at its end.
+    const warning = [terminalResult.warning, localCreate.companionSetupWarning]
+      .filter(Boolean)
+      .join(' ')
     return {
       worktree: {
         ...worktree,
@@ -295,7 +299,7 @@ export class ManagedWorktreeCreation {
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-      ...(terminalResult.warning ? { warning: terminalResult.warning } : {}),
+      ...(warning ? { warning } : {}),
       ...(localCreate.staleBase ? { staleBase: localCreate.staleBase } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh

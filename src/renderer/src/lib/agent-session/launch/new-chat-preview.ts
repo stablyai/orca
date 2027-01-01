@@ -1,13 +1,12 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 
 type LaunchSeedSettings = GlobalSettings | null | undefined
 
-export function createLaunchSeedSelector(agent: TuiAgent | null, agentCopy?: string) {
+export function createLaunchSeedSelector(agent: string | null, agentCopy?: string) {
   let previous: LaunchSeedSettings
   let seed: ReturnType<typeof structuredLaunchSeedOptions>
   return (settings: LaunchSeedSettings) => {
@@ -30,7 +29,7 @@ export function createLaunchSeedSelector(agent: TuiAgent | null, agentCopy?: str
 export function hostLaunchSeedRequest(
   target: RuntimeClientTarget | null,
   worktree: string | undefined,
-  agent: TuiAgent | null,
+  agent: string | null,
   agentCopy?: string
 ) {
   if (target?.kind !== 'environment' || !worktree || !agent) {

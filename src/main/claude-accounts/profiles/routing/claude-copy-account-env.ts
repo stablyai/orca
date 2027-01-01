@@ -1,3 +1,6 @@
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copy-id'
+import { sameAgentIdentity } from '#shared/agent-status/title/agent-title-owner'
+import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -7,20 +10,49 @@ import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '#shared/shell/launch/environment-overlay'
-import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
-import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
-import { withClaudeProfileTerminalEnv } from './claude-profile-installed-router'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { isAbsolute } from 'node:path'
+
+/** WSL uses its guest's paths and must never expand a tilde against the Windows home. */
+export function absoluteClaudeFolder(folder: string, isWsl: boolean): boolean {
+  return isWsl ? folder.startsWith('/') : isAbsolute(folder)
+}
+
+function configuredFolder(configured: Readonly<Record<string, string>>, isWsl: boolean) {
+  const folder = readEnvironmentVariable(configured, 'CLAUDE_CONFIG_DIR')?.trim()
+  if (!folder) {
+    return undefined
+  }
+  const expanded = isWsl ? folder : expandHomePrefix(folder)
+  return absoluteClaudeFolder(expanded, isWsl) ? expanded : undefined
+}
+
+export function isClaudeCopy(id: string | undefined): boolean {
+  const base = id && agentCopyBase(id)
+  return !!base && sameAgentIdentity(base, 'claude')
+}
+
+/** A relative folder would put login files inside the project, even with no managed profile. */
+export function safeClaudeCopyEnv(
+  env: Record<string, string>,
+  isWsl = false
+): Record<string, string> {
+  return readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR') !== undefined &&
+    !configuredFolder(env, isWsl)
+    ? withoutInheritedClaudeConfigDir(env)
+    : env
+}
 
 /** Only explicit copy settings opt out. A host overlay can itself contain the managed folder. */
 export function claudeCopyAccountEnv(
   configured: Readonly<Record<string, string>> | undefined,
-  env: Record<string, string> | undefined
+  env: Record<string, string> | undefined,
+  isWsl = false
 ): Record<string, string> | undefined {
   if (!configured) {
     return undefined
   }
-  const dir = readEnvironmentVariable(configured, 'CLAUDE_CONFIG_DIR')?.trim()
+  const dir = configuredFolder(configured, isWsl)
   const token = readEnvironmentVariable(configured, 'CLAUDE_CODE_OAUTH_TOKEN')
   if (!dir && !token?.trim()) {
     return undefined
@@ -46,20 +78,4 @@ export function claudeCopyAccountEnv(
     }
   }
   return own
-}
-
-export async function prepareClaudeTerminalAccount(
-  args: { env?: Record<string, string>; launchConfig?: SleepingAgentLaunchConfig },
-  target: ClaudeAccountSelectionTarget,
-  prepare?: (target: ClaudeAccountSelectionTarget) => Promise<ClaudeRuntimeAuthPreparation>
-): Promise<ClaudeRuntimeAuthPreparation | null> {
-  const config = args.launchConfig
-  const own =
-    config?.agentCopy?.startsWith('claude.') && claudeCopyAccountEnv(config.agentEnv, args.env)
-  if (own) {
-    args.env = own
-    return null
-  }
-  args.env = withClaudeProfileTerminalEnv(args.env, target)
-  return prepare ? await prepare(target) : null
 }

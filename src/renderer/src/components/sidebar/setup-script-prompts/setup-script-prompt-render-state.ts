@@ -1,12 +1,12 @@
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   ignoresSharedSetupScripts,
   type SetupScriptPromptInspection
 } from '@/runtime/repo-hooks/setup-script-prompt'
-import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { findRepoForHost, repoOwnsWorktreeHost } from '@/store/repos/repo-host-identity'
 
 export type SetupScriptPromptState = SetupScriptPromptInspection & {

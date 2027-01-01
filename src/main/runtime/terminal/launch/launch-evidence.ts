@@ -1,4 +1,4 @@
-import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copy-id'
+import { isClaudeCopy } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
 import { claudeCopyHasOwnLogin } from '../../../providers/accounts/agent-copy-login'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -6,6 +6,7 @@ import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -26,6 +27,8 @@ export type LaunchEvidence =
       readonly incarnationId: PtyIncarnationId | null
       /** This shell started without a copy's environment. Unknown after a cold reattach. */
       readonly plainShell?: boolean
+      /** The launch command's own exit status; absent when main can't tell. */
+      readonly exitCode?: number
     }
   | {
       readonly kind: 'held'
@@ -46,7 +49,8 @@ export type PtyLaunchFacts = {
 type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
 
 /** The recipe of the Orca launch running in this PTY's process as `agent`; a typed agent gets none.
- *  A wrapper launch (Claude agent teams) reports its wrapped agent, which is still that launch. */
+ *  A wrapper launch (Claude agent teams) reports its wrapped agent, and a resumed custom agent
+ *  launches as Claude but reports its own id; both are still that launch. */
 export function heldLaunchConfig(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
@@ -56,17 +60,13 @@ export function heldLaunchConfig(
     // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
     agent &&
-    sameAgentIdentity(evidence.agent, agent)
+    (sameAgentIdentity(evidence.agent, agent) || customAgentIdOfLaunch(evidence.config) === agent)
     ? evidence.config
     : undefined
 }
 
 function hasOwnClaudeLogin(config: SleepingAgentLaunchConfig | undefined): boolean {
-  if (!config?.agentCopy) {
-    return false
-  }
-  const base = agentCopyBase(config.agentCopy)
-  return !!base && sameAgentIdentity(base, 'claude') && claudeCopyHasOwnLogin(config.agentEnv)
+  return !!config && isClaudeCopy(config.agentCopy) && claudeCopyHasOwnLogin(config.agentEnv)
 }
 
 /** The terminal keeps its launch environment even while the foreground check is pending. */
@@ -167,6 +167,42 @@ export function retireLaunch(
   pty.launchConfig = null
 }
 
+/** A job the shell reports as stopped (Ctrl-Z): 128 plus a stop signal, numbered 17-22 on macOS and Linux. */
+function isStoppedJobStatus(exitCode: number): boolean {
+  return exitCode >= 145 && exitCode <= 150
+}
+
+/** After a command mark retired the launch: the mark that ended a held launch has its status, and
+ *  later marks are other commands'. */
+export function recordLaunchExitCode(
+  pty: PtyLaunchFacts & { launchHasMoreSteps?: boolean },
+  before: LaunchEvidence | undefined,
+  exitCode: number | null,
+  commandStartSeen: boolean
+): void {
+  const gone = pty.launchEvidence
+  if (
+    gone?.kind !== 'gone' ||
+    !gone.incarnationId ||
+    !before ||
+    before.kind === 'unknown' ||
+    before.incarnationId !== gone.incarnationId
+  ) {
+    return
+  }
+  if (before.kind === 'gone') {
+    pty.launchEvidence = { ...gone, exitCode: before.exitCode }
+  } else if (
+    // A mark with no command before it is a first prompt's.
+    commandStartSeen &&
+    !pty.launchHasMoreSteps &&
+    exitCode !== null &&
+    !isStoppedJobStatus(exitCode)
+  ) {
+    pty.launchEvidence = { ...gone, exitCode }
+  }
+}
+
 /** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */
 export function isLaunchGone(pty: PtyLaunchFacts): boolean {
   const evidence = pty.launchEvidence
@@ -202,12 +238,13 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
 }
 
 /** A reattach to process `incarnationId` can't revive or replace what main proved about it. Else a
- *  retired note proves the launch gone; anything else is unknown, returned when a foreground check
- *  of the note may settle it. */
+ *  retired note proves the launch gone; anything else is unknown. Returned when a foreground check
+ *  may settle who runs there now. */
 export function recordReattachedLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | undefined,
-  note: DaemonLaunchNote | null | undefined
+  note: DaemonLaunchNote | null | undefined,
+  source: 'main' | 'pane'
 ): LaunchEvidence | null {
   const current = pty.launchEvidence
   if (current && current.kind !== 'unknown' && current.incarnationId === (incarnationId ?? null)) {
@@ -215,14 +252,15 @@ export function recordReattachedLaunch(
   }
   if (note === null && incarnationId) {
     retireLaunch(pty, incarnationId)
-    return null
+    return pty.launchEvidence ?? null
   }
-  // A finish can beat the foreground read. Keep the token for retirement only.
+  // A finish can beat the foreground read. Keep the token for retirement only. No pane may follow a
+  // main attach to settle a handed-over launch, so there it stays as unsure as any other.
   const pending: LaunchEvidence = {
     kind: 'unknown',
     token: note?.launchToken,
     claudeCopyOwnLogin: hasOwnClaudeLogin(note?.launchConfig),
-    handedOver: note?.handoverPgid !== undefined
+    handedOver: source === 'pane' && note?.handoverPgid !== undefined
   }
   pty.launchEvidence = pending
   return note && incarnationId ? pending : null

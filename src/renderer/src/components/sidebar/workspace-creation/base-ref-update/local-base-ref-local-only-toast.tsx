@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { operationParams, settleLostSync } from './local-base-ref-local-only-sync-calls'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { LocalBaseRefNotUpdatedCard } from './local-base-ref-not-updated-card'
 import { phaseCard, type Phase, type PhaseActions } from './local-base-ref-local-only-phases'
 import {
@@ -13,15 +13,15 @@ import {
   rerenderLocalBaseRefToast,
   retireLocalBaseRefToast
 } from './local-base-ref-toast-lifecycle'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   LocalBaseBranchLocalOnlyCommits,
   LocalBaseRefRefreshResult
-} from '../../../../../../shared/worktree/base-refs/base-ref-drift-types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
 import type {
   LocalBaseBranchSyncResult,
   LocalBaseBranchUndoResult
-} from '../../../../../../shared/worktree/base-refs/local-base-branch-sync'
+} from '#shared/worktree/base-refs/local-base-branch-sync'
 
 export type LocalOnlyToastContext = {
   /** The toast lifecycle key: one card per host, repo and branch. */

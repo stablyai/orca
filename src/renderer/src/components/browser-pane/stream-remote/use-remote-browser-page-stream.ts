@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import {
   areRemoteViewportSizesNear,
   type RemoteBrowserStreamToken,
   type RemoteBrowserViewportSize
 } from './stream/remote-browser-stream-tokens'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import { getBrowserViewportPreset } from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import { useRemoteBrowserStreamActivation } from './stream/use-remote-browser-stream-activation'
 import {
   createRemoteBrowserFrameDecodePacer,

@@ -1,3 +1,4 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -73,7 +74,7 @@ export function NewWorkspaceComposerAgentSection({
           defaultTuiAgent={defaultTuiAgent}
           onSetDefaultAgent={onSetDefaultAgent}
         />
-        {quickAgent && onAgentCopyChange ? (
+        {quickAgent && isTuiAgent(quickAgent) && onAgentCopyChange ? (
           <ComposerAgentCopyChoice
             agent={quickAgent}
             value={agentCopy ?? null}

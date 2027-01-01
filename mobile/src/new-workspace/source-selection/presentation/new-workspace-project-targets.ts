@@ -1,15 +1,15 @@
-import type { Repo } from '../../../../../src/shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getProjectIdentityKey,
   getProjectProviderIdentity
-} from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
-import { getRepoHostIdentity } from '../../../../../src/shared/repository/repo-host-identity'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import { getTranslatedHostContextLabel } from '../../../worktree/row-presentation/worktree-host-context-labels'

@@ -1,19 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-  type TextInputInstance
-} from 'react-native'
+import { FlatList, Pressable, Text, View, type TextInputInstance } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   isBlockingJiraUrlIntent,
   type SmartWorkspaceSourceRow as SourceRow,
   type SmartNameMode
-} from '../../../../../src/shared/new-workspace/smart-workspace-source-results'
+} from '#shared/new-workspace/smart-workspace-source-results'
 import {
   MR_STATE_FILTER_OPTIONS,
   resolveAvailableSmartModes,
@@ -31,6 +24,7 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../../components/bottom-drawer/sheet-top-fade'
 import { smartWorkspaceSourceDrawerStylesSheet } from './smart-workspace-source-drawer-styles'
 import { TextField } from '../../../components/composer-input/TextField'
 import { SmartSourceModeIcon } from './SmartSourceModeIcon'
@@ -38,7 +32,9 @@ import { SmartWorkspaceSourceRow } from './SmartWorkspaceSourceRow'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { runAfterInteractions } from '../../../platform/after-interactions'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { RisenSheetRows } from '../../../components/bottom-drawer/second-tap-guard'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
+import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../../components/list/SearchScroll'
 
 // Delay focus like MobileSearchField: native autoFocus may not raise keyboard during drawer animation.
 const SOURCE_INPUT_FOCUS_DELAY_MS = 120
@@ -110,6 +106,7 @@ export function SmartWorkspaceSourceDrawer({
   // Its own text: a search is not a workspace name until it is chosen as one.
   const [query, setQuery] = useState('')
   const inputRef = useSourceSearchFocus(visible)
+  const list = useRef<FlatList<(typeof rows)[number]>>(null)
   // Reseed only on open so a recreated availability object cannot reset the picked mode.
   const [wasVisible, setWasVisible] = useState(visible)
   if (wasVisible !== visible) {
@@ -134,6 +131,7 @@ export function SmartWorkspaceSourceDrawer({
 
   const {
     rows: results,
+    rowsPending,
     loading,
     error,
     needsGitHubRemote,
@@ -269,13 +267,13 @@ export function SmartWorkspaceSourceDrawer({
             }
             trailing={
               page
-                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
-                : { label: t('common.done', 'Done'), onPress: finish }
+                ? { label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), symbol: 'check', onPress: finish }
             }
           />
         </View>
 
-        <RisenSheetRows style={styles.results}>
+        <View style={styles.results}>
           {crossRepoPrompt ? (
             <View style={styles.crossRepo}>
               <Text style={styles.crossRepoText}>
@@ -292,12 +290,14 @@ export function SmartWorkspaceSourceDrawer({
                 <Pressable
                   style={({ pressed }) => [styles.crossRepoDismiss, pressed && pressedStyle]}
                   onPress={dismissCrossRepoPrompt}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.crossRepoDismissText}>{t('common.cancel', 'Cancel')}</Text>
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.crossRepoSwitch, pressed && pressedStyle]}
                   onPress={() => void handleAcceptCrossRepo()}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.crossRepoSwitchText}>
                     {t(
@@ -336,19 +336,18 @@ export function SmartWorkspaceSourceDrawer({
           ) : null}
 
           <FlatList
+            ref={list}
             data={rows}
             keyExtractor={(row) => row.value}
             style={[styles.list, rows.length === 0 && styles.listEmpty]}
             contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
+            {...dragDismissesKeyboard()}
             nestedScrollEnabled
             ItemSeparatorComponent={SourceRowSeparator}
             ListFooterComponent={
               loading ? (
-                <View style={styles.loading}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                </View>
+                <WaitSpinner style={styles.loading} />
               ) : showEmpty ? (
                 <Text style={styles.empty}>
                   {emptyHint ||
@@ -367,7 +366,14 @@ export function SmartWorkspaceSourceDrawer({
               <SmartWorkspaceSourceRow row={item} onPress={() => handleSelectRow(item)} />
             )}
           />
-        </RisenSheetRows>
+          <SearchScroll
+            key={`${effectiveMode} ${mrStateFilter}`}
+            query={query}
+            list={list}
+            rowsPending={rowsPending}
+          />
+          <SheetTopFade list={list} />
+        </View>
 
         <View style={styles.dock}>
           {effectiveMode === 'gitlab' ? (
@@ -383,6 +389,8 @@ export function SmartWorkspaceSourceDrawer({
                       pressed && pressedStyle
                     ]}
                     onPress={() => setMrStateFilter(option.id)}
+                    accessibilityRole="radio"
+                    aria-checked={selected}
                   >
                     <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
                       {option.label(t)}
@@ -394,7 +402,7 @@ export function SmartWorkspaceSourceDrawer({
           ) : null}
 
           {page ? null : (
-            <View style={styles.tabRow}>
+            <View style={styles.tabRow} accessibilityRole="tablist">
               {modeTabs.map((option) => {
                 const selected = option.id === effectiveMode
                 const tint = selected ? colors.textPrimary : colors.textSecondary
@@ -407,6 +415,8 @@ export function SmartWorkspaceSourceDrawer({
                       pressed && pressedStyle
                     ]}
                     onPress={() => setMode(option.id)}
+                    accessibilityRole="tab"
+                    aria-selected={selected}
                   >
                     <SmartSourceModeIcon icon={option.icon} color={tint} />
                     <Text style={[styles.tabText, selected && styles.tabTextSelected]}>

@@ -8,6 +8,8 @@ import type { AntigravityNativeCredential } from './native-credential-codec'
 
 export const ANTIGRAVITY_CREDENTIAL_CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
+/** The credential store refused the write, so the login it held is unchanged. */
+export class AntigravityCredentialWriteRefused extends Error {}
 export const MAX_ANTIGRAVITY_CREDENTIAL_BYTES = 64 * 1024
 export const PRIVATE_STAGE_ERROR =
   'Antigravity could not prepare a private credential staging directory.'

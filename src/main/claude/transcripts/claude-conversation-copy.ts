@@ -3,7 +3,7 @@ import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-sess
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { claudeCopyAccountEnv } from '../../claude-accounts/profiles/routing/claude-copy-account-env'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { AgentConversationNotCopiedError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
@@ -24,8 +24,9 @@ export async function copyClaudeConversation(
     checkpoint?.rootMessage?.sessionId ??
     checkpoint?.throughMessage?.sessionId
   const unavailable = () =>
-    new AgentConversationCopyError(
-      'Claude could not find the saved context for this response. Open the source chat and try again.'
+    new AgentConversationNotCopiedError(
+      'Claude could not find the saved context for this response. Open the source chat and try again.',
+      'savedConversationMissing'
     )
   if (!checkpoint || !sourceSessionId) {
     throw unavailable()

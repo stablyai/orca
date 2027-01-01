@@ -5,8 +5,8 @@ import type { E2EEKeypair } from '../rpc/server/pairing/e2ee-keypair'
 import type { PushHostChallenge, PushHostProofContext } from './push-host-proof'
 
 const encoder = new TextEncoder()
-export const PUSH_PROOF_DOMAIN = 'orca-push-host-proof/v1'
-export const PUSH_CHALLENGE_DOMAIN = 'orca-push-host-challenge/v1'
+const PUSH_PROOF_DOMAIN = 'orca-push-host-proof/v1'
+const PUSH_CHALLENGE_DOMAIN = 'orca-push-host-challenge/v1'
 
 function concat(parts: readonly Uint8Array[]): Uint8Array {
   const output = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0))
@@ -50,7 +50,7 @@ export type PushTranscriptInput = {
   hostKey: Uint8Array
 }
 
-export function buildPushTranscript(input: PushTranscriptInput): Uint8Array {
+function buildPushTranscript(input: PushTranscriptInput): Uint8Array {
   return concat([
     field('protocol', text(PUSH_PROOF_DOMAIN)),
     field('version', new Uint8Array([1])),
@@ -65,7 +65,7 @@ export function buildPushTranscript(input: PushTranscriptInput): Uint8Array {
   ])
 }
 
-export function pushAckProof(secret: Uint8Array, transcript: Uint8Array): string {
+function pushAckProof(secret: Uint8Array, transcript: Uint8Array): string {
   return createHmac('sha256', secret)
     .update(text(`${PUSH_PROOF_DOMAIN}\0ack\0`))
     .update(transcript)

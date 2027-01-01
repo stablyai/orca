@@ -1,7 +1,7 @@
 /** Translate scheduler work into counters: legacy requests/dedupe/discards belong to an authority, never one stable host key. */
 
-import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
-import type { StableAutomationCatalogRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
+import type { StableAutomationCatalogRef } from '#shared/automations/ownership/automation-owner-ref'
 import {
   automationAuthorityCatalogKey,
   type AutomationHostQuerySupport
@@ -14,7 +14,7 @@ import {
   type AutomationHostRequestTransport
 } from './automation-host-diagnostics'
 
-export type AutomationHostRequestInstrumentation = {
+type AutomationHostRequestInstrumentation = {
   /** Wall clock for request duration; kept apart from the scheduler's fake-time `now`. */
   startedAt: () => number
   /** Called where the request is sent, not where it is queued: a cancelled job never counts. */

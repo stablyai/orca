@@ -1,4 +1,4 @@
-import { prepareClaudeTerminalAccount } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { prepareClaudeTerminalAccount } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
@@ -10,7 +10,7 @@ import { getProvider } from '../../../providers/pty/registry'
 import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 
 export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args

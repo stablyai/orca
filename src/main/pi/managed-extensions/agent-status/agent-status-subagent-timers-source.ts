@@ -1,5 +1,5 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 
 export function runTimers(
   kind: PiAgentKind,

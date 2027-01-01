@@ -15,13 +15,20 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
     '{{distro}} stopped while Orca was setting it up. Add it again to start it.',
   distroUnverifiable:
     'WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.',
+  setUpCommandFailed: 'Orca couldn’t finish setting up {{distro}}. Try again.',
+  setUpCommandUnanswered:
+    '{{distro}} didn’t answer in time while Orca was setting it up. Try again.',
   distroListUnavailable:
     'Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.',
   wsl1: '{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}',
   notRegistered:
     '{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.',
-  sshManaged:
-    '{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.',
+  serverManagedOverSsh:
+    'Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which this computer manages over SSH. You can find that server in Settings → Remote Orca Servers. To use a WSL host instead, save your open files on that server and close its terminals and chat tabs. Then choose Stop… for it and add {{distro}} again. Its projects and chats stay in the distro. Tabs and unsaved editor text saved on this computer for that server are lost.',
+  serverPairedByLink:
+    'Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which you paired with this computer. You can find that server in Settings → Remote Orca Servers.',
+  serverSavedHere:
+    'Orca can’t set up a WSL host in {{distro}} while its Orca server is saved on this computer as “{{server}}”.',
   nodeDownload:
     'Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.',
   nodeDownloadMirrorTried:
@@ -43,8 +50,24 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
     other: 'Could not restart the Orca server in {{distro}} after {{count}} attempts'
   },
   serviceUnconfirmed: 'The WSL service did not confirm whether the distro runs.',
+  distroStoppedMeanwhile:
+    '{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.',
+  removeCommandFailed: 'Orca couldn’t confirm that its server in {{distro}} stopped.',
+  removeCommandUnanswered: '{{distro}} didn’t answer in time while Orca was stopping its server.',
   peerCheckFailed:
     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
+  restartChatsRunning: {
+    one: 'Nothing was ended: this host still has {{count}} running chat. Close it first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.',
+    other:
+      'Nothing was ended: this host still has {{count}} running chats. Close them first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.'
+  },
+  restartCountUnanswered:
+    'Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.',
+  removeChatsRunning: {
+    one: 'Orca didn’t remove the host and ended nothing: it still has {{count}} running chat. Close the chat, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.',
+    other:
+      'Orca didn’t remove the host and ended nothing: it still has {{count}} running chats. Close the chats, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.'
+  },
   removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',
   serverIdentityReset:
     'It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.',
@@ -111,7 +134,7 @@ function fillWslHostCopy(template: string, values: WslHostCopyParams): string {
 }
 
 /** Commands stay out of translation; they derive from the distro on both sides. */
-export function wslHostAddRefusalValues(
+function wslHostAddRefusalValues(
   code: WslHostAddRefusalCode,
   params: WslHostCopyParams
 ): WslHostCopyParams {

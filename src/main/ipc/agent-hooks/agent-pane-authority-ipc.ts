@@ -14,7 +14,7 @@ export type AgentStatusNotifyRegistrar = {
   removeAllListeners?(channel: string): void
 }
 
-export type AgentPaneAuthorityOwnership = {
+type AgentPaneAuthorityOwnership = {
   ownsPty: (paneKey: string, ptyId: string) => boolean
 }
 

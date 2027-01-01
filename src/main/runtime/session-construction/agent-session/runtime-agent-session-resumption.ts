@@ -21,6 +21,7 @@ import {
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
   agentLaunchQuotingShell,
@@ -43,7 +44,7 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 
-export type RuntimeAgentSessionResumptionHost = {
+type RuntimeAgentSessionResumptionHost = {
   getStore(): RuntimeStore | null
   getLocalProvider(): IPtyProvider | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
@@ -159,9 +160,6 @@ export class RuntimeAgentSessionResumption {
       canonicalWorktreeId: workspace.id
     })
     const savedSettings = store.getSettings()
-    if (!isTuiAgentEnabled(request.agent, savedSettings.disabledTuiAgents)) {
-      throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
-    }
     // A copy resumes with its own launch setup; one deleted since refuses before any terminal exists.
     const copyId = request.launchPreferences?.agentCopy
     const copy = copyId ? findAgentCopy(savedSettings, copyId) : undefined
@@ -178,6 +176,13 @@ export class RuntimeAgentSessionResumption {
       request.resumeOrigin === 'saved'
         ? this.savedRestoreRecipe(workspace.id, request, settings)
         : undefined
+    // Turning off built-in Claude leaves custom agents on.
+    if (
+      !customAgentIdOfLaunch(restored) &&
+      !isTuiAgentEnabled(request.agent, settings.disabledTuiAgents)
+    ) {
+      throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
+    }
     const installedCommand =
       request.agent === 'opencode2' &&
       !restored?.agentCommand?.trim() &&

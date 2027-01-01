@@ -2,7 +2,7 @@
 // every read, so it never reads on its own). Continue waits until the text reads as a bot link.
 import { useRef, useState } from 'react'
 import { Text } from 'react-native'
-import { parseBotShareId } from '../../../../src/shared/skills/sharing/skill-share-link'
+import { parseBotShareId } from '#shared/skills/sharing/skill-share-link'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

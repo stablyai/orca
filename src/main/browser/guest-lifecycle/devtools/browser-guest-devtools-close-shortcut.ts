@@ -1,5 +1,5 @@
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import type { KeybindingInput, KeybindingOverrides } from '../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingInput, KeybindingOverrides } from '#shared/keybindings/types'
 
 /** Cmd/Ctrl+W in a page's DevTools, docked or in their own window, closes DevTools, not the tab. */
 export function installGuestDevToolsCloseShortcut(args: {

@@ -646,7 +646,10 @@ it('limits both directions of a copy switch by agent, copy, chat and queued pick
           })
           const expected = limit(limit(supported(setting), supported(permission)), supported(chat))
           for (const pick of [undefined, ...modes]) {
-            const result = handoff.queuedPickPermissionMode(agent, pick, record, configured)
+            const result = handoff.queuedPickPermissionMode(agent, pick, record, {
+              agents: { definition: () => null },
+              configuredPermissionMode: configured
+            })
             expect
               .soft(result, [agent, setting, permission, chat, pick].join('/'))
               .toBe(pick ? limit(expected, supported(pick)) : expected)
@@ -678,7 +681,12 @@ it('keeps a bot pin on a returning copy without a permission and honors a strict
       })
     })
     expect
-      .soft(handoff.queuedPickPermissionMode('claude', 'full-access', record, configured))
+      .soft(
+        handoff.queuedPickPermissionMode('claude', 'full-access', record, {
+          agents: { definition: () => null },
+          configuredPermissionMode: configured
+        })
+      )
       .toBe('ask')
   }
 })
@@ -698,7 +706,19 @@ it('does not turn Own into Full access away from a copy or after an agent with n
     agentCopy: 'claude.work',
     permissionMode: 'own'
   })
-  expect.soft(handoff.queuedPickPermissionMode('codex', undefined, record, configured)).toBe('own')
+  expect
+    .soft(
+      handoff.queuedPickPermissionMode('codex', undefined, record, {
+        agents: { definition: () => null },
+        configuredPermissionMode: configured
+      })
+    )
+    .toBe('own')
   const pi = { ...record, provider: 'pi', permissionMode: undefined }
-  expect(handoff.queuedPickPermissionMode('claude', undefined, pi, configured)).toBe('own')
+  expect(
+    handoff.queuedPickPermissionMode('claude', undefined, pi, {
+      agents: { definition: () => null },
+      configuredPermissionMode: configured
+    })
+  ).toBe('own')
 })

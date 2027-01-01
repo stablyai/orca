@@ -1,4 +1,4 @@
-import type { QueuedEditLeaseLoss } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-lease'
+import type { QueuedEditLeaseLoss } from '#shared/native-chat/input/queued-messages/queued-message-edit-lease'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { createMobileQueuedEdit } from './mobile-queued-message-edit-open'
 import {
@@ -10,14 +10,14 @@ import {
   useRef,
   useState
 } from 'react'
-import { agentSessionSendBodyFingerprint } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { queuedMessageWithEdit } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   mobileQueuedEditValueKey,
   snapshotMobileQueuedEditInputs
 } from './mobile-queued-message-edit-value'
 import { settleMobileQueuedEdit } from './mobile-queued-message-edit-outcome'
-import { queuedEditPublicationKey } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-publication'
+import { queuedEditPublicationKey } from '#shared/native-chat/input/queued-messages/queued-message-edit-publication'
 import { startMobileQueuedEditLease } from './mobile-queued-message-edit-lease'
 import {
   useMobileNativeChatDraftInputs,

@@ -3,7 +3,7 @@ import type {
   AgentLaunchResult,
   AgentLaunchTarget,
   AgentLaunchModeReceipt
-} from '../../shared/agent-launch/contracts/agent-launch-intent'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
 import type { RuntimeKey } from '../runtime/construction/runtime-key'
 import type { AgentLaunchModeVocabulary } from './agent-launch-mode'
 import type { readAgentLaunchModeSettings } from './agent-launch-mode-settings'

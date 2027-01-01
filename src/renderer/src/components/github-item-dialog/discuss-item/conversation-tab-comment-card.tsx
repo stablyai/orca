@@ -14,10 +14,10 @@ import {
 import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { CommentCodeContext } from '@/components/github/CommentCodeContext'
 import { CommentReactions } from '@/components/github/CommentReactions'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
@@ -26,7 +26,7 @@ import { useGitHubReplyBox } from '@/components/github/use-unsent-github-text'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-export type ConversationCommentCardContext = {
+type ConversationCommentCardContext = {
   repoPath: string | null
   repoId: string | undefined
   sourceContext?: TaskSourceContext | null
@@ -43,7 +43,7 @@ export type ConversationCommentCardContext = {
   handleReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }
 
-export function renderCommentCard(
+function renderCommentCard(
   comment: PRComment,
   isReply = false,
   ctx: ConversationCommentCardContext,

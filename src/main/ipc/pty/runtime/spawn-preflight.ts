@@ -1,4 +1,5 @@
-import { prepareClaudeTerminalAccount } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { prepareClaudeTerminalAccount } from '../../../claude-accounts/runtime-auth/pane-launch-account'
+import { withManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -155,6 +156,7 @@ export async function prepareRuntimePtySpawn(
   }
   const hostEnv = await resolvePtySpawnHostEnv({
     savedRestore: args.resumeOrigin === 'saved' && !codexAccountRestart,
+    isRemote: Boolean(args.connectionId),
     savedCodexAccountId: codexAccountRestart ? undefined : ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
@@ -195,6 +197,8 @@ export async function prepareRuntimePtySpawn(
         droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ?? args.launchConfig.agentCommand
     }
   }
+  args.launchConfig = withManagedDataAccount(args.launchConfig, hostEnv.dataAccountId)
+  ctx.dataAccountAttachOnly = hostEnv.dataAccountAttachOnly
   ctx.launchCommand = hostEnv.launchCommand
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable

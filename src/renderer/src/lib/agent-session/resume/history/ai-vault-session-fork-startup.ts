@@ -1,7 +1,7 @@
 import {
   parseExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   assertAiVaultCopiedSessionStoreAllowed,
   chatForkLaunchSettings,
@@ -9,7 +9,7 @@ import {
   buildAiVaultLocalResumeStartup,
   type AiVaultResumeLaunchSettings,
   type AiVaultResumeStartup
-} from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+} from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import {
   resolveAiVaultResumeHost,
   type AiVaultResumeWorktreeArgs

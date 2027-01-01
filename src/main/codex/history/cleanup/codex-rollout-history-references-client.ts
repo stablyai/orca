@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -163,9 +163,10 @@ export function createCodexRolloutHistoryReferencesClient(
   }
 
   return {
-    scan: async (homes) => {
+    scan: async (homes, imported = []) => {
       signal.throwIfAborted()
-      const key = homes.join('\0')
+      const roots = [...homes, ...imported]
+      const key = roots.join('\0')
       const cached = scannedHomes.get(key)
       if (cached !== undefined) {
         if (cached.absentRoots.length === 0 || !(await anyRootAppeared(cached.absentRoots))) {
@@ -173,13 +174,13 @@ export function createCodexRolloutHistoryReferencesClient(
         }
         scannedHomes.delete(key)
       }
-      const absentBefore = await findAbsentRoots(homes)
+      const absentBefore = await findAbsentRoots(roots)
       cachedReasons = null
-      let complete = (await call({ op: 'scan', homes })) === true
-      const absentAfter = await findAbsentRoots(homes)
+      let complete = (await call({ op: 'scan', homes, imported })) === true
+      const absentAfter = await findAbsentRoots(roots)
       // If a root was absent before scan and appeared during scan, re-scan once so the worker walks it.
       if (absentBefore.some((root) => !absentAfter.includes(root))) {
-        complete = (await call({ op: 'scan', homes })) === true && complete
+        complete = (await call({ op: 'scan', homes, imported })) === true && complete
       }
       scannedHomes.set(key, { complete, absentRoots: absentAfter })
       return complete

@@ -33,6 +33,7 @@ it.each([
   function Queue() {
     pageInput = useMobileBrowserPageInputQueue({
       mountedRef: { current: true },
+      refusesInput: () => false,
       sendText: async (text) => {
         if (text === 'first') {
           return firstSend.promise

@@ -1,5 +1,5 @@
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { isDelayedUpdatePending } from '#shared/updater/update-delay'
 
 export type UpdateStatusLine =
   | { kind: 'none' }
@@ -17,7 +17,7 @@ export type UpdateStatusLine =
   | { kind: 'install-blocked' }
   | { kind: 'failed'; phase: 'check' | 'update' }
 
-export type UpdateStatusActionKind =
+type UpdateStatusActionKind =
   | 'check'
   | 'skip-delay'
   | 'download'
@@ -28,10 +28,10 @@ export type UpdateStatusActionKind =
   | 'quit'
   | 'none'
 
-export type UpdateStatusAction = { kind: UpdateStatusActionKind; busy: boolean; disabled: boolean }
+type UpdateStatusAction = { kind: UpdateStatusActionKind; busy: boolean; disabled: boolean }
 
 /** Text kept behind "Show details" so the status line stays one short line. */
-export type UpdateStatusDetails =
+type UpdateStatusDetails =
   | 'message'
   | 'install-block'
   | 'unsupported-system'

@@ -1,4 +1,4 @@
-import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../../network/main-session-fetch'
 import { measureRelayRegionDecision } from './relay-region-decision'
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -85,7 +85,7 @@ export class RelayRegionPreferenceResolver {
     return measureRelayRegionDecision(window, {
       diagnosticOverride: Boolean(this.overrideRegion()),
       now: this.options.now ?? Date.now,
-      measure: () => this.probeCatalog(this.options.fetch ?? mainSessionFetch)
+      measure: () => this.probeCatalog(this.options.fetch ?? cloudSessionFetch)
     })
   }
 
@@ -144,7 +144,7 @@ export class RelayRegionPreferenceResolver {
       reason: 'catalog-unavailable'
     }
     try {
-      const fetch = this.options.fetch ?? mainSessionFetch
+      const fetch = this.options.fetch ?? cloudSessionFetch
       const probe = this.createProbe(fetch)
       const reports = await this.probeCatalog(fetch, () => this.logSelfHeal(outcome))
       const best = bestMeasurement(measuredRegions(reports))
@@ -176,7 +176,7 @@ export class RelayRegionPreferenceResolver {
     previous: RelayRegionCache | null,
     now: number
   ): Promise<RelayRegion | undefined> {
-    const fetch = this.options.fetch ?? mainSessionFetch
+    const fetch = this.options.fetch ?? cloudSessionFetch
     // Refresh reports catalog failure as no hint; self-heal reports its separate outcome.
     const reports = await this.probeCatalog(fetch, () =>
       this.log(relayRegionCatalogFailureEvent(this.options.directorUrl))

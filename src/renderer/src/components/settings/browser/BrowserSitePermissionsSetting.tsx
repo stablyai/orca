@@ -1,6 +1,7 @@
 // @protected-copy: saved site permission choices.
 import { useEffect, useState } from 'react'
-import type { BrowserSessionProfile } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { toast } from 'sonner'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   BROWSER_SITE_PERMISSIONS,
   browserExternalAppPermissionScheme,
@@ -8,7 +9,7 @@ import {
   isBrowserSitePermissionDecision,
   type BrowserSitePermissionEntry,
   type BrowserSitePermissionKey
-} from '../../../../../shared/browser/site-settings/browser-site-permission'
+} from '#shared/browser/site-settings/browser-site-permission'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import {
@@ -21,7 +22,7 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup
 import { cn } from '@/lib/class-names'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
@@ -151,15 +152,30 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
         permission,
         decision: isBrowserSitePermissionDecision(value) ? value : null
       })
-      .then((nextEntries) =>
+      .then(({ entries: nextEntries, saved }) => {
         // Late writes must not replace the newly selected profile’s rows.
         setLoaded((current) =>
           current?.profileId === writtenProfileId
             ? { profileId: writtenProfileId, entries: nextEntries }
             : current
         )
-      )
-      .catch(() => {})
+        if (!saved) {
+          toast.error(
+            t(
+              'settings.browser.sitePermissions.unsaved',
+              "This change applies now but couldn't be saved. It may be lost when you quit Orca."
+            )
+          )
+        }
+      })
+      .catch(() => {
+        toast.error(
+          t(
+            'settings.browser.sitePermissions.changeFailed',
+            "Couldn't change this permission. Try again."
+          )
+        )
+      })
   }
 
   return (

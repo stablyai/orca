@@ -8,6 +8,8 @@ import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agen
 import {
   composerLaunchWorkspace,
   pickerDraftForOtherProject,
+  customAgentLaunchInputs,
+  resolveComposerQuickAgentSelection,
   pickerInputsForOtherProject,
   quickWorkspacePickerInputs,
   withQuickWorkspaceAgentCopy
@@ -24,10 +26,7 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
-import {
-  pickQuickWorkspaceAgent,
-  resolveQuickWorkspaceAgentSelection
-} from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
+import { pickQuickWorkspaceAgent } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   pickForCopy,
@@ -39,6 +38,8 @@ import {
   type ComposerAgentPick,
   type ComposerModalData
 } from './composer-modal-data'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 
 /** Older drafts only identify the owner through their original placement. */
@@ -89,6 +90,14 @@ function restoredChatEntry(pick: ComposerAgentPick | undefined, model: NewTabAge
     (agent) => agent,
     model.defaultTuiAgent
   ).find((row) => row.agent === pick.agent)
+}
+
+/** A loading menu may still list it, so only a settled one rules it out. */
+function customChatOffered(model: NewTabAgentMenuModel, agent: string): boolean {
+  return (
+    model.state === 'loading' ||
+    model.rows.some((row) => row.kind === 'chat' && row.custom === true && row.agent === agent)
+  )
 }
 
 /** Which agent the create form would start, from the user's pick or the settled default. */
@@ -144,6 +153,7 @@ export function useComposerQuickAgent(
     choicePending
   )
   const projectId = noProject.active ? null : cardProps.selectedProjectId
+  const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
   const hostId = agentRows?.target.workspace.executionHostId
   const repoId = agentRows?.target.workspace.repoId
   const original = quickAgentPick?.target
@@ -171,18 +181,22 @@ export function useComposerQuickAgent(
   // Detection can briefly omit the picked CLI; selectionFor blocks Create until it returns.
   const pickedForTarget = !saved && pickIsForTarget
   // Derived, never stored: a fallback must not erase the pick.
-  const { quickAgent } = resolveQuickWorkspaceAgentSelection({
+  const quickAgent = resolveComposerQuickAgentSelection({
     quickAgentOverride,
     preferredQuickAgent,
     detectedAgentIds,
     offeredAgentIds,
-    keepUnavailableOverride:
-      pickedForTarget || Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
-    disabledTuiAgents: hostDisabled
+    pickedForTarget,
+    customChatOffered: (agent) => agentRows !== null && customChatOffered(observation.model, agent),
+    disabledTuiAgents: hostDisabled,
+    choicePending
   })
   const chipAgentIds =
     offeredAgentIds &&
-    new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
+    new Set([
+      ...offeredAgentIds,
+      ...(quickAgent && isTuiAgent(quickAgent) && choicePending(quickAgent) ? [quickAgent] : [])
+    ])
   // A fallback agent must neither use nor erase the user's setup for this destination.
   const scopedPick = useMemo((): ComposerAgentPick | undefined => {
     if (!quickAgentPick) {
@@ -191,7 +205,11 @@ export function useComposerQuickAgent(
     const { agent, agentCopy, surface, draft, launch } = quickAgentPick
     // A recipe or pending project can have a copy pick before it has a host.
     if (agentCopy && !original?.hostId && original?.projectId === projectId && !target) {
-      return { agent, agentCopy, target: original }
+      return { agent, agentCopy, surface, target: original }
+    }
+    // A VM has no host to compare yet; provisioning checks whether it can open the picked surface.
+    if (startsVm && !target) {
+      return { agent, surface }
     }
     if (!target || (!pickIsForTarget && !pickIsForHost)) {
       return { agent }
@@ -201,7 +219,10 @@ export function useComposerQuickAgent(
     }
     const executionHostId = parseRoutableExecutionHostId(target.hostId)?.id
     const inputs =
-      launch ?? quickWorkspacePickerInputs(draft, undefined, executionHostId, agentCopy)
+      launch ??
+      (isTuiAgent(agent)
+        ? quickWorkspacePickerInputs(draft, undefined, executionHostId, agentCopy)
+        : customAgentLaunchInputs(draft))
     return {
       agent,
       agentCopy,
@@ -211,9 +232,11 @@ export function useComposerQuickAgent(
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
       launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
-  }, [quickAgentPick, target, pickIsForTarget, pickIsForHost, original, projectId])
+  }, [quickAgentPick, startsVm, target, pickIsForTarget, pickIsForHost, original, projectId])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
-  const quickAgentSurface = activePick?.surface
+  // A pick from another host drops its surface, but a custom agent only runs as a chat.
+  const quickAgentSurface =
+    activePick?.surface ?? (quickAgent && !isTuiAgent(quickAgent) ? 'chat' : undefined)
   const agentCopy = activePick?.agentCopy ?? null
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface, {
     copyId: agentCopy
@@ -222,10 +245,16 @@ export function useComposerQuickAgent(
     () => withQuickWorkspaceAgentCopy(activePick?.launch ?? {}, agentCopy),
     [activePick, agentCopy]
   )
+  const { choice } = launchSelection
+  const rememberPick = useCallback(
+    (chatModel: string | undefined) =>
+      !agentCopy && rememberNewChatPick(choice, activePick?.launch?.launchInputs, chatModel),
+    [activePick, choice, agentCopy]
+  )
 
   const handleQuickAgentChange = useCallback(
     (
-      agent: TuiAgent | null,
+      agent: string | null,
       surface?: AgentLaunchSurface,
       draft?: AgentPickerDraft,
       entry?: AgentPickerEntry
@@ -277,11 +306,12 @@ export function useComposerQuickAgent(
     chipAgentIds,
     pickerDraft: activePick?.draft,
     readPickerInputs,
+    rememberPick,
     launchSelection,
     handleQuickAgentChange,
     agentCopy,
     onAgentCopyChange: (copy: string | null) => {
-      if (!quickAgent) {
+      if (!quickAgent || !isTuiAgent(quickAgent)) {
         return
       }
       const draft = activePick?.draft

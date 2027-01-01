@@ -10,7 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
@@ -19,7 +19,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { prepareClaudeTerminalAccount } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { prepareClaudeTerminalAccount } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import {
   claudeProfileHistoryDirs,
   installClaudeProfileRouter
@@ -282,6 +282,26 @@ it('routes only terminals with their own Claude account outside the managed prof
   expect(await terminal({}, 'claude.plain')).toMatchObject({ CLAUDE_CONFIG_DIR: configDir })
   expect(await terminal(folder)).toMatchObject({ CLAUDE_CONFIG_DIR: configDir })
 })
+
+it.each([
+  ['work', 'host', false],
+  ['~/work', 'host', true],
+  ['~/work', 'wsl', false]
+] as const)(
+  'routes a copy folder %s on %s only when absolute there',
+  async (folder, runtime, own) => {
+    const { configDir, prepare } = managedClaudeProfile()
+    const agentEnv = { CLAUDE_CONFIG_DIR: folder }
+    const args = {
+      env: { ...agentEnv },
+      launchConfig: { agentCopy: 'claude.work', agentEnv, agentArgs: '' }
+    }
+    const auth = await prepareClaudeTerminalAccount(args, { runtime }, prepare)
+    expect({ ...args.env, ...auth?.envPatch }.CLAUDE_CONFIG_DIR).toBe(
+      own ? `${homedir()}/work` : configDir
+    )
+  }
+)
 
 it('carries Claude history to a copy and back without losing intervening turns', async () => {
   const { root, configDir } = managedClaudeProfile()

@@ -1,3 +1,4 @@
+import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
@@ -204,4 +205,15 @@ export const testAnswer = (
   messageId,
   queued: false,
   fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose, filledAt: Date.now() }
+})
+
+/** Somebody mentions the assistant in a group. */
+export const groupMessage = (id: string, more: Partial<ChatIncoming>): ChatIncoming => ({
+  id,
+  chat: { id: 'room:1', kind: 'group', name: 'Launch' },
+  sender: { id: 'maya', name: 'Maya' },
+  text: 'what broke?',
+  addressed: 'me',
+  forwarded: [],
+  ...more
 })

@@ -1,5 +1,6 @@
 // A message typed while a chat app shows a question that takes words: it answers that question.
 import type { ConnectorPromptCards, PromptCardRetirement } from './connector-prompt-cards'
+import { answersNothing } from './external-conversation-direct-command'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
@@ -46,6 +47,8 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   message: Pick<ConnectorMessage, 'text' | 'asker' | 'reply'>
   /** Whether its sender may answer, and wrote it after seeing `card`. */
   mayAnswer: (card: C) => boolean
+  /** For an answer that travels as a message and waits its turn. */
+  mayStillAnswer?: () => boolean
   /** Its answer travels as a message of its own, which has the receipt of this delivery. */
   sendsItself?: (card: C) => boolean
   /** Which of its choices the words name, null for none; left out when any words are the answer. */
@@ -59,7 +62,12 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
     return true
   }
   const card = cards.awaitingWords(key.externalId)
-  if (!card || !message.text.trim() || !input.mayAnswer(card)) {
+  if (
+    !card ||
+    !message.text.trim() ||
+    !input.mayAnswer(card) ||
+    (await answersNothing(host.chat, key, seam.linkedChat(key)?.sessionId, message))
+  ) {
     return false
   }
   const optionId = input.choice?.(card)
@@ -72,7 +80,8 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
     seam.answer(host, key, card.promptId, optionId ? { optionId } : { text }, {
       deliveryId,
       asker,
-      reply
+      reply,
+      mayStillAnswer: input.mayStillAnswer
     })
   const result = input.sendsItself?.(card)
     ? await answer()

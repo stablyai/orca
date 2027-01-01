@@ -32,6 +32,7 @@ import {
   resolveResumeLaunchRecipe,
   UnknownResumeCopyError
 } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { translate } from '@/i18n/i18n'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
@@ -129,6 +130,8 @@ export function launchSleepingAgentSession(
     providerSession: record.providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
     ...recipe,
+    customCliAgents:
+      readAgentLaunchPreferencesForWorktree(state, record.worktreeId).customCliAgents ?? [],
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,

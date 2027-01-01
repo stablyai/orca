@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { parseAgentDefaultEnvDraft } from '@/components/agent/launch-settings/agent-default-env-draft'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
@@ -31,10 +32,24 @@ function setup(agentCopies: GlobalSettings['agentCopies'], saveFails = false) {
 
 afterEach(() => {
   useAppStore.setState(initialState, true)
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
 describe('agent copy writes', () => {
+  it('saves a quoted copy folder and token without shell quotes', async () => {
+    const { result, saved } = setup([{ id: 'claude.a', name: 'A', agent: 'claude' }])
+    vi.stubGlobal('api', { platform: { get: () => ({ platform: 'linux' }) } })
+    const { env } = parseAgentDefaultEnvDraft(
+      `CLAUDE_CONFIG_DIR="~/Work Account" CLAUDE_CODE_OAUTH_TOKEN='fixture'`
+    )
+    await act(() => result.current.saveEnvironment('claude.a')('claude', env))
+    expect(saved()[0]?.env).toEqual({
+      CLAUDE_CONFIG_DIR: '~/Work Account',
+      CLAUDE_CODE_OAUTH_TOKEN: 'fixture'
+    })
+  })
+
   it('keeps a copy edit made under its old id while the id change was saving', async () => {
     const { result, saved } = setup([{ id: 'claude.a', name: 'A', agent: 'claude' }])
     await act(async () => {

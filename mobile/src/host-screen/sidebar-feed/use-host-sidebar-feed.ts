@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
-import type { SidebarFeedDomains } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-domains'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import type { SidebarFeedDomains } from '#shared/sidebar-list/feed/sidebar-feed-domains'
 import type {
   SidebarFeedNotice,
   SidebarFeedReader
-} from '../../../../src/shared/sidebar-feed-client/sidebar-feed-reader'
+} from '#shared/sidebar-feed-client/sidebar-feed-reader'
 import {
   isReadableSidebarFeed,
   type SidebarFeedSnapshot
-} from '../../../../src/shared/sidebar-feed-client/sidebar-feed-snapshot'
-import { RememberedSidebarFeeds } from '../../../../src/shared/sidebar-feed-client/remembered-sidebar-feeds'
+} from '#shared/sidebar-feed-client/sidebar-feed-snapshot'
+import { RememberedSidebarFeeds } from '#shared/sidebar-feed-client/remembered-sidebar-feeds'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   createHostSidebarFeedReader,

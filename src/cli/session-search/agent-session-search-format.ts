@@ -1,20 +1,18 @@
-import { aiVaultAgentLabel } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultAgentLabel } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultSearchHit,
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../shared/ai-vault/search/ai-vault-search-types'
-import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+} from '#shared/ai-vault/search/ai-vault-search-types'
+import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
+import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 type SessionSearchResults = Extract<AiVaultSearchResponse, { kind: 'results' }>
 /** Malformed cursors are a caller mistake and leave through the CLI error channel. */
-export type PrintableSessionSearchResponse = Exclude<
-  AiVaultSearchResponse,
-  { kind: 'malformed-cursor' }
->
+type PrintableSessionSearchResponse = Exclude<AiVaultSearchResponse, { kind: 'malformed-cursor' }>
 
 function oneLine(value: string): string {
   return terminalSafeLine(value).trim()
@@ -32,7 +30,13 @@ function formatHit(hit: AiVaultSearchHit): string {
     ? `    ${hit.evidence.role}: ${oneLine(hit.evidence.snippet)}`
     : '    no text evidence for this match'
   // Withheld for paired callers by the contract, so its absence is not a failure.
-  const resume = hit.resumeCommand ? [`    resume: ${oneLine(hit.resumeCommand)}`] : []
+  const resume = hit.resumeCommand
+    ? [`    resume: ${oneLine(hit.resumeCommand)}`]
+    : hit.movedTo !== undefined
+      ? [
+          `    no resume command: this chat's folder ${oneLine(hit.cwd ?? '')} may have moved to a Windows drive`
+        ]
+      : []
   return [header, evidence, ...resume].join('\n')
 }
 
@@ -140,6 +144,22 @@ function formatResults(
     ...formatTruncation(response.truncated)
   ]
   return [...body, '', ...footer, ...formatDebug(response.debug)].join('\n')
+}
+
+/** Leaves only a resume command that runs in the workspace, never in the folder it moved out of. */
+export function withoutOldFolderCommands<T extends AiVaultSearchResponse>(response: T): T {
+  return response.kind === 'results'
+    ? { ...response, hits: response.hits.map(withoutOldFolderCommand) }
+    : response
+}
+
+function withoutOldFolderCommand(hit: AiVaultSearchHit): AiVaultSearchHit {
+  if (hit.movedTo === undefined) {
+    return hit
+  }
+  const { resumeCommand: _oldFolderCommand, ...rest } = hit
+  const resumeCommand = aiVaultResumeUsesOldFolder(hit) ? undefined : hit.movedTo?.resumeCommand
+  return resumeCommand ? { ...rest, resumeCommand } : rest
 }
 
 export function formatSessionSearchResponse(

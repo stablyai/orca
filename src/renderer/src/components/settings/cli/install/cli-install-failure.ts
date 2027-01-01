@@ -1,5 +1,5 @@
-import type { CliInstallStatus } from '../../../../../../shared/cli/cli-install-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 
 // Why: Electron re-wraps a rejected `ipcMain.handle` as

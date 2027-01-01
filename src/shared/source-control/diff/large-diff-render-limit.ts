@@ -1,14 +1,14 @@
 export const MAX_RENDERED_DIFF_LINES_PER_SIDE = 120_000
 export const MAX_RENDERED_DIFF_COMBINED_CHARACTERS = 6_000_000
 
-export type LargeDiffRenderLimitReason = 'line-count' | 'character-count'
+type LargeDiffRenderLimitReason = 'line-count' | 'character-count'
 
 export type DiffLineCounts = {
   original: number
   modified: number
 }
 
-export type DiffLineCountMinimums = {
+type DiffLineCountMinimums = {
   original: boolean
   modified: boolean
 }
@@ -36,10 +36,7 @@ type BoundedLineCount = {
   exceeded: boolean
 }
 
-export function countLinesEmptyAsZeroUpToLimit(
-  content: string,
-  maxLines: number
-): BoundedLineCount {
+function countLinesEmptyAsZeroUpToLimit(content: string, maxLines: number): BoundedLineCount {
   if (content.length === 0) {
     return { count: 0, exceeded: false }
   }

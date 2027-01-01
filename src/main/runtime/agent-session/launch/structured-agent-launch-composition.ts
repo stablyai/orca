@@ -110,7 +110,7 @@ export type StructuredAgentLaunchResolver<L> = (
 ) => Promise<ComposedStructuredLaunch<L>>
 
 /** The same launch for a read that starts no child: the agent's own env, unsealed. */
-export type StructuredAgentLaunchReader<L> = (
+type StructuredAgentLaunchReader<L> = (
   identity: AgentSessionJournalIdentity
 ) => Promise<ComposedStructuredLaunch<L>>
 
@@ -130,6 +130,7 @@ async function composedPart<L>(
 > {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
+  await sources.awaitHostAccount?.()
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const copy = agentCopyLaunch(sources.resolveAgentCopyLaunch, definition.agent, record.agentCopy)
   const launchEnv = once(

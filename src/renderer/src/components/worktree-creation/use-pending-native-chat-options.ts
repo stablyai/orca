@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
-import { encodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { encodeStructuredAgentSessionOptionValue } from '#shared/agent-session/options/selection/structured-agent-session-option-codec'
 import {
   pendingCreationChatAgent,
   pendingCreationChatOptions,
@@ -9,7 +9,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { usePendingNativeChatHarnessSwitch } from './use-pending-native-chat-harness-switch'
-import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionsSurface } from '#shared/native-chat/input/native-chat-session-options'
 
 export function usePendingNativeChatOptions(
   entry: PendingWorktreeCreation | undefined,

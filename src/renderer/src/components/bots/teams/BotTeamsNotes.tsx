@@ -43,6 +43,7 @@ export function BotTeamsNotes({
   problem,
   ownerNote,
   oldName,
+  filesUpdate,
   onUpdated,
   unreadableTeams
 }: {
@@ -52,6 +53,8 @@ export function BotTeamsNotes({
   ownerNote: Omit<TeamsNote, 'key'> | null
   /** Its button, while Teams shows an old name. */
   oldName: TeamsNote['button'] | null
+  /** The same button, while files in direct messages wait for it. */
+  filesUpdate: TeamsNote['button'] | null
   /** Set once Teams shows the new name; called when that was read. */
   onUpdated: (() => void) | null
   unreadableTeams: ConnectorBotTeamsCompany['unreadableTeams']
@@ -65,10 +68,19 @@ export function BotTeamsNotes({
       ? [
           {
             key: 'old-name',
-            text: t('bots.teams.update.old', 'Teams still shows {{name}}’s old name or picture.', {
+            text: t('bots.teams.update.old', 'Teams still shows {{name}}’s old name.', {
               name
             }),
             button: oldName
+          }
+        ]
+      : []),
+    ...(filesUpdate
+      ? [
+          {
+            key: 'files',
+            text: t('bots.teams.update.title', 'Update {{name}} in Teams', { name }),
+            button: filesUpdate
           }
         ]
       : []),

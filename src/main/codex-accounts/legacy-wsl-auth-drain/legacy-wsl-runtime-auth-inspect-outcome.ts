@@ -38,7 +38,7 @@ export function describeDrainStepFailure(
   return `Legacy WSL auth drain ${step} failed (${result.timedOut ? 'timeout' : `exit ${result.code}`})${detail ? `: ${detail}` : ''}`
 }
 
-export type LegacyWslRuntimeInspection = {
+type LegacyWslRuntimeInspection = {
   authContents: string
   credentials: { kind: 'missing' } | { kind: 'present'; contents: string }
 }

@@ -25,7 +25,7 @@ export function taskNotFoundRefusal(
   }
 }
 
-export type TaskNotStartableDetail = {
+type TaskNotStartableDetail = {
   taskId: string
   status: string
   unmetDependencies: string[]
@@ -78,7 +78,7 @@ const RECOGNIZED_AGENT_PROCESS_NAMES = [
   ...new Set(Object.values(TUI_AGENT_CONFIG).map((config) => config.expectedProcess))
 ].sort()
 
-export function buildInjectRejectionMessage(terminal: string): string {
+function buildInjectRejectionMessage(terminal: string): string {
   return (
     `Cannot dispatch --inject to terminal ${terminal}: no recognized agent detected. ` +
     `Orca detects these agent CLIs (${RECOGNIZED_AGENT_PROCESS_NAMES.join(', ')}). ` +

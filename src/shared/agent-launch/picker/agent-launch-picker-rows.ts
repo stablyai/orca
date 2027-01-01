@@ -57,9 +57,12 @@ export type CustomChatAgentRowInput = {
   displayName?: string
 }
 
+type AgentRowIcon = { url: string; monochrome: boolean }
+
 export type CustomCliAgentRowInput = {
   agent: string
   displayName?: string
+  icon?: AgentRowIcon | null
 }
 
 export type NewTabAgentMenuRow =
@@ -79,6 +82,8 @@ export type NewTabAgentMenuRow =
     executionHostId?: ExecutionHostId
     /** A named copy of the agent, which starts with the copy's own launch setup. */
     copy?: { id: string; name: string }
+    /** From the host's own settings, which this computer may not have. */
+    icon?: AgentRowIcon
   }
 
 export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
@@ -129,7 +134,8 @@ export function buildNewTabAgentMenuRows(args: {
     kind: 'terminal',
     agent: custom.agent,
     custom: true,
-    ...(custom.displayName ? { displayName: custom.displayName } : {})
+    ...(custom.displayName ? { displayName: custom.displayName } : {}),
+    ...(custom.icon ? { icon: custom.icon } : {})
   }))
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return [

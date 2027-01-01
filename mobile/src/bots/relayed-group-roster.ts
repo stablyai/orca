@@ -1,7 +1,7 @@
 import {
   acceptsEarlierBotGroupPage,
   type BotGroupTranscript
-} from '../../../src/shared/bots/groups/bot-group-transcript'
+} from '#shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from './core/host-bots-operations'
 import { readHostBots, type HostBotsRead } from './core/host-bots-read'

@@ -2,7 +2,7 @@ import type { AgentHibernationCandidate } from './agent-hibernation-planner'
 
 export type AgentHibernationConfirmationState = Record<string, string>
 
-export type AgentHibernationPlan = {
+type AgentHibernationPlan = {
   candidates: AgentHibernationCandidate[]
   confirmationState: AgentHibernationConfirmationState
 }

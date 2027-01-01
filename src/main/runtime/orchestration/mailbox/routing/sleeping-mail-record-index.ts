@@ -1,6 +1,6 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { mailWakeObligation } from './mail-wake-obligation'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 function sameEnv(a: Record<string, string> | undefined, b: Record<string, string> | undefined) {
   const left = a ?? {}

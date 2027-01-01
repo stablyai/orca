@@ -20,7 +20,7 @@ type PaneAgentCoverage = 'covered' | 'uncovered'
 
 /** Host proof uses an opaque PID+start-time incarnation, never just a process name. Missing/ambiguous start identity
  * means uncovered; raw platform tuples stay off the renderer/remote wire. */
-export type ForegroundProcessProof = {
+type ForegroundProcessProof = {
   agent: TerminalAgent
   /** Opaque host-derived PID+start-time token. Compared for equality only, never decoded. */
   processIncarnation: string

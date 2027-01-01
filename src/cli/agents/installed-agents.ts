@@ -1,3 +1,4 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -5,13 +6,19 @@ import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentLaunchSettings } from '#shared/agent-launch/choices/agent-launch-settings'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
+import type { InstalledCustomCliAgent } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-type InstalledAgent = { id: string; name: string; default: boolean; copyOf?: TuiAgent }
+type InstalledAgent = {
+  id: string
+  name: string
+  default: boolean
+  custom?: true
+  copyOf?: TuiAgent
+}
 type InstalledAgentsResult = { agents: InstalledAgent[] }
 
 export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
@@ -34,15 +41,25 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const copies = (response.result.copies ?? [])
       .filter((copy) => installed.includes(copy.agent))
       .map((copy) => ({ id: copy.id, name: copy.name, default: false, copyOf: copy.agent }))
-    const agents: InstalledAgent[] = [
-      ...installed.map((id) => ({
-        id,
-        name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
-        default: settings?.defaultTuiAgent === id
-      })),
-      ...copies
-    ]
-    printResult<InstalledAgentsResult>({ ...response, result: { agents } }, json, formatInstalled)
+    const builtInAgents: InstalledAgent[] = installed.map((id) => ({
+      id,
+      name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
+      default: settings?.defaultTuiAgent === id
+    }))
+    const seen = new Set(builtInAgents.map((agent) => agent.id))
+    const customCliAgents: InstalledAgent[] = (response.result.customCliAgents ?? [])
+      .filter((entry: InstalledCustomCliAgent) => !seen.has(entry.id))
+      .map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        default: false,
+        custom: true as const
+      }))
+    printResult<InstalledAgentsResult>(
+      { ...response, result: { agents: [...builtInAgents, ...copies, ...customCliAgents] } },
+      json,
+      formatInstalled
+    )
   }
 }
 
@@ -73,7 +90,15 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
       ),
       readAgentLaunchSettings(client)
     ])
-    return { ...response, result: { agents: response.result, settings, copies: undefined } }
+    return {
+      ...response,
+      result: {
+        agents: response.result,
+        customCliAgents: undefined,
+        copies: undefined,
+        settings
+      }
+    }
   }
 }
 
@@ -91,11 +116,15 @@ function formatInstalled({ agents }: InstalledAgentsResult): string {
     return 'No enabled agent CLIs found on this host.'
   }
   return agents
-    .map(
-      (agent) =>
-        `${agent.id.padEnd(20)} ${agent.name}${agent.default ? ' (default)' : ''}${
-          agent.copyOf ? ` (copy of ${TUI_AGENT_DISPLAY_NAMES[agent.copyOf] ?? agent.copyOf})` : ''
-        }`
-    )
+    .map((agent) => {
+      const suffix = agent.copyOf
+        ? ` (copy of ${TUI_AGENT_DISPLAY_NAMES[agent.copyOf] ?? agent.copyOf})`
+        : agent.default
+          ? ' (default)'
+          : agent.custom
+            ? ' (custom CLI)'
+            : ''
+      return `${agent.id.padEnd(20)} ${agent.name}${suffix}`
+    })
     .join('\n')
 }

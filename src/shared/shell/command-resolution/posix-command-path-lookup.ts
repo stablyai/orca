@@ -1,12 +1,12 @@
 import { quotePosixShell } from '../launch/shell-argument-quoting'
 
-export type PosixCommandPathLookupTarget =
+type PosixCommandPathLookupTarget =
   | { kind: 'literal'; value: string }
   | { kind: 'shell-variable'; name: string }
 
 const SHELL_VARIABLE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-export type PosixCommandPathLookupOptions = {
+type PosixCommandPathLookupOptions = {
   /** Skip Windows-mounted PATH entries during WSL search, not after the first hit: otherwise a Windows CLI masks a later guest CLI.
    * Use mount metadata, not /mnt spelling, because automount roots vary and ordinary Linux may use /mnt. */
   skipWindowsMountDirs?: boolean
@@ -59,10 +59,17 @@ export function buildPosixCommandPathLookupScript(
     'case "$_orca_lookup_command" in',
     '  */*)',
     '    case "$_orca_lookup_command" in',
+    '      "~/"*)',
+    '        if [ -n "${HOME-}" ]; then',
+    '          _orca_lookup_candidate=${HOME%/}/${_orca_lookup_command#"~/"}',
+    '        else',
+    '          _orca_lookup_candidate=',
+    '        fi',
+    '        ;;',
     '      /*) _orca_lookup_candidate=$_orca_lookup_command ;;',
     '      *) _orca_lookup_candidate=${PWD%/}/$_orca_lookup_command ;;',
     '    esac',
-    '    if [ -x "$_orca_lookup_candidate" ] && [ ! -d "$_orca_lookup_candidate" ]; then',
+    '    if [ -n "$_orca_lookup_candidate" ] && [ -x "$_orca_lookup_candidate" ] && [ ! -d "$_orca_lookup_candidate" ]; then',
     '      resolved=$_orca_lookup_candidate',
     '    fi',
     '    ;;',

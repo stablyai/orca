@@ -1,8 +1,8 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
-import type { StarNagPromptMode } from '../../shared/telemetry/star-nag-telemetry'
-import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '../../shared/feature-education/star-nag/star-nag-threshold'
+import type { StarNagPromptMode } from '#shared/telemetry/star-nag-telemetry'
+import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '#shared/feature-education/star-nag/star-nag-threshold'
 
 export type AgentValueMomentPreparation =
   | { status: 'ready'; mode: StarNagPromptMode }
@@ -96,12 +96,15 @@ export class StarNagAgentValueMoment {
     }
   }
 
-  showPrepared(): void {
+  showPrepared(): 'prepare-again' | void {
     const mode = this.pendingMode
-    if (!mode || this.wasConsumed()) {
+    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
+    if (ui.starNagAgentValueMomentAppVersion) {
       return
     }
-    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
+    if (!mode) {
+      return ui.starNagCompleted ? undefined : 'prepare-again'
+    }
     if (
       ui.starNagCompleted ||
       this.deps.isCooldownActive(ui.starNagDeferredUntil) ||
@@ -139,12 +142,8 @@ export class StarNagAgentValueMoment {
   }
 
   private consumeMoment(): void {
-    this.deps.store.updateUI({ starNagAgentValueMomentAppVersion: app.getVersion() })
-  }
-
-  private wasConsumed(): boolean {
-    return Boolean(
-      this.deps.store.parts.preferences.getOnboardingProgress().starNagAgentValueMomentAppVersion
-    )
+    this.deps.store.updateUI({
+      starNagAgentValueMomentAppVersion: getAppEnvironment().getVersion()
+    })
   }
 }

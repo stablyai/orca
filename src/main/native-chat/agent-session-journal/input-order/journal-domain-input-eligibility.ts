@@ -1,4 +1,4 @@
-import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-session/records/agent-session-store-row-rules'
 import type {
   JournalCurrentWorkAuthority,
@@ -14,7 +14,7 @@ import {
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalSqlQueueFacts } from '../store/journal-sql-queued-messages'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 const MAX_OWED_MAIL_STEERS = 32
 

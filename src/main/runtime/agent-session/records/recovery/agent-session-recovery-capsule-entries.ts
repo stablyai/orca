@@ -286,7 +286,7 @@ function abandonedBy(
 
 /** What a dismissal removed. `abandoned` holds only offers nothing was continuing: one being
  *  continued is removed too, but its work goes on. */
-export type AbandonedOffer = { marker: AgentSessionResumeMarker; unconfirmed?: true }
+type AbandonedOffer = { marker: AgentSessionResumeMarker; unconfirmed?: true }
 
 export type RecoveryDismissal = {
   removed?: AgentSessionResumeMarker[]

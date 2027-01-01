@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
 import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
@@ -19,9 +19,9 @@ import {
 } from './session-exit-teardown'
 import type { SessionOptions } from './session-options'
 import { WslShellExitMarkerScanner } from './session-wsl-shell-exit-marker'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
-import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import type { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
 
 import type {
   SessionState,
@@ -30,11 +30,12 @@ import type {
 } from '../protocol/daemon-rpc-contract'
 import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
   readonly incarnationId: string
+  inputHistoryIncomplete: boolean
   readonly terminalHandle: string | null
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
@@ -57,6 +58,7 @@ export class Session extends SessionProcessInspection {
     super(opts.subprocess)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
+    this.inputHistoryIncomplete = opts.incarnationId !== undefined
     this.incarnationId = opts.incarnationId ?? randomUUID()
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
@@ -141,7 +143,7 @@ export class Session extends SessionProcessInspection {
     return this.subprocess.pid
   }
 
-  write(data: string): void {
+  write(data: string): void | false {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
       if (this.launchAgent) {
@@ -152,7 +154,7 @@ export class Session extends SessionProcessInspection {
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
       this.shellReady.observeTypedInput(data)
       this.producerPause.noteInput(data)
-      this.writeInput(data)
+      return this.writeInput(data)
     }
   }
 

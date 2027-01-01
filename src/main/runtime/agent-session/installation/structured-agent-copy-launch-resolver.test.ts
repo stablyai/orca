@@ -45,3 +45,25 @@ it('resolves a turned-off copy for a chat already running as that copy', () => {
   expect(launch?.launchArgs).toEqual(['--model', 'haiku'])
   expect(launch?.commandSettings.agentCmdOverrides?.claude).toBe('my-claude')
 })
+
+it('does not launch a chat with Claude login files in the project', () => {
+  const settings = {
+    agentCopies: [
+      {
+        id: 'claude.work',
+        name: 'Work',
+        agent: 'claude' as const,
+        env: { CLAUDE_CONFIG_DIR: './login', OTHER: 'kept' }
+      }
+    ]
+  }
+  const launch = resolveStructuredAgentCopyLaunch(
+    {
+      requireStore: () => ({ getSettings: () => settings }),
+      structuredAgentLaunchEnv: () => ({})
+    },
+    'claude',
+    'claude.work'
+  )
+  expect(launch?.commandSettings.agentDefaultEnv?.claude).toEqual({ OTHER: 'kept' })
+})

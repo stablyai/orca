@@ -1,8 +1,8 @@
 import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
-import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
 import type { OptInOnlyExperimentVisibility } from '../advanced/experimental-search'
 
 export type SettingsNavigationBuildOptions = {
@@ -49,8 +49,12 @@ export type SettingsNavigationBuildOptions = {
   /** Update delay row is shown in General › Updates. */
   showUpdateDelay?: boolean
   showSettingsFile?: boolean
-  /** At least one paired remote server has an update entry in General › Updates. */
+  /** General › Updates lists paired remote servers, or will once Orca web has checked them. */
   showRemoteServerUpdates?: boolean
+  /** General › Updates has rows to show; false on Orca web without a server. */
+  showUpdatesHeading?: boolean
+  /** Name of the picked server, when it can restart itself onto an update. */
+  selfUpdatingServerLabel?: string
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

@@ -98,6 +98,8 @@ export class ChatAppLine {
   /** The open connection. */
   live: PluginChatConnection | null = null
   attempt: Attempt | null = null
+  /** The signal of the attempt that saved the login of now. */
+  provenBy: AbortSignal | undefined
   /** What is open or opening; the row may have lost its login already. */
   private using: ChatLogin | null = null
   /** As in the file, but also when it could not be saved. */
@@ -165,14 +167,20 @@ export class ChatAppLine {
     }
   }
 
+  /** A repaired plugin need not sit out the pauses of the broken one. */
+  private isRepaired(): boolean {
+    const version = this.deps.plugin(this.key.pluginKey, this.key.app)?.version
+    if (!version || version === this.version) {
+      return false
+    }
+    this.hangs = 0
+    this.failures = 0
+    return true
+  }
+
   pluginsChanged(): void {
     const { state } = this.shown
-    const { pluginKey, app } = this.key
-    const version = state === 'waiting' ? this.deps.plugin(pluginKey, app)?.version : undefined
-    if (version && version !== this.version) {
-      // A repaired plugin need not sit out the pauses of the broken one.
-      this.hangs = 0
-      this.failures = 0
+    if (state === 'waiting' && this.isRepaired()) {
       this.interrupt()
     } else if (state === 'plugin-stopped') {
       this.interrupt()
@@ -407,6 +415,8 @@ export class ChatAppLine {
       return false
     }
     this.attempt = null
+    // Before the next step of the store, which reads its file first.
+    this.provenBy = attempt.signal
     this.halted = null
     this.failures = 0
     await this.updateBot()
@@ -468,7 +478,8 @@ export class ChatAppLine {
   }
 
   private async pause(state: 'waiting' | 'removing', text: string | undefined): Promise<void> {
-    if (this.turn.signal.aborted) {
+    // The update may have come while the last try was still ending.
+    if (this.turn.signal.aborted || (state === 'waiting' && this.isRepaired())) {
       return
     }
     const [pauses, step] =

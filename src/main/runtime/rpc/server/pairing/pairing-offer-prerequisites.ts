@@ -7,7 +7,7 @@ import {
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
 
-export type PairingOfferPrerequisitesHost = {
+type PairingOfferPrerequisitesHost = {
   pairingInitializationFailure: PairingOfferUnavailable | null
   webSocketEndpoint: string | null
   deviceRegistry: DeviceRegistry | null

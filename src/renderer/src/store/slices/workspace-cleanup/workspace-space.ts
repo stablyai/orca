@@ -4,8 +4,8 @@ import type {
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '../../types'
 import {

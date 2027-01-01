@@ -10,7 +10,7 @@ import { getCanonicalUserDataPath } from '../../../persistence/loading-store/use
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 
-export type ReleaseBotHomeOwnersInput = {
+type ReleaseBotHomeOwnersInput = {
   store: RuntimeStore
   homeInstallationId?: string
   botId?: string
