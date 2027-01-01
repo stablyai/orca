@@ -85,7 +85,7 @@ export function RemoveAntigravityAccountDialog({
       account={account}
       description={t(
         'accounts.antigravity.removeDescription',
-        "Orca deletes the sign-in it saved for this account on {{host}}. agy's current login stays. If this account is selected, the next agy you start uses agy's current login.",
+        'Orca deletes the sign-in it saved for this account on {{host}}. Your Antigravity CLI login stays. If this account is selected, the next Antigravity you start with a Google account uses the Antigravity CLI login.',
         { host }
       )}
       onClose={onClose}
