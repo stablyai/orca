@@ -24,6 +24,7 @@ import {
   finishWebRuntimeBrowserCreationFailure,
   prepareWebRuntimeBrowserCreationFailure
 } from './web-runtime-browser-creation-failure'
+import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../../../store/slices/browser/tabs/paired-browser-tab-creator'
@@ -147,6 +148,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
+    if (!context.frameDrawn && context.releaseDrawn) {
+      // Use the mirror unless the server took over this workspace with the create's frame.
+      await waitForLayoutFrame(created.frameSeq, environmentId)
+      context.frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
+      if (stagedClosedByUser()) {
+        throw new StagedWebRuntimeBrowserTabCancelledError()
+      }
+    }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
       if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
@@ -265,7 +274,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         if (!closeResult.closed) {
           throw new Error('The paired runtime did not close the unreconciled browser tab.')
         }
-        if (context.frameDrawn) {
+        if (context.frameDrawn || context.releaseDrawn) {
           // The hold ends after the frame without the tab, so the closed placeholder never redraws.
           await waitForLayoutFrame(closeResult.frameSeq, environmentId)
         }

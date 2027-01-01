@@ -5,7 +5,9 @@
  *  id; `own` compares it with the host's account at send (absent when either side had none, but true
  *  for a paired device on the owner's view of a teammate's workspace);
  *  `computer` names the computer the claim came from, and `phone` the relayed phone it was typed on.
- *  An agent's orca CLI on a paired device keeps that device and its `own` the same way. */
+ *  `share`: by someone a bot with a team is shared with, so `accountId` is still theirs, and no
+ *  owner's, once they lost it.
+ *  An agent's orca CLI on a paired device keeps that device, its `own` and `share` the same way. */
 export type AgentJournalTypedBy =
   | { by: 'host' }
   | {
@@ -16,8 +18,16 @@ export type AgentJournalTypedBy =
       own?: boolean
       computer?: string
       phone?: string
+      share?: true
     }
-  | { by: 'agent'; deviceId?: string; own?: boolean }
+  | { by: 'agent'; deviceId?: string; own?: boolean; share?: true }
+
+/** Whether somebody a team's bot is shared with typed it, whose account says who. */
+export function isTeammatesMessage(
+  typedBy: AgentJournalTypedBy | undefined
+): typedBy is Extract<AgentJournalTypedBy, { by: 'device' }> & { accountId: string } {
+  return typedBy?.by === 'device' && typedBy.share === true && typedBy.accountId !== undefined
+}
 
 /** A person's message typed on a paired computer, as its sender line draws it: `accountId` is whose,
  *  `own` the host's comparison of it with the host's account (see `AgentJournalTypedBy`). */

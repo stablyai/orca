@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import {
   PLUGIN_READABLE_CONTRIBUTION_POINTS,
@@ -20,34 +21,36 @@ export type PluginContributionSummaryItem = {
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
-export const pluginContributionSummarySchema = z
-  .array(
-    z
-      .object({
-        kind: z
-          .enum(PLUGIN_READABLE_CONTRIBUTION_POINTS)
-          .meta(pluginFieldDoc('Contribution point.', NEXT, ['themes'])),
-        name: safePluginDisplayText(z.string().min(1).max(160)).meta(
-          pluginFieldDoc('What the item is called in Orca.', NEXT, ['Dusk'])
-        ),
-        detail: z
-          .string()
-          .min(1)
-          .max(160)
-          .optional()
-          .meta(pluginFieldDoc('Extra context, such as file extensions.', NEXT))
-      })
-      .meta({ id: 'CatalogContribution', description: 'One thing the release adds to Orca.' })
-      // Why per item: a newer catalog's unknown kind must drop only that item, not the summary.
-      .optional()
-      .catch(undefined)
-  )
-  .max(PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)
-  .transform((items) => {
-    const known = items.filter((item) => item !== undefined)
-    // Nothing readable is unknown, not "adds nothing".
-    return known.length === 0 && items.length > 0 ? undefined : known
-  })
+export const pluginContributionSummarySchema = lazyZodSchema(() =>
+  z
+    .array(
+      z
+        .object({
+          kind: z
+            .enum(PLUGIN_READABLE_CONTRIBUTION_POINTS)
+            .meta(pluginFieldDoc('Contribution point.', NEXT, ['themes'])),
+          name: safePluginDisplayText(z.string().min(1).max(160)).meta(
+            pluginFieldDoc('What the item is called in Orca.', NEXT, ['Dusk'])
+          ),
+          detail: z
+            .string()
+            .min(1)
+            .max(160)
+            .optional()
+            .meta(pluginFieldDoc('Extra context, such as file extensions.', NEXT))
+        })
+        .meta({ id: 'CatalogContribution', description: 'One thing the release adds to Orca.' })
+        // Why per item: a newer catalog's unknown kind must drop only that item, not the summary.
+        .optional()
+        .catch(undefined)
+    )
+    .max(PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)
+    .transform((items) => {
+      const known = items.filter((item) => item !== undefined)
+      // Nothing readable is unknown, not "adds nothing".
+      return known.length === 0 && items.length > 0 ? undefined : known
+    })
+)
 
 // Why clipped: the summary's detail holds 160 characters, and a command line can be longer.
 const pluginMcpServerSummaryDetail = (

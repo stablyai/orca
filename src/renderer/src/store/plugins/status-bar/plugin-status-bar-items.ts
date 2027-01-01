@@ -1,3 +1,4 @@
+import { subscribeBackendReady } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
@@ -32,19 +33,31 @@ const usePluginStatusBarStore = create<{ overrides: PluginStatusBarOverrides }>(
 }))
 
 let watching = false
+let revision = 0
 
 function watchPluginStatusBar(): void {
   const plugins = window.api?.plugins
   if (watching || !plugins?.statusBarState || !plugins.onStatusBarChanged) {
     return
   }
+  const { statusBarState, onStatusBarChanged } = plugins
   watching = true
-  plugins.onStatusBarChanged((overrides) => usePluginStatusBarStore.setState({ overrides }))
-  void plugins
-    .statusBarState()
-    .then((overrides) => usePluginStatusBarStore.setState({ overrides }))
-    // Why ignored: an older host has no runtime changes; items keep their manifest values.
-    .catch(() => undefined)
+  const refresh = (): void => {
+    const request = ++revision
+    void statusBarState()
+      .catch(() => ({}))
+      .then((overrides) => {
+        if (request === revision) {
+          usePluginStatusBarStore.setState({ overrides })
+        }
+      })
+  }
+  onStatusBarChanged((overrides) => {
+    revision += 1
+    usePluginStatusBarStore.setState({ overrides })
+  })
+  subscribeBackendReady(refresh)
+  refresh()
 }
 
 function collectPluginStatusBarItems(

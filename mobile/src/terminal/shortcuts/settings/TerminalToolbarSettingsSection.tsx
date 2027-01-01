@@ -29,6 +29,7 @@ import { withVisibleOrder } from './terminal-key-row-entries'
 import { stylesSheet } from './terminal-shortcut-settings-styles'
 import { CustomKeyModal } from './CustomKeyModal'
 import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
+import { useNavRail } from '../../../layout/nav-rail'
 import type { TerminalKeySettingsProps } from './terminal-key-settings-props'
 
 const TOOLBAR_ROW_HEIGHT = 48
@@ -43,10 +44,11 @@ type Props = TerminalKeySettingsProps & {
   adoptStoredCustomKeys: (keys: CustomKey[]) => void
 }
 
-/** Only phones have the toolbar; tablets keep the scrolling key row. */
+/** Phones have the toolbar, as does an iPhone Duo's side strip; tablets keep the scrolling key row. */
 export function useTerminalToolbarShown(): boolean {
   const { width, height } = useWindowDimensions()
-  return !getResponsiveLayoutMetrics(width, height).isTabletLayout
+  const inRail = useNavRail()
+  return inRail || !getResponsiveLayoutMetrics(width, height).isTabletLayout
 }
 
 /** The phone toolbar's items in order, on phones only. */

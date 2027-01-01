@@ -122,6 +122,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   ],
   // Bot chats titled with the live-work list Orca sends alone when no other chat is recent.
   ['live_work_title_rows_version', `instr(rows.session, '"title":"[Orca: your live work now') > 0`],
+  // Bot chats titled with a cut live-work list or no-live-work note.
+  [
+    'clipped_live_work_title_rows_version',
+    `instr(rows.session, '"title":"[Orca: your live') > 0 OR instr(rows.session, '"title":"[Orca: you have') > 0 OR instr(rows.session, '"title":"[Orca: Worker status is unavailable. Earlier workers may still be running.]') > 0`
+  ],
   // Claude and Qoder rows that previewed injected turns as the user's.
   [
     'claude_harness_preview_rows_version',
@@ -138,6 +143,8 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   ['kimi_interrupted_reply_rows_version', `instr(rows.session, '"agent":"kimi"') > 0`],
   // Hermes rows that previewed a correction's wrapper or folded the correction into its prompt.
   ['hermes_steer_rows_version', `instr(rows.session, '"agent":"hermes"') > 0`],
+  // Image turns cached with Hermes' model notes in the user's prompt.
+  ['hermes_image_prompt_rows_version', `instr(rows.session, '"agent":"hermes"') > 0`],
   // Claude sessions titled with a teammate's status JSON.
   [
     'claude_teammate_status_title_rows_version',

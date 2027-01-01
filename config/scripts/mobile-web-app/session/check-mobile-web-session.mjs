@@ -153,7 +153,78 @@ async function launchBrowser(browserName, executablePath) {
   throw new Error(`Unsupported --browser value: ${browserName}`)
 }
 
-async function saveFailureArtifacts(artifactsDir, scenarioId, page, pageLog, rpcLog, error) {
+/** Runs in the page: keeps its last touches for a failure's log. */
+function recordTaps() {
+  const taps = []
+  const describe = (element) => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    return {
+      role: element.getAttribute('role') ?? element.tagName.toLowerCase(),
+      label: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 40),
+      box: [left, top, width, height].map(Math.round),
+      checked: element.getAttribute('aria-checked'),
+      disabled: element.getAttribute('aria-disabled') === 'true' || element.disabled === true
+    }
+  }
+  const radios = () => [...document.querySelectorAll('[role="radio"]')].map(describe)
+  const note = (event) => {
+    const { target } = event
+    const control =
+      target instanceof Element &&
+      (target.closest('a, button, input, textarea, [role], [tabindex]') ?? target)
+    taps.push({
+      event,
+      target: control ? describe(control) : null,
+      radios: event.type === 'click' ? radios() : undefined
+    })
+    if (taps.length > 50) {
+      taps.shift()
+    }
+  }
+  for (const type of ['pointerdown', 'pointerup', 'click']) {
+    window.addEventListener(type, note, { capture: true, passive: true })
+  }
+  globalThis.__orcaReadTaps = () => ({
+    taps: taps.map(({ event, ...tap }) => ({
+      at: performance.timeOrigin + event.timeStamp,
+      type: event.type,
+      x: event.clientX,
+      y: event.clientY,
+      // Read only now: the page's own tap guard runs after this listener.
+      defaultPrevented: event.defaultPrevented,
+      ...tap
+    })),
+    radios: radios()
+  })
+}
+
+async function readTapLog(page, startedAt) {
+  const read = await Promise.race([
+    page.evaluate(() => globalThis.__orcaReadTaps?.()).catch(() => undefined),
+    // A stuck page never answers.
+    new Promise((resolve) => setTimeout(resolve, 5_000))
+  ])
+  if (!read) {
+    return ['unavailable']
+  }
+  const show = ({ role, label, box, checked, disabled }) =>
+    `${role} "${label}" box=${box.join(',')} checked=${checked} disabled=${disabled}`
+  return [
+    ...read.taps.flatMap(({ at, type, x, y, defaultPrevented, target, radios = [] }) => [
+      `+${Math.round(at - startedAt)}ms ${type} ${Math.round(x)},${Math.round(y)} defaultPrevented=${defaultPrevented} on ${target ? show(target) : 'no element'}`,
+      ...radios.map((radio) => `    at click: ${show(radio)}`)
+    ]),
+    ...read.radios.map((radio) => `at failure: ${show(radio)}`)
+  ]
+}
+
+async function saveFailureArtifacts(
+  artifactsDir,
+  scenarioId,
+  page,
+  { pageLog, rpcLog, tapLog },
+  error
+) {
   if (!artifactsDir) {
     return
   }
@@ -164,6 +235,9 @@ async function saveFailureArtifacts(artifactsDir, scenarioId, page, pageLog, rpc
     '',
     '--- RPC log ---',
     ...rpcLog,
+    '',
+    '--- Taps (box = left,top,width,height) ---',
+    ...tapLog,
     '',
     '--- Console log ---',
     ...pageLog
@@ -275,10 +349,13 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     )
   }
 
+  let startedAt = Date.now()
+  const logRpc = (line) => rpcLog.push(`+${Date.now() - startedAt}ms ${line}`)
+
   function answer(frame, hostId) {
     let seq = 0
     touch()
-    rpcLog.push(`-> ${frame.type} ${frame.method}`)
+    logRpc(`-> ${frame.type} ${frame.method}`)
     if (frame.type === 'request' && frame.method.startsWith('native.')) {
       const nativeResult = answerNativeVerb(frame)
       if (nativeResult !== undefined) {
@@ -299,7 +376,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
       frame,
       (response) => {
         if (!response.ok && response.error?.code === 'method_not_found') {
-          rpcLog.push(`<- method_not_found ${frame.method}`)
+          logRpc(`<- method_not_found ${frame.method}`)
           if (!allowedUnknown.has(frame.method)) {
             fault.reject(
               new Error(
@@ -358,6 +435,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
       calls.emit(`notify.${frame.name}`, frame)
     }
   })
+  await page.addInitScript(recordTaps)
   await page.addInitScript((domTerminal) => {
     if (domTerminal) {
       globalThis.__orcaTerminalWebgl = false
@@ -373,7 +451,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
       fault.reject(new Error(`scenario "${scenario.id}" timed out after ${SCENARIO_TIMEOUT_MS}ms`)),
     SCENARIO_TIMEOUT_MS
   )
-  const startedAt = Date.now()
+  startedAt = Date.now()
   try {
     await Promise.race([
       (async () => {
@@ -398,13 +476,19 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     const elapsedMs = Date.now() - startedAt
     console.log(`[check-mobile-web-session] PASS ${scenario.id} (${elapsedMs}ms)`)
   } catch (error) {
-    await saveFailureArtifacts(artifactsDir, scenario.id, page, pageLog, rpcLog, error).catch(
-      () => undefined
-    )
+    const tapLog = await readTapLog(page, startedAt)
+    await saveFailureArtifacts(
+      artifactsDir,
+      scenario.id,
+      page,
+      { pageLog, rpcLog, tapLog },
+      error
+    ).catch(() => undefined)
     console.error(`[check-mobile-web-session] FAIL ${scenario.id}: ${error.message}`)
     if (rpcLog.length > 0) {
       console.error(`  RPCs: ${rpcLog.slice(-20).join(', ')}`)
     }
+    console.error(`  Taps:\n    ${tapLog.join('\n    ')}`)
     if (pageLog.length > 0) {
       console.error(pageLog.join('\n'))
     }

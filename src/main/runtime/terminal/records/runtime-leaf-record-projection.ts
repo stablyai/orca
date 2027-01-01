@@ -38,6 +38,7 @@ const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'tailRedrawCursor',
   'tailTruncated',
   'tailLinesTotal',
+  'tailCutLineNumbers',
   'tailPreview',
   'waitBlockedAt',
   'lastAgentStatus',
