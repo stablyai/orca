@@ -1,21 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
-import {
-  getHostSettingUnsupportedNote,
-  getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
-} from '../host-scope/use-host-setting'
+import { OpenBotItemsSetting } from './OpenBotItemsSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -212,6 +196,7 @@ export function WorkspaceCleanupSettingsPane({
           hostScope={hostScope}
           settings={settings}
           updateSettings={updateSettings}
+          search={search.openBotItems}
           disabled={flow.busy}
           onSaved={() => {
             refreshMatches()
@@ -241,83 +226,6 @@ export function WorkspaceCleanupSettingsPane({
       ) : null}
       {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
       {changeDialog}
-    </>
-  )
-}
-
-function OpenBotItemsSetting({
-  hostScope,
-  settings,
-  updateSettings,
-  disabled,
-  onSaved
-}: {
-  hostScope: SettingsHostScope
-  settings: GlobalSettings | null
-  updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
-  disabled: boolean
-  onSaved: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const host = useSettingsHostLabel(hostScope.target)
-  const search = getWorkspaceCleanupSettingsSearchParts().openBotItems
-  const [confirming, setConfirming] = useState(false)
-  const { setting, readOnly, update } = useHostSetting({
-    owner: hostScope.target,
-    settingKey: 'cleanUpWorkspacesWithOpenBotItems',
-    localSettings: settings ?? {},
-    updateLocalSettings: updateSettings,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(host, t)
-  })
-  const enabled = setting.state === 'ready' && setting.value
-  const save = async (value: boolean) => {
-    if (await update(value)) {
-      onSaved()
-    }
-  }
-  return (
-    <>
-      <SearchableSetting {...search}>
-        <SettingsSwitchRow
-          label={search.title}
-          description={
-            setting.state === 'unsupported' || readOnly
-              ? getHostSettingUnsupportedNote(host, t)
-              : search.description
-          }
-          checked={enabled}
-          disabled={disabled || readOnly || setting.state !== 'ready'}
-          ariaLabel={search.title}
-          onChange={() => (enabled ? void save(false) : setConfirming(true))}
-        />
-      </SearchableSetting>
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent surface="security">
-          <DialogHeader>
-            <DialogTitle>{search.title}?</DialogTitle>
-            <DialogDescription>
-              {t(
-                'components.settings.workspaceCleanup.openBotItems.confirm',
-                'This applies to all cleanup rules on this host, including custom project rules. Git-ignored files in a deleted workspace cannot be recovered.'
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirming(false)}>
-              {t('components.settings.workspaceCleanup.enable.cancel', 'Cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setConfirming(false)
-                void save(true)
-              }}
-            >
-              {t('components.settings.workspaceCleanup.openBotItems.turnOn', 'Turn on')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   )
 }
