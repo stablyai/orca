@@ -208,6 +208,7 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
+  builder-util-runtime@9.7.1: 928cfe3a5f85629988740bc7a92820dd197a6690298b2a7de68c2413e30c1112
   electron-updater@6.8.12: 0b2e54ac89ba87aaf64f3cf286c6c12746f0393e4b4fb80a238e4e9c00ca0e43
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
   marked@17.0.6: 67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309
@@ -11529,7 +11530,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  builder-util-runtime@9.7.1(supports-color@7.2.0):
+  builder-util-runtime@9.7.1(patch_hash=928cfe3a5f85629988740bc7a92820dd197a6690298b2a7de68c2413e30c1112)(supports-color@7.2.0):
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
       sax: 1.6.0
@@ -11924,7 +11925,7 @@ snapshots:
 
   electron-updater@6.8.12(patch_hash=0b2e54ac89ba87aaf64f3cf286c6c12746f0393e4b4fb80a238e4e9c00ca0e43)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
-      builder-util-runtime: 9.7.1(supports-color@7.2.0)
+      builder-util-runtime: 9.7.1(patch_hash=928cfe3a5f85629988740bc7a92820dd197a6690298b2a7de68c2413e30c1112)(supports-color@7.2.0)
       fs-extra: 10.1.0
       js-yaml: 4.3.3
       lazy-val: 1.0.5

@@ -54,6 +54,7 @@ let root: string
 let updater: MacUpdater
 let previousElectron: NodeJS.Module | undefined
 let rangeHandler: (req: FakeRequest) => void
+let fullHandler: (req: FakeRequest) => void
 let fullDownloadRequests: number
 let latestYaml: Buffer
 let staticRoutes: Record<string, Buffer>
@@ -96,7 +97,7 @@ function handleRequest(req: FakeRequest): void {
       rangeHandler(req)
     } else {
       fullDownloadRequests += 1
-      respond(req, NEW_BYTES)
+      fullHandler(req)
     }
     return
   }
@@ -106,6 +107,7 @@ function handleRequest(req: FakeRequest): void {
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-diff-cancel-'))
   fullDownloadRequests = 0
+  fullHandler = (req) => respond(req, NEW_BYTES)
   vi.useFakeTimers({
     toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout']
   })
@@ -174,8 +176,8 @@ afterEach(() => {
 
 const minute = 60_000
 
-function expectDownloadedBytes(): void {
-  expect(fullDownloadRequests).toBe(0)
+function expectDownloadedBytes(expectedFullRequests = 0): void {
+  expect(fullDownloadRequests).toBe(expectedFullRequests)
   const actual = readFileSync(join(root, 'cache', 'pending', 'Orca-1.2.0.zip'))
   expect(actual.length).toBe(NEW_BYTES.length)
   expect(actual.equals(NEW_BYTES)).toBe(true)
@@ -232,4 +234,22 @@ it('allows a queued range end to run after one overdue check on wake', async () 
   }
   await updater.downloadUpdate(new CancellationToken())
   expectDownloadedBytes()
+})
+
+it('aborts a cancelled full download before headers so a retry writes the expected file', async () => {
+  Object.assign(updater, { disableDifferentialDownload: true })
+  const ready = new Promise<FakeRequest>((resolve) => {
+    fullHandler = (req) => resolve(req)
+  })
+  const token = new CancellationToken()
+  const download = updater.downloadUpdate(token)
+  const request = await ready
+  token.cancel()
+  token.dispose()
+  await expect(download).rejects.toBeInstanceOf(CancellationError)
+  expect(request.aborted).toBe(true)
+
+  fullHandler = (req) => respond(req, NEW_BYTES)
+  await updater.downloadUpdate(new CancellationToken())
+  expectDownloadedBytes(2)
 })
