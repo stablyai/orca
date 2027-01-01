@@ -134,13 +134,18 @@ async function openStartingClaudeSession(
     // The journal holds the kept agent's output through the last ack and the replay brings the
     // rest, so its turn ends may move the resume point (or the next cold resume re-imports them).
     history.covered = true
-    const saved = await events?.journalHistory?.()?.reads.generation()
+    const reads = events?.journalHistory?.()?.reads
+    const saved = await reads?.generation()
     const items = saved?.items ?? []
     const pending = saved?.submissions.filter((send) => send.dispatchState === 'pending') ?? []
     holdKeptClaudeSends(session, new Set(pending.map((send) => send.clientMessageId)))
     const keptTurn = keptClaudeTurn(items, session.providerSessionId)
     // Before any replayed line: what Claude last said of its cycle may be acked, so it isn't resent.
     session.betweenCycles = keptTurn === null && !kept.inCycle
+    // No cycle marker before the first turn is not proof of idle. Its pending echo can open it.
+    if (session.betweenCycles && pending.length && !(await reads?.turnRanSince(null))) {
+      session.betweenCycles = undefined
+    }
     const backgroundTasks = keptClaudeBackgroundTasks(items)
     const subagentLaunches = keptClaudeSubagentLaunches(items)
     session.translator?.adoptKept({

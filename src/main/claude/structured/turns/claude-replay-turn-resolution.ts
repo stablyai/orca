@@ -214,7 +214,9 @@ function settleLiveDispatch(
     onSettledLate,
     joinsTurn ? answeredTurnFor(session, waiter) : undefined
   )
-  return isUserReplay && !joinsTurn
+  // Reattaching moves pending sends back to the live queue, but their echoes can still be late.
+  const late = session.betweenCycles && (waiter.retired || waiter.sentBeforeReopen)
+  return isUserReplay && !joinsTurn && !late
     ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
     : null
 }
@@ -307,8 +309,7 @@ function settleRetiredDispatch(
 ): ClaudeReplayTurnOrigin | null {
   forgetRetiredWaiter(session, waiter)
   if (isUserReplay) {
-    const origin = settleLiveDispatch(session, waiter, uuid, true, onSettledLate)
-    return session.betweenCycles ? null : origin
+    return settleLiveDispatch(session, waiter, uuid, true, onSettledLate)
   }
   if (wasRead || waiter.acceptsResult) {
     settleWaiter(session, waiter, uuid, onSettledLate, answeredTurnFor(session, waiter))
