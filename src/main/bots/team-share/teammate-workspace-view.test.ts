@@ -493,13 +493,16 @@ describe('a workspace teammate on a shared agent', () => {
       changeSequence: 0
     })
     const received: z.infer<typeof TabsEvent>[] = []
+    await dispatcher.ensureMethodLoaded('session.tabs.subscribeAll')
     void dispatcher.dispatchStreamingObjects(
       { id: 's1', authToken: '', method: 'session.tabs.subscribeAll', params: {} },
       (response) => void (response.ok && received.push(TabsEvent.parse(response.result))),
       { ...options(TEAMMATE), connectionId: 'c-tabs' }
     )
-    await vi.waitFor(() =>
-      expect(received[0]?.snapshots?.map(({ worktree }) => worktree)).toEqual([HOME, WORKER])
+    // The stream's own modules load with the first call, which takes seconds on a busy machine.
+    await vi.waitFor(
+      () => expect(received[0]?.snapshots?.map(({ worktree }) => worktree)).toEqual([HOME, WORKER]),
+      { timeout: 10_000 }
     )
     const change = listen.mock.calls[0]![0]
     lineage = {
