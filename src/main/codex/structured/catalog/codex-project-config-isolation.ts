@@ -128,6 +128,9 @@ export async function createCodexCatalogInputStamper(input: {
       },
       // Codex resolves model_catalog_json against config.toml's folder (~ is profile on Windows).
       referencedFileFor: (bytes, file) => {
+        if (modelProfileFiles.includes(file)) {
+          return undefined
+        }
         const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
         const home =
           process.platform === 'win32' ? homedir() : (input.environment?.HOME ?? homedir())

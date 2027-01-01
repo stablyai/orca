@@ -1,11 +1,13 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse } from 'smol-toml'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { codexProviderModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import { labelFromModelId } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const PROFILE_FILE = /^[A-Za-z0-9_-]+\.config\.toml$/
+const MAX_PROFILES = 64
 const MAX_PROFILE_BYTES = 1024 * 1024
 
 export async function codexModelProfileFiles(home: string): Promise<string[]> {
@@ -14,11 +16,14 @@ export async function codexModelProfileFiles(home: string): Promise<string[]> {
     .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && PROFILE_FILE.test(entry.name))
     .map((entry) => join(home, entry.name))
     .sort()
+    .slice(0, MAX_PROFILES)
 }
 
+/** A plain id runs on the provider Codex starts on, so that provider's profiles keep plain ids. */
 export async function readCodexProviderModels(
   files: readonly string[],
-  providers: ReadonlyMap<string, string>
+  providers: ReadonlyMap<string, string>,
+  defaultProvider: string | undefined
 ): Promise<AgentSessionModelOption[]> {
   if (providers.size === 0) {
     return []
@@ -26,15 +31,14 @@ export async function readCodexProviderModels(
   const rows = new Map<string, AgentSessionModelOption>()
   for (const file of files) {
     try {
-      const info = await stat(file)
-      if (!info.isFile() || info.size > MAX_PROFILE_BYTES) {
-        continue
-      }
+      const { buffer } = await readNodeFileWithinLimit(file, MAX_PROFILE_BYTES, {
+        regularFileOnly: true
+      })
       const {
         model,
         model_provider: provider,
         model_reasoning_effort: effort
-      } = parse(await readFile(file, 'utf8'))
+      } = parse(buffer.toString('utf8'))
       if (typeof provider !== 'string' || typeof model !== 'string' || !model.trim()) {
         continue
       }
@@ -42,7 +46,7 @@ export async function readCodexProviderModels(
       if (!label) {
         continue
       }
-      const id = codexProviderModelId(provider, model)
+      const id = provider === defaultProvider ? model : codexProviderModelId(provider, model)
       const row: AgentSessionModelOption = rows.get(id) ?? {
         id,
         label: `${model} · ${label}`,

@@ -123,7 +123,10 @@ export type AgentSessionOptionPick = {
   now: number
 }
 
-function changesCodexModelProvider(record: AgentSessionRecord, model: string | undefined): boolean {
+export function changesCodexModelProvider(
+  record: AgentSessionRecord,
+  model: string | undefined
+): boolean {
   return (
     record.provider === 'codex' &&
     codexModelProviderKey(model) !== codexModelProviderKey(record.options?.model)

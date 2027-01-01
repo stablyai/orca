@@ -37,15 +37,15 @@ export async function installCodexRequestedSettings(
     session.fence === input.fence &&
     session.acquisitionGeneration === generation
   try {
-    if (model !== undefined) {
-      requested.model = codexThreadModel(model, session.selectedModelProvider)
-    }
     const installed = await session.appliedSettings?.install(
       session.connection,
       session.threadId,
       {
         ...(effort !== undefined ? { effort: undefined } : {}),
         ...requested,
+        ...(model !== undefined
+          ? { model: codexThreadModel(model, session.selectedModelProvider) }
+          : {}),
         // Not recorded as applied here: a running turn keeps its mode, and the next one records its own.
         ...(input.interactionMode && session.appliedSettings.interactionModeKnown
           ? { interactionMode: input.interactionMode }

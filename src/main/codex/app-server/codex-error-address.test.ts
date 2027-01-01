@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { codexEventWithoutAddress } from './codex-error-provider-address'
+import { codexErrorText, codexEventWithoutAddress } from './codex-error-address'
 
 // Chat rows are saved, and sent to paired computers and phones.
 it("keeps an own provider's address out of a failed turn and leaves OpenAI's text alone", () => {
@@ -11,8 +11,8 @@ it("keeps an own provider's address out of a failed turn and leaves OpenAI's tex
     additionalDetails: 'failed for url (wss://gw.corp/v1?ids=a,b(c)&key=K)'
   }
   const clean = {
-    message: 'unexpected status 401: bad key, cf-ray: 1',
-    additionalDetails: 'failed'
+    message: 'unexpected status 401: bad key, url: [address hidden], cf-ray: 1',
+    additionalDetails: 'failed for url ([address hidden])'
   }
 
   expect(codexEventWithoutAddress('error', { turnId: 't', error })).toEqual({
@@ -24,4 +24,10 @@ it("keeps an own provider's address out of a failed turn and leaves OpenAI's tex
   })
   const kept = { error: { message: openai } }
   expect(codexEventWithoutAddress('error', kept)).toEqual(kept)
+  expect(codexErrorText('429, url: https://me:PW@api.openai.com/v1/responses?key=K, id: 1')).toBe(
+    '429, url: https://api.openai.com/v1/responses, id: 1'
+  )
+  expect(codexErrorText('{"upstream":"https://me:PW@gw.corp/v1?key=K","status":502}')).toBe(
+    '{"upstream":"[address hidden]","status":502}'
+  )
 })

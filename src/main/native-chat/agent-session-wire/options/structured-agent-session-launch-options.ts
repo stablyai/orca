@@ -4,6 +4,7 @@ import {
   shallowOptionsEqual,
   buildAtRestLaunchPatch,
   buildLaunchOptionsPatch,
+  changesCodexModelProvider,
   type AtRestAgentSessionOptionsReplacement,
   type LaunchPatchMeta,
   type LaunchOptionsStageTarget
@@ -16,6 +17,7 @@ import { resolveSwitchModelDisplayLabel } from '../operations/structured-agent-s
 import * as stageOp from '../operations/structured-agent-session-target-selection'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { oldestQueuedSubmission } from '../startup/structured-agent-session-start-failure-row'
 import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
 import {
   computeNextLaunchOptions,
@@ -167,6 +169,15 @@ async function applySingleLaunchOptions(
       const previous = record?.options ?? {}
       const computed = record && def ? computeNextLaunchOptions(record, def, input) : null
       if (!record || !computed) {
+        return false
+      }
+      const open = context.sessions.get(sessionId)
+      // A waiting first message still opens the thread on the provider it was sent with.
+      if (
+        open &&
+        changesCodexModelProvider(record, computed.nextOptions.model) &&
+        (await oldestQueuedSubmission(open))
+      ) {
         return false
       }
       let label = resolveSwitchModelDisplayLabel.bind(null, context.deps)

@@ -2,6 +2,7 @@ import {
   providerDiagnostic,
   type ProviderDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
+import { codexErrorText } from './codex-error-address'
 
 /** Codex answered the call and refused it, rather than timing out or exiting. */
 export class CodexAppServerRequestError extends Error {
@@ -16,11 +17,13 @@ export class CodexAppServerRequestError extends Error {
     providerMessage?: string,
     data?: unknown
   ) {
-    super(message)
+    super(codexErrorText(message))
     this.name = 'CodexAppServerRequestError'
     Object.defineProperty(this, 'data', { value: data, enumerable: false })
     const diagnostic =
-      providerMessage === undefined ? undefined : providerDiagnostic(providerMessage, 'person')
+      providerMessage === undefined
+        ? undefined
+        : providerDiagnostic(codexErrorText(providerMessage), 'person')
     if (diagnostic) {
       this.providerDiagnostic = diagnostic
     }

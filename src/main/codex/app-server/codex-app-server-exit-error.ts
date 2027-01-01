@@ -3,6 +3,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
+import { codexErrorText } from './codex-error-address'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import { CodexAppServerUnsupportedError } from './codex-app-server-session'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -77,7 +78,7 @@ function describeCodexAppServerExit(
   protocolFailure: boolean,
   how: string
 ): Error {
-  const tail = providerStderrDetail(stderrTail)
+  const tail = codexErrorText(providerStderrDetail(stderrTail))
   // The tail is Codex's own stderr: a log, kept behind Details.
   const diagnostic = providerDiagnostic([how, tail].filter(Boolean).join('\n'), 'log')
   if (stderrIndicatesMissingAppServer(stderrTail)) {

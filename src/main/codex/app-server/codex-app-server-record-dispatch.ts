@@ -4,6 +4,7 @@ import {
   CodexAppServerFrameSizeError,
   oversizedLineError
 } from './codex-app-server-frame-size-error'
+import { codexErrorText } from './codex-error-address'
 import { CodexAppServerRequestError } from './codex-app-server-request-error'
 import {
   CodexAppServerUnsupportedError,
@@ -101,7 +102,7 @@ export function createCodexAppServerRecordDispatcher(input: {
         timedOutMethod
           ? `[codex-app-server] late reply to ${timedOutMethod} after timeout (id ${message.id})`
           : `[codex-app-server] reply with no waiting request (id ${message.id})`,
-        ...(typeof error === 'string' ? [error] : [])
+        ...(typeof error === 'string' ? [codexErrorText(error)] : [])
       )
       return
     }
@@ -110,7 +111,8 @@ export function createCodexAppServerRecordDispatcher(input: {
     const error = message.error
     waiter.onReply?.(isPlainRecord(error) ? undefined : message.result)
     if (isPlainRecord(error)) {
-      const detail = typeof error.message === 'string' ? error.message : 'unknown error'
+      const detail =
+        typeof error.message === 'string' ? codexErrorText(error.message) : 'unknown error'
       // The daemon relay dropped this reply for size: the same failure as an unrelayed one.
       const oversized = readOversizedResponse(error)
       if (oversized) {

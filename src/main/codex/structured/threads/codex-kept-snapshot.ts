@@ -2,7 +2,7 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { readCodexTurnStatus } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import { codexErrorWithoutAddress } from '../journal/codex-error-provider-address'
+import { codexErrorWithoutAddress } from '../../app-server/codex-error-address'
 import { codexTurnOutcome } from '../journal/codex-structured-journal-translation-turns'
 import { readOversizedPrimaryTurn } from './codex-kept-turn-pages'
 import type { SavedCodexRows } from './codex-kept-saved-items'

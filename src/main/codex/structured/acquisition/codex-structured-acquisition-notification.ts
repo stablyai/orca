@@ -1,5 +1,5 @@
 import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
-import { codexEventWithoutAddress } from '../journal/codex-error-provider-address'
+import { codexEventWithoutAddress } from '../../app-server/codex-error-address'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'

@@ -18,6 +18,11 @@ export function codexModelProviderKey(id: string | undefined): string {
   return slash === -1 ? id : id.slice(0, slash + 1)
 }
 
+/** The id of a model Codex names plainly on a chat's own provider. */
+export function codexChatModelId(model: string, provider: string | undefined): string {
+  return provider === undefined ? model : codexProviderModelId(provider, model)
+}
+
 export function parseCodexModelId(id: string): { model: string; provider?: string } {
   if (!isCodexProviderModelId(id)) {
     return { model: id }

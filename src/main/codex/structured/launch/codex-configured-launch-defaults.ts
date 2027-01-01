@@ -24,7 +24,8 @@ type CodexConfiguredLaunchDefaults = {
   authCredentialStore?: string
   usesLocalModelCatalog?: true
   modelProviders?: ReadonlyMap<string, string>
-  usesOwnProvider?: true
+  /** The provider Codex starts on, when config names one other than OpenAI. */
+  ownProvider?: string
 }
 
 const workloadMarkers = [
@@ -143,6 +144,7 @@ export async function readCodexConfiguredLaunchDefaults(
         : null
     const modelCatalogJson =
       'model_catalog_json' in config ? configuredText(config.model_catalog_json) : null
+    const ownProvider = 'model_provider' in config ? configuredText(config.model_provider) : null
     return {
       hostCredentials:
         'model_provider' in config &&
@@ -155,10 +157,7 @@ export async function readCodexConfiguredLaunchDefaults(
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
         'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null,
-      ...('model_provider' in config &&
-      (configuredText(config.model_provider) ?? 'openai') !== 'openai'
-        ? { usesOwnProvider: true as const }
-        : {}),
+      ...(ownProvider && ownProvider !== 'openai' ? { ownProvider } : {}),
       ...('model_providers' in config
         ? { modelProviders: configuredModelProviders(config.model_providers) }
         : {})
@@ -184,7 +183,7 @@ export function applyCodexConfiguredLaunchDefaults(
       ...model,
       isDefault: false
     }))
-    if (!configured?.usesOwnProvider) {
+    if (!configured?.ownProvider) {
       return listed
     }
     // Codex never lists another provider's models, so config is the only proof of this one.

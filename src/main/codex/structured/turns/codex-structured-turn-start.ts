@@ -109,7 +109,6 @@ export async function startCodexTurn(
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
     previousOptions = input.turnOptions ? new Map(host.options) : null
     const choices = input.turnOptions ?? Object.fromEntries(host.options)
-    const requestedModel = codexTurnModel(host, choices.model)
     if (input.turnOptions) {
       host.options.clear()
       for (const [key, value] of Object.entries(
@@ -121,11 +120,15 @@ export async function startCodexTurn(
     const compilerInputs = captureCodexMessageCompilerInputs(host, kickoffModels)
     requested = {
       interactionMode: 'default',
-      ...compileCodexMessageOptions(compilerInputs, choices),
-      ...(requestedModel !== undefined ? { model: requestedModel } : {})
+      ...compileCodexMessageOptions(compilerInputs, choices)
     }
-    const { interactionMode, ...nativeOptions } = requested
-    const model = nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    const model = requested.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    const sentModel = codexTurnModel(host, model)
+    const sent: Record<string, string> = {
+      ...requested,
+      ...(requested.model !== undefined && sentModel ? { model: sentModel } : {})
+    }
+    const { interactionMode, ...nativeOptions } = sent
     const last = previousApplied?.effort ? previousApplied : host.reportedOptions
     const carried =
       inputChoices.effort === undefined
@@ -134,7 +137,7 @@ export async function startCodexTurn(
     const collaborationMode = {
       mode: interactionMode,
       settings: {
-        model,
+        model: sentModel,
         // A pick dropped as unsupported must not bring back the thread's earlier effort.
         reasoning_effort: nativeOptions.effort ?? carried ?? null,
         developer_instructions: null
@@ -142,7 +145,7 @@ export async function startCodexTurn(
     }
     requestControls = {
       ...requested,
-      ...(collaborationMode.settings.model ? { model: collaborationMode.settings.model } : {}),
+      ...(model ? { model } : {}),
       ...(collaborationMode.settings.reasoning_effort
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
@@ -160,7 +163,7 @@ export async function startCodexTurn(
     }
     host.appliedTurnOptions = retainedApplied
     host.appliedTurnInputOptions = knownInput
-    discardSettingsAttempt = host.appliedSettings?.attempt(requested)
+    discardSettingsAttempt = host.appliedSettings?.attempt(sent)
     enqueued = true
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.

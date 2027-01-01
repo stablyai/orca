@@ -4,6 +4,7 @@ import { withLostProviderOutcome } from '../../provider-process/provider-process
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
+import { codexErrorText } from './codex-error-address'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import {
   CodexAppServerUnsupportedError,
@@ -274,7 +275,7 @@ async function runCodexAppServerSessionOnce<T>(
   }
 
   function stderrDetail(): string {
-    return providerStderrDetail(managed.stderrTail())
+    return codexErrorText(providerStderrDetail(managed.stderrTail()))
   }
 
   function buildEarlyExitError(): Error {

@@ -196,13 +196,20 @@ export async function fetchCodexModelCatalogListing(input: {
   )
   const providerModels =
     configured?.modelProviders && input.modelProfileFiles
-      ? await readCodexProviderModels(input.modelProfileFiles, configured.modelProviders)
+      ? await readCodexProviderModels(
+          input.modelProfileFiles,
+          configured.modelProviders,
+          configured.ownProvider
+        )
       : []
   assertStructuredAgentResolutionCurrent(input.operation)
-  const models = [
-    ...applyCodexConfiguredLaunchDefaults(parsedModels, configured),
-    ...providerModels
-  ]
+  const models = applyCodexConfiguredLaunchDefaults(
+    [
+      ...parsedModels,
+      ...providerModels.filter(({ id }) => !parsedModels.some((listed) => listed.id === id))
+    ],
+    configured
+  )
   if (models.length === 0) {
     return { models, complete: false }
   }
