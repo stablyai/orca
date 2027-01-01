@@ -11,7 +11,7 @@ export type BrowserToolbarImportCookiesProps = {
   effectiveProfileId: string
   detectedBrowsers: DetectedImportBrowser[]
   detectedBrowsersLoaded: boolean
-  onFetchDetectedBrowsers: () => void
+  onFetchDetectedBrowsers: () => Promise<boolean>
   browserSessionImportState: { profileId: string; status: string } | null | undefined
   /** The page's own jar, which the import fills. */
   pageRoute: BrowserPageCookieImportRoute

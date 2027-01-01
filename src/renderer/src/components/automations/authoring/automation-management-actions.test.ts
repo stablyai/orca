@@ -13,6 +13,8 @@ type Params = { id: string; updates: { enabled: boolean } }
 let saved: Record<'desktop' | 'server', Record<string, boolean>>
 /** The reason each refused id gets. */
 let refused: Record<string, string>
+/** While set, a delete is not acknowledged until it settles. */
+let held: Promise<void> | null
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (target: RuntimeClientTarget, method: string, { id, updates }: Params) => {
@@ -21,6 +23,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
       throw new Error(refused[id])
     }
     if (method === 'automation.delete') {
+      await held
       delete host[id]
       return {}
     }
@@ -46,12 +49,12 @@ const onDesktop = row('desktop', 'a-1', 'Backups')
 const onServer = row('server', 'a-2', 'Search index')
 const notices: (string | null)[] = []
 
-function actions() {
+function actions(local: object = { selectedRowKeyRef: { current: null } }) {
   const owned = (owner: AutomationOwnerRef) => ({ owner, selector: owner.selector })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pause, resume and delete read only these parts.
   return createAutomationManagementActions({
     store: {},
-    local: { selectedRowKey: null },
+    local,
     destination: {
       automationHostTargetFor: () => null,
       automationDispatchContext: {
@@ -70,6 +73,7 @@ function actions() {
 }
 
 beforeEach(() => {
+  held = null
   refused = {}
   notices.length = 0
   saved = { desktop: { 'a-1': true, 'a-2': true }, server: { 'a-1': true, 'a-2': true } }
@@ -94,4 +98,34 @@ it('names every automation that could not be changed with its own reason and sti
   expect(notices).toEqual([
     'Couldn’t change “Backups”: The server is offline.\nCouldn’t change “Search index”: Update Orca there first.'
   ])
+})
+
+it('keeps the automation opened while an earlier delete was pending', async () => {
+  const page: { rowKey: string | null; detailOpen: boolean } = {
+    rowKey: onServer.key,
+    detailOpen: false
+  }
+  const ref: { current: string | null } = { current: onServer.key }
+  let release = () => {}
+  held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const pending = actions({
+    selectedRowKey: onServer.key,
+    selectedRowKeyRef: ref,
+    selectAutomationId: () => {
+      page.rowKey = null
+    },
+    setIsDetailOpen: (open: boolean) => {
+      page.detailOpen = open
+    },
+    setSelectedAutomationRunPageId: () => {},
+    setActivePaneTab: () => {}
+  }).deleteAutomations([onServer], false)
+  ref.current = onDesktop.key
+  page.rowKey = onDesktop.key
+  page.detailOpen = true
+  release()
+  await pending
+  expect(page).toEqual({ rowKey: 'row|desktop|a-1', detailOpen: true })
 })
