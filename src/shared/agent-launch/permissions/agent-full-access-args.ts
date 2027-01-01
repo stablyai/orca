@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../catalog/tui-agent'
 import { getTuiAgentDetectCommands, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
+import { unwrapAgentCommandSlice } from '../startup/agent-command-setup-prefix'
 import { findAgentExecutableIndex, isAgentExecutableToken } from '../startup/agent-executable-args'
 import {
   quoteStartupArg,
@@ -202,6 +203,45 @@ const CODEX_ATTACHED_LIMITED_SANDBOX =
   /^(?:-c=?|--config=)[ \t]*sandbox_mode[ \t]*=[ \t]*(["']?)(?:read-only|workspace-write)\1[ \t]*$/
 const CODEX_NAMES_APPROVAL = /^(?:-a|--ask-for-approval(?:=|$)|approval_policy\s*=)/
 
+function isLiteralCodexInvocation(command: string, shell: AgentStartupShell): boolean {
+  const { start, end } = unwrapAgentCommandSlice(command, shell)
+  const inner = command.slice(start, end)
+  // Keep the fallback when sh and Fish, or a Windows shell and its native child, may split differently.
+  if (
+    /(?![ \t])[\s\p{White_Space}]/u.test(inner) ||
+    (shell === 'posix' ? inner.includes('\\') : inner.includes('^')) ||
+    (shell === 'powershell' && /--%|[\u2018-\u201e]/u.test(inner))
+  ) {
+    return false
+  }
+  const parsed = tokenizeStartupCommand(inner, shell)
+  return (
+    parsed.ok &&
+    parsed.spans.every((span, index) => {
+      const word = parsed.tokens[index]!
+      if (shell === 'powershell' && index === 0 && word === '&') {
+        return true
+      }
+      if (span.divergesFromShell || span.shellExpands || span.unquotedShellSyntax) {
+        return false
+      }
+      if (shell === 'posix') {
+        return true
+      }
+      // PowerShell may hand a batch launcher the unquoted word.
+      if (shell === 'powershell' && /[&|<>()%!]/.test(word)) {
+        return false
+      }
+      const raw = inner.slice(span.start, span.end)
+      return (
+        !word.includes('"') &&
+        !word.endsWith('\\') &&
+        (raw === word || raw === `"${word}"` || (shell === 'powershell' && raw === `'${word}'`))
+      )
+    })
+  )
+}
+
 /** Codex restores a thread's saved full access unless the launch names a permission, so a resume
  *  that names none asks. */
 function withCodexResumePermission(command: string, shell: AgentStartupShell): string {
@@ -240,7 +280,10 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
   if (
     executable !== -1 &&
     settings.length === 1 &&
-    CODEX_ATTACHED_LIMITED_SANDBOX.test(settings[0]!)
+    // A wrapper can reparse the arguments after its own separator.
+    !parsed.tokens.slice(0, executable).includes('--') &&
+    CODEX_ATTACHED_LIMITED_SANDBOX.test(settings[0]!) &&
+    isLiteralCodexInvocation(command, shell)
   ) {
     const sandbox = added.indexOf('-s')
     if (sandbox !== -1) {

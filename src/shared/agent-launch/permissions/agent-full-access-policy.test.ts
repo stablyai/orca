@@ -176,6 +176,13 @@ describe('withoutFullAccessArgs', () => {
 })
 
 describe('withoutFullAccessCommand', () => {
+  it('keeps the fallback when PowerShell takes a sandbox option as prompt text', () => {
+    const command = 'codex resume abc “use --config=sandbox_mode=workspace-write later”'
+    expect(unquoted(withoutFullAccessCommand('codex', command, 'powershell'))).toBe(
+      'codex -a on-request -s read-only -c approvals_reviewer=user resume abc “use --config=sandbox_mode=workspace-write later”'
+    )
+  })
+
   it.each<[TuiAgent, string, string]>([
     ['claude', 'mise exec -- claude --dangerously-skip-permissions', 'mise exec -- claude'],
     [
@@ -223,6 +230,16 @@ describe('withoutFullAccessCommand', () => {
       'codex',
       'codex --config=sandbox_mode=workspace-write resume abc',
       'codex -a on-request -c approvals_reviewer=user --config=sandbox_mode=workspace-write resume abc'
+    ],
+    [
+      'codex',
+      'codex resume abc # --config=sandbox_mode=workspace-write',
+      'codex -a on-request -s read-only -c approvals_reviewer=user resume abc # --config=sandbox_mode=workspace-write'
+    ],
+    [
+      'codex',
+      'codex --config=sandbox_mode=workspace-write -c sandbox\\x5fmode=read-only resume abc',
+      'codex -a on-request -s read-only -c approvals_reviewer=user --config=sandbox_mode=workspace-write -c sandbox\\x5fmode=read-only resume abc'
     ],
     ['codex', 'codex -- resume', 'codex -- resume'],
     ['kiro', 'kiro-cli chat -a', 'kiro-cli chat'],
