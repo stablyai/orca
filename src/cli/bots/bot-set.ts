@@ -139,6 +139,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
     }
+    if (flags.has('all-bots')) {
+      invalid('--all-bots only goes with --code-work or --questions.')
+    }
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined

@@ -1,4 +1,5 @@
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import { clearClaudeToolCard } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
   claudeUserStoppedTurn,
@@ -113,7 +114,7 @@ export class ClaudePermissionDismissalCheck {
       row.restoredUnconfirmed ||
       row.structuredHost ||
       row.paneSleep ||
-      row.payload.agentType !== 'claude' ||
+      statusHarnessOf(row.payload) !== 'claude' ||
       row.providerSession?.transcriptPath !== transcriptPath
     ) {
       return null

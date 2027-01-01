@@ -1,3 +1,4 @@
+import type { PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
 import {
   useCallback,
   useRef,
@@ -98,15 +99,12 @@ type NativeChatContextMenuTargetArgs = {
   onFind?: (returnFocusTo: Element | null) => void
 }
 
-export type NativeChatContextMenuActions = {
+export type NativeChatContextMenuActions = PaneEndActions & {
   onPaste: () => void
   onSplitRight: () => void
   onSplitDown: () => void
   canEqualizePaneSizes: boolean
   onEqualizePaneSizes: () => void
-  canExpandPane: boolean
-  isPaneExpanded: boolean
-  onToggleExpand: () => void
   /** A bridged chat's hand-off; a structured chat supplies `handOff` instead. */
   onHandOff?: () => void
   onCopyAgentSessionContext: () => void
@@ -114,8 +112,6 @@ export type NativeChatContextMenuActions = {
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
   onCopyAgentSessionId: () => void
-  canClosePane: boolean
-  onClosePane: () => void
 }
 
 export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuActions, 'onPaste'> = {
@@ -123,16 +119,11 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
   onSplitDown: () => {},
   canEqualizePaneSizes: false,
   onEqualizePaneSizes: () => {},
-  canExpandPane: false,
-  isPaneExpanded: false,
-  onToggleExpand: () => {},
   onCopyAgentSessionContext: () => {},
   onCopyTerminalId: () => {},
   onCopyPaneId: () => {},
   canCopyAgentSessionId: false,
-  onCopyAgentSessionId: () => {},
-  canClosePane: false,
-  onClosePane: () => {}
+  onCopyAgentSessionId: () => {}
 }
 
 export function useNativeChatContextMenu({

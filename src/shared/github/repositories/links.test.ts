@@ -35,6 +35,20 @@ it.each([
   })
 })
 
+it('recognizes bare GitHub links typed with CJK punctuation without splitting hostnames', () => {
+  expect(parseGitHubIssueOrPRLink('github。com/acme/app/issues/42')).toEqual({
+    slug: { host: 'github.com', owner: 'acme', repo: 'app' },
+    type: 'issue',
+    number: 42
+  })
+  expect(
+    findGitHubIssueOrPRLinkInText('问题：**www．github｡com/acme/app/pull/7**，请查看')?.number
+  ).toBe(7)
+  expect(
+    findGitHubIssueOrPRLinkInText('https://work。github.com/acme/app/issues/5')?.slug.host
+  ).toBe('work.github.com')
+})
+
 it('keeps a number from the next spreadsheet cell out of a GitHub pull request', () => {
   const row = 'https://github.com/acme/app/pull/42\t2'
   expect(findGitHubIssueOrPRLinkInText(row)?.number).toBe(42)

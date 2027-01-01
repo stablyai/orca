@@ -4,7 +4,17 @@ import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automat
 import { paneRestartMover } from './terminal-usage-limit-restart-cases.test-fixture'
 import { offHostLimitRecorder, type CooldownStore } from './terminal-usage-limit-cooldown'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
+import { makeOnwardTestAdapter, type AccountPane } from './terminal-usage-limit-gate.test-fixture'
+import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
+import {
+  heldLimit,
+  heldEnd,
+  PANE_KEY,
+  makePty,
+  makeRow,
+  movedToDone,
+  NOW
+} from './terminal-usage-limit.test-fixture'
 
 // PR #84263: each waiter used to rebuild the failed switch’s exclusion set.
 it.each([
@@ -95,6 +105,61 @@ it('saves one Antigravity cooldown for 300 terminals on the same limit', () => {
     record('b', NOW + 3600_000, NOW + i, 'gemini')
   }
   expect(saves).toBe(1)
+})
+
+// PR #87595: repeated failed-turn notices must not scan other panes or restart a switch.
+it.each([300, 3000])('checks only the failed terminal among %i panes', async (count) => {
+  const row = heldLimit()
+  const panes = new Map<string, AccountPane>()
+  for (let i = 0; i < count; i++) {
+    const key = i ? `pane-${i}` : PANE_KEY
+    panes.set(key, {
+      agent: 'claude',
+      paneKey: key,
+      pty: makePty(key),
+      session: null,
+      account: 'a'
+    })
+  }
+  let reads = 0,
+    scans = 0,
+    attempts = 0
+  const adapter = makeOnwardTestAdapter({
+    provider: 'claude',
+    host: () => 'a',
+    limit: detectClaudeTerminalUsageLimit,
+    panes: () => {
+      scans++
+      return [...panes.values()]
+    },
+    paneForKey: (key) => panes.get(key) ?? null,
+    onSwitch: (cut) => {
+      attempts++
+      return { reasons: [{ cut, reason: 'all-cooling-down' }] }
+    }
+  })
+  const mover = paneRestartMover(() => true, [], new Map())
+  const limits = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([['claude', adapter]]),
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
+    readHookRow: () => {
+      reads++
+      return row
+    },
+    phaseOf: () => 'working',
+    readCooldowns: () => undefined,
+    now: () => NOW
+  })
+  limits.observe(heldEnd, row)
+  await limits.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+  reads = 0
+  for (let i = 0; i < 100; i++) {
+    limits.observe(heldEnd)
+  }
+  expect((await limits.awaitLimitSwitch(PANE_KEY, row.stateStartedAt))?.outcome).toBe('unmoved')
+  expect({ reads, scans, attempts }).toEqual({ reads: 100, scans: 0, attempts: 1 })
 })
 
 // #87580: ignore live output and check only the reporting provider at each disabled limit.
