@@ -1,14 +1,14 @@
 import type { StoreApi } from 'zustand'
 import type { AppState } from '../../types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import {
   getGitHubLabelColor,
   mergeGitHubLabelColors,
   setGitHubLabelColor
-} from '../../../../../shared/github/work-items/label-colors'
+} from '#shared/github/work-items/label-colors'
 
 /** One edit's own semantic change: set title or state, add or remove named members (logins lower-cased). */
 export type TaskChange = {
@@ -91,6 +91,7 @@ export function publishTaskChange(
   if (isEmptyTaskChange(change)) {
     return
   }
+  store.getState().applyConfirmedIssueChange(item, change)
   const ownerRepo = parseGitHubIssueOrPRLink(item.url)?.slug
   const patch = (row: GitHubWorkItem): Partial<GitHubWorkItem> => {
     const next = applyTaskChange(row, change)

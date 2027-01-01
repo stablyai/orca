@@ -1,12 +1,12 @@
 import { RuntimeClientError } from '../runtime/connection/types'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 import { describeQuoteStrippedJsonFlag } from './quote-stripped-json-flag'
-import type { RepoKind } from '../../shared/repository/repo-types'
+import type { RepoKind } from '#shared/repository/repo-types'
 import {
   BROWSER_MOUSE_BUTTONS,
   isBrowserMouseButton,
   type BrowserMouseButton
-} from '../../shared/browser/browser-mouse-buttons'
+} from '#shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
   // Why: callers default to git when kind is absent, so an empty --kind must fail instead of falling back.
@@ -51,6 +51,17 @@ export function getRequiredStringFlag(flags: Map<string, string | boolean>, name
   const value = flags.get(name)
   rejectValuelessFlag(value, name)
   if (typeof value === 'string' && value.length > 0) {
+    return value
+  }
+  throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
+}
+
+export function getRequiredNonBlankStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string {
+  const value = getRequiredStringFlag(flags, name)
+  if (value.trim().length > 0) {
     return value
   }
   throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)

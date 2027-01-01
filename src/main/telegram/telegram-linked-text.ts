@@ -1,5 +1,5 @@
 import { findStrippableMentions } from './telegram-addressing'
-import type { TelegramMessage } from './telegram-api-types'
+import type { TelegramMessage, TelegramMessageEntity } from './telegram-api-types'
 
 /** A message's words, or an album's captions, with the address each link hides: `label (url)`. */
 export const telegramTextWithLinks = (msg: TelegramMessage, stripUsername?: string): string =>
@@ -8,6 +8,40 @@ export const telegramTextWithLinks = (msg: TelegramMessage, stripUsername?: stri
 function ownTextWithLinks(msg: TelegramMessage, stripUsername?: string): string {
   const text = msg.text ?? msg.caption ?? ''
   const entities = msg.entities ?? msg.caption_entities ?? []
+  return textWithLinks(text, entities, stripUsername)
+}
+
+export function telegramQuoteWithLinks(
+  { text, position }: NonNullable<TelegramMessage['quote']>,
+  parent: TelegramMessage | undefined
+): string {
+  const source = parent?.text ?? parent?.caption
+  const entities = parent?.text === undefined ? parent?.caption_entities : parent.entities
+  // Check the excerpt at Telegram's approximate position before using the parent's ranges.
+  if (
+    !entities?.length ||
+    position === undefined ||
+    position < 0 ||
+    !source?.startsWith(text, position)
+  ) {
+    return text
+  }
+  const quoteEnd = position + text.length
+  const links = entities.flatMap((entity) => {
+    const start = Math.max(position, entity.offset)
+    const end = Math.min(quoteEnd, entity.offset + entity.length)
+    return entity.type === 'text_link' && start < end
+      ? [{ ...entity, offset: start - position, length: end - start }]
+      : []
+  })
+  return links.length ? textWithLinks(text, links) : text
+}
+
+function textWithLinks(
+  text: string,
+  entities: readonly TelegramMessageEntity[],
+  stripUsername?: string
+): string {
   const addresses = entities.flatMap(({ type, offset, length, url }) => {
     const label = text.slice(offset, offset + length).trimEnd()
     const at = offset + label.length

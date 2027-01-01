@@ -4,14 +4,14 @@ import { systemPowerGeneration } from '../../power/system-power-lifecycle'
 import { track } from '../../telemetry/client'
 import { isHostStoppingOrShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 
-export const MAIN_WINDOW_LAUNCH_TIMEOUT_MS = 20_000
-export const MAIN_WINDOW_LAUNCH_LATE_GRACE_MS = 5_000
+const MAIN_WINDOW_LAUNCH_TIMEOUT_MS = 20_000
+const MAIN_WINDOW_LAUNCH_LATE_GRACE_MS = 5_000
 
 const BREADCRUMB_CHANNEL = 'crashReports:recordBreadcrumb'
 const MOUNTED_BREADCRUMB = 'renderer_app_mounted'
 const ERR_ABORTED = -3
 
-export type WatchMainWindowLaunchOptions = {
+type WatchMainWindowLaunchOptions = {
   isQuitting?: () => boolean
 }
 

@@ -1,9 +1,10 @@
-import { basename, isAbsolute, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
 import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
-import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { TERMINAL_SPAWN_ISSUE_REQUEST } from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '#shared/errors/error-message'
+import { resolveExecutableCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
@@ -22,7 +23,12 @@ function toUnpackedAsarPath(candidate: string): string {
     .replace(/node_modules\.asar([/\\])/, 'node_modules.asar.unpacked$1')
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export function getNodePtySpawnHelperCandidates(): string[] {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty is not part of Bun AOT builds')
+  }
   const unixTerminalPath = require.resolve('node-pty/lib/unixTerminal.js')
   const packageRoot =
     basename(unixTerminalPath) === 'unixTerminal.js'
@@ -52,18 +58,22 @@ export function getShellValidationError(shellPath: string): string | null {
   return null
 }
 
-/** Resolve absolute Unix paths before fork; leave bare/relative commands to execvp PATH/cwd lookup. */
-export function resolveUnixShellPath(shellPath: string): string {
-  if (!isAbsolute(shellPath)) {
-    return shellPath
+/** Finds the shell a path, a `~/` path or a name stands for, or else another one. It happens before the fork,
+ *  since the child can only exit. */
+export function resolveUnixShell(
+  shellPath: string,
+  pathEnv = process.env.PATH
+): { path: string; isFallback: boolean } {
+  // Only execvp knows the folder that another relative path starts from.
+  if (shellPath.includes('/') && !/^~?\//.test(shellPath)) {
+    return { path: shellPath, isFallback: false }
   }
-  const candidates = [
-    shellPath,
-    ...UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)
-  ]
-  const resolved = candidates.find((candidate) => getShellValidationError(candidate) === null)
-  if (resolved) {
-    return resolved
+  const candidates = [shellPath, ...UNIX_SHELL_FALLBACKS]
+  for (const candidate of candidates) {
+    const path = resolveExecutableCommand(candidate, { pathEnv })
+    if (path) {
+      return { path, isFallback: candidate !== shellPath }
+    }
   }
   throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
 }

@@ -72,10 +72,19 @@ export function DeepSeekApiKeyField({
       {unreadableNotice ? (
         <p className="text-xs text-muted-foreground">{unreadableNotice}</p>
       ) : null}
-      <div className="flex gap-2">
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (apiKeyField.validate()) {
+            void saveApiKey()
+          }
+        }}
+      >
         <Input
           id="deepseek-api-key"
           type="password"
+          autoComplete="off"
           disabled={credentialBusy || !keyEditable}
           {...apiKeyField.props}
           value={apiKeyDraft}
@@ -91,12 +100,8 @@ export function DeepSeekApiKeyField({
           className="flex-1"
         />
         <Button
+          type="submit"
           size="xs"
-          onClick={() => {
-            if (apiKeyField.validate()) {
-              void saveApiKey()
-            }
-          }}
           disabled={credentialBusy || !keyEditable}
           className="shrink-0"
         >
@@ -107,6 +112,7 @@ export function DeepSeekApiKeyField({
         </Button>
         {apiKeyConfigured ? (
           <Button
+            type="button"
             variant="ghost"
             size="xs"
             onClick={() => void clearApiKey()}
@@ -116,7 +122,7 @@ export function DeepSeekApiKeyField({
             {t('auto.components.settings.DeepSeekAccountsSection.forgetKey', 'Forget key')}
           </Button>
         ) : null}
-      </div>
+      </form>
       {apiKeyField.hint}
       {saved.statusRegion}
       <p className="text-xs text-muted-foreground">

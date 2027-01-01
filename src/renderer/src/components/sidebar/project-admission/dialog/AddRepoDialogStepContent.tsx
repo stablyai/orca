@@ -7,11 +7,8 @@ import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
 import { AddRepoNestedImportStep } from '../nested-import/AddRepoNestedImportStep'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
-import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
-import type {
-  SshConnectionState,
-  SshTarget
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { NestedRepoScanResult } from '#shared/project/groups/project-group-types'
+import type { SshConnectionState, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { GitAvailability } from '../create/create-project-defaults'
 import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
 
@@ -25,7 +22,7 @@ type AddRepoDialogStepContentProps = {
   nestedScanInProgress: boolean
   nestedScanId: string | null
   serverPath: string
-  /** The path came from Windows' picker or an Explorer drop, so the host's browser is skipped. */
+  /** A drop or an accepted WSL host offer already supplied the path. */
   serverPathPrefilled?: boolean
   directEntry?: boolean
   isAddingServerPath: boolean

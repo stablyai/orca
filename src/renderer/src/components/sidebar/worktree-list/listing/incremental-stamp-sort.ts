@@ -1,16 +1,16 @@
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { getWorktreeSortLabel } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+import { getWorktreeSortLabel } from '#shared/sidebar-list/sorting/smart-sort'
 import {
   compareRecentStamps,
   compareSmartStamps,
   recentStamp
-} from '../../../../../../shared/sidebar-list/sorting/stamp-order'
+} from '#shared/sidebar-list/sorting/stamp-order'
 import {
   buildWorkspaceRowComparator,
   type WorkspaceSortBy as SortBy
-} from '../../../../../../shared/workspace-view/workspace-row-sort'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/workspace-view/workspace-row-sort'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   collectSortDelta,
   countRepoStats,
@@ -22,7 +22,7 @@ import {
 const MIN_LIST_SIZE_FOR_BATCH_MERGE = 64
 const EMPTY_ARCHIVED_SET: ReadonlySet<string> = new Set()
 
-export type IncrementalStampSortState = {
+type IncrementalStampSortState = {
   readonly rowsByRepo: WorktreesByRepo
   readonly sortBy: SortBy
   readonly repoMap: RepoDisplayNameMap
@@ -178,7 +178,7 @@ export function createIncrementalStampSortTracker() {
     }
   }
 }
-export function advanceIncrementalStampSort(
+function advanceIncrementalStampSort(
   prev: IncrementalStampSortState | null,
   worktreesByRepo: WorktreesByRepo,
   sortBy: SortBy,

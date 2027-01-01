@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { access, constants, readdir, realpath } from 'node:fs/promises'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
 import { listBackgroundRunUsageFiles } from '../usage/background-run-usage'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
 const CLAUDE_TRANSCRIPTS_DIR = join(homedir(), '.claude', 'transcripts')

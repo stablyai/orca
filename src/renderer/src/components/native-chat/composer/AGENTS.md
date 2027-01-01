@@ -14,6 +14,8 @@ below it, must consider every component around it:
 - the composer itself (`editor/NativeChatComposerField.tsx`)
 - the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
   question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)
+- the "Press Esc again to stop" toast (`controls/NativeChatEscapeStopToast.tsx`): floats for two seconds above
+  the composer and any notice or usage-limit card on it, over the tray stack, without moving either
 
 For each change, check:
 

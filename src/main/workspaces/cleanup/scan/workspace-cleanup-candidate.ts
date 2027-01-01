@@ -155,6 +155,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     displayName: worktree.displayName ?? '',
     branch: shortWorkspaceCleanupBranchName(gitEvidence.branch ?? worktree.branch),
     path: worktree.path,
+    ...(worktree.checkoutId ? { checkoutId: worktree.checkoutId } : {}),
     reasons,
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
@@ -211,6 +212,7 @@ export function buildWorkspaceCleanupCandidateFromError(
     displayName: worktree.displayName ?? '',
     branch: shortWorkspaceCleanupBranchName(worktree.branch),
     path: worktree.path,
+    ...(worktree.checkoutId ? { checkoutId: worktree.checkoutId } : {}),
     reasons: getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
     blockers: lockedByGit ? ['locked-by-git', 'git-status-error'] : ['git-status-error'],
     lastActivityAt: worktree.lastActivityAt,
@@ -232,7 +234,7 @@ export function buildWorkspaceCleanupCandidateFromError(
   }
 }
 
-export function buildWorkspaceCleanupLocalContext(
+function buildWorkspaceCleanupLocalContext(
   worktree: Pick<Worktree, 'diffComments'>
 ): WorkspaceCleanupCandidate['localContext'] {
   return {
@@ -251,7 +253,7 @@ export function isWorkspaceInactiveForCleanup(
   return isWorkspaceOldForCleanup(workspace, scannedAt)
 }
 
-export function getWorkspaceCleanupInactivityReasonsForWorkspace(
+function getWorkspaceCleanupInactivityReasonsForWorkspace(
   workspace: Pick<Worktree, 'isArchived' | 'lastActivityAt'>,
   scannedAt: number
 ): WorkspaceCleanupReason[] {

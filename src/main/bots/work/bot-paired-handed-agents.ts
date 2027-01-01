@@ -17,7 +17,7 @@ const PAIRED_READ_REUSE_MS = 10_000
 // after each miss in a row, so reads while it is away cost nothing.
 const PAIRED_UNREACHABLE_BACKOFF_MS = [5_000, 10_000, 30_000, 60_000, 120_000] as const
 
-export type BotPairedRuntime = {
+type BotPairedRuntime = {
   parts: {
     bots: Pick<RuntimeBotsPart, 'records'>
     orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'>

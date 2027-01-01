@@ -1,15 +1,15 @@
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import * as chatSettings from './web-native-chat-settings'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import { osc52ClipboardDefaultOnOverridesPersistedOff } from '../../../../../shared/terminal/clipboard/osc52-clipboard-settings'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { normalizeWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { osc52ClipboardDefaultOnOverridesPersistedOff } from '#shared/terminal/clipboard/osc52-clipboard-settings'
 import {
   applyPRBotAuthorOverride,
   normalizePRBotAuthorOverrides
-} from '../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
+} from '#shared/source-control/review-comments/pr-bot-author-overrides'
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import * as prefNorm from './web-preference-normalization'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'

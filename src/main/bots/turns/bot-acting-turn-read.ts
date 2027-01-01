@@ -25,7 +25,9 @@ export async function readNewestBotActingTurn(
   }
   for (let newestTurns = widen ? 8 : 1; ; newestTurns *= 4) {
     const { snapshot, complete } = await reads.operationWindow({
+      caller: 'bot-acting-turn-read',
       latestTurns: newestTurns,
+      includeUnansweredHistory: before !== undefined,
       // Who a turn acted for is in its messages and turn rows; its tool calls would only fill memory.
       turnShape: true,
       // Its own sends say all one turn can; an older unanswered one would only pin the read back.

@@ -37,7 +37,7 @@ export type Finished = {
 }
 
 /** A worker that may be kept: local, finished, its newest Dispatch settled and its terminal released. */
-export function finishedOf(
+function finishedOf(
   ref: string,
   worker: BotWorkWorker,
   report: LinkedWorkerState['report'] | undefined,
@@ -82,7 +82,7 @@ export function finishedOf(
 /** The Dispatches from `ref` to its newest by follow-ups alone, its terminal never owned outside them;
  *  null otherwise. A Dispatch has at most one follow-up, so only the newest can gain one, which the
  *  fingerprint checks; a lineage that took another path would need the whole walk mirrored. */
-export function plainChain(db: OrchestrationDb, finished: Finished): string[] | null {
+function plainChain(db: OrchestrationDb, finished: Finished): string[] | null {
   const chain = [finished.latestId]
   for (let id = finished.latestId; id !== finished.ref;) {
     let parent: string | null | undefined
@@ -126,7 +126,7 @@ function holdsMoreThan(json: string, max: number): boolean {
 }
 
 /** The first `count` values, read straight off the iterator: a long queue is never copied whole. */
-export function firstOf<T>(values: Iterable<T>, count: number): T[] {
+function firstOf<T>(values: Iterable<T>, count: number): T[] {
   const first: T[] = []
   for (const value of values) {
     if (first.length >= count) {
@@ -264,7 +264,7 @@ export function collectReadStatesAndFinished(args: {
   return { states, finished }
 }
 
-export function buildKeptWorkerEntry(
+function buildKeptWorkerEntry(
   item: Finished,
   chain: readonly string[],
   cloned: { worker: BotWorkWorker; report: LinkedWorkerState['report'] | undefined },

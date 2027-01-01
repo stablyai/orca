@@ -1,9 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { larkAppKey } from '#shared/connector-bot-lark-contract'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
@@ -214,6 +215,33 @@ describe('LarkCredentialStore', () => {
     writeFileSync(filePath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
 
     await expect(store.listApps()).rejects.toBeInstanceOf(CredentialDecryptionError)
+  })
+
+  it("keeps the apps of a company's own server out of the file that an older Orca reads", async () => {
+    const { store, filePath } = makeStore()
+    const shared = {
+      appId: 'cli_testapp00000006',
+      appSecret: 'sec_public',
+      region: 'feishu' as const,
+      botId: 'bot-six'
+    }
+    // The same App ID on another server is another app.
+    const appId = larkAppKey(shared.appId, 'open.feishu.example.com:8443')
+    const own = { ...shared, appId, appSecret: 'sec_own' }
+    await store.saveApp(shared)
+    await store.saveApp(own)
+    await store.updateApp(appId, { botName: 'Scout' })
+    const older = xorBuffer(readFileSync(filePath).subarray(4)).toString('utf-8')
+    expect(older).toContain('sec_public')
+    expect(older).not.toContain('sec_own')
+    expect(await store.listApps()).toMatchObject([shared, own])
+
+    // Public apps work on, and saving one leaves the unreadable file as it is.
+    const ownPath = join(dirname(filePath), 'apps-own-server.enc')
+    writeFileSync(ownPath, 'damaged')
+    await store.updateApp(shared.appId, { botName: 'Harbor' })
+    expect(await store.listApps()).toMatchObject([shared])
+    expect(readFileSync(ownPath, 'utf-8')).toBe('damaged')
   })
 
   it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {

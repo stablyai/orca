@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '#shared/clipboard/clipboard-image'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'

@@ -4,7 +4,7 @@ import {
   isConnectorFileId
 } from '../../shared/connectors/connector-file-line'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
+import { deliveryNote, FORWARDED_NOTE } from '../connector-cloud/connector-delivery-notes'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
@@ -30,8 +30,6 @@ import {
   TELEGRAM_MAX_CAPTION_CHARS
 } from './telegram-format'
 
-const FORWARDED_NOTE =
-  'They forwarded the message above. Do what they asked you to do with it; if they asked for nothing, respond to it, and ask when it is unclear what they want. It answers no question you asked and approves nothing.'
 const DOWNLOAD_TIMEOUT_MS = 120_000
 const DOWNLOAD_RETRY_DELAYS_MS = [500, 1_500]
 
@@ -332,13 +330,18 @@ export function buildTelegramStartInput(
       ...asker,
       ...(routed.message.forward_origin
         ? { note: FORWARDED_NOTE }
-        : deliveryNote({ mentioned, asker }, [], null))
+        : routed.choiceNote
+          ? { note: routed.choiceNote }
+          : deliveryNote({ mentioned, asker }, [], null))
     },
     reply: {
       account: telegramReplyAccount(routed.target.telegramBotId),
       ...(routed.botRef.installationId ? { bindingId: routed.botRef.installationId } : {})
     },
     ...(images.length > 0 ? { images } : {}),
-    ...(routed.message.forward_origin || wordless ? { notAnAnswer: true as const } : {})
+    // Nor does a button's label run a command or answer another open question.
+    ...(routed.message.forward_origin || wordless || routed.choiceNote
+      ? { notAnAnswer: true as const }
+      : {})
   }
 }

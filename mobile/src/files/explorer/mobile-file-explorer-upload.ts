@@ -1,9 +1,9 @@
 import * as z from 'zod'
-import { base64DecodedByteLength } from '../../../../src/shared/agent-session/agent-session-attachments'
+import { base64DecodedByteLength } from '#shared/agent-session/agent-session-attachments'
 import {
   STAGED_FILE_SAVE_CHUNK_BYTES,
   STAGED_FILE_UPLOAD_METHODS
-} from '../../../../src/shared/file-write/staged-file-save'
+} from '#shared/file-write/staged-file-save'
 import { BRIDGE_MEDIA_READ_MAX_BYTES } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { StagedMobileFile } from '../../platform/media-picking/media-picker-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -47,7 +47,7 @@ const uploadCommit = bindDeferredRpcOperation(
   })
 )
 
-export type UploadEvents = {
+type UploadEvents = {
   progress: (sentBytes: number) => void
 }
 

@@ -1,9 +1,9 @@
 import type { NativeImage, WebContents } from 'electron'
-import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
+import type { PluginViewDrawnPanel } from '#shared/plugins/view/plugin-view-protocol'
 import { sleep } from '#shared/timers/sleep'
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
-export const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
+const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
 const GUEST_SETTLE_TIMEOUT_MS = 1_500
 
 /** Runs `body` with the window's renderer (and the guest) painting even while hidden. The
@@ -78,7 +78,7 @@ function atSize(image: NativeImage, width: number, height: number): NativeImage 
 }
 
 /** Copies `top` (same pixel format) onto `base` at (x, y), clipped to `base`. */
-export function compositeBitmap(
+function compositeBitmap(
   base: { bitmap: Buffer; width: number; height: number },
   top: { bitmap: Buffer; width: number; height: number },
   x: number,
@@ -104,7 +104,7 @@ const BLANK_RETRY_WAIT_MS = 150
 const BLANK_RETRIES = 8
 
 /** Two colors or fewer: a background and maybe a border, i.e. nothing of the panel drawn yet. */
-export function looksBlank(bitmap: Buffer): boolean {
+function looksBlank(bitmap: Buffer): boolean {
   const seen = new Set<number>()
   for (let offset = 0; offset + 3 < bitmap.byteLength; offset += 4) {
     seen.add(bitmap.readUInt32LE(offset))

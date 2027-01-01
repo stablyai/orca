@@ -1,8 +1,8 @@
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { useAppStore } from '@/store/index'
 import {
   notifyAgentLaunchFailure,
@@ -14,7 +14,7 @@ import {
   type AgentSessionLaunchPlan
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   buildOnboardingFolderAgentStartup,
   onboardingFolderDefaultAgent,
@@ -24,7 +24,7 @@ import {
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 
-export type OnboardingFolderAgentLaunch = {
+type OnboardingFolderAgentLaunch = {
   agent: TuiAgent | null
   /** Null when no default agent applies. */
   plan: AgentSessionLaunchPlan | null

@@ -1,13 +1,13 @@
 import type {
   ProviderRateLimits,
   TargetUsageReadProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
 import { isStoppedWslUsage } from './wsl-stopped-usage-reading'
 import { manualLoginsHeld, usageAfterRead, type ManualUsageLogin } from './wsl-manual-usage-reading'
 
 /** One provider's distro reading, or why this desktop has none for it. */
-export type WslProviderUsage =
+type WslProviderUsage =
   | { kind: 'read'; reading: ProviderRateLimits | null }
   | { kind: 'failed'; reason: 'unreachable' | 'unsupported-owner' }
   /** Requested, but main could not say whose reading it took. */
@@ -39,7 +39,7 @@ const UNATTRIBUTED_RETRY_MS = 5_000
 // Why: a bogus Retry-After must not block forced refreshes or overflow the expiry timer.
 const MAX_RETRY_AFTER_MS = 6 * 60 * 60 * 1000
 // Why: cap automatic retries so a permanently unattributable read cannot loop forever.
-export const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
+const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
 const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot', 'grok']
 
 const entries = new Map<string, WslProviderUsageEntry>()

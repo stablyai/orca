@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 const CURSOR_TOOLTIP_GAP = 18
 
 /** Convert cursor coordinates to Radix offsets from the trigger’s bottom-left corner. */
-export function cursorTooltipOffsets(
+function cursorTooltipOffsets(
   pointer: { x: number; y: number },
   trigger: { bottom: number; left: number }
 ): { align: number; side: number } {

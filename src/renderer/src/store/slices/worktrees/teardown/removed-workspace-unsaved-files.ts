@@ -1,6 +1,6 @@
 import { basename } from '@/lib/path'
 import type { AppState } from '../../../types'
-import type { WorktreePurgeTarget } from './worktree-purge-target'
+import type { WorktreePurgeTarget } from './purge/worktree-purge-target'
 import {
   collectRemovalUnsavedFiles,
   currentUnsavedText,
@@ -8,14 +8,15 @@ import {
   lastViewUnsavedFiles,
   unsavedTextViewIds
 } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
-import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
+import { flushEditorFrames } from '../../editor/buffers/editor-pending-flush'
+import { worktreePurgeClosedFileIds } from './purge/worktree-purge-closed-files'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
@@ -23,7 +24,7 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { movedDraft } from '../../editor/hydration/moved-project-edits'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { EditorBufferKeepRequest } from '../../editor/buffers/editor-buffer-kept'
 
 /** Text retained only until the removal notice is dismissed or recovered. */
@@ -88,6 +89,18 @@ export function flushPurgedWorkspaceEdits(
   flushRemovalPendingEdits(state, worktreePurgeClosedFileIds(state, targets))
 }
 
+/** Text an editor in a frame still holds; each flush has its own deadline. */
+export async function flushPurgedWorkspaceFrames(
+  state: AppState,
+  targets: readonly WorktreePurgeTarget[]
+): Promise<void> {
+  await Promise.all(
+    [...worktreePurgeClosedFileIds(state, targets)].map((fileId) =>
+      flushEditorFrames(state, fileId)
+    )
+  )
+}
+
 /** Superset flush for a host retirement: tabs owned by a removed host, or whose owner is unknown. */
 export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<string>): void {
   flushRemovalPendingEdits(
@@ -104,7 +117,7 @@ export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<stri
   )
 }
 
-function workspaceLabel(s: AppState, worktreeId: string): string {
+export function workspaceLabel(s: AppState, worktreeId: string): string {
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(s) ?? {}, worktreeId)
   const scope = parseWorkspaceKey(worktreeId)
   const folder =

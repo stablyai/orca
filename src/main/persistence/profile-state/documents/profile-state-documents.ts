@@ -22,7 +22,7 @@ import { clearProfileStateDocumentParts } from '../document-parts/profile-state-
 import { readProfileStateRevision } from '../database/profile-state-revision'
 import { readProfileStateJsonAcceptance } from '../legacy-json/profile-state-json-acceptance'
 
-export type ImportProfileStateOptions = {
+type ImportProfileStateOptions = {
   now?: () => number
   /** Hash exact accepted legacy bytes. */
   acceptedLegacyJsonHash?: string
@@ -30,13 +30,13 @@ export type ImportProfileStateOptions = {
   expectedRevision?: number
 }
 
-export type ProfileStateSnapshot = {
+type ProfileStateSnapshot = {
   revision: number
   documents: readonly ProfileStateDocument[]
   json: string
 }
 
-export type ProfileStateParsedSnapshot = {
+type ProfileStateParsedSnapshot = {
   revision: number
   state: Record<string, unknown>
 }
@@ -134,7 +134,7 @@ export function profileStateJsonMatchesAcceptance(db: Database.Database, rawJson
 }
 
 /** Validate retained JSON and return the same snapshot that established acceptance. */
-export function readAcceptedProfileStateSnapshot(
+function readAcceptedProfileStateSnapshot(
   db: Database.Database,
   rawJson: string
 ): ProfileStateSnapshot | undefined {

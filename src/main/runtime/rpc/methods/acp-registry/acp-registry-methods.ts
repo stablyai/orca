@@ -17,6 +17,7 @@ import {
 } from '#shared/rpc-contract/acp-registry/acp-registry-params'
 import { listAcpRegistryCatalog } from '../../../../acp/registry/acp-registry-catalog'
 import { probeCustomAcpAgent } from '../../../../acp/registry/acp-registry-probe'
+import { customAcpLaunchAtHome } from '../../../../acp/launch/custom-acp-launch-spec'
 import { customAcpRegistryEntries } from '../../../../acp/launch/custom-acp-launch-registry'
 import {
   installCustomAcpRegistryAgent,
@@ -38,13 +39,15 @@ export const ACP_REGISTRY_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryInstallParams,
-    handler: async (params): Promise<AcpRegistryInstallResult> => {
+    handler: async (params, { runtime }): Promise<AcpRegistryInstallResult> => {
+      const { customCliAgents } = runtime.parts.host.requireStore().getSettings()
       const existingAgents = customAcpRegistryEntries().map((entry) => entry.config)
       return installCustomAcpRegistryAgent({
         registryId: params.registryId,
         distribution: params.distribution,
         dataDirectory: getProfileUserDataPath(),
         existingAgents,
+        customCliIds: (customCliAgents ?? []).map((agent) => agent.id),
         ...(params.env ? { env: params.env } : {})
       })
     }
@@ -65,10 +68,6 @@ export const ACP_REGISTRY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryProbeParams,
     handler: async (params): Promise<AcpRegistryProbeResult> =>
-      probeCustomAcpAgent({
-        command: params.command,
-        args: params.args,
-        ...(params.env ? { env: params.env } : {})
-      })
+      probeCustomAcpAgent(customAcpLaunchAtHome(params))
   })
 ] as const

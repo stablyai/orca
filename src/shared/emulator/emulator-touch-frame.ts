@@ -1,4 +1,4 @@
-export type ServeSimTouchType = 'begin' | 'move' | 'end'
+type ServeSimTouchType = 'begin' | 'move' | 'end'
 
 export type ServeSimTouchFrame = {
   type: ServeSimTouchType

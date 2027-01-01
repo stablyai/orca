@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type PropsWithChildren, type ReactNode } from 'react'
 
-export type PageFaultBoundaryProps = PropsWithChildren<{
+type PageFaultBoundaryProps = PropsWithChildren<{
   onFault: (error: unknown, componentStack?: string | null) => void
 }>
 

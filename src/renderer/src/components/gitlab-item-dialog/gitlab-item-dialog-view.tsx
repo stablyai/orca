@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabLabels, StateBadge } from './gitlab-item-dialog-parts'
 import { GitLabConversationTab } from './gitlab-conversation-tab'
 import { GitLabDescriptionTab } from './gitlab-description-tab'
@@ -272,7 +272,11 @@ export function GitLabItemDialogView({
                         ) : null
                       }
                     >
-                      <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onCreateWorkspace({ ...item, title: visibleTitle })}
+                      >
                         {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                       </Button>
                     </TaskStartSplit>

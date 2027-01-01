@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { botFailureMessage, botFailureOutdatedPeer } from './core/bot-failure-message'
+import { botErrorText, botFailureOutdatedPeer } from './core/bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
@@ -25,9 +25,11 @@ import {
   botGroupMissing,
   botGroupNameSuggestion,
   botGroupPickOrder,
-  botGroupUnchanged
-} from '../../../src/shared/bots/groups/bot-group-pick'
+  botGroupUnchanged,
+  mergeBotGroupPicks
+} from '#shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
+import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -58,14 +60,22 @@ export function MobileBotGroupMembers({
     () => group?.members.map((member) => member.botId) ?? []
   )
   const [name, setName] = useState(group?.name ?? '')
+  // A group that changes meanwhile keeps what was changed here, on top of how it is now.
+  const [base, setBase] = useState(group)
+  if (group && base && group.revision !== base.revision) {
+    const before = base.members.map((member) => member.botId)
+    const now = group.members.map((member) => member.botId)
+    setBase(group)
+    setName((current) => (current === base.name ? group.name : current))
+    setSelected((current) => mergeBotGroupPicks(before, now, current))
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
   const purposes = useBotPurposes(client, place.pairedHostId, place.executionHost)
   const savedIds = group?.members.map((member) => member.botId) ?? []
-  const picked = botGroupPickOrder(savedIds, selected).flatMap(
-    (id) => bots.find((bot) => bot.id === id) ?? []
-  )
+  const pickedIds = botGroupPickOrder(savedIds, selected, (id) => bots.some((bot) => bot.id === id))
+  const picked = pickedIds.flatMap((id) => bots.find((bot) => bot.id === id) ?? [])
   // Bots on paired computers: the phone keeps them as they are, since a save without them keeps them.
   // They carry no `id`, so an uploaded picture, which is on that computer, shows as letters.
   const remote = group?.remoteMembers ?? []
@@ -75,9 +85,9 @@ export function MobileBotGroupMembers({
         [...picked, ...remote].map((bot) => bot.name),
         t
       )
-  const missingKey = botGroupMissing(picked.length + remote.length, name, group !== undefined)
+  const missingKey = botGroupMissing(pickedIds.length + remote.length, name, group !== undefined)
   const missing =
-    remote.length > 0 && picked.length === 0
+    remote.length > 0 && pickedIds.length === 0
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : missingKey === 'pickTwo'
         ? t('bots.groups.pickTwo', 'Pick 2 or more bots')
@@ -86,21 +96,11 @@ export function MobileBotGroupMembers({
           : missingKey === 'nameIt'
             ? t('bots.groups.nameIt', 'Name the group')
             : null
+  // By id, since the group may refresh before the bot list does.
   const unchanged =
     group !== undefined &&
-    botGroupUnchanged(
-      { name: group.name, botIds: savedIds },
-      name,
-      picked.map((bot) => bot.id)
-    )
-  // By id, since `picked` is empty until the bot list has loaded.
-  const hasUnsavedDraft = group
-    ? !botGroupUnchanged(
-        { name: group.name, botIds: savedIds },
-        name,
-        botGroupPickOrder(savedIds, selected)
-      )
-    : name.trim() !== '' || selected.length > 0
+    botGroupUnchanged({ name: group.name, botIds: savedIds }, name, pickedIds)
+  const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || selected.length > 0
   const defaultId = group?.replyMode.kind === 'bot' ? group.replyMode.botId : null
   const toggle = (id: string) => {
     setSelected((current) =>
@@ -112,7 +112,6 @@ export function MobileBotGroupMembers({
       return
     }
     setBusy(true)
-    const botIds = picked.map((bot) => bot.id)
     try {
       const result = group
         ? groupUpdate.interpret(
@@ -120,17 +119,17 @@ export function MobileBotGroupMembers({
               groupId: group.id,
               revision: group.revision,
               name: name.trim(),
-              botIds
+              botIds: pickedIds
             })
           )
         : groupCreate.interpret(
             await sendBotCreate(client, groupCreate.operation.method, (host, clientWriteId) =>
-              groupCreate.request(host, { name: name.trim(), botIds, clientWriteId })
+              groupCreate.request(host, { name: name.trim(), botIds: pickedIds, clientWriteId })
             )
           )
       onSaved(result.group)
     } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
+      setError(botErrorText(error))
       setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }
@@ -145,11 +144,13 @@ export function MobileBotGroupMembers({
         }
         leading={{
           label: t('bots.groups.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: onClose,
           disabled: busy
         }}
         trailing={{
           label: group ? t('bots.groups.save', 'Save') : t('bots.groups.create', 'Create'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: missing !== null || unchanged,
           busy
@@ -185,7 +186,12 @@ export function MobileBotGroupMembers({
           maxLength={BOT_GROUP_NAME_MAX_LENGTH}
         />
         {suggestion ? (
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setName(suggestion)}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => setName(suggestion)}
+            style={({ pressed }) => pressed && pressedStyle}
+          >
             <Text style={[styles.label, styles.centered, styles.suggestion]}>
               {t('bots.groups.useSuggestion', 'Use “{{name}}”', { name: suggestion })}
             </Text>
