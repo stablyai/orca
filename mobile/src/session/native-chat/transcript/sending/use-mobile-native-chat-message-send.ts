@@ -12,7 +12,10 @@ import {
 } from '../../composer/delivery/mobile-native-chat-send'
 import type { CatalogCommandDelivery } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
-import { healMobileNativeChatStaleInput } from '../../composer/delivery/mobile-native-chat-stale-input'
+import {
+  clearMobileNativeChatInputStale,
+  healMobileNativeChatStaleInput
+} from '../../composer/delivery/mobile-native-chat-stale-input'
 import { classifyMobileNativeChatSend } from '../../composer/delivery/mobile-native-chat-send-classification'
 import {
   readMobileNativeChatSkillOrigin,
@@ -55,6 +58,8 @@ export type MobileNativeChatMessageSend = {
 export function useMobileNativeChatMessageSend(args: {
   client: RpcClient | null
   enabled: boolean
+  /** The host clears, pastes and types from one request, so a page left right after Send still sends. */
+  sendsWhole: boolean
   handleRef: MutableRefObject<string | null>
   deviceTokenRef: MutableRefObject<string | null>
   agentRef: MutableRefObject<string | null>
@@ -87,6 +92,7 @@ export function useMobileNativeChatMessageSend(args: {
   const {
     client,
     enabled,
+    sendsWhole,
     handleRef,
     deviceTokenRef,
     agentRef,
@@ -176,7 +182,9 @@ export function useMobileNativeChatMessageSend(args: {
         classification !== 'chat' &&
         isSlashCommandDraft(text) &&
         !images?.length
-      if (intent?.pasteImages) {
+      if (sendsWhole) {
+        // The one request below does all of it.
+      } else if (intent?.pasteImages) {
         if (!(await intent.pasteImages())) {
           return refuse()
         }
@@ -225,12 +233,16 @@ export function useMobileNativeChatMessageSend(args: {
             command: text,
             ...(resolvedLaunchDraft ? { resolvedLaunchDraft } : {}),
             ...(mobileClient ? { mobileClient } : {}),
+            whole: sendsWhole,
             deadline
           })
         : await sendMobileNativeChatMessageWithOutcome({
             client,
             terminal: handle,
             text: buildNativeChatPasteBytes(text),
+            ...(sendsWhole
+              ? { clearInput: true as const, precedingWrites: intent?.imageWrites?.() }
+              : {}),
             ...(images?.length && !text ? { submitsPrompt: true as const } : {}),
             ...(resolvedLaunchDraft ? { resolvedLaunchDraft } : {}),
             deadline,
@@ -270,6 +282,9 @@ export function useMobileNativeChatMessageSend(args: {
         return refuse()
       }
       settleMobileNativeChatInFlightSend(inFlightId)
+      if (sendsWhole) {
+        clearMobileNativeChatInputStale(handle)
+      }
       if (classification !== 'chat' && recordControlSend) {
         // The session-option catalog can recognize controls omitted from the
         // autocomplete catalog (for example Claude `/model` and `/fast`).
@@ -291,6 +306,7 @@ export function useMobileNativeChatMessageSend(args: {
       readSeededLaunchDraftSeed,
       refuseSend,
       restoreRejectedDraft,
+      sendsWhole,
       showSend,
       withdrawSend
     ]
@@ -343,11 +359,12 @@ export function useMobileNativeChatMessageSend(args: {
           ) {
             return 'rejected'
           }
-          return typeMobileNativeChatCommandWithOutcome({
+          return await typeMobileNativeChatCommandWithOutcome({
             client,
             terminal,
             command: text,
             ...(mobileClient ? { mobileClient } : {}),
+            whole: sendsWhole,
             deadline
           })
         }
@@ -358,7 +375,7 @@ export function useMobileNativeChatMessageSend(args: {
         }
       }
     },
-    [client, deviceTokenRef, enabled, handleRef, sendMessage]
+    [client, deviceTokenRef, enabled, handleRef, sendMessage, sendsWhole]
   )
 
   return { send, sendWithOutcome, dispatchCommand }

@@ -23,22 +23,31 @@ describe.skipIf(process.platform === 'win32')('Claude hook command on POSIX-only
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-  async function installedStopCommands(claudeDir: string): Promise<string[]> {
-    const olderForms = [false, true].map((posixExecDrain) =>
-      wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true, posixExecDrain })
-    )
+  const olderLongForms = [false, true].map((posixExecDrain) =>
+    wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true, posixExecDrain })
+  )
+
+  async function installedCommands(
+    claudeDir: string,
+    eventName = 'Stop',
+    olderForms = olderLongForms
+  ): Promise<string[]> {
     const commands = ['/usr/local/bin/mine.sh', ...olderForms]
     writeFileSync(
       join(claudeDir, 'settings.json'),
       JSON.stringify({
-        hooks: { Stop: commands.map((command) => ({ hooks: [{ type: 'command', command }] })) }
+        hooks: {
+          [eventName]: commands.map((command) => ({ hooks: [{ type: 'command', command }] }))
+        }
       })
     )
     const sftp = localDiskSftp({ home })
-    const status = await new ClaudeHookService().installRemote(sftp, home)
+    const status = await new ClaudeHookService().installRemote(sftp, home, {
+      claudeVersion: '2.1.139'
+    })
     expect(status.state).toBe('installed')
     const { hooks } = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8'))
-    return hooks.Stop.flatMap((row: { hooks: { command: string }[] }) =>
+    return hooks[eventName].flatMap((row: { hooks: { command: string }[] }) =>
       row.hooks.map((hook) => hook.command)
     )
   }
@@ -47,7 +56,7 @@ describe.skipIf(process.platform === 'win32')('Claude hook command on POSIX-only
     const claudeDir = join(home, '.claude')
     mkdirSync(claudeDir)
 
-    const [mine, command, ...extra] = await installedStopCommands(claudeDir)
+    const [mine, command, ...extra] = await installedCommands(claudeDir)
     expect([mine, extra]).toEqual(['/usr/local/bin/mine.sh', []])
     expect(command).not.toMatch(/OSTYPE|powershell|\.cmd/)
 
@@ -60,12 +69,40 @@ describe.skipIf(process.platform === 'win32')('Claude hook command on POSIX-only
     expect(run({ ORCA_PANE_KEY: 'pane' })).toBe('{}\n')
   })
 
+  it('replaces an unguarded PostCompact command with one that leaves stdin alone outside Orca', async () => {
+    const claudeDir = join(home, '.claude')
+    mkdirSync(claudeDir)
+    const unguarded =
+      'if [ -n "${HOME-}" ] && [ -f "${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -r "${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -x "${HOME-}/.orca/agent-hooks/claude-hook.sh" ]; then ORCA_HOOK_AGENT_PID="${PPID:-}"; export ORCA_HOOK_AGENT_PID; /bin/sh "${HOME-}/.orca/agent-hooks/claude-hook.sh"; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'
+
+    const [mine, command, ...extra] = await installedCommands(claudeDir, 'PostCompact', [
+      ...olderLongForms,
+      unguarded
+    ])
+    expect([mine, extra]).toEqual(['/usr/local/bin/mine.sh', []])
+
+    const script = join(home, '.orca', 'agent-hooks', 'claude-hook.sh')
+    writeFileSync(script, 'printf "ran:"; cat', { mode: 0o755 })
+    // The trailing cat prints whatever the hook left unread.
+    const run = (env: Record<string, string>): string =>
+      spawnSync('/bin/sh', ['-c', '/bin/sh -c "$HOOK"; printf "|"; cat'], {
+        env: { HOME: home, HOOK: command, ...env },
+        input: 'payload',
+        encoding: 'utf8'
+      }).stdout
+    expect(run({})).toBe('|payload')
+    expect(run({ ORCA_PANE_KEY: 'pane' })).toBe('ran:payload|')
+    expect(run({ ORCA_AGENT_PANE: 'pane' })).toBe('ran:payload|')
+    rmSync(script)
+    expect(run({ ORCA_PANE_KEY: 'pane' })).toBe('|')
+  })
+
   it('keeps the Windows branch when the config folder links onto a Windows drive', async () => {
     const claudeDir = join(home, 'automount', 'c', 'Users', 'dev', '.claude')
     mkdirSync(claudeDir, { recursive: true })
     symlinkSync(claudeDir, join(home, '.claude'))
 
-    const [mine, command, ...extra] = await installedStopCommands(claudeDir)
+    const [mine, command, ...extra] = await installedCommands(claudeDir)
     expect([mine, extra]).toEqual(['/usr/local/bin/mine.sh', []])
     expect(command).toContain('powershell.exe')
   })
