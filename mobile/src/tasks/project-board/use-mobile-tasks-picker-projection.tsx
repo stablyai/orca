@@ -107,8 +107,23 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     selectedCreateTeam?.name ??
     t('tasks.pickerProjection.selectTarget', 'Select target')
   const providerLabel = PROVIDER_LABELS[provider]
-  // Jira issues are filed on its site.
+  // List filters don't disconnect the board or the open draft. Jira issues are filed on its site.
   const createSources = shownSources.filter((source) => source !== 'jira')
+  if (
+    provider === 'linear' &&
+    model.connectedSources.includes('linear') &&
+    !createSources.includes('linear')
+  ) {
+    createSources.push('linear')
+  }
+  if (
+    model.showCreateTask &&
+    createSource !== 'jira' &&
+    model.connectedSources.includes(createSource) &&
+    !createSources.includes(createSource)
+  ) {
+    createSources.push(createSource)
+  }
   const jiraSiteOptions = useMemo<PickerOption<string>[]>(
     () => [
       { value: 'all', label: t('tasks.pickerProjection.allSites', 'All sites') },
