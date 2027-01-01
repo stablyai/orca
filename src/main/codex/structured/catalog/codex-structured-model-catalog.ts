@@ -216,9 +216,13 @@ export async function fetchCodexModelCatalogListing(input: {
     ],
     configured
   )
-  const runsSignedOut = (provider = configured?.ownProvider): boolean => {
-    const key = provider && configured?.signedOutProviders?.get(provider)
-    return key ? Boolean(readEnvironmentVariable(input.env ?? {}, key)?.trim()) : key === null
+  // No prototype: a key may be named like a built-in property.
+  const env: NodeJS.ProcessEnv = Object.assign(Object.create(null), input.env)
+  const runsSignedOut = (id: string): boolean => {
+    // A plain id runs on the provider Codex starts on.
+    const named = providerModels.some((row) => row.id === id) && parseCodexModelId(id).provider
+    const key = configured?.signedOutProviders?.get(named || (configured.ownProvider ?? ''))
+    return key ? Boolean(readEnvironmentVariable(env, key)?.trim()) : key === null
   }
   if (models.length === 0) {
     return { models, complete: false }
@@ -229,12 +233,7 @@ export async function fetchCodexModelCatalogListing(input: {
     ...(configured?.authCredentialStore && configured.authCredentialStore !== 'file'
       ? { canPersistVerification: false }
       : {}),
-    signedOutModels: runsSignedOut()
-      ? models
-      : providerModels.filter(({ id }) => {
-          const { provider } = parseCodexModelId(id)
-          return provider !== undefined && runsSignedOut(provider)
-        }),
+    signedOutModels: models.filter(({ id }) => runsSignedOut(id)),
     ...(configured?.usesLocalModelCatalog ? { usesLocalModelCatalog: true as const } : {}),
     ...(configured
       ? {

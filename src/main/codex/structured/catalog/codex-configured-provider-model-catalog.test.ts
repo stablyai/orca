@@ -80,7 +80,10 @@ it('calls an account signed out unless the provider has a key Codex can send', a
                     config: {
                       model: selected && 'own',
                       model_provider: selected,
-                      model_providers: { local: { name: 'Local', ...provider } }
+                      model_providers: {
+                        local: { name: 'Local', ...provider },
+                        other: { name: 'Other', requires_openai_auth: true }
+                      }
                     }
                   },
           notify: () => {}
@@ -100,6 +103,13 @@ it('calls an account signed out unless the provider has a key Codex can send', a
   expect(await list(keyed, 'local', { LOCAL_KEY: ' ' })).toEqual(signedOut)
   expect(await list(keyed, 'local', {})).toEqual(signedOut)
   expect(await list({ requires_openai_auth: true }, 'local', {})).toEqual(signedOut)
+
+  const inherited = { requires_openai_auth: true, env_key: 'constructor' }
+  expect(await list(inherited, 'local', {})).toEqual(signedOut)
+
+  await writeFile(join(directory, 'o.config.toml'), 'model = "own"\nmodel_provider = "other"')
+  expect(await list(keyed, 'local', { LOCAL_KEY: 'key' })).toEqual(ready)
+  await rm(join(directory, 'o.config.toml'))
 
   await writeFile(join(directory, 'p.config.toml'), 'model = "own"\nmodel_provider = "local"')
   const profile = 'codex-provider:local/own'
