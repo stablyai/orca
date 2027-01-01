@@ -12,7 +12,6 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 
 type PaneListProps = {
@@ -38,53 +37,53 @@ export function TerminalTabPaneList({
   }
   const manager = findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()
   const slots = manager ? null : parkedPaneTitleSlots(tabId, worktreeId, layout.ptyIdsByLeafId)
-  const current = manager?.getActivePane()?.leafId ?? layout.activeLeafId
+  const leaves = collectLeafIds(layout.root)
+  const current = manager?.getActivePane()?.leafId ?? layout.activeLeafId ?? leaves[0]
   return (
-    <div className="-mx-1.5 -mb-1.5 max-h-[min(50vh,20rem,calc(var(--radix-tooltip-content-available-height)-5rem))] overflow-y-auto overscroll-contain border-t border-border pt-1.5 scrollbar-sleek">
-      {collectLeafIds(layout.root).map((leafId, index) => (
-        <PaneRow
-          key={leafId}
-          current={current === leafId}
-          executionHostId={executionHostId}
-          titleInputs={{
-            tabId,
-            leafId,
-            paneId: manager?.getNumericIdForLeaf(leafId) ?? slots?.get(leafId) ?? -(index + 1),
-            folderPath,
-            userTitle: layout.titlesByLeafId?.[leafId],
-            tabSources
-          }}
-          onSelect={() => {
-            dismiss()
-            // Scrollback hydration reads the saved layout before a manager can accept focus events.
-            if (!findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()) {
-              const saved = useAppStore.getState().terminalLayoutsByTabId[tabId]
-              if (!saved || !collectLeafIds(saved.root).includes(leafId)) {
-                return
+    <div className="-mx-1.5 -mb-1.5 max-h-[min(50vh,20rem,calc(var(--radix-tooltip-content-available-height)-7rem))] overflow-y-auto overscroll-contain border-t border-border pt-1.5 scrollbar-sleek">
+      {leaves.map((leafId, index) =>
+        leafId === current ? null : (
+          <PaneRow
+            key={leafId}
+            executionHostId={executionHostId}
+            titleInputs={{
+              tabId,
+              leafId,
+              paneId: manager?.getNumericIdForLeaf(leafId) ?? slots?.get(leafId) ?? -(index + 1),
+              folderPath,
+              userTitle: layout.titlesByLeafId?.[leafId],
+              tabSources
+            }}
+            onSelect={() => {
+              dismiss()
+              // Scrollback hydration reads the saved layout before a manager can accept focus events.
+              if (!findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()) {
+                const saved = useAppStore.getState().terminalLayoutsByTabId[tabId]
+                if (!saved || !collectLeafIds(saved.root).includes(leafId)) {
+                  return
+                }
+                appStoreActions.setTabLayout(tabId, {
+                  ...saved,
+                  activeLeafId: leafId,
+                  expandedLeafId: saved.expandedLeafId ? leafId : null
+                })
               }
-              appStoreActions.setTabLayout(tabId, {
-                ...saved,
-                activeLeafId: leafId,
-                expandedLeafId: saved.expandedLeafId ? leafId : null
-              })
-            }
-            onActivate(tabId, leafId)
-            focusPaneAfterActivation(tabId, leafId, { followExpansion: true })
-          }}
-        />
-      ))}
+              onActivate(tabId, leafId)
+              focusPaneAfterActivation(tabId, leafId, { followExpansion: true })
+            }}
+          />
+        )
+      )}
     </div>
   )
 }
 
 function PaneRow({
   titleInputs,
-  current,
   executionHostId,
   onSelect
 }: {
   titleInputs: Parameters<typeof usePaneHeaderTitle>[0]
-  current: boolean
   executionHostId?: string
   onSelect: () => void
 }) {
@@ -106,12 +105,8 @@ function PaneRow({
       <HoverCardTrigger asChild>
         <button
           type="button"
-          aria-current={current || undefined}
           data-tab-pane-id={titleInputs.leafId}
-          className={cn(
-            'flex w-full items-center gap-2 rounded-sm px-1.5 py-1.5 text-left text-xs hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
-            current && 'bg-muted font-medium'
-          )}
+          className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1.5 text-left text-xs hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
           onClick={onSelect}
         >
           <span

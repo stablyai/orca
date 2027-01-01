@@ -180,26 +180,23 @@ export function TabHoverCard({
             </div>
             <TabHoverCardDescription description={description} />
           </div>
-          {panes ? (
-            panes(dismiss)
-          ) : (
-            <div
-              className="flex items-start gap-1.5 text-muted-foreground leading-4"
-              data-tab-hover-card-program
+          <div
+            className="flex items-start gap-1.5 text-muted-foreground leading-4"
+            data-tab-hover-card-program
+          >
+            <span
+              className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center [&>*]:mr-0!"
+              aria-hidden
             >
-              <span
-                className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center [&>*]:mr-0!"
-                aria-hidden
-              >
-                {icon}
-              </span>
-              <span
-                className={`min-w-0 ${singleLine ? 'truncate' : programNameIsProse ? 'break-words' : 'break-all'}`}
-              >
-                {programName}
-              </span>
-            </div>
-          )}
+              {icon}
+            </span>
+            <span
+              className={`min-w-0 ${singleLine ? 'truncate' : programNameIsProse ? 'break-words' : 'break-all'}`}
+            >
+              {programName}
+            </span>
+          </div>
+          {panes?.(dismiss)}
           {typeof alert === 'function' ? alert(dismiss) : alert}
         </div>
       </TooltipContent>
