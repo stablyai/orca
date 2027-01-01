@@ -210,7 +210,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       supportsFileRewind
     ]
   )
-  const { admitsSend, surface } = useAgentSessionRewind(input)
+  const { admitsSend, pending: rewindPending, surface } = useAgentSessionRewind(input)
   const rewindUnavailable = useMemo<MobileNativeChatRewindUnavailable | null>(
     () =>
       surface
@@ -236,5 +236,5 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       admitsSend() ? send(...sent) : Promise.resolve('rejected'),
     [admitsSend, send]
   )
-  return { rewind: surface, rewindUnavailable, sendWithOutcome, admitsSend }
+  return { rewind: surface, rewindUnavailable, sendWithOutcome, admitsSend, rewindPending }
 }

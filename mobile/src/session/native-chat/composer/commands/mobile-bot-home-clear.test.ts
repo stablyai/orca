@@ -9,8 +9,11 @@ import {
   dispatchMobileStructuredCommand
 } from './mobile-structured-composer-command'
 import {
+  buildMobileStructuredClearHolds,
+  canConfirmMobileBotHomeClear,
   hasClearableBotHomeConversation,
   isMobileBotHomeChatTab,
+  resolveMobileBotHomeClearConfirmSessionId,
   resolveMobileBotHomeClearState,
   runSingleFlightMobileBotHomeClear
 } from './mobile-bot-home-clear'
@@ -371,6 +374,123 @@ describe('mobile bot Home Chat clear eligibility and disabled states', () => {
       busy: false,
       disabledReason: 'empty'
     })
+  })
+
+  it('disables clear during pending rewind even when all other holds are idle and re-enables once rewind settles', () => {
+    const whileRewinding = resolveMobileBotHomeClearState(
+      makeBaseStateInput({
+        holds: buildMobileStructuredClearHolds({
+          working: false,
+          promptPending: false,
+          backgroundTasksRunning: false,
+          isSending: false,
+          rewindInFlight: true
+        })
+      })
+    )
+    expect(whileRewinding).toEqual({
+      visible: true,
+      disabled: true,
+      busy: false,
+      disabledReason: 'background'
+    })
+
+    const afterRewind = resolveMobileBotHomeClearState(
+      makeBaseStateInput({
+        holds: buildMobileStructuredClearHolds({
+          working: false,
+          promptPending: false,
+          backgroundTasksRunning: false,
+          isSending: false,
+          rewindInFlight: false
+        })
+      })
+    )
+    expect(afterRewind).toEqual({
+      visible: true,
+      disabled: false,
+      busy: false,
+      disabledReason: null
+    })
+  })
+
+  it('dismisses pending confirmation when the bot is paused, does not reopen on resume, blocks paused confirm, and preserves transient confirm notices', () => {
+    const activeState = resolveMobileBotHomeClearState(makeBaseStateInput())
+    const pausedState = resolveMobileBotHomeClearState(
+      makeBaseStateInput({ routeBot: { chatSessionId: 'home-session-1', paused: true } })
+    )
+    const offlineState = resolveMobileBotHomeClearState(makeBaseStateInput({ connected: false }))
+    const offlinePausedState = resolveMobileBotHomeClearState(
+      makeBaseStateInput({
+        connected: false,
+        routeBot: { chatSessionId: 'home-session-1', paused: true }
+      })
+    )
+    const workingState = resolveMobileBotHomeClearState(
+      makeBaseStateInput({
+        holds: {
+          working: true,
+          prompt: false,
+          backgroundTasksRunning: false,
+          sending: false,
+          rewindInFlight: false
+        }
+      })
+    )
+
+    // Confirmation is visible while active and unpaused.
+    let confirmingSessionId: string | null = 'home-session-1'
+    confirmingSessionId = resolveMobileBotHomeClearConfirmSessionId({
+      confirmingSessionId,
+      activeSessionId: 'home-session-1',
+      state: activeState,
+      botPaused: false
+    })
+    expect(confirmingSessionId).toBe('home-session-1')
+
+    // Pausing the bot immediately dismisses the confirmation.
+    confirmingSessionId = resolveMobileBotHomeClearConfirmSessionId({
+      confirmingSessionId,
+      activeSessionId: 'home-session-1',
+      state: pausedState,
+      botPaused: true
+    })
+    expect(confirmingSessionId).toBeNull()
+
+    // Later unpausing the bot does not silently reopen the dismissed confirmation.
+    confirmingSessionId = resolveMobileBotHomeClearConfirmSessionId({
+      confirmingSessionId,
+      activeSessionId: 'home-session-1',
+      state: activeState,
+      botPaused: false
+    })
+    expect(confirmingSessionId).toBeNull()
+
+    // Pausing while offline also dismisses confirmation and blocks confirm dispatch.
+    expect(
+      resolveMobileBotHomeClearConfirmSessionId({
+        confirmingSessionId: 'home-session-1',
+        activeSessionId: 'home-session-1',
+        state: offlinePausedState,
+        botPaused: true
+      })
+    ).toBeNull()
+    expect(canConfirmMobileBotHomeClear(pausedState, true)).toBe(false)
+    expect(canConfirmMobileBotHomeClear(pausedState, false)).toBe(false)
+    expect(canConfirmMobileBotHomeClear(offlinePausedState, true)).toBe(false)
+
+    // Confirming under transient non-paused disabled reasons still proceeds so clear() surfaces its error/notice.
+    expect(
+      resolveMobileBotHomeClearConfirmSessionId({
+        confirmingSessionId: 'home-session-1',
+        activeSessionId: 'home-session-1',
+        state: offlineState,
+        botPaused: false
+      })
+    ).toBe('home-session-1')
+    expect(canConfirmMobileBotHomeClear(offlineState, false)).toBe(true)
+    expect(canConfirmMobileBotHomeClear(workingState, false)).toBe(true)
+    expect(canConfirmMobileBotHomeClear(activeState, false)).toBe(true)
   })
 })
 

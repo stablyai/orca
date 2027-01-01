@@ -189,7 +189,7 @@ export function useMobileStructuredAgentSession(
     preserveHostStagedTarget:
       hostSupport?.stagedTargetSelection === true && harnessSwitchBase.targetSelection === undefined
   })
-  const { admitsSend, ...rewindPublic } = useMobileStructuredAgentRewind({
+  const { admitsSend, rewindPending, ...rewindPublic } = useMobileStructuredAgentRewind({
     ...args,
     state,
     stateRef,
@@ -212,30 +212,28 @@ export function useMobileStructuredAgentSession(
     sendFollowUp: options.steering === 'inject' ? turnIndicator.sendFollowUp : null
   })
   const busy = isWorking || queueSendsNext
+  const promptOpen = approvalPrompt !== null || questionPrompt !== null
   const readError = useMobileStructuredReadError(state, sessionState.retryRead)
   const clearConversation = useMobileStructuredConversationClear({
+    ...common,
     agent: effectiveAgent,
-    client,
-    sessionId,
-    enabled,
-    ready:
-      online && status === 'ready' && state.fence !== null && readError.readFailedFinally !== true,
+    status,
+    readFailedFinally: readError.readFailedFinally,
+    queueCapable,
     state,
-    stateRef,
     queueSendsNext,
-    commandsWait: queueCapable && hostSupport?.queuedCommands === true,
     commandPending: commandPendingRef,
     onClearSent: transcript.onClearSent,
     sendsOut,
     isSending,
     working: busy,
-    promptPending: approvalPrompt !== null || questionPrompt !== null,
+    promptPending: promptOpen,
     backgroundTasksRunning: backgroundTasks.view.isMonitoring,
+    rewindInFlight: rewindPending,
     clearing,
     controller: mcp.commands,
     sessionCommands: args.sessionCommands,
     admitsSend,
-    onSendError,
     onBeforeClear: args.onActionResolved
   })
   const liveQueue = online && state.status === 'ready' && savedAt === null
@@ -254,7 +252,7 @@ export function useMobileStructuredAgentSession(
     commandStop: { state, stateRef },
     batchWorking: sendsWait,
     batchTurn: { turnId, queueSendsNext, sendsOut, sends },
-    batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
+    batchPromptOpen: promptOpen,
     batchStopping: turnIndicator.stopping,
     queuedMessages,
     queueing: sends.queueing,
@@ -318,9 +316,9 @@ export function useMobileStructuredAgentSession(
     commandRefusalCauses: useMemo(
       () => ({
         working: turnId !== null || queueSendsNext,
-        prompt: approvalPrompt !== null || questionPrompt !== null
+        prompt: promptOpen
       }),
-      [approvalPrompt, questionPrompt, queueSendsNext, turnId]
+      [promptOpen, queueSendsNext, turnId]
     ),
     backgroundTasks,
     interruptedContinue: useMobileStructuredInterruptedContinue(

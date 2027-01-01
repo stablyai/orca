@@ -2,6 +2,8 @@ import { useCallback, useMemo, useState } from 'react'
 import type { MobileSessionBotScope } from './mobile-session-bot-scope'
 import type { RouteBot } from '../bots/panel/use-route-bot'
 import {
+  canConfirmMobileBotHomeClear,
+  resolveMobileBotHomeClearConfirmSessionId,
   resolveMobileBotHomeClearState,
   type MobileBotHomeClearHolds,
   type MobileBotHomeClearState
@@ -11,7 +13,8 @@ const IDLE_HOLDS: MobileBotHomeClearHolds = {
   working: false,
   prompt: false,
   backgroundTasksRunning: false,
-  sending: false
+  sending: false,
+  rewindInFlight: false
 }
 
 type MobileBotHomeClearController = {
@@ -51,10 +54,19 @@ export function useMobileBotHomeClear(
     [routeBot?.bot, activeSessionTab, showNativeChat, connState, client, clearControl]
   )
 
+  const botPaused = routeBot?.bot.paused === true
   const activeSessionId =
     activeSessionTab?.type === 'agent-session' ? activeSessionTab.sessionId : null
-  const confirmVisible =
-    state.visible && activeSessionId !== null && confirmingSessionId === activeSessionId
+  const nextConfirmingSessionId = resolveMobileBotHomeClearConfirmSessionId({
+    confirmingSessionId,
+    activeSessionId,
+    state,
+    botPaused
+  })
+  if (confirmingSessionId !== nextConfirmingSessionId) {
+    setConfirmingSessionId(nextConfirmingSessionId)
+  }
+  const confirmVisible = nextConfirmingSessionId !== null
 
   const requestClear = useCallback(() => {
     if (!state.visible || state.disabled || !activeSessionId) {
@@ -69,8 +81,11 @@ export function useMobileBotHomeClear(
 
   const confirmClear = useCallback(() => {
     setConfirmingSessionId(null)
+    if (!canConfirmMobileBotHomeClear(state, botPaused)) {
+      return
+    }
     void clearControl?.clear()
-  }, [clearControl])
+  }, [clearControl, state, botPaused])
 
   return useMemo(
     () => ({

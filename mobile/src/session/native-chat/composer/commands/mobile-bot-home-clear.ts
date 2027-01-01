@@ -42,6 +42,48 @@ export type MobileBotHomeClearHolds = {
   rewindInFlight?: boolean
 }
 
+export function buildMobileStructuredClearHolds(input: {
+  working: boolean
+  promptPending: boolean
+  backgroundTasksRunning: boolean
+  isSending: boolean
+  rewindInFlight: boolean
+}): MobileBotHomeClearHolds {
+  return {
+    working: input.working,
+    prompt: input.promptPending,
+    backgroundTasksRunning: input.backgroundTasksRunning,
+    sending: input.isSending,
+    rewindInFlight: input.rewindInFlight
+  }
+}
+
+export function resolveMobileBotHomeClearConfirmSessionId(input: {
+  confirmingSessionId: string | null
+  activeSessionId: string | null
+  state: MobileBotHomeClearState
+  botPaused?: boolean
+}): string | null {
+  if (
+    input.confirmingSessionId === null ||
+    input.activeSessionId === null ||
+    input.confirmingSessionId !== input.activeSessionId ||
+    !input.state.visible ||
+    input.state.disabledReason === 'paused' ||
+    input.botPaused === true
+  ) {
+    return null
+  }
+  return input.confirmingSessionId
+}
+
+export function canConfirmMobileBotHomeClear(
+  state: MobileBotHomeClearState,
+  botPaused = false
+): boolean {
+  return state.visible && state.disabledReason !== 'paused' && !botPaused
+}
+
 type MobileBotHomeClearStateInput = {
   routeBot: Pick<Bot, 'chatSessionId' | 'paused'> | null
   tab: { type: string; sessionId?: string } | null

@@ -5,10 +5,12 @@ import type { StructuredAgentSessionState } from '#shared/agent-session/view/liv
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import type { MobileStructuredAgentSessionArgs } from '../../agent-session/mobile-structured-agent-session-contract'
 import type { MobileNativeChatSendOutcome } from '../delivery/mobile-native-chat-send'
 import type { MobileNativeChatSendErrorReporter } from '../delivery/use-mobile-native-chat-send-error'
 import type { MobileStructuredSendsOut } from '../delivery/use-mobile-structured-stop-offer'
 import {
+  buildMobileStructuredClearHolds,
   hasClearableBotHomeConversation,
   runSingleFlightMobileBotHomeClear,
   type MobileBotHomeClearHolds
@@ -30,11 +32,14 @@ export function useMobileStructuredConversationClear(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
-  ready: boolean
+  connected: boolean
+  status: StructuredAgentSessionState['status']
+  readFailedFinally?: boolean
+  hostSupport?: MobileStructuredAgentSessionArgs['hostSupport']
+  queueCapable: boolean
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
   queueSendsNext: boolean
-  commandsWait: boolean
   commandPending: { current: boolean }
   onClearSent: () => () => void
   sendsOut: MobileStructuredSendsOut
@@ -42,6 +47,7 @@ export function useMobileStructuredConversationClear(args: {
   working: boolean
   promptPending: boolean
   backgroundTasksRunning: boolean
+  rewindInFlight: boolean
   clearing: boolean
   controller: Pick<
     StructuredAgentSessionComposerOptions,
@@ -82,7 +88,7 @@ export function useMobileStructuredConversationClear(args: {
             sessionId: currentSessionId,
             stateRef: a.stateRef,
             queueSendsNext: a.queueSendsNext,
-            commandsWait: a.commandsWait,
+            commandsWait: a.queueCapable && a.hostSupport?.queuedCommands === true,
             commandPending: a.commandPending,
             sendsOut: a.sendsOut,
             controller: {
@@ -111,6 +117,12 @@ export function useMobileStructuredConversationClear(args: {
     })
   }, [hostUpdate, originClient, originSessionId])
 
+  const ready =
+    args.enabled &&
+    args.connected &&
+    args.status === 'ready' &&
+    args.state.fence !== null &&
+    args.readFailedFinally !== true
   const supportsClear = args.controller.conversationCommands?.includes('clear') === true
   const hasConversation = useMemo(
     () =>
@@ -125,21 +137,22 @@ export function useMobileStructuredConversationClear(args: {
 
   return useMemo(
     () => ({
-      ready: args.ready,
+      ready,
       supportsClear,
       hasConversation,
       inFlight,
       clearing: args.clearing,
-      holds: {
+      holds: buildMobileStructuredClearHolds({
         working: args.working,
-        prompt: args.promptPending,
+        promptPending: args.promptPending,
         backgroundTasksRunning: args.backgroundTasksRunning,
-        sending: args.isSending
-      },
+        isSending: args.isSending,
+        rewindInFlight: args.rewindInFlight
+      }),
       clear
     }),
     [
-      args.ready,
+      ready,
       supportsClear,
       hasConversation,
       inFlight,
@@ -148,6 +161,7 @@ export function useMobileStructuredConversationClear(args: {
       args.promptPending,
       args.backgroundTasksRunning,
       args.isSending,
+      args.rewindInFlight,
       clear
     ]
   )
