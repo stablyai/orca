@@ -7,9 +7,9 @@ import type { PaneAgentsDeps } from './pane-agents-contract'
 
 const LOOK_AFTER_MS = 50
 const MAX_ASKED = 32
-// Why String.raw: the orcad bundle must stay ASCII. Blanks go too, as a row ends wherever the terminal does.
-const NOT_WORDS_RE = new RegExp(String.raw`[\s\u2500-\u259F]+`, 'g')
-const squash = (text: string): string => text.replace(NOT_WORDS_RE, '')
+// Why String.raw: the orcad bundle must stay ASCII.
+const DRAWN_RE = new RegExp(String.raw`[\u2500-\u259F]+`, 'g')
+const tidy = (text: string): string => text.replace(DRAWN_RE, '').replace(/\s+/g, ' ').trim()
 
 type Prompt = Pick<AgentStatusEntry, 'toolName' | 'toolInput'> & { interactivePrompt: string }
 
@@ -134,17 +134,19 @@ function isShown(question: string, interactivePrompt: string): boolean {
   const asked = approval
     ? [approval.summary ?? '']
     : (parseAskFromStatus(interactivePrompt)?.questions ?? []).map((each) => each.question)
-  const rows = question.split('\n').map(squash).join('\n')
-  return asked.map(squash).some((words) => {
+  const rows = question.split('\n').map(tidy).join('\n')
+  return asked.map(tidy).some((words) => {
     const isCut = words.endsWith('\u2026')
     const spelled = isCut ? words.slice(0, -1) : words
     // A file is shown by its path from the project.
     const folders = approval && approval.tool !== 'Bash' ? words.split(/[\\/]/).slice(0, -1) : []
     const starts = [0, ...folders.map((_, at) => folders.slice(0, at + 1).join('/').length + 1)]
     return starts.some((start) => {
-      const text = Array.from(spelled.slice(start), escapeRegex).join('\\n?')
+      // A row ends at a blank, or in a word too long for it.
+      const parts = spelled.slice(start).split(' ')
+      const text = parts.map((part) => Array.from(part, escapeRegex).join('\\n?')).join('\\s')
       // `$ ls`, `url: https://...` and `Read(/etc/hosts)` stand for what follows the label.
-      const row = new RegExp(`^(?:\\$|url:|\\w+\\()?${text}${isCut ? '' : '\\)?$'}`, 'm')
+      const row = new RegExp(`^(?:\\$ |url: |\\w+\\()?${text}${isCut ? '' : '\\)?$'}`, 'm')
       return text !== '' && row.test(rows)
     })
   })
