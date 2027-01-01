@@ -107,6 +107,8 @@ export function SshTargetCard({
 }: SshTargetCardProps): React.JSX.Element {
   const t = useTranslate()
   const status = sshHostShownStatus(state)
+  // A test closes the SSH connection it used, so it must go by the real one.
+  const sshStatus: SshConnectionStatus = state?.status ?? 'disconnected'
   const [actionInFlight, setActionInFlight] = useState<'connect' | 'disconnect' | null>(null)
   const [serverDialog, setServerDialog] = useState<SshTargetServerDialog | null>(null)
   const hasActionInFlight = actionInFlight !== null || busyAction !== undefined
@@ -285,8 +287,8 @@ export function SshTargetCard({
               disabled={
                 testing ||
                 hasActionInFlight ||
-                status === 'connected' ||
-                isConnectingSshStatus(status)
+                sshStatus === 'connected' ||
+                isConnectingSshStatus(sshStatus)
               }
               onSelect={() => void onTest(target)}
             >
