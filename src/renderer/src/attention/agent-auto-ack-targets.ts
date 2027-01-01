@@ -10,6 +10,7 @@ import type {
 import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import { isPresenceConfirmed } from './agent-auto-ack-presence'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
+import { readExpandedTabGroup } from '@/lib/workspace/tabs/pane-expansion'
 import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import {
   selectFloatingWorkspacePanelVisible,
@@ -35,15 +36,19 @@ export type AutoAckTargetState = FloatingWorkspacePanelVisibilityState & {
   unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>
 }
 
-/** Collect visible split groups, focused first; unified selection wins because chat can replace a terminal whose legacy active ID still names hidden content. */
+/** Collect visible split groups, focused first, or only the expanded one; unified selection wins because chat can replace a terminal whose legacy active ID still names hidden content. */
 function resolveWorkspaceAutoAckTargets(
   state: AutoAckTargetState,
   worktreeId: string
 ): AutoAckTabTarget[] {
   const groups = state.groupsByWorktree[worktreeId] ?? []
   const focusedGroupId = state.activeGroupIdByWorktree[worktreeId] ?? groups[0]?.id
-  const groupIds = new Set(focusedGroupId ? [focusedGroupId] : [])
-  collectTabGroupLayoutGroupIds(state.layoutByWorktree?.[worktreeId], groupIds)
+  const expandedGroupId = readExpandedTabGroup(worktreeId)
+  const firstGroupId = expandedGroupId ?? focusedGroupId
+  const groupIds = new Set(firstGroupId ? [firstGroupId] : [])
+  if (!expandedGroupId) {
+    collectTabGroupLayoutGroupIds(state.layoutByWorktree?.[worktreeId], groupIds)
+  }
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const targets: AutoAckTabTarget[] = []
   for (const groupId of groupIds) {

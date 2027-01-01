@@ -3,7 +3,10 @@ import { readAgentLaunchPreferencesForWorkspace } from '@/runtime/agent-launch-s
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { agentLaunchCommandErrorMessage } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
 import { toast } from 'sonner'
-import { notifyAgentExitedBeforeLaunchPrompt } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
+import {
+  droppedTextNotice,
+  notifyAgentExitedBeforeLaunchPrompt
+} from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import {
   deliverLaunchPromptToAgentTab,
   seedNativeChatLaunchDraftForAgentTab
@@ -161,6 +164,7 @@ export function beginDirectWorkItemStructuredLaunch(args: {
 }
 
 export function finishDirectWorkItemPrompt(args: {
+  worktreeId: string
   primaryTabId: string | null
   effectiveAgent: TuiAgent | null
   promptDelivery: PromptDelivery
@@ -202,14 +206,15 @@ export function finishDirectWorkItemPrompt(args: {
   ) {
     const submit = promptDelivery === 'submit-after-ready'
     const agent = startupPlan.agent
+    const notice = droppedTextNotice(draftContent, submit ? args.worktreeId : undefined)
     void deliverLaunchPromptToAgentTab({
       tabId: primaryTabId,
       agent,
       content: draftContent,
       submit,
       forcePaste: submit,
-      onTimeout: () => notifyDirectWorkItemAgentStartTimeout(agent, submit),
-      onAgentExited: () => notifyAgentExitedBeforeLaunchPrompt(agent, draftContent)
+      onTimeout: () => notifyDirectWorkItemAgentStartTimeout(agent, submit, notice),
+      onAgentExited: () => notifyAgentExitedBeforeLaunchPrompt(agent, notice)
     })
   }
   return true

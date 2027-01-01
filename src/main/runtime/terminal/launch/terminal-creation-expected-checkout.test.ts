@@ -92,6 +92,7 @@ function makeCreationHarness(args: {
     getShownGroupId: () => undefined,
     handleForPaneSpawn: (paneKey) => `term_${paneKey}`,
     getWindowNotifier: () => null,
+    isTabWindowStarting: () => false,
     createInWindow: async () => {
       throw new Error('unexpected createInWindow')
     }
@@ -568,6 +569,7 @@ describe('deferred push-target materialization ordering (#89648)', () => {
         getShownGroupId: () => undefined,
         handleForPaneSpawn: (paneKey) => `term_${paneKey}`,
         getWindowNotifier: () => null,
+        isTabWindowStarting: () => false,
         createInWindow: async () => {
           throw new Error('unexpected createInWindow')
         }

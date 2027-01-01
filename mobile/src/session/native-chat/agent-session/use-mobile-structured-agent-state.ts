@@ -54,6 +54,8 @@ import {
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
 
 const MAX_RETAINED_SESSION_STATES = 32
+// One array, so a render never reads as a new queue.
+const EMPTY_QUEUE: AgentSessionQueuedMessage[] = []
 
 export function useMobileStructuredAgentState(
   args: {
@@ -325,7 +327,8 @@ export function useMobileStructuredAgentState(
   useMobileUsageLimitLookback({ state, sessionKey, loadingEarlier, loadEarlier })
 
   // A published null is an empty queue; only an absent list is no claim.
-  const queuedMessages = state.queuedMessages === undefined ? null : (state.queuedMessages ?? [])
+  const queuedMessages =
+    state.queuedMessages === undefined ? null : (state.queuedMessages ?? EMPTY_QUEUE)
   const savedAt = unconfirmedStructuredStateSavedAt(state)
   return {
     state,

@@ -471,6 +471,7 @@ describe('checkout identity & partyOpen concurrency (#88729)', () => {
       }
       const store = {
         getSettings: () => ({}),
+        getBots: () => [],
         getRepos: () => [],
         getRepo: () => undefined,
         getProjectGroups: () => [{ id: 'grp-1', name: 'Group 1', connectionId: null }],

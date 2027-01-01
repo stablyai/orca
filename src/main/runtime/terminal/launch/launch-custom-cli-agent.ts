@@ -1,4 +1,8 @@
 import {
+  normalizeCustomAcpAgents,
+  resolveCustomAcpAgentSelector
+} from '#shared/acp/custom-acp-agents'
+import {
   buildCustomCliStartupPlan,
   normalizeCustomCliAgents,
   resolveCustomCliAgentSelector,
@@ -166,6 +170,17 @@ export async function launchCustomCliAgentOnHost(
     params.agent
   )
   if (!resolved.ok) {
+    if (!resolved.ambiguous) {
+      const acpMatch = resolveCustomAcpAgentSelector(
+        normalizeCustomAcpAgents(settings.customAcpAgents),
+        params.agent
+      )
+      if (acpMatch.ok) {
+        throw new InvalidArgumentError(
+          `Custom ACP agent "${acpMatch.entry.name}" (${acpMatch.entry.id}) launches in Chat UI. Omit --surface or pass --surface chat.`
+        )
+      }
+    }
     throw new InvalidArgumentError(resolved.error)
   }
   const entry = resolved.entry
