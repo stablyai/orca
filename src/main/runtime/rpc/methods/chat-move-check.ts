@@ -210,9 +210,9 @@ async function checkSource(
     agent,
     readAgentSessionExecutionOptions(record.options) ?? undefined
   )
-  const cleared = Boolean(
-    record.providerContextBoundary || host.deps.store.latestClearedFrom(sessionId)
-  )
+  // Packing starts after this row. The record's boundary is also set by a move, a copy or a rewind.
+  const clearedHere = await (await host.journalReads(sessionId)).contextFloor()
+  const cleared = clearedHere !== null || host.deps.store.latestClearedFrom(sessionId) !== null
   return {
     side: 'source',
     installationId,

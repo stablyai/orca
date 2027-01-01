@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, open, readdir, rm } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
@@ -32,26 +32,47 @@ export async function holdTransfer<T>(path: string, run: () => Promise<T>): Prom
     return await run()
   } finally {
     transfer.users--
-    transfer.usedAt = Date.now()
+    transfer.usedAt = performance.now()
     if (!transfer.users && transfer.removing) {
       await removeTransfer(path)
     }
   }
 }
 
-async function removeUnusedTransfers(root: string): Promise<void> {
+async function prepareFolder(root: string): Promise<void> {
+  await mkdir(directory(root), { recursive: true, mode: 0o700 })
+  await clearLeftTransfers(root)
+}
+
+/** What a lost move left, before a new one writes and once after start-up. Takes only plain files of
+ *  our own names out of our own folder, and leaves whatever it can't read or remove. */
+export async function clearLeftTransfers(root: string): Promise<void> {
   const folder = directory(root)
-  await mkdir(folder, { recursive: true, mode: 0o700 })
-  const files = (await readdir(folder)).map((name) => join(folder, name))
-  for (const path of new Set([...transfers.keys(), ...files])) {
-    const transfer = transfers.get(path)
-    if (
-      !transfer?.users &&
-      !transfer?.removing &&
-      Date.now() - (transfer?.usedAt ?? 0) > STALE_TRANSFER_MS
-    ) {
-      await removeTransfer(path)
+  const own = await lstat(folder).catch(() => null)
+  // A link leads into a folder that isn't ours.
+  if (!own?.isDirectory()) {
+    return
+  }
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const id = /^(?:in|out)-(.+)$/.exec(entry.name)?.[1]
+    if (!entry.isFile() || !ChatMoveFile.shape.id.safeParse(id).success) {
+      continue
     }
+    const path = join(folder, entry.name)
+    await removeStaleTransfer(path).catch(() => undefined)
+  }
+}
+
+async function removeStaleTransfer(path: string): Promise<void> {
+  const known = transfers.get(path)
+  if (known?.users || known?.removing) {
+    return
+  }
+  // The table is empty after a restart: only the disk still knows such a file's age.
+  const unused = known ? performance.now() - known.usedAt : Date.now() - (await lstat(path)).mtimeMs
+  // A move may have taken it up while the disk answered.
+  if (unused > STALE_TRANSFER_MS && transfers.get(path) === known) {
+    await removeTransfer(path)
   }
 }
 
@@ -87,7 +108,7 @@ export async function packChat(
   const path = chatMovePath(database.stateDirectory, { id }, 'out')
   return holdTransfer(path, async () => {
     try {
-      await removeUnusedTransfers(database.stateDirectory)
+      await prepareFolder(database.stateDirectory)
       signal?.throwIfAborted()
       const copy = await database.prepareForkCopy(
         {
@@ -156,7 +177,7 @@ export async function stageChatChunk(
   return holdTransfer(path, async () => {
     try {
       if (offset === 0) {
-        await removeUnusedTransfers(root)
+        await prepareFolder(root)
       }
       return { size: await appendChunk(path, file, offset, Buffer.from(data, 'base64')) }
     } catch (error) {
