@@ -5,7 +5,7 @@ import type {
 } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { applyHookSettingsChange } from '#shared/workspace-setup/repo-hook-settings-defaults'
-import { isWindowCloseInFlight } from '@/app-shell/shutdown/window-close-request-coordinator'
+import { windowCloseInFlight } from '@/app-shell/shutdown/window-close-request-coordinator'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
   areHookSettingsDraftsEqual,
@@ -69,7 +69,7 @@ export function useRepositoryHookSettingsDraft({
   const unsavedChangeRef = useRef<HookSettingsChange>({})
   // In the order sent; each is shown over the stored settings until its own answer.
   const unansweredSavesRef = useRef<HookSettingsChange[]>([])
-  const refusedOnCloseRef = useRef(false)
+  const refusedOnCloseRef = useRef<symbol | null>(null)
   const [savesAnswered, setSavesAnswered] = useState(0)
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
@@ -119,7 +119,7 @@ export function useRepositoryHookSettingsDraft({
         ])
         if (!saved && Object.keys(answered).length > 0) {
           onSaveFailedRef.current?.(answered)
-          refusedOnCloseRef.current = isWindowCloseInFlight()
+          refusedOnCloseRef.current = windowCloseInFlight()
         }
         if (!isShownRepo) {
           return
@@ -213,14 +213,11 @@ export function useRepositoryHookSettingsDraft({
       // Read only when sent; a closed window can't show that a save before it was refused.
       earlier = Object.assign(save, { ...earlier, ...save })
     }
-    const saved =
-      !refusedOnCloseRef.current &&
-      (await Promise.resolve(lastPersistRef.current).catch(() => false))
     // Its message would close with the window, whichever guard was waiting when it came.
-    const refused = refusedOnCloseRef.current
-    refusedOnCloseRef.current = false
+    const refused = (): boolean => !automatic && refusedOnCloseRef.current === windowCloseInFlight()
+    const saved = !refused() && (await Promise.resolve(lastPersistRef.current).catch(() => false))
     // Nobody may be there to read why an update restart waits, so only a person's close stops.
-    return automatic || (saved !== false && !refused)
+    return automatic || (saved !== false && !refused())
   })
   const flushScriptDraftOnUnmount = useCallback(
     (node: HTMLElement | null): void => {

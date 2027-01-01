@@ -6,16 +6,23 @@ import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-
 import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
 
+let closing: symbol | null = null
 let saveBeforeClose: () => Promise<boolean | void>
 vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
   useSaveBeforeWindowClose: (_draft: unknown, save: typeof saveBeforeClose) => {
-    saveBeforeClose = save
+    saveBeforeClose = async () => {
+      closing ??= Symbol('close')
+      try {
+        return await save()
+      } finally {
+        closing = null
+      }
+    }
   }
 }))
 
-let closing = false
 vi.mock('@/app-shell/shutdown/window-close-request-coordinator', () => ({
-  isWindowCloseInFlight: () => closing
+  windowCloseInFlight: () => closing
 }))
 
 const repoWith = (setup: string, archive: string): Pick<Repo, 'hookSettings'> => ({
@@ -143,10 +150,17 @@ it('keeps the window open for a script refused while another unsaved field held 
   act(() => result.current.updateScriptDraft('setup', 'pnpm install'))
   act(() => result.current.commitScriptDraft())
 
-  closing = true
+  closing = Symbol('close')
   await act(async () => answer[0](false))
   expect(await saveBeforeClose()).toBe(false)
-  closing = false
   // Told once; the next close goes through.
+  expect(await saveBeforeClose()).toBe(true)
+
+  // The other field stopped this close itself, so the next one owes no answer for it.
+  act(() => result.current.updateScriptDraft('setup', 'pnpm build'))
+  act(() => result.current.commitScriptDraft())
+  closing = Symbol('close')
+  await act(async () => answer[1](false))
+  closing = null
   expect(await saveBeforeClose()).toBe(true)
 })

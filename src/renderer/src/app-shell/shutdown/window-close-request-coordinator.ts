@@ -86,9 +86,10 @@ export function cancelWindowClose(): void {
 
 const closeGuards = new Set<WindowCloseGuard>()
 // Ignore repeated close requests while a guard’s dialog is pending.
-let closeInFlight = false
+let closeInFlight: symbol | null = null
 
-export function isWindowCloseInFlight(): boolean {
+/** A new one for every close, so a guard can tell this close from an earlier one. */
+export function windowCloseInFlight(): symbol | null {
   return closeInFlight
 }
 
@@ -121,7 +122,7 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
   if (closeInFlight) {
     return
   }
-  closeInFlight = true
+  closeInFlight = Symbol('window close')
   try {
     if (!(await runWindowCloseGuards())) {
       cancelWindowClose()
@@ -142,6 +143,6 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
     showShutdownCheckpointFailureToast()
     cancelWindowClose()
   } finally {
-    closeInFlight = false
+    closeInFlight = null
   }
 }
