@@ -10,14 +10,14 @@ export const CHAT_TEXT_FILE_NOTE =
 export const CHAT_WOKEN_NOTE =
   'To answer the thread that woke you, use `orca bot reply`; a post there is refused.'
 
-export type ChatAppVerbSpec = {
+type ChatAppVerbSpec = {
   readonly summary: string
   readonly usage: string
   readonly extraFlags?: readonly string[]
   readonly notes: readonly string[]
 }
 
-export type ChatAppSpecRegistration = {
+type ChatAppSpecRegistration = {
   readonly source: ChatAppSource
   readonly command: string
   readonly verbs: Partial<Record<CoreChatVerb, ChatAppVerbSpec>>
@@ -30,6 +30,7 @@ export type ChatAppSpecRegistration = {
 type CoreVerbShape = {
   readonly flags: readonly string[]
   readonly positional: readonly string[]
+  readonly singleUse?: readonly string[]
   readonly destructive?: true
   readonly aliasVerb?: string
 }
@@ -39,7 +40,11 @@ const CORE_VERB_SHAPES: Readonly<Record<CoreChatVerb, CoreVerbShape>> = {
   check: { flags: ['ref'], positional: ['ref'] },
   read: { flags: ['ref', 'limit', 'before'], positional: ['ref'] },
   post: { flags: ['ref', 'text', 'text-file'], positional: ['ref', 'text'] },
-  attach: { flags: ['ref', 'file', 'text', 'text-file'], positional: ['ref'] },
+  attach: {
+    flags: ['ref', 'file', 'text', 'text-file'],
+    positional: ['ref'],
+    singleUse: ['file']
+  },
   react: { flags: ['ref', 'emoji', 'remove'], positional: ['ref', 'emoji'] },
   edit: { flags: ['ref', 'text', 'text-file'], positional: ['ref', 'text'] },
   delete: { flags: ['ref'], positional: ['ref'], destructive: true, aliasVerb: 'rm' }
@@ -67,6 +72,7 @@ export function buildChatAppCommandSpecs(reg: ChatAppSpecRegistration): CommandS
       usage: config.usage,
       allowedFlags: [...GLOBAL_FLAGS, ...shape.flags, ...(config.extraFlags ?? [])],
       positionalArgs: [...shape.positional],
+      ...(shape.singleUse ? { singleUseFlags: [...shape.singleUse] } : {}),
       notes: [...config.notes]
     })
   }

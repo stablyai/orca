@@ -1,22 +1,22 @@
 import { isRuntimeProviderSearchQueryWithinLimit } from '@/runtime/issue-search/runtime-provider-search-bounds'
-import type { JiraIssue, JiraProject } from '../../../../../../shared/jira/jira-types'
-import { withCurrentSprintClause } from '../../../../../../shared/jira/jira-jql-predicate'
+import type { JiraIssue, JiraProject } from '#shared/jira/jira-types'
+import { withCurrentSprintClause } from '#shared/jira/jira-jql-predicate'
 import {
   restrictJiraQueryToProject,
   type JiraProjectReference
-} from '../../../../../../shared/jira/jira-project-reference'
-import { sortByUpdatedAtDescending } from '../../../../../../shared/collections/updated-at-order'
+} from '#shared/jira/jira-project-reference'
+import { sortByUpdatedAtDescending } from '#shared/collections/updated-at-order'
 import {
   buildJiraIssueKeysJql,
   isBareJiraIssueNumber,
   listJiraIssueKeyCandidates
-} from '../../../../../../shared/jira/jira-search-input-jql'
+} from '#shared/jira/jira-search-input-jql'
 import {
   includeJiraTextMatches,
   searchJiraIssueKeys,
   searchJiraIssuesByInput,
   type JiraInputSearchResult
-} from '../../../../../../shared/jira/jira-issue-input-search'
+} from '#shared/jira/jira-issue-input-search'
 
 function splitJiraKeysToFit(keys: string[], scopeJql: (jql: string) => string): string[][] {
   if (isRuntimeProviderSearchQueryWithinLimit(scopeJql(buildJiraIssueKeysJql(keys)))) {

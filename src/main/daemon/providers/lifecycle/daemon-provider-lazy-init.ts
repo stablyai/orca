@@ -1,5 +1,6 @@
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isHostShuttingDown, isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import { DaemonStartError } from '../../launch/daemon-start-error'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../launch/local-pty-startup-timeout'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
@@ -30,7 +31,7 @@ export type DeferredDaemonInitContext = {
   onCommitted: () => void
 }
 export type DeferredDaemonProviderInitializer = (ctx: DeferredDaemonInitContext) => Promise<void>
-export type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
+type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
 export type DeferredDaemonInitResult =
   | { outcome: 'ready'; provider: DaemonProvider }
   | { outcome: 'canceled'; provider: null }
@@ -230,7 +231,10 @@ function startOrJoinDeferredInit(
       abort.abort('disconnect')
       return
     }
-    const error = new Error('daemon PTY provider lazy startup timed out')
+    const error = new DaemonStartError(
+      'startup_timeout',
+      'daemon PTY provider lazy startup timed out'
+    )
     finishPublic({ outcome: 'failed', provider: null, error })
     abort.abort(error)
     onTimeout?.(error)

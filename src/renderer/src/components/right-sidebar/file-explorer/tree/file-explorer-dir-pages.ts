@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
@@ -7,7 +7,7 @@ import {
   readFileExplorerDirectory,
   type FileExplorerDirectoryListing
 } from './file-explorer-directory-listing'
-import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
+import { splitPathSegments } from '#shared/file-access/cross-platform-path'
 import { dirname } from '@/lib/path'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
@@ -83,7 +83,7 @@ export function fileExplorerRevealDirToReadOn(
   return parent?.more && parent.error === undefined ? dirname(unlisted) : null
 }
 
-export type LoadMoreFileExplorerDirParams = {
+type LoadMoreFileExplorerDirParams = {
   dirPath: string
   activeWorktreeId: string | null | undefined
   worktreePath: string | null

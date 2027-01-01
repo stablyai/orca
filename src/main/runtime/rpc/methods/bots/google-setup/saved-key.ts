@@ -22,7 +22,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
       }
       whose({ botId }, context)
       const expected = await requireGoogleSetupRun(context, botId, runId)
-      const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+      const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const imported = bot
         ? await importGoogleSetupKeySavedHere(
             bot,

@@ -6,10 +6,11 @@ import {
   ProjectGroupImportNested,
   ProjectGroupMoveProject,
   ProjectGroupScanNested,
-  ProjectGroupSelector,
+  ProjectGroupDelete,
   ProjectGroupUpdate,
   ProjectGroupUpdateMany
-} from '../../../../../shared/rpc-contract/projects/repo-params'
+} from '#shared/rpc-contract/projects/repo-params'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 export const PROJECT_GROUP_METHODS = [
   defineMethod({
@@ -25,7 +26,7 @@ export const PROJECT_GROUP_METHODS = [
     name: 'projectGroup.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: (_params, { runtime }) => ({ groups: runtime.listVisibleProjectGroups() })
   }),
@@ -54,8 +55,8 @@ export const PROJECT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: ProjectGroupSelector,
-    handler: async (params, { runtime }) => runtime.deleteProjectGroup(params.groupId)
+    params: ProjectGroupDelete,
+    handler: async (params, { runtime }) => runtime.deleteProjectGroup(params.groupId, params)
   }),
   defineMethod({
     name: 'projectGroup.updateMany',

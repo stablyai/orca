@@ -1,17 +1,16 @@
 import {
+  BOT_SENTENCE_PUNCTUATION,
   isBalancedInlineMarker,
   trailingInlineMarkerCut,
   wrappedMarkerEnd
 } from './bot-quiet-inline-marker'
 import {
   HEADING_OR_BREAK_LINE,
-  INDENTED_CODE,
+  HTML_BLOCK_TAG,
   indentWidth,
   interruptsParagraph,
   listItemPrefix,
   markdownScanStart,
-  opensHtmlBlock,
-  PARAGRAPH_OR_TABLE_BREAK,
   splitBlockquotePrefix
 } from './markdown/markdown-code-span-scanner'
 import {
@@ -63,7 +62,35 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
+const CLOSING_FENCE = /^(`{3,}|~{3,})[ \t]*$/
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/
+
+const CHAT_HTML_START = /^<(?:!--|\?|![a-z]|(?:pre|script|style|textarea)(?=[ \t>]|$))/i
+// Chat treats meta like other standalone tags, even though marked lists it as a block tag.
+const BLOCK_TAG = new RegExp(`^</?(?!meta\\b)(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$)`, 'i')
+
+// A standalone tag can start a block outside a paragraph. Only a quoted
+// attribute value may contain an angle bracket inside the tag.
+const TAG_ATTRIBUTE = /[ \t]+[a-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/
+  .source
+const STANDALONE_TAG = new RegExp(
+  String.raw`^<(?:/[a-z][a-z0-9-]*[ \t]*|[a-z][a-z0-9-]*(?:${TAG_ATTRIBUTE})*[ \t]*/?)>[ \t]*$`,
+  'i'
+)
+
+function opensChatHtml(line: string, inParagraph: boolean): boolean {
+  return (
+    line.startsWith('<') &&
+    (line.startsWith('<![CDATA[') ||
+      CHAT_HTML_START.test(line) ||
+      BLOCK_TAG.test(line) ||
+      (!inParagraph && STANDALONE_TAG.test(line)))
+  )
+}
+
+function interruptsChatParagraph(content: string): boolean {
+  return content.startsWith('<') ? opensChatHtml(content, true) : interruptsParagraph(content)
+}
 
 // Return the end of the last code line in a run of potential markers. A marker inside code can
 // precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
@@ -76,9 +103,10 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   let codeEnd = 0
   let canIndentCode = true
   let quoteDepth = 0
+  let quoteColumn = 0
   // Whether a setext underline would turn the open paragraph into a heading.
   let canBeTitle = false
-  const html = createHtmlBlockTracker('markdown')
+  let html = createHtmlBlockTracker('chat')
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
@@ -86,21 +114,101 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   const endItemsRightOf = (indent: number): void => {
     while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
       itemColumns.pop()
+      canIndentCode ||= fences.insideFence && itemColumns.length === 0
       quoteDepth = 0
+      quoteColumn = 0
       canBeTitle = false
       fences = createMarkdownFenceTracker()
+    }
+  }
+  // Chat accepts trailing tabs but rejects mixed backtick and tilde runs.
+  const closeFence = (line: string) => fences.consume(CLOSING_FENCE.exec(line)?.[1] ?? '')
+  const consumeBlock = (
+    content: string,
+    indent: number,
+    continuation: boolean,
+    list: 'item' | 'ordinal' | null
+  ): void => {
+    if (fences.insideFence) {
+      canIndentCode = closeFence(content)
+      return
+    }
+    const { depth, rest } = splitBlockquotePrefix(content)
+    // A quoted paragraph can continue even though its prefix interrupted the outer one.
+    const titleOpen = canBeTitle && !canIndentCode && list !== 'item'
+    const offset = indentWidth(rest) - (depth === quoteDepth ? quoteColumn : 0)
+    const sameItem = depth === quoteDepth && offset >= 0
+    const inParagraph = sameItem && (continuation || titleOpen)
+    if (offset >= 4) {
+      canIndentCode ||= depth > quoteDepth
+      return
+    }
+    const quotedItem =
+      depth && (!inParagraph || interruptsChatParagraph(rest.trimStart()))
+        ? listItemPrefix(rest)
+        : undefined
+    const body = quotedItem ? rest.slice(quotedItem.length) : rest.trimStart()
+    const underline =
+      titleOpen && sameItem && indent >= itemColumn() && SETEXT_UNDERLINE.test(body) && !quotedItem
+    // An outdented continuation keeps its paragraph but cannot be its underline.
+    const lazyQuote =
+      !quotedItem &&
+      list !== 'item' &&
+      !canIndentCode &&
+      depth <= quoteDepth &&
+      !sameItem &&
+      !interruptsChatParagraph(rest.trimStart())
+    if (!continuation && !lazyQuote) {
+      quoteDepth = depth
+      quoteColumn = quotedItem?.column ?? (sameItem ? quoteColumn : 0)
+      canBeTitle = !interruptsChatParagraph(body)
+    } else if (list === 'ordinal') {
+      // A later ordinal stays in the paragraph but prevents a setext heading.
+      canBeTitle = false
+    }
+    if (fences.consume(body)) {
+      canBeTitle = false
+      canIndentCode = false
+    } else if (html.consume(body, opensChatHtml(body, !quotedItem && inParagraph))) {
+      canBeTitle = false
+      canIndentCode = !html.insideBlock
+    } else {
+      canIndentCode = (depth > 0 && !rest.trim()) || underline || HEADING_OR_BREAK_LINE.test(body)
     }
   }
   for (let pos = markdownScanStart(message, first); pos < limit;) {
     const end = findMarkdownLineEnd(message, pos)
     const text = message.slice(pos, end)
     let codeLine = false
-    if (html.insideBlock) {
-      const blank = !text.trim()
-      codeLine = canIndentCode && !blank && INDENTED_CODE.test(text)
-      html.consume(text, false)
-      canIndentCode = codeLine || blank || !html.insideBlock
-    } else if (text.trim()) {
+    if (html.insideBlock || (fences.insideFence && quoteDepth > 0)) {
+      // A block cannot outlive its containing quote or list item. Inside it,
+      // blank lines do not start indented code in comments or raw elements.
+      const { depth, rest } = splitBlockquotePrefix(text.trimStart())
+      if (
+        depth < quoteDepth ||
+        (text.trim() && indentWidth(text) < itemColumn()) ||
+        (rest.trim() && indentWidth(rest) < quoteColumn)
+      ) {
+        quoteColumn = 0
+        quoteDepth = 0
+        html = createHtmlBlockTracker('chat')
+        fences = createMarkdownFenceTracker()
+        canIndentCode = true
+      } else {
+        if (fences.insideFence) {
+          canIndentCode =
+            depth === quoteDepth &&
+            indentWidth(rest) < quoteColumn + 4 &&
+            closeFence(rest.trimStart())
+        } else {
+          html.consume(depth === quoteDepth ? rest : text, false)
+          canIndentCode = !html.insideBlock
+        }
+        pos = skipMarkdownLineBreak(message, end)
+        continue
+      }
+    }
+    if (text.trim()) {
       let indent = indentWidth(text)
       let content = text.trimStart()
       const itemPrefix = listItemPrefix(text)
@@ -111,7 +219,7 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
         !canIndentCode &&
         !fences.insideFence &&
         !(itemPrefix && inContainer) &&
-        !interruptsParagraph(content)
+        !interruptsChatParagraph(content)
       if (!continuation) {
         endItemsRightOf(indent)
       }
@@ -124,31 +232,10 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       }
       const codeIndent = indent >= itemColumn() + 4
       codeLine = fences.insideFence || (codeIndent && canIndentCode)
-      if (item && codeIndent) {
+      if (item && (codeIndent || !content)) {
         canIndentCode = true
       } else if (!codeIndent) {
-        // A setext underline belongs to the same quote as its title. Keep the
-        // prefix on fences so a quoted opener cannot swallow unquoted lines.
-        const { depth, rest } = splitBlockquotePrefix(content)
-        const isHtml = html.consume(rest, !fences.insideFence && opensHtmlBlock(rest))
-        const delimiter = !isHtml && fences.consume(content)
-        const underline: boolean =
-          !canIndentCode &&
-          !item &&
-          canBeTitle &&
-          depth === quoteDepth &&
-          SETEXT_UNDERLINE.test(rest)
-        if (!continuation) {
-          quoteDepth = depth
-          canBeTitle = !PARAGRAPH_OR_TABLE_BREAK.test(rest)
-        } else if (itemPrefix) {
-          // A later ordinal stays in the paragraph but prevents a setext heading.
-          canBeTitle = false
-        }
-        canIndentCode =
-          isHtml || (depth > 0 && !rest.trim())
-            ? !html.insideBlock
-            : !fences.insideFence && (delimiter || underline || HEADING_OR_BREAK_LINE.test(rest))
+        consumeBlock(content, indent, continuation, item ? 'item' : itemPrefix ? 'ordinal' : null)
       }
     } else {
       canIndentCode = true
@@ -159,6 +246,17 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
     pos = skipMarkdownLineBreak(message, end)
   }
   return codeEnd
+}
+
+function isInlineMarker(token: string, punctuation: string, streaming: boolean): boolean {
+  // A CJK explanation can follow NO_REPLY without a space.
+  if (
+    /[\u3002\uFF01\uFF1F]/u.test(punctuation) &&
+    /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u.test(token)
+  ) {
+    return false
+  }
+  return streaming ? isGrowingMarker(token) : isQuietBotResult(token)
 }
 
 function withoutTrailingMarker(message: string, streaming: boolean): string {
@@ -194,7 +292,7 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
       message,
       marker: BOT_QUIET_MARKER,
       streamingLine,
-      matchesMarker,
+      matchesMarker: (token, punctuation) => isInlineMarker(token, punctuation, streamingLine),
       isCodeLine: () => lastCodeEnd(message, start, start + line.length) === start + line.length
     })
     if (cut === -1 && !skippedMarker) {
@@ -213,12 +311,12 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
     if (close > keep) {
       const markerEnd = findMarkdownLineEnd(message, close)
       const tail = message.slice(close, markerEnd).trimEnd()
-      const punctuation = /^[.!?]+/.exec(tail)?.[0]
+      const punctuation = BOT_SENTENCE_PUNCTUATION.exec(tail)?.[0]
       if (punctuation) {
         const token = tail.slice(punctuation.length).trimStart()
         const growing = streamLastLine && markerEnd >= limit
         if (
-          (growing ? isGrowingMarker : isQuietBotResult)(token) &&
+          isInlineMarker(token, punctuation, growing) &&
           isBalancedInlineMarker(token, BOT_QUIET_MARKER, growing)
         ) {
           return message.slice(0, close + punctuation.length)
@@ -245,7 +343,7 @@ export function quietBotResultText(message: string): string {
   return isQuietBotResult(message) ? '' : stripQuietBotMarker(message)
 }
 
-export type QuietBotAnswerRow = {
+type QuietBotAnswerRow = {
   /** In a bot's chat, where a dressed marker counts and one beside a reply's words goes too. */
   botAnswer: boolean
   /** Still streaming, so the marker may yet be followed by more. */

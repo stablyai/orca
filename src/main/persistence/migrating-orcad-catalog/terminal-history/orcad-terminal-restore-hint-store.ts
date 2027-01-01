@@ -17,14 +17,14 @@ const STORE_VERSION = 2
 const INSTALLED_DIRECTORY = 'installed'
 const STORE_FILE = 'terminal-restore-hints.json'
 // Bound retention for panes never reopened after migration.
-export const ORCAD_TERMINAL_RESTORE_HINT_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const ORCAD_TERMINAL_RESTORE_HINT_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_INSTALLED_MIGRATIONS = 256
 
 export type OrcadTerminalRestoreHintPlacement = OrcadMigrationTerminalRestoreHint & {
   worktreeId: string
 }
 
-export type OrcadTerminalRestoreHintMigration = {
+type OrcadTerminalRestoreHintMigration = {
   migrationKey: string
   migrationId: string
 }

@@ -3,7 +3,7 @@ import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { StructuredAgentSessionHostDeps } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
-export type WorkspacePathResolvers = Pick<
+type WorkspacePathResolvers = Pick<
   StructuredAgentSessionHostDeps,
   'resolveWorkspacePath' | 'createWorkspacePathResolver'
 >
@@ -101,7 +101,7 @@ export function createOwnedChatDirectoryWaveResolver(
           : null) ||
         splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ||
         null
-      result.set(workspaceId, raw?.trim() || null)
+      result.set(workspaceId, raw?.trim() ? raw : null)
     }
     return result
   }

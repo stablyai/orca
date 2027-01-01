@@ -20,16 +20,73 @@ import {
   claudeUnwrittenUserMessageError,
   createClaudeUserMessageQueue
 } from './sdk-transport/claude-agent-sdk-user-message-queue'
-import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
+import type {
+  ClaudeSpawnOverride,
+  ClaudeStructuredSdkOptions
+} from './structured/launch/claude-structured-launch-types'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-delivery'
 import { isRecord } from '#shared/validation/record'
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
+
+// Exit and close share one bounded drain, even when close has to retry.
+function createReaderDrain(
+  readerDone: Promise<void>,
+  currentPause: () => Promise<void> | undefined
+): () => Promise<void | false> {
+  let drain: Promise<void | false> | undefined
+  const wait = (): Promise<void | false> =>
+    withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)
+  const finish = async (): Promise<void | false> => {
+    const initial = currentPause()
+    const result = await wait()
+    const pause = currentPause()
+    // Only a new journal pause can extend the wait, and only once.
+    return result === false && pause && pause !== initial ? wait() : result
+  }
+  return () => (drain ??= finish())
+}
+
+async function readClaudeMessages(
+  session: AsyncIterable<unknown>,
+  waitUntilReadable: () => Promise<void>,
+  readerTimedOut: () => boolean,
+  deliver: (message: Record<string, unknown>) => void
+): Promise<void> {
+  const iterator = session[Symbol.asyncIterator]()
+  let completed = false
+  try {
+    for (;;) {
+      await waitUntilReadable()
+      if (readerTimedOut()) {
+        break
+      }
+      const next = await iterator.next()
+      if (next.done) {
+        completed = true
+        break
+      }
+      await waitUntilReadable()
+      if (readerTimedOut()) {
+        break
+      }
+      if (!isRecord(next.value)) {
+        throw new Error('claude stream-json yielded a non-object message')
+      }
+      deliver(next.value)
+    }
+  } finally {
+    if (!completed) {
+      await iterator.return?.()
+    }
+  }
+}
 
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
@@ -40,10 +97,11 @@ export type ClaudeStreamJsonLaunch = {
   env?: Record<string, string>
   /** Delete these keys after merging inherited and launch env. */
   envToDelete?: readonly string[]
-  /** Runs with the child's final cwd and env just before it spawns. */
-  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
+  /** Runs with the child's final cwd and env just before it spawns; what it returns replaces those options. */
+  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<ClaudeSpawnOverride | void>
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
+  directChat?: true
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {
@@ -84,15 +142,36 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   /** What the ladder has observed so far; read after a `close()` that returned false. */
   readonly exitVerdict: ClaudeChildExitVerdict
   readonly executableMissing?: boolean
+  /** The settings scopes its agent was started with; absent for a kept agent. */
+  readonly settingSources?: ClaudeSpawnOverride['settingSources']
   /** Handed to the terminal host at quit, where the agent keeps running. */
   readonly handedOff?: boolean
   exited?: Promise<Error>
+  /** Only while a physical exit is waiting on the bounded SDK reader drain. */
+  readonly drainingExit?: Promise<Error>
   startupFailure?: () => Error | undefined
   pauseReading?: () => void
   resumeReading?: () => void
   send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>
   /** Resolves true after processless settlement, or root exit plus observed tree exit. */
   close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
+}
+
+function startClaudeQuery(
+  query: typeof ClaudeAgentSdk.query,
+  request: Parameters<typeof query>[0]
+): ClaudeAgentSdk.Query {
+  // query() stamps the host as well as the provider, and unrelated children inherit the host env.
+  const previous = process.env.CLAUDE_AGENT_SDK_VERSION
+  try {
+    return query(request)
+  } finally {
+    if (previous === undefined) {
+      delete process.env.CLAUDE_AGENT_SDK_VERSION
+    } else {
+      process.env.CLAUDE_AGENT_SDK_VERSION = previous
+    }
+  }
 }
 
 export async function openClaudeStreamJsonConnection(
@@ -109,12 +188,12 @@ export async function openClaudeStreamJsonConnection(
   const env = await withoutRejectedClaudeApiKey(
     buildClaudeChildProcessEnv(launch.env, { inheritedEnv, envToDelete: launch.envToDelete })
   )
-  await launch.beforeSpawn?.(launch.cwd, env)
+  const options = { ...launch.options, ...(await launch.beforeSpawn?.(launch.cwd, env)) }
   const inbox = createClaudeUserMessageQueue()
-  const session = (queryImpl ?? query)({
+  const session = startClaudeQuery(queryImpl ?? query, {
     prompt: inbox.messages,
     options: {
-      ...launch.options,
+      ...options,
       cwd: launch.cwd,
       env: withOrcaClaudeChatEntrypoint(env, process.platform),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
@@ -135,11 +214,11 @@ export async function openClaudeStreamJsonConnection(
   let closing = false
   let terminalError: Error | null = null
   let faultReported = false
-  let exitReported = false
+  let exitState: 'open' | 'draining' | 'reported' | 'timed-out' = 'open'
   let closePromise: Promise<boolean> | null = null
   let readingBarrier: PromiseWithResolvers<void> | null = null
   const pauseReading = (): void => {
-    if (closing || managed.rootVerdict === 'exited' || terminalError || readingBarrier) {
+    if (closing || readingBarrier || (terminalError && exitState !== 'draining')) {
       return
     }
     readingBarrier = Promise.withResolvers<void>()
@@ -149,6 +228,8 @@ export async function openClaudeStreamJsonConnection(
     readingBarrier = null
   }
   const waitUntilReadable = (): Promise<void> => readingBarrier?.promise ?? Promise.resolve()
+  const readerTimedOut = (): boolean => exitState === 'timed-out'
+  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
   // Share descendant evidence across close retries and fault cleanup.
   const tree = spawner.treeReaper(() => managed.rootVerdict === 'exited')
 
@@ -168,7 +249,9 @@ export async function openClaudeStreamJsonConnection(
   }
 
   const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
-    resumeReading()
+    if (exitState !== 'open') {
+      return
+    }
     if (!terminalError) {
       const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
@@ -176,21 +259,39 @@ export async function openClaudeStreamJsonConnection(
     withLostProviderOutcome(terminalError, child)
     // Drained EOF can reach the SDK before the same child's exit/close publishes its proof.
     if (child.outcomeLost && !managed.exitStatus && !settled) {
+      resumeReading()
       return
     }
+    const expected = closing
+    const rootExited = managed.rootVerdict === 'exited' && !managed.processless
+    if (rootExited) {
+      exitState = 'draining'
+    } else {
+      resumeReading()
+    }
     // One physical exit reaches both callbacks; mark it first so onFault cannot treat it as live-root.
-    if (managed.rootExitObserved && !closing) {
+    if (managed.rootExitObserved && !expected) {
       withObservedProviderExit(terminalError)
     }
-    inbox.fail(terminalError)
-    if (!closing && !faultReported) {
+    const error = terminalError
+    inbox.fail(error)
+    if (!expected && !faultReported) {
       faultReported = true
-      handlers.onFault?.(terminalError)
+      notifyRuntimeListeners([handlers], (h) => h.onFault?.(error), 'Claude fault')
     }
-    if (managed.rootVerdict === 'exited' && !managed.processless && !exitReported) {
-      exitReported = true
-      handlers.onExit?.(terminalError, { expected: closing })
-      exited.resolve(terminalError)
+    if (rootExited) {
+      const report = (drained?: void | false): void => {
+        exitState = drained === false ? 'timed-out' : 'reported'
+        resumeReading()
+        notifyRuntimeListeners([handlers], (h) => h.onExit?.(error, { expected }), 'Claude exit')
+        exited.resolve(error)
+      }
+      // Exit retires the chat. The SDK can still hold its final messages behind journal backpressure.
+      if (expected || isHandedOff()) {
+        report()
+      } else {
+        void drainReader().then(report)
+      }
     }
   }
 
@@ -203,34 +304,14 @@ export async function openClaudeStreamJsonConnection(
     handleUnexpectedEnd(error)
   }
 
-  const readerDone = (async () => {
-    try {
-      const iterator = session[Symbol.asyncIterator]()
-      let completed = false
-      try {
-        for (;;) {
-          await waitUntilReadable()
-          const next = await iterator.next()
-          if (next.done) {
-            completed = true
-            break
-          }
-          await waitUntilReadable()
-          if (!isRecord(next.value)) {
-            throw new Error('claude stream-json yielded a non-object message')
-          }
-          handlers.onMessage?.(next.value)
-          spawner.handled(next.value)
-        }
-      } finally {
-        if (!completed) {
-          await iterator.return?.()
-        }
-      }
-    } catch (error: unknown) {
-      await handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
-    }
-  })()
+  const readerDone = readClaudeMessages(session, waitUntilReadable, readerTimedOut, (message) => {
+    handlers.onMessage?.(message)
+    spawner.handled(message)
+  }).catch((error: unknown) =>
+    handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
+  )
+
+  const drainReader = createReaderDrain(readerDone, () => readingBarrier?.promise)
 
   managed.onExit(() => handleUnexpectedEnd())
   child.on('error', (error) => {
@@ -265,13 +346,18 @@ export async function openClaudeStreamJsonConnection(
     return inbox.push(message as unknown as SDKUserMessage, beforeDispatch)
   }
 
-  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
-
   const close = (options?: ProviderProcessCloseOptions): Promise<boolean> => {
     closePromise ??= (async () => {
       closing = true
       resumeReading()
-      const refresh = child.waitForClaudeRefresh?.()
+      const refresh = child.waitForClaudeRefresh?.(
+        launch.directChat || launch.relayChatKey
+          ? () => {
+              void session.interrupt().catch(() => {})
+            }
+          : undefined,
+        'direct'
+      )
       if (refresh) {
         await refresh
       }
@@ -289,11 +375,7 @@ export async function openClaudeStreamJsonConnection(
         closePromise = null
         return false
       }
-      if (
-        !isHandedOff() &&
-        (await withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)) ===
-          false
-      ) {
+      if (!isHandedOff() && (await drainReader()) === false) {
         console.warn('[claude-stream-json] output still open after the proven exit:', {
           pid: spawner.pid
         })
@@ -308,6 +390,9 @@ export async function openClaudeStreamJsonConnection(
     ...createClaudeControlSurface(session),
     startupFailure: startup.failure,
     exited: exited.promise,
+    get drainingExit() {
+      return exitState === 'draining' ? exited.promise : undefined
+    },
     spawned: spawner.spawned,
     get pid() {
       return spawner.pid
@@ -335,6 +420,7 @@ export async function openClaudeStreamJsonConnection(
         ...(managed.processless ? { processless: true } : {})
       } as const
     },
+    settingSources: options.settingSources,
     pauseReading,
     resumeReading,
     send,

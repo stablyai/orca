@@ -1,14 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { botAutomationWhen } from '../../bots/automations/bot-automation-when'
-import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
-import { waitRunsAt } from '../../../../../shared/automation-once'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import { waitRunsAt } from '#shared/automation-once'
+import type { Automation } from '#shared/automations/automation-definition'
 import { formatAutomationNextRun } from '../automation-page-parts'
 import { formatUiAutomationSchedule } from './automation-schedule-label'
-import { shownNextRunAt } from '../../../../../shared/automations/scheduling/automation-schedule-spread'
+import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedule-spread'
 
-export type AutomationNextRunDisplay = {
+type AutomationNextRunDisplay = {
   label: string
   /** The saved occurrence behind the label, still shown once it is due. */
   scheduledAt: number | null
@@ -31,18 +31,28 @@ export function automationCadenceLabel(
     : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
 }
 
+/** Why an automation that is on won't run: its bot is paused. */
+export function automationBotPausedLabel(bot: string, t: Translate = translate): string {
+  return t('automations.botPaused', '{{bot}} is paused', { bot })
+}
+
 /** What "Next run" says for a local automation, in the list and on its detail page. */
 export function automationNextRunDisplay(
   automation: Automation,
   now: number,
   t: Translate = translate,
-  intlLocale?: string
+  intlLocale?: string,
+  /** The name of the paused bot stopping it. */
+  pausedBot?: string
 ): AutomationNextRunDisplay {
   if (!automation.enabled) {
     return {
       label: t('auto.components.automations.enablement.paused', 'Paused'),
       scheduledAt: null
     }
+  }
+  if (pausedBot) {
+    return { label: automationBotPausedLabel(pausedBot, t), scheduledAt: null }
   }
   // Without a reachable schedule only a wait has a next run: when its host runs it.
   const dueAt = hasAutomationSchedule(automation) ? automation.nextRunAt : waitRunsAt(automation)

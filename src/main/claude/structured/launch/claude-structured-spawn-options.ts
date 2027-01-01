@@ -63,6 +63,11 @@ export function claudeStructuredSpawnOptions(input: {
     options.set('effort', effort)
     sdkOptions = { ...withoutConfiguredFlag(sdkOptions, 'effort'), effort: numericEffort }
   }
+  const ultracode = saved.get('ultracode')
+  // No launch flag carries it, so the first message's control does.
+  if (ultracode !== undefined && input.flagSettingsControl !== 'unsupported') {
+    options.set('ultracode', ultracode)
+  }
   const fastMode = saved.get('fastMode')
   if (fastMode !== undefined) {
     const decoded = decodeStructuredAgentSessionOptionValue('fastMode', fastMode)

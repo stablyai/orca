@@ -8,6 +8,7 @@ import type { LivePrCheckResult } from './bot-item-close-guard'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
 import type * as WriteSupport from '../../runtime/rpc/methods/bots/items/write-support'
+import type * as TurnOrigin from '../../runtime/rpc/methods/orchestration/messaging/bot-turn-origin'
 import type * as CloseActsFor from '../../runtime/rpc/methods/bots/items/close-acts-for'
 
 const BOT = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
@@ -26,6 +27,11 @@ vi.mock('../../runtime/rpc/methods/bots/items/write-support', async (actual) => 
 vi.mock('../../runtime/rpc/methods/bots/items/close-acts-for', async (actual) => ({
   ...(await actual<typeof CloseActsFor>()),
   closingChatActsFor: async () => [{ kind: 'owner' }]
+}))
+
+vi.mock('../../runtime/rpc/methods/orchestration/messaging/bot-turn-origin', async (actual) => ({
+  ...(await actual<typeof TurnOrigin>()),
+  shouldSuppressSlackOriginAsk: async () => false
 }))
 
 const doneMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.done')!
@@ -136,15 +142,23 @@ describe('bot item close guard', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
     const context = {
       runtime: {
-        botItems,
-        parts: { orchestration: { getOrchestrationDb: () => db } },
-        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
-        showAutomation: (id: string) => {
-          const found = automations.find((a) => a.id === id)
-          if (!found) {
-            throw new Error('not found')
+        parts: {
+          bots: {
+            botItems,
+            records: { list: () => [{ id: BOT.botId, name: 'Builder' }] }
+          },
+          orchestration: { getOrchestrationDb: () => db },
+          commands: {
+            automations: {
+              show: (id: string) => {
+                const found = automations.find((a) => a.id === id)
+                if (!found) {
+                  throw new Error('not found')
+                }
+                return found
+              }
+            }
           }
-          return found
         }
       }
     } as unknown as Parameters<typeof doneMethod.handler>[1]
@@ -274,5 +288,36 @@ describe('bot item close guard', () => {
     const ctxWithSignal = { ...h.context, signal: ac.signal }
     await expect(doneMethod.handler({ item: String(item.number) }, ctxWithSignal)).rejects.toThrow()
     expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('never tells an assistant that asks in the chat to ask a question its card already asks', async () => {
+    const h = createHarness()
+    const { runtime } = h.context
+    let origin: object | null = { source: 'slack', accountId: 'acct-1' }
+    let comes = true
+    Object.assign(runtime.parts.bots.records, {
+      workChoices: () => ({ codeWork: 'workers', questions: 'chat' })
+    })
+    Object.assign(runtime.parts.bots.botItems.store(), { itemSlackOrigin: async () => origin })
+    Object.assign(runtime.parts.bots.botItems, { slackDrain: { cardComes: async () => comes } })
+    const ask = () =>
+      setMethod.handler(
+        {
+          item: h.addItem('Pick a color').uid,
+          status: 'needs_you',
+          ask: { questions: [{ prompt: 'Which one?', options: [{ label: 'Blue' }] }] }
+        },
+        h.context
+      )
+
+    const card = await ask()
+    expect(card).toMatchObject({ slackQuestion: expect.stringContaining("Don't repeat it") })
+    expect(card).not.toHaveProperty('advice')
+    comes = false
+    const words = await ask()
+    expect(words).toMatchObject({ slackQuestion: expect.stringContaining('in plain words') })
+    expect(words).not.toHaveProperty('advice')
+    origin = null
+    expect(await ask()).toMatchObject({ advice: { tip: expect.stringContaining('in the chat') } })
   })
 })

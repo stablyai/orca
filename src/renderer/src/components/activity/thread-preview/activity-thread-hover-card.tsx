@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect } from 'react'
 import { Pencil, StickyNote } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMenu'
+import { useOpenThroughExit } from '@/hooks/use-open-through-exit'
 import { useTranslate } from '@/i18n/use-translate'
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import {
@@ -34,13 +36,10 @@ import {
 import { ActivityThreadHoverCardRoot } from './activity-thread-hover-card-root'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
-export type ActivityThreadHoverCardProps = {
+type ActivityThreadHoverCardProps = {
   thread: AgentPaneThread
   facts?: ActivityThreadHoverCardFacts
   children: React.ReactElement
-  // Keyboard focus only; pointer hover opens on rest (see activity-thread-hover-card-intent).
-  openDelay?: number
-  closeDelay?: number
   onJumpToWorkspace?: (thread: AgentPaneThread) => void
   canJumpToWorkspace?: boolean
   /** Keeps the preview closed, e.g. while the row's right-click menu covers it. */
@@ -51,14 +50,13 @@ export function ActivityThreadHoverCard({
   thread,
   facts,
   children,
-  openDelay = 200,
-  closeDelay = 120,
   onJumpToWorkspace,
   canJumpToWorkspace,
   suppressed = false
 }: ActivityThreadHoverCardProps): React.JSX.Element {
   const detailsHoverControl = useWorktreeCardDetailsHoverControl()
   const open = detailsHoverControl.hoverOpen && !suppressed
+  const contentMounted = useOpenThroughExit(open)
   const { closeHover } = detailsHoverControl
   useEffect(() => {
     if (suppressed) {
@@ -71,9 +69,8 @@ export function ActivityThreadHoverCard({
   return (
     <ActivityThreadHoverCardRoot
       open={open}
+      heldOpen={detailsHoverControl.detailMenuOpen}
       onOpenChange={detailsHoverControl.handleHoverOpenChange}
-      openDelay={openDelay}
-      closeDelay={closeDelay}
       enabled={!suppressed}
       onPointerInside={detailsHoverControl.trackPointer}
       trigger={children}
@@ -84,7 +81,7 @@ export function ActivityThreadHoverCard({
       {detailsHoverControl.detailsWanted && !suppressed ? (
         <WorkspaceDetailsReader worktree={thread.worktree} repo={thread.repo} />
       ) : null}
-      {open ? (
+      {contentMounted ? (
         <ActivityThreadHoverCardContent
           thread={thread}
           facts={facts}
@@ -101,7 +98,7 @@ export function ActivityThreadHoverCard({
 
 /** Loads the card's review and tasks. Mounted from just before the card opens until it closes, so
  *  opening joins the reads already under way. */
-export function WorkspaceDetailsReader({
+function WorkspaceDetailsReader({
   worktree,
   repo
 }: Pick<AgentPaneThread, 'worktree' | 'repo'>): null {
@@ -232,6 +229,7 @@ function ActivityThreadHoverCardContent({
       side="right"
       align="start"
       sideOffset={8}
+      motion="row"
       className="w-80 max-h-[30rem] overflow-y-auto p-3 text-xs scrollbar-sleek"
       {...{ [WORKTREE_NATIVE_CONTEXT_MENU_ATTR]: '' }}
       onClick={(event) => event.stopPropagation()}
@@ -249,28 +247,44 @@ function ActivityThreadHoverCardContent({
           canJumpToWorkspace={canJumpToWorkspace}
         />
         {/* Pull Request / Review */}
-        <WorktreeCardReviewDetailSection
-          review={secondary.hoverReview}
-          stale={hostOff}
-          onManageLinks={dismissAndRun(foundation.handleManageLinks)}
-          reviewMenuOpen={detailsHoverControl.reviewMenuOpen}
-          onReviewMenuOpenChange={detailsHoverControl.handleReviewMenuOpenChange}
-          onOpenReviewInOrca={secondary.handleOpenReviewInOrca}
-          onOpenLink={onOpenLink}
-          onUnlinkReview={secondary.canUnlinkReview ? secondary.handleUnlinkReview : undefined}
-          closeHover={detailsHoverControl.closeHover}
-        />
+        <Collapse
+          open={Boolean(secondary.hoverReview)}
+          className={facts ? '-mt-3 flow-root' : '-mt-2 flow-root'}
+        >
+          <div className={facts ? 'pt-3' : 'pt-2'}>
+            <WorktreeCardReviewDetailSection
+              review={secondary.hoverReview}
+              stale={hostOff}
+              onManageLinks={dismissAndRun(foundation.handleManageLinks)}
+              reviewMenuOpen={detailsHoverControl.reviewMenuOpen}
+              onReviewMenuOpenChange={detailsHoverControl.handleReviewMenuOpenChange}
+              onOpenReviewInOrca={secondary.handleOpenReviewInOrca}
+              onOpenLink={onOpenLink}
+              onUnlinkReview={secondary.canUnlinkReview ? secondary.handleUnlinkReview : undefined}
+              closeHover={detailsHoverControl.closeHover}
+            />
+          </div>
+        </Collapse>
 
-        <WorktreeCardTaskDetailSection
-          issue={secondary.hoverIssue}
-          linearIssue={secondary.hoverLinearIssue}
-          jiraIssue={secondary.hoverJiraIssue}
-          stale={hostOff}
-          actions={taskActions}
-          onMenuOpenChange={detailsHoverControl.handleIssueMenuOpenChange}
-          onOpenLink={onOpenLink}
-          onManageLinks={dismissAndRun(foundation.handleManageLinks)}
-        />
+        <Collapse
+          open={Boolean(
+            secondary.hoverIssue || secondary.hoverLinearIssue || secondary.hoverJiraIssue
+          )}
+          className={facts ? '-mt-3 flow-root' : '-mt-2 flow-root'}
+        >
+          <div className={facts ? 'pt-3' : 'pt-2'}>
+            <WorktreeCardTaskDetailSection
+              issue={secondary.hoverIssue}
+              linearIssue={secondary.hoverLinearIssue}
+              jiraIssue={secondary.hoverJiraIssue}
+              stale={hostOff}
+              actions={taskActions}
+              onMenuOpenChange={detailsHoverControl.handleIssueMenuOpenChange}
+              onOpenLink={onOpenLink}
+              onManageLinks={dismissAndRun(foundation.handleManageLinks)}
+            />
+          </div>
+        </Collapse>
 
         {/* Automation Provenance */}
         {secondary.metaAutomationProvenance && (

@@ -10,15 +10,15 @@ import { RestartContinuationSupersededError } from '../recovery/structured-agent
 import { captureRestartAccount } from '../../../antigravity/accounts/agy-restart-selection'
 import { STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER } from '../recovery/structured-agent-session-restart-resume-wiring'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 // Accept into conversations without provider ownership; delivery starts children after acceptance.
 
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type * as Wire from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentHostName } from '#shared/agent-launch/catalog/agent-host-name'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
 import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   structuredAgentSessionAwaitedCommand,
@@ -142,6 +142,8 @@ export function sendPreparation(
     clearInFlight?: boolean
     refusesInRun?: boolean
     asked?: (ledger: 'admit' | 'replay') => void
+    /** Runs on the held lane, before a first run is admitted. */
+    refreshHistory?: () => Promise<void>
   } = {},
   selection?: ReadyOperationSelection
 ): (ledger: 'admit' | 'replay') => Promise<AgentSessionMutationSessionPreparation> {
@@ -162,6 +164,9 @@ export function sendPreparation(
     }
     if (selection?.deadline !== undefined && Date.now() >= selection.deadline) {
       return operationDidNotRun(true)
+    }
+    if (opened.ok) {
+      await arrival.refreshHistory?.()
     }
     const { sessionId } = envelope
     if (!opened.ok || !rewindInDoubt(context.deps.store.getRecord(sessionId))) {
@@ -191,8 +196,11 @@ export function structuredAgentSessionFailureWordsContext(
 ): AgentSessionFailureWordsContext {
   const command = journal && structuredAgentSessionAwaitedCommand(journal)
   return {
-    ...(record && isTuiAgent(record.provider)
-      ? { agentName: TUI_AGENT_DISPLAY_NAMES[record.provider] }
+    ...(record
+      ? {
+          agentName: agentHostName(record.provider),
+          ...(isTuiAgent(record.provider) ? {} : { customAgent: true })
+        }
       : {}),
     ...(command ? { command } : {})
   }

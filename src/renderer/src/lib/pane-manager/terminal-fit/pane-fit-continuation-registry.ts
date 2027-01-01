@@ -34,7 +34,7 @@ export function isPendingSafeFitContinuationCurrent(
 }
 
 /** Returns false when a newer registration already owns the key. */
-export function settlePendingSafeFitContinuation(
+function settlePendingSafeFitContinuation(
   pane: ManagedPane,
   operationKey: string,
   pending: PendingSafeFitContinuation,

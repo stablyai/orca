@@ -10,7 +10,6 @@ import {
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
@@ -21,10 +20,10 @@ import {
   pendingStructuredAgentSessionSendSettlement,
   stopStructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import type { StructuredAgentSessionWriteFields } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
 import type {
   AdmitStructuredAgentSessionAction,
-  StructuredAgentSessionMutate,
-  StructuredAgentSessionWriteFields
+  StructuredAgentSessionMutate
 } from '../session/structured/writes/use-structured-agent-session-mutate'
 
 /** A send whose reply was lost stays unknown until the host records its id, as a row or a card. */
@@ -286,7 +285,7 @@ export function queuedCommandStop(
       !held.automationRun &&
       !held.itemOwner
   )
-  if (!card || !isTuiAgent(card.switchesTo)) {
+  if (!card?.switchesTo) {
     return {}
   }
   const { messageId, switchesTo: agent } = card

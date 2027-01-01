@@ -35,7 +35,7 @@ export function NativeChatDictationButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant={isDictating ? 'dictation-active' : compact ? 'ghost-muted' : 'chat-ghost'}
+          variant={compact && !isDictating ? 'ghost-muted' : 'chat-ghost'}
           size={compact ? 'icon-xs' : 'icon-sm'}
           aria-label={label}
           disabled={disabled}
@@ -64,8 +64,13 @@ export function NativeChatDictationButton({
           }}
           className={compact ? 'pointer-coarse:size-8' : 'pointer-coarse:size-11'}
         >
+          {/* The filled capsule reads as on by shape, without a background that competes with Send. */}
           <Mic
-            className={cn(compact ? 'size-3.5' : 'size-4', isDictating && '[&>rect]:fill-current')}
+            aria-hidden
+            className={cn(
+              compact ? 'size-3.5' : 'size-4',
+              isDictating && 'text-foreground [&>rect]:fill-current'
+            )}
           />
         </Button>
       </TooltipTrigger>

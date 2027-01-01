@@ -1,3 +1,4 @@
+import { pendingWindowOwnershipResume } from '../runtime/window-ownership/window-ownership-resume'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { readAutomationRunReceipt } from './launch/automation-run-receipt'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -15,6 +16,7 @@ import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
+import { readRunAgentShellReturn } from './observation/run-agent-shell-return'
 import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
@@ -146,7 +148,19 @@ export function createRuntimeAutomationService(input: {
       agentCommandsForRun: (run) =>
         automationAgentCommands(
           store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        ),
+      readShellReturn: (run, handle) => {
+        const agent = store
+          .listAutomations()
+          .find((entry) => entry.id === run.automationId)?.agentId
+        return readRunAgentShellReturn(
+          runtime,
+          run,
+          handle,
+          isTuiAgent(agent) ? agent : null,
+          store.getSettings()
         )
+      }
     },
     createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
   )
@@ -155,7 +169,7 @@ export function createRuntimeAutomationService(input: {
     codexUsage,
     terminalObserver: {
       ...observer,
-      resolveRunTerminal: (run) => {
+      resolveRunTerminal: (run, resuming) => {
         if (run.sessionKind === 'chat') {
           return `automation:${run.id}`
         }
@@ -180,8 +194,9 @@ export function createRuntimeAutomationService(input: {
           return null
         }
         return (
-          (run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
-          observer.resolveRunTerminal(run)
+          (!resuming && run.terminalPaneKey
+            ? launchedHandles.get(run.terminalPaneKey)
+            : undefined) ?? observer.resolveRunTerminal(run)
         )
       },
       observeCompletion: async (handle, options) => {
@@ -270,6 +285,7 @@ export function createRuntimeAutomationService(input: {
       }
     },
     isHostQuitting: input.isHostQuitting,
+    pendingQuitResume: () => pendingWindowOwnershipResume(runtime),
     onAutomationsChanged: (payload) => runtime.parts.events.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
@@ -281,7 +297,7 @@ export function createRuntimeAutomationService(input: {
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })
   service.wakeGate.settled = () => automationSystemSettled()
-  runtime.setAutomationService(service)
+  runtime.parts.commands.automations.setService(service)
   bindBotAutomations(service, store, runtime)
   if (input.onTelemetryTick) {
     const withTelemetry = (action: (() => void) | null) => () => {

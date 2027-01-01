@@ -6,7 +6,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readMessageText } from '../slack/slack-action-args'
-import { findBot } from './bot'
+import { findBot } from './bot-client'
 
 export const BOT_POST_HANDLERS: Record<string, CommandHandler> = {
   'bot post': async ({ flags, client, json, cwd }) => {

@@ -7,7 +7,7 @@ const FAILED_PREFIX = 'failed:'
 const MAX_STATUS_CHARS = 1024
 
 /** What the bridge's /reload did, as a chat row; null for every other frame. */
-export function piRpcReloadOutcome(
+function piRpcReloadOutcome(
   frame: JsonlRpcRecord
 ): { reloaded: boolean; row: ProviderTimelineEvent } | null {
   const { method, statusKey, statusText, id } = frame

@@ -1,5 +1,5 @@
 /** Keep exact mutation paths/content in memory; OS trash restore has no portable API here. */
-import { FileWriteRefusedError } from '../../../../../shared/file-write/file-write-disk-precondition'
+import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
 
 const MAX_STEPS = 50
 
@@ -167,7 +167,7 @@ export async function undoFileExplorer(mark = 0): Promise<boolean> {
   return hasOpAfter(mark) ? replay('undo') : false
 }
 
-// Finishing later does not make an op the user's latest one; creates have no start to compare.
+// Finishing later does not make an op the user's latest one; duplicates and imports have no start to compare.
 function wasStartedAfter(op: RecordedOp | undefined, running: StartedFileExplorerOp): boolean {
   if (!op) {
     return false

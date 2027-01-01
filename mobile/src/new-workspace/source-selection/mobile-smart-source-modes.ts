@@ -1,11 +1,17 @@
 import type { MrStateFilter } from './mobile-composer-source-types'
-import type { SmartNameMode } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 // Lucide has no brand icons; provider modes use TaskProviderLogo SVGs.
 export type SmartModeIcon =
   | { type: 'lucide'; name: 'sparkles' | 'git-branch' | 'case-sensitive' }
   | { type: 'provider'; provider: 'github' | 'gitlab' | 'linear' | 'jira' }
+
+export type SourcePage = {
+  mode: Exclude<SmartNameMode, 'smart' | 'text'>
+  githubType?: 'issue' | 'pr'
+  title: string
+}
 
 export type SmartModeOption = {
   id: SmartNameMode

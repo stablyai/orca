@@ -68,7 +68,7 @@ export function chatWorkerTurnStopReporter(
   watchJournal?: ChatJournalWatch,
   now: () => number = Date.now
 ) {
-  const generations = new Map<string, number>()
+  const latestEdges = new Map<string, { isPrompt: boolean }>()
   // A turn begins after its session's previous turn completed; a prompt arrives mid-turn and bounds nothing.
   const previousCompletionAt = new Map<string, number>()
   const previousCompletionSequence = new Map<string, number>()
@@ -117,9 +117,12 @@ export function chatWorkerTurnStopReporter(
       if (!sessionId) {
         return
       }
-      // Any later edge, even one not reported (a failed or cancelled turn), supersedes a pending stop.
-      const generation = (generations.get(sessionId) ?? 0) + 1
-      generations.set(sessionId, generation)
+      // Any later edge, even one not reported (a failed or cancelled turn), supersedes a pending stop;
+      // only prompts in a row wait side by side, so they share one edge.
+      const isPrompt = event.type === 'prompt'
+      const latest = latestEdges.get(sessionId)
+      const edge = isPrompt && latest?.isPrompt ? latest : { isPrompt }
+      latestEdges.set(sessionId, edge)
       const previousTurnEndedAt = previousCompletionAt.get(sessionId)
       const prevSeq = previousCompletionSequence.get(sessionId)
       const db = deps.getDb()
@@ -178,7 +181,7 @@ export function chatWorkerTurnStopReporter(
           const status = readStatus(stop.sessionId)
           // A newer edge supersedes this one, and a queued follow-up already started the next turn.
           if (
-            generations.get(stop.sessionId) !== generation ||
+            latestEdges.get(stop.sessionId) !== edge ||
             !current ||
             status?.status === 'working' ||
             // A turn its own background tasks hold open is a wait, which those waits record.
@@ -231,12 +234,13 @@ export function chatWorkerTurnStopReporter(
                   ...(payload ? { approval: payload } : {})
                 }
               },
-              deps
+              // A mail wait answers no approval, and a held one would be lost to the next prompt.
+              payload ? { ...deps, isWaitingForMail: () => false } : deps
             )
             if (payload) {
               approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
               // Answered between the read and this report: no later journal change would say so.
-              void approvals.check(stop.sessionId)
+              void approvals.check(stop.sessionId, payload.approvalId)
               if (
                 reported &&
                 !payload.personOnly &&
@@ -262,13 +266,13 @@ export function chatWorkerTurnStopReporter(
         // A permission prompt is reported with what it asks; anything else as a plain prompt.
         const promptId = stop.promptId
         return readPrompt(stop.sessionId, promptId)
+          .catch(() => null)
           .then((prompt) => {
-            if (!lifetime.signal.aborted) {
-              approval = prompt?.body.resolution.state === 'pending' ? prompt.body : null
+            // Answered meanwhile: the chat may still wait, but on another prompt with its own report.
+            if (prompt && prompt.body.resolution.state !== 'pending') {
+              return null
             }
-          })
-          .catch(() => undefined)
-          .then(() => {
+            approval = prompt?.body ?? null
             deliver()
             return coordinator
           })
@@ -300,7 +304,7 @@ export function chatWorkerTurnStopReporter(
       for (const cancel of timers) {
         cancel()
       }
-      generations.clear()
+      latestEdges.clear()
       previousCompletionAt.clear()
       previousCompletionSequence.clear()
       inFlightAfterSequence.clear()

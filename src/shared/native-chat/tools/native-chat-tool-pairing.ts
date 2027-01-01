@@ -1,5 +1,5 @@
-// Pair named results only with their waiting call; missing named calls stay unpaired. Unnamed results use oldest-unanswered FIFO,
-// matching dropUnattributableToolResults. Producers must name calls when possible: outputless calls shift positional matches.
+// Pair named results only with their waiting call; missing named calls stay unpaired. An unnamed result goes to the oldest
+// call still without one. Producers must name calls when possible: outputless calls shift positional matches.
 // Call-owned output avoids duplicate Result rows in expanded runs.
 
 import { pairToolBlocks } from './native-chat-tool-pairs'

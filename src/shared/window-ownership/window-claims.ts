@@ -15,6 +15,7 @@ export {
   projectIdentityOf,
   workspaceClaimItem,
   workspaceIdentityOf,
+  workspacesOfClaims,
   type BotWindowClaim,
   type ClaimItemIdentity,
   type ClaimKind,

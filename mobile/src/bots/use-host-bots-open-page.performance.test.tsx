@@ -8,10 +8,10 @@ import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
-} from '../../../src/shared/bot-runtime-capabilities'
-import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { countIo, expectIoAtScale } from '../../../src/shared/testing/operation-count.test-support'
+} from '#shared/bot-runtime-capabilities'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import {
   createFakeRpcClient,
   rpcSuccess,

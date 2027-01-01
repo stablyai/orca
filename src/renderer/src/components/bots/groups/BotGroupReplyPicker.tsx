@@ -15,8 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup, BotGroupReplyMode } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup, BotGroupReplyMode } from '#shared/bots/groups/bot-group'
 import { toast } from 'sonner'
 import { BotAvatar } from '../avatars/BotAvatar'
 
@@ -55,7 +55,7 @@ export function BotGroupReplyPicker({
     }
     setSaving(true)
     try {
-      const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
+      const result = await callBotGroupRpc(group, 'bots.groups.update', {
         groupId: group.id,
         revision: group.revision,
         replyMode
@@ -78,7 +78,7 @@ export function BotGroupReplyPicker({
       <DropdownMenuTrigger asChild>
         <Button
           ref={triggerRef}
-          variant="ghost"
+          variant="chat-ghost"
           size="xs"
           aria-disabled={saving}
           aria-busy={saving}

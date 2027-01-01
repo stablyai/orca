@@ -29,7 +29,7 @@ function failureStreak(
 }
 
 /** A usage limit with no known reset holds scheduled runs this long, then they try again. */
-export const USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS = 60 * 60 * 1000
+const USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS = 60 * 60 * 1000
 
 /** The reset the last usage-limited run waits for; no scheduled run starts before it. Only a later
  *  run that finished lifts it: one that failed otherwise (e.g. never started) proves no recovery.

@@ -2,25 +2,25 @@
 // work. Each view is built field by field from an allowlist, never by trimming the owner's answer, so a
 // field the cloud or host adds later never reaches a teammate unread. No secret, app id, install or
 // sign-in link, or other agent's id is on any list.
-import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../shared/bot-types'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../shared/bot-tools'
-import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
-import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '#shared/bot-types'
+import type { BotOwnTool, BotToolProblem, BotTools } from '#shared/bot-tools'
+import type { BotToolSignInStatus } from '#shared/bot-tool-sign-in'
+import type { ComposioConnections, ComposioStatus } from '#shared/composio/composio-apps'
 import type {
   ConnectorBotSlackState,
   ConnectorBotSlackStateResponse
-} from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
+} from '#shared/connector-bot-slack-contract'
+import type { ConnectorLinearState } from '#shared/connector-bot-linear-contract'
 import {
   gitHubLinkedAccounts,
   gitHubUserFor,
   type ConnectorGitHubState
-} from '../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import type {
   ConnectorDiscordGuild,
   ConnectorDiscordState,
   ConnectorDiscordUser
-} from '../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_NOT_CONNECTED,
@@ -35,6 +35,7 @@ import {
   type ConnectorLarkAppStatus,
   type ConnectorLarkState
 } from '#shared/connector-bot-lark-contract'
+import { BOT_PLUGIN_OFF, type ConnectorPluginState } from '#shared/connector-bot-plugin-contract'
 import {
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED
@@ -43,10 +44,10 @@ import {
   BOT_TEAMS_ERRORS,
   type ConnectorBotTeamsCompany
 } from '#shared/connector-bot-teams-contract'
-import type {
-  GoogleAccountView,
-  GoogleStatusView
-} from '../../../shared/google/google-connect-types'
+import type { GoogleAccountView, GoogleStatusView } from '#shared/google/google-connect-types'
+import { CONNECTOR_CONNECT_ERRORS } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import { DEFAULT_CONNECTOR_ORIGIN } from '../../connector-cloud/connector-origin'
+import { publicTeamsPage } from '#shared/connectors/microsoft-page-url'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** Another agent's id reads as none, so a teammate never learns of the owner's other agents. */
@@ -238,6 +239,19 @@ export function botShareTelegramState(
   }
 }
 
+/** Never the plugin's words. `setsUp`: whether the viewer may connect accounts. */
+export const botSharePluginState = (
+  { apps, accounts, failure }: ConnectorPluginState,
+  sharedBotId: string,
+  setsUp: boolean
+): ConnectorPluginState => ({
+  apps: setsUp ? apps : [],
+  ...(failure ? { failure } : {}),
+  accounts: accounts
+    .filter(({ botId }) => botId === sharedBotId)
+    .map(({ id, botId, state, owner }) => ({ id, botId, state, ...(owner ? { owner } : {}) }))
+})
+
 /** With the pairing code: a teammate may finish a setup as the owner does. */
 const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
   appId: app.appId,
@@ -262,14 +276,18 @@ const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
 
 export function botShareLarkState(
   state: ConnectorLarkState,
-  sharedBotId: string
+  sharedBotId: string,
+  /** Whoever sends an app its pairing code becomes its owner, so a Member never gets it. */
+  mayPair: boolean
 ): ConnectorLarkState {
-  return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
+  const apps = state.apps.filter((app) => app.botId === sharedBotId).map(larkApp)
+  return { apps: mayPair ? apps : apps.map((app) => ({ ...app, pairingCode: undefined })) }
 }
 
 const ERROR_CODES: ReadonlySet<string> = new Set([
   ...Object.values(LARK_CONNECT_ERRORS),
   BOT_LARK_OFF,
+  BOT_PLUGIN_OFF,
   BOT_TELEGRAM_OFF,
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_NOT_CONNECTED,
@@ -293,7 +311,17 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
 /** Only a code Orca knows passes; other words are the host's, a service's or the SDK's own. */
 const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
 
-/** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
+const TRIP_ERRORS: ReadonlySet<string> = new Set([...CONNECTOR_CONNECT_ERRORS, 'cancelled'])
+
+/** The same for a Teams sign-in, which a teammate is told the end of. */
+export const botShareTeamsTripAnswer = <T>(
+  answer: { ok: true; value: T } | { ok: false; error: string }
+): { ok: true; value: T } | { ok: false; error: string } =>
+  !answer.ok && TRIP_ERRORS.has(answer.error)
+    ? { ok: false, error: answer.error }
+    : botShareLocalConnectorAnswer(answer)
+
+/** A Telegram, Lark, Teams or plugin call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(
   answer: { ok: true; value: T } | { ok: false; error: string }
 ): { ok: true; value: T } | { ok: false; error: string } {
@@ -318,9 +346,24 @@ export function botShareLocalConnectorAnswer<T>(
 
 export type TeamsState = { companies: ConnectorBotTeamsCompany[] }
 
-export function botShareTeamsState(state: TeamsState): TeamsState {
+/** `cloudOrigin`: the cloud this computer asks, which an admin's page may lead back to. */
+export function botShareTeamsState(state: TeamsState, cloudOrigin?: string): TeamsState {
+  const origins = [DEFAULT_CONNECTOR_ORIGIN, ...(cloudOrigin ? [cloudOrigin] : [])]
   return {
-    companies: state.companies.map(({ companyId, state, since }) => ({ companyId, state, since }))
+    companies: state.companies.map((company) => {
+      const { companyId, state, since, actionUrl, unreadableTeams, needsOwner } = company
+      const page = actionUrl ? publicTeamsPage(actionUrl, company, origins) : null
+      return {
+        companyId,
+        state,
+        since,
+        ...(page ? { actionUrl: page } : {}),
+        ...(unreadableTeams
+          ? { unreadableTeams: unreadableTeams.map(({ id, name }) => ({ id, name })) }
+          : {}),
+        ...(needsOwner ? { needsOwner } : {})
+      }
+    })
   }
 }
 

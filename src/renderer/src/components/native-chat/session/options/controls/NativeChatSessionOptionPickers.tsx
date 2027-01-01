@@ -24,7 +24,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
-import { effortSliderLevels } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
+import { steppedEffortLevel } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { useEffortLabel } from './NativeChatEffortLabel'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
@@ -120,26 +120,19 @@ function useEffortShortcut(
       harnessSwitch?.pendingSwitch ||
       harnessSwitch?.queuedSwitch ||
       harnessSwitch?.switching ||
-      !effort?.settable ||
-      effort.category !== 'thought_level' ||
-      effort.action ||
-      effort.kind.type !== 'select' ||
-      effort.valueSource === 'unknown' ||
+      !effort ||
       (isWorking && effort.transport !== 'agent-session')
     ) {
       return false
     }
-    const { choices, currentValue } = effort.kind
-    const { stops } = effortSliderLevels(choices)
-    const index = stops.findIndex((stop) => stop.value === currentValue)
-    if (stops.length < 2 || index === -1) {
+    const next = steppedEffortLevel(effort, direction)
+    if (next === undefined) {
       return false
     }
-    const next = stops[index + direction]
-    if (!next || pendingIds.has(effort.id) || pendingIds.has(model.id)) {
+    if (next === null || pendingIds.has(effort.id) || pendingIds.has(model.id)) {
       return true
     }
-    onSet(effort, next.value)
+    onSet(effort, next)
     return true
   })
 }
@@ -158,7 +151,10 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
         (!props.isWorking || descriptor.transport === 'agent-session')
     )
   // Why here: this unmounts with the pill, so a picker that went away comes back closed.
-  const [open, setOpen] = useState(Boolean(props.defaultOpen))
+  const [picker, setPicker] = useState({ open: Boolean(props.defaultOpen) })
+  const { open } = picker
+  const setOpen = (next: boolean) =>
+    setPicker((current) => (current.open === next ? current : { open: next }))
   const [seenRequest, setSeenRequest] = useState<NativeChatOptionPickerRequest | null>(null)
   // The option a slash command asked for, focused in place of the search by that opening only.
   const [requestedOptionId, setRequestedOptionId] = useState<string | null>(null)
@@ -275,6 +271,11 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
         agentIcon={shownAgent}
         compactAgentIcon={shownAgent ?? props.agent}
         modelLabel={modelLabel}
+        answeringModel={
+          pendingSwitch || harnessSwitch?.pickedTargetSelection || pendingIds.has(model.id)
+            ? undefined
+            : model.answeringModelLabel
+        }
         optionsLabel={optionsLabel}
         tooltipLabel={tooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
@@ -360,7 +361,8 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
             cliUpdate={props.cliUpdate}
             onActiveCliUpdated={demandModelCatalog}
             onSetOption={set}
-            onClose={() => setOpen(false)}
+            // A slow save may finish after the user closes and reopens the picker.
+            onClose={() => setPicker((current) => (current === picker ? { open: false } : current))}
             onNotePick={focusReturn.notePick}
           />
         ) : (

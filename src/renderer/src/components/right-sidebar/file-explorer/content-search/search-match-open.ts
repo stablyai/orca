@@ -1,11 +1,8 @@
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
-import type {
-  SearchFileResult,
-  SearchMatch
-} from '../../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult, SearchMatch } from '#shared/file-search/code-search-types'
 
 const pendingReveals = new WeakMap<React.RefObject<number | null>, object>()
 

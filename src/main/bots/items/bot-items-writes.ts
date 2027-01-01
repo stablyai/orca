@@ -2,8 +2,8 @@
 // bot that made one with `--for`; the rest only on open ones), any agent linking its own work to any
 // open item, and a bot or the owner handing an item to someone else.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { isOpenBotItemStatus, type BotItemCommentImage } from '../../../shared/bots/items/bot-items'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import { isOpenBotItemStatus, type BotItemCommentImage } from '#shared/bots/items/bot-items'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import { botItemStillAsks } from './bot-item-still-asks'
 import { assertBotItemVersion } from './bot-items-edits'
@@ -21,7 +21,7 @@ import {
   type BotItemOwnerActor,
   type BotItemWriteOutcome
 } from './bot-items-input'
-import type { ItemWaitFacts } from '../../../shared/automations/item-wait-events'
+import type { ItemWaitFacts } from '#shared/automations/item-wait-events'
 import { reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
 import type { BotItemReassignOptions, BotItemReassignTarget } from './bot-items-schema'
 import type { BotItemSteps } from './bot-item-steps'
@@ -40,7 +40,12 @@ export class BotItemsWrites {
     >,
     private readonly steps: Pick<
       BotItemSteps,
-      'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
+      | 'closedLinksAdvice'
+      | 'endSnooze'
+      | 'insertLinks'
+      | 'moveToWorking'
+      | 'picksUpOnWorker'
+      | 'writeStatus'
     >
   ) {}
 
@@ -94,7 +99,7 @@ export class BotItemsWrites {
       const item = this.tables.requireItem(uid)
       this.tables.requireOwnerWrite(item, actor)
       assertCheckedLinksUnchanged(item, this.tables.links(item.uid), options?.checkedLinks)
-      this.steps.writeStatus(uid, to, null, actor, now, closeNote)
+      const advice = this.steps.writeStatus(uid, to, null, actor, now, closeNote)
       const data = {
         from: item.status,
         to,
@@ -104,7 +109,8 @@ export class BotItemsWrites {
         ...(actsFor ? { actsFor } : {})
       }
       const mail = mailsItemChat(item, actor)
-      return { uid, eventId: this.transactions.appendEvent(uid, 'status', actor, data, mail, now) }
+      const eventId = this.transactions.appendEvent(uid, 'status', actor, data, mail, now)
+      return { uid, eventId, ...(advice ? { advice } : {}) }
     })
   }
 
@@ -121,9 +127,10 @@ export class BotItemsWrites {
     return this.transactions.run(() => {
       const item = this.tables.requireItem(uid)
       assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
+      const closed = this.steps.closedLinksAdvice(links)
       const fresh = uniqueBotItemLinks(links, this.tables.links(uid))
       if (fresh.length === 0) {
-        return { uid, eventId: null, unchanged: true }
+        return { uid, eventId: null, unchanged: true, ...closed }
       }
       const mail = mailsItemChat(item, actor)
       const kept = automations.filter((facts) =>
@@ -142,7 +149,7 @@ export class BotItemsWrites {
       ) {
         eventId = this.steps.moveToWorking(item, actor, mail, now)
       }
-      return { uid, eventId }
+      return { uid, eventId, ...closed }
     })
   }
 

@@ -1,3 +1,5 @@
+import { ownRetainedString } from '../../text/own-retained-string'
+
 const ESC_CODE_UNIT = 0x1b
 const BEL_CODE_UNIT = 0x07
 const RIGHT_BRACKET_CODE_UNIT = 0x5d
@@ -5,7 +7,7 @@ const BACKSLASH_CODE_UNIT = 0x5c
 const SEMICOLON_CODE_UNIT = 0x3b
 const OSC_TITLE_COMMANDS = new Set([0x30, 0x31, 0x32])
 export const MAX_OSC_TITLE_CHARS = 1024
-export const MAX_OSC_TITLES_PER_CHUNK = 4096
+const MAX_OSC_TITLES_PER_CHUNK = 4096
 
 type OscTitleParseResult =
   | { kind: 'title'; title: string; nextIndex: number }
@@ -94,16 +96,20 @@ export function extractLastOscTitle(data: string): string | null {
     }
     searchStart = parsed.nextIndex
   }
-  return last
+  return last === null ? null : ownRetainedString(last)
 }
 
+// Callers cache titles, and a slice would keep its whole chunk alive; copy after the per-chunk cap.
 export function extractAllOscTitles(data: string): string[] {
-  return scanAllOscTitles(data, (title) => title)
+  return scanAllOscTitles(data, (title) => title).map((title) => ownRetainedString(title))
 }
 
 /** Every complete OSC title with the offset just past it, for ordering titles against other events. */
 export function extractAllOscTitleEntries(data: string): { title: string; end: number }[] {
-  return scanAllOscTitles(data, (title, end) => ({ title, end }))
+  return scanAllOscTitles(data, (title, end) => ({ title, end })).map(({ title, end }) => ({
+    title: ownRetainedString(title),
+    end
+  }))
 }
 
 function scanAllOscTitles<T>(data: string, make: (title: string, end: number) => T): T[] {

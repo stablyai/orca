@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type Database from '../../../sqlite/sync-database'
-import { readAgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { readAgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 export const commandReceiptScopeSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -22,7 +22,7 @@ export function commandReceiptScope(
 }
 
 // Missing referenced rows never authorize rerunning spent commands; replay remaining facts or answer unknown.
-export const commandReceiptResultSchema = lazyZodSchema(() =>
+const commandReceiptResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.strictObject({
       kind: z.literal('journal-row'),

@@ -7,6 +7,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { getDefaultRepoDisplayName } from '#shared/repository/repo-display-name'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
@@ -97,6 +98,7 @@ export function ProjectSettingsSubpageView(
                 id={`repo-display-name-${repo.id}`}
                 repoId={repo.id}
                 storeValue={repo.displayName}
+                blankReplacement={getDefaultRepoDisplayName(repo)}
                 onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
                 className="h-9 text-sm"
               />

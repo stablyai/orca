@@ -1,9 +1,9 @@
-import { isClipboardTextTooLargeError } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextTooLargeError } from '#shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
-} from '../../../../../shared/clipboard/clipboard-paste-content'
-import { textOnlyLabelsCopiedFiles } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+} from '#shared/clipboard/clipboard-paste-content'
+import { copiesOnlyFiles } from '@/lib/clipboard/copied-file-labels'
 import { TERMINAL_PASTE_MAX_BYTES } from '../input/paste/terminal-paste-limits'
 import type { TerminalPasteTextOptions } from '../input/paste/terminal-paste-model'
 
@@ -92,7 +92,7 @@ export async function pasteTerminalClipboard({
     copiedFiles &&
     copiedFilePaths.length > 0 &&
     (text
-      ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
+      ? copiesOnlyFiles(text, copiedFilePaths)
       : !(content.hasImage ?? (await copiedFiles.hasImage().catch(() => false))))
   ) {
     await copiedFiles.paste(copiedFilePaths)
