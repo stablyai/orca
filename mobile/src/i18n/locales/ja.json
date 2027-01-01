@@ -701,6 +701,7 @@
       "botCreated": "ボットを作成しました",
       "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
       "modelRequiresNewerCli": "{{model}} には、より新しいバージョンの {{cli}} が必要です。",
+      "movedFrom": "移動元",
       "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
       "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使用するには、新しいチャットを開始してください。",
       "stoppedManually": "手動で停止しました",
@@ -751,6 +752,7 @@
     "orcaStop": {
       "canContinue": "この会話で続行できます。",
       "crash": "この応答の途中で、{{machine}} のアプリが再起動しました。",
+      "move": "この応答中にチャットが移動しました。",
       "quit": "この応答の途中で、{{machine}} のアプリが終了しました。",
       "reboot": "この応答の処理中に {{machine}} が再起動しました。",
       "rebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
@@ -1961,6 +1963,12 @@
       "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピュータ上の {{agent}} チャットで共有されます。",
       "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピュータ上の {{agent}} チャットで共有されます。",
       "downloadShort": "{{size}} MB をダウンロード"
+    },
+    "moveNote": {
+      "continued": "Agent に続行を依頼しました。",
+      "notConnected": "移動後、このチャットに再接続できなかったため、Agent に続行を依頼していません。",
+      "refused": "移動後、このチャットを続行できませんでした。続けるにはメッセージを送信してください。",
+      "unconfirmed": "移動後、この Agent に続行を依頼しましたが、続行したかどうかは確認できていません。別のメッセージを送信する前に、最新の返信を確認してください。"
     }
   },
   "common": {

@@ -630,6 +630,7 @@
       "botCreated": "Bot 已创建",
       "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更高版本",
       "modelRequiresNewerCli": "{{model}} 需要更高版本的 {{cli}}",
+      "movedFrom": "移自",
       "cliUpdatedSendAgain": "{{cli}} 已更新。请重新发送。",
       "cliUpdatedNewChat": "{{cli}} 已更新。请开始新聊天以使用新版本。",
       "stoppedManually": "已手动停止",
@@ -680,6 +681,7 @@
     "orcaStop": {
       "canContinue": "你可以在此对话中继续",
       "crash": "此回复进行期间，{{machine}} 上的应用已重新启动",
+      "move": "聊天在此回复期间已移动",
       "quit": "此回复进行期间，{{machine}} 上的应用已关闭",
       "reboot": "{{machine}} 在此回复进行期间重新启动了。",
       "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
@@ -1891,6 +1893,12 @@
       "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadShort": "下载 {{size}} MB"
+    },
+    "moveNote": {
+      "continued": "已让智能体继续",
+      "notConnected": "移动后无法重新连接此聊天，因此没有让智能体继续",
+      "refused": "移动后无法继续此聊天，请发送一条消息来继续",
+      "unconfirmed": "移动后已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息"
     }
   },
   "common": {

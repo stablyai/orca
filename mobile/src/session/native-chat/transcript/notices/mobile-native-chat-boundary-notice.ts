@@ -31,7 +31,8 @@ const BOUNDARY_LOOKS: ReadonlySet<string> = new Set([
   'compaction',
   'harness-switched',
   'automatic-switch',
-  'forked-from'
+  'forked-from',
+  'moved-from'
 ])
 
 /** Whether a system row's notice draws as a divider, which the list spaces as a boundary. */
