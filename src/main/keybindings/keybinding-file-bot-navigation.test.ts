@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
+import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
 import { getUserKeybindingsPath, readKeybindingFile } from './keybinding-file'
 
 let homePath = ''
