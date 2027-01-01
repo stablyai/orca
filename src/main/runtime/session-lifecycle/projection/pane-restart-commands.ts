@@ -90,7 +90,9 @@ export class PaneRestartCommands {
                 (pty.launchConfig && pty.launchEvidence?.kind === 'held' && recorded) ||
                   pty.launchConfig ||
                   // The same conversation can outlive the PTY launch and still need its own login.
-                  (recorded?.agentCopy || customAgentIdOfLaunch(recorded) ? recorded : undefined),
+                  (recorded && (recorded.agentCopy || customAgentIdOfLaunch(recorded))
+                    ? recorded
+                    : undefined),
                 row?.agentType
               )
             })
