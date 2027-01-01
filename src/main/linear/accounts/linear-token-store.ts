@@ -244,6 +244,11 @@ export async function fileAcceptedKey(
     if ((await loadToken({ force: true, workspaceId: savedAs })) !== apiKey) {
       return false
     }
+    // A test never replaces another key the workspace has by now: both stay.
+    const kept = await loadToken({ force: true, workspaceId: workspace.id })
+    if (kept && kept !== apiKey) {
+      return true
+    }
     await saveWorkspaceToken(workspace.id, apiKey)
     if (savedAs === LEGACY_WORKSPACE_ID) {
       await clearTokenFile(LEGACY_WORKSPACE_ID)

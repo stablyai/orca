@@ -302,6 +302,11 @@ describe('a saved Linear API key', () => {
     await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'key-1')
     expect(await testConnection(LEGACY_WORKSPACE_ID)).toMatchObject({ ok: true })
     expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
+    await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'key-1')
+    meanwhile = () => connect('key-2')
+    expect(await testConnection(LEGACY_WORKSPACE_ID)).toMatchObject({ ok: true })
+    expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-2')
+    expect(await loadToken({ force: true, workspaceId: LEGACY_WORKSPACE_ID })).toBe('key-1')
   })
 
   it('outlives a refused request and recovers on the next accepted one', async () => {
