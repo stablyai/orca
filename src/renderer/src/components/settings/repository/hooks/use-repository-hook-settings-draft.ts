@@ -204,15 +204,12 @@ export function useRepositoryHookSettingsDraft({
 
   const commitScriptDraft = useCallback(() => flushScriptDraft(), [flushScriptDraft])
   useSaveBeforeWindowClose(hookSettingsDraft, async (automatic) => {
-    const sent = unansweredSavesRef.current
-    const last = localCommandsDraftDirtyRef.current ? unsavedChangeRef.current : sent.at(-1)
-    const waiting: HookSettingsChange = Object.assign({}, ...sent, unsavedChangeRef.current)
-    // A closed window can't show that an earlier save was refused, so the last one carries all.
-    if (last && Object.keys(waiting).length > Object.keys(last).length) {
-      unsavedChangeRef.current = waiting
-      localCommandsDraftDirtyRef.current = true
-    }
     flushScriptDraft()
+    let earlier: HookSettingsChange = {}
+    for (const save of unansweredSavesRef.current) {
+      // Read only when sent; a closed window can't show that a save before it was refused.
+      earlier = Object.assign(save, { ...earlier, ...save })
+    }
     const saved = await Promise.resolve(lastPersistRef.current).catch(() => false)
     // Nobody may be there to read why an update restart waits, so only a person's close stops.
     return automatic || saved !== false
