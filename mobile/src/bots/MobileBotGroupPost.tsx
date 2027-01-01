@@ -7,7 +7,7 @@ import {
 import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { botGroupMentionDisplayText } from '../../../src/shared/bots/groups/bot-group-mention-prose'
-import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
+import { botGroupOwnerMessageBlocks, botGroupWebhook } from '#shared/bots/groups/bot-group'
 import {
   isImageRefBlock,
   type NativeChatMessage
@@ -141,6 +141,7 @@ export function MobileBotGroupPost({
   // The phone's own pictures stay up as the post is listed, so its photos don't load again.
   const [previews] = useState(() => pending?.images.map(({ previewUri }) => previewUri))
   // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
+  const webhook = botGroupWebhook(message)
   const ownerPost = useMemo(() => {
     if (message.author.kind !== 'owner') {
       return null
@@ -168,6 +169,11 @@ export function MobileBotGroupPost({
               onToggleUserMessage={toggleUserMessage}
               withoutMeta
             />
+            {webhook?.text ? (
+              <Text selectable style={[styles.webhook, chatMetaType(fontScale)]}>
+                {webhook.text}
+              </Text>
+            ) : null}
             {pending?.failed ? (
               <MobileBotGroupUnsentLine
                 post={pending}
@@ -248,6 +254,7 @@ function withPreviews(
 
 const stylesSheet = themedStyleSheet((colors) => ({
   owner: { paddingTop: spacing.lg },
+  webhook: { paddingHorizontal: spacing.lg, marginTop: spacing.md, color: colors.textPrimary },
   ownerTime: {
     alignSelf: 'flex-end',
     paddingHorizontal: spacing.lg,

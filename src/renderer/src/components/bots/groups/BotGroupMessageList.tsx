@@ -15,7 +15,7 @@ import {
   readerScrollOffset
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupWebhook, type BotGroup } from '#shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import { measureNativeChatRowElement } from '../../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
@@ -302,6 +302,7 @@ export function BotGroupMessageList({
         }
         const line =
           message.author.kind === 'bot' && message.turns.length === 1 ? message : undefined
+        const webhook = !message.detached && botGroupWebhook(message)
         const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
         return (
           <Fragment key={item.key}>
@@ -325,6 +326,11 @@ export function BotGroupMessageList({
                 ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
+                {webhook && webhook.text ? (
+                  <blockquote className="border-l-2 pl-3 text-sm whitespace-pre-wrap wrap-anywhere">
+                    {webhook.text}
+                  </blockquote>
+                ) : null}
                 {message.turns.map((turn) => (
                   <BotGroupTurn
                     key={turn.operationId}
