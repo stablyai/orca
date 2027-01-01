@@ -10,11 +10,12 @@ import {
 import type { GitPushTarget } from '#shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
+import type { RememberedReply } from '../../transport/rpc/remembered-write'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
-import { sendMobileGitCommit } from './send-mobile-git-commit'
+import { recoverMobileGitCommit, sendMobileGitCommit } from './send-mobile-git-commit'
 import { gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { localizedForcePushWithLease } from '../workflows/mobile-source-control-count-copy'
 import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
@@ -53,6 +54,20 @@ function acceptGitReply<T>(response: RpcResponse): T {
   return (response as RpcSuccess).result as T
 }
 
+function acceptCommitReply({ reply, recovered }: RememberedReply): { recovered: boolean } {
+  const result = acceptGitReply<GitCommitResult>(reply)
+  if (!result || result.success !== true) {
+    throw new Error(
+      hostCopyCodedText(
+        result?.errorCode,
+        result?.error ||
+          translate('sourceControl.useMobileGitRequests.commitFailed', 'Commit failed')
+      )
+    )
+  }
+  return { recovered }
+}
+
 export function useMobileGitRequests({
   client,
   connState,
@@ -87,24 +102,25 @@ export function useMobileGitRequests({
   )
 
   const sendCommitRequest = useCallback(
-    async (message: string): Promise<{ recovered: boolean }> => {
+    async (message: string, beforeSend: (clientWriteId: string) => Promise<void>) => {
       if (!client || connState !== 'connected') {
         throw new Error(offlineRefusal())
       }
-      const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message)
-      const result = acceptGitReply<GitCommitResult>(reply)
-      if (!result || result.success !== true) {
-        throw new Error(
-          hostCopyCodedText(
-            result?.errorCode,
-            result?.error ||
-              translate('sourceControl.useMobileGitRequests.commitFailed', 'Commit failed')
-          )
-        )
-      }
-      return { recovered }
+      return acceptCommitReply(
+        await sendMobileGitCommit(client, worktreeId, message, { beforeSend })
+      )
     },
     [client, connState, worktreeId]
+  )
+
+  const recoverCommitRequest = useCallback(
+    async (clientWriteId: string) => {
+      if (!client) {
+        throw new Error(offlineRefusal())
+      }
+      return acceptCommitReply(await recoverMobileGitCommit(client, clientWriteId))
+    },
+    [client]
   )
 
   const runGitSyncSteps = useCallback(
@@ -113,7 +129,7 @@ export function useMobileGitRequests({
     [onSyncStopped, sendGitRequest]
   )
 
-  return { sendGitRequest, sendCommitRequest, runGitSyncSteps }
+  return { sendGitRequest, sendCommitRequest, recoverCommitRequest, runGitSyncSteps }
 }
 
 function branchStatusUnavailable(): Error {
