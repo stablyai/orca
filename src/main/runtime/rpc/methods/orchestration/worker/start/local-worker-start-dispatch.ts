@@ -40,7 +40,8 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt
+    launchReceipt,
+    isAway
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -50,6 +51,8 @@ export function createLocalWorkerStartDispatch(
     repoSelector: string | undefined
     agent: string | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
+    /** Its bot may not use this computer's GitHub sign-in. */
+    isAway: boolean
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -65,7 +68,7 @@ export function createLocalWorkerStartDispatch(
     assertWorkerFollowUpUnclaimed(db, followUp.of)
   }
   // No await from the native tab and claim checks through the Dispatch insert.
-  followUp?.assertReusable?.()
+  followUp?.assertReusable?.(isAway)
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
         runtime.parts.chats,
@@ -196,7 +199,7 @@ function admitWithoutGitHub({
     )
   // What a follow-up continues is a chat already.
   if (withoutGitHub && !followUp && (params.terminal || !keepsGitHubApart(mode, agent))) {
-    throw cannotKeepGitHubApart(agent)
+    throw cannotKeepGitHubApart(agent, params.terminal)
   }
   return withoutGitHub ? { withoutGitHub } : {}
 }

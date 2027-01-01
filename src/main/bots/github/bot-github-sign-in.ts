@@ -62,22 +62,6 @@ export function mayWorkAsApp(deps: Pick<BotGitHubSignInDeps, 'cloudFeatures'>): 
   )
 }
 
-/** A team's bot where there is no stand-in yet: on Windows, which WSL starts from, and on a server, which
- *  an SSH host is too. */
-export function hasNoGitHub(
-  deps: Pick<BotGitHubSignInDeps, 'cloudFeatures' | 'onTeam'>,
-  botId: string,
-  onServer: boolean,
-  env: Readonly<Record<string, string | undefined>> = process.env
-): boolean {
-  return (
-    (onServer || process.platform === 'win32') &&
-    !gitHubIsHandledOutside(env) &&
-    deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true &&
-    deps.onTeam(botId)
-  )
-}
-
 /** Of the computer's gh only one known to be signed out or missing counts: an unclear answer changes
  *  nothing. A team's bot never takes it, until its task is over and the chat is its person's. */
 export async function botWorksAsApp(

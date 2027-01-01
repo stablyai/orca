@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  NEVER_PERSON_GIT_PARAMETERS,
   NO_GITHUB_GIT_PARAMETERS,
+  NO_GITHUB_TOKEN,
   neverPersonSshEnv
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
@@ -124,6 +126,39 @@ it("never gives a bot without GitHub the person's sign-in", async () => {
   }
 })
 
+it.each([
+  ['the app', NEVER_PERSON_GIT_PARAMETERS],
+  ['nobody', NO_GITHUB_GIT_PARAMETERS]
+])(
+  "sends GitHub no sign-in of the person's in a header for a bot that works as %s",
+  async (_, ours) => {
+    const home = await mkdtemp(join(tmpdir(), 'bot-git-header-'))
+    const config = join(home, '.gitconfig')
+    const set = (name: string) =>
+      execFileSync('git', ['config', '--file', config, '--add', name, 'Authorization: hers'])
+    const sent = (host: string) =>
+      spawnSync(
+        'git',
+        ['config', '--get-urlmatch', 'http.extraHeader', `https://${host}/acme/web`],
+        {
+          env: { ...process.env, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_PARAMETERS: ours },
+          encoding: 'utf8'
+        }
+      ).stdout.trim()
+    try {
+      set('http.extraHeader')
+      set('http.https://github.com/.extraHeader')
+      expect(['github.com', 'www.github.com', 'gitlab.com'].map(sent)).toEqual([
+        '',
+        '',
+        'Authorization: hers'
+      ])
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
+
 it("never lets a bot that isn't its person use their SSH key, however GitHub is written", () => {
   const person = { ...process.env, GIT_SSH_COMMAND: 'echo their key; false' }
   for (const address of ['ssh://git@ssh.github.com:443/', 'git@GITHUB.COM:']) {
@@ -177,11 +212,17 @@ it("leaves a team's bot alone where its computer's GitHub sign-in is handled out
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.
   const bots = parts as unknown as Parameters<typeof botGitHubOf>[0]
-  const starts = (token?: string) =>
-    botGitHubOf(bots).launchEnv('chat', { id: 'scout' }, { ...process.env, GH_TOKEN: token }, false)
+  const starts = (token?: string, agent = 'claude') =>
+    botGitHubOf(bots).launchEnv('chat', { id: 'scout' }, agent, { ...process.env, GH_TOKEN: token })
   try {
     expect(Object.keys(await starts())).toContain('GIT_CONFIG_PARAMETERS')
+    expect(await starts(undefined, 'cursor')).toMatchObject({ GH_TOKEN: NO_GITHUB_TOKEN })
+    // Its chats share one process, so this would reach its person's chats.
+    expect(await starts(undefined, 'hermes')).toEqual({})
+    await starts(undefined, 'cursor')
+    expect(botGitHubOf(bots).hasStandIn('chat')).toBe(true)
     expect(await starts('orca-ph-1')).toEqual({})
+    expect(botGitHubOf(bots).hasStandIn('chat')).toBe(false)
     vi.stubEnv('ORCA_GITHUB_SIGN_IN', 'external')
     expect(await starts()).toEqual({})
   } finally {
