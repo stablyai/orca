@@ -978,6 +978,7 @@
         "editTooltip": "Modifier",
         "removeAria": "Supprimer {{name}}",
         "removeTooltip": "Supprimer",
+        "removeDescription": "Orca supprime la commande, les variables d’environnement et les autres paramètres de cet agent sur {{host}}. Cette action est irréversible.",
         "probeFailed": "Impossible de joindre l’agent ACP.",
         "probeTitle": "Vérification de la connexion",
         "probing": "Test en cours…",
@@ -38914,6 +38915,13 @@
     "queued": "En file d’attente",
     "readyForReview": "Prête pour la revue",
     "resolveComments": "Résoudre les commentaires",
-    "resolveConflicts": "Résoudre les conflits"
+    "resolveConflicts": "Résoudre les conflits",
+    "copyLink": "Copier le lien",
+    "copyLinkFailed": "Impossible de copier le lien",
+    "editTitle": "Modifier le titre",
+    "linkCopied": "Lien copié",
+    "notLinked": "Cette {{review}} n’est pas liée à cet espace de travail.",
+    "openedAt": "Ouverte le {{date}}",
+    "refreshing": "Actualisation…"
   }
 }
