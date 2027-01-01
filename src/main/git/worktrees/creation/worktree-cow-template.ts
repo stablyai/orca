@@ -10,7 +10,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bumpPreparationWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import {
-  isRepoSparseCheckoutDisabled,
+  isWorktreeSparseCheckoutDisabled,
   resolveGitCommonDir
 } from '../sparse-checkout/worktree-sparse-state'
 import {
@@ -80,10 +80,10 @@ async function isCowWorktreeEligible(
   if ((await resolveWorktreeCowHelperPath()) === null) {
     return false
   }
-  // Require non-sparse repo config so the template contains the full working tree.
+  // Require a non-sparse source worktree so the template contains the full working tree.
   const [cowKind, nonSparse] = await Promise.all([
     probeCowSupport(workspaceRoot, workspaceRoot),
-    isRepoSparseCheckoutDisabled(repoPath, options)
+    isWorktreeSparseCheckoutDisabled(repoPath, options)
   ])
   return cowKind !== null && nonSparse
 }

@@ -69,6 +69,28 @@ export async function isRepoSparseCheckoutDisabled(
   }
 }
 
+/**
+ * True when a worktree created from `repoPath` would not be sparse: `git worktree add`
+ * inherits the source worktree's effective sparse setting, so a sparse sibling must not
+ * disqualify a full source. Fail-closed on missing/unreadable shared config.
+ */
+export async function isWorktreeSparseCheckoutDisabled(
+  repoPath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<boolean> {
+  try {
+    const gitDir = await resolveGitDir(repoPath, options)
+    const commonDir = await resolveGitCommonDir(gitDir)
+    const sharedConfig = await readGitConfigText(join(commonDir, 'config'))
+    if (sharedConfig.length === 0) {
+      return false
+    }
+    return (await readGitDirConfigFlag(gitDir, 'core', 'sparsecheckout')) !== true
+  } catch {
+    return false
+  }
+}
+
 // Worktree config overrides shared config only while extensions.worktreeConfig is enabled.
 export async function readGitDirConfigFlag(
   gitDir: string,
