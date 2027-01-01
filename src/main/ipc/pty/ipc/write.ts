@@ -1,11 +1,29 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import {
+  isNumberedInput,
+  type InputAck,
+  type InputReply
+} from '#shared/terminal/input/numbered-input'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
-import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
+import { getPtyIpc, type PtyWebContents } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { TerminalInputPausedError } from '../../../runtime/terminal/input/terminal-input-admission'
 import { createPtyWriteInput } from '../delivery/write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+
+function inputReply(sender: PtyWebContents, id: string): InputReply {
+  return (ack) => {
+    try {
+      if (!sender.isDestroyed()) {
+        sender.send('pty:inputSettled', { id, ...ack })
+      }
+    } catch {
+      // The document retries unconfirmed input on its next port.
+    }
+  }
+}
 
 export function installPtyWriteIpcHandlers(deps: {
   ptyWindowHolders: PtyWindowHolderRegistry
@@ -15,6 +33,7 @@ export function installPtyWriteIpcHandlers(deps: {
   const ipcMain = getPtyIpc()
   const { runtime, pendingHeldInputWriteByPty } = deps
   const {
+    writeNumbered,
     writePtyInput,
     writePtyInputSettled,
     writePtyInputAccepted,
@@ -58,6 +77,39 @@ export function installPtyWriteIpcHandlers(deps: {
       return
     }
     const { id, seq } = args
+    if (args.stream !== undefined || args.shell !== undefined || args.resumed !== undefined) {
+      if (!isDesktopCoreOwnerBackend() || !isNumberedInput(args)) {
+        return
+      }
+      const reply = inputReply(event.sender, id)
+      const { stream, shell } = args
+      const refuse = (reason: InputAck['reason']): void =>
+        reply({ stream, shell, applied: 0, reason })
+      const allowed = (): boolean =>
+        !isActiveManagedAuthBlocked() && isHoldingWindowForPty(event, id)
+      if (!allowed()) {
+        return refuse('refused')
+      }
+      const send = (claimed = true): void => {
+        if (!claimed || !allowed()) {
+          return refuse('refused')
+        }
+        const reason = writeNumbered(args, reply)
+        if (reason) {
+          refuse(reason)
+        }
+      }
+      try {
+        const pending = runAfterHeldInput(id, () => {
+          const claim = hostViewportClaimTails.get(id)
+          return claim ? claim.then(send) : send()
+        })
+        void pending?.catch(() => refuse('not-ready'))
+      } catch {
+        refuse('not-ready')
+      }
+      return
+    }
     const numbered = typeof seq === 'number' && Number.isSafeInteger(seq) && seq > 0
     const write = numbered ? writePtyInputSettled : writePtyInput
     const run = (): boolean | Promise<boolean> => {

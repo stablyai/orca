@@ -13,6 +13,8 @@ export type MarkdownDocState =
       stale?: boolean
       saving?: boolean
       saveError?: string
+      /** What saves sent when the connection took their answer: the file may hold one of them already. */
+      lostSaves?: readonly string[]
       /** The editor's text that `content` saved in the file's own spelling; both open alike. */
       savedFrom?: string
       /** The computer's file changed under these edits, so only Overwrite can save them. */
@@ -26,7 +28,7 @@ export type MarkdownDocState =
   | { status: 'error'; message: string }
 
 export type FileDocState =
-  | { status: 'ready'; kind: 'media'; media: MobileFileMedia }
+  | { status: 'ready'; kind: 'media'; media: MobileFileMedia; refreshSeq?: number }
   | { status: 'loading' }
   | { status: 'ready'; kind: 'file'; content: string; truncated: boolean; byteLength: number }
   | { status: 'ready'; kind: 'diff'; lines: MobileDiffLine[]; truncated: boolean }

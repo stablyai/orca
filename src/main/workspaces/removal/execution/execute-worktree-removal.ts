@@ -22,6 +22,7 @@ import {
 import { readCheckoutRootState } from '../worktree-removal-gitdir-identity'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../nested-worktree-removal-plan'
+import { assertNoOtherProjectInsideWorktree } from '../other-project-inside-worktree'
 import { resolveWorktreeRemovalHomeForHost } from '../worktree-removal-execution-host-route'
 import { readWorktreeRemovalConfig } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
@@ -58,7 +59,7 @@ export async function executeWorktreeRemoval(
   const localWorktreeGitOptions = getWorktreeRemovalGitOptions(store, repo, worktreePath)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
-  const { hooks, assertArchiveApproved, linkedPaths, archiveOnlyInCheckout } =
+  const { hooks, assertArchiveApproved, archiveUnreadable, linkedPaths, archiveOnlyInCheckout } =
     await readWorktreeRemovalConfig(repo, worktreePath)
   const registeredWorktrees = await listGitWorktreesStrict(
     repo.path,
@@ -72,6 +73,7 @@ export async function executeWorktreeRemoval(
     resolveWorktreeRemovalHomeForHost(removalHostId),
     localWorktreeGitOptions
   )
+  await assertNoOtherProjectInsideWorktree(store, repoId, worktreePath)
   if (args.expectedCheckout) {
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
       args.expectedCheckout
@@ -152,6 +154,13 @@ export async function executeWorktreeRemoval(
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
   const willCheckOrRunArchiveHook = Boolean(hooks?.scripts.archive && !args.skipArchive)
+  if (
+    archiveUnreadable &&
+    !args.skipArchive &&
+    (await captureArchiveHookCheckoutGuard(registeredWorktree.path, localWorktreeGitOptions))
+  ) {
+    assertArchiveApproved(args.approvedArchiveHash)
+  }
   const archiveHookOutcome: ArchiveHookOutcome = hooks?.scripts.archive
     ? await runArchiveHookBeforeRemoval(
         { registeredWorktree, repo, hooks, projectStore: store },

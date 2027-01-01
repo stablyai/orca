@@ -10,7 +10,7 @@ import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessib
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../list/ListGroup'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
-import { RisenSheetRows } from '../bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
 
 export type OrcaHookTrustPrompt = {
   kind: 'setup' | 'archive'
@@ -77,7 +77,7 @@ export function OrcaHookTrustDrawer({
       {prompt && copy ? (
         <View>
           {visible && prompt.changed ? (
-            <ChangedScriptAnnouncement key={prompt.contentHash} title={copy.title} />
+            <SheetAnnouncement key={prompt.contentHash} title={copy.title} />
           ) : null}
           <SheetHeader title={copy.title} onClose={onClose} />
           <Text style={styles.subtitle}>{copy.description}</Text>
@@ -98,7 +98,7 @@ export function OrcaHookTrustDrawer({
           ) : null}
 
           {/* Keyed by the script: one that changed under the finger is a new question. */}
-          <RisenSheetRows key={`answers:${prompt.contentHash}`}>
+          <ReadFirst key={`answers:${prompt.contentHash}`}>
             <ListGroup separatorInset={LIST_LEADING_INSET}>
               {repoWideTrust ? (
                 <ListRow
@@ -130,7 +130,7 @@ export function OrcaHookTrustDrawer({
                 onPress={onDontRun}
               />
             </ListGroup>
-          </RisenSheetRows>
+          </ReadFirst>
         </View>
       ) : null}
     </BottomDrawer>
@@ -138,7 +138,7 @@ export function OrcaHookTrustDrawer({
 }
 
 // The live region is for shells that can't speak. Keyed by the script, so the same title is heard again.
-function ChangedScriptAnnouncement({ title }: { title: string }) {
+export function SheetAnnouncement({ title }: { title: string }) {
   const announce = useAccessibilityAnnouncer()
   const [unspoken, setUnspoken] = useState('')
   useEffect(() => {

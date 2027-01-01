@@ -26,6 +26,7 @@ import {
 } from './comment-controls'
 import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { isMutablePRConversationComment } from '#shared/github/comments/pr-comment-mutability'
+import { commentBodyKeepingBlockIndent } from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 
 export function CommentRow({
   reviewKey,
@@ -113,14 +114,14 @@ export function CommentRow({
       if (images.pendingRef.current) {
         return
       }
-      const trimmedDraft = draft.trim()
-      if (!onEditComment || !trimmedDraft || trimmedDraft === comment.body) {
+      const sentBody = commentBodyKeepingBlockIndent(draft)
+      if (!onEditComment || !sentBody || sentBody === commentBodyKeepingBlockIndent(comment.body)) {
         closeEdit()
         return
       }
       // An untouched draft can differ by its trimmed whitespace; keep it shown while it saves.
       setDraft(draft)
-      if (await sendEdit(() => onEditComment(comment, trimmedDraft))) {
+      if (await sendEdit(() => onEditComment(comment, sentBody))) {
         setStartedEdit(false)
       }
     },
@@ -131,9 +132,12 @@ export function CommentRow({
     void onDeleteComment?.(comment)
   }, [comment, onDeleteComment])
 
-  const trimmedDraft = draft.trim()
+  const sentBody = commentBodyKeepingBlockIndent(draft)
   const canSaveEdit =
-    !images.pending && !submittingEdit && trimmedDraft.length > 0 && trimmedDraft !== comment.body
+    !images.pending &&
+    !submittingEdit &&
+    sentBody.length > 0 &&
+    sentBody !== commentBodyKeepingBlockIndent(comment.body)
   const relativeTime = formatPrCommentRelativeTime(comment.createdAt, now, t)
 
   const authorAvatar = comment.authorAvatarUrl ? (

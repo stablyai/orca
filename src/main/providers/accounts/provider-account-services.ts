@@ -1,10 +1,8 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import {
-  ensureAgentHookBirthProof,
-  pendingAgentHookBirthProof
-} from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -55,7 +53,7 @@ export function createProviderAccountServices(
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
   const reconcileAgentView = createAgentViewReconciler(store, agentView)
-  reconcileAgentView(ensureAgentHookBirthProof(store))
+  reconcileAgentView(pendingAgentHookBirthProof())
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
@@ -263,6 +261,7 @@ export function createProviderAccountServices(
     () => {
       const settings = store.getSettings()
       return {
+        isAgentEnabled: (agent) => isTuiAgentEnabled(agent, store.getSettings().disabledTuiAgents),
         sessionCookie: settings.opencodeSessionCookie,
         workspaceIdOverride: settings.opencodeWorkspaceId
       }
