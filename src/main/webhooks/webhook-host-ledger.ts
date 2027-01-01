@@ -178,14 +178,14 @@ export class WebhookHostLedger {
 
   /** Keeps the hooks of a bot on its way here, with their calls, in place of an earlier copy. */
   putMoved({ hooks, calls }: MovedWebhooks): void {
+    if (!this.isWhole()) {
+      throw new Error('webhooks_unreadable')
+    }
     const ids = new Set(hooks.map(({ hookId }) => hookId))
-    const kept = this.commit((ledger) => {
+    this.commit((ledger) => {
       ledger.hooks = [...ledger.hooks.filter(({ hookId }) => !ids.has(hookId)), ...hooks]
       ledger.calls = [...ledger.calls.filter(({ hookId }) => !ids.has(hookId)), ...calls]
     })
-    if (!kept) {
-      throw new Error('webhooks_signed_out')
-    }
   }
 
   /** Forgets a hook, its calls and their files, and any create that minted it. */
