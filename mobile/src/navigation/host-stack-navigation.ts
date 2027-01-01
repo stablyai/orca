@@ -120,14 +120,9 @@ function isStandaloneSession(target: HostStackRouteTarget): boolean {
 // The host's page is still loading a session that takes its list's place, so nobody has seen that list.
 function awaitsStandaloneSession(route: HostStackNavigationRoute | undefined): boolean {
   const open = route?.params?.[BRIDGE_OPEN_ROUTE_PARAM]
-  if (route?.name !== HOST_INDEX_ROUTE || typeof open !== 'string') {
-    return false
-  }
-  try {
-    return isStandaloneSessionHref(open.startsWith('/') ? open : decodeURIComponent(open))
-  } catch {
-    return false
-  }
+  return (
+    route?.name === HOST_INDEX_ROUTE && typeof open === 'string' && isStandaloneSessionHref(open)
+  )
 }
 
 // Back returns to the opener: over this host's own screen a session stacks, from anywhere else it takes the list's place.
@@ -241,9 +236,7 @@ export function navigateToHostStackRoute(
     return SETTLED_NAVIGATION
   }
   // The host screen opens the session inside its document when the page it activates can, else pushes it as before.
-  const href = openInHostDocument && isSessionRoute(target) ? sessionOpenHref(target) : null
-  // useLocalSearchParams decodes every value once more, which would undo the target's own escapes.
-  const open = href === null ? null : encodeURIComponent(href)
+  const open = openInHostDocument && isSessionRoute(target) ? sessionOpenHref(target) : null
   const inThisHost = hostState?.key && hostParamMatches(focused?.params?.hostId, hostId)
   if (open !== null && inThisHost && focused?.key && focused.name === HOST_INDEX_ROUTE) {
     navigation.dispatch({
