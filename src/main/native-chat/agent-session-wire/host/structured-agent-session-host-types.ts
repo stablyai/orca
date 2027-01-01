@@ -416,6 +416,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
+  /** Tells only the clients waiting for this send's hand-over. */
+  handoverBegan?: () => void
   /** Quit has stopped delivery. */
   quitting?: () => boolean
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>

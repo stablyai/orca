@@ -5,6 +5,11 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
 import {
+  setBunAotRuntimeHealthSink,
+  type BunAotRuntimeHealthPayload
+} from '../../../../src/main/bun-runtime/bun-aot-runtime-health'
+import { hasUnprovenStart } from '../../../../src/main/bun-runtime/bun-aot-slow-start'
+import {
   daemonJitSelection,
   prepareStagedBunAotHelpers
 } from '../../../../src/main/bun-runtime/bun-aot-staged-rollout'
@@ -22,7 +27,10 @@ import {
   releaseMacDaemonCopy
 } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
+import { findReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { keptMacDaemonJitFolder } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-install'
+import { readBunDaemonRuns } from '../../../../src/main/daemon/launch/bun-daemon-run-record'
+import { getDaemonRuntimeDir } from '../../../../src/main/daemon/launch/daemon-launch-paths'
 import {
   DAEMON_JIT_HELPERS,
   resolveDaemonJitRuntimePath,
@@ -189,6 +197,78 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   check(daemonJitSelection() === 'on', 'the next app version tries it again')
   quitApp()
   report[`strike-${kind}`] = { refusedAfterMs, firstMs: first.readyMs, secondMs: second.readyMs }
+}
+
+/** Plays a busy app: it does nothing between launchd's answer and Bun's run file, then Bun is stopped before it is asked. */
+function freezeBunBeforeItIsAsked(copy: string): () => number {
+  let pid = 0
+  let sawJob = false
+  const runFile = (): string | undefined =>
+    readdirSync(getDaemonRuntimeDir()).find((name) => /^bun-daemon-run-.*\.json$/.test(name))
+  const timer = setInterval(() => {
+    const hasJob = readdirSync(copy).some((name) => /^launch-.*\.plist$/.test(name))
+    if (hasJob || !sawJob) {
+      sawJob ||= hasJob
+      return
+    }
+    clearInterval(timer)
+    const giveUpAt = Date.now() + 8_000
+    while (!runFile() && Date.now() < giveUpAt) {
+      // Blocks this thread, and so the launcher, on purpose.
+    }
+    const name = runFile()
+    if (name) {
+      pid = Number(JSON.parse(readFileSync(join(getDaemonRuntimeDir(), name), 'utf8')).pid)
+      process.kill(pid, 'SIGSTOP')
+    }
+  }, 1)
+  return () => {
+    clearInterval(timer)
+    return pid
+  }
+}
+
+/** A Bun daemon that serves too late to be asked is killed by the app, which is no crash. */
+export async function proveKilledStart(): Promise<void> {
+  const rows: BunAotRuntimeHealthPayload[] = []
+  setBunAotRuntimeHealthSink({ isEnabled: () => true, track: (row) => Boolean(rows.push(row)) })
+  const isMarked = (): Promise<boolean> =>
+    hasUnprovenStart(profile.userData, JIT_VERSION, MAC_DAEMON_SWITCH)
+  freshProfile('killed-start')
+  await fetchJitHelper('good')
+  await startApp(JIT_VERSION)
+  const copy = await findReadyMacDaemonJitCopy(
+    getMacDaemonBundleRoot(profile.userData),
+    JIT_VERSION
+  )
+  check(copy, 'the Bun copy is ready')
+  const frozenPid = freezeBunBeforeItIsAsked(copy)
+  const missed = await launch()
+  const pid = frozenPid()
+  check(pid > 0, `Bun ${pid} was stopped after it wrote its run file`)
+  check(!isAlive(pid), 'the app killed it')
+  await proveIdentity(missed.session, 'node')
+  const left = (await readBunDaemonRuns(getDaemonRuntimeDir())).filter((run) => run.pid === pid)
+  console.log(`[killed] run files left: ${left.length}, rows: ${JSON.stringify(rows)}`)
+  check(await isMarked(), 'the start without an answer is remembered')
+  await stop(missed.session)
+  await startApp(JIT_VERSION)
+  const next = await launch()
+  console.log(`[killed] after the restart: ${daemonJitSelection()}, rows: ${JSON.stringify(rows)}`)
+  await proveIdentity(next.session, 'bun-jit')
+  check(daemonJitSelection() === 'on', 'the kill is not counted as a crash')
+  for (let i = 0; i < 40 && !rows.some((row) => row.after_slow_start); i++) {
+    await delay(100)
+  }
+  check(
+    rows.some((row) => row.after_slow_start),
+    'the good start is reported as one after a slow start'
+  )
+  check(!(await isMarked()), 'the good start clears what was remembered')
+  check(left.length === 0, 'the killed daemon left no run file')
+  await stop(next.session)
+  quitApp()
+  report['killed-start'] = { missedMs: missed.readyMs, nextMs: next.readyMs, rows }
 }
 
 /** One crash of a daemon that had started well counts, also while no app runs; a requested stop does not. */
