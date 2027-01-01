@@ -6,7 +6,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { runWithTempApprovedDirBackup } from './git-checkpoint-approved-dir-backup'
-import { createOlderFilesFinder } from './git-checkpoint-clean-older-files'
+import { createOlderFilesFinder, type FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { keepRespelledCheckpointFiles } from './git-checkpoint-clean-respelled-files'
 import { disableLfsFilterConfigArgs } from './git-checkpoint-lfs-filters'
 import { resolveRestoreCandidatesWithFallbackLfs } from './git-checkpoint-restore-candidates'
@@ -49,6 +49,197 @@ type RestoreGitCheckpointOptions = {
   onKeptFilesOfUnknownAge?: () => void
 }
 
+/** The `-c` settings that keep LFS filters and line-ending conversion out of a tracked restore. */
+function trackedRestoreGitArgs(
+  { lfsFilterConfig, longPaths }: SeededRestoreContext,
+  lfsFilters: readonly string[]
+): { index: string[]; worktree: string[] } {
+  // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
+  const disableableFilters = new Set([
+    ...lfsFilterConfig.lfsFilters,
+    ...lfsFilters.filter((name) => lfsFilterConfig.declaredFilters.has(name))
+  ])
+  const index = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs([...disableableFilters])]
+  return {
+    index,
+    worktree: [...index, ...longPaths, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false']
+  }
+}
+
+/**
+ * Checks, backs up and restores the tracked files that differ from the checkpoint. Returns the LFS
+ * filters to guard from here on, with any found on the way, and the Git arguments that disable them.
+ */
+async function restoreTrackedCheckpointFiles(input: {
+  target: CheckpointGitTarget
+  ctx: SeededRestoreContext
+  backup: RawWorkspaceBackup | undefined
+  assertFolderHolds: (() => Promise<void>) | undefined
+  /** Filled with the LFS paths the clean passes must keep. */
+  protectedLfsPaths: Set<string>
+  findOlderFilesUnder: (
+    pathPrefix: string,
+    gitArgs: readonly string[]
+  ) => FindOlderFiles | undefined
+}): Promise<{ lfsFilters: readonly string[]; gitArgs: readonly string[] }> {
+  const { target, ctx, backup, assertFolderHolds, protectedLfsPaths, findOlderFilesUnder } = input
+  const {
+    commitOid,
+    wslDistro,
+    longPaths,
+    token,
+    localCommonDir,
+    scratchEnv,
+    topLevel,
+    cwdPrefix,
+    topTarget,
+    lfsFilterConfig,
+    liveAttrsTracker
+  } = ctx
+  const sparseCheckout =
+    (
+      await runCheckpointGit(target, ['config', '--bool', 'core.sparseCheckout'], {
+        allowNonZeroExit: true
+      })
+    ).stdout.trim() === 'true'
+  const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
+  let lfsFilters: readonly string[] = ctx.lfsFilters
+  let gitArgs = trackedRestoreGitArgs(ctx, lfsFilters)
+  const rawEntries = await listFilesChangedSinceCheckpoint({
+    target,
+    commitOid,
+    env: scratchEnv,
+    sparseCheckout,
+    indexGitArgs: gitArgs.index,
+    worktreeGitArgs: gitArgs.worktree
+  })
+  const checkpointCoreAttrs =
+    ctx.prevalidatedCheckpoint?.commitOid === commitOid
+      ? ctx.prevalidatedCheckpoint.checkpointCoreAttrs
+      : await liveAttrsTracker.getCheckpointCoreAttributes(commitOid)
+  const resolved = await resolveRestoreCandidatesWithFallbackLfs({
+    target,
+    topTarget,
+    commitOid,
+    rawEntries,
+    sparseCheckout,
+    wslDistro,
+    lfsFilters,
+    lfsFilterConfig,
+    scratchEnv,
+    liveAttrsTracker,
+    checkpointCoreAttrs
+  })
+  const { diffEntries, manualEntries } = resolved
+  if (resolved.lfsFilters !== lfsFilters) {
+    lfsFilters = resolved.lfsFilters
+    gitArgs = trackedRestoreGitArgs(ctx, lfsFilters)
+  }
+  const allRestorePaths = [...diffEntries, ...manualEntries].map((entry) => entry.relFromTop)
+  ctx.unrestoredPaths = new Set(allRestorePaths)
+  // Preflight both diffEntries and sparse manual paths BEFORE any disk mutation.
+  const approvedDirs = await preflightRestoreTargets({
+    target,
+    topLevel,
+    relPaths: allRestorePaths,
+    wslDistro,
+    longPaths,
+    scratchEnv,
+    lfsFilters,
+    liveAttrsEnv: liveAttrsTracker.getEnv(),
+    liveAttrsGitArgs: liveAttrsTracker.getGitArgs(),
+    syncLiveAttributes: liveAttrsTracker.syncPathsFromTop,
+    gitInfoExcludePath,
+    extraPolicyFiles: liveAttrsTracker.getPolicyFiles(),
+    findOlderFiles: findOlderFilesUnder('', gitArgs.worktree)
+  })
+  await preflightCleanAndSeedLiveLfs({
+    target,
+    topLevel,
+    longPaths,
+    env: scratchEnv,
+    wslDistro,
+    lfsFilters,
+    hasBackup: Boolean(backup),
+    allRestorePaths,
+    cwdPrefix,
+    protectedLfsPaths,
+    liveAttrsTracker
+  })
+  const backUp = async (entries: typeof diffEntries | typeof manualEntries) => {
+    if (backup) {
+      // Backing up moves replaced directories away, so it is a write too.
+      await assertFolderHolds?.()
+      for (const entry of entries) {
+        await backup.capturePath(
+          topLevel,
+          entry.relFromTop,
+          wslDistro,
+          entry.expectedBlobOid,
+          commitOid,
+          false,
+          approvedDirs
+        )
+      }
+      await backup.verifyPreRestoreUnchanged()
+    }
+  }
+  await backUp(diffEntries)
+  const restorePaths = async (paths: readonly string[], ignoreSkipWorktree: boolean) => {
+    await assertFolderHolds?.()
+    await runCheckpointGit(
+      target,
+      [
+        ...gitArgs.worktree,
+        'restore',
+        '--no-recurse-submodules',
+        '--source',
+        commitOid,
+        '--worktree',
+        '--staged',
+        ...(ignoreSkipWorktree ? ['--ignore-skip-worktree-bits'] : []),
+        '--pathspec-from-file=-',
+        '--pathspec-file-nul'
+      ],
+      {
+        env: scratchEnv,
+        stdin: paths.map((entry) => `:(top,literal)${entry}\0`).join(''),
+        terminationBarrier: true
+      }
+    )
+  }
+  const applyTrackedRestore = async () => {
+    if (diffEntries.length > 0) {
+      // Restrict restore strictly to backed-up paths so concurrent saves to untouched files are never clobbered.
+      await restorePaths(
+        diffEntries.map((entry) => entry.relFromTop),
+        !sparseCheckout
+      )
+    }
+    if (manualEntries.length > 0) {
+      await backUp(manualEntries)
+      await restorePaths(
+        manualEntries.map((entry) => entry.relFromTop),
+        true
+      )
+    }
+  }
+  await runWithTempApprovedDirBackup(
+    {
+      hasBackup: Boolean(backup),
+      topLevel,
+      relPaths: allRestorePaths,
+      approvedDirs,
+      wslDistro,
+      backupParent: localCommonDir ?? target.cwd,
+      commitOid,
+      token
+    },
+    applyTrackedRestore
+  )
+  return { lfsFilters, gitArgs: gitArgs.worktree }
+}
+
 async function restoreGitCheckpointWithContext(
   target: CheckpointGitTarget,
   checkpointRef: string,
@@ -70,19 +261,7 @@ async function restoreGitCheckpointWithContext(
   let ownedCtx: SeededRestoreContext | null = null
   try {
     const ctx = preseeded ?? (ownedCtx = await prepareSeededRestoreContext(target, { commitOid }))
-    const {
-      wslDistro,
-      longPaths,
-      token,
-      localCommonDir,
-      scratchEnv,
-      topLevel,
-      cwdPrefix,
-      topTarget,
-      lfsFilterConfig,
-      liveAttrsTracker
-    } = ctx
-    let effectiveLfsFilters: readonly string[] = ctx.lfsFilters
+    const { wslDistro, longPaths, scratchEnv, cwdPrefix, liveAttrsTracker } = ctx
     // Pre-seed every submodule's live attributes, checkpoint blob validation, and info/attributes guards before the superproject mutates disk.
     seededSubmodules = await preseedSubmoduleRestoreContexts(target, ctx, submodulesToRestore)
     const recreateWorkspace = async () => {
@@ -90,190 +269,35 @@ async function restoreGitCheckpointWithContext(
       return wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
     }
     const hasTracked = await hasTrackedFilesInCheckpoint(target, commitOid)
-    const sparseCheckout =
-      hasTracked &&
-      (
-        await runCheckpointGit(target, ['config', '--bool', 'core.sparseCheckout'], {
-          allowNonZeroExit: true
-        })
-      ).stdout.trim() === 'true'
     const protectedLfsPaths = new Set<string>()
-    let hashGitArgs = longPaths
     const allCtxs = new Set([ctx, ...superprojectCtxs, ...seededSubmodules.values()])
-    const olderFilesFinder = (pathPrefix: string) =>
+    const findOlderFilesUnder = (pathPrefix: string, gitArgs: readonly string[]) =>
       createOlderFilesFinder({
         ctx,
         allCtxs: [...allCtxs],
         pathPrefix,
         capturedAtMs: options.capturedAtMs,
-        gitArgs: hashGitArgs
+        gitArgs
       })
-    const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
-    if (hasTracked) {
-      // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
-      const disableableFiltersFor = (filters: readonly string[]) => [
-        ...new Set([
-          ...lfsFilterConfig.lfsFilters,
-          ...filters.filter((name) => lfsFilterConfig.declaredFilters.has(name))
-        ])
-      ]
-      const worktreeArgsFor = (filters: readonly string[]) => [
-        ...CHECKPOINT_INDEX_CONFIG,
-        ...disableLfsFilterConfigArgs(disableableFiltersFor(filters)),
-        ...longPaths,
-        '-c',
-        'core.autocrlf=false',
-        '-c',
-        'core.safecrlf=false'
-      ]
-      const indexGitArgs = [
-        ...CHECKPOINT_INDEX_CONFIG,
-        ...disableLfsFilterConfigArgs(disableableFiltersFor(effectiveLfsFilters))
-      ]
-      let worktreeGitArgs = worktreeArgsFor(effectiveLfsFilters)
-      const rawEntries = await listFilesChangedSinceCheckpoint({
-        target,
-        commitOid,
-        env: scratchEnv,
-        sparseCheckout,
-        indexGitArgs,
-        worktreeGitArgs
-      })
-      const checkpointCoreAttrs =
-        preseeded?.prevalidatedCheckpoint?.commitOid === commitOid
-          ? preseeded.prevalidatedCheckpoint.checkpointCoreAttrs
-          : await liveAttrsTracker.getCheckpointCoreAttributes(commitOid)
-      const resolved = await resolveRestoreCandidatesWithFallbackLfs({
-        target,
-        topTarget,
-        commitOid,
-        rawEntries,
-        sparseCheckout,
-        wslDistro,
-        lfsFilters: effectiveLfsFilters,
-        lfsFilterConfig,
-        scratchEnv,
-        liveAttrsTracker,
-        checkpointCoreAttrs
-      })
-      const { diffEntries, manualEntries } = resolved
-      if (resolved.lfsFilters !== effectiveLfsFilters) {
-        effectiveLfsFilters = resolved.lfsFilters
-        worktreeGitArgs = worktreeArgsFor(effectiveLfsFilters)
-      }
-      hashGitArgs = worktreeGitArgs
-      const allRestorePaths = [...diffEntries, ...manualEntries].map((entry) => entry.relFromTop)
-      ctx.unrestoredPaths = new Set(allRestorePaths)
-      // Preflight both diffEntries and sparse manual paths BEFORE any disk mutation.
-      const approvedDirs = await preflightRestoreTargets({
-        target,
-        topLevel,
-        relPaths: allRestorePaths,
-        wslDistro,
-        longPaths,
-        scratchEnv,
-        lfsFilters: effectiveLfsFilters,
-        liveAttrsEnv: liveAttrsTracker.getEnv(),
-        liveAttrsGitArgs: liveAttrsTracker.getGitArgs(),
-        syncLiveAttributes: liveAttrsTracker.syncPathsFromTop,
-        gitInfoExcludePath,
-        extraPolicyFiles: liveAttrsTracker.getPolicyFiles(),
-        findOlderFiles: olderFilesFinder('')
-      })
-      await preflightCleanAndSeedLiveLfs({
-        target,
-        topLevel,
-        longPaths,
-        env: scratchEnv,
-        wslDistro,
-        lfsFilters: effectiveLfsFilters,
-        hasBackup: Boolean(options.backup),
-        allRestorePaths,
-        cwdPrefix,
-        protectedLfsPaths,
-        liveAttrsTracker
-      })
-      const backUp = async (entries: typeof diffEntries | typeof manualEntries) => {
-        if (options.backup) {
-          // Backing up moves replaced directories away, so it is a write too.
-          await options.assertFolderHolds?.()
-          for (const entry of entries) {
-            await options.backup.capturePath(
-              topLevel,
-              entry.relFromTop,
-              wslDistro,
-              entry.expectedBlobOid,
-              commitOid,
-              false,
-              approvedDirs
-            )
-          }
-          await options.backup.verifyPreRestoreUnchanged()
-        }
-      }
-      await backUp(diffEntries)
-      const restorePaths = async (paths: readonly string[], ignoreSkipWorktree: boolean) => {
-        await options.assertFolderHolds?.()
-        await runCheckpointGit(
+    const tracked = hasTracked
+      ? await restoreTrackedCheckpointFiles({
           target,
-          [
-            ...worktreeGitArgs,
-            'restore',
-            '--no-recurse-submodules',
-            '--source',
-            commitOid,
-            '--worktree',
-            '--staged',
-            ...(ignoreSkipWorktree ? ['--ignore-skip-worktree-bits'] : []),
-            '--pathspec-from-file=-',
-            '--pathspec-file-nul'
-          ],
-          {
-            env: scratchEnv,
-            stdin: paths.map((entry) => `:(top,literal)${entry}\0`).join(''),
-            terminationBarrier: true
-          }
-        )
-      }
-      const applyTrackedRestore = async () => {
-        if (diffEntries.length > 0) {
-          // Restrict restore strictly to backed-up paths so concurrent saves to untouched files are never clobbered.
-          await restorePaths(
-            diffEntries.map((entry) => entry.relFromTop),
-            !sparseCheckout
-          )
-        }
-        if (manualEntries.length > 0) {
-          await backUp(manualEntries)
-          await restorePaths(
-            manualEntries.map((entry) => entry.relFromTop),
-            true
-          )
-        }
-      }
-      await runWithTempApprovedDirBackup(
-        {
-          hasBackup: Boolean(options.backup),
-          topLevel,
-          relPaths: allRestorePaths,
-          approvedDirs,
-          wslDistro,
-          backupParent: localCommonDir ?? target.cwd,
-          commitOid,
-          token
-        },
-        applyTrackedRestore
-      )
-    }
+          ctx,
+          backup: options.backup,
+          assertFolderHolds: options.assertFolderHolds,
+          protectedLfsPaths,
+          findOlderFilesUnder
+        })
+      : { lfsFilters: ctx.lfsFilters, gitArgs: longPaths }
     ctx.restoredPaths = ctx.unrestoredPaths
     ctx.unrestoredPaths = new Set()
-    const findOlderFiles = olderFilesFinder(cwdPrefix)
+    const findOlderFiles = findOlderFilesUnder(cwdPrefix, tracked.gitArgs)
     await runRestoreCleanPasses({
       target,
       longPaths,
       env: scratchEnv,
       wslDistro,
-      lfsFilters: effectiveLfsFilters,
+      lfsFilters: tracked.lfsFilters,
       protectedLfsPaths,
       getLiveAttrsEnv: liveAttrsTracker.getEnv,
       getLiveAttrsGitArgs: liveAttrsTracker.getGitArgs,
