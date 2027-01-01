@@ -20,6 +20,7 @@ import {
   selectFloatingVisibleTabCount,
   selectFloatingWorkspaceEnabled
 } from '../../../store/workspaces/floating/floating-workspace-panel-selector'
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   claimFloatingTerminalForThisWindow,
@@ -101,16 +102,15 @@ export function useFloatingWorkspacePanel() {
   const restoreReturnFocus = useCallback((): void => {
     const target = returnFocusRef.current
     returnFocusRef.current = null
-    if (!target || !document.contains(target)) {
-      return
-    }
     cancelReturnFocusFrame()
     returnFocusFrameRef.current = requestAnimationFrame(() => {
       returnFocusFrameRef.current = null
-      if (!document.contains(target)) {
-        return
+      if (target && document.contains(target)) {
+        target.focus({ preventScroll: true })
+      } else {
+        // Opened with its button: the press had taken the keyboard from where it was.
+        returnFocusAfterCancel(null)
       }
-      target.focus({ preventScroll: true })
     })
   }, [cancelReturnFocusFrame])
 
