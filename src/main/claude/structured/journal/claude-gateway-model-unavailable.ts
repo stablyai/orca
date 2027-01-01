@@ -24,7 +24,15 @@ function claudeGatewayModelUnavailableDetail(frame: Record<string, unknown>): st
     return null
   }
   const part = claudeRecord(content[0])
-  return part?.type === 'text' && part.text === 'API Error: 400 Model not exist.' ? part.text : null
+  if (part?.type !== 'text' || typeof part.text !== 'string') {
+    return null
+  }
+  return part.text === 'API Error: 400 Model not exist.' ||
+    /^API Error: 400 The supported API model names are [\w./:-]+(?:, [\w./:-]+)*, but you passed [\w./:-]+\.(?: \(request_id: [^()\s]+\))?$/.test(
+      part.text
+    )
+    ? part.text
+    : null
 }
 
 /** The provider frame for a gateway's model refusal, or null for any other assistant frame. */
