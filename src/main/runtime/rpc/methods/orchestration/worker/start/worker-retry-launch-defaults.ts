@@ -47,6 +47,7 @@ export async function withRetryWorkerLaunchDefaults<
     effort?: string
     inheritedLaunchPreferences?: boolean
     modelFromBotChat?: true
+    effortFromBotChat?: true
     inheritedWorktree?: boolean
     inheritedCustomAcpAgent?: boolean
   }
@@ -142,7 +143,8 @@ export async function withRetryWorkerLaunchDefaults<
     ...(agent !== undefined ? { agent } : {}),
     ...(inheritedCustomAcpAgent ? { inheritedCustomAcpAgent: true } : {}),
     ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {}),
-    ...(inheritPreferences && prior.modelFromBotChat ? { modelFromBotChat: true as const } : {})
+    ...(inheritPreferences && prior.modelFromBotChat ? { modelFromBotChat: true as const } : {}),
+    ...(inheritPreferences && prior.effortFromBotChat ? { effortFromBotChat: true as const } : {})
   }
 }
 

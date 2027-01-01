@@ -223,6 +223,7 @@ export function createLocalWorkerStartDispatch(
     agent: agent ?? null,
     ...fallbackOptions,
     ...(params.modelFromBotChat ? { modelFromBotChat: true } : {}),
+    ...(params.effortFromBotChat ? { effortFromBotChat: true } : {}),
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
