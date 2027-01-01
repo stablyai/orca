@@ -40,7 +40,10 @@ import { isDirectUserPairedRuntimeEnvironment } from '#shared/remote-runtime/hos
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import { whenOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
-import { finishSetupBeforeChat } from '@/lib/workspace/creation/worktree-creation-setup-before-chat'
+import {
+  finishSetupBeforeChat,
+  keepsWorkspaceForChat
+} from '@/lib/workspace/creation/worktree-creation-setup-before-chat'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 export async function executeWorktreeCreation(
@@ -170,9 +173,9 @@ export async function executeWorktreeCreation(
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
   let claimedIntoThisWorkspaceWindow = false
+  const resolvedHostId =
+    normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
   if (isSecondarySidebarWindow() && result.ownerWindowKey !== currentWindowKey()) {
-    const resolvedHostId =
-      normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
     claimedIntoThisWorkspaceWindow = await claimCreatedWorkspaceInCurrentWindow({
       hostId: resolvedHostId,
       workspaceKey: worktree.id,
@@ -194,7 +197,7 @@ export async function executeWorktreeCreation(
   const structuredLaunch = launchRequest.agentLaunchRoute === 'structured-native-chat'
   if (structuredLaunch) {
     result = await finishSetupBeforeChat(result, creationHostId)
-    if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+    if (!(await keepsWorkspaceForChat(creationId, worktree.id, resolvedHostId))) {
       return
     }
   }

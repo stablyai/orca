@@ -1,8 +1,11 @@
+import { findWorkspaceWithoutOpening } from '@/lib/agent-session/launch/new-tab/background-agent-launch'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 // Longer than the host's own limit, so the host decides when to stop waiting.
@@ -46,4 +49,42 @@ export async function finishSetupBeforeChat(
     console.error('worktree create: waiting for setup failed', result.worktree.id, error)
     return result
   }
+}
+
+/** Ends the creation when its workspace was deleted during Setup. A refused delete keeps the chat and its prompt. */
+export async function keepsWorkspaceForChat(
+  creationId: string,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): Promise<boolean> {
+  await waitForDeleteToSettle(creationId, worktreeId, hostId)
+  if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+    return false
+  }
+  if ('refused' in findWorkspaceWithoutOpening(worktreeId, hostId)) {
+    appStoreActions.removePendingWorktreeCreation(creationId)
+    return false
+  }
+  return true
+}
+
+async function waitForDeleteToSettle(
+  creationId: string,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): Promise<void> {
+  const isSettled = (state = useAppStore.getState()): boolean =>
+    !state.pendingWorktreeCreations[creationId] ||
+    !hasWorktreeTeardownStarted(state.deleteStateByWorktreeId, worktreeId, hostId)
+  if (isSettled()) {
+    return
+  }
+  await new Promise<void>((resolve) => {
+    const unsubscribe = useAppStore.subscribe((state) => {
+      if (isSettled(state)) {
+        unsubscribe()
+        resolve()
+      }
+    })
+  })
 }
