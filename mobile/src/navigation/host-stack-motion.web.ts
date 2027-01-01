@@ -57,6 +57,7 @@ export function startStackDrag(moving: HTMLElement, under: HTMLElement): StackDr
   takeOverPageMotion(moving)
   takeOverPageMotion(under)
   under.style.visibility = 'visible'
+  under.style.contentVisibility = 'visible'
   under.style.opacity = '1'
   moving.style.willChange = 'transform'
   under.style.willChange = 'transform'
@@ -85,6 +86,7 @@ export function endStackDrag(screens: StackDragScreens): void {
   screens.moving.style.removeProperty('transform')
   screens.under.style.removeProperty('transform')
   screens.under.style.removeProperty('visibility')
+  screens.under.style.removeProperty('content-visibility')
   screens.under.style.removeProperty('opacity')
   screens.moving.style.removeProperty('will-change')
   screens.under.style.removeProperty('will-change')
