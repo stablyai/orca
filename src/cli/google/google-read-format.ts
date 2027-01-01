@@ -24,6 +24,7 @@ const SOURCE_NAMES: Record<ContactsFindView['people'][number]['source'], string>
 }
 
 function parts(epochMs: number, timeZone: string | undefined, omitYear?: string) {
+  const date = new Date(epochMs)
   const shown = new Intl.DateTimeFormat('en-GB', {
     ...(timeZone ? { timeZone } : {}),
     weekday: 'short',
@@ -32,19 +33,25 @@ function parts(epochMs: number, timeZone: string | undefined, omitYear?: string)
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hourCycle: 'h23',
     timeZoneName: 'longOffset'
-  }).formatToParts(new Date(epochMs))
+  }).formatToParts(date)
   const get = (type: string) => shown.find((part) => part.type === type)?.value ?? ''
   const year = get('year')
   const day = [get('weekday'), get('day'), get('month')]
   if (year !== omitYear) {
     day.push(year)
   }
+  const time = `${get('hour')}:${get('minute')}`
+  const seconds = get('second')
+  const ms = date.getMilliseconds()
+  const fraction = ms ? `.${String(ms).padStart(3, '0')}` : ''
   return {
     year,
     day: day.join(' '),
-    time: `${get('hour')}:${get('minute')}`,
+    time,
+    exactTime: seconds === '00' && !ms ? time : `${time}:${seconds}${fraction}`,
     offset: get('timeZoneName')
   }
 }
@@ -64,7 +71,8 @@ export function calendarClock({ now, timeZone }: Pick<CalendarListView, 'now' | 
     const end = when(to)
     // A clock change can make a meeting look backwards or an hour longer than it is.
     const showOffsets = start.offset !== end.offset
-    const timeOf = (at: typeof start) => (showOffsets ? `${at.time} ${at.offset}` : at.time)
+    const timeOf = (at: typeof start) =>
+      showOffsets ? `${at.exactTime} ${at.offset}` : at.exactTime
     if (compact && start.day === end.day) {
       const separator = showOffsets ? ' – ' : '–'
       return `${start.day} ${timeOf(start)}${separator}${timeOf(end)}`
