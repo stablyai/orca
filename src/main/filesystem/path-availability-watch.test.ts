@@ -6,22 +6,19 @@ import {
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
 import { readWorktreeStats } from '../workspaces/watchers/stat-worker/worktree-stat-client'
-import {
-  lookAfterDriveMounted,
-  lookForMissingPathsSoon,
-  watchForPathAvailability
-} from './path-availability-watch'
+import { lookForMissingPathsSoon, watchForPathAvailability } from './path-availability-watch'
 
 const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
   took: [],
   startedAt: []
 }))
 const drive = vi.hoisted(
-  (): { connected: boolean; storeAway: boolean; hangingReads: (() => void)[] } => ({
-    connected: false,
-    storeAway: false,
-    hangingReads: []
-  })
+  (): {
+    connected: boolean
+    storeAway: boolean
+    hangingReads: (() => void)[]
+    duringLook?: () => void
+  } => ({ connected: false, storeAway: false, hangingReads: [] })
 )
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
@@ -39,9 +36,9 @@ vi.mock('node:fs/promises', async (original) => ({
       return `gitdir: ${join('/mnt/store', 'project.git')}`
     }
     if (path.startsWith(join('/mnt/on-hung-'))) {
-      return `gitdir: ${join('/mnt/hung', path.replaceAll(/\D/g, ''))}`
+      return `gitdir: ${join('/mnt/healthy/worktrees', path.replaceAll(/\D/g, ''))}`
     }
-    if (path.startsWith(join('/mnt/hung'))) {
+    if (path.startsWith(join('/mnt/healthy/worktrees'))) {
       await new Promise<void>((resolve) => drive.hangingReads.push(resolve))
     }
     if (path === join('/mnt/project', '.git', 'worktrees', 'w', 'commondir')) {
@@ -54,6 +51,7 @@ vi.mock('node:fs/promises', async (original) => ({
       return { isDirectory: () => true }
     }
     looks.startedAt.push(Date.now())
+    drive.duringLook?.()
     vi.setSystemTime(Date.now() + (looks.took.shift() ?? 0))
     throw Object.assign(new Error('missing'), { code: 'ENOENT' })
   }
@@ -63,17 +61,14 @@ afterEach(() => {
   vi.useRealTimers()
   drive.connected = false
   drive.storeAway = false
+  drive.duringLook = undefined
   looks.startedAt = []
 })
 
-const gitScan = (ms: number): Promise<number> =>
+const gitScan = (ms: number): Promise<void> =>
   withBackgroundWorktreeFsSlot(
-    async () => {
-      const startedAt = Date.now()
-      // ast-grep-ignore: test-no-real-time-wait -- fake timers, no real wait
-      await new Promise((resolve) => setTimeout(resolve, ms))
-      return startedAt
-    },
+    // ast-grep-ignore: test-no-real-time-wait -- fake timers, no real wait
+    () => new Promise((resolve) => setTimeout(resolve, ms)),
     { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background }
   )
 
@@ -114,48 +109,49 @@ it('looks less often at paths that stay away, and at once after a newer one or a
   looks.took = [12_000, 12_000]
   await looksWithin(30_000)
   expect(await looksWithin(10_000)).toBe(0)
-  lookAfterDriveMounted()
+  lookForMissingPathsSoon()
   expect(await looksWithin(1)).toBe(1)
   stopOld()
 })
 
-// Missing projects on a slow drive held back branch changes of healthy projects for up to 13 seconds.
-it('lets a Git scan go before looks that already wait, but never keeps the looks away', async () => {
+// A drive that returned during a slow look was noticed a minute later.
+it('looks exactly once more when signals arrive during a slow look', async () => {
+  vi.useFakeTimers({ now: 6_000_000 })
+  looks.took = [12_000, 12_000, 12_000]
+  drive.duringLook = () => {
+    if (looks.startedAt.length === 2) {
+      lookForMissingPathsSoon()
+      lookForMissingPathsSoon()
+    }
+  }
+  const stop = watchForPathAvailability('/mnt/slow', () => {})
+  await vi.advanceTimersByTimeAsync(50_000)
+  stop()
+  expect(looks.startedAt).toHaveLength(3)
+  expect(looks.startedAt[2] - looks.startedAt[1]).toBeLessThan(12_010)
+})
+
+// The last of twelve returned folders waited two minutes while Git scans were always running.
+it('finds the last of many waiting folders while Git scans never stop', async () => {
   vi.useFakeTimers({ now: 1_000_000 })
-  const stopFirst = watchForPathAvailability('/mnt/first', () => {})
-  await vi.advanceTimersByTimeAsync(1)
-  stopFirst()
-  looks.startedAt = []
-
-  const running = [gitScan(1_000), gitScan(3_000)]
+  const back = vi.fn()
   const stops = Array.from({ length: 12 }, (_, i) =>
-    watchForPathAvailability(`/mnt/gone-${i}`, () => {})
+    watchForPathAvailability(`/mnt/gone-${i}`, i === 11 ? back : () => {})
   )
-  await vi.advanceTimersByTimeAsync(500)
-  const late = gitScan(1_000)
-  await vi.advanceTimersByTimeAsync(1_000)
-  expect(looks.startedAt).toEqual([])
-  await vi.advanceTimersByTimeAsync(2_000)
-  expect(await late).toBe(1_001_001)
-  await Promise.all(running)
-
   let scanning = true
-  const scanForever = async (): Promise<void> => {
+  const scans = Array.from({ length: 6 }, async () => {
     while (scanning) {
       await gitScan(1_000)
     }
-  }
-  const scans = Array.from({ length: 6 }, scanForever)
-  await vi.advanceTimersByTimeAsync(2_000)
-  looks.startedAt = []
-  await vi.advanceTimersByTimeAsync(60_000)
-  const looksWhileScanning = looks.startedAt.length
+  })
+  await vi.advanceTimersByTimeAsync(30_000)
+  drive.connected = true
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(back).toHaveBeenCalledOnce()
   scanning = false
   stops.forEach((stop) => stop())
   await vi.advanceTimersByTimeAsync(5_000)
   await Promise.all(scans)
-  expect(looksWhileScanning).toBeGreaterThanOrEqual(5)
-  expect(looksWhileScanning).toBeLessThanOrEqual(7)
 })
 
 const lookAtGit = (gitDir: string) =>
@@ -235,4 +231,23 @@ it('keeps a thread free when many folders return whose Git folder is on a hung d
   expect(back).toHaveBeenCalled()
   expect(hanging).toBeGreaterThan(0)
   expect(hanging).toBeLessThanOrEqual(3)
+})
+
+// The Git scan of a healthy project waited for a hung Git folder that lies inside it.
+it('scans a healthy project while another Git folder below it hangs', async () => {
+  vi.useFakeTimers({ now: 7_000_000 })
+  await lookAtGit(join('/mnt/other', '.git'))
+  drive.connected = true
+  watchForPathAvailability('/mnt/on-hung-7', () => {})
+  await vi.advanceTimersByTimeAsync(10_000)
+  const hanging = drive.hangingReads.length
+  const scanned = vi.fn()
+  const scan = lookAtGit(join('/mnt/healthy', '.git')).then(scanned)
+  await vi.advanceTimersByTimeAsync(1_000)
+  const scannedWhileHanging = scanned.mock.calls.length
+  drive.hangingReads.splice(0).forEach((end) => end())
+  await vi.advanceTimersByTimeAsync(1_000)
+  await scan
+  expect(hanging).toBe(1)
+  expect(scannedWhileHanging).toBe(1)
 })

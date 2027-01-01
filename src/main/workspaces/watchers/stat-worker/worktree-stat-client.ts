@@ -41,9 +41,7 @@ export async function forgetMissingGitPath(path: string): Promise<void> {
   queries.forgetMissing(realFolder)
   const gitDir = await inSlot(path, () => resolveGitDir(path))
   // The Git folder can be elsewhere, on a drive that is still away: only one that was found starts again.
-  // Same scope as its Git looks, so a hung one is not read again by them.
-  const storeDir = gitDir.replace(/[\\/]worktrees[\\/][^\\/]+$/, '')
-  const commonDir = await inSlot(storeDir, () =>
+  const commonDir = await inSlot(gitDir, () =>
     resolveGitCommonDir(gitDir).then((dir) => realpath(dir))
   ).catch(() => null)
   if (commonDir) {

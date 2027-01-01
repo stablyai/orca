@@ -30,8 +30,6 @@ const MIN_PATH_DELAY_MS = PROBE_INTERVAL_MS / 2
 // Two looks this slow in a row mean a dead network path; shorter ones can come from a busy computer.
 const DEAD_LOOK_MS = 10_000
 const DEAD_PATH_DELAY_MS = 60_000
-// Git scans go first, but after this long without any look one look takes its turn.
-const MAX_LOOK_GAP_MS = 10_000
 // Outstanding stats cannot be canceled.
 const MAX_OUTSTANDING_PROBES = 16
 const MAX_QUEUE_VISITS = 32
@@ -40,7 +38,6 @@ const signaledPaths = new Set<PendingPath>()
 let backstop: ReturnType<typeof setTimeout> | undefined
 let immediateBackstop = false
 let checksInFlight = 0
-let lastLookAt = 0
 let lastSignalAt = 0
 
 function enqueueProbe(entry: PendingPath): void {
@@ -56,31 +53,35 @@ async function probe(entry: PendingPath): Promise<void> {
     const stats = await withBackgroundWorktreeFsSlot(
       async () => {
         const startedAt = Date.now()
-        lastLookAt = startedAt
+        // A signal during this look sets it to 0, which asks for one more look.
+        entry.nextProbe = Infinity
         const found = await stat(entry.path).catch(() => null)
         const endedAt = Date.now()
-        lastLookAt = endedAt
         const took = endedAt - startedAt
         const bothTook = Math.min(took, entry.lastTook)
         entry.lastTook = took
-        entry.nextProbe =
-          endedAt +
-          (bothTook >= DEAD_LOOK_MS ? DEAD_PATH_DELAY_MS : Math.max(MIN_PATH_DELAY_MS, bothTook))
+        if (entry.nextProbe !== 0) {
+          entry.nextProbe =
+            endedAt +
+            (bothTook >= DEAD_LOOK_MS ? DEAD_PATH_DELAY_MS : Math.max(MIN_PATH_DELAY_MS, bothTook))
+        }
         return found
       },
       {
         signal: entry.lifetime.signal,
-        priority: () =>
-          BACKGROUND_WORKTREE_FS_PRIORITY.background +
-          (Date.now() - lastLookAt < MAX_LOOK_GAP_MS ? 1 : 0),
+        priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
         scopeKey: entry.path
       }
     )
     if (stats) {
+      let isBack = false
       for (const request of entry.requests) {
         if (request.accepts(stats)) {
           removeRequest(entry, request)
-          void forgetMissingGitPath(entry.path)
+          if (!isBack) {
+            isBack = true
+            void forgetMissingGitPath(entry.path)
+          }
           request.ready()
         }
       }
@@ -89,7 +90,7 @@ async function probe(entry: PendingPath): Promise<void> {
     entry.checking = false
     const wasSaturated = checksInFlight === MAX_OUTSTANDING_PROBES
     checksInFlight--
-    if (wasSaturated) {
+    if (wasSaturated || entry.nextProbe === 0) {
       armBackstop(0)
     }
   }
@@ -101,19 +102,15 @@ function roundInterval(): number {
   return Math.min(MAX_PROBE_INTERVAL_MS, Math.max(PROBE_INTERVAL_MS, wait))
 }
 
+/** Ends even the long pause of a path that hung. */
 export function lookForMissingPathsSoon(): void {
   lastSignalAt = Date.now()
-  armBackstop(0)
-}
-onSystemResume(lookForMissingPathsSoon)
-
-/** A mounted drive ends even the long pause of a path that hung. */
-export function lookAfterDriveMounted(): void {
   for (const entry of pendingByPath.values()) {
     entry.nextProbe = 0
   }
-  lookForMissingPathsSoon()
+  armBackstop(0)
 }
+onSystemResume(lookForMissingPathsSoon)
 
 function armBackstop(delay = roundInterval()): void {
   if (backstop && delay === 0 && !immediateBackstop) {

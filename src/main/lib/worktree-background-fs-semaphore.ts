@@ -44,7 +44,7 @@ type ScopeStallState = {
 }
 
 export type BackgroundWorktreeFsSlotOptions = {
-  priority?: number | (() => number)
+  priority?: number
   signal?: AbortSignal
   scopeKey?: string
   stallReleaseMs?: number

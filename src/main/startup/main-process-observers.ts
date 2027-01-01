@@ -43,7 +43,7 @@ function feedMacWakeAndMountSignals(): () => void {
   powerMonitor.on('resume', onResume)
   powerMonitor.on('unlock-screen', onUnlock)
   const stopMounts = onMacDriveMounted(() => {
-    void import('../filesystem/path-availability-watch').then((m) => m.lookAfterDriveMounted())
+    void import('../filesystem/path-availability-watch').then((m) => m.lookForMissingPathsSoon())
   })
   return () => {
     powerMonitor.off('resume', onResume)
