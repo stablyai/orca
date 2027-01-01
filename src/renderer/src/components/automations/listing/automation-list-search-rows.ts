@@ -4,7 +4,8 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 import type { Repo } from '#shared/repository/repo-types'
 import { toComposedSearchQuery } from '#shared/quick-open/quick-open-path-search'
-import type { AutomationListRow } from './automation-list-row-identity'
+import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
+import { automationRepoForRow, type AutomationListRow } from './automation-list-row-identity'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import {
   automationListSearchIndexMatches,
@@ -55,7 +56,9 @@ export function buildAutomationSearchFields(
   context: AutomationSearchRowContext
 ): AutomationListSearchFields {
   const { automation } = row
-  const repo = context.repoMap.get(getAutomationRunRepoId(automation))
+  // The same project ID can belong to several hosts. Resolve it as the Project cell does.
+  const candidates = getRepoRowsBehindMap(context.repoMap, getAutomationRunRepoId(automation))
+  const repo = automationRepoForRow(row, candidates)
   return {
     name: automation.name,
     project: buildAutomationProjectSearchText({
