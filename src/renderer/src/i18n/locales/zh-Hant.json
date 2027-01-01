@@ -32128,7 +32128,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。",
-      "ownerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此 {{bot}} 已停止分享。",
       "removeEnded": "移除 {{bot}}"
     },
     "whoCanAsk": {

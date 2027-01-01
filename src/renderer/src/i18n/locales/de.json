@@ -36163,7 +36163,6 @@
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
       "unshared": "Dieser Agent wird nicht mehr geteilt.",
-      "ownerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum ist {{bot}} nicht mehr geteilt.",
       "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {

@@ -36304,7 +36304,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
       "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
-      "ownerLeft": "{{owner}}님이 더 이상 {{team}} 팀에 없어 {{bot}} 공유가 종료되었습니다.",
       "removeEnded": "{{bot}} 제거"
     },
     "windowMenu": {

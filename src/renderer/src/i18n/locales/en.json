@@ -32240,7 +32240,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared.",
-      "ownerLeft": "{{owner}} is no longer on {{team}}, so {{bot}} is no longer shared.",
       "removeEnded": "Remove {{bot}}"
     },
     "connectorBrowser": {

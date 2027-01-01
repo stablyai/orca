@@ -36339,7 +36339,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。",
-      "ownerLeft": "{{owner}} さんは {{team}} のメンバーではなくなったため、{{bot}} の共有は解除されました。",
       "removeEnded": "{{bot}} を削除"
     },
     "windowMenu": {

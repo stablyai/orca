@@ -36965,7 +36965,6 @@
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido.",
-      "ownerLeft": "{{owner}} ya no está en {{team}}, así que {{bot}} ya no está compartido.",
       "removeEnded": "Quitar {{bot}}"
     },
     "windowMenu": {

@@ -36054,7 +36054,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor.",
-      "ownerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} artık paylaşılmıyor.",
       "removeEnded": "{{bot}} botunu kaldır"
     },
     "windowMenu": {

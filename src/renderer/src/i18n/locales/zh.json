@@ -36203,7 +36203,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。",
-      "ownerLeft": "{{owner}} 已不在 {{team}} 团队中，因此 {{bot}} 已停止共享。",
       "removeEnded": "移除 {{bot}}"
     },
     "windowMenu": {
