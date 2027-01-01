@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as z from 'zod'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import type * as sessionCaller from '../../runtime/rpc/orchestration/callers/orchestration-session-caller'
 import {
   askedBy,
@@ -96,13 +97,18 @@ const signIn = () =>
   )
 
 /** What a command run in `chat` uses, and whom the cloud hears it is for. */
-async function usedBy(chat: string, signal?: AbortSignal, named = {}): Promise<unknown> {
+async function usedBy(
+  chat: string | undefined,
+  signal?: AbortSignal,
+  named: () => object = () => ({}),
+  terminal?: OrchestrationCompatibilityEvidence
+): Promise<unknown> {
   const used = await runWithActiveRpcCaller(
     { kind: 'local-cli' },
     () =>
       underLinearOwnName<unknown>(
-        { runtime: mail.runtime, signal },
-        () => named,
+        { runtime: mail.runtime, signal, orchestrationCompatibilityEvidence: terminal },
+        named,
         (own) => own.ask({ op: 'teams' }, z.object({ teams: z.array(z.string()) })),
         async () => "the computer's Linear"
       ),
@@ -116,7 +122,7 @@ const turnBy = (chat: string, body: Record<string, unknown>) => {
   journals[chat] = [message('u1', body), message('t1', turn)]
 }
 
-function startWorker(): string {
+function startWorker(id = 'ctx_guide'): string {
   const { db } = mail
   const { orcaSessionId } = caller(RANGER_THREAD)
   const run = db.runs.createRun({
@@ -125,7 +131,6 @@ function startWorker(): string {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: orcaSessionId
   })
-  const id = 'ctx_guide'
   insertStartingDispatchContextRow(db.db, {
     id,
     runId: run.id,
@@ -237,7 +242,7 @@ it('takes nobody named in an app this computer serves itself for the owner', asy
 
 it("names a stopped sign-in for an issue's address the bot's record doesn't say", async () => {
   turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
-  const address = { urlKey: 'acme' }
+  const address = () => ({ urlKey: 'acme' })
   expect(await usedBy(RANGER_CHAT, undefined, address)).toMatchObject({ workspaceId: 'org-1' })
   asked.mockClear()
   await signIn()
@@ -245,5 +250,56 @@ it("names a stopped sign-in for an issue's address the bot's record doesn't say"
   await clearWorkspaceLogin(ACME.workspaceId)
   await saveLoginEnd(ACME.workspaceId, true)
   await expect(usedBy(RANGER_CHAT, undefined, address)).rejects.toThrow('stopped working')
+  expect(asked).not.toHaveBeenCalled()
+})
+
+it('holds a worker in a plain terminal to the same, by its newest task alone', async () => {
+  await signIn()
+  onTeam = true
+  const terminal = { terminalHandle: 'term_guide' }
+  const pane = { paneKey: 'tab-1:11111111-1111-4111-8111-111111111111' }
+  const { records, orchestration } = mail.runtime.parts
+  const running = vi.spyOn(records, 'getTerminalProcessIncarnation').mockReturnValue('pty:1')
+  const inTerminal = (named?: () => object, host?: object) =>
+    usedBy(undefined, undefined, named, { ...terminal, ...host })
+  const close = (id: string) => mail.db.dispatchCompletion.completeDispatch(id)
+  const handTask = (id: string) => {
+    startWorker(id)
+    mail.db.db
+      .prepare(
+        "UPDATE dispatch_contexts SET assignee_orca_session_id = NULL, process_incarnation = 'pty:1', assignee_handle = ?, assignee_pane_key = ? WHERE id = ?"
+      )
+      .run(terminal.terminalHandle, pane.paneKey, id)
+  }
+  expect(await inTerminal()).toBe("the computer's Linear")
+  handTask('ctx_older')
+  expect(await inTerminal()).toMatchObject({ workspaceId: 'org-1', turnFor: 'someone_else' })
+  asked.mockClear()
+  // A terminal over SSH or in WSL isn't this computer's, whatever it is called.
+  const ssh = { kind: 'ssh', targetId: 's', connectionIncarnation: 'c', attachmentId: 'a' }
+  expect(await inTerminal(undefined, { host: ssh })).toBe("the computer's Linear")
+  // Nor is a process started in the same pane since.
+  vi.spyOn(records, 'getTerminalHandleForPaneKey').mockReturnValue('term_reminted')
+  expect(await inTerminal(undefined, pane)).toMatchObject({ workspaceId: 'org-1' })
+  asked.mockClear()
+  running.mockReturnValue('pty:2')
+  expect(await inTerminal(undefined, pane)).toBe("the computer's Linear")
+  running.mockReturnValue('pty:1')
+  // Nothing of it is looked up before the cloud has said that the name is on.
+  const lookup = vi.spyOn(orchestration, 'getExistingOrchestrationDbForReceipts')
+  for (const said of [null, new Set<string>()]) {
+    features = said
+    expect(await inTerminal()).toBe("the computer's Linear")
+  }
+  expect(lookup).not.toHaveBeenCalled()
+  features = new Set(['bots.ownName'])
+  handTask('ctx_newer')
+  const endedMeanwhile = () => {
+    close('ctx_newer')
+    return {}
+  }
+  await expect(inTerminal(endedMeanwhile)).rejects.toThrow('has ended or changed')
+  // The older task is still open, but the terminal is its person's again.
+  expect(await inTerminal()).toBe("the computer's Linear")
   expect(asked).not.toHaveBeenCalled()
 })
