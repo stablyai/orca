@@ -25,6 +25,8 @@ export type MobileNativeChatHostOutage = {
   onReconnect?: () => void
   /** Sends still go (held for the host), so the card shows over an open composer too. */
   holdsSends?: true
+  /** The text says that a waiting message sends by itself, so its row need not. */
+  tellsSends?: true
 }
 
 /** Name the link that is down: the paired desktop, or the server behind it that the phone cannot start or redial. */
@@ -151,6 +153,7 @@ export function useMobileSessionNativeChatHostOutage(
         // A time that ends in an abbreviation ("2:30 p. m.") already closes its sentence.
         .replace(/\.\./g, '.')
         .trim(),
+      tellsSends: true,
       ...(showConnectionRetry
         ? {
             action: {

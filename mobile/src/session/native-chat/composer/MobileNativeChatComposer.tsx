@@ -217,6 +217,16 @@ export function MobileNativeChatComposer({
     !micLive &&
     sessionOptions?.controller.pendingId == null
 
+  const deliver = (send: () => Promise<boolean>, keepFocus = false): Promise<void> =>
+    delivery.send(send, () => {
+      menu.resetCursor()
+      // Why: the turn is now the agent's — the keyboard would cover the reply.
+      // A rejected send keeps it up so the handed-back draft stays editable.
+      if (!editSession && !keepFocus) {
+        Keyboard.dismiss()
+      }
+    })
+
   const handleSend = async (
     intent?: MobileNativeChatSendIntent,
     keepFocus = false
@@ -232,20 +242,15 @@ export function MobileNativeChatComposer({
     }
     // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
     // to hand the user back exactly what they typed (#14819).
-    await delivery.send(
-      () => goal.send(onSend, value, intent),
-      () => {
-        menu.resetCursor()
-        // Why: the turn is now the agent's — the keyboard would cover the reply.
-        // A rejected send keeps it up so the handed-back draft stays editable.
-        if (!editSession && !keepFocus) {
-          Keyboard.dismiss()
-        }
-      }
-    )
+    await deliver(() => goal.send(onSend, value, intent), keepFocus)
   }
 
-  useImperativeHandle(sendRef, () => () => void handleSend())
+  // As a message even in goal mode: what failed was one.
+  useImperativeHandle(sendRef, () => (intent) => {
+    if (canSend && !delivery.inFlight()) {
+      void deliver(() => onSend(value, intent))
+    }
+  })
 
   const modes = mobileNativeChatComposerModes({
     options: readOnly ? undefined : sessionOptions?.controller,

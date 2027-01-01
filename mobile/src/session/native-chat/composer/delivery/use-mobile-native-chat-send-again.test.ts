@@ -1,0 +1,114 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  closeMobileNativeChatTabDraft,
+  editMobileNativeChatDraft,
+  readMobileNativeChatDraftText
+} from '../drafts/mobile-native-chat-draft-store'
+import {
+  addMobileNativeChatDraftImages,
+  mobileNativeChatDraftDestination
+} from '../drafts/mobile-native-chat-draft-inputs'
+import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
+import { useMobileNativeChatSendAgain } from './use-mobile-native-chat-send-again'
+import { useMobileNativeChatSendError } from './use-mobile-native-chat-send-error'
+
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } =
+    await import('../../../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
+
+vi.mock('../../../../platform/haptics/haptics', () => ({ triggerError: () => {} }))
+
+const SCOPE = 'host\0worktree\0tab'
+type FollowUp = Parameters<typeof useMobileNativeChatSendAgain>[2]
+const STEERS: FollowUp = { action: 'steer', offersChoice: true }
+
+// Regression: Try again sent whatever the box held by then, and steered a message that was to queue.
+describe('useMobileNativeChatSendAgain', () => {
+  let renderer: ReactTestRenderer | null = null
+  let again: ReturnType<typeof useMobileNativeChatSendAgain>
+  const sent: { text: string; intent?: MobileNativeChatSendIntent }[] = []
+
+  function Harness({ followUp }: { followUp: FollowUp }) {
+    const error = useMobileNativeChatSendError({ scopeKey: SCOPE, showToast: () => {} })
+    error.bannerMountedRef.current = true
+    const refuse = async (text: string, intent?: MobileNativeChatSendIntent) => {
+      sent.push({ text, ...(intent && { intent }) })
+      error.show('Message not sent')
+      return false
+    }
+    again = useMobileNativeChatSendAgain(refuse, SCOPE, followUp, error)
+    again.sendRef.current = (intent) =>
+      void again.send(readMobileNativeChatDraftText(SCOPE), intent)
+    return null
+  }
+
+  const render = (followUp: FollowUp) =>
+    act(() => {
+      const element = createElement(Harness, { followUp })
+      if (renderer) {
+        renderer.update(element)
+      } else {
+        renderer = create(element)
+      }
+    })
+  const type = (text: string) => act(() => editMobileNativeChatDraft(SCOPE, text))
+  const fail = async (text: string, intent?: MobileNativeChatSendIntent) => {
+    type(text)
+    await act(async () => void (await again.send(text, intent)))
+    sent.length = 0
+  }
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+    sent.length = 0
+    closeMobileNativeChatTabDraft(SCOPE)
+  })
+
+  it('sends only the message that failed', async () => {
+    render(null)
+    await fail('Message A')
+    const pressed = again.sendAgain
+    expect(pressed).toBeDefined()
+
+    type('')
+    type('Message B')
+    expect(again.sendAgain).toBeUndefined()
+    pressed?.()
+    expect(sent).toEqual([])
+
+    type('Message A')
+    await act(async () => again.sendAgain?.())
+    expect(sent).toEqual([{ text: 'Message A' }])
+  })
+
+  it('offers nothing once an attachment was added', async () => {
+    render(null)
+    await fail('Message A')
+    act(() =>
+      addMobileNativeChatDraftImages(mobileNativeChatDraftDestination(SCOPE), [
+        { path: '/shop/shoe.png', previewUri: 'file:///shoe.png' }
+      ])
+    )
+    expect(again.sendAgain).toBeUndefined()
+  })
+
+  it('queues a message that was to queue, whatever the default is by then', async () => {
+    render(STEERS)
+    await fail('After this, the footer', { alternate: true })
+    await act(async () => again.sendAgain?.())
+    expect(sent).toEqual([{ text: 'After this, the footer', intent: { alternate: true } }])
+
+    sent.length = 0
+    render({ action: 'queue', offersChoice: true })
+    await act(async () => again.sendAgain?.())
+    expect(sent).toEqual([{ text: 'After this, the footer' }])
+
+    render({ action: 'steer', offersChoice: false })
+    expect(again.sendAgain).toBeUndefined()
+  })
+})
