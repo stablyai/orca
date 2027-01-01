@@ -24,7 +24,10 @@ afterEach(async () => {
 
 /** The cloud's row of one move. `away`: nothing reaches it. */
 function fakeCloud() {
-  const cloud = { state: 'none' as 'none' | 'open' | 'taken' | 'cancelled', away: false }
+  const cloud: { state: 'none' | 'open' | 'taken' | 'cancelled'; away: boolean } = {
+    state: 'none',
+    away: false
+  }
   const call = async (
     _path: string,
     body: { step?: string } | undefined

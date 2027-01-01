@@ -53,6 +53,7 @@ it.each([
           list: () => [],
           get: () => null,
           enabled: () => true,
+          departures: { leaving: () => [] },
           shareRoles: { readable: () => true, teamOf: () => undefined }
         },
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null },

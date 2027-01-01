@@ -81,6 +81,7 @@ function host(member: boolean) {
     parts: {
       bots: {
         records: {
+          departures: { leaving: () => [] },
           list: () => bots,
           enabled: () => true,
           shareRoles: {

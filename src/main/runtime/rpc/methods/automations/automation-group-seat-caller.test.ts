@@ -139,6 +139,7 @@ describe('group room seat automation caller authorization', () => {
     const bots = {
       lookAround,
       records: {
+        departures: { leaving: () => [] },
         enabled: () => true,
         list: () => [BOT_A, BOT_B],
         shareRoles: { readable: () => true, teamOf: () => undefined }
