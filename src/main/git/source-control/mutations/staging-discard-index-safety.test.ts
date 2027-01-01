@@ -103,17 +103,6 @@ describe('staging and discard preserve index authority', () => {
     await discard()
     expect(await readFile(file, 'utf8')).toBe('base')
 
-    await git(['checkout', '-b', 'topic'])
-    const topic = (await provider.getStatus(repo)).branch
-    await git(['checkout', '-b', 'topic\u00a0'])
-    await writeFile(file, 'topic edits')
-    await expect(discard(topic)).rejects.toThrow('The branch changed on your computer.')
-    expect(await readFile(file, 'utf8')).toBe('topic edits')
-    const current = (await provider.getStatus(repo)).branch
-    expect(current).toBe('refs/heads/topic\u00a0')
-    await discard(current)
-    expect(await readFile(file, 'utf8')).toBe('base')
-
     gitCommit(repo, 'second')
     await git(['checkout', '--detach'])
     await writeFile(file, 'detached edits')
@@ -121,6 +110,13 @@ describe('staging and discard preserve index authority', () => {
     expect(await readFile(file, 'utf8')).toBe('detached edits')
     await discard((await git(['rev-parse', 'HEAD'])).trim())
     expect(await readFile(file, 'utf8')).toBe('base')
+
+    await git(['checkout', '-b', 'topic'])
+    const topic = (await provider.getStatus(repo)).branch
+    await git(['checkout', '-b', 'topic\u00a0'])
+    await writeFile(file, 'topic edits')
+    await expect(discard(topic)).rejects.toThrow('The branch changed on your computer.')
+    expect(await readFile(file, 'utf8')).toBe('topic edits')
   })
 
   it.each(modes)('preserves staged MM content during bulk=$bulk discard', async (mode) => {

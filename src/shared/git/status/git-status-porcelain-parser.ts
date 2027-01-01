@@ -127,7 +127,7 @@ export class StatusPorcelainParser {
       return
     }
     if (line.startsWith('# branch.head ')) {
-      const branchHead = line.slice('# branch.head '.length)
+      const branchHead = line.slice('# branch.head '.length).trim()
       // Undefined preserves transport compatibility and lets renderer clear detached-HEAD branch state.
       this.branch.branch =
         branchHead && branchHead !== '(detached)' ? `refs/heads/${branchHead}` : undefined
