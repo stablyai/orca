@@ -5,7 +5,10 @@ import { toast } from 'sonner'
 import { mergePRCommentIntoList } from '@/store/github/comments/pr-comment-cache'
 import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
-import { buildPRCommentConversationReplyBody } from './pr-comment-conversation-reply-body'
+import {
+  buildPRCommentConversationReplyBody,
+  commentBodyKeepingBlockIndent
+} from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply,
@@ -59,7 +62,8 @@ export function useChecksPanelCommentMutations({
         toast.error(codeHostErrorText(failure))
         return failure
       }
-      const result = await addPRConversationComment(repo.path, prNumber, body.trim(), {
+      const commentBody = commentBodyKeepingBlockIndent(body)
+      const result = await addPRConversationComment(repo.path, prNumber, commentBody, {
         repoId: repo.id,
         repoOwnerExecutionHostId,
         prRepo: pr.prRepo
@@ -275,8 +279,9 @@ export function useChecksPanelCommentMutations({
         }
         return failure
       }
+      const replyBody = commentBodyKeepingBlockIndent(body)
       const result = canPostPRReviewThreadReply(comment)
-        ? await addPRReviewCommentReply(repo.path, prNumber, comment.id, body.trim(), {
+        ? await addPRReviewCommentReply(repo.path, prNumber, comment.id, replyBody, {
             repoId: repo.id,
             repoOwnerExecutionHostId,
             prRepo: pr.prRepo,

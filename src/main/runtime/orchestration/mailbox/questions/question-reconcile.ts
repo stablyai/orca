@@ -272,8 +272,8 @@ export function remoteAskTakers(db: OrchestrationDb, environmentId: string): str
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
-/** The takers whose questions this Dispatch, or a Dispatch above it, was started for, and the taker
- *  of the question it just left. */
+/** The takers whose questions this Dispatch, or a Dispatch above it, was started for, the takers
+ *  of awaiting child questions addressed to this Dispatch, and the taker of the question it left. */
 export function takersLinkedTo(
   db: OrchestrationDb,
   dispatchId: string,
@@ -282,8 +282,8 @@ export function takersLinkedTo(
   return db.db
     .prepare(
       `WITH RECURSIVE up(id, creator, for_id) AS (
-         SELECT id, creator_dispatch_id, for_message_id FROM dispatch_contexts WHERE id = ?
-         UNION SELECT NULL, NULL, ?
+         SELECT id, creator_dispatch_id, for_message_id FROM dispatch_contexts WHERE id = ?1
+         UNION SELECT NULL, NULL, ?2
          UNION SELECT d.id, d.creator_dispatch_id, d.for_message_id
          FROM dispatch_contexts d JOIN up ON d.id = up.creator
        )
@@ -292,7 +292,9 @@ export function takersLinkedTo(
        UNION SELECT q.taken_by FROM up JOIN question_threads q ON q.message_id = up.for_id
        WHERE q.awaiting = 1
        UNION SELECT r.taken_by FROM up JOIN remote_owned_questions r ON r.message_id = up.for_id
-       WHERE r.awaiting = 1`
+       WHERE r.awaiting = 1
+       UNION SELECT q.taken_by FROM messages m JOIN question_threads q ON q.message_id = m.id
+       WHERE m.to_handle = 'dispatch:' || ?1 AND m.type = 'question' AND q.awaiting = 1`
     )
     .all(dispatchId, leftQuestion)
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))

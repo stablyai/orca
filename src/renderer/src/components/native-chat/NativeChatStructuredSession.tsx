@@ -288,9 +288,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerError,
     install,
     sessionActive,
+    hostPhase: hostExecution.phase,
     hostSendGate,
     hostNotice,
-    kickoffSignIn: bot.signInOwed
+    kickoffSignIn: bot.signInOwed,
+    fork: forks.fork
   })
   const notices = movedPlace?.notices ?? paneNotices
   const usageProviderProps = {
@@ -407,7 +409,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     {...{ prompt, promptResponse }}
                     awaitingAuthority={controller.awaitingPromptAuthority}
                     declineReply={{ ...transport, agentLabel }}
-                    onCancel={() => cancelStructuredPrompt(controller, prompt)}
+                    onCancel={() => cancelStructuredPrompt(controller, props.sessionId, prompt)}
                     shouldFocus={
                       !promptsUnanswerable &&
                       !imeHoldsComposer &&

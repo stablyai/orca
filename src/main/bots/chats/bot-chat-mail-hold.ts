@@ -18,3 +18,19 @@ export async function chatHoldsAgentMail(
     return false
   }
 }
+
+/** When Orca itself continues a chat stopped at a usage limit; undefined when it has no time to promise. */
+export async function heldChatContinuesAt(
+  runtime: ChatHostRuntime,
+  sessionId: string
+): Promise<number | undefined> {
+  try {
+    const limit = await (await requireStructuredHost(runtime)).readUsageLimitContinue(sessionId)
+    return limit?.state === 'scheduled'
+      ? (limit.switchResetAt ?? limit.continueAt ?? limit.resetsAt)
+      : undefined
+  } catch (error) {
+    console.warn('[bots] could not read when a chat continues', error)
+    return undefined
+  }
+}

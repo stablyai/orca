@@ -188,18 +188,15 @@ function claudeProviderFrameActivity(
       rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message')
     })
   }
+  if (kind === 'message:system:compact_boundary') {
+    return null
+  }
   if (kind === 'message:system:status') {
     return textActivity(
       stringField(source, 'status') === 'compacting' ? NATIVE_CHAT_COMPACTING_ACTIVITY : null
     )
   }
-  if (
-    kind === 'message:system:task_started' ||
-    kind === 'message:system:task_progress' ||
-    kind === 'message:system:task_updated' ||
-    kind === 'message:system:control_request_progress' ||
-    kind === 'message:tool_progress'
-  ) {
+  if (kind === 'message:system:control_request_progress' || kind === 'message:tool_progress') {
     return null
   }
   return undefined
@@ -212,8 +209,23 @@ export function createClaudeProviderActivityReader(): (
   observedAt?: number
 ) => ProviderFrameActivityUpdate {
   let retrying = false
+  let compacted = false
   return (kind, payload, observedAt) => {
+    // Claude reports success seconds before the boundary whose row takes the line's place.
+    if (
+      kind === 'message:system:status' &&
+      stringField(asPlainRecord(payload), 'compact_result') === 'success'
+    ) {
+      compacted = true
+      return undefined
+    }
     const update = claudeProviderFrameActivity(kind, payload, observedAt)
+    // Work going on clears the line too, in case no boundary comes.
+    if (compacted && (update !== undefined || isClaudeRetryClearingFrameKind(kind))) {
+      compacted = false
+      retrying = Boolean(update?.retry)
+      return update ?? null
+    }
     if (retrying) {
       if (update) {
         retrying = Boolean(update.retry)

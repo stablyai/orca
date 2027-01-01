@@ -133,6 +133,18 @@ export function DocPreviewAddressEdit({
     [exitEdit, previewId]
   )
 
+  const openWorkspaceDoc = useCallback(
+    (docLocation: BrowserPageDocLocation): void => {
+      if (isSameWorkspaceDocTarget(docLocation, worktreeId, identity.absolutePath)) {
+        onReload()
+      } else {
+        convertBrowserPageToWorkspaceDoc(previewId, docLocation)
+      }
+      exitEdit()
+    },
+    [exitEdit, identity.absolutePath, onReload, previewId, worktreeId]
+  )
+
   const submit = useCallback((): void => {
     const typed = inputRef.current?.value ?? ''
     if (typed === editableAddress || typed === identity.absolutePath) {
@@ -144,13 +156,7 @@ export function DocPreviewAddressEdit({
     // Workspace paths retarget the preview or activate the document’s existing tab.
     const docTarget = resolveTypedWorkspaceDocAddress(useAppStore.getState(), worktreeId, typed)
     if (docTarget.status === 'workspace-doc') {
-      if (isSameWorkspaceDocTarget(docTarget.docLocation, worktreeId, identity.absolutePath)) {
-        exitEdit()
-        onReload()
-        return
-      }
-      convertBrowserPageToWorkspaceDoc(previewId, docTarget.docLocation)
-      exitEdit()
+      openWorkspaceDoc(docTarget.docLocation)
       return
     }
     if (docTarget.status === 'unsupported') {
@@ -175,7 +181,7 @@ export function DocPreviewAddressEdit({
     identity.absolutePath,
     navigateToUrl,
     onReload,
-    previewId,
+    openWorkspaceDoc,
     worktreeId
   ])
 
@@ -209,10 +215,7 @@ export function DocPreviewAddressEdit({
         onChange={setValue}
         onSubmit={submit}
         onNavigate={navigateToUrl}
-        onOpenWorkspaceDoc={(docLocation) => {
-          convertBrowserPageToWorkspaceDoc(previewId, docLocation)
-          exitEdit()
-        }}
+        onOpenWorkspaceDoc={openWorkspaceDoc}
         inputRef={inputRef}
         dismissSuggestionsRef={dismissSuggestionsRef}
       />

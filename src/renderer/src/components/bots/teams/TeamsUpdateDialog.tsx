@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-// Teams shows an app's new name only once an admin of the company uploads its file again.
+// Teams shows an app's new name, and takes files for it, only once an admin of the company uploads its file again.
 import React from 'react'
 import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCompanies, type Bot } from '#shared/bot-types'
 import { ConnectorSetupHeader } from '../connectors/connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
-import { teamsAddAgainNote } from './bot-teams-copy'
+import { teamsAddAgainNote, teamsFilesUpdateNote } from './bot-teams-copy'
 import { TeamsAdminMessage, TeamsSaveFileButton } from './TeamsSetupParts'
 
 const TEAMS = { id: 'teams', Icon: TeamsIcon } as const
@@ -16,10 +16,14 @@ const TEAMS = { id: 'teams', Icon: TeamsIcon } as const
 export function TeamsUpdateDialog({
   bot,
   companyId,
+  oldName,
+  files,
   onClose
 }: {
   bot: Bot
   companyId: string
+  oldName: boolean
+  files: boolean
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -45,19 +49,24 @@ export function TeamsUpdateDialog({
         }
       />
       <div className="space-y-4">
-        <p className="text-sm">
-          {t(
-            'bots.teams.update.how',
-            'Teams still shows the old name. Your Teams admin updates it with this file.'
-          )}
-        </p>
+        {oldName ? (
+          <p className="text-sm">
+            {t(
+              'bots.teams.update.how',
+              'Teams still shows the old name. Your Teams admin updates it with this file.'
+            )}
+          </p>
+        ) : null}
         <TeamsAdminMessage
           text={() =>
-            t(
-              'bots.teams.update.message',
-              'Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.',
-              { name }
-            )
+            [
+              t(
+                'bots.teams.update.message',
+                'Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.',
+                { name }
+              ),
+              ...(files ? [teamsFilesUpdateNote(name)] : [])
+            ].join('\n')
           }
         />
         <p className="text-sm text-muted-foreground">{teamsAddAgainNote(name)}</p>

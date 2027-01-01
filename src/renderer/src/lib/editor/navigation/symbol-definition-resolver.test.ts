@@ -277,13 +277,13 @@ describe('import-path-resolver', () => {
 
     // Suffix-specific TypeScript ESM swaps (.mjs -> .mts, .cjs -> .cts) and file-before-dir order.
     expect(buildRelativeImportCandidates('src/a.ts', './codec.mjs', 'ecmascript')).toEqual([
-      'src/codec.mjs',
       'src/codec.mts',
+      'src/codec.mjs',
       'src/codec.d.mts'
     ])
     expect(buildRelativeImportCandidates('src/a.ts', './codec.cjs', 'ecmascript')).toEqual([
-      'src/codec.cjs',
       'src/codec.cts',
+      'src/codec.cjs',
       'src/codec.d.cts'
     ])
     const widgetCandidates = buildRelativeImportCandidates('src/a.ts', './widgets', 'ecmascript')
