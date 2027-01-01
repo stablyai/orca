@@ -211,20 +211,6 @@ export async function changeBotToolServers(
   return changeSnapshot(folder, changeServers, { expectedVersion, rename, credentials })
 }
 
-/**
- * Throws what a change would throw in a folder that takes no writes. It saves the file as it is,
- * since asking for permissions answers wrong on Windows.
- */
-export function assertBotToolsWritable(folder: string): Promise<void> {
-  return botToolCredentialsTransaction(folder, async () => {
-    const { text } = await readMigratedSnapshot(folder)
-    if (text !== null) {
-      const options = { mode: 0o600, credential: true }
-      writeFileAtomicallyIfUnchanged(botToolsPath(folder), text, text, options)
-    }
-  })
-}
-
 /** A server to write; with `extras`, they replace the ones its entry kept. */
 type BotToolChange = { server: BotToolServer; extras?: Record<string, unknown> }
 

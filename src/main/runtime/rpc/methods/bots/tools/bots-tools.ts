@@ -38,7 +38,7 @@ import { forgetBotTools, removeBotTool } from '../../../../../bots/tools/bot-too
 import {
   botToolSignInStatus,
   connectBotTool,
-  endBotToolSignIns,
+  forgetBotToolSignIns,
   finishBotToolSignIn
 } from '../../../../../bots/tools/bot-tools-sign-in'
 import {
@@ -139,7 +139,7 @@ export async function forgetDeletedBotTools(
   servers?: readonly BotToolServer[]
 ): Promise<void> {
   const warn = (message: string) => (error: unknown) => console.warn(message, error)
-  await endBotToolSignIns(bot.id)
+  forgetBotToolSignIns(bot.id)
   forgetBotToolsEpoch(botHomeFolder(bot))
   await botToolsHome(runtime, bot)
     .then((home) => forgetBotTools(servers ? { ...home, folder: botsRootFolder() } : home, servers))
@@ -278,7 +278,7 @@ export const BOT_TOOLS_METHODS = [
       const server = await notifyAfterToolWrite(context, bot, () =>
         updateBotTool(cli, params.name, params.version, params.config)
       )
-      await endBotToolSignIns(bot.id, params.name)
+      forgetBotToolSignIns(bot.id, params.name)
       return { tool: botOwnTool(server, cli.folder) }
     }
   }),
@@ -291,10 +291,8 @@ export const BOT_TOOLS_METHODS = [
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
-      const endSignIns = () => endBotToolSignIns(bot.id, params.name)
-      await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name, endSignIns))
-      // A Connect asked for while it was being removed.
-      await endSignIns()
+      await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name))
+      forgetBotToolSignIns(bot.id, params.name)
       return { removed: params.name }
     }
   }),
