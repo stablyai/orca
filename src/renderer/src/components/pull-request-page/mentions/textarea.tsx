@@ -1,6 +1,7 @@
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { replaceTextareaText } from '@/lib/text-input/replace-textarea-text'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
@@ -173,7 +174,7 @@ export function MentionTextarea({
               setActiveIndex((current) => (current - 1 + suggestions.length) % suggestions.length)
               return
             }
-            if (event.key === 'Enter' || event.key === 'Tab') {
+            if ((event.key === 'Enter' || event.key === 'Tab') && !isScreenSubmitShortcut(event)) {
               event.preventDefault()
               insertMention(suggestions[activeIndex] ?? suggestions[0])
               return
