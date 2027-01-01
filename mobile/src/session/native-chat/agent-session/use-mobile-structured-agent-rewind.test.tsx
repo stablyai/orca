@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionMutationCallResult } from './mobile-structured-agent-session-rpc'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 

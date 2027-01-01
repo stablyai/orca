@@ -75,6 +75,7 @@ export class AgentModelCatalogStore {
   )
   // Changed launch commands/env invalidate catalogs until rediscovery.
   private readonly inputs: AgentModelCatalogInputs
+  captureCatalogInputs = () => this.inputs.capture()
   private readonly dueEntries = new Set<string>()
   private readonly partialAttempts = new Map<string, { agent: string; at: number }>()
   private readonly retirementRevisions = new Map<string, number>()
@@ -101,6 +102,7 @@ export class AgentModelCatalogStore {
       retireAgent: (agent) => this.expireFailures(agent),
       invalidateVerification: (fingerprint) =>
         invalidateAgentModelCatalogVerification(this.lifetimeState(), fingerprint),
+      save: (entry) => this.persistence?.save(() => [...this.entries.values()], [entry]),
       cap: AGENT_MODEL_CATALOG_MAX_ENTRIES
     })
     this.efforts = createAgentModelEffortDiscovery({
@@ -198,8 +200,9 @@ export class AgentModelCatalogStore {
     this.failures.expireAgent(agent)
   }
 
-  observeInputs = (fingerprint: string, stamp: string | undefined): void =>
+  observeInputs = (fingerprint: string, stamp: string | undefined): void => {
     this.inputs.observeInputs(fingerprint, stamp)
+  }
 
   refreshInputs = (userInitiated: boolean): void => this.inputs.refreshInputs(userInitiated)
 
@@ -244,7 +247,8 @@ export class AgentModelCatalogStore {
     return entry
   }
 
-  private readonly lifetimeState = () => ({
+  private readonly lifetimeState = (startedAt?: number) => ({
+    startedAt,
     entries: this.entries,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,
@@ -253,9 +257,7 @@ export class AgentModelCatalogStore {
     efforts: this.efforts,
     now: this.now,
     persistenceTtlMs: this.persistenceTtlMs,
-    inputStampFor: (fingerprint: string) => this.inputs.stampFor(fingerprint),
-    hydrateStamp: (fingerprint: string, stamp: string) =>
-      this.inputs.hydrateStamp(fingerprint, stamp),
+    inputs: this.inputs,
     persistence: this.persistence,
     evict: () => this.evictOverCap(),
     notify: (fingerprint: string) => this.listingWaiters.notify(fingerprint)
@@ -280,6 +282,7 @@ export class AgentModelCatalogStore {
     selectedModel?: string
   ): Promise<AgentModelCatalogEntry | null> {
     this.isListing(fingerprint)
+    const startedAt = agent === 'dsh' ? this.now() : undefined
     return refreshAgentModelCatalogListing({
       fingerprint,
       agent,
@@ -291,12 +294,15 @@ export class AgentModelCatalogStore {
       budget,
       refreshes: this.refreshes,
       listingWaiters: this.listingWaiters,
-      hydrateStamp: (stamp) => this.inputs.hydrateStamp(fingerprint, stamp),
+      hydrateStamp: (stamp) => this.inputs.hydrateStamp(fingerprint, stamp, true),
       failed: (error) =>
         recordAgentModelCatalogListingFailure(this.lifetimeState(), fingerprint, agent, error),
-      writeSuccess: (...args) => this.writeSuccess(...args)
+      writeSuccess: createAgentModelCatalogSuccessWriter(() => this.lifetimeState(startedAt))
     })
   }
+
+  listingInvalidation = (key: string): AbortSignal | undefined =>
+    this.refreshes.get(key)?.invalidated.signal
 
   flushProgress = (key: string): void => this.refreshes.get(key)?.flush()
 
@@ -330,7 +336,11 @@ export class AgentModelCatalogStore {
       return false
     }
     const entry = this.entries.get(fingerprint)
-    return !this.partialAttempts.has(fingerprint) && (!entry || this.isStale(entry))
+    const retryAt = entry?.startupFallback?.retryAt
+    return (
+      !this.partialAttempts.has(fingerprint) &&
+      (!entry || this.isStale(entry) || (retryAt !== undefined && this.now() >= retryAt))
+    )
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */

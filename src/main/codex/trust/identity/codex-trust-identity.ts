@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import { foldWslUncPathCaseInsensitiveParts } from '../../../../shared/file-access/wsl-paths'
+import { foldWslUncPathCaseInsensitiveParts } from '#shared/file-access/wsl-paths'
 import type {
   CodexEventLabel,
   CodexHookPosition,
@@ -200,7 +200,7 @@ export function normalizeCodexTrustProjectRevocationPath(projectPath: string): s
   return usesWindowsCodexPathSeparators(projectPath) ? normalized.toLowerCase() : normalized
 }
 
-export type ParsedCodexTrustKey = {
+type ParsedCodexTrustKey = {
   sourcePath: string
   eventLabel: CodexEventLabel
   groupIndex: number

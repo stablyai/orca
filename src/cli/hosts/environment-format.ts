@@ -1,4 +1,4 @@
-import type { PublicKnownRuntimeEnvironment } from '../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 export function formatEnvironmentList(result: {
   environments: PublicKnownRuntimeEnvironment[]
@@ -19,7 +19,7 @@ export function formatEnvironment(environment: PublicKnownRuntimeEnvironment): s
     `id: ${environment.id}`,
     `name: ${environment.name}`,
     `runtimeId: ${environment.runtimeId ?? 'unknown'}`,
-    `lastUsedAt: ${environment.lastUsedAt ?? 'never'}`,
+    `lastUsedAt: ${environment.lastUsedAt === null ? 'never' : (new Date(environment.lastUsedAt).toJSON() ?? environment.lastUsedAt)}`,
     `preferredEndpointId: ${environment.preferredEndpointId}`,
     ...environment.endpoints.map(
       (endpoint) => `endpoint: ${endpoint.id} ${endpoint.kind} ${endpoint.endpoint}`

@@ -1,8 +1,8 @@
 import type {
   GitHubProjectOwnerType,
   GitHubProjectRow
-} from '../../../shared/github/projects/project-types'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+} from '#shared/github/projects/project-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
 import { driftError, unsupportedItemFieldsFromErrors } from './project-error-classification'

@@ -1,14 +1,14 @@
-import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
-import type { MigrationUnsupportedPtyEntry } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { LegacyPaneKeyAliasEntry } from '#shared/orca-profiles/persisted-state-types'
+import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   canRegisterPaneKeyAlias,
   isOpaqueRemintedPaneKey
-} from '../../../shared/workspace-layout/pane-key-alias'
+} from '#shared/workspace-layout/pane-key-alias'
 import {
   isTerminalLeafId,
   parseLegacyNumericPaneKey,
   parsePaneKey
-} from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/stable-pane-id'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 
 export function legacyMigrationUnsupportedRowsToAliasEntries(

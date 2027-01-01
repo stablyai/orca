@@ -65,7 +65,8 @@ describe('daemons outside the inventory', () => {
           mayUnaskedDaemonRunSessions(runtimeDir({ 'daemon-v5.pid': torn }), new Set())
         ).resolves.toBe(true)
       }
-      expect(kill).not.toHaveBeenCalled()
+      // Other test files share this process and may probe their own pids.
+      expect(kill).not.toHaveBeenCalledWith(exited, expect.anything())
     } finally {
       kill.mockRestore()
     }

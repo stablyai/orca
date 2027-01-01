@@ -2,14 +2,18 @@ import type { WebContents } from 'electron'
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
-import { commitGuestMouseEvent } from '../debugger/guest-cdp-command'
+import { commitGuestMouseEvent, sendGuestCdpCommand } from '../debugger/guest-cdp-command'
+import { runWithRemoteCliPageAdmission } from '../../routing/input-ownership/remote-cli-page-admission'
+import { noteClientFrameSession } from './guest-frame-input-sessions'
+import { releaseHeldPageInput } from './held-page-input-release'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 
 const QUAD = [100, 100, 300, 100, 300, 200, 100, 200]
 
 /** A desktop tab whose only frame is cross-site; detaching the debugger or removing the frame ends its session. */
-function desktopTabWithCrossSiteFrame() {
+function desktopTabWithCrossSiteFrame({ hasDraggable = false } = {}) {
   const mouseEvents: string[] = []
+  let interceptsDrags = false
   let attached = false
   let removed = false
   let answersOwnerCheck = true
@@ -36,6 +40,17 @@ function desktopTabWithCrossSiteFrame() {
       case 'Input.dispatchMouseEvent':
         mouseEvents.push(
           `${sessionId ? 'frame' : 'page'} ${String(params.type)} ${String(params.x)},${String(params.y)} buttons=${String(params.buttons)}`
+        )
+        if (hasDraggable && interceptsDrags && sessionId && params.type === 'mouseMoved') {
+          guestDebugger.emit('message', {}, 'Input.dragIntercepted', { data: { items: [] } })
+        }
+        return {}
+      case 'Input.setInterceptDrags':
+        interceptsDrags = params.enabled === true
+        return {}
+      case 'Input.dispatchDragEvent':
+        mouseEvents.push(
+          `${sessionId ? 'frame' : 'page'} ${String(params.type)} ${String(params.x)},${String(params.y)}`
         )
         return {}
       case 'Target.getTargets':
@@ -120,6 +135,34 @@ it('keeps a held drag in its cross-site frame when each event attaches the debug
   ])
 })
 
+// Left to Chromium, this drag goes to the OS, waits there for the user's mouse and keeps Orca from quitting.
+it('delivers a drag that a client starts on the session of a cross-site frame', async () => {
+  const { guest, mouseEvents } = desktopTabWithCrossSiteFrame({ hasDraggable: true })
+  const lease = acquireElectronDebugger(guest)
+  noteClientFrameSession(guest, 'Target.attachedToTarget', {
+    sessionId: 'frame-1',
+    targetInfo: { targetId: 'embed' }
+  })
+  for (const event of [
+    { type: 'mousePressed', x: 10, y: 20, buttons: 1 },
+    { type: 'mouseMoved', x: 50, y: 20, buttons: 1 },
+    { type: 'mouseMoved', x: 80, y: 20, buttons: 1 },
+    { type: 'mouseReleased', x: 80, y: 20, buttons: 0 }
+  ]) {
+    const params = { ...event, button: 'left' }
+    await sendGuestCdpCommand(guest, 'Input.dispatchMouseEvent', params, 'frame-1')
+  }
+  lease.release()
+  expect(mouseEvents).toEqual([
+    'frame mousePressed 10,20 buttons=1',
+    'frame mouseMoved 50,20 buttons=1',
+    'frame dragEnter 50,20',
+    'frame dragOver 80,20',
+    'frame drop 80,20',
+    'frame mouseReleased 80,20 buttons=0'
+  ])
+})
+
 it('keeps a drag on the page when a wheel lands in a cross-site frame', async () => {
   const tab = desktopTabWithCrossSiteFrame()
   await sendEachWithItsOwnLease(tab, [
@@ -187,4 +230,40 @@ it('sends no press to the page when it cannot tell whether the pressed frame was
   } finally {
     vi.useRealTimers()
   }
+})
+
+// #81461: sent anywhere else, the release leaves the button down in the frame that took the press.
+it('releases a revoked host press in its own frame after a later press outside it', async () => {
+  const { guest, mouseEvents } = desktopTabWithCrossSiteFrame()
+  const lease = acquireElectronDebugger(guest)
+  const press = (x: number, button: string, buttons: number): Promise<unknown> =>
+    sendGuestCdpCommand(guest, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y: 120,
+      button,
+      buttons
+    })
+  const host = new AbortController()
+  const { promise: released, resolve } = Promise.withResolvers<void>()
+  await runWithRemoteCliPageAdmission(
+    guest.id,
+    () => {},
+    () => press(110, 'left', 1),
+    {
+      hostRevoked: host.signal,
+      releaseHeld: (release) =>
+        releaseHeldPageInput(guest, release, async () => () => {}).finally(resolve)
+    }
+  )
+  await press(10, 'right', 2)
+  mouseEvents.length = 0
+
+  host.abort()
+  await released
+  expect(mouseEvents).toEqual([
+    'frame mouseReleased -1,-1 buttons=0',
+    'frame mouseMoved -1,-1 buttons=0'
+  ])
+  lease.release()
 })

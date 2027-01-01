@@ -3,8 +3,8 @@ import { dirname } from 'node:path'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/file-access/cross-platform-path'
+import { errorMessage } from '#shared/errors/error-message'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { publishSessionMarker } from '../codex-session-marker-publication'
 import {
@@ -27,7 +27,7 @@ import {
   readProcessedHealThreads,
   type ProcessedHealThreads
 } from './codex-session-index-heal-ledger-read'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
 const TARGET_BYTES = Buffer.from('target')
@@ -36,7 +36,7 @@ const COPY_BYTES = Buffer.from('copy')
 const EXISTING_BYTES = Buffer.from('existing')
 
 // Bump after semantics changes to retry outcomes recorded under older versions.
-export const CODEX_SESSION_INDEX_HEAL_VERSION = 3
+const CODEX_SESSION_INDEX_HEAL_VERSION = 3
 
 // Daily probes detect CLI upgrades without spawning on every startup.
 const HEAL_UNSUPPORTED_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -61,7 +61,7 @@ export type PendingHealThread = {
   rolloutPath: string
 }
 
-export type HealMarkerSummary = {
+type HealMarkerSummary = {
   healedThreads: number
   missingThreads: number
   failedThreads: number

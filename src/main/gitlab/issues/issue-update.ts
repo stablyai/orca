@@ -1,8 +1,13 @@
-import type { GitLabIssueUpdate } from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { GitLabIssueUpdate } from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import {
+  getGlabKnownHosts,
+  glabRunKey,
+  type LocalGitExecOptions
+} from '../projects/gitlab-known-host-probe'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import {
   glabHostEnvOptions,
@@ -10,15 +15,16 @@ import {
   glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import { resolveIssueSource } from './gitlab-issue-source-resolution'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import {
   codeHostFailure,
   combinedClassifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/source-control/code-host-failure-copy'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Mutate the preference-selected project so equal origin/upstream issue numbers cannot retarget edits. */
 export async function updateIssue(
@@ -30,22 +36,27 @@ export async function updateIssue(
   projectRefOverride?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const projectRef =
-    projectRefOverride ??
-    (
-      await resolveIssueSource(
+  const projectRef = projectRefOverride
+    ? await resolveAuthorizedGlabProjectRef(
         repoPath,
-        preference,
-        await getGlabKnownHosts(connectionId, localGitOptions),
+        projectRefOverride,
         connectionId,
         localGitOptions
       )
-    ).source
+    : (
+        await resolveIssueSource(
+          repoPath,
+          preference,
+          await getGlabKnownHosts(connectionId, localGitOptions),
+          connectionId,
+          localGitOptions
+        )
+      ).source
   if (!projectRef) {
     return codeHostFailure('gitlab.projectUnresolved')
   }
 
-  const repoFlag = projectRef.path
+  const repoFlag = glabRepoFlag(projectRef, glabRunKey(repoPath, connectionId, localGitOptions))
   const errors: ClassifiedError[] = []
 
   if (updates.state) {
@@ -71,10 +82,10 @@ export async function updateIssue(
       await glabExecFileAsync(
         [
           'api',
-          ...glabHostnameArgs(projectRef, connectionId),
+          ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
           '-X',
           'PUT',
-          `projects/${encodedProject(repoFlag)}/issues/${issueNumber}`,
+          `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`,
           '-f',
           `description=${updates.body}`
         ],

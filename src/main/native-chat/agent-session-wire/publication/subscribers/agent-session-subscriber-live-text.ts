@@ -1,10 +1,10 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
-import { textExtends } from '../../../../../shared/agent-session/view/live-read/agent-session-text-append'
+import { textExtends } from '#shared/agent-session/view/live-read/agent-session-text-append'
 import { isAppendOnlyLiveRow } from '../../journal-ingress/structured-agent-session-live-text-rows'
 import { hostWorkFields } from './agent-session-subscriber-host-work'
 export {
@@ -73,7 +73,7 @@ function sameSentForm(row: SubscriberLiveRow | undefined, sent: AgentJournalRend
 }
 
 /** Record live rows a durable frame already carried, so the next live frame skips them. */
-export function noteSubscriberLiveRow(subscriber: Subscriber) {
+function noteSubscriberLiveRow(subscriber: Subscriber) {
   return (source: AgentJournalRenderItem, sent: AgentJournalRenderItem, bytes: number): void => {
     const row = { source, sent, bytes }
     ;(subscriber.liveSent ??= new Map()).set(source.itemId, row)
@@ -308,10 +308,14 @@ export async function publishSubscriberLiveText(
       // An unchanged row keeps its object, so a row this subscriber already has is not rebuilt.
       // Other agents' timeline rows go whole, as before; only reply rows take the reader's bounds.
       const bounded = isAppendOnlyLiveRow(source)
-      const row =
+      let row =
         prior?.source === source
           ? prior
           : liveRow(prior, source, bounded ? form : wholeRowForm, bounded ? maxBytes : Infinity)
+      // Past a phone's frame a whole row is shortened once here, not again every window.
+      if (subscriber.boundedFrames && !fitsBoundedFrame(subscriber, row.bytes)) {
+        row = liveRow(prior, source, form, maxBytes)
+      }
       rows.push(row)
       noteShortenedRow(subscriber, row)
       if (row !== prior && !sameSentForm(prior, row.sent)) {

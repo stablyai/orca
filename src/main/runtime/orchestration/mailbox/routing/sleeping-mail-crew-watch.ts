@@ -1,11 +1,11 @@
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   sessionCrewChanges,
   type CrewChanges,
   type CrewInvalidation
 } from '../../crew/crew-changes'
 import { sleepingMailChangeScope } from './sleeping-mail-change-scope'
-import { toSshExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 
 type SleepingMailScope = { mailboxes: Iterable<string>; panes: Iterable<string> }
 

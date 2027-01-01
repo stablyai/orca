@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { win32 as pathWin32 } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../../shared/shell/launch/windows-environment-expansion'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
 import {
   loadWindowsNativeRegistry,
   WINDOWS_REG_EXPAND_SZ,
@@ -46,7 +46,7 @@ function readWindowsPathValue(env: NodeJS.ProcessEnv): string {
     .join(pathWin32.delimiter)
 }
 
-export function getPathExecutableCandidates(
+function getPathExecutableCandidates(
   envs: readonly NodeJS.ProcessEnv[],
   executable: string
 ): string[] {
@@ -63,7 +63,7 @@ export function getPathExecutableCandidates(
   return candidates
 }
 
-export type PwshInstallRoots = {
+type PwshInstallRoots = {
   programFiles: string[]
   perUser: string | undefined
   windowsApps: string | undefined

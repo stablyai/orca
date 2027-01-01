@@ -1,4 +1,4 @@
-import { localWorktreeIdentityKey } from '../../../shared/worktree/id'
+import { localWorktreeIdentityKey } from '#shared/worktree/id'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 
 const NO_REMOVALS: ReadonlyMap<string, WorktreeRemovalRecord> = new Map()

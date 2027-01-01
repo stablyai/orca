@@ -275,8 +275,11 @@ function esbuildResult(options, output, modules) {
   return { errors: [], warnings: [], outputFiles, metafile: { inputs, outputs } }
 }
 
-/** `moduleGroups`: modules (real paths) to keep in one chunk each; `lazyRouteModule`: matches the module that lazily imports the routes. */
-export async function build(options, { moduleGroups = [], lazyRouteModule } = {}) {
+/**
+ * `moduleGroups`: modules (real paths) to keep in one chunk each; `lazyRouteModule`: matches the module that
+ * lazily imports the routes; `evalModules`: matches boot modules to keep in a chunk of their own.
+ */
+export async function build(options, { moduleGroups = [], lazyRouteModule, evalModules } = {}) {
   const groupOf = new Map(
     moduleGroups.flatMap((group, index) => group.map((id) => [id, `group-${index}`]))
   )
@@ -292,7 +295,13 @@ export async function build(options, { moduleGroups = [], lazyRouteModule } = {}
     cwd: options.absWorkingDir,
     input: { [options.entryNames]: options.entryPoints[0] },
     platform: 'browser',
-    logLevel: 'silent',
+    logLevel: 'warn',
+    // Rolldown only warns and leaves a `require` that throws on the phone; it skips ones inside a try.
+    onLog(_level, log) {
+      if (log.code === 'UNRESOLVED_IMPORT') {
+        throw new Error(log.message)
+      }
+    },
     // Off: it folds shared modules into the entry, so chunks import it back and form cycles.
     experimental: { chunkOptimization: false },
     plugins: [plugin],
@@ -323,6 +332,7 @@ export async function build(options, { moduleGroups = [], lazyRouteModule } = {}
       codeSplitting: {
         includeDependenciesRecursively: false,
         groups: [
+          ...(evalModules ? [{ name: 'eval', test: evalModules, priority: 3 }] : []),
           {
             name: 'boot',
             tags: ['$initial'],

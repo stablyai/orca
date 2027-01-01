@@ -1,11 +1,11 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { GitHubCommentResult } from '../../../../../shared/github/comments/comment-types'
+import type { GitHubCommentResult } from '#shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
-import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { withBoundedCacheEntry } from '../cache/cache-policy'
 import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
@@ -30,16 +30,16 @@ export const createConversationCommentActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
       const requestContext = getGitHubWorkItemRequestContext(
         get(),
         getGitHubSourceTarget(get(), repo, options?.sourceContext),
@@ -49,7 +49,7 @@ export const createConversationCommentActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc(
+          ? await callRememberedRuntimeWrite(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addIssueComment',
               {

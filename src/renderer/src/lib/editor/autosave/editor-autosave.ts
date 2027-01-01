@@ -1,12 +1,13 @@
+import { fileMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { joinGitFilePath, joinPath } from '@/lib/path'
-import { areLocalWindowsWslPathAliases } from '../../../../../shared/file-access/wsl-path-aliases'
+import { areLocalWindowsWslPathAliases } from '#shared/file-access/wsl-path-aliases'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS,
   MAX_EDITOR_AUTO_SAVE_DELAY_MS,
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
-} from '../../../../../shared/editor/saving/editor-auto-save-delay'
+} from '#shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
@@ -44,10 +45,11 @@ export type EditorPathMutationTarget = {
   }
 }
 
-export type EditorSaveQuiesceTarget =
+type EditorSaveQuiesceTarget =
   | {
       fileId: string
       /** Don't Save: no flush, and autosave held until the release runs. */ discard?: true
+      /** Flushes, then holds autosave until the release runs. */ hold?: true
     }
   | EditorPathMutationTarget
 
@@ -55,7 +57,7 @@ export type EditorSaveQuiesceDetail = EditorSaveQuiesceTarget & {
   claim: () => void
   resolve: () => void
   reject?: (message: string) => void
-  /** A path or discard quiesce holds autosave of that file in every workspace until this release runs. */
+  /** A path, discard or `hold` quiesce holds autosave of that file in every workspace until this release runs. */
   onHold?: (release: () => void) => void
 }
 
@@ -66,13 +68,16 @@ export type EditorSaveFileTarget = {
   overwrite?: true
   /** Only the user's confirmation to replace a non-UTF-8 file's unreadable characters sets this. */
   convertToUtf8?: true
+  /** A save made for Stage: refused when the file is gone, so it cannot undo a deletion. */
+  beforeStage?: true
 }
 
 export type EditorSaveAndCloseDetail = {
   fileId: string
   tabId?: string
+  pinConfirmed?: boolean
   /** Called at once when the tab stays open, so a waiting dialog needn't time out. */
-  onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved') => void
+  onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved' | 'edited') => void
   /** Set when only the window closes: called once nothing here is left to save, and the tab stays open. */
   onSavedOpen?: () => void
 }
@@ -93,6 +98,7 @@ export type EditorFileSavedDetail = {
 export type EditorRequestFileCloseDetail = {
   fileId: string
   tabId?: string
+  pinConfirmed?: boolean
   /** Runs once the file actually closes — after save or discard, never on cancel. */
   onClosed?: () => void
 }
@@ -125,6 +131,7 @@ export function isAutosaveSuspendedForFile(
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
+    fileMemberReason(state, file) !== null ||
     file.pendingOwnerMigration === true ||
     isEditDroppedOnClose(file.id) ||
     isAutosavePausedForNonUtf8File(file, state)
@@ -240,7 +247,7 @@ export async function requestEditorFileSave(target: EditorSaveFileTarget): Promi
 
 export function requestEditorFileClose(
   fileId: string,
-  options?: Pick<EditorRequestFileCloseDetail, 'onClosed' | 'tabId'>
+  options?: Omit<EditorRequestFileCloseDetail, 'fileId'>
 ): void {
   window.dispatchEvent(
     new CustomEvent<EditorRequestFileCloseDetail>(ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT, {

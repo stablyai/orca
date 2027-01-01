@@ -93,13 +93,31 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       ).catch(console.error)
     },
     sidebarBotsHeight: null,
+    sidebarBotsHeightIsExact: false,
     sidebarThreadsHeight: null,
-    setSidebarSectionHeights: ({ bots, threads }) => {
+    sidebarThreadsSizedWithoutProjects: false,
+    setSidebarSectionHeights: ({
+      bots,
+      threads,
+      botsHeightIsExact,
+      threadsSizedWithoutProjects
+    }) => {
+      const saved = get()
+      const isExact = botsHeightIsExact ?? saved.sidebarBotsHeightIsExact
+      const sizedWithoutProjects =
+        threadsSizedWithoutProjects ?? saved.sidebarThreadsSizedWithoutProjects
       const heights = {
         ...(bots === undefined ? {} : { sidebarBotsHeight: normalizeSidebarBotsHeight(bots) }),
         ...(threads === undefined
           ? {}
-          : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) })
+          : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) }),
+        // Kept in the same write: each desktop write echoes every saved height back.
+        ...(isExact === saved.sidebarBotsHeightIsExact
+          ? {}
+          : { sidebarBotsHeightIsExact: isExact }),
+        ...(sizedWithoutProjects === saved.sidebarThreadsSizedWithoutProjects
+          ? {}
+          : { sidebarThreadsSizedWithoutProjects: sizedWithoutProjects })
       }
       window.api.ui.set(heights).catch(console.error)
       set(heights)

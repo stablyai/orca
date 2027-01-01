@@ -1,10 +1,15 @@
-import { isUnresolvedSshHostAlias, normalizeBitbucketRemoteHost } from './git-remote-host-alias'
+import {
+  isUnresolvedSshHostAlias,
+  normalizeBitbucketRemoteHost,
+  normalizeForgeWebHost
+} from './git-remote-host-alias'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type GitRemoteIdentity = {
   canonicalKey: string
   remoteName: string
   remoteUrl: string
-  /** Set when an SSH remote's web UI is not at `https://<host>`. */
+  /** Set when an SSH remote's web UI is not at `https://<host>`, or confirms a dotless host. */
   webOrigin?: string
 }
 
@@ -40,7 +45,9 @@ export function matchGitRemoteKeyParts(
   if (identity.host === target.host) {
     return true
   }
-  return isUnresolvedSshHostAlias(identity.host) ? 'unknown' : false
+  return !identity.host.startsWith('[') && isUnresolvedSshHostAlias(identity.host)
+    ? 'unknown'
+    : false
 }
 
 type GitRemoteEntry = {
@@ -61,20 +68,158 @@ function normalizeRemoteHost(host: string): string {
   return normalizeBitbucketRemoteHost(host)
 }
 
+/** Git also accepts `[host]`, `[host:port]`, and `[user@host:port]`; every form gets the key of its ssh:// URL. */
+export function unwrapBracketedScpHost(host: string): string {
+  if (!host.startsWith('[')) {
+    return host
+  }
+  const withoutUser = host.replace(/^\[[^@\s:/\\]+@/, '[')
+  try {
+    return new URL(`ssh://${withoutUser}`).hostname
+  } catch {
+    return withoutUser.replace(/^\[|(?::\d+)?\]$/g, '')
+  }
+}
+
+type ParsedScpRemote = {
+  user: string | null
+  host: string
+  port?: number
+  path: string
+}
+
+function parseBracketedScpHostAndPort(inner: string): { host: string; port?: number } | null {
+  if (!inner.includes(':')) {
+    return { host: inner }
+  }
+  try {
+    const parsed = new URL(`ssh://[${inner}]`)
+    if (parsed.hostname.startsWith('[')) {
+      return { host: parsed.hostname }
+    }
+  } catch {
+    // Non-IPv6 bracketed authorities carry `host:port`, such as `[ssh.github.com:443]`.
+  }
+  // URL rejects IPv6 zone ids, such as `[fe80::1%en0]`, which git passes to ssh.
+  if (/^[\da-f:.]+%/i.test(inner)) {
+    return { host: inner }
+  }
+  const portMatch = /^([^:\s/\\]+):(\d+)$/.exec(inner)
+  if (!portMatch) {
+    return null
+  }
+  const port = Number(portMatch[2])
+  return port >= 1 && port <= 65_535 ? { host: portMatch[1], port } : null
+}
+
+/** Parses Git's SCP-like SSH remotes, including bracketed `[host:port]`, `[user@host:port]`, and IPv6 `[addr]` forms. */
+export function parseScpRemoteUrl(
+  remoteUrl: string,
+  { allowSpacesInPath = false }: { allowSpacesInPath?: boolean } = {}
+): ParsedScpRemote | null {
+  const trimmed = remoteUrl.trim()
+  if (!trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
+  const bracketedUser = /^([^\s:/[\]]+)@\[([^\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
+  const bracketed = bracketedUser
+    ? null
+    : /^\[(?:([^\s:/[\]]+)@)?([^@\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
+  let user: string | null
+  let host: string
+  let port: number | undefined
+  let path: string
+  if (bracketedUser || bracketed) {
+    const match = (bracketedUser ?? bracketed)!
+    const parsed = parseBracketedScpHostAndPort(match[2])
+    if (!parsed) {
+      return null
+    }
+    user = match[1] ?? null
+    host = parsed.host
+    port = parsed.port
+    path = match[3]
+  } else {
+    const plain = /^(?:([^\s:/[\]]+)@)?([^@[\s:/\\]+):(?!\/\/|:)(.+)$/.exec(trimmed)
+    if (!plain) {
+      return null
+    }
+    user = plain[1] ?? null
+    host = plain[2]
+    path = plain[3]
+  }
+  if (!allowSpacesInPath && /\s/.test(path)) {
+    return null
+  }
+  return { user, host, ...(port !== undefined ? { port } : {}), path }
+}
+
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
+}
+
+/** Mirror proxies put the upstream clone URL inside their own path (e.g. /https://github.com/org/repo). */
+export function hasEmbeddedUrlScheme(path: string): boolean {
+  return /(?:^|\/)(?:https?|ssh|git|git\+ssh|ssh\+git):(?:\/|$)/i.test(
+    decodeURIComponentOrOriginal(path)
+  )
 }
 
 function httpScheme(url: string): string | null {
   return /^(https?):\/\//i.exec(url.trim())?.[1]?.toLowerCase() ?? null
 }
 
-/** Only URLs with the same HTTP scheme can disagree on the port: one server uses different ports for SSH, HTTP and HTTPS. */
+const sshOver443Hosts = new Set(['ssh.github.com', 'altssh.gitlab.com', 'altssh.bitbucket.org'])
+
+// Public SSH aliases identify the forge's default web endpoint only.
+function cloneAliasKey(url: string, key: string): string | null {
+  if (httpScheme(url)) {
+    // Why: www.github.com and www.bitbucket.org serve the same repositories; clone accepts both spellings.
+    return (
+      normalizeGitRemoteUrl(url, { keepPort: true })?.replace(
+        /^www\.(?=(?:github\.com|bitbucket\.org)\/)/,
+        ''
+      ) ?? null
+    )
+  }
+  const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\//i.test(url.trim())
+    ? new URL(url.trim())
+    : parseScpRemoteUrl(url, { allowSpacesInPath: true })
+  if (!ssh) {
+    return null
+  }
+  const host = 'hostname' in ssh ? ssh.hostname : ssh.host
+  if (ssh.port && Number(ssh.port) !== 443 && sshOver443Hosts.has(host.toLowerCase())) {
+    return null
+  }
+  return key.replace(/^[^/]+/, normalizeForgeWebHost)
+}
+
+// Only these hosts are known to ignore case; a self-hosted server can hold Team/App and team/app.
+function foldForgePathCase(key: string): string {
+  return /^(?:github\.com|gitlab\.com|bitbucket\.org)\//.test(key) ? key.toLowerCase() : key
+}
+
 export function isSameCloneRemote(left: string, right: string): boolean {
+  // One server can use different ports for SSH, HTTP and HTTPS.
   const scheme = httpScheme(left)
   const keepPort = scheme !== null && scheme === httpScheme(right)
-  const key = normalizeGitRemoteUrl(left, { keepPort })
-  return key !== null && key === normalizeGitRemoteUrl(right, { keepPort })
+  const leftKey = normalizeGitRemoteUrl(left, { keepPort })
+  const rightKey = normalizeGitRemoteUrl(right, { keepPort })
+  if (!leftKey || !rightKey) {
+    return false
+  }
+  if (foldForgePathCase(leftKey) === foldForgePathCase(rightKey)) {
+    return true
+  }
+
+  const leftAlias = cloneAliasKey(left, leftKey)
+  const rightAlias = cloneAliasKey(right, rightKey)
+  return (
+    leftAlias !== null &&
+    rightAlias !== null &&
+    foldForgePathCase(leftAlias) === foldForgePathCase(rightAlias)
+  )
 }
 
 export function normalizeGitRemoteUrl(
@@ -89,10 +234,10 @@ export function normalizeGitRemoteUrl(
     return null
   }
 
-  const scpMatch = trimmed.includes('://') ? null : /^([^@\s:]+@)?([^:\s]+):(.+)$/.exec(trimmed)
-  if (scpMatch) {
-    const host = normalizeRemoteHost(scpMatch[2] ?? '')
-    const path = normalizeRemotePath(scpMatch[3] ?? '')
+  const scp = parseScpRemoteUrl(trimmed, { allowSpacesInPath: true })
+  if (scp) {
+    const host = normalizeRemoteHost(scp.host)
+    const path = normalizeRemotePath(scp.path)
     return host && path ? `${host}/${path}` : null
   }
 
@@ -147,15 +292,16 @@ function networkRemotesInPrimaryOrder(stdout: string) {
     })
 }
 
+export function deriveGitRemoteIdentities(stdout: string): GitRemoteIdentity[] {
+  return networkRemotesInPrimaryOrder(stdout).map(({ canonicalKey, name, url }) => ({
+    canonicalKey,
+    remoteName: name,
+    remoteUrl: url
+  }))
+}
+
 export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | null {
-  const selected = networkRemotesInPrimaryOrder(stdout)[0]
-  return selected
-    ? {
-        canonicalKey: selected.canonicalKey,
-        remoteName: selected.name,
-        remoteUrl: selected.url
-      }
-    : null
+  return deriveGitRemoteIdentities(stdout)[0] ?? null
 }
 
 /** The remote that plays origin's role when origin is missing or a local path, picked as project identity picks it. */

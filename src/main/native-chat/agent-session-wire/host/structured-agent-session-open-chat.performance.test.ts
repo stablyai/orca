@@ -3,9 +3,9 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { codexProviderHandleLink } from '../../../codex/structured/acquisition/codex-structured-owner-identity'
 import * as homes from '../../../codex/configuration/homes/codex-home-paths'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
@@ -212,12 +212,12 @@ it('opening an idle Codex chat does zero filesystem reads at N and 10N dated ses
     await expectIoAtScale(
       (size) => seedCodexOpen(size, false, io),
       async ({ host, sessionId, statusPublished }) => {
-        const revealed = await host.revealSession(sessionId)
+        const revealed = await host.reads.revealSession(sessionId)
         expect(revealed.readable).toBe(true)
         await statusPublished
         await vi.advanceTimersByTimeAsync(500)
       },
-      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 8 }, io, cleanup: (s) => s.cleanup() }
+      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 6 }, io, cleanup: (s) => s.cleanup() }
     )
   } finally {
     io.restore()
@@ -231,11 +231,11 @@ it('opening a Codex chat with a gone running turn does zero filesystem reads at 
     await expectIoAtScale(
       (size) => seedCodexOpen(size, true, io),
       async ({ host, sessionId, statusPublished }) => {
-        const revealed = await host.revealSession(sessionId)
+        const revealed = await host.reads.revealSession(sessionId)
         expect(revealed.readable).toBe(true)
         await statusPublished
       },
-      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 10 }, io, cleanup: (s) => s.cleanup() }
+      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 8 }, io, cleanup: (s) => s.cleanup() }
     )
   } finally {
     io.restore()

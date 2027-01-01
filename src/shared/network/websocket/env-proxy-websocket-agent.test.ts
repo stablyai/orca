@@ -519,9 +519,10 @@ describe('env-proxy-websocket-agent', () => {
       expect(hanging.connects).toHaveLength(1)
 
       // A direct dial that fails clears the skip and tries the proxy in the same dial.
-      const unreachable = dial('wss://relay.test:443/v1/host/control')
+      // A closed loopback port fails without a DNS lookup, which can take seconds on CI.
+      const unreachable = dial('wss://127.0.0.1:1/v1/host/control')
       unreachable.on('error', () => {})
-      await vi.waitFor(() => expect(hanging.connects).toHaveLength(2))
+      await vi.waitFor(() => expect(hanging.connects).toHaveLength(2), { timeout: 5_000 })
       unreachable.terminate()
       // And the next dial to the reachable host asks the proxy first again.
       const again = dial(reachable)

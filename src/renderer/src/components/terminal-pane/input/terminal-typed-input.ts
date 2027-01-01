@@ -6,7 +6,7 @@ import {
 
 const lastUntypedInput = new WeakMap<PtyTransport, { at: number | undefined; typedAt?: number }>()
 
-/** Last user input in the pane, looking past clicks and paths a drop pasted: neither is a typed draft. */
+/** When the user last typed into the current prompt, looking past clicks and paths a drop pasted; undefined once it was sent. */
 export function readTerminalTypedAt(
   tabId: string,
   leafId: string,
@@ -17,6 +17,17 @@ export function readTerminalTypedAt(
   return untyped && untyped.at === inputAt ? untyped.typedAt : inputAt
 }
 
+/** True when text typed since `typedAt` is still waiting in the prompt. */
+export function hasTerminalDraftSince(
+  tabId: string,
+  leafId: string,
+  transport: PtyTransport,
+  typedAt: number | undefined
+): boolean {
+  const current = readTerminalTypedAt(tabId, leafId, transport)
+  return current !== undefined && current !== typedAt
+}
+
 export function recordTerminalUntypedInput(
   tabId: string,
   leafId: string,
@@ -24,5 +35,15 @@ export function recordTerminalUntypedInput(
 ): void {
   const typedAt = readTerminalTypedAt(tabId, leafId, transport)
   recordTerminalUserInputForLeaf(tabId, leafId)
+  markLastTerminalInputUntyped(tabId, leafId, transport, typedAt)
+}
+
+/** For input already recorded as typing; `typedAt` is when the user last typed before it. */
+export function markLastTerminalInputUntyped(
+  tabId: string,
+  leafId: string,
+  transport: PtyTransport,
+  typedAt: number | undefined
+): void {
   lastUntypedInput.set(transport, { at: readTerminalUserInputAtForLeaf(tabId, leafId), typedAt })
 }

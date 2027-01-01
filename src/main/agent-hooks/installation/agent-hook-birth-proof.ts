@@ -1,12 +1,13 @@
 import {
+  AGENT_HOOK_WRITE_TARGETS,
   AGENT_HOOK_BIRTH_ADMISSION,
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../shared/onboarding/onboarding-state-types'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
-import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
+import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import type {
   LocalAgentHookFootprint,
   LocalAgentHookFootprintOptions
@@ -14,11 +15,12 @@ import type {
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
-export type AgentHookBirthCheckResult =
+type AgentHookBirthCheckResult =
   | { check: 'new'; check_reason: 'clean' }
   | { check: 'existing'; check_reason: 'orca_trace' | 'hooks_found' }
   | { check: 'unknown'; check_reason: 'unreadable' | 'timeout' | 'trace_unknown' }
 
+export const completedHookSetup = new WeakSet<object>()
 const birthCheckResults = new WeakMap<object, AgentHookBirthCheckResult>()
 export const agentHookBirthCheckResult = (store: object): AgentHookBirthCheckResult | undefined =>
   birthCheckResults.get(store)
@@ -105,6 +107,7 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
   const patch = { ...waiting }
   const barrier = pendingProof
   let decided = false
+  const clean = agentHookBirthCheckResult(store)?.check === 'new'
   try {
     await store.updateSettingsAndFlush(patch, {
       notifyListeners: true,
@@ -122,13 +125,16 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
           const cli = current.agentDefaultSurface !== 'chat'
           patch.agentStatusHooksEnabled = cli
           patch.agentHookAdmission = cli
-            ? { version: 3, phase: 'awaiting_launch' }
+            ? { version: 3, phase: clean ? 'awaiting_launch' : 'settled' }
             : { version: 3, phase: 'settled', autoOff: true }
         }
         return birth || decided
       },
       // Listeners must see the committed decision without the tentative-write hold.
       onCommitted: () => {
+        if (decided) {
+          completedHookSetup.add(store)
+        }
         if (pendingProof === barrier) {
           pendingProof = null
         }
@@ -153,6 +159,19 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
       reportAgentHookFailure('save', 'none', error)
     }
     throw error
+  }
+  if (decided && !clean && !patch.agentStatusHooksEnabled && !isHookStartupQuitting(store)) {
+    const { removeManagedAgentHooks } = await import('./managed-agent-hook-controls')
+    const launchSettings = store.getSettings?.()
+    if (
+      launchSettings?.agentHookAdmission?.version === 3 &&
+      launchSettings.agentHookAdmission.autoOff
+    ) {
+      await removeManagedAgentHooks({
+        agents: AGENT_HOOK_WRITE_TARGETS.filter((agent) => agent !== 'hermes'),
+        launchSettings
+      })
+    }
   }
   if (birth && !decided && setupClosed(store)) {
     await advanceAgentHookAdmission(store)
@@ -181,7 +200,7 @@ export function advanceAgentHookAdmission(
   )
 }
 
-export type BirthProofOptions = {
+type BirthProofOptions = {
   active?: boolean
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace
@@ -232,25 +251,25 @@ export function startAgentHookBirthProof(
   store: BirthProofStore,
   options: BirthProofOptions = {}
 ): Promise<void> | null {
-  if (store.getSettings?.().agentHookAdmission?.version === 3) {
-    return advanceAgentHookAdmission(store)
-  }
+  const phase = readAgentHookAdmissionPhase(store.getSettings?.())
+  const resumed = phase === 'waiting'
   if (
+    (phase && !resumed) ||
     options.active === false ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
-    !store.profileBornThisLoad
+    (!resumed && !store.profileBornThisLoad)
   ) {
     return null
   }
   const rootTrace = options.rootTrace ?? orcaRootTraceAtEntry()
-  if (rootTrace !== 'absent') {
+  if (!resumed && rootTrace !== 'absent') {
     birthCheckResults.set(
       store,
       rootTrace === 'present'
         ? { check: 'existing', check_reason: 'orca_trace' }
         : { check: 'unknown', check_reason: 'trace_unknown' }
     )
-    return null
+    return trackAgentHookBirthProof(Promise.resolve().then(() => commitAdmission(store, true)))
   }
   return trackAgentHookBirthProof(
     checkFootprint(options).then(async ({ footprint, timedOut }) => {
@@ -266,9 +285,7 @@ export function startAgentHookBirthProof(
             ? { check: 'existing', check_reason: 'hooks_found' }
             : { check: 'unknown', check_reason: timedOut ? 'timeout' : 'unreadable' }
       )
-      if (footprint === 'absent') {
-        await commitAdmission(store, true)
-      }
+      await commitAdmission(store, !resumed)
     })
   )
 }

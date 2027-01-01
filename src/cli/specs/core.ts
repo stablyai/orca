@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import { WORKTREE_LISTING_SCOPE_NOTES } from './worktree-listing-scope-notes'
 import { WORKTREE_CREATE_COMMAND_SPEC } from './worktree-create'
 import { WORKTREE_SET_COMMAND_SPEC } from './worktree-set'
@@ -75,15 +75,16 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['worktree', 'activate'],
-    summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
+    summary: 'Ask Orca to open a worktree, waking a sleeping recipe VM behind it',
     rootHelp: {
       section: 'Worktrees',
-      summary: 'Ask its host to open a worktree, waking a sleeping recipe VM'
+      summary: 'Ask Orca to open a worktree, waking a sleeping recipe VM'
     },
     usage: 'orca worktree activate --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
       'With --environment naming a recipe VM that is asleep, Orca on this computer wakes the VM first and waits for it.',
+      "With --environment, Orca asks this machine's desktop app first, then that server's window if the worktree was not shown here.",
       'Folder workspaces cannot be activated from the CLI yet; open them from the Orca sidebar.'
     ],
     examples: ['orca worktree activate --worktree branch:fix-login --environment sandbox']
@@ -128,7 +129,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'Repo-defined orca.yaml archive hooks are skipped unless --run-hooks is passed.',
       'With --run-hooks, a failed archive hook blocks the removal: nothing is stopped, deleted or deregistered, and the command exits non-zero with error code worktree_archive_hook_failed. --force does not waive this.',
       'Pass --allow-failed-archive-hook to delete anyway after the hook has run and failed; the waived failure is reported back on result.archiveHookOverride. It requires --run-hooks and is rejected without it, because with no hook running there is no failure to waive.',
-      'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Orca proves a branch is merged into its base ref (recorded base, origin/HEAD, or HEAD) before deleting it; branches that are only pushed to their own upstream or whose changes cannot be proved merged are retained. In --json output, newer hosts report result.branchDeleted and result.branchDeleteOutcome (deleted, skipped, preserved, checked-out, not-found, or detached). Older hosts keep their existing branch policy, print a warning, and omit branchDeleted; a removal result without branchDeleted does not confirm branch deletion.'
+      'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Orca proves a branch is merged into its base ref (recorded base, origin/HEAD, or HEAD) before deleting it; branches that are only pushed to their own upstream or whose changes cannot be proved merged are retained. Up-to-date hosts keep main, master, the branches named by the main checkout’s HEAD and init.defaultBranch, and branches named by resolved refs/remotes/<remote>/HEAD. Orca also checks dangling HEADs for origin and configured remotes. In result.preservedBranch, reason is "protected" for a protected branch and "unverified" if Git could not verify the default. Both keep the branch. Older hosts may delete these branches after a merge. In --json output, newer hosts report result.branchDeleted and result.branchDeleteOutcome (deleted, skipped, preserved, checked-out, not-found, or detached). Older hosts keep their existing branch policy, print a warning, and omit branchDeleted; a removal result without branchDeleted does not confirm branch deletion.'
     ]
   },
   {
@@ -140,6 +141,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...WORKTREE_LISTING_SCOPE_NOTES,
       'Each workspace shows its project, the bot it is under (if any), its PR and issue, and each open agent with what it was last asked and last said. An idle agent is open at its prompt; `--terminal` messages it. "open, no handle yet" is a live agent with no handle; `orca terminal list --worktree <id>` gives its terminal one. --since 7d (or 30m, 12h, 2w) lists only workspaces active in that time, most recent first.',
+      'An idle turn can have failed, been interrupted or ended without confirmation. A lead can fail while its children keep working. An unmarked row may have an unknown outcome.',
       'JSON omits agentWait by default; pass --agent-wait to add the `terminal show` wait verdict to each terminal-backed agent row on the returned page.'
     ]
   },
@@ -238,7 +240,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      "With --environment, Orca asks this machine's desktop app first, then that server's window if the terminal was not shown here.",
       'This is a request. With --json, result.focus.navigated: false means no window confirmed it, so do not tell the user their screen changed.'
     ],
     examples: ['orca terminal switch --terminal term_abc123']

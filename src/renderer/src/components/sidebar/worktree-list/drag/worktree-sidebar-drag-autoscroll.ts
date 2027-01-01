@@ -65,11 +65,11 @@ export type WorktreeSidebarDragSession = {
   lifts?: boolean
 }
 
-export type WorktreeSidebarAutoscrollResult = {
+type WorktreeSidebarAutoscrollResult = {
   scrollTop: number
 }
 
-export type WorktreeSidebarBoundaryDropResult =
+type WorktreeSidebarBoundaryDropResult =
   | {
       kind: 'drop'
       dropIndex: number

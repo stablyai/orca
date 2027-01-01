@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { projectionMutationTriggers } from '../orchestration/db/projection-mutation-triggers'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import {
@@ -90,15 +90,13 @@ BEGIN UPDATE agent_sender_generation SET principals = principals + 1; SELECT ${G
   .join('\n')}`
 
 export type AgentSenderGeneration = { history: string; principals: string }
-export type AgentSenderTriggerRevisions = { readonly history: number; readonly principals: number }
+type AgentSenderTriggerRevisions = { readonly history: number; readonly principals: number }
 
 type TriggerState = { history: number; principals: number }
 const triggerStates = new WeakMap<OrchestrationDb, TriggerState>()
 
 /** Install the triggers and their synchronous JS bump notice once per connection. */
-export function ensureAgentSenderTriggersInstalled(
-  db: OrchestrationDb
-): AgentSenderTriggerRevisions {
+function ensureAgentSenderTriggersInstalled(db: OrchestrationDb): AgentSenderTriggerRevisions {
   const existing = triggerStates.get(db)
   if (existing) {
     return existing
@@ -157,7 +155,7 @@ export function readAgentSenderPrincipalsExternalVersion(db: OrchestrationDb): s
   return readOrchestrationCacheExternalVersion(db.db, 'agent_sender_principals')
 }
 
-export type AgentSenderGenerationSnapshot = {
+type AgentSenderGenerationSnapshot = {
   generation: AgentSenderGeneration
   externalHistory: string
   externalPrincipals: string

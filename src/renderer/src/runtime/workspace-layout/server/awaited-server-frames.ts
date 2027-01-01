@@ -5,7 +5,9 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '@/store/types'
 import { resolveWantedServerStreams } from './server-layout-stream-policy'
 
-const streams = new Map<string, (workspaceKey: string) => boolean>()
+type FollowedStream = Record<'awaits' | 'hasNoTabs', (workspaceKey: string) => boolean>
+
+const streams = new Map<string, FollowedStream>()
 const listeners = new Set<() => void>()
 
 const notifyChanged = (): void => listeners.forEach((listener) => listener())
@@ -13,7 +15,8 @@ const notifyChanged = (): void => listeners.forEach((listener) => listener())
 /** Follows what one server stream has drawn. `isExpected`: listed, and nothing keeps it on the mirror. */
 export function trackAwaitedServerFrames(
   environmentId: string,
-  isExpected: (workspaceKey: string) => boolean
+  isExpected: (workspaceKey: string) => boolean,
+  listsTabs: (workspaceKey: string) => boolean
 ): {
   noteDrawn: (workspaceKeys: readonly string[]) => void
   noteAnswered: () => void
@@ -25,7 +28,11 @@ export function trackAwaitedServerFrames(
   let drawn: Set<string> | null = null
   const awaits = (key: string): boolean =>
     !refused && (!drawn || (!drawn.has(key) && isExpected(key)))
-  streams.set(environmentId, awaits)
+  const stream: FollowedStream = {
+    awaits,
+    hasNoTabs: (key) => !refused && !awaits(key) && !listsTabs(key)
+  }
+  streams.set(environmentId, stream)
   return {
     noteDrawn: (keys) => {
       if (!drawn || keys.length > 0) {
@@ -39,7 +46,7 @@ export function trackAwaitedServerFrames(
       notifyChanged()
     },
     close: () => {
-      if (streams.get(environmentId) === awaits) {
+      if (streams.get(environmentId) === stream) {
         streams.delete(environmentId)
       }
     }
@@ -51,9 +58,9 @@ export function awaitsServerFrames(
   environmentId: string,
   workspaceKey: string
 ): boolean {
-  const awaits = streams.get(environmentId)
-  if (awaits) {
-    return awaits(workspaceKey)
+  const stream = streams.get(environmentId)
+  if (stream) {
+    return stream.awaits(workspaceKey)
   }
   // The stream opens on the same status change that lets a text be recovered.
   return (
@@ -63,6 +70,11 @@ export function awaitsServerFrames(
       state.runtimeStatusByEnvironmentId
     ).has(environmentId)
   )
+}
+
+/** The open stream showed what it has of this workspace: no layout at all, or one without tabs. */
+export function serverShowsNoTabs(environmentId: string, workspaceKey: string): boolean {
+  return streams.get(environmentId)?.hasNoTabs(workspaceKey) === true
 }
 
 export function subscribeAwaitedServerFrames(listener: () => void): () => void {

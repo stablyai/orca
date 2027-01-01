@@ -1,38 +1,28 @@
 import type { Stats } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import * as path from 'node:path'
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   fromWindowsWslNameChars,
   isWslUncPath,
   joinWslUncGitPath
-} from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
+import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 
 const GUARD_CONCURRENCY = 16
 
 type ItemInTheWay = { gitPath: string; isDirectory: boolean }
 
-export type RestoreDiscardRequest = {
+type RestoreDiscardRequest = {
   /** Every path the user asked to discard; naming a file exactly discards that file. */
   requestedPaths: readonly string[]
   /** Requested paths Git cleans recursively, which discards everything beneath them. */
   untrackedPaths: readonly string[]
-}
-
-function toGitPathSet(
-  requestPaths: readonly string[],
-  worktreePath: string,
-  options: GitRuntimeOptions
-): Set<string> {
-  return new Set(
-    requestPaths.map((requestPath) =>
-      gitReportedPath(requestPath, worktreePath, options).replace(/\/+$/, '')
-    )
-  )
 }
 
 export function parentGitPaths(gitPath: string): string[] {
@@ -62,10 +52,59 @@ export function worktreeHostPaths(
   }
 }
 
+/** Git neither restores nor cleans through a symlinked folder, so a path under one opens another file. */
+export async function isInRealFolders(
+  gitPath: string,
+  toHostPath: (gitPath: string) => string
+): Promise<boolean> {
+  for (const parent of parentGitPaths(gitPath)) {
+    const stats = await lstatBigInt(toHostPath(parent)).catch(ignoreAbsence)
+    if (!stats?.isDirectory()) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Capture before Git status, so reset cannot make a later working-copy edit look staged-only. */
+export async function captureDiscardWorktreeSnapshot(
+  worktreePath: string,
+  paths: readonly string[],
+  options: GitRuntimeOptions
+): Promise<(paths: readonly string[]) => Promise<string[]>> {
+  const { toHostPath } = worktreeHostPaths(worktreePath, options)
+  const signature = async (file: string): Promise<string | null> => {
+    const stat = await lstatBigInt(toHostPath(gitReportedPath(file, worktreePath, options))).catch(
+      ignoreAbsence
+    )
+    return stat ? `${stat.mode}:${fileStatSignature(stat)}` : null
+  }
+  const original = new Map<string, string | null>()
+  await forEachWithConcurrency(paths, GUARD_CONCURRENCY, async (file) => {
+    original.set(file, await signature(file))
+  })
+  return async (candidates) => {
+    const changed = new Set<string>()
+    await forEachWithConcurrency(candidates, GUARD_CONCURRENCY, async (file) => {
+      const current = await signature(file)
+      // A missing path has no edit to lose; restoring a file or symlink removes the folder that replaced it.
+      if (
+        current !== null &&
+        current !== original.get(file) &&
+        (await isInRealFolders(gitReportedPath(file, worktreePath, options), toHostPath))
+      ) {
+        changed.add(file)
+      }
+    })
+    return candidates.filter((file) => changed.has(file))
+  }
+}
+
 /** Git restore force-removes whatever occupies a tracked path or its parent folders, including ignored files, so refuse unless this discard removes all of it anyway. */
 export function guardTrackedRestore(
   worktreePath: string,
-  indexFilePaths: Iterable<string>,
+  indexPaths: Iterable<string>,
+  nonGitlinkPaths: ReadonlySet<string>,
   discard: RestoreDiscardRequest,
   options: GitRuntimeOptions
 ): () => Promise<boolean> {
@@ -73,9 +112,15 @@ export function guardTrackedRestore(
   const toGitName = isWslUncPath(hostWorktree)
     ? fromWindowsWslNameChars
     : (name: string): string => name
-  const files = [...indexFilePaths]
-  const requestedFiles = toGitPathSet(discard.requestedPaths, worktreePath, options)
-  const cleanedTrees = toGitPathSet(discard.untrackedPaths, worktreePath, options)
+  const files = [...indexPaths]
+  const toGitPath = (file: string): string => gitReportedPath(file, worktreePath, options)
+  const requestedFiles = new Set(discard.requestedPaths.map(toGitPath))
+  const cleanedTrees = new Set(
+    discard.untrackedPaths
+      .map(toGitPath)
+      .filter((file) => file.endsWith('/'))
+      .map((file) => file.slice(0, -1))
+  )
 
   const isDiscarded = (gitPath: string, isDirectory: boolean): boolean =>
     (!isDirectory && requestedFiles.has(gitPath)) ||
@@ -115,6 +160,14 @@ export function guardTrackedRestore(
         if (!stats.isDirectory()) {
           return { gitPath: parent, isDirectory: false }
         }
+        // A stale file row can now match newly staged children through Git's prefix matching.
+        if (requestedFiles.has(parent) && !requestedFiles.has(file)) {
+          return { gitPath: parent, isDirectory: true }
+        }
+      }
+      // Git restores a submodule into its own folder; only its parents can be in the way.
+      if (!nonGitlinkPaths.has(file)) {
+        return undefined
       }
       const stats = await lstat(toHostPath(file)).catch(ignoreAbsence)
       return stats?.isDirectory() ? { gitPath: file, isDirectory: true } : undefined

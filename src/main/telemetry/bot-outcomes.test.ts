@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import * as S from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { getDefaultWorkspaceCleanupRules } from '../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
+import { botItemRestoreOutcomeSchema } from '#shared/telemetry/schemas/telemetry-native-feature-event-schemas'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import * as adm from '../bots/items/bot-item-answer-admission'
 import { handleBotItemAskPress } from '../bots/items/bot-item-ask-press'
@@ -23,7 +24,11 @@ import { appOpenedSettingProps } from './app-opened-setting-props'
 import * as bc from './bot-cleanup-outcomes'
 import * as bo from './bot-outcomes'
 import { initTelemetry, shutdownTelemetry } from './client'
-import { resetEventSamplingForSession } from './event-sampling'
+import {
+  reportChatHistoryCleanupRun,
+  type ChatHistoryCleanupTelemetry
+} from './deleted-chats-telemetry'
+import { resetEventSamplingForSession, telemetryEventSampleRate } from './event-sampling'
 vi.hoisted(() =>
   Object.assign(globalThis, { ORCA_BUILD_IDENTITY: 'stable', ORCA_POSTHOG_WRITE_KEY: 'phc_test' })
 )
@@ -50,7 +55,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: () => null },
   ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => void ipcHandlers.set(c, f) }
 }))
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0', getPath: () => '/tmp' }),
   hasAppEnvironment: () => true
 }))
@@ -127,6 +132,7 @@ const makeSlackFx = (status = 503, uid = 'u1') => {
     { existingStore: async () => all, get: async () => item, events: async () => [ev] },
     { viewRows: async () => ({ items: [item], questions: { [uid]: qRow } }) },
     { ownerCommentByRequest: async (): Promise<number | null> => null },
+    { titleWhen: async () => item.title },
     { ownerComment: async (): OwnRes => ({ uid, eventId: 2 }) }
   )
   return { intent, sync, all, answer: { ...ANS_BASE, itemUid: uid } }
@@ -159,8 +165,19 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
     return rej('scan broke')()
   }
   const rt = O(
-    { onClientEvent: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn)) },
-    { notifyWorkspaceCleanupRunFinished: () => {}, getWorktreePs: onScan }
+    {},
+    {
+      parts: {
+        commands: { hostPRCache: null },
+        events: {
+          clientEvents: {
+            on: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn))
+          },
+          notifyWorkspaceCleanupRunFinished: () => {}
+        },
+        overview: { getWorktreePs: onScan }
+      }
+    }
   )
   const rnr = new WorkspaceCleanupRunner({
     runtime: asStub(rt),
@@ -213,7 +230,8 @@ describe('bot outcome telemetry invariants', () => {
     ]
     eq(got, [1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0])
     const store = await startTelemetry(true)
-    registerTelemetryHandlers(store)
+    const { ipcMain } = await import('electron')
+    registerTelemetryHandlers(store, { registrar: ipcMain })
     const ipc = ipcHandlers.get('telemetry:track')!
     const ansOk = { operation: 'answer', result: 'answered' }
     const iR = [
@@ -224,16 +242,15 @@ describe('bot outcome telemetry invariants', () => {
     ]
     eq(iR, [false, false, false, 0])
     const pol = getDefaultSettings('/home').workspaceCleanupPolicy!
-    const fk = 'slack_question_cards_enabled,bot_workspace_cleanup_enabled'
+    const fk = 'bot_workspace_cleanup_enabled'
     const flags = (ex?: Partial<GlobalSettings>) =>
       pick({ ...appOpenedSettingProps(makeStore(true, ex).getSettings()) }, fk)
     const bOff = { botWorkspaces: { enabled: false } }
     const dis = {
-      experimentalSlackQuestionCards: true,
       workspaceCleanupPolicy: { ...pol, ...bOff }
     }
-    eq(flags(), [false, true])
-    eq(flags(dis), [true, false])
+    eq(flags(), [true])
+    eq(flags(dis), [false])
     Array.from({ length: 6 }, () => bo.emit('bot_agent_switch', SW))
     Array.from({ length: 10 }, () => bo.reportSlackQuestionCardAnswered())
     eq([evs('bot_agent_switch').length, evs('slack_question_card').length], [4, 8])
@@ -299,7 +316,7 @@ describe('bot outcome telemetry invariants', () => {
     const c3 = [evs('slack_question_card').length, acctSpy.mock.calls.length]
     eq([...c3, intents.mock.calls.length], [0, 8, 3])
   })
-  it('gates cleanup before row reads, bounds held digest, gates pass_failed on bot scope, and tracks holds/aborts', async () => {
+  it('gates cleanup before row reads, omits held-only runs, gates pass_failed on bot scope, and reports removals/failures', async () => {
     const tr = bc.createBotWorkspaceCleanupTracker()
     const run = (k: bc.BotCleanupKeptRow[], fail = false, scope = () => false) =>
       tr('hourly', undefined, [], [], fail, false, k, scope)
@@ -322,34 +339,59 @@ describe('bot outcome telemetry invariants', () => {
     const k1 = { worktreeId: 'k1', keepCause: 'bot-storage-unverified' }
     const k2 = { worktreeId: 'k2', reason: 'bot-workspace', keepCause: 'git-unknown' }
     const nb = { worktreeId: 'nb', reason: 'merged', keepCause: 'open-pr' }
-    captureThrow = true
-    run([k1, k2, nb])
-    captureThrow = false
-    run([k1, k2, nb])
-    run([k2, k1])
+    const row = (id: string, outcome: { outcome: string; error?: string; keepCause?: string }) =>
+      O({ ref: { worktreeId: id }, reason: 'bot-workspace' }, { outcome })
+    // Held-only passes (from keptRows or recheck kept rows) emit nothing and consume no session budget.
+    for (let i = 0; i < 6; i += 1) {
+      run([k1, k2, nb])
+    }
+    tr(
+      'hourly',
+      undefined,
+      [],
+      [row('k3', { outcome: 'kept', keepCause: 'bot-work-active' })],
+      false,
+      false
+    )
     const ce = () => evs('bot_workspace_cleanup_run')
-    const h0 = pick(ce()[0]!, 'result,candidates,kept,keep_reason')
-    eq([ce().length, h0], [1, ['held', 2, 2, 'multiple']])
-    resetEventSamplingForSession()
+    expect(ce()).toHaveLength(0)
     const tmp = mkdtempSync(join(tmpdir(), 'orca-cln-tel-'))
     try {
       await runCleanupFailPass(tmp, false, true, true)
       await runCleanupFailPass(tmp, true, false)
-      expect(ce()).toHaveLength(1)
-      run([k1])
+      expect(ce()).toHaveLength(0)
       await runCleanupFailPass(tmp, true, true, true)
-      run([k2])
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }
-    const e2 = pick(ce()[2]!, 'result,candidates,failed,reason,keep_reason')
-    eq(ce()[1]!.keep_reason, 'bot_storage_unverified')
-    eq(e2, ['failed', 0, 0, 'pass_failed', undefined])
+    eq(pick(ce()[0]!, 'result,candidates,failed,reason,keep_reason'), [
+      'failed',
+      0,
+      0,
+      'pass_failed',
+      undefined
+    ])
     const ab = bc.tagCleanupFailure({ outcome: 'failed', error: 'aborted' }, 'aborted')
-    const row = (id: string, outcome: { outcome: string; error?: string }) =>
-      O({ ref: { worktreeId: id }, reason: 'bot-workspace' }, { outcome })
     tr('hourly', undefined, [{ reason: 'bot-workspace' }], [row('ab', ab)], false, true)
-    expect(ce()).toHaveLength(4)
+    expect(ce()).toHaveLength(1)
+    tr('hourly', undefined, [], [row('ok1', { outcome: 'removed' })], false, false, [k1, k2, nb])
+    eq(pick(ce()[1]!, 'result,candidates,removed,kept,failed,keep_reason'), [
+      'success',
+      3,
+      1,
+      2,
+      0,
+      'multiple'
+    ])
+    const f0 = bc.tagCleanupFailure({ outcome: 'failed', error: 'rm' }, 'removal_failed')
+    tr('hourly', undefined, [], [row('f0', f0)], false, false, [k1])
+    eq(pick(ce()[2]!, 'result,candidates,failed,reason,keep_reason'), [
+      'failed',
+      2,
+      1,
+      'removal_failed',
+      'bot_storage_unverified'
+    ])
     const f1 = bc.tagCleanupFailure({ outcome: 'failed', error: 'recheck' }, 'recheck_failed')
     const f2 = bc.tagCleanupFailure({ outcome: 'failed', error: 'unconf' }, 'checkout_unconfirmed')
     eq(Object.keys(f1), ['outcome', 'error'])
@@ -359,8 +401,132 @@ describe('bot outcome telemetry invariants', () => {
     tr('startup', undefined, rems, allR, true, false)
     const ks =
       'trigger,result,candidates,removed,failed,reason,recheck_failed_count,checkout_unconfirmed_count,pass_failed_count'
-    eq(pick(ce()[4]!, ks), ['startup', 'partial', 205, 202, 3, 'multiple', 1, 1, 1])
+    eq(pick(ce()[3]!, ks), ['startup', 'partial', 205, 202, 3, 'multiple', 1, 1, 1])
     assertZero(1_000)
+  })
+  it('samples bot_item_restore_outcome shown at 5% while keeping all failures, and omits keep-only chat_history_cleanup_run', async () => {
+    const store = await startTelemetry(true)
+    const { ipcMain } = await import('electron')
+    registerTelemetryHandlers(store, { registrar: ipcMain })
+    const ipc = ipcHandlers.get('telemetry:track')!
+    eq(
+      ok(botItemRestoreOutcomeSchema, [
+        { panel: 'bot', result: 'shown' },
+        { panel: 'bot', result: 'shown', sample_rate: 0.05 },
+        { panel: 'bot', result: 'shown', sample_rate: 0.1 },
+        { panel: 'group', result: 'missing' },
+        { panel: 'group', result: 'missing', sample_rate: 0.05 }
+      ]),
+      [1, 1, 0, 1, 0]
+    )
+    const nonShown = ['missing', 'forbidden', 'member_removed', 'offline', 'read_failed'] as const
+    eq(
+      telemetryEventSampleRate(
+        'bot_item_restore_outcome',
+        { panel: 'bot', result: 'shown' },
+        0,
+        () => undefined
+      ),
+      0.05
+    )
+    eq(
+      nonShown.map((result) =>
+        telemetryEventSampleRate(
+          'bot_item_restore_outcome',
+          { panel: 'bot', result },
+          0,
+          () => undefined
+        )
+      ),
+      [1, 1, 1, 1, 1]
+    )
+    const rand = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    expect(ipc({}, 'bot_item_restore_outcome', { panel: 'bot', result: 'shown' })).toBe(false)
+    for (const result of nonShown) {
+      expect(ipc({}, 'bot_item_restore_outcome', { panel: 'group', result })).toBe(true)
+    }
+    rand.mockReturnValue(0.01)
+    expect(ipc({}, 'bot_item_restore_outcome', { panel: 'bot', result: 'shown' })).toBe(true)
+    const restores = evs('bot_item_restore_outcome')
+    eq(
+      restores.map((e) => [e.result, e.sample_rate]),
+      [...nonShown.map((r) => [r, undefined]), ['shown', 0.05]]
+    )
+    expect(
+      botItemRestoreOutcomeSchema.safeParse({
+        panel: restores.at(-1)?.panel,
+        result: restores.at(-1)?.result,
+        sample_rate: restores.at(-1)?.sample_rate
+      }).success
+    ).toBe(true)
+
+    const zero = { deleted: 0, bytes: 0, kept: 0, failed: 0 }
+    const mkTel = (
+      agents: Partial<ChatHistoryCleanupTelemetry['agents']> = {},
+      outcome: ChatHistoryCleanupTelemetry['outcome'] = 'completed'
+    ): ChatHistoryCleanupTelemetry => ({
+      outcome,
+      nestedParents: 2,
+      outOfScope: 0,
+      agents: { orcaChats: zero, claude: zero, codex: zero, otherAgents: zero, ...agents },
+      topKeptReason: 'still_exists'
+    })
+    const base = {
+      trigger: 'hourly' as const,
+      orcaChatsOn: true,
+      transcriptsOn: true,
+      elapsedMs: 50
+    }
+    // Routine clean completed runs (with or without deletions) and skipped_no_nested_parents are omitted.
+    reportChatHistoryCleanupRun({
+      ...base,
+      outcome: 'completed',
+      telemetry: mkTel({ claude: { deleted: 0, bytes: 0, kept: 12, failed: 0 } })
+    })
+    reportChatHistoryCleanupRun({
+      ...base,
+      outcome: 'completed',
+      telemetry: mkTel({ codex: { deleted: 1, bytes: 1024, kept: 3, failed: 0 } })
+    })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'completed', telemetry: mkTel() })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'completed' })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'skipped_no_nested_parents' })
+    expect(evs('chat_history_cleanup_run')).toHaveLength(0)
+    // Partial failures, per-agent failures, and non-completed outcomes are all preserved at 100%.
+    reportChatHistoryCleanupRun({
+      ...base,
+      outcome: 'completed',
+      telemetry: mkTel({
+        codex: { deleted: 1, bytes: 1024, kept: 3, failed: 0 },
+        orcaChats: { deleted: 0, bytes: 0, kept: 1, failed: 1 }
+      })
+    })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'failed' })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'timed_out' })
+    reportChatHistoryCleanupRun({
+      ...base,
+      outcome: 'skipped_catalog_incomplete',
+      telemetry: mkTel({}, 'skipped_catalog_incomplete')
+    })
+    reportChatHistoryCleanupRun({
+      ...base,
+      outcome: 'budget_resumed',
+      telemetry: mkTel({ claude: { deleted: 0, bytes: 0, kept: 5, failed: 0 } }, 'budget_resumed')
+    })
+    eq(
+      evs('chat_history_cleanup_run').map((e) => [
+        e.outcome,
+        e.codex_deleted_bucket,
+        e.orca_chats_failed_bucket
+      ]),
+      [
+        ['completed', '1_10', '1_10'],
+        ['failed', '0', '0'],
+        ['timed_out', '0', '0'],
+        ['skipped_catalog_incomplete', '0', '0'],
+        ['budget_resumed', '0', '0']
+      ]
+    )
   })
   it('bounds/clears Slack staging with zero extra account lookups, reports 401 once, and dedupes retries/answers', async () => {
     const { signal } = new AbortController()

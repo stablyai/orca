@@ -5,7 +5,7 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { useAppStore } from '@/store'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -16,6 +16,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { openBotAutomation } from '../automations/bot-automation-open'
+import { botMemberReason, botOpensAgentAt } from '@/lib/workspace/ownership/bot-member-limit'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { WorkerActivityRow } from '../work/WorkerActivityRow'
 import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'
@@ -128,6 +129,9 @@ export function botChatTreeWorkerOpen(
   worker: BotChatTreeWorker
 ): (() => void) | undefined {
   const { run, dispatchId, worktreeId } = worker
+  if (!botOpensAgentAt(bot)) {
+    return undefined
+  }
   if (run) {
     return () => openBotAutomation(bot.hostId, run.automationId, run.runId)
   }
@@ -172,6 +176,7 @@ export function BotChatTreeWorkerRow({
   onAfterOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const parsedHost = parseExecutionHostId(worker.hostId)
   const hostId = parsedHost?.kind === 'runtime' ? parsedHost.id : undefined
   const host = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
@@ -210,7 +215,7 @@ export function BotChatTreeWorkerRow({
       coordinator={bot.name}
       workspaceId={worktreeId ?? null}
       worker={null}
-      canStop={running && Boolean(dispatchId)}
+      canStop={running && Boolean(dispatchId) && !botMemberReason(bot)}
       target={botTarget(bot)}
       agent={worker.agent}
       summary={worker.summary}
@@ -226,7 +231,13 @@ export function BotChatTreeWorkerRow({
           <WorkerStateIcon state={worker.state} />
         )
       }
-      meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}
+      meta={
+        stop ? (
+          usageLimitStopMeta(t, stop, intlLocale)
+        ) : (
+          <Meta bot={bot} worker={worker} host={host} />
+        )
+      }
       detail={
         showChat ? (
           <span className="block truncate text-2xs text-muted-foreground">{line2}</span>

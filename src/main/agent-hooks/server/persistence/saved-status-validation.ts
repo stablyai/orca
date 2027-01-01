@@ -158,14 +158,13 @@ export function sanitizeHydratedEntry(
       ? record.compactTrigger
       : undefined
   const turnStartedAt = record.turnStartedAt
+  const personSentAt = record.personSentAt
   const turnEndedAt = record.turnEndedAt
   const hostTurn = readHostTurnRecord(record.hostTurn)
   return {
     paneKey,
     // A sleep also settles a conversation that had no turn yet (a session boundary).
-    ...(payload.state === 'done' && !providerSessionOnly
-      ? { paneSleep: readPaneSleep(record.paneSleep) }
-      : {}),
+    ...(payload.state === 'done' ? { paneSleep: readPaneSleep(record.paneSleep) } : {}),
     agentPresence: readSavedAgentPresence(record.agentPresence),
     source,
     tabId: typeof tabId === 'string' ? tabId : undefined,
@@ -196,6 +195,9 @@ export function sanitizeHydratedEntry(
     stateStartedAt,
     ...(typeof turnStartedAt === 'number' && Number.isFinite(turnStartedAt) && turnStartedAt > 0
       ? { turnStartedAt }
+      : {}),
+    ...(typeof personSentAt === 'number' && Number.isFinite(personSentAt) && personSentAt > 0
+      ? { personSentAt }
       : {}),
     ...(isTurnEndedAt(turnEndedAt) ? { turnEndedAt } : {}),
     ...(isTurnEndDisposition(record.turnEndDisposition)

@@ -6,15 +6,18 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
 import { setLocalRuntimeCapabilitiesForTests } from '../hosts/capabilities/local-runtime-capabilities'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useWebSessionTabsSync } from '../web-session-tabs-sync/use-web-session-tabs-sync'
 import { resetWebSessionTabsSyncTestState } from '../web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
+import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import { moveTabToNewPaneColumn } from '@/components/tab-bar/pane-actions/tab-move-to-pane-column'
+import { sessionTabsStreamFailure } from '@/runtime/web-session-tabs-sync/subscriptions/session-tabs-stream-events'
 import { useTeammateViewLifetime } from './teammate-view-lifetime'
 import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
 import {
@@ -27,10 +30,13 @@ import {
   patchWorkspaceSessionByHost
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
-import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '#shared/workspace/identity/teammate-view-owner-name'
 import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
-import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '#shared/browser/client-hosting/browser-client-hosting-eligibility'
+import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { offerTeamSharing } from '../hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 
 const HOME = 'folder:home-1'
@@ -267,6 +273,7 @@ afterEach(() => {
   stopSharing()
   setLocalRuntimeCapabilitiesForTests(null)
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 /** Enters the view from the owner's Home with the paired sync mounted, and draws `drawn`. */
@@ -396,4 +403,99 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
     expect(useAppStore.getState().activeTabId).toBe('owner-tab-1')
   })
+
+  it('draws the order a tab is moved to there, until their host refuses it', async () => {
+    let refuses = false
+    const host = harness((method) => {
+      if (method === 'session.tabs.move' && refuses) {
+        throw new Error('invalid_tab_order')
+      }
+      return undefined
+    })
+    ownerOnHome()
+    const window = await enterView(
+      host,
+      frame([terminalRow('mate-t1', 'term_mate-1'), terminalRow('mate-t2', 'term_mate-2')])
+    )
+    const group = (key: string) => useAppStore.getState().groupsByWorktree[key]![0]!
+    // The owner's own group by the same id, as a teammate viewing the owner can hold one.
+    useAppStore.setState(({ groupsByWorktree }) => ({
+      groupsByWorktree: { ...groupsByWorktree, [HOME]: [{ ...group(HOME), id: group(K).id }] }
+    }))
+    const own = group(HOME).tabOrder
+    const [first, second] = group(K).tabOrder
+    const move = (tabId: string, tabOrder: string[]) =>
+      act(() => {
+        reorderTabInGroup(K, { kind: 'reorder', tabId, groupId: group(K).id, tabOrder })
+      })
+    const moves = () => host.sent.filter(({ method }) => method === 'session.tabs.move')
+
+    move(second!, [second!, first!])
+    expect(group(K).tabOrder).toEqual([second, first])
+    await vi.waitFor(() => expect(moves()).toHaveLength(1))
+    expect(moves()[0]!.params).toMatchObject({ tabOrder: ['mate-t2', 'mate-t1'] })
+
+    refuses = true
+    move(first!, [first!, second!])
+    expect(group(K).tabOrder).toEqual([first, second])
+    await vi.waitFor(() => expect(group(K).tabOrder).toEqual([second, first]))
+    expect(moves()).toHaveLength(2)
+
+    act(() => {
+      moveTabToNewPaneColumn({
+        unifiedTabId: first!,
+        groupId: group(K).id,
+        worktreeId: K,
+        direction: 'right'
+      })
+    })
+    expect(useAppStore.getState().groupsByWorktree[K]!.map(({ tabOrder }) => tabOrder)).toEqual([
+      [second],
+      [first]
+    ])
+    expect(group(HOME).tabOrder).toEqual(own)
+    window.unmount()
+  })
+
+  it.each([
+    ['the owner’s window', { code: 'runtime_error', message: 'unknown_tab_list_person' }],
+    ['a socket', { code: 'forbidden', message: 'unknown_tab_list_person' }],
+    ['a socket whose device was removed', { code: 'unauthorized', message: 'Invalid device' }]
+  ])(
+    'stays through a dropped stream and a failed retry, and leaves once %s is refused',
+    async (_on, refused) => {
+      const host = harness()
+      ownerOnHome()
+      const window = await enterView(host)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const resubscribed = async (count: number): Promise<Stream> => {
+        await act(() => vi.advanceTimersByTimeAsync(5_000))
+        const lists = host.streams.filter(
+          (stream) => stream.args.method === 'session.tabs.subscribe'
+        )
+        expect(lists).toHaveLength(count)
+        return lists[count - 1]!
+      }
+
+      const failure = () => sessionTabsStreamFailure(teammateViewOwner(K), K)
+
+      act(() => host.tabStream().onClose?.())
+      expect(useAppStore.getState().activeWorktreeId).toBe(K)
+      const retry = await resubscribed(2)
+      act(() =>
+        retry.onResponse({
+          id: 's',
+          ok: false,
+          error: { code: 'runtime_error', message: 'runtime_unavailable' }
+        })
+      )
+      expect(useAppStore.getState().activeWorktreeId).toBe(K)
+      expect(failure()).toBe('failed')
+      const last = await resubscribed(3)
+      expect(failure()).toBe('retrying')
+      act(() => last.onResponse({ id: 's', ok: false, error: refused }))
+      expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+      window.unmount()
+    }
+  )
 })

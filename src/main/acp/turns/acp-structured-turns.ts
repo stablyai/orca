@@ -5,6 +5,7 @@ import type {
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
+import { startsWithAcpCommand } from '../options/acp-session-slash-command'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import {
   acpPromptRequestedRenameTitle,
@@ -13,6 +14,7 @@ import {
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { stoppedSteerMarker } from './acp-steer-group'
+import { AcpInputWait } from './acp-input-wait'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
   interruptAcpUnpromptedTurn,
@@ -32,6 +34,7 @@ export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
   private readonly steers: AcpPendingSteers
   private readonly flight: AcpTurnFlight
+  private readonly inputWait: AcpInputWait
   /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
   get steersMail(): boolean {
     return this.deps.steering !== undefined || this.deps.dialect?.promptSteers === true
@@ -70,6 +73,7 @@ export class AcpStructuredTurns {
               ACP_PROMPT_REQUIRED_GRACE_MS
             )
           : 0,
+      waitsForInput: () => this.inputWait.waiting,
       onSettled: () => {
         this.flight.queueBoundary.sync()
         this.notifyIdle()
@@ -93,6 +97,17 @@ export class AcpStructuredTurns {
       advanceSteers: () => this.steers.advance(),
       notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
+    this.inputWait = new AcpInputWait(
+      deps,
+      () => this.activePrompt,
+      () => {
+        this.steers.advance()
+        deps.onQueueBoundary?.()
+      }
+    )
+    if (deps.dialect?.inputWait) {
+      deps.lane.translator.beforeUpdate = (update) => this.inputWait.observe(update)
+    }
     if (deps.dialect?.promptSteers) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
@@ -145,11 +160,22 @@ export class AcpStructuredTurns {
     return null
   }
 
+  get startsPromptNow(): boolean {
+    return !this.running && !this.steers.held && !this.steerCancel.is('recycling')
+  }
+
+  get activePrompt(): Send | undefined {
+    return this.flight.active?.send
+  }
+
   /** The running prompt is this command as the person sent it, whatever follows its name. */
-  typed(command: string): boolean {
-    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
-    const text = block?.type === 'text' ? block.text.trimStart() : ''
-    return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
+  typedCommandSource(command: string): 'live' | 'restored' | undefined {
+    const prompt = this.activePrompt
+    const block = prompt?.prompt.find(({ type }) => type === 'text')
+    if (block?.type !== 'text' || !startsWithAcpCommand(block.text, command)) {
+      return undefined
+    }
+    return prompt?.adopted ? 'restored' : 'live'
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
@@ -173,12 +199,27 @@ export class AcpStructuredTurns {
   get takesPromptSteer(): boolean {
     return !this.steers.held && this.flight.canPromptSteer()
   }
-  /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work. */
+  /** The agent's own rounds are running, and it runs a new prompt before the next one. */
+  get takesPromptBetweenRounds(): boolean {
+    return (
+      this.deps.dialect?.takesPromptsBetweenRounds === true &&
+      this.startsPromptNow &&
+      !this.stopped &&
+      this.deps.lane.translator.agentTurnCalls() !== null
+    )
+  }
+  /** The prompt only waits for input, so mail may end it; other messages keep their place. */
+  get takesMailNow(): boolean {
+    return this.inputWait.waiting && this.acceptsRequests && !this.holdsSteers()
+  }
+  /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work or
+   *  the agent runs rounds of its own. */
   get queueBoundaryState(): 'drain' | 'hold' | undefined {
-    return this.flight.queueBoundary.state
+    return this.takesPromptBetweenRounds ? 'drain' : this.flight.queueBoundary.state
   }
   syncQueueBoundary(): void {
     this.flight.queueBoundary.sync()
+    this.inputWait.sync()
   }
   /** Whether steers beyond the caller's own `ownHolds` preparing holds are held. */
   holdsSteers(ownHolds = 0): boolean {
@@ -265,7 +306,7 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
+    if (this.startsPromptNow) {
       this.flight.start(send)
       return
     }
@@ -306,6 +347,7 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    this.inputWait.clear()
     const steerStop = stoppedSteerMarker(this.stopCancel, this.flight)
     this.flight.queueBoundary.clear()
     this.compaction.abort()
@@ -321,14 +363,18 @@ export class AcpStructuredTurns {
   }
 
   /** An earlier app's prompt to a kept agent: its answer ends the open turn; its send settles here. */
-  adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening) {
+  adoptEarlier(
+    send: Pick<Send, 'clientMessageId' | 'prompt'>,
+    answered: AcpEarlierPromptAnswer,
+    ...opening: AcpPromptOpening
+  ) {
     if (
       (!this.running || this.flight.canAdoptSteer()) &&
       !this.ended &&
       !this.steerCancel.is('recycling')
     ) {
-      this.steers.unsettled.add(id)
-      this.flight.adoptEarlier(id, answered, ...opening)
+      this.steers.unsettled.add(send.clientMessageId)
+      this.flight.adoptEarlier(send, answered, ...opening)
     }
   }
 

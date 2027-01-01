@@ -1,6 +1,6 @@
 import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const JOURNAL_LEGACY_SOURCE_RECEIPT = 'journal.legacy-source-copy.v1'
 export const JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION = {
@@ -9,7 +9,7 @@ export const JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION = {
 } as const
 const VERSION = JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION
 
-export type JournalLegacyFileIdentity = {
+type JournalLegacyFileIdentity = {
   dev: string
   ino: string
   size: string

@@ -1,10 +1,11 @@
 // Child-session tracking state and completion/emit predicates shared by the Antigravity roster and emitter.
 
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import type { FileTail } from '../transcripts/antigravity-brain-paths'
+import type { AntigravityChildDependents } from './antigravity-child-dependents'
 import type { SubagentKilledStat } from './antigravity-subagent-metadata'
 
-export type PendingChildEmit = {
+type PendingChildEmit = {
   updates: Record<string, unknown>[]
   index: number
   addedTokens: number
@@ -26,14 +27,16 @@ export type TrackedAntigravityChild = {
   repliedToParent: boolean
   needsPostReplyDrain: boolean
   turnEnded: boolean
+  /** The roster's 'working' may be left from an ended run: idle until the transcript is read past this byte. */
+  parkedUntilOffset?: number
   needsFinalDrain: boolean
   finalDrainFailures: number
   pendingEmit?: PendingChildEmit
   pendingForceStarted: boolean
   tail: FileTail
   stepCursor: number
+  dependents: AntigravityChildDependents
   subagentKilledStat?: SubagentKilledStat
-  killReadFailures?: number
   stopAllFenceOffset?: number
   error?: string
   reportedError?: string
@@ -48,6 +51,7 @@ export const shouldCompleteRepliedSubagent = (child: TrackedAntigravityChild): b
   child.repliedToParent &&
   child.turnEnded &&
   !child.needsPostReplyDrain &&
+  child.dependents.openIds.size === 0 &&
   child.tail.offset >= child.tail.size &&
   child.tail.remainder.length === 0
 

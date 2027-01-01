@@ -114,7 +114,8 @@ export function scheduleSplitScrollRestore(
       ) {
         return
       }
-      restoreScrollState(live.terminal, scrollState)
+      // Keep markers for the 200ms authoritative pass and any alt-screen deferral in case a later reflow renumbers lines.
+      restoreScrollState(live.terminal, scrollState, { retainMarkers: true })
       refreshAfterReparent(live)
     })
     if (liveAfterFirstFrame) {

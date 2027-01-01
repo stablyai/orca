@@ -1,15 +1,15 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '../../workspace/creation/new-workspace'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { findGitHubIssueOrPRLinkInText } from '#shared/github/repositories/links'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 
 export type SmartGitHubSubmitIntent =
   | {
@@ -37,7 +37,7 @@ export type SmartGitHubSubmitResolution = {
   branchNameOverride?: string
 }
 
-export type SmartGitHubSubmitLookup = {
+type SmartGitHubSubmitLookup = {
   repoId: string
   repoPath: string
   sourceContext?: TaskSourceContext | null
@@ -66,8 +66,6 @@ export type SmartGitHubSubmitLookup = {
 
 const SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS = 60_000
 const SMART_GITHUB_SUBMIT_LOOKUP_CACHE_MAX_ENTRIES = 128
-const GITHUB_ITEM_URL_RE = /https?:\/\/[^\s/]+\/\S+/i
-const TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE = /[),.;\]}]+$/
 
 type SmartGitHubSubmitLookupCacheEntry = {
   expiresAt: number
@@ -99,7 +97,7 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
     return null
   }
 
-  const link = parseGitHubIssueOrPRLink(trimmed) ?? parseGitHubIssueOrPRLinkFromText(trimmed)
+  const link = findGitHubIssueOrPRLinkInText(trimmed)
   if (link) {
     return {
       kind: 'link',
@@ -112,22 +110,16 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
   }
 
   if (/^#\d+$/.test(trimmed)) {
-    return {
-      kind: 'hash-number',
-      number: Number.parseInt(trimmed.slice(1), 10)
+    const number = Number.parseInt(trimmed.slice(1), 10)
+    if (number > 0) {
+      return {
+        kind: 'hash-number',
+        number
+      }
     }
   }
 
   return null
-}
-
-function parseGitHubIssueOrPRLinkFromText(
-  input: string
-): ReturnType<typeof parseGitHubIssueOrPRLink> {
-  const match = GITHUB_ITEM_URL_RE.exec(input)
-  return match
-    ? parseGitHubIssueOrPRLink(match[0].replace(TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE, ''))
-    : null
 }
 
 function getSmartGitHubSubmitLookupCacheKey({

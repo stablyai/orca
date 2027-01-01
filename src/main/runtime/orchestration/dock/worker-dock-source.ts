@@ -1,7 +1,7 @@
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 import {
   clearedInto,

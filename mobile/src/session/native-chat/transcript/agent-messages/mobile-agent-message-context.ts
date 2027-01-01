@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileAgentMessageReadableName } from './mobile-agent-message-readable-name'
-import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/chat-pane-address'
-import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageSavedKind,
   agentMessageSavedName,
@@ -12,16 +13,16 @@ import {
   agentMessageShownName,
   resolveAgentMessageSenderName,
   type AgentMessageSenderView
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   agentMessageActivitySender,
   agentSenderIdentities,
   isKnownDifferentAgentKind
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
+} from '#shared/orchestration/mailbox/agent-sender-resolution'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { agentDotState } from '../../../../worktree/agent-lineage/agent-row-display'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { unlistedWorkerActivityBadge } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { unlistedWorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 import {
   createMobileAgentMessageDock,
   DOCK_BY_PANE,
@@ -286,6 +287,7 @@ export function useMobileAgentMessageBadge(
 }
 
 export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId?: string) {
+  useMobileTuiAgentLabels()
   const source = useContext(MobileAgentMessageContext)
   const t = useMobileTranslation()
   const subscribe = useCallback(

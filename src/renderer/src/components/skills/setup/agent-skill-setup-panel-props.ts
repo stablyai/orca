@@ -1,4 +1,4 @@
-import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillPlan } from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import type { ComponentProps, ReactNode } from 'react'
 import type { LocalAgentRuntime } from '../../../lib/skills/runtime/skill-runtime-command'
@@ -29,9 +29,9 @@ export type AgentSkillSetupPanelProps = {
   showInstallWhenInstalled?: boolean
   showRecheckWhenInstalled?: boolean
   installLabel?: string
-  installedInstallLabel?: string
   // Modal footers can promote Install to the primary action.
   installVariant?: ComponentProps<typeof Button>['variant']
+  // COMPAT(wsl-bridge): shown by the WSL panel only.
   actionHint?: ReactNode
   footer?: ReactNode | ((plan: BundledSkillPlan | undefined) => ReactNode)
   onRecheck: () => void | Promise<unknown>

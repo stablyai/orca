@@ -4,23 +4,18 @@ import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { useFieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
-import { PopoverContent } from '@/components/ui/popover'
+import { PopoverClose, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import type { MetadataListState } from '@/lib/work-items/metadata/useMetadataListRequest'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 import {
   LINEAR_EDIT_MENU_ITEM_CLASS,
   LINEAR_EDIT_MENU_ITEM_WITH_ICON_CLASS,
   LINEAR_ESTIMATE_PRESETS
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-controls'
-import type {
-  LinearLabel,
-  LinearMember,
-  LinearWorkflowState
-} from '../../../../../../shared/linear/workspace-types'
+import type { LinearLabel, LinearMember, LinearWorkflowState } from '#shared/linear/workspace-types'
 
 export function LinearStateMenu({
   states,
@@ -44,7 +39,7 @@ export function LinearStateMenu({
       ) : states.data.length > 0 ? (
         <div>
           {states.data.map((s) => (
-            <button
+            <PopoverClose
               key={s.id}
               type="button"
               onClick={() => onSelect(s.id)}
@@ -58,7 +53,7 @@ export function LinearStateMenu({
                 style={{ backgroundColor: s.color }}
               />
               {s.name}
-            </button>
+            </PopoverClose>
           ))}
         </div>
       ) : (
@@ -80,7 +75,7 @@ export function LinearPriorityMenu({
   return (
     <PopoverContent className="w-36 p-1" align="start">
       {[0, 1, 2, 3, 4].map((p) => (
-        <button
+        <PopoverClose
           key={p}
           type="button"
           onClick={() => onSelect(String(p))}
@@ -88,7 +83,7 @@ export function LinearPriorityMenu({
         >
           <LinearPriorityIcon priority={p} />
           {getLinearPriorityLabel(p)}
-        </button>
+        </PopoverClose>
       ))}
     </PopoverContent>
   )
@@ -107,13 +102,13 @@ export function LinearAssigneeMenu({
   return (
     <PopoverContent className="popover-scroll-content scrollbar-sleek w-48 p-1" align="start">
       <div>
-        <button
+        <PopoverClose
           type="button"
           onClick={() => onSelect('__unassign__')}
           className={cn(LINEAR_EDIT_MENU_ITEM_CLASS, assigneeId === undefined && 'bg-accent/50')}
         >
-          {translateUnassignedLabel()}
-        </button>
+          {t('common.unassigned', 'Unassigned')}
+        </PopoverClose>
         {members.error ? (
           <div className="px-2 py-3 text-center text-[12px] text-destructive">{members.error}</div>
         ) : members.loading ? (
@@ -123,14 +118,14 @@ export function LinearAssigneeMenu({
           </div>
         ) : (
           members.data.map((m) => (
-            <button
+            <PopoverClose
               key={m.id}
               type="button"
               onClick={() => onSelect(m.id)}
               className={cn(LINEAR_EDIT_MENU_ITEM_CLASS, assigneeId === m.id && 'bg-accent/50')}
             >
               {m.displayName}
-            </button>
+            </PopoverClose>
           ))
         )}
       </div>

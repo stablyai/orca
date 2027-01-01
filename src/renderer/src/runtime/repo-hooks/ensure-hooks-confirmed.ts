@@ -43,31 +43,28 @@ import {
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
 export async function readAndConfirmRuntimeIssueCommand(
-  state: AppState,
+  getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  allowedOnce?: string
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId)
+  const result = await readRuntimeIssueCommandForTrust(getState(), repoId, hostId)
   return enqueueTrustPrompt(async () => ({
     result,
     template: getIssueCommandTrustContent(result),
-    trustDecision: await confirmIssueCommandReadResult(
-      state,
+    // Trust may change while the file is read or another prompt is open.
+    ...(await confirmIssueCommandReadResult(
+      getState(),
       repoId,
       hostId,
       result,
       isCancelled,
-      context
-    )
+      context,
+      allowedOnce
+    ))
   }))
-}
-
-export async function ensureHooksConfirmed(
-  ...args: Parameters<typeof ensureHooksApproved>
-): Promise<'run' | 'skip'> {
-  return (await ensureHooksApproved(...args)).decision
 }
 
 /**
@@ -215,7 +212,8 @@ export async function ensureHooksApproved(
   review?: 'automation',
   preinspectedHooks?: OrcaHooks | null
 ): Promise<HookTrustApproval> {
-  return enqueueTrustPrompt(async () => {
+  let recheckTrusted = async (trusted: HookTrustApproval): Promise<HookTrustApproval> => trusted
+  const approval = await enqueueTrustPrompt(async (): Promise<HookTrustApproval> => {
     if (isCancelled() || signal?.aborted) {
       return skipHookApproval('cancelled')
     }
@@ -235,6 +233,15 @@ export async function ensureHooksApproved(
     const paired = await readPairedTrustOrSkip(inspectedHostId, signal, isCancelled)
     if (paired.skip) {
       return paired.skip
+    }
+    if (scriptKind === 'archive') {
+      recheckTrusted = async (trusted) => {
+        const { pairing } = paired
+        const groupId = group?.id
+        const args = { state, repoId, scriptKind, inspectedHostId, groupId, pairing }
+        const content = await readHookScriptContentForApproval(args)
+        return content.ok && content.unreadable ? { ...trusted, unreadable: true } : trusted
+      }
     }
     const trustRepos = [...reposForPairedHookTrustHost(state.repos, inspectedHostId)]
     const alreadyTrusted = paired.trust
@@ -264,7 +271,7 @@ export async function ensureHooksApproved(
       return content.approval
     }
 
-    return confirmScriptContent(
+    const approval = await confirmScriptContent(
       state,
       repoId,
       scriptKind,
@@ -278,5 +285,7 @@ export async function ensureHooksApproved(
       paired.trust,
       paired.pairing
     )
+    return content.unreadable ? { ...approval, unreadable: true } : approval
   })
+  return approval.repoWideTrusted && !approval.unreadable ? recheckTrusted(approval) : approval
 }

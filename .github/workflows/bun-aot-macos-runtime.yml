@@ -16,7 +16,7 @@ on:
       - 'config/scripts/macos/terminal-host-bundle/**'
       - 'config/scripts/runtime-verification/macos-launchd-daemon/**'
       - 'src/main/daemon/executable-host/macos/**'
-      - 'src/main/runtime/daemon-jit-*.ts'
+      - 'src/main/bun-runtime/daemon-jit-*.ts'
       - '.github/actions/build-bun-aot-runtime-asset/action.yml'
       - '.github/workflows/bun-aot-macos-runtime.yml'
   workflow_dispatch:

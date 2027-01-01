@@ -94,19 +94,19 @@ export async function resolveRemoteWorkspaceContext(
 }
 
 /** The stored facts needed to describe a workspace the local catalog cannot resolve. */
-export type StoredWorkspaceContextStore = {
-  getFolderWorkspaces?: () => readonly {
+type StoredWorkspaceContextStore = {
+  getFolderWorkspaces: () => readonly {
     id: string
     name: string
     folderPath: string
     executionHostId?: ExecutionHostId | null
   }[]
-  getWorktreeMeta?: (worktreeId: string) => WorktreeMetaLabel | null | undefined
-  getWorktreeMetaForHost?: (
+  getWorktreeMeta: (worktreeId: string) => WorktreeMetaLabel | null | undefined
+  getWorktreeMetaForHost: (
     worktreeId: string,
     hostId: ExecutionHostId
   ) => WorktreeMetaLabel | undefined
-  getRepos?: () => readonly {
+  getRepos: () => readonly {
     id: string
     displayName: string
     connectionId?: string | null
@@ -121,7 +121,7 @@ export type StoredWorkspaceContextStore = {
  * below already picks the right copy of a twin id. Local rows never fall back, so a stale focus
  * on a removed local worktree stays null instead of naming a workspace that no longer exists.
  */
-export function resolveStoredWorkspaceContext(
+function resolveStoredWorkspaceContext(
   store: StoredWorkspaceContextStore | null | undefined,
   worktreeId: string,
   hostId?: ExecutionHostId
@@ -132,7 +132,7 @@ export function resolveStoredWorkspaceContext(
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
     const folder = store
-      ?.getFolderWorkspaces?.()
+      ?.getFolderWorkspaces()
       .find(
         (candidate) =>
           candidate.id === scope.folderWorkspaceId &&
@@ -153,19 +153,19 @@ export function resolveStoredWorkspaceContext(
     return null
   }
   const repo = store
-    ?.getRepos?.()
+    ?.getRepos()
     .find(
       (candidate) =>
         candidate.id === parsed.repoId && (!hostId || getRepoExecutionHostId(candidate) === hostId)
     )
-  const meta = hostId ? store?.getWorktreeMetaForHost?.(id, hostId) : store?.getWorktreeMeta?.(id)
+  const meta = hostId ? store?.getWorktreeMetaForHost(id, hostId) : store?.getWorktreeMeta(id)
   // Without a known remote host the row may be a removed local worktree; never guess.
   const rowHostId = hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
   if ((!meta && !repo) || !rowHostId || rowHostId === LOCAL_EXECUTION_HOST_ID) {
     return null
   }
   // Host-qualified: a same-id row of another host never lends this workspace its identity.
-  const identityKey = worktreeMetaIdentityKey(id, store?.getWorktreeMetaForHost?.(id, rowHostId))
+  const identityKey = worktreeMetaIdentityKey(id, store?.getWorktreeMetaForHost(id, rowHostId))
   return {
     worktreeId: id,
     ...(identityKey ? { identityKey } : {}),

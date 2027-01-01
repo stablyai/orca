@@ -96,3 +96,65 @@ it('keeps no made-up name, neither when written nor when read back', async () =>
     { at, event: 'reconnect-failed', code: 'other' }
   ])
 })
+
+it('flushes a start once when quit races the initial history read', async () => {
+  vi.resetModules()
+  const history = await import('./relay-history')
+  const file = join(mkdtempSync(join(tmpdir(), 'relay-history-')), 'history.json')
+  const opening = history.openRelayHistory(file)
+  await history.flushRelayHistory()
+  await opening
+  const saved: Entry[] = JSON.parse(readFileSync(file, 'utf8'))
+  expect(saved.map((entry) => entry.event)).toEqual(['app-started'])
+})
+
+it('lets shutdown finish after 500 ms even with history still opening', async () => {
+  vi.resetModules()
+  const gate = Promise.withResolvers<void>()
+  vi.doMock('node:fs/promises', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    rm: () => gate.promise
+  }))
+  try {
+    const history = await import('./relay-history')
+    const { shutdownObservability } = await import('./index')
+    const file = join(mkdtempSync(join(tmpdir(), 'relay-history-')), 'history.json')
+    const opening = history.openRelayHistory(file)
+    let finished = false
+    const quit = shutdownObservability().then(() => {
+      finished = true
+    })
+    await vi.advanceTimersByTimeAsync(499)
+    expect(finished).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await quit
+    gate.resolve()
+    await opening
+    await history.flushRelayHistory()
+  } finally {
+    gate.resolve()
+    vi.doUnmock('node:fs/promises')
+  }
+})
+
+it('does no history file work on shutdown without local consent', async () => {
+  vi.resetModules()
+  vi.stubEnv('ORCA_DIAGNOSTICS_DISABLED', '1')
+  const access = vi.fn()
+  vi.doMock('node:fs/promises', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    rm: access,
+    stat: access,
+    readFile: access,
+    writeFile: access
+  }))
+  try {
+    const { resolveObservabilityConsent, shutdownObservability } = await import('./index')
+    expect(resolveObservabilityConsent().localFileEnabled).toBe(false)
+    await shutdownObservability()
+    expect(access).not.toHaveBeenCalled()
+  } finally {
+    vi.doUnmock('node:fs/promises')
+    vi.unstubAllEnvs()
+  }
+})

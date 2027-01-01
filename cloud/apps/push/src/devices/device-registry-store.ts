@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
+import type { EdgeDevice } from '@orca-cloud/push-contract/edge-link-messages'
 import type {
   ApnsEnvironment,
   PushDeviceSummary,
@@ -12,7 +13,7 @@ import type {
 
 const DEVICE_CAP_LOCK_PREFIX = 'orca-push-device-cap:'
 
-export type PushDeviceRegistration = {
+type PushDeviceRegistration = {
   registrationId: string
   hostFingerprint: string
   deviceId: string
@@ -22,7 +23,7 @@ export type PushDeviceRegistration = {
   dead: boolean
 }
 
-export type PushDeviceUpsertResult =
+type PushDeviceUpsertResult =
   | { ok: true; registrationId: string }
   | { ok: false; reason: 'too_many_devices' }
 
@@ -125,6 +126,28 @@ export class PushDeviceRegistryStore {
       )
       return Number(result?.changes ?? 0) > 0
     })
+  }
+
+  // Every phone of one host as the push edge stores it, versioned by its last change.
+  async exportForEdge(hostFingerprint: string, registrationId?: string): Promise<EdgeDevice[]> {
+    const one = registrationId === undefined ? '' : ' AND registration_id = ?'
+    const rows = await this.database.query(
+      `SELECT registration_id, platform, token, apns_environment, dead_at, updated_at
+       FROM push_devices WHERE host_fingerprint = ?${one} LIMIT ?`,
+      [
+        hostFingerprint,
+        ...(registrationId === undefined ? [] : [registrationId]),
+        PUSH_LIMITS.maxDevicesPerHost
+      ]
+    )
+    return rows.map((row) => ({
+      registrationId: String(row.registration_id),
+      platform: String(row.platform) as PushPlatform,
+      token: String(row.token),
+      ...(row.apns_environment ? { apnsEnvironment: row.apns_environment as ApnsEnvironment } : {}),
+      dead: row.dead_at !== null && row.dead_at !== undefined,
+      version: Number(row.updated_at)
+    }))
   }
 
   async list(hostFingerprint: string): Promise<PushDeviceSummary[]> {

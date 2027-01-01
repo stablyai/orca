@@ -1,24 +1,64 @@
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 
-/** A selected workspace's stream that its host refused or ended, as the active subscription saw it. */
-export type SessionTabsStreamEnd = { environmentId: string; worktreeId: string }
+/** The selected workspace a stream shows, as the active subscription opened it. */
+export type SessionTabsStreamWorkspace = { environmentId: string; worktreeId: string }
 
 /** A frame the active subscription received for its selected workspace: the host's tab ids in it. */
-export type SessionTabsStreamFrame = SessionTabsStreamEnd & { tabIds: string[] }
+type SessionTabsStreamFrame = SessionTabsStreamWorkspace & { tabIds: string[] }
 
-const endListeners = new Set<(end: SessionTabsStreamEnd) => void>()
+const refusalListeners = new Set<(refused: SessionTabsStreamWorkspace) => void>()
+/** A workspace whose last read failed, and whether a new read has started since; a frame clears it. */
+const failedStreams = new Map<string, 'failed' | 'retrying'>()
+const failureListeners = createListenerSet()
 const frameListeners = new Set<(frame: SessionTabsStreamFrame) => void>()
 
-export function onSessionTabsStreamEnded(
-  listener: (end: SessionTabsStreamEnd) => void
-): () => void {
-  endListeners.add(listener)
-  return () => endListeners.delete(listener)
+function streamKey(environmentId: string, worktreeId: string): string {
+  return `${environmentId}\0${worktreeId}`
 }
 
-export function noteSessionTabsStreamEnded(end: SessionTabsStreamEnd): void {
-  for (const listener of endListeners) {
-    listener(end)
+// What an admission refusal is coded as over a socket; any other error may be gone on the next try.
+const ACCESS_REFUSAL_CODES = new Set(['forbidden', 'unauthorized', 'not_found'])
+
+/** Whether a host answered that this window may not read the list. */
+export function isSessionTabsAccessRefusal(error: { code: string; message: string }): boolean {
+  // In-process, the same refusal is a plain runtime_error.
+  return ACCESS_REFUSAL_CODES.has(error.code) || error.message === 'unknown_tab_list_person'
+}
+
+export function onSessionTabsStreamRefused(
+  listener: (refused: SessionTabsStreamWorkspace) => void
+): () => void {
+  refusalListeners.add(listener)
+  return () => refusalListeners.delete(listener)
+}
+
+export function noteSessionTabsStreamRefused(refused: SessionTabsStreamWorkspace): void {
+  for (const listener of refusalListeners) {
+    listener(refused)
+  }
+}
+
+/** After a failed read, until the next frame: 'retrying' once a new read has started. */
+export function sessionTabsStreamFailure(
+  environmentId: string,
+  worktreeId: string
+): 'failed' | 'retrying' | undefined {
+  return failedStreams.get(streamKey(environmentId, worktreeId))
+}
+
+export const subscribeSessionTabsStreamFailures = failureListeners.subscribe
+
+export function noteSessionTabsStreamFailed(failed: SessionTabsStreamWorkspace): void {
+  failedStreams.set(streamKey(failed.environmentId, failed.worktreeId), 'failed')
+  failureListeners.notify()
+}
+
+export function noteSessionTabsStreamStarted(started: SessionTabsStreamWorkspace): void {
+  const key = streamKey(started.environmentId, started.worktreeId)
+  if (failedStreams.has(key)) {
+    failedStreams.set(key, 'retrying')
+    failureListeners.notify()
   }
 }
 
@@ -34,6 +74,9 @@ export function noteSessionTabsStreamFrame(
   worktreeId: string,
   frame: { tabs: readonly { id: string }[] }
 ): void {
+  if (failedStreams.delete(streamKey(environmentId, worktreeId))) {
+    failureListeners.notify()
+  }
   if (frameListeners.size === 0) {
     return
   }

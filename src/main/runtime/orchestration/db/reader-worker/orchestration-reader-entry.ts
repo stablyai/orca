@@ -13,13 +13,14 @@ import { readConnectorWorkerCandidates } from '../connector-workers/connector-wo
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
-import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
 import {
   readDispatchWorkerListing,
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
+import { readUnsettledDispatchChains } from '../dispatch-context/unsettled-dispatch-chains-read'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
 import {
   batchDispatchReports,
@@ -28,13 +29,18 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import { readRemoteWorkPending, readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
+import {
+  readAutomationRunsDailyOutcomes,
+  readOrchestrationDailyOutcomes
+} from '../telemetry/orchestration-outcomes-daily-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
   OrchestrationReaderResponse
 } from './orchestration-reader-protocol'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-orchestration-reader')
 
@@ -46,10 +52,14 @@ const ACTIVE_READER_CACHE_SIZE_KIB = -16384
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
 const idleShrink = new SqliteIdleShrinkTimer()
 
+function openReadOnly(path: string) {
+  return new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+}
+
 function connectionFor(path: string): OrchestrationDbConnection {
   if (opened?.path !== path) {
     closeOrchestrationReader()
-    const db = new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+    const db = openReadOnly(path)
     db.pragma(`cache_size = ${ACTIVE_READER_CACHE_SIZE_KIB}`)
     opened = { path, connection: { db } }
   }
@@ -60,8 +70,13 @@ function connectionFor(path: string): OrchestrationDbConnection {
 export function handleOrchestrationRead(
   request: OrchestrationReaderRequest
 ): OrchestrationReaderResponse {
+  const transient = request.read === 'automationRunsDailyOutcomes'
+  let local: Database.Database | null = null
   try {
-    const connection = connectionFor(request.path)
+    if (transient) {
+      local = openReadOnly(request.path)
+    }
+    const connection = local ? { db: local } : connectionFor(request.path)
     // One snapshot per read, so its queries agree; it ends before the answer leaves.
     connection.db.exec('BEGIN')
     try {
@@ -70,12 +85,16 @@ export function handleOrchestrationRead(
       connection.db.exec('COMMIT')
     }
   } catch (error) {
-    // A connection left inside a transaction would refuse every later read; the next one reopens it.
-    closeOrchestrationReader()
-    return {
-      id: request.id,
-      ok: false,
-      error: errorMessage(error)
+    if (!transient) {
+      // A connection left inside a transaction would refuse every later read; the next one reopens it.
+      closeOrchestrationReader()
+    }
+    return { id: request.id, ok: false, error: errorMessage(error) }
+  } finally {
+    try {
+      local?.close()
+    } catch {
+      // Ignore close errors on transient readonly handles.
     }
   }
 }
@@ -102,7 +121,10 @@ function runRead(
     case 'dispatchesCreatedByAny':
       return listDispatchesCreatedByAny(connection, request.args.creators, request.args.recentLimit)
     case 'dispatchWorkerListing':
-      return readDispatchWorkerListing(connection, request.args)
+      // Stream large task results into the projection one worker at a time.
+      return readDispatchWorkerListing(connection, request.args, (statement, ...args) =>
+        statement.iterate(...args)
+      )
     case 'dispatchWorkerRows':
       return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
         structuredHandlesToFetch: request.args.structuredHandles,
@@ -110,8 +132,18 @@ function runRead(
       })
     case 'workerLineageRows':
       return readWorkerLineageRows(connection, request.args.dispatchIds)
+    case 'unsettledDispatchChains':
+      return readUnsettledDispatchChains(connection, request.args.limit)
     case 'serverOwnedWorkerRows':
       return readServerOwnedWorkerRows(connection, request.args.dispatchIds)
+    case 'unreadReportDispatches':
+      return connection.db
+        .prepare(
+          `SELECT DISTINCT dispatch_id FROM unread_worker_report_dispatches
+             WHERE dispatch_id IN (SELECT value FROM json_each(?))`
+        )
+        .all(JSON.stringify(request.args.dispatchIds))
+        .map((row) => String(row.dispatch_id))
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
@@ -121,10 +153,26 @@ function runRead(
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
+    case 'botItemCommentMail': {
+      const row = connection.db
+        .prepare('SELECT to_handle, read FROM messages WHERE id = ?')
+        .get(request.args.messageId)
+      return typeof row?.to_handle === 'string'
+        ? { to_handle: row.to_handle, read: Number(row.read) }
+        : null
+    }
     case 'inboxReply':
       return readInboxReply(connection, request.args)
+    case 'workerHandoffs':
+      return readWorkerHandoffs(connection, request.args)
+    case 'remoteWorkPending':
+      return readRemoteWorkPending(connection, request.args)
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
+    case 'orchestrationDailyOutcomes':
+      return readOrchestrationDailyOutcomes(connection, request.args)
+    case 'automationRunsDailyOutcomes':
+      return readAutomationRunsDailyOutcomes(connection.db, request.args)
   }
 }
 

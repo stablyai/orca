@@ -6,6 +6,7 @@ import type {
   AgentSessionFailureSurface
 } from './agent-session-failure-words'
 import { joinSentences } from '../../text/sentence-joining'
+import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
 import { agentSessionSetupFor } from '../lifecycle/launch/agent-session-setup-commands'
 
 const SENTENCE_END = /[.!?\u3002\uFF01\uFF1F][\p{Pe}\p{Pf}"']*\s*$/u
@@ -22,9 +23,15 @@ export function notSignedInSentence(
   say: AgentSessionFailureSay,
   surface: AgentSessionFailureSurface = 'row'
 ): string {
-  const signIn = agentSessionSetupFor(context.agentName ?? context.provider)
+  const recordedAgent = fact.agent
+  const agentName = recordedAgent
+    ? (tuiAgentDisplayName(recordedAgent) ?? recordedAgent)
+    : context.agentName
+  const signIn = agentSessionSetupFor(
+    recordedAgent ?? (context.customAgent ? undefined : (context.agentName ?? context.provider))
+  )
   const copy = say(signIn ? agentSessionSignInCopyId(signIn.agent, fact.account) : 'notSignedIn', {
-    ...agent(say, context),
+    agent: agentName ?? say('theAgent'),
     loginCommand: signIn?.loginCommand.join(' '),
     slashCommand: signIn && 'slashCommand' in signIn ? signIn.slashCommand : undefined
   })

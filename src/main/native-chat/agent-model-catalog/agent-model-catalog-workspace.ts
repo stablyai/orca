@@ -10,6 +10,7 @@ import type {
   AgentModelCatalogListing
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
+import { dshCatalogFolder } from './agent-project-model-override'
 
 export type AgentModelCatalogRecord = Pick<
   AgentSessionRecord,
@@ -35,7 +36,7 @@ export function agentModelCatalogDefaultFollowsAccount(agent: string): boolean {
   return independentAgentModelCatalog(agent)
 }
 
-export async function workspaceKeepsListedDefault(
+async function workspaceKeepsListedDefault(
   deps: AgentModelCatalogWorkspaceDeps,
   agent: string,
   workspacePath: string | null | undefined,
@@ -79,7 +80,7 @@ export async function catalogFolder(
     workspacePath === undefined && session
       ? await sessionWorkspacePath(deps, session)
       : workspacePath
-  return folder ?? undefined
+  return agent === 'dsh' && folder !== null ? dshCatalogFolder(folder) : (folder ?? undefined)
 }
 
 /** Learn account defaults only without workspace overrides; null resolution retires stale facts. */
@@ -92,15 +93,11 @@ export async function recordConfiguredDefault(
   choice: AgentModelCatalogConfiguredChoice | null,
   current: () => boolean,
   source?: AgentModelCatalogListing | null
-): Promise<void> {
-  // DSH's launch-time .env provenance cannot be recovered from the current filesystem.
-  if (record.provider === 'dsh') {
-    return
-  }
+): Promise<boolean> {
   const accountHome = record.accountHome
   if (!agentModelCatalogDefaultFollowsAccount(record.provider)) {
     if (!deps.workspaceMayOverrideDefaultModel) {
-      return
+      return false
     }
     const workspacePath = await sessionWorkspacePath(deps, record)
     if (
@@ -111,7 +108,7 @@ export async function recordConfiguredDefault(
         accountHomePath: isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : null
       }))
     ) {
-      return
+      return false
     }
   }
   if (
@@ -119,7 +116,9 @@ export async function recordConfiguredDefault(
     deps.getRecord(record.sessionId)?.lease.runtimeFence === record.lease.runtimeFence
   ) {
     deps.store.recordConfiguredDefault(fingerprint, choice, source)
+    return true
   }
+  return false
 }
 
 /** The workspace's own settings, checked once per refresh for every reader sharing it; null

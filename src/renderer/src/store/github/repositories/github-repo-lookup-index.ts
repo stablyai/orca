@@ -1,12 +1,12 @@
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 
 type IndexedRepo = {
   index: number
   repo: Repo
 }
 
-export type GitHubRepoLookupIndex = {
+type GitHubRepoLookupIndex = {
   findById: (repoId: string) => Repo | undefined
   findByPath: (repoPath: string) => Repo | undefined
   findByIdOrPath: (repoId: string | undefined, repoPath: string) => Repo | undefined

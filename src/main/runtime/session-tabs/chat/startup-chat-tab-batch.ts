@@ -3,24 +3,24 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+} from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 import { isWslMoveChatTabChangeRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   BatchedChatTabCommand,
   BatchedChatTabStep
 } from '../../../persistence/terminal-topology/pane-admission/chat-tab-batch-admission'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   chatTabLayoutCommand,
   type ChatTabChange,
@@ -30,7 +30,7 @@ import {
   createChatTabLayoutQueue,
   type QueuedChatTabChange
 } from './agent-session-tab-layout-queue'
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
 
 /** Skip opening saved tabs for unregistered repos or deleted folders that store-load purges, avoiding a purge/resurrect loop on every launch. */
@@ -44,10 +44,9 @@ export function filterRestorableStartupChatTabChanges(
   if (changes.size === 0) {
     return []
   }
-  const localUnified = store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs
-  const loadValidRepoIds = store?.parts?.layoutCommands?.getLoadValidRepoIds?.()
-  const registeredRepoIds =
-    loadValidRepoIds ?? (store?.getRepos ? new Set(store.getRepos().map((repo) => repo.id)) : null)
+  const localUnified = store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs
+  const loadValidRepoIds = store?.parts.layoutCommands?.getLoadValidRepoIds?.()
+  const registeredRepoIds = loadValidRepoIds ?? new Set(store?.getRepos().map((repo) => repo.id))
   const canRestoreOpen = (worktreeId: string): boolean => {
     if (!store || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
       return true
@@ -56,13 +55,12 @@ export function filterRestorableStartupChatTabChanges(
     if (scope?.type === 'folder') {
       // A moved folder's chats outlive its row.
       return (
-        !store.getFolderWorkspace ||
         store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined ||
         isRecordedWslMovedFolder(scope.folderWorkspaceId)
       )
     }
     // Null: load purged no repo's layout, so no open can resurrect one.
-    if (loadValidRepoIds === null || (!registeredRepoIds && !store.getRepo)) {
+    if (loadValidRepoIds === null) {
       return true
     }
     const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(worktreeId)
@@ -71,8 +69,8 @@ export function filterRestorableStartupChatTabChanges(
     }
     const repoId = getRepoIdFromWorktreeId(normalized)
     return (
-      (registeredRepoIds?.has(repoId) ?? false) ||
-      store.getRepo?.(repoId) !== undefined ||
+      registeredRepoIds.has(repoId) ||
+      store.getRepo(repoId) !== undefined ||
       (localUnified !== undefined && Object.hasOwn(localUnified, worktreeId))
     )
   }
@@ -184,7 +182,7 @@ export async function applyQueuedChatTabBatch(
     ) => Promise<T & { frameSeq: number }>
   }
 ): Promise<boolean> {
-  const layouts = host.store?.parts?.layoutCommands
+  const layouts = host.store?.parts.layoutCommands
   if (typeof layouts?.applyChatTabBatch !== 'function') {
     return false
   }

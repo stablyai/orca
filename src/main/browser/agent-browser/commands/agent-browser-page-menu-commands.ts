@@ -1,10 +1,10 @@
 import { BrowserError } from '../../browser-error'
 import type { WebContents } from 'electron'
-import type { BrowserReadImageResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserReadImageResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-} from '../../../../shared/clipboard/clipboard-image'
+} from '#shared/clipboard/clipboard-image'
 import { readGuestImageContent } from '../../cdp/commands/cdp-page-image-content'
 import {
   type UnqueuedTargetExecutor,
@@ -12,7 +12,7 @@ import {
 } from './agent-browser-unqueued-target'
 
 // Base64 grows a slice by a third; this keeps each reply well under the 4 MiB frame cap.
-export const BROWSER_READ_IMAGE_CHUNK_BYTES = 2 * 1024 * 1024
+const BROWSER_READ_IMAGE_CHUNK_BYTES = 2 * 1024 * 1024
 
 // Long enough for one copy's chunk requests; the bytes are not kept past it.
 const READ_IMAGE_REUSE_MS = 30_000

@@ -1,7 +1,7 @@
 import { chmodSync, statSync } from 'node:fs'
 import process from 'node:process'
-import { restrictWindowsPathSync } from '../../../shared/secure-storage/secure-path-windows-acl'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { restrictWindowsPathSync } from '#shared/secure-storage/secure-path-windows-acl'
+import { errorMessage } from '#shared/errors/error-message'
 
 type OrcadInstanceLockCode =
   | 'orcad_data_root_unusable'

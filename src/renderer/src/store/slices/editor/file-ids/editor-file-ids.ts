@@ -1,14 +1,14 @@
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
 import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
-import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
+import type { DiffSource } from '#shared/editor/views/editor-tab-view-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { markdownPreviewFileId } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { markdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { diffEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import {
   canReuseLocalWslAlias,
   canReuseWindowsPathSpellingAlias,
@@ -137,13 +137,27 @@ export function buildOwnedEditorFileId(
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
 
+/** A submodule's own staged edit and its parent's staged pointer are separate diffs of one path. */
+export function diffIdentitySource<Source extends DiffSource | undefined>(
+  diffSource: Source,
+  stagedInSubmodule: boolean | undefined
+): Source | 'submodule-index' {
+  return diffSource === 'staged' && stagedInSubmodule ? 'submodule-index' : diffSource
+}
+
 export function buildDiffEditorFileId(
   worktreeId: string,
   diffSource: DiffSource,
   relativePath: string,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  stagedInSubmodule?: boolean
 ): string {
-  return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
+  return diffEditorFileId(
+    worktreeId,
+    diffIdentitySource(diffSource, stagedInSubmodule),
+    relativePath,
+    runtimeEnvironmentId
+  )
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {

@@ -2,16 +2,16 @@
  * When a distro's projects can't all be exported, which ones to leave on this computer so the rest
  * can move. Reads only: each check is one more export, made only after the full one failed.
  */
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { unqualifyOrcadMigrationOwnerKey } from '../../migrating-orcad-catalog/source/catalog/orcad-source-scope'
 import { wslMoveRowKey, type WslMoveRowRef } from '../cutover-recovery/wsl-move-retained-source'
 import type { WslMoveScope, WslMoveScopeRefusal } from '../manifest-scope/wsl-move-scope'
@@ -78,10 +78,14 @@ function rowKeysOf({ workspaceId, runContext, sourceContext }: OwnerFields): str
   return workspaceKey ? [...keys, workspaceKey] : keys
 }
 
-/** The projects in groups that export only together: an automation and its runs move whole. */
+/**
+ * The projects in groups that export only together: an automation and its runs move whole.
+ * `nested`: also those whose workspaces are nested, which the host links only within one move.
+ */
 export function wslMoveProjectsMovingTogether(
   refs: readonly WslMoveRowRef[],
-  { automations, runs }: WslMoveCrossProjectRows
+  { automations, runs, lineage }: WslMoveCrossProjectRows,
+  { nested = false }: { nested?: boolean } = {}
 ): WslMoveRowRef[][] {
   const groupOf = new Map(refs.map((ref) => [wslMoveRowKey(ref), [ref]]))
   const owners = new Map<string, Set<string>>()
@@ -99,7 +103,12 @@ export function wslMoveProjectsMovingTogether(
   for (const run of runs) {
     own(run.automationId, rowKeysOf(run))
   }
-  for (const keys of owners.values()) {
+  const links = nested
+    ? lineage.map(({ child, parent }) =>
+        [child, parent].flatMap((end) => rowKeyOfWorkspace(end) ?? [])
+      )
+    : []
+  for (const keys of [...owners.values(), ...links]) {
     const groups = new Set([...keys].flatMap((key) => groupOf.get(key) ?? []).map(groupFor))
     if (groups.size > 1) {
       const joined = [...groups].flat()

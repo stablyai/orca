@@ -2,10 +2,11 @@ import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import { useClipboardWriter, type ClipboardWriter } from '../../platform/clipboard/clipboard'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
-} from '../../../../src/shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
   browserKeypress,
   browserPointerDown,
@@ -14,8 +15,9 @@ import {
 } from './mobile-browser-command-operations'
 import type { BrowserPoint } from './browser-touch-geometry'
 import type { BrowserPageParams } from './use-mobile-browser-request'
+import { failToast } from '../../components/feedback/fail-toast'
 
-export type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
+type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
 
 export async function writeMobileStreamedClipboardText(
   reply: unknown,
@@ -31,7 +33,7 @@ export async function writeMobileStreamedClipboardText(
     return false
   }
   await clipboard.writeText(text).catch(() => {
-    onToast(translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
+    failToast(onToast, translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
   })
   return true
 }
@@ -53,14 +55,24 @@ export async function sendMobileFallbackPointerClick(
   point: BrowserPoint,
   button: 'left' | 'right',
   isCurrent: () => boolean,
-  write: WriteMobileClipboardFn
+  write: WriteMobileClipboardFn,
+  onMayHavePressed: () => void
 ): Promise<boolean> {
   browserPointerMove.interpret(await browserPointerMove.request(client, { ...base, ...point }))
   if (!isCurrent()) {
     return false
   }
   const p = { ...base, button, ...(button === 'left' ? { captureClipboard: true as const } : {}) }
-  const down = browserPointerDown.interpret(await browserPointerDown.request(client, p))
+  const down = await browserPointerDown
+    .request(client, p)
+    .then(browserPointerDown.interpret)
+    .catch((error: unknown) => {
+      if (isRpcDeliveryUnknown(error)) {
+        onMayHavePressed()
+      }
+      throw error
+    })
+  onMayHavePressed()
   const up = browserPointerUp.interpret(await browserPointerUp.request(client, p))
   if (!isCurrent()) {
     return false

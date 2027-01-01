@@ -9,6 +9,7 @@ import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
 } from '../../../workspaces/removal/worktree-removal-process-cleanup'
+import { worktreesNotProvenRemoved } from '../../../workspaces/removal/unlisted-worktree-proof'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -68,9 +69,11 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
         requireStore: () => deps.host.requireStore(),
         resolveTarget: (...args) => deps.workspaces().resolveWorktreeRemovalTarget(...args),
         assertNoLiveChildWorker: (...args) => deps.workspaces().assertNoLiveChildWorker(...args),
-        purge: (...args) => this.purgeRemovedWorktree(...args),
+        purge: (store, worktreeId, repoId, hostId) =>
+          this.purgeRemovedWorktree(store, worktreeId, repoId, hostId, true),
         ptyStopFor: (...args) => deps.stops.removalPtys.stopFor(...args),
         registrations: deps.host.service,
+        records: this,
         fileWatchers: {
           acquireRemoval: (...args) => deps.commands.acquireFileWatcherRemoval(...args),
           closeForRemoval: (path) => deps.commands.closeFileWatchersForRemoval(path)
@@ -111,12 +114,21 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       return { stoppedWorktreeIds: [] }
     }
     const detectedIds = detected.worktrees.map((worktree) => worktree.id)
-    return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, detectedIds, {
-      runtime: host.service,
-      getLocalProvider: () => host.getLocalProvider(),
-      onPtyStopped: host.inputs.onPtyStopped ?? undefined,
-      stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
-    })
+    const keptIds = await worktreesNotProvenRemoved(
+      repo,
+      knownWorktreeIds.filter((id) => !detectedIds.includes(id))
+    )
+    return await stopMissingWorktreeTerminals(
+      repo,
+      knownWorktreeIds,
+      [...detectedIds, ...keptIds],
+      {
+        runtime: host.service,
+        getLocalProvider: () => host.getLocalProvider(),
+        onPtyStopped: host.inputs.onPtyStopped ?? undefined,
+        stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
+      }
+    )
   }
 
   // The directory's id can name a recreated workspace next, so nothing kept under it may survive.
@@ -129,6 +141,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       dropAgentTrust?: boolean
       keepArchivedMeta?: boolean
       snapshotPruneBatchId?: string
+      unsavedTextUnasked?: boolean
     } = {}
   ): Promise<void> {
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
@@ -143,7 +156,9 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       this.deps.tabs.acceptedWindowSnapshots.get(worktreeId) ??
       this.deps.tabs.mobileSessionTabsByWorktree.get(worktreeId)
     if (!options.keepArchivedMeta) {
-      removeWorktreeMetaRow(store, worktreeId, hostId)
+      removeWorktreeMetaRow(store, worktreeId, hostId, {
+        unsavedTextUnasked: options.unsavedTextUnasked
+      })
     }
     // Retire only this host's panes even when a same-id owner survives.
     this.deps.host.inputs.dropAgentStatusForRemovedWorktree?.(worktreeId, hostId ?? persistedHostId)
@@ -158,7 +173,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     }
     // Awaited last so the in-memory invalidations above stay synchronous.
     await pretrustDrop
-    const snapshotDirectory = store.getProfileStorageDirectory?.()
+    const snapshotDirectory = store.getProfileStorageDirectory()
     if (snapshotDirectory) {
       pruneRemovedWorktreeSnapshots(
         snapshotDirectory,
@@ -175,7 +190,8 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     store: RuntimeStore,
     worktreeId: string,
     repoId: string,
-    removalHostId?: ExecutionHostId
+    removalHostId?: ExecutionHostId,
+    unsavedTextUnasked = false
   ): Promise<void> {
     this.deps.workspaces().clearOptimisticReconcileToken(worktreeId)
     const meta = removalHostId
@@ -186,7 +202,11 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       store,
       worktreeId,
       removalHostId,
-      { dropAgentTrust: true, keepArchivedMeta: Boolean(meta?.archivedCheckout) }
+      {
+        dropAgentTrust: true,
+        keepArchivedMeta: Boolean(meta?.archivedCheckout),
+        unsavedTextUnasked
+      }
     )
     this.deps.catalog.invalidateResolvedWorktreeCache()
     this.deps.catalog.invalidateWorktreeScanCacheForRepo(repoId)

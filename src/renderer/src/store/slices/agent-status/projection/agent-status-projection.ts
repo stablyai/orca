@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   readTerminalLeafAgentTypes,
   stageTerminalLeafAgentTypes
@@ -11,7 +11,7 @@ import type {
 } from '../contracts/agent-status-contract'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { WorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
-import type { WorktreeAttention } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
+import type { WorktreeAttention } from '#shared/sidebar-list/sorting/smart-attention'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
 import {
   EMPTY_KEYS,
@@ -39,9 +39,11 @@ import { publishProjectionRows } from './agent-status-projection-publish-rows'
 import { publishProjectionArrangement } from './agent-status-projection-publish-arrangement'
 import { notifyProjectionListeners } from './agent-status-projection-notify'
 
-import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
+import { parseLegacyNumericPaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
+const EMPTY_ENTRIES: AgentStatusEntry[] = []
 type PreparedAgentProjection = { changed: boolean; commit: () => void }
 const UNCHANGED: PreparedAgentProjection = { changed: false, commit: () => {} }
 
@@ -109,6 +111,9 @@ export class AgentStatusProjection {
   tabKeys(tabId: string): Iterable<string> {
     return this.data.acceptedByTab.get(tabId) ?? EMPTY_KEYS
   }
+  titleKeys(tabId: string): Iterable<string> {
+    return this.data.fallbackByTab.get(tabId) ?? EMPTY_KEYS
+  }
   orphanKeys(owner: string): Iterable<string> {
     return this.data.orphansByOwner.get(owner) ?? EMPTY_KEYS
   }
@@ -166,8 +171,17 @@ export class AgentStatusProjection {
     this.data.fullRows.set(worktreeId, { revision, rows })
     return rows
   }
+  /** Cached by revision alone, so `statuses` must be this projection's own map. */
   entries(worktreeId: string, statuses: ReadonlyMap<string, AgentStatusEntry>): AgentStatusEntry[] {
     const keys = this.keys(worktreeId)
+    if (keys.length === 0) {
+      return EMPTY_ENTRIES
+    }
+    const revision = this.revision(worktreeId),
+      cached = this.data.fullEntries.get(worktreeId)
+    if (cached?.revision === revision) {
+      return cached.entries
+    }
     const result: AgentStatusEntry[] = []
     for (let i = 0; i < keys.length; i += 1) {
       const row = statuses.get(keys[i])
@@ -175,6 +189,7 @@ export class AgentStatusProjection {
         result.push(row)
       }
     }
+    this.data.fullEntries.set(worktreeId, { revision, entries: result })
     return result
   }
   attention(worktreeId: string, lastActivityAt = 0, now = Date.now()): WorktreeAttention {
@@ -190,6 +205,24 @@ export class AgentStatusProjection {
       classifyPaneKeyLiveness(layouts, this.data.represented, this.data.tabWorktrees)(key) ===
       'live'
     )
+  }
+  /** The pane a `tabId:N` status provably names: the one in that live slot. */
+  legacyPaneKey(key: string): string | null {
+    const legacy = parseLegacyNumericPaneKey(key)
+    const inSlot = (rowKey: string): boolean =>
+      this.data.fallbackRows.get(rowKey)?.runtimePaneId === Number(legacy?.numericPaneId)
+    return (
+      [...(this.data.fallbackByTab.get(legacy?.tabId ?? '') ?? EMPTY_KEYS)].find(inSlot) ?? null
+    )
+  }
+  noteForgotten(key: string, chat = false): void {
+    this.data.noteForgotten(key, chat)
+  }
+  clearForgotten(key: string): void {
+    this.data.clearForgotten(key)
+  }
+  forgotten(chat = false): Set<string> {
+    return (chat ? this.data.forgottenChats : this.data.forgotten).keys
   }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
@@ -258,6 +291,10 @@ export class AgentStatusProjection {
         }
       }
       data.fullResync ||= fullResync
+      if (fullResync) {
+        data.forgotten.clear()
+        data.forgottenChats.clear()
+      }
       for (const key of refreshKeys) {
         data.notices.add(`status\0${key}`)
       }

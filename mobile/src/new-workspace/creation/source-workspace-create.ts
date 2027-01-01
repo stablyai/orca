@@ -1,5 +1,6 @@
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchPrompt } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
+import type { TaskRepo } from '#shared/work-items/task-repo-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchPrompt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   resolveComposerMrBase,
@@ -7,7 +8,8 @@ import {
 } from '../source-selection/composer-source-base-resolve'
 import { getBaseResolveError } from '../source-selection/composer-source-copy'
 import type { MobileComposerCreateSelection } from '../source-selection/mobile-composer-source-types'
-import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
+import { resolveWorkspaceCreateName } from '#shared/workspace/naming/workspace-name'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 import { toTaskItem } from '../source-selection/composer-work-item-task'
 import {
@@ -16,34 +18,39 @@ import {
   buildTaskWorkspaceCreateParams,
   type WorkspaceCreateParams
 } from './workspace-create-params'
-import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../src/shared/worktree/create-types'
+import type { SetupDecision as WorkspaceCreateSetupDecision } from '#shared/worktree/create-types'
 import {
   createWorktreeWithNameRetry,
   type WorktreeCreateParent,
   type WorktreeCreateResult
 } from './worktree-create-retry'
 import type { WorktreeCreateAgentLaunch } from '../../session/agent-launch/agent-launch-request'
-import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
+import { seedLauncherChatDraft } from './seed-launcher-chat-draft'
 import type { WorktreeCreateIdempotencyProbe } from './worktree-create-idempotency-policy'
-import { getClientWorktreeCreateCandidate } from '../../../../src/shared/new-workspace/worktree-create-retry-policy'
-import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
+import { getClientWorktreeCreateCandidate } from '#shared/new-workspace/worktree-create-retry-policy'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 
 // Host resolution applies agent permission flags and shell quoting.
-export type WorkspaceCreateAgentBundle = {
+type WorkspaceCreateAgentBundle = {
   choice: WorkspaceAgentChoice
 }
 
-export type CreateWorkspaceFromComposerArgs = {
+type CreateWorkspaceFromComposerArgs = {
   client: RpcClient
   hostId?: string
   selection: MobileComposerCreateSelection
-  targetRepoId: string
+  targetRepo: TaskRepo
   setupDecision: WorkspaceCreateSetupDecision
   approvedSetupHash?: string
   agent: WorkspaceCreateAgentBundle
   workspaceName: string | undefined
   nameIsAutoManaged?: boolean
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
   note: string | undefined
+  /** The agent's first message; a linked item's URL goes with it. */
+  prompt?: string
+  sessionOptions?: WorktreeCreateAgentLaunch['sessionOptions']
+  nativeChatDefault?: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
   branchIntentSupported?: boolean | Promise<boolean>
@@ -124,10 +131,29 @@ export function composerSetupHooksCreateSource(
 
 function resolveComposerAgentLaunch(
   agentId: TuiAgent | undefined,
-  supported: WorktreeCreateAgentLaunch['supported'],
+  args: Pick<
+    CreateWorkspaceFromComposerArgs,
+    'agentLaunchSupported' | 'sessionOptions' | 'nativeChatDefault'
+  >,
   prompt?: AgentLaunchPrompt
 ): WorktreeCreateAgentLaunch | undefined {
-  return agentId ? { agent: agentId, supported, ...(prompt ? { prompt } : {}) } : undefined
+  return agentId
+    ? {
+        agent: agentId,
+        supported: args.agentLaunchSupported,
+        ...(prompt ? { prompt } : {}),
+        ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
+        nativeChatDefault: args.nativeChatDefault
+      }
+    : undefined
+}
+
+function taskPrompt(prompt: string | undefined, sourceUrl = ''): AgentLaunchPrompt | undefined {
+  if (!prompt) {
+    return sourceUrl ? { text: sourceUrl, delivery: 'draft' } : undefined
+  }
+  const namesSource = !sourceUrl || prompt.includes(sourceUrl)
+  return { text: namesSource ? prompt : `${prompt}\n\n${sourceUrl}`, delivery: 'submit' }
 }
 
 async function createWorkItemWorkspace(
@@ -136,19 +162,19 @@ async function createWorkItemWorkspace(
   }
 ): Promise<WorktreeCreateResult> {
   // The caller resolved the start point before showing its setup; creating from another could run unseen setup.
-  const { client, selection, targetRepoId, setupDecision, agent, workspaceName, note } = args
-  const taskItem = toTaskItem(selection.item, targetRepoId)
+  const { client, selection, targetRepo, setupDecision, agent, workspaceName, note } = args
+  const taskItem = toTaskItem(selection.item, targetRepo.id)
   const { baseBranch, compareBaseRef, pushTarget, branchNameOverride } = selection
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
   const draftUrl = taskItem.source.url?.trim() ?? ''
   const agentLaunch = resolveComposerAgentLaunch(
     createdWithAgentId,
-    args.agentLaunchSupported,
-    draftUrl ? { text: draftUrl, delivery: 'draft' } : undefined
+    args,
+    taskPrompt(args.prompt, draftUrl)
   )
   const params = buildTaskWorkspaceCreateParams({
     item: taskItem,
-    targetRepoId,
+    targetRepo,
     setupDecision,
     agent: agent.choice,
     workspaceName,
@@ -157,7 +183,8 @@ async function createWorkItemWorkspace(
     compareBaseRef,
     branchNameOverride,
     pushTarget,
-    nameIsAutoManaged: args.nameIsAutoManaged
+    nameIsAutoManaged: args.nameIsAutoManaged,
+    jiraIssueKeyCasing: args.jiraIssueKeyCasing
   })
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
   const result = await createWorktreeWithNameRetry({
@@ -171,13 +198,8 @@ async function createWorkItemWorkspace(
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (name) => ({ ...params, name })
   })
-  if (!('error' in result) && result.structuredTabId && draftUrl) {
-    await seedMobileCreatedChatDraft(
-      args.hostId,
-      result.worktreeId,
-      result.structuredTabId,
-      draftUrl
-    )
+  if (!('error' in result) && result.structuredTabId && draftUrl && !args.prompt) {
+    await seedLauncherChatDraft(args.hostId, result.worktreeId, result.structuredTabId, draftUrl)
   }
   return result
 }
@@ -190,7 +212,7 @@ async function createBranchWorkspace(
   const {
     client,
     selection,
-    targetRepoId,
+    targetRepo: { id: targetRepoId },
     setupDecision,
     agent,
     workspaceName,
@@ -198,7 +220,7 @@ async function createBranchWorkspace(
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args, taskPrompt(args.prompt))
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const applyCommon = (params: WorkspaceCreateParams): WorkspaceCreateParams => {
     Object.assign(params, startupAgentCreateFields(createdWithAgentId))
@@ -282,7 +304,7 @@ async function createNewBranchWorkspace(
   const {
     client,
     selection,
-    targetRepoId,
+    targetRepo: { id: targetRepoId },
     setupDecision,
     agent,
     workspaceName,
@@ -290,7 +312,7 @@ async function createNewBranchWorkspace(
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args, taskPrompt(args.prompt))
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   // Preserve typed git branch names, including slashes; sanitize only the folder, and retry suffixes against the branch name.
   return createWorktreeWithNameRetry({

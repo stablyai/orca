@@ -32,6 +32,8 @@ const PLATFORM_PREFIXES = [
   'src/main/sqlite/',
   'src/main/orcad/',
   'src/main/daemon/',
+  'src/main/pty/environment/',
+  'src/main/pty/node-pty-spawn-helper.ts',
   'src/main/wsl/',
   'src/packages/process-host/'
 ]

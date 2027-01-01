@@ -4,12 +4,9 @@ import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SlackMirrorPost } from '../../../../../shared/connectors/external-conversation-link'
-import {
-  slackMirrorPostedAsker,
-  slackMirrorView
-} from '../../../../../shared/connectors/slack-mirror-state'
-import { slackMirrorPostLine } from '../../../../../shared/connectors/slack-mirror-post-line'
+import type { SlackMirrorPost } from '#shared/connectors/external-conversation-link'
+import { slackMirrorPostedAsker, slackMirrorView } from '#shared/connectors/slack-mirror-state'
+import { slackMirrorPostLine } from '#shared/connectors/slack-mirror-post-line'
 import { NativeChatConnectorAskerTag } from '../NativeChatConnectorAskerTag'
 import { useNativeChatSlackMirrorContext } from './native-chat-slack-mirror'
 import { useSlackMirrorCopy } from './NativeChatSlackMirrorItem'

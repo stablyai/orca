@@ -1,22 +1,18 @@
-import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
-import { isClaudeAgent as isClaudeAgentDefault } from '../../../../../../shared/agent-status/title/agent-title-identity'
+import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '#shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
 import {
   readLiveRuntimePaneTitle,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { isFreshNonDoneAgentStatus } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { registerAgentHookTerminalLifecycleHandler } from '../../agent-completion/agent-hook-terminal-lifecycle'
 import type { AgentCompletionStatusSnapshot } from '../../agent-completion/agent-completion-coordinator-types'
-import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/agent-status/title/agent-title-owner'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
-import { recognizeAgentLaunchCommand } from '../../../../../../shared/agent-launch/startup/agent-command-line-intent'
-import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { resolveCompatibleAgentTypeForOwner } from '#shared/agent-status/title/agent-title-owner'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import { recognizeAgentLaunchCommand } from '#shared/agent-launch/startup/agent-command-line-intent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 
@@ -38,7 +34,6 @@ export type CommandInferredPaneAgentSession = PaneSessionBase &
 export function installCommandInferredPaneAgent(session: CommandInferredPaneAgentSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
-  const isClaudeAgent = session.deps.isClaudeAgent ?? isClaudeAgentDefault
   // Shadow typed shell commands to infer manual agent launches without launch metadata.
   session.commandInferredPaneAgent = null
   session.pendingShellCommandLine = ''
@@ -220,13 +215,6 @@ export function installCommandInferredPaneAgent(session: CommandInferredPaneAgen
     title: string,
     agentType: AgentType | undefined
   ): void => {
-    const settings = useAppStore.getState().settings
-    if (
-      (agentType === 'claude' || isClaudeAgent(title)) &&
-      (settings === null || settings.promptCacheTimerEnabled)
-    ) {
-      session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
-    }
     session.setFocusReportSuppressionForAgentCompletion(title, agentType)
     session.queueAgentIdleTerminalModeReset()
   }

@@ -1,13 +1,13 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { configureSessionParseCachePersistence } from '../../ai-vault/parse-cache/session-parse-cache-options'
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 /** WSL hosts hold a per-distro memory budget; a retire there costs the next scan ~1.5x on a big history. */
-export const WSL_HOST_SESSION_SCANNER_IDLE_TIMEOUT_MS = 3 * 60_000
+const WSL_HOST_SESSION_SCANNER_IDLE_TIMEOUT_MS = 3 * 60_000
 
 /** Non-WSL hosts keep the 5-minute default so active scans stay warm while idle hosts still retire. */
-export function orcadSessionScannerIdleTimeoutMs(
+function orcadSessionScannerIdleTimeoutMs(
   isWslHost: () => boolean = isWslHostOrcadProcess
 ): number | null {
   return isWslHost() ? WSL_HOST_SESSION_SCANNER_IDLE_TIMEOUT_MS : null

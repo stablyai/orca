@@ -1,5 +1,5 @@
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
-import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../../host/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   callerTabPerson,
@@ -34,27 +34,31 @@ import {
   prepareStructuredAgentSessionCreateForWorktree,
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
-import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import {
+  resolveUncommittedStructuredCreate,
+  rethrowWslOfflineCoded
+} from './structured-agent-session-precommit-refusal'
 import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
   structuredAgentSessionClosedBeforeCreate,
   structuredAgentSessionClosedBeforeCreateRefusal
 } from './structured-agent-session-close-before-create'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Attach-shaped requests bypass workspace create-support; ask the execution host directly so client-supplied locations cannot forge support. */
 async function resolveClientSuppliedAttach(params: z.infer<typeof AttachParams>, ctx: RpcContext) {
   await ensureHostInstalled(ctx, params.agent)
   const host = requireHost(ctx, params.agent)
-  if (!host.supportsCreate(params.location, params.agent)) {
+  if (!host.reads.supportsCreate(params.location, params.agent)) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'hostUnsupported'
     })
   }
   // Reservation applies options only to a record it creates, so an existing chat is never reseeded.
-  const permissionMode = ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)?.[
-    AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-  ]
+  const permissionMode = ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(
+    params.agent
+  )?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
   const attachParams: AgentSessionAttachParams = {
     ...params,
     ...(permissionMode
@@ -86,7 +90,7 @@ export async function handleStructuredAgentSessionCreate(
   params: z.infer<typeof CreateParams>,
   ctx: RpcContext,
   capture?: (surface: StructuredSessionSurface) => void
-) {
+): Promise<RpcResultByMethod['agentSession.create']> {
   requireStructuredAgentAudience(ctx, params.agent)
   if (params.envelope.expectedRuntimeFence !== null) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
@@ -108,7 +112,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
   params: z.infer<typeof CreateParams>,
   ctx: RpcContext,
   capture?: (surface: StructuredSessionSurface) => void
-) {
+): Promise<RpcResultByMethod['agentSession.create']> {
   // Before attach, return refusals instead of throwing so clients can distinguish no effects from unknown outcomes.
   const prepared = await resolveUncommittedStructuredCreate(async () => {
     if ('worktree' in params) {
@@ -161,7 +165,11 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       workspaceId === undefined ||
       selectsInList(
         ctx.callerScope,
-        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
+        homeTabListOf(
+          callerTabPerson(ctx.callerScope),
+          workspaceId,
+          ctx.runtime.parts.bots.records.list()
+        )
       )
     const created = await commitStructuredAgentSessionCreate({
       runtime: ctx.runtime,
@@ -180,10 +188,12 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         : {})
     })
     if (created.ok && 'resumeFrom' in params && params.resumeFrom) {
-      ctx.runtime.coordinatorPanes.handOverToChat(
+      ctx.runtime.parts.stops.coordinatorPanes.handOverToChat(
         params.resumeFrom.providerSessionId,
         created.value.sessionId
       )
+      // The terminal's thread row gives way to the chat that took its conversation over.
+      ctx.runtime.parts.threads.dropAdoptedTerminals()
     }
     if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
       await pickForCaller(ctx, workspaceId, created.value.sessionId)
@@ -200,7 +210,7 @@ async function pickForCaller(
   workspaceId: string,
   sessionId: string
 ): Promise<void> {
-  await ctx.runtime
+  await ctx.runtime.parts.tabEdits
     .activateMobileSessionTab(`id:${workspaceId}`, `agent-session:${sessionId}`, undefined, {
       person: callerTabPerson(ctx.callerScope),
       navigation: 'caller',
@@ -214,7 +224,7 @@ async function pickForCaller(
 function resolveCreateSupport(params: z.infer<typeof CreateSupportParams>, ctx: RpcContext) {
   const options = { resumesConversation: params.resumeFrom !== undefined }
   const createSupportAt = (place: string | { repo: string }) =>
-    ctx.runtime.getStructuredAgentSessionCreateSupport(place, params.agent, options)
+    ctx.runtime.parts.chatHost.getStructuredAgentSessionCreateSupport(place, params.agent, options)
   return createSupportAt(params.worktree).catch((error: unknown) => {
     // New-workspace pickers send path:<repo.path>, which is ambiguous across folder-project sessions.
     if (
@@ -236,36 +246,48 @@ function resolveCreateSupport(params: z.infer<typeof CreateSupportParams>, ctx: 
 export async function handleStructuredAgentSessionCreateSupport(
   params: z.infer<typeof CreateSupportParams>,
   ctx: RpcContext
-) {
+): Promise<RpcResultByMethod['agentSession.createSupport'] & { installation?: never }> {
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
-  const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx)
+  const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx).catch(
+    rethrowWslOfflineCoded
+  )
   if (support.supported && params.resumeFrom) {
     if (!structuredAgentRuntimeMetadata(params.agent)?.transcriptImport) {
       return { supported: false, reason: 'hostUnsupported' } as const
     }
     // Validate the handoff before the client closes the terminal or opens the chat.
     // Check active workers and live writers first so a refusal never reads or caches transcripts.
-    await ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
+    await ctx.runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
       params.agent,
       params.resumeFrom.providerSessionId,
       params.resumeFrom.closingPaneKeys
     )
+    if (params.resumeFrom.closingPaneKeys?.length) {
+      // Only an installed host knows which chats were deleted.
+      await ensureHostInstalled(ctx, params.agent)
+    }
     await Promise.all([
-      ctx.runtime.structuredResumeCheck.assertFolder(
+      ctx.runtime.parts.chatHost.structuredResumeCheck.assertFolder(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
       ),
-      params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
-        ? ctx.runtime.structuredResumeCheck.assertAntigravityTranscript(
-            params.worktree,
-            params.resumeFrom.providerSessionId,
-            ctx.signal
-          )
+      params.resumeFrom.closingPaneKeys?.length
+        ? params.agent === 'antigravity'
+          ? ctx.runtime.parts.chatHost.structuredResumeCheck.assertAntigravityTranscript(
+              params.worktree,
+              params.resumeFrom.providerSessionId,
+              ctx.signal
+            )
+          : ctx.runtime.parts.chatHost.structuredResumeCheck.assertSavedConversationFound(
+              params.worktree,
+              params.agent,
+              params.resumeFrom.providerSessionId
+            )
         : undefined
     ])
-    ctx.runtime.coordinatorPanes.expectReplacementChat(
+    ctx.runtime.parts.stops.coordinatorPanes.expectReplacementChat(
       params.agent,
       params.resumeFrom.providerSessionId,
       params.resumeFrom.closingPaneKeys ?? []
@@ -273,10 +295,10 @@ export async function handleStructuredAgentSessionCreateSupport(
   }
   // Capability probes also come from Settings. Only a handoff signals launch intent.
   if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
-    void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
+    void ctx.runtime.parts.host.openAgentSessionRecordStore().catch(() => {})
   }
   const seedOptions = support.supported
-    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(
+    ? ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(
         params.agent,
         params.resumeFrom ? 'configured' : 'chat'
       )

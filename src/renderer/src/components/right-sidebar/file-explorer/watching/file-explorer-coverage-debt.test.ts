@@ -59,6 +59,7 @@ describe('coverage debt across scheduler waves', () => {
       refreshTree: () =>
         new Promise<FileExplorerTreeRefreshOutcome>((resolve) => held.push(resolve)),
       refreshDir: async () => {},
+      refreshDirGroup: async () => {},
       isCoveredByFullRefresh: () => false,
       dirConcurrency: 1,
       getLoadSession: () => session.current,
@@ -111,5 +112,32 @@ describe('coverage debt across scheduler waves', () => {
 
     expect(held).toHaveLength(1)
     expect(controller(ledger, session).consume(true)).toBe(true)
+  })
+
+  it('replaces a paused debt wave without stranding debt when resumed before settle', async () => {
+    const { ledger, debt, held, scheduler, recordAndConsume } = setup()
+    recordAndConsume()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(held).toHaveLength(1)
+
+    expect(scheduler.pause()).toBe(true)
+    debt.dispose()
+    debt.record()
+
+    expect(debt.consume(true)).toBe(true)
+    expect(scheduler.requestFullRefresh()).toBe(true)
+
+    held[0]('refreshed')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(ledger.debt).not.toBeNull()
+    expect(debt.consume(true)).toBe(false)
+    expect(held).toHaveLength(2)
+
+    held[1]('refreshed')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(ledger.debt).toBeNull()
+    expect(debt.has()).toBe(false)
   })
 })

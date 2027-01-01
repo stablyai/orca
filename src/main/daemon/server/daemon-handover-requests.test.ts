@@ -1,5 +1,6 @@
+import { checkOpenCodeTerminals } from '../../pty/opencode-terminal-profile'
 import { execFileSync } from 'node:child_process'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, assert, expect, it, onTestFinished, vi } from 'vitest'
@@ -36,6 +37,7 @@ import { DegradedDaemonPtyProvider } from '../providers/routing/degraded-daemon-
 import { DaemonPtyRouter } from '../providers/routing/daemon-pty-router'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import * as terminal from '../terminal-host/terminal-host-handover'
+import { writeHandoverBundle } from '../terminal-host/terminal-host-handover-bundle-writer'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonHandoverController, type DaemonHandoverContext } from './daemon-handover-requests'
 import { DaemonServer } from './daemon-server'
@@ -46,7 +48,7 @@ function handoverFixture<T>(value: unknown): T {
   return value as T
 }
 
-async function exporting(importFirst = false) {
+async function exporting(importFirst = false, bundlePath = 'bundle') {
   const controller = new DaemonHandoverController(73)
   const client = { hostPid: 123, isClosed: false }
   vi.spyOn(backend, 'getActiveRustPtyHostClient').mockReturnValue(
@@ -57,7 +59,7 @@ async function exporting(importFirst = false) {
   vi.spyOn(terminal, 'exportTerminalHostHandover').mockResolvedValue({
     ok: true,
     exportedCount: 1,
-    bundlePath: 'bundle',
+    bundlePath,
     rustHostEndpoint
   })
   const sessions = new Map([['s', { detachForHandover: () => {} }]])
@@ -105,7 +107,8 @@ async function exporting(importFirst = false) {
   )
   const complete = () =>
     controller.answer({ type: 'completeHandoverRetirement', id: 'finish' }, 'caller', ctx)
-  const f = { importBundle, controller, client, lifecycle, complete, detach, sessions }
+  const abort = () => controller.answer({ type: 'abortHandoverState', id: 'abort' }, 'caller', ctx)
+  const f = { importBundle, controller, client, lifecycle, complete, abort, detach, sessions }
   return { ...f, drain: () => void (idle = true), exited: () => exited }
 }
 
@@ -156,6 +159,18 @@ it('keeps a concurrent completion when the lease expires during an ownership che
   expect(f.controller.isDrainingForRelays).toBe(true)
   expect(f.exited()).toBe(false)
   expect(f.detach).not.toHaveBeenCalled()
+})
+
+it('deletes the bundle when its claimant never confirmed the import', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-ho-bundle-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const bundlePath = join(dir, '.ho-bundle-1.json')
+  await writeFile(bundlePath, 'launch environment')
+  const f = await exporting(false, bundlePath)
+  f.client.isClosed = true
+  vi.spyOn(backend, 'isDetachedRustPtyHostOwnedByAnotherDaemon').mockResolvedValue(true)
+  await f.abort()
+  await expect(access(bundlePath)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 afterEach(async () => {
@@ -240,12 +255,20 @@ it
     const attach = (relayId: string) => req(old, 'relayAttach', { relayId, fromSeq: 0 })
     const closeRelay = (c: DaemonClient, relayId: string) => req(c, 'relayClose', { relayId })
     const session = { sessionId: 'count', cols: 80, rows: 24 }
+    const profile = 'aa557332-6149-4198-a411-592ef0cfbff5'
+    const home = join(dir, profile, 'data')
     await Promise.all([source.start(), target.start(), plain?.start()])
     try {
       await Promise.all([old.ensureConnectedWithin(3000), plain && plainClient.ensureConnected()])
       const shell = await old.request<{ pid: number; incarnationId: string }>('createOrAttach', {
         ...session,
-        env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color' }
+        env: {
+          PATH: '/usr/bin:/bin',
+          TERM: 'xterm-256color',
+          ORCA_DATA_ACCOUNT_PROVIDER: 'opencode',
+          ORCA_DATA_ACCOUNT_DATA_HOME: home,
+          XDG_DATA_HOME: home
+        }
       })
       let output = ''
       old.onEvent((event) => void (output += JSON.stringify(event)))
@@ -429,6 +452,9 @@ it
           }
           await eventually(() => expect(retired && retained.size === 0).toBe(true))
           expect((await router.listProcesses()).map((p) => p.id)).toEqual(['count'])
+          await expect(checkOpenCodeTerminals(router, profile, () => 'Build')).rejects.toThrow(
+            'Build'
+          )
           const plainAdapter = router.getLegacyAdapters()[0]
           plainClient.disconnect()
           await plain!.shutdown()
@@ -533,3 +559,23 @@ it
   },
   30000
 )
+
+it('ends a handover write that never returns, so no terminal stays locked in the old daemon', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-handover-hang-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => void vi.useRealTimers())
+  const stuck = Promise.withResolvers<null>()
+  const written = writeHandoverBundle(
+    dir,
+    { version: 2, killedTombstones: [], automaticSessionIds: [] },
+    [{ exportHandoverRecord: () => stuck.promise }]
+  )
+  const failure = expect(written).rejects.toThrow('took over 8000 ms')
+  await vi.advanceTimersByTimeAsync(3_000)
+  await vi.advanceTimersByTimeAsync(8_000)
+  await failure
+  vi.useRealTimers()
+  stuck.resolve(null)
+  await vi.waitFor(async () => expect(await readdir(dir)).toEqual([]))
+})

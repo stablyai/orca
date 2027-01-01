@@ -10,6 +10,8 @@ export const DOC_PREVIEW_AUTHORIZE_DIRECTORY_CHANNEL = 'docPreview:authorizeDire
 export const DOC_PREVIEW_EXTERNAL_LINK_CHANNEL = 'docPreview:externalLink'
 /** Renderer/main only: accept trusted anchor reports exclusively from live grant-bound preview guests; never expose this channel to paired clients. */
 export const DOC_PREVIEW_LINK_CLICK_CHANNEL = 'docPreview:linkClick'
+/** Guest preload to main: a CSP-refused outside URL, reported only from trusted violation events. */
+export const DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL = 'docPreview:networkBlocked'
 
 export type DocPreviewLinkModifiers = {
   metaKey: boolean
@@ -39,14 +41,27 @@ export type DocPreviewFileFailure = {
 }
 
 /** Omit page-authored download paths from app chrome; a forged entry-document path could otherwise hide the page behind its error panel. */
-export type DocPreviewDownloadBlocked = {
+type DocPreviewDownloadBlocked = {
   grantId: string
   reason: 'download-blocked'
 }
 
-export type DocPreviewFailure = DocPreviewFileFailure | DocPreviewDownloadBlocked
+/** Throttled running tally for the committed document; hosts are document-chosen, so main reduces them to bounded URL hosts. */
+export type DocPreviewNetworkBlocked = {
+  grantId: string
+  reason: 'network-blocked'
+  count: number
+  /** The first hosts refused; `hostCount` includes those left out. */
+  hosts: string[]
+  hostCount: number
+}
 
-export const DOC_PREVIEW_GRANT_ID_PATTERN = /^[0-9a-f]{32}$/
+export type DocPreviewFailure =
+  | DocPreviewFileFailure
+  | DocPreviewDownloadBlocked
+  | DocPreviewNetworkBlocked
+
+const DOC_PREVIEW_GRANT_ID_PATTERN = /^[0-9a-f]{32}$/
 
 export function isDocPreviewGrantId(value: string): boolean {
   return DOC_PREVIEW_GRANT_ID_PATTERN.test(value)
@@ -62,7 +77,19 @@ export function buildDocPreviewUrl(grantId: string, relativePath: string): strin
   return `${DOC_PREVIEW_SCHEME}://${grantId}/${segments.join('/')}`
 }
 
-export type DocPreviewUrlTarget = {
+/** Decoded segments can still name a parent directory or carry a separator. */
+export function hasUnsafeDocPreviewSegment(segments: string[]): boolean {
+  return segments.some(
+    (segment) =>
+      segment.length === 0 ||
+      segment === '.' ||
+      segment === '..' ||
+      segment.includes('\0') ||
+      segment.includes('\\')
+  )
+}
+
+type DocPreviewUrlTarget = {
   grantId: string
   /** Slash-joined, percent-decoded path segments; never leading-slashed. */
   relativePath: string

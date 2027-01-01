@@ -1,6 +1,6 @@
 // A request's images for its turn, each connector's own way, all into the attachment store.
-import type { ConnectorCloudFeature } from '../../shared/connector-cloud-features'
-import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorCloudFeature } from '#shared/connector-cloud-features'
+import { cloudConversation } from '#shared/connectors/connector-cloud-contract'
 import { postConnectorAction } from '../connector-cloud/connector-actions'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'

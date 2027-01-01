@@ -1,4 +1,4 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalQueueReopenCause, JournalReopenFloor } from './queued-message-pause-marks'
 
 const SLOTS = ['restart', 'held', 'lost'] as const
@@ -27,6 +27,13 @@ export class SqlJournalReopenMarks {
       sequence: Math.max(restart?.sequence ?? 0, held?.sequence ?? 0),
       ...(held ? { held: held.sequence } : {}),
       ...(lost ? { lost: lost.sequence } : {})
+    }
+  }
+
+  /** Protect admitted cards even when reading the boundary for a durable mark fails. */
+  retainRestart(cursor: AgentJournalCursor): void {
+    if (this.restart?.epoch !== cursor.epoch || this.restart.sequence <= cursor.sequence) {
+      this.set('restart', { epoch: cursor.epoch, sequence: cursor.sequence + 1 })
     }
   }
 

@@ -1,4 +1,4 @@
-import type { WorkspaceCleanupScanResult } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupScanResult } from '#shared/workspace-cleanup/workspace-cleanup'
 
 type BroadScanEntry = {
   scanId: string
@@ -8,7 +8,7 @@ type BroadScanEntry = {
 const inFlightScans = new Map<string, BroadScanEntry>()
 const supersededScanIds = new Set<string>()
 
-export class WorkspaceCleanupScanSupersededError extends Error {
+class WorkspaceCleanupScanSupersededError extends Error {
   constructor() {
     super('Workspace cleanup scan superseded')
     this.name = 'WorkspaceCleanupScanSupersededError'

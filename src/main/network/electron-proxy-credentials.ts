@@ -1,6 +1,6 @@
-import { normalizeProxyUrl } from '../../shared/network/network-proxy'
+import { normalizeProxyUrl } from '#shared/network/network-proxy'
 import type { ProxySession } from './electron-default-proxy-session'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type ElectronProxyCredentials = {
   host: string
@@ -9,7 +9,7 @@ export type ElectronProxyCredentials = {
   password: string
 }
 
-export type ElectronProxyConfig = {
+type ElectronProxyConfig = {
   proxyRules: string
   credentials: ElectronProxyCredentials | null
 }

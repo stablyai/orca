@@ -1,6 +1,6 @@
 // Non-throwing desktop telemetry helpers for bot switches and Slack question cards.
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type * as S from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
 import { isTelemetryEnabled, track } from './client'
 import * as es from './event-sampling'
 
@@ -81,7 +81,7 @@ export function createBotUpdateSwitchTracker(sf: 'settings' | 'bot_set', ag: boo
       void (st !== 'superseded' && emitSw(sf, o, st === 'synced' ? undefined : SYNC_F[st]))
   }
 }
-export const composerBotSwitchOrigin = (t?: TBy, c?: CBy): S.BotAgentSwitchOrigin =>
+const composerBotSwitchOrigin = (t?: TBy, c?: CBy): S.BotAgentSwitchOrigin =>
   (t?.by === 'host' && 'desktop') ||
   (t?.by === 'agent' && 'cli') ||
   (t?.by === 'device' && (t.phone?.trim() ? 'mobile' : 'paired')) ||

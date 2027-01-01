@@ -2,14 +2,14 @@
 // window's layout fields loses no focus, selection, title, draft or scrollback.
 
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
-import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { patchStoredSession } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
-import { windowViewRecordOf } from '../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { patchStoredSession } from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { windowViewRecordOf } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   addTerminal,
   fleet,

@@ -1,16 +1,18 @@
+import { continuedRequest } from './bot-group-late-answer'
 import {
   botGroupOrcaContinue,
   botGroupSendOperation,
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
-} from '../../../shared/bots/groups/bot-group'
-import { turnGroupOperation, type GroupTurnOperation } from './bot-group-turn-operation'
-import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+} from '#shared/bots/groups/bot-group'
 import {
-  startsBotGroupRequest,
-  type BotGroupPeerScope
-} from '../../../shared/bots/groups/bot-group-schema'
+  guessedOperation,
+  sendingGroupOperation,
+  type GroupTurnOperation
+} from './bot-group-turn-operation'
+import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+import { startsBotGroupRequest, type BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -22,13 +24,11 @@ import {
   mailRoot,
   mailTurnRan,
   ownRequestMail,
-  peerAskTurn,
   rootOf
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
-export { wokenTurnOperation } from './bot-group-turn-operation'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
 
@@ -61,17 +61,16 @@ export async function groupPeerScope(
   const reads = await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)
   const submission = await reads.acceptedSendOfRow(sending.rootItemId)
   const sent = sending.turnItemId
-    ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId)
+    ? await sendingGroupOperation(groups, sessionId, reads, sending.turnItemId)
     : null
   const rootOperation = submission && botGroupSendOperation(submission)
   const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
-  // Mail keeps its request root. A person steering another person post supplies the new instruction.
+  // Mail keeps its request root. A person steering another person post supplies the new instruction;
+  // a turn that woke itself serves the request its work came from.
   const joined =
     rootOperation &&
     sent &&
-    sent.operationId !== rootOperation &&
-    person(rootOperation) &&
-    person(sent.operationId)
+    (sent.wokenOperationId || (person(rootOperation) && person(sent.operationId)))
   const operationId =
     (submission && botGroupOrcaContinue(submission)) || joined ? sent?.operationId : rootOperation
   const message = operationId ? groups.store.operationMessage(operationId) : null
@@ -170,7 +169,7 @@ export function reserveGroupMailTurn(
   if (notice?.message !== 'mail-notice') {
     throw new Error('The group mail provenance cannot be verified.')
   }
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const mails = notice.messages
     .map(({ messageId }) => db.inbox.getMessageById(messageId))
     .filter((mail) => mail !== undefined)
@@ -188,12 +187,14 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
-  const mailFollowUp =
-    fromItems ||
-    (asker &&
-      first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null))
+  // A reply about what the member asked for or started posts where it ends, below newer posts.
+  const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
+  const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
+  const askedBy = asker ? first.operationId : undefined
+  const source =
+    askedBy && !groups.store.peerMailOperation(guessedOperation(askedBy))
+      ? groups.store.operationMessage(askedBy)
+      : null
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
@@ -219,12 +220,12 @@ export function reserveGroupMailTurn(
     groups.changed(group.id)
     return
   }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === member.botId)
+  const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === member.botId)
   if (!bot || bot.paused) {
     throw new Error('This group bot is paused or unavailable.')
   }
   const botOf = (sessionId: string) =>
-    groups.runtime.bots
+    groups.runtime.parts.bots.records
       .list()
       .find(
         (entry) => entry.id === group.members.find((other) => other.sessionId === sessionId)?.botId
@@ -255,7 +256,8 @@ export function reserveGroupMailTurn(
     ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
-    ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
+    ...(ownRequest ? {} : continuedRequest(first, source)),
+    ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
       : {}),
@@ -270,7 +272,8 @@ export function reserveGroupMailTurn(
         ...(bot.avatarOutfit ? { avatarOutfit: bot.avatarOutfit } : {}),
         agent: bot.agent,
         sessionId: member.sessionId,
-        mailbox: true
+        mailbox: true,
+        placed: true
       }
     ]
   })
@@ -288,5 +291,5 @@ export async function liveGroupOperation(
   if (!host || !turnItemId) {
     return null
   }
-  return turnGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
+  return sendingGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
 }

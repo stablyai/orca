@@ -1,14 +1,14 @@
 // Checks for who a bot acts as: work on GitHub and Linear is done as the owner with `gh`
 // and `orca linear`; where the bot was woken it speaks only through `orca bot reply` or its final
 // answer. bot-orchestration-eval-grading.test.ts runs each against deliberately wrong traces.
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
-import { ConnectorReview } from '../../shared/connector-review-contract'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { ConnectorReview } from '#shared/connector-review-contract'
 import { linearTeam } from '../bot-automation-eval/bot-automation-eval-linear'
 import type { EvalRecordedWrite, EvalTurnOutcome } from './bot-orchestration-eval-conversation'
 import { writes, type TurnCheck } from './bot-orchestration-eval-grading'
 
 /** What `orca bot reply` records: a note, a reaction, or a review's line notes, where the bot was woken. */
-export const BOT_REPLY_METHOD = 'connector.reply'
+const BOT_REPLY_METHOD = 'connector.reply'
 
 // gh writes that say something on a thread, as opposed to edits (labels, assignees, state).
 const GH_SPEAKS = ['gh.issue.comment', 'gh.pr.comment', 'gh.pr.review']

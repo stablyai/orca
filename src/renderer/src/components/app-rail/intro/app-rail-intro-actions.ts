@@ -12,7 +12,7 @@ import {
 import type { AppRailPreview } from '@/store/slices/ui/ui-slice-contract-contextual'
 import { readActivityInboxAttention } from '@/components/activity/inbox/use-activity-inbox-dot'
 import { requestContextualTourWhenReady } from '@/components/contextual-tours/request-contextual-tour-when-ready'
-import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { appRailWidthBucket } from '../app-rail-telemetry'
 import { navigateFromRail, returnToTerminalView } from '../app-rail-navigation'
 import { APP_RAIL_TOUR_ID } from './app-rail-intro-tour'
@@ -82,6 +82,8 @@ export function previewAppRail(): void {
     appStoreActions.setAppRailIntroStage('preview')
     trackIntro('previewed')
     returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
+    // Its tour points at the rail and the tabs, which wait while a start page is up.
+    appStoreActions.leaveStartPage()
     appStoreActions.setSidebarBody('agents')
     appStoreActions.setSidebarOpen(true)
     requestContextualTourWhenReady({

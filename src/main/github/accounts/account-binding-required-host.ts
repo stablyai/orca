@@ -1,8 +1,8 @@
 import {
   isUnresolvedSshHostAlias,
   foldComparableGitHubHost
-} from '../../../shared/git/remotes/git-remote-host-alias'
-import { githubHostFromIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
+} from '#shared/git/remotes/git-remote-host-alias'
+import { githubHostFromIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   rawSshTransportHost,
   remoteUrlUsesSshTransport
@@ -12,7 +12,7 @@ import {
   type SshConfigResolutionContext
 } from '../repositories/github-ssh-host-alias-resolution'
 
-export type SshAliasHostnameResolver = (
+type SshAliasHostnameResolver = (
   alias: string,
   context: SshConfigResolutionContext
 ) => Promise<{ hostname: string | null }>
@@ -31,7 +31,7 @@ export async function resolveGhAccountRequiredHost(
   // Why: only SSH transport reads ~/.ssh/config; an HTTPS host is literal.
   const remoteUrl = repo.gitRemoteIdentity?.remoteUrl ?? ''
   if (!host || host === 'github.com' || !remoteUrlUsesSshTransport(remoteUrl)) {
-    return host
+    return host && foldComparableGitHubHost(host) === 'github.com' ? 'github.com' : host
   }
   // Expand SSH aliases in the runtime that runs gh; aliases are not gh login hosts.
   const context: SshConfigResolutionContext = {

@@ -2,11 +2,11 @@ import {
   parseExecutionHostId,
   type ExecutionHostId,
   type ParsedExecutionHost
-} from '../../shared/execution-host/execution-host'
-import type { RuntimeListingHostScope } from '../../shared/execution-host/runtime-listing-host-scope'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeListingHostScope } from '#shared/execution-host/runtime-listing-host-scope'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { findEnvironmentByName, formatSavedEnvironmentSelector } from './host-selector-alternatives'
-import { toRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { toRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 // A desktop's WSL hosts are `wsl:<distro>` (wsl-orcad-environment-id.ts).
 const WSL_HOST_ENVIRONMENT_ID_PREFIX = 'wsl:'

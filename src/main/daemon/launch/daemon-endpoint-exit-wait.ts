@@ -10,7 +10,7 @@ import {
   readDifferentLiveOwnerInPidFile,
   waitForTargetProcessExit
 } from './daemon-process-exit-probe'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 export { isTargetDaemonProcessExited, waitForTargetProcessExit }
 
 export async function isDaemonProcessConfirmedExited(
@@ -56,7 +56,7 @@ export async function isDaemonProcessConfirmedExited(
   }
 }
 
-export type DaemonEndpointExitWaitStatus = 'exited' | 'replaced' | 'timeout'
+type DaemonEndpointExitWaitStatus = 'exited' | 'replaced' | 'timeout'
 
 export async function waitForDaemonEndpointAndProcessDeadStatus(
   socketPath: string,

@@ -5,7 +5,7 @@ import { noteRunQuestionTakers } from './run-question-takers'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 
 /** A Run no one reads mail for: no coordinator, or one that is the chat `retiredChat` names. */
-function readerless(run: RunRow, retiredChat?: string): boolean {
+export function isReaderlessRun(run: RunRow, retiredChat?: string): boolean {
   const key = runCoordinatorKey(run)
   if (key.terminalHandle === null && key.paneKey === null) {
     return key.orcaSessionId === null || key.orcaSessionId === retiredChat
@@ -21,7 +21,7 @@ export function dropReaderlessRunQuestions(
   retiredChat?: string
 ): void {
   const run = db.runs.getRun(runId)
-  if (!run || !readerless(run, retiredChat)) {
+  if (!run || !isReaderlessRun(run, retiredChat)) {
     return
   }
   noteRunQuestionTakers(db, runId)

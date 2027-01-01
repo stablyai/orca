@@ -1,7 +1,7 @@
 import type {
   AntigravityTargetUsageRead,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'

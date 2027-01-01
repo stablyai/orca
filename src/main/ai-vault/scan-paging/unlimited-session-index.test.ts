@@ -2,7 +2,7 @@ import { appendFile, copyFile, link, mkdir, mkdtemp, rm } from 'node:fs/promises
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isolatedScanRoots,
   writeJsonlFile

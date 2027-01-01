@@ -1,22 +1,22 @@
 // What a bot's other chats did lately, for each turn of one of its chats: so a chat knows what was
 // already settled elsewhere, whoever asked there.
 
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
-import { quietBotResultText } from '../../../shared/bot-quiet-result'
-import type { BotAgent } from '../../../shared/bot-types'
-import { BOT_CHAT_ID_PREFIX } from '../../../shared/bots/chats/bot-chat-row'
-import { botAddressArgument } from '../../../shared/bot-roster'
-import { fenceQuotedText, inlineUntrusted, quotedFor } from '../../../shared/quoted-text-fence'
+import { quietBotResultText } from '#shared/bot-quiet-result'
+import type { BotAgent } from '#shared/bot-types'
+import { BOT_CHAT_ID_PREFIX } from '#shared/bots/chats/bot-chat-row'
+import { botAddressArgument } from '#shared/bot-roster'
+import { fenceQuotedText, inlineUntrusted, quotedFor } from '#shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readBotChats } from '../../runtime/rpc/methods/bots-chats'
+import { readBotChats } from '../../runtime/rpc/methods/bots/chats/chat-list'
 import { readSharedBotChatTreeParts } from '../chat-tree/bot-chat-tree-host'
 import type { BotTurnList } from '../turns/bot-turn-lists'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botSessionCliCommand } from './bot-session-cli-command'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
 
-export const BOT_RECENT_CHATS = {
+const BOT_RECENT_CHATS = {
   max: 10,
   windowMs: 48 * 60 * 60 * 1000,
   replyChars: 150,
@@ -110,7 +110,7 @@ export async function readBotRecentChats(
   now = Date.now()
 ): Promise<BotRecentChatsSection | null> {
   const started = performance.now()
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('Bot unavailable')
   }

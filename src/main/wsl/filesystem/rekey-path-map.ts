@@ -1,32 +1,33 @@
 /** Where the re-key of a project's saved state sends each path that names one of its folders. */
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import {
-  movedFolderInDistro,
+  movedDistroFolder,
   movedFolderPath,
   movedFolderUrl,
   movedWorktreePath,
   type MovedFolders
-} from '../../../shared/wsl-move/moved-folder-path'
+} from '#shared/wsl-move/moved-folder-path'
 import type { OrcadMigrationPathRewriter } from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export type RekeyPathMap = {
   /** A path inside an id whose owner is in scope. */
   owned: OrcadMigrationPathRewriter
   /** A path or file URL that names no owner. */
   bare: (value: string) => string
-  /** A path as the distro names it, for a field that can hold no other host's. */
-  inDistro?: (value: string) => string
+  /** For a Linux path in a field that can hold no other host's. */
+  fromDistro?: (value: string) => string
 }
 
 /** The distro's `/mnt/<x>` folders as drive paths; a bare path only at or under one of `folders`. */
 export function windowsDrivePathMap(distro: string, folders: readonly string[]): RekeyPathMap {
   const fileUrl = new RegExp(
-    `^file://(?:wsl\\.localhost|wsl\\$)/${escapeRegExp(distro)}(/mnt/[a-z](?:/[^?#]*)?)([?#].*)?$`,
+    `^file://(?:wsl\\.localhost|wsl\\$)/${escapeRegex(distro)}(/mnt/[a-z](?:/[^?#]*)?)([?#].*)?$`,
     'i'
   )
   const comparisonForm = new RegExp(
-    `^//wsl/${escapeRegExp(distro.toLowerCase())}/mnt/([a-z])(/[\\s\\S]*)?$`
+    `^//wsl/${escapeRegex(distro.toLowerCase())}/mnt/([a-z])(/[\\s\\S]*)?$`
   )
   const roots = folders.flatMap((root) => {
     const drive = wslUncDrivePathToWindows(root, distro)
@@ -97,7 +98,7 @@ export function movedFolderPathMap(folders: MovedFolders): RekeyPathMap {
         form === 'relative' ? value : form === 'url' ? url(value) : path(value),
       worktree: (value) => movedWorktreePath(value, folders) ?? value
     },
-    inDistro: (value) => movedFolderInDistro(value, folders) ?? value,
+    fromDistro: (value) => movedDistroFolder(value, folders) ?? value,
     bare: (value) => (/^file:/i.test(value) ? url(value) : path(value))
   }
 }
@@ -108,8 +109,4 @@ function safeDecode(value: string): string | null {
   } catch {
     return null
   }
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

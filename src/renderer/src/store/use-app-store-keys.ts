@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppStoreActions } from './actions'
 import { useAppStore } from './index'
 import { subscribeRecordEntry } from './keyed-subscriptions/record-entry-subscriptions'
 import { useAppStateView, type AppStateView } from './retained-views/app-state-view'
 import type { AppState } from './types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type AppStoreKey = Exclude<keyof AppState, keyof AppStoreActions>
 type FieldList = readonly [AppStoreKey, ...AppStoreKey[]]
@@ -25,7 +26,6 @@ type RecordField = {
 }[AppStoreKey]
 
 const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const initialState = (view: AppStateView): AppState =>
   typeof view.getInitialState === 'function' ? view.getInitialState() : view.getState()
 const isLive = (view: AppStateView): boolean => view === useAppStore

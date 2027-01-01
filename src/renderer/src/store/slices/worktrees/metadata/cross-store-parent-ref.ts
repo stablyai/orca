@@ -1,6 +1,5 @@
 import type { AppState } from '../../../types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CrossStoreParentRef } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
@@ -15,7 +14,7 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import { isHome } from '../../../../../../shared/bots/workspaces/bot-homes'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import { readBotWorkspacePlace } from '@/attention/bot-spawned-agent'
 
@@ -51,7 +50,7 @@ export async function buildCrossStoreParentRef(
   childTarget: RuntimeClientTarget,
   parent: Worktree
 ): Promise<CrossStoreParentRef> {
-  const childStatus = await callRuntimeRpc<RuntimeStatus>(childTarget, 'status.get')
+  const childStatus = await callRuntimeRpc(childTarget, 'status.get')
   assertCrossStoreLineageSupported(
     childStatus.capabilities,
     childTarget.kind === 'environment'

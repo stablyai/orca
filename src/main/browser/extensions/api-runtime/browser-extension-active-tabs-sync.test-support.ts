@@ -1,7 +1,7 @@
 import {
   decodeBrowserExtensionWireJson,
   encodeBrowserExtensionWireJson
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 import { getBrowserExtensionWorkerToken } from './browser-extension-worker-api-host'
 
 export function makeWorkerTestSession(

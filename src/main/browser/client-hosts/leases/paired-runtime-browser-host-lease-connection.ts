@@ -2,19 +2,19 @@ import {
   BrowserClientHostEvent,
   type BrowserClientHostCommandEvent,
   type BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
-} from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import { subscribePreparedRemoteRuntimeTransport } from '../../../runtime/environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
-} from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { createBrowserClientHostAttachRequest } from '../lifecycle/browser-client-host-attach-request'
-import { isOrcadIdleStopClose } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { isOrcadIdleStopClose } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import {
   browserHostLeaseIdleCapabilities,
   browserHostIdleStopRefusal,
@@ -22,6 +22,7 @@ import {
 } from './browser-host-lease-idle-stop'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
 import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
+import { toError } from '#shared/errors/to-error'
 
 type PairedRuntimeBrowserHostLeaseConnectionOptions = {
   lease: PairedRuntimeBrowserHostLeaseOptions
@@ -35,6 +36,7 @@ type PairedRuntimeBrowserHostLeaseConnectionOptions = {
 }
 
 export class PairedRuntimeBrowserHostLeaseConnection {
+  private opening?: AbortController
   private subscription: RemoteRuntimeTransportSubscription | null = null
   private readyTimeout: ReturnType<typeof setTimeout> | null = null
   private resolveReady = (_authority: BrowserClientHostLeaseAuthority): void => {}
@@ -72,17 +74,35 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return await ready
     }
     try {
-      let subscription: RemoteRuntimeTransportSubscription
+      let subscription: RemoteRuntimeTransportSubscription & { activate?: () => void }
       try {
-        subscription = await subscribePreparedRemoteRuntimeTransport(
-          this.options.lease.environmentId ?? '',
-          this.options.lease.connection,
+        const subscribe =
+          this.options.lease.subscribe ??
+          ((...args) =>
+            subscribePreparedRemoteRuntimeTransport(
+              environmentId,
+              this.options.lease.connection,
+              ...args
+            ))
+        if (this.options.lease.subscribe) {
+          this.opening = new AbortController()
+          this.startReadyTimeout()
+        }
+        const signal = this.options.lease.subscription?.signal
+        subscription = await subscribe(
           'browser.clientHost.attach',
           request.params,
           this.options.timeoutMs,
           this.callbacks(request),
           {
             ...this.options.lease.subscription,
+            ...(this.opening
+              ? {
+                  signal: signal
+                    ? AbortSignal.any([signal, this.opening.signal])
+                    : this.opening.signal
+                }
+              : {}),
             // The runtime accepts page metadata only on the lease connection declaring this capability.
             clientCapabilities: [
               ...(this.options.lease.subscription?.clientCapabilities ?? []),
@@ -93,8 +113,10 @@ export class PairedRuntimeBrowserHostLeaseConnection {
           }
         )
       } catch (error) {
-        this.fail(asError(error))
+        this.fail(toError(error))
         return await ready
+      } finally {
+        this.opening = undefined
       }
       if (this.closed || this.failed) {
         subscription.close()
@@ -102,13 +124,10 @@ export class PairedRuntimeBrowserHostLeaseConnection {
         return await ready
       }
       this.subscription = subscription
-      this.readyTimeout = setTimeout(
-        () =>
-          this.fail(
-            new RemoteRuntimeClientError('runtime_timeout', 'Browser host lease attach timed out.')
-          ),
-        this.options.timeoutMs
-      )
+      if (!this.readyTimeout) {
+        this.startReadyTimeout()
+      }
+      subscription.activate?.()
       return await ready
     } finally {
       this.clearReadyTimeout()
@@ -120,7 +139,8 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return
     }
     this.closed = true
-    if (this.subscription) {
+    this.opening?.abort()
+    if (this.subscription || this.opening) {
       this.rejectReady(error)
     }
     this.clearReadyTimeout()
@@ -138,7 +158,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     try {
       this.subscription?.close()
     } catch (error) {
-      this.options.onCleanupError(asError(error))
+      this.options.onCleanupError(toError(error))
     }
     this.subscription = null
     this.options.onFailure(this, error)
@@ -245,7 +265,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     try {
       this.options.onReady(authority)
     } catch (error) {
-      this.fail(asError(error))
+      this.fail(toError(error))
       return
     }
     this.authority = authority
@@ -267,6 +287,15 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return
     }
     this.fail(new Error(`Browser host lease revoked: ${revoked.reason}`))
+  }
+
+  private startReadyTimeout(): void {
+    this.readyTimeout = setTimeout(() => {
+      this.opening?.abort()
+      this.fail(
+        new RemoteRuntimeClientError('runtime_timeout', 'Browser host lease attach timed out.')
+      )
+    }, this.options.timeoutMs)
   }
 
   private clearReadyTimeout(): void {
@@ -306,8 +335,4 @@ function browserHostLeaseAuthority(
 
 function matchesOptionalProtocol(actual: 1 | undefined, requested: 1 | undefined): boolean {
   return actual === undefined || actual === requested
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

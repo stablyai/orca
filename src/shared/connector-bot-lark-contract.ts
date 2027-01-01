@@ -1,12 +1,12 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
-export const LARK_REGIONS = ['feishu', 'lark'] as const
+const LARK_REGIONS = ['feishu', 'lark'] as const
 export type LarkRegion = (typeof LARK_REGIONS)[number]
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
-export const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
+const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
 export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
@@ -17,6 +17,8 @@ export const LARK_CONNECT_ERRORS = {
   platformPolicy: 'platform_policy',
   botFeatureDisabled: 'bot_feature_disabled',
   network: 'network_error',
+  /** Only for a company's own server. */
+  certificate: 'certificate_error',
   apiRefused: 'api_refused',
   /** The host's own endpoint env override is malformed; `detail` names it without its value. */
   invalidEndpointSetting: 'invalid_endpoint_setting'
@@ -25,7 +27,23 @@ export const LARK_CONNECT_ERRORS = {
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
 
-export type LarkEndpoints = {
+/**
+ * Orca's id of an app, called `appId` all over Orca: its App ID, and the address after it on a company's
+ * own server. One App ID on two servers is two apps, with separate logins, access lists and chats.
+ */
+export const larkAppKey = (appId: string, serverAddress?: string): string =>
+  // Chat ids are `<app>:<chat>`, so a port can't keep its colon.
+  serverAddress ? `${appId}@${serverAddress.replaceAll(':', '~')}` : appId
+
+/** The App ID that Feishu/Lark knows, and the `host[:port]` of its own server if it is on one. */
+export function larkAppOfKey(key: string): { appId: string; serverAddress?: string } {
+  const at = key.indexOf('@')
+  return at === -1
+    ? { appId: key }
+    : { appId: key.slice(0, at), serverAddress: key.slice(at + 1).replaceAll('~', ':') }
+}
+
+type LarkEndpoints = {
   region: LarkRegion
   openApiBaseUrl: string
   accountsBaseUrl: string
@@ -54,9 +72,9 @@ export function larkEndpoints(region: LarkRegion): LarkEndpoints {
   return REGION_ENDPOINTS[region]
 }
 
-export const LARK_GROUP_MSG_SCOPE = 'im:message.group_msg' as const
+const LARK_GROUP_MSG_SCOPE = 'im:message.group_msg' as const
 
-export const LARK_BASE_TENANT_SCOPES = [
+const LARK_BASE_TENANT_SCOPES = [
   'im:message:send_as_bot',
   'im:message:update',
   'im:message.p2p_msg:readonly',
@@ -72,6 +90,12 @@ export const LARK_BASE_TENANT_SCOPES = [
 ] as const
 
 export const LARK_SETUP_TENANT_SCOPES = [...LARK_BASE_TENANT_SCOPES, LARK_GROUP_MSG_SCOPE] as const
+
+/** Optional, and never asked for in setup: a company admin may have to approve them. */
+export const LARK_FIND_COLLEAGUES_SCOPES = [
+  'directory:employee:search',
+  'directory:employee.base.name.name:read'
+] as const
 
 export const LARK_TENANT_EVENTS = [
   'im.message.receive_v1',
@@ -113,6 +137,7 @@ export type ConnectorLarkAppStatus = {
   groupMsgStatus?: LarkGroupMsgStatus
   appEnabled?: boolean
   canSendReplies?: boolean
+  overQuota?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   wsFailureDetail?: string
@@ -161,6 +186,10 @@ export type ConnectorLarkPeopleResult = {
   people: ConnectorLarkPerson[]
   groups?: ConnectorLarkGroup[]
   complete?: boolean
+  /** Whether a typed name searches the company; absent when Feishu/Lark didn't say, or an older host. */
+  findsColleagues?: boolean
+  /** The company search didn't answer: only people the bot knows are here. */
+  searchFailed?: true
 }
 /** Whether the app may hear other apps in groups; absent when Feishu/Lark didn't say. */
 export type ConnectorLarkHearsAppsResult = { hearsApps?: boolean }

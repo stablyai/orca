@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   assertJsonTextStructureWithinLimits,
   JsonTextStructureCapacityError
-} from '../../../shared/json-stream/json-text-structure-limit'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../shared/remote-runtime/remote-runtime-memory-limits'
-import { REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
-import { readRuntimeRpcStagedReply } from '../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RUNTIME_RPC_STAGED_REPLY_PART_CHARS } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/json-stream/json-text-structure-limit'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
+import { REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
+import { readRuntimeRpcStagedReply } from '#shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { RUNTIME_RPC_STAGED_REPLY_PART_CHARS } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RpcRequest } from '../rpc/core'
 import { errorResponse, successResponse } from '../rpc/responses/rpc-response'
 import { limitRuntimeRpcReplySize } from '../rpc/server/runtime-rpc-reply-size-limit'

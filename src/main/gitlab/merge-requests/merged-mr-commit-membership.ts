@@ -98,7 +98,7 @@ export async function mrCommitsIncludeHead(args: MRCommitMembershipArgs): Promis
     async () => {
       try {
         const data = await readGlabViewer(
-          glabHostnameArgs(args.project, args.connectionId),
+          glabHostnameArgs(args.project, args.repoPath, args.connectionId, args.localGitOptions),
           glabProjectExecOptions(
             args.repoPath,
             args.project,

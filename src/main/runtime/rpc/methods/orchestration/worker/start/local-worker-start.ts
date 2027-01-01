@@ -1,3 +1,10 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import { refuseAgentWorkerInStoppedDistro } from './admission/agent-worker-stopped-distro'
+import {
+  cannotKeepGitHubApart,
+  keepsGitHubApart
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import { startsAwayFromComputersGitHub } from '../../../../../../bots/github/worker-without-github'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -26,6 +33,7 @@ import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
+import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import {
   joinWorkerStartWarnings,
@@ -41,7 +49,7 @@ import {
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
-export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<unknown> {
+export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = await prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
@@ -52,19 +60,32 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal, params.origin))
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
-    resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
+    resolveWorkerWorktreeCreationTarget({
+      catalog: runtime.parts.catalog,
+      requestedWorktree,
+      callerWorktreeId,
+      ...params
+    })
   const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
     { flag: '--from', value: params.from },
     () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
   )
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
+  await refuseAgentWorkerInStoppedDistro(args, {
+    chat,
+    existingWorktree,
+    ...(createsWorktree && {
+      creationRepo: async () => (await creationTargetFor(coordinatorWorktreeId)).repoSelector
+    })
+  })
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
   const resolvedLaunch = await resolveLocalWorkerStartLaunch({
     params,
     createsWorktree,
     existingWorktree,
     reopensTerminal: followUp?.reopensTerminal,
+    reopensChat: Boolean(followUp?.retainedChat || (followUp?.reopen && !followUp.reopensTerminal)),
     targetLabel,
     runtime,
     resolveTarget: async () =>
@@ -73,13 +94,13 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         : { worktree: existingWorktree }
   })
   const { agent } = resolvedLaunch
+  const workerAgent = agent ?? resolvedLaunch.launch.customAcpAgent
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -103,13 +124,14 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
+  const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent)
   if (followUp?.retainedChat) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   const launch = terminal
     ? {
         ...preflight.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime, preflight.launch.receipt, terminal)
+        receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
@@ -119,17 +141,24 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
-    agent,
-    launchReceipt: launch.receipt
+    agent: workerAgent,
+    launchReceipt: launch.receipt,
+    isAway
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
+  if (params.terminal) {
+    getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(
+      started.dispatch.id,
+      runtime.parts.records.getTerminalPaneKey(params.terminal)
+    )
+  }
   const task = started.task
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
   let failedStage = 'terminal_create'
   const onStage = (stage: string) => void (failedStage = stage)
-  let result: unknown
-  const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
+  let result: WorkerStartReceipt
+  const failStart = (error: unknown, stage = failedStage): Promise<WorkerStartReceipt> =>
     failWorkerStartWithReceipt({
       runtime,
       structuredSession: placed?.structuredSession ?? null,
@@ -152,7 +181,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       taskId: task.id,
       workerAddress: terminalHandle,
       task: task.spec,
-      agent: agent ?? null,
+      agent: workerAgent ?? null,
       followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
     })
   }
@@ -205,16 +234,20 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     const timeoutMs = params.timeoutMs ?? 60_000
     const readinessDeadline = Date.now() + timeoutMs
     const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
-      runtime,
+      input: runtime.parts.input,
       setupStage,
       agent,
       reusesTerminal: Boolean(params.terminal),
       placed,
       requestId: orchestrationMutation?.requestId ?? started.dispatch.id
     })
-    const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
+    const slept = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
+    const reusedProcess =
+      readiness.reusesTerminal && !workerChat
+        ? runtime.parts.input.getTerminalPromptRequestBinding(handle)
+        : undefined
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const bindTerminal = createWorkerTerminalBinder({
@@ -222,14 +255,17 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       setupStage,
       authority,
       external,
-      sleptProcessIncarnation: sleptIncarnation,
-      retained
+      sleptProcessIncarnation: slept?.processIncarnation,
+      retained,
+      reusedProcess
     })
     if (placement.startupPromptCarried) {
       bindTerminal()
     }
-    const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
-      bindTerminal()
+    const handOver = async (deliveryDeadline = readinessDeadline): Promise<WorkerStartReceipt> => {
+      if (!reusedProcess) {
+        bindTerminal()
+      }
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
@@ -247,8 +283,11 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         coordinatorHandle: params.from,
         devMode: params.devMode,
         requestId,
-        agent: agent ?? null,
-        launchedAgent: external || workerChat ? null : (agent ?? null),
+        agent: workerAgent ?? null,
+        launchedAgent: external || workerChat ? null : (workerAgent ?? null),
+        reusedProcess,
+        bindReusedTerminal: reusedProcess && bindTerminal,
+        wokenAgent: slept?.agent,
         ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,
@@ -267,6 +306,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       inStartupTerminal: Boolean(placement.inStartupTerminal),
       setupStage,
       readiness,
+      reusedProcess,
       timeoutMs,
       readinessDeadline,
       launchedAt,
@@ -282,4 +322,23 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   }
   recordOutcome(result)
   return result
+}
+
+/** Whether the work may not use this computer's GitHub sign-in; refused where it could only start with it. */
+async function admitAwayFromComputersGitHub(
+  { runtime, params, callerSession, followUp }: LocalWorkerStartRequest,
+  mode: 'structured' | 'terminal',
+  agent: string | undefined
+): Promise<boolean> {
+  const continuesItsChat = followUp?.assertReusable !== undefined
+  if (!continuesItsChat && !params.terminal && keepsGitHubApart(mode, agent)) {
+    return false
+  }
+  const isAway = await startsAwayFromComputersGitHub(runtime, params.from, {
+    orchestrationCaller: callerSession
+  })
+  if (isAway && !continuesItsChat) {
+    throw cannotKeepGitHubApart(agent, params.terminal)
+  }
+  return isAway
 }

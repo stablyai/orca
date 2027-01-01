@@ -1,9 +1,11 @@
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { annotationsStart, previousLineStart } from './hover-annotation-lines'
 import type { LanguageFamilyId } from './language-grammar-registry'
 
-const MAX_DOC_COMMENT_LINES = 12
+export const MAX_DOC_COMMENT_LINES = 12
 const MAX_DOC_COMMENT_CHARS = 1200
+// Go's own rule (go/ast): these lines are tool directives, not documentation.
+const GO_DIRECTIVE_LINE = /^\/\/(?:(?:line|extern|export) |[a-z0-9]+:[a-z0-9])/
 
 /** Reads the doc comment directly above a declaration; `hashComments` is set where `#` starts a comment. */
 export function extractPrecedingDocComment(
@@ -61,7 +63,10 @@ export function extractPrecedingDocComment(
   while (start > 0 && lineComment.test(block[start - 1])) {
     start--
   }
-  return cleanLineDocComment(block.slice(start))
+  const lines = block.slice(start)
+  return cleanLineDocComment(
+    family === 'go' ? lines.filter((line) => !GO_DIRECTIVE_LINE.test(line)) : lines
+  )
 }
 
 function cleanLineDocComment(lines: readonly string[]): string | null {
@@ -94,7 +99,7 @@ function cleanBlockDocComment(lines: readonly string[]): string | null {
   return finalizeDocComment(cleaned)
 }
 
-function finalizeDocComment(lines: readonly string[]): string | null {
+export function finalizeDocComment(lines: readonly string[]): string | null {
   const cleaned = lines.join('\n').trim()
   if (!cleaned) {
     return null

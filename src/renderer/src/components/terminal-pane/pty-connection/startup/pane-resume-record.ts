@@ -1,7 +1,8 @@
 import {
   isResumableTuiAgent,
   type SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { savedLaunchConfigOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { ColdRestoreAgentResumeStartup, PendingStartupCommand } from './fresh-spawn-types'
@@ -30,7 +31,10 @@ export function paneResumeRecord(
   if (!agent || !isResumableTuiAgent(agent) || !providerSession) {
     return null
   }
-  const launchConfig = coldRestore?.launchConfig ?? session.paneStartup?.launchConfig
+  const launchConfig = savedLaunchConfigOf(
+    agent,
+    coldRestore?.launchConfig ?? session.paneStartup?.launchConfig
+  )
   const now = Date.now()
   return {
     paneKey: session.cacheKey,
@@ -45,6 +49,20 @@ export function paneResumeRecord(
     updatedAt: now,
     ...(launchConfig ? { launchConfig } : {}),
     // Quit origin preserves unfinished existing-pane records during sweeps; completed live bookmarks are passive history.
+    origin: 'quit',
+    restoreOnTabOpenOnly: true
+  }
+}
+
+/** Main holds records only for panes it lists, so a swept record moves to its fresh tab's pane. */
+export function sweptRecordInPane(
+  session: PaneSessionBase,
+  swept: SleepingAgentSessionRecord
+): SleepingAgentSessionRecord {
+  return {
+    ...swept,
+    paneKey: session.cacheKey,
+    tabId: session.deps.tabId,
     origin: 'quit',
     restoreOnTabOpenOnly: true
   }

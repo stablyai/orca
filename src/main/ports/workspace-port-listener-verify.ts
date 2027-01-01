@@ -1,9 +1,9 @@
 import { readdir, readFile, readlink } from 'node:fs/promises'
 import { darwinListenerVerifier } from './darwin-listener-verify'
 import { parseProcNetTcp, type ProcNetListener } from './linux-proc-net-listeners'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
-export type VerifyPortListenerInput = {
+type VerifyPortListenerInput = {
   port: number
   pid?: number
   socketId?: string

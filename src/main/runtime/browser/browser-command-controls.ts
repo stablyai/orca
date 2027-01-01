@@ -1,8 +1,10 @@
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
 import { getBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { RuntimeEdgeCommandController } from '../construction/runtime-edge-command-controller'
-import { peekDesktopBrowserBridgeRegistry } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
+import {
+  getDesktopBrowserBridgeRegistry,
+  peekDesktopBrowserBridgeRegistry
+} from '../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { resolveRemoteCliBrowserScopeSelector } from '../desktop-browser-bridge/remote-cli-browser-scope'
 import { ownedSavedTabs } from '../emulator/emulator-tabs'
 import type { RuntimeEmulatorBinding } from '../emulator/runtime-emulator-binding'
@@ -25,7 +27,7 @@ import { readBrowserTabBar } from './tabs/browser-tab-listing'
 /** What the commands ask of the part that owns them. */
 type BrowserCommandOwner = Pick<
   RuntimeBrowser,
-  'browserHostBindings' | 'ownerWindowKeyForWorkspaceKey' | 'serveBrowserTabs'
+  'browserHostBindings' | 'hostLeases' | 'ownerWindowKeyForWorkspaceKey' | 'serveBrowserTabs'
 > &
   Required<
     Pick<
@@ -38,7 +40,7 @@ type BrowserCommandOwner = Pick<
     readonly emulatorBinding: RuntimeEmulatorBinding
   }
 
-export type BrowserCommandControls = {
+type BrowserCommandControls = {
   edgeCommands: RuntimeEdgeCommandController
   browserDrivers: RuntimeBrowserDriverController
   browserRpcRouting: BrowserRpcRouting
@@ -63,13 +65,13 @@ export function createBrowserCommandControls(
       getDriver: (browserPageId) => browserDrivers.get(browserPageId),
       setDriver: (browserPageId, next) => browserDrivers.set(browserPageId, next),
       notifyRemoteViewersChanged: (browserPageId, hasRemoteViewers) =>
-        window.notifier?.browserRemoteViewersChanged?.(browserPageId, hasRemoteViewers)
+        window.notifier?.browserRemoteViewersChanged(browserPageId, hasRemoteViewers)
     },
     emulatorHost: createEmulatorHost(deps, owner)
   })
   const browserDrivers = new RuntimeBrowserDriverController({
     notifyChanged: (browserPageId, next) =>
-      window.notifier?.browserDriverChanged?.(browserPageId, next),
+      window.notifier?.browserDriverChanged(browserPageId, next),
     screencasts: edgeCommands
   })
   return { edgeCommands, browserDrivers, browserRpcRouting: createRpcRouting(deps, owner) }
@@ -89,13 +91,13 @@ function createBrowserCommandHost(
     resolveBrowserWorkspace: (selector) =>
       resolveRemoteCliBrowserScopeSelector(selector) ??
       catalog.workspaceSelection.resolveForBrowser(selector),
-    getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(host.service),
-    getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(host.service),
+    getBrowserHostLeaseRegistry: () => owner.hostLeases,
+    getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(host.key),
     isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(host.store, readWorkspace),
     getPairedDeviceName: (pairedDeviceId) => host.pairedDeviceName(pairedDeviceId),
-    getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.service),
+    getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.key),
     getDesktopBrowserBridgeUnroutedReason: () =>
-      peekDesktopBrowserBridgeRegistry(host.service)?.unroutedReason() ?? null,
+      peekDesktopBrowserBridgeRegistry(host.key)?.unroutedReason() ?? null,
     resolveBrowserNetworkExecutionHost: (worktree) => browserNetworkHostForWorktree(host, worktree),
     getAuthoritativeWindowId: () => window.graphAuthority.requireLiveWindowId(),
     getAvailableAuthoritativeWindowId: () => window.graphAuthority.liveWindowId(),
@@ -104,6 +106,8 @@ function createBrowserCommandHost(
     markHeadlessBrowserSessionTabActive: (
       ...page: Parameters<CreatedBrowserTabSelection['select']>
     ) => tabEdits().markHeadlessBrowserSessionTabActive(...page),
+    notifyBrowserProfilesChanged: (change) =>
+      deps.events.emitClientEvent({ type: 'browserProfilesChanged', ...change }),
     notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
       tabs().notifyMobileSessionTabsChanged(worktreeId),
     notifyBrowserPageList: (page) => owner.notifyBrowserPageList(page),
@@ -140,14 +144,18 @@ function tabBarReads({
 
 function createRpcRouting(
   deps: RuntimeBrowserDeps,
-  { browserHostBindings }: BrowserCommandOwner
+  { browserHostBindings, hostLeases, notifyBrowserPageList }: BrowserCommandOwner
 ): BrowserRpcRouting {
   const { host, window, catalog } = deps
   return new BrowserRpcRouting({
-    registryOwner: host.service,
+    key: host.key,
+    pages: getRuntimeBrowserPageRegistry(host.key),
+    leases: hostLeases,
+    notifyPageList: notifyBrowserPageList,
+    getDesktopBridge: () => getDesktopBrowserBridgeRegistry(host.service),
     pageAliases: {
       getAgentBrowserBridge: () => browserHostBindings.agentBridge,
-      getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.service),
+      getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.key),
       ...tabBarReads(deps)
     },
     resolveWorkspace: (selector) => catalog.workspaceSelection.resolveForBrowser(selector),

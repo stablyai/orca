@@ -6,20 +6,20 @@ import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { TaskFolderRepoPicker } from './task-folder-repo-picker'
 import { RefreshCw } from 'lucide-react'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { taskPathKey } from './use-task-folder-status'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
-import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import { appStoreActions } from '@/store/actions'
 import {
   useAppStoreKey,
@@ -259,7 +259,8 @@ function TaskFolderCompanion({
       'rightSidebarTab',
       'activeView',
       'activePendingCreationId',
-      'pendingWorktreeCreations'
+      'pendingWorktreeCreations',
+      'startPages'
     ],
     (state) =>
       selectRightSidebarPanelsShown(state) &&

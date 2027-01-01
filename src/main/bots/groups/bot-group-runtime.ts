@@ -6,6 +6,8 @@ import type {
 import type {
   BotGroup,
   BotGroupCreate,
+  BotGroupMessage,
+  BotGroupRemoteAsk,
   BotGroupRenameThread,
   BotGroupSend,
   BotGroupUpdate
@@ -17,6 +19,7 @@ import type {
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { quietBotResultText } from '#shared/bot-quiet-result'
 import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
@@ -58,7 +61,7 @@ import {
   type GroupPeerScope
 } from './bot-group-peer-requests'
 import { groupAnswerTurn, saveGroupPeerAnswer, type GroupAnswerTurn } from './bot-group-peer-answer'
-import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import { handOffRemoteAnswerMentions, noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
@@ -79,11 +82,14 @@ export function withGroupRoomChats(
 export function listLocalBotGroupsForOwnership(
   runtime: OrcaRuntimeService
 ): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
-  if (!runtime.bots.enabled()) {
+  if (!runtime.parts.bots.records.enabled()) {
     return []
   }
   try {
-    if (!botGroupRuntimes.has(runtime) && !runtime.getExistingOrchestrationDb?.()) {
+    if (
+      !botGroupRuntimes.has(runtime) &&
+      !runtime.parts.orchestration.getExistingOrchestrationDb()
+    ) {
       return []
     }
     return runtimeBotGroups(runtime).ownershipGroupRefs()
@@ -174,17 +180,18 @@ export class BotGroupRuntime {
 
   constructor(
     readonly runtime: OrcaRuntimeService,
-    readonly db = runtime.getOrchestrationDb()
+    readonly db = runtime.parts.orchestration.getOrchestrationDb()
   ) {
     this.store = new BotGroupStore(db)
   }
 
-  readonly ownsDatabase = () => !this.db.isClosed && this.runtime.getOrchestrationDb() === this.db
+  readonly ownsDatabase = () =>
+    !this.db.isClosed && this.runtime.parts.orchestration.getOrchestrationDb() === this.db
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
     this.ownershipGroupRefsCache = null
-    this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+    this.runtime.parts.bots.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
   }
 
   ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
@@ -213,7 +220,7 @@ export class BotGroupRuntime {
       members.find((member) => member.sessionId === sessionId)?.botId ??
       (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
       members[0]?.botId
-    const bot = this.runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = this.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
   }
 
@@ -283,7 +290,7 @@ export class BotGroupRuntime {
     stopBotGroup(this, groupId, botId, threadId)
   /** Replay the reserved operation id so a crash after admission never duplicates the turn. */
   resumePending(isCurrent: () => boolean): void {
-    if (!isCurrent() || !this.runtime.bots.enabled()) {
+    if (!isCurrent() || !this.runtime.parts.bots.records.enabled()) {
       return
     }
     for (const { message, turn } of this.store.pending()) {
@@ -315,9 +322,22 @@ export class BotGroupRuntime {
   captureLiveOperation = async (sessionId: string) =>
     (await liveGroupOperation(this, sessionId))?.operationId ?? null
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
-  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string) =>
+  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string, messageId: string) => {
     noteGroupTurnMailed(this, sent, botId)
+    if (sent) {
+      this.store.bindPeerMail(messageId, sent.operationId)
+    }
+  }
   saveAnswer = (turn: GroupAnswerTurn, text: string) => saveGroupPeerAnswer(this, turn, text)
+  /** A remote member's answer reached the room: members its whole `body` names take their turns. */
+  remoteAnswerPlaced = (line: BotGroupMessage, ask: BotGroupRemoteAsk, body: string): void => {
+    const answer = ask.reply?.kind === 'answer' ? quietBotResultText(body) : ''
+    if (answer.includes('@')) {
+      void handOffRemoteAnswerMentions(this, line, ask, answer, this.ownsDatabase).catch(
+        (error: unknown) => console.warn('[bot-groups] could not hand off a remote answer', error)
+      )
+    }
+  }
   recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)
 }

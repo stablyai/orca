@@ -4,8 +4,8 @@ import type { StructuredAgentSessionHostDeps } from './structured-agent-session-
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -107,6 +107,7 @@ export function createStructuredAgentSessionTabSurface(
     StructuredAgentSessionClientDelivery,
     | 'closeSession'
     | 'forgetStatus'
+    | 'publishConversationName'
     | 'publishStatus'
     | 'publishSavedStatusGroup'
     | 'readStatusSummary'
@@ -114,7 +115,15 @@ export function createStructuredAgentSessionTabSurface(
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
+  const visibilityListeners = new Set<(id: string) => void>()
   function publishVisibility(sessionId: string, visible: boolean, background = false): void {
+    for (const listener of visibilityListeners) {
+      try {
+        listener(sessionId)
+      } catch (error) {
+        host.deps.logger.warn('tab listener failed', { scope: 'tab-visibility', sessionId, error })
+      }
+    }
     delivery.publishStatus(sessionId)
     // Tab visibility and handle closure jointly determine status-row lifetime.
     if (!visible && !sessions.get(sessionId)?.child) {
@@ -129,6 +138,10 @@ export function createStructuredAgentSessionTabSurface(
   }
 
   return {
+    onVisibilityChanged(listener: (id: string) => void) {
+      visibilityListeners.add(listener)
+      return () => visibilityListeners.delete(listener)
+    },
     finishHiddenSessionTabs: (ids: readonly string[]) => {
       dismissRecovery(host, ids)
       for (const id of ids) {
@@ -166,8 +179,11 @@ export function createStructuredAgentSessionTabSurface(
                 ? previous.statusStartedAt
                 : undefined
             atRest.push({ conversation, markerAt })
+            continue
           }
         }
+        // No status row says where it went, so its name note does.
+        delivery.publishConversationName(sessionId)
       }
       if (atRest.length > 0) {
         delivery.publishSavedStatusGroup((publish) => {
@@ -202,7 +218,7 @@ export function createStructuredAgentSessionTabSurface(
       host.deps.store.getSessionTabId(sessionId),
     showSessionTabs: async (sessionIds: readonly string[]) => {
       const result = await host.deps.store.showSessionTabs(sessionIds)
-      sessionIds.forEach(delivery.publishStatus)
+      sessionIds.forEach((id) => publishVisibility(id, true))
       return result
     },
     notifySessionTabHidden: (sessionId: string, tabId?: string): void =>

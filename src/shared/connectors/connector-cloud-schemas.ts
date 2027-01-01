@@ -24,7 +24,14 @@ export const ConnectorHelloResponse = lazyZodSchema(() =>
 )
 
 /** Where an Orca Cloud conversation comes from. */
-export const CONNECTOR_CLOUD_SOURCES = ['slack', 'discord', 'linear', 'github', 'webhook'] as const
+export const CONNECTOR_CLOUD_SOURCES = [
+  'slack',
+  'discord',
+  'teams',
+  'linear',
+  'github',
+  'webhook'
+] as const
 
 /** A thread; a webhook has none, only its calls' trigger deliveries. */
 export const ConnectorConversation = lazyZodSchema(() =>
@@ -159,6 +166,15 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       ...DeliveryBase,
       kind: z.literal('pr_event'),
       event: PrEvent
+    }),
+    // Somebody accepted a file a bot of this machine offered, or declined it: then without an address
+    // (bot-offered-files.ts).
+    z.object({
+      ...DeliveryBase,
+      kind: z.literal('file_wanted'),
+      offerId: z.string().min(1),
+      url: z.string().url().optional(),
+      ticket: z.string().min(1).optional()
     }),
     // A shared bot's people (connector-share-contract.ts), on the share's own conversation.
     ...SHARE_DELIVERIES,

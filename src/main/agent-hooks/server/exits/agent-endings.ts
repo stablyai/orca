@@ -1,6 +1,7 @@
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentProcessPresence } from '#shared/agent-status/process/agent-process-presence'
 import { isSystemSessionEnding } from '../../../crash-reporting/process-exits/expected-teardown-state'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { PaneAgentIdentity } from '../panes/pane-agent-identity'
 import type { PaneAgents } from '../panes/pane-agents'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
@@ -9,6 +10,7 @@ import type { StatusPersistence } from '../persistence/status-persistence'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import type { StatusRowCommits } from '../rows/status-row-commits'
 import type { StatusSubscribers } from '../rows/status-subscribers'
+import type { AgentExitEvidence } from './agent-exit-evidence'
 import type { AgentExits } from './agent-exits'
 import {
   repeatsUserEndedExit,
@@ -101,6 +103,9 @@ export class AgentEndings {
       this.parts.agents.identityOf(paneKey)?.status,
       Date.now()
     )
+    // Its shell can run on after its agent, as when only the conversation was deleted.
+    this.forgetKeptExit(this.parts.exits.get(paneKey))
+    this.forgetKeptResume(paneKey)
   }
 
   private retirePaneResume(
@@ -110,7 +115,7 @@ export class AgentEndings {
   ): void {
     for (const key of paneKeys) {
       const saved = this.parts.terminals.lifecycle?.retireSavedRecord?.(key, exitedAt)
-      const agent = status?.agentType ?? saved?.agent
+      const agent = conversationAgentOf(status?.agentType, status?.harness) ?? saved?.agent
       const providerSession = status?.providerSession ?? saved?.providerSession
       if (agent && providerSession) {
         this.parts.subscribers.emitPaneCleared({
@@ -169,8 +174,7 @@ export class AgentEndings {
       now - exit.at <= USER_END_PROOF_WINDOW_MS &&
       commandStartedAt < exit.at
     ) {
-      const { resumeKept: _kept, ...retired } = exit
-      this.parts.exits.record(exit.paneKeys, retired, exit.at)
+      this.forgetKeptExit(exit)
       this.retirePaneResume(exit.paneKeys, this.parts.agents.identityOf(paneKey)?.status, exit.at)
       this.forgetKeptResume(this.parts.aliases.resolve(paneKey))
       return
@@ -178,6 +182,13 @@ export class AgentEndings {
     // Only a live agent's end: a later command's mark is not its agent's quit.
     if (this.parts.agents.identityOf(paneKey)?.ended === false) {
       this.userEndedAgents.note(this.parts.aliases.withAliases(paneKey), now, explicitQuit)
+    }
+  }
+
+  private forgetKeptExit(exit: AgentExitEvidence | undefined): void {
+    if (exit?.resumeKept) {
+      const { resumeKept: _kept, ...retired } = exit
+      this.parts.exits.record(exit.paneKeys, retired, exit.at)
     }
   }
 

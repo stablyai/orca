@@ -16,24 +16,29 @@ import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/w
 import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
+  readBotItemsBotFolders,
   readBotItemsCleanupHolds
-} from './workspace-cleanup-bot-item-holds'
+} from './scan/workspace-cleanup-bot-item-holds'
 import {
   hasBotOrchestrationHold,
   readBotOrchestrationSnapshot,
   type BotOrchestrationSnapshot
-} from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
+import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
+import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import { openWorkElsewhereBlocker, readCleanupOpenWork } from './workspace-cleanup-open-work'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
 import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { listCompanionCheckouts } from './scan/workspace-cleanup-companion-checkouts'
+import { checkCleanupHiddenEdits } from './scan/workspace-cleanup-git-evidence'
 import { readCleanupSession } from './workspace-cleanup-session-evidence'
 
 export function describeRemovalError(error: unknown): string {
@@ -121,12 +126,13 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
-    if (args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))) {
-      throw new WorkspaceCleanupHold('git-unknown')
+    const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
+    if (held) {
+      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
     }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
         worktreeIds: [worktreeId],
         bots: [],
         records: null
@@ -141,13 +147,14 @@ export async function deleteCheckedWorkspace(args: {
       })
     const beforeItems = readOrchestration()
     assertNoOrchestrationHold(beforeItems, worktreeId)
-    const itemHost = runtime.botItems
+    const itemHost = runtime.parts.bots.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
     const checkedQuery = queryFor(beforeItems)
     const items = await readBotItemsCleanupHolds({
       ...checkedQuery,
-      existingStore: itemHost ? () => itemHost.existingStore(false) : undefined
+      existingStore: itemHost ? () => itemHost.existingStore(false) : undefined,
+      readBotFolders: () => readBotItemsBotFolders(store.getBots())
     })
     assertCleanupRunning(signal)
     if (items.status === 'unverified') {
@@ -166,7 +173,7 @@ export async function deleteCheckedWorkspace(args: {
     assertNoOrchestrationHold(current, worktreeId)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
-      runtime.botItems !== itemHost ||
+      runtime.parts.bots.botItems !== itemHost ||
       itemHost?.itemWrites.value !== itemWrites ||
       (itemHost && itemProfile !== getProfileUserDataPath())
     ) {
@@ -179,9 +186,37 @@ export async function deleteCheckedWorkspace(args: {
     if (automationIndex.recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
+    const readOpenWorkBlocker = async () =>
+      openWorkElsewhereBlocker(
+        store,
+        workspace.ref,
+        await readCleanupOpenWork(runtime, store, signal)
+      )
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
-      const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
+      const members = readWorktreeMetaForHost(store, worktreeId, hostId)?.taskFolderMembers
+      const companions = listCompanionCheckouts({ path, taskFolderMembers: members })
+      const checkouts = companions.map(({ member }) => member.checkoutPath)
+      if (!workspace.input.git.missingCheckout) {
+        checkouts.push(path)
+      }
+      for (const checkout of checkouts) {
+        const hidden = await checkCleanupHiddenEdits(checkout, {
+          signal,
+          primary: checkout === path,
+          unattended: args.unattended
+        })
+        assertCleanupRunning(signal)
+        if (hidden) {
+          throw new WorkspaceCleanupHold(hidden)
+        }
+      }
+      const openWorkBlocker = await readOpenWorkBlocker()
+      const evidence = await readWorkspaceCleanupRemovalEvidence(
+        runtime,
+        runtime.parts.overview,
+        worktreeId
+      )
       assertCleanupRunning(signal)
       if (!evidence) {
         throw new WorkspaceCleanupHold('terminal-unknown')
@@ -192,7 +227,7 @@ export async function deleteCheckedWorkspace(args: {
           evidence.summary,
           readCleanupSession(store, runtime, worktreeId)
         ),
-        evidence.terminalBlocker,
+        evidence.terminalBlocker ?? openWorkBlocker,
         workspace.policy,
         now()
       )
@@ -202,8 +237,21 @@ export async function deleteCheckedWorkspace(args: {
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
       assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
+    // A tab moved away during the stops was not stopped with the rest.
+    const afterPtyStop = async (): Promise<void> => {
+      const blocker = await readOpenWorkBlocker()
+      if (blocker) {
+        throw new WorkspaceCleanupHold(
+          blocker === 'active-workspace' ? blocker : 'terminal-unknown'
+        )
+      }
+    }
     if (recheck.action === 'archive') {
-      const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
+      const archived = await runtime.parts.workspaces.archiveManagedWorktree(selector, {
+        hostId,
+        beforePtyStop,
+        afterPtyStop
+      })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's dirty-checkout refusal, or removal's own clean recheck for submodule checkouts, stays the last guard.
@@ -211,11 +259,13 @@ export async function deleteCheckedWorkspace(args: {
     const verifiedMergedBranch = workspace.input.git.missingCheckout
       ? undefined
       : readVerifiedMergedBranchHead(workspace)
-    const result = await runtime.removeManagedWorktree(selector, {
+    const result = await runtime.parts.workspaces.removeManagedWorktree(selector, {
       hostId,
       waitForBackgroundRemoval: true,
       beforePtyStop,
-      ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {}),
+      ...(workspace.input.git.missingCheckout
+        ? { requireMissingCheckout: true }
+        : { afterPtyStop }),
       ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })
     if (result.replacementCheckoutAtPath) {
@@ -237,7 +287,7 @@ export async function deleteCheckedWorkspace(args: {
   try {
     assertCleanupRunning(signal)
     return await runWorkspaceLifecycleCommand(
-      runtime.workspaceLifecycle,
+      runtime.parts.workspaces.workspaceLifecycle,
       workspaceLifecycleKey(hostId, worktreeId),
       {
         kind: 'delete',

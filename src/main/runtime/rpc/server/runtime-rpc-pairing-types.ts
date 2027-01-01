@@ -144,9 +144,10 @@ export const E2EE_KEY_UNAVAILABLE_GUIDANCE =
   'The E2EE identity is unavailable. Verify that the Orca data directory is writable.'
 
 export type MobileRelayPairingProvider = {
+  /** `now`: the clock to judge this invite's expiry by; absent means the local one. */
   createPairingRelay(
     relayDeviceId: string
-  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding }>
+  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding; now?: () => number }>
   onDeviceRevokeQueued(item: RelayRevokeOutboxItem): void
   onDemandStateChanged?(): void
   getEndpoints(

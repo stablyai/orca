@@ -1,5 +1,5 @@
 import { defineMethod } from '../../../core'
-import { UploadGitHubAttachment } from '../../../../../../shared/rpc-contract/github/github-attachment-params'
+import { UploadGitHubAttachment } from '#shared/rpc-contract/github/github-attachment-params'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { claimClipboardImageUpload } from '../../clipboard/clipboard'
 import {
@@ -7,15 +7,17 @@ import {
   Issue,
   IssueComment,
   UpdateIssue
-} from '../../../../../../shared/rpc-contract/github/github-issue-params'
+} from '#shared/rpc-contract/github/github-issue-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const GITHUB_ISSUE_METHODS = [
   defineMethod({
     name: 'github.uploadAttachment',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: UploadGitHubAttachment,
-    handler: (params, ctx) =>
+    handler: (params, ctx): Promise<RpcResultByMethod['github.uploadAttachment']> =>
       ctx.runtime.uploadGitHubAttachment(
         params,
         claimClipboardImageUpload(params.uploadId, ctx),
@@ -26,6 +28,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.issue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: Issue,
     handler: async (params, { runtime }) =>
       runtime.getRepoIssue(params.repo, params.number, params.ownerRepo)
@@ -34,6 +37,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.createIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CreateIssue,
     handler: (params, context) =>
       rememberClientWrite('github.createIssue', params.clientWriteId, context, async () => {
@@ -51,6 +55,7 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.updateIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdateIssue,
     handler: async (params, { runtime }) =>
       runtime.updateRepoIssue(
@@ -64,21 +69,24 @@ export const GITHUB_ISSUE_METHODS = [
     name: 'github.addIssueComment',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: IssueComment,
-    handler: async (params, { runtime }) =>
-      params.type
-        ? runtime.addRepoIssueComment(
-            params.repo,
-            params.number,
-            params.body,
-            params.prRepo ?? null,
-            params.type
-          )
-        : runtime.addRepoIssueComment(
-            params.repo,
-            params.number,
-            params.body,
-            params.prRepo ?? null
-          )
+    handler: (params, context) =>
+      rememberClientWrite('github.addIssueComment', params.clientWriteId, context, async () =>
+        params.type
+          ? context.runtime.addRepoIssueComment(
+              params.repo,
+              params.number,
+              params.body,
+              params.prRepo ?? null,
+              params.type
+            )
+          : context.runtime.addRepoIssueComment(
+              params.repo,
+              params.number,
+              params.body,
+              params.prRepo ?? null
+            )
+      )
   })
 ]

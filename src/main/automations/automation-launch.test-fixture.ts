@@ -1,4 +1,5 @@
 // What the launch withdrawal and acceptance tests share: an automation store, holds, and an agent identity's dispatcher.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { createStore } from '../persistence/persistence-test-harness'
 import { expect, vi, type Mock } from 'vitest'
 import type { AutomationService } from './automation-service'
@@ -10,9 +11,9 @@ import type { BotGroupRuntime } from '../bots/groups/bot-group-runtime'
 import type { BotTurnEnd, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { AutomationBotLauncher } from './launch/automation-launch'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { AutomationCreateInput } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Store } from '../persistence/loading-store/store'
 
 export const bot = makeTestBot({ folderWorkspaceId: 'f1', chatSessionId: 'home-chat' })
@@ -55,26 +56,33 @@ export async function storeWith(input: Partial<AutomationCreateInput> = {}) {
 
 /** Something a launch path awaits, released by the test after the run already failed. */
 export function hold<T>(value: T) {
-  let release!: () => void
-  const held = new Promise<T>((resolve) => (release = () => resolve(value)))
-  return { held, release: () => release() }
+  const { promise, resolve } = Promise.withResolvers<T>()
+  let reached = false
+  return {
+    wait: () => {
+      reached = true
+      return promise
+    },
+    reached: () => reached,
+    release: () => resolve(value)
+  }
 }
 
-/** Runs one manual run past `limitMs`, then lets the stuck wait finish. */
+/** Runs one manual run into `stuck` and past `limitMs`, then lets the stuck wait finish. */
 export async function failThenWake(
   service: AutomationService,
   store: Store,
   automationId: string,
   limitMs: number,
-  wake: () => void
+  stuck: Pick<ReturnType<typeof hold>, 'reached' | 'release'>
 ): Promise<AutomationRun | undefined> {
   const run = await service.runNow(automationId)
   const current = () => store.listAutomationRuns(automationId).find((entry) => entry.id === run.id)
-  // The dispatch module loads lazily, outside fake time.
-  await vi.waitFor(() => expect(current()?.status).toBe('dispatching'))
+  // `dispatching` is saved before the limit starts, with disk reads and lazy loads outside fake time between.
+  await vi.waitFor(() => expect(stuck.reached()).toBe(true))
   await vi.advanceTimersByTimeAsync(limitMs + 1_000)
   const failed = current()
-  wake()
+  stuck.release()
   await vi.advanceTimersByTimeAsync(5_000)
   return failed
 }
@@ -110,5 +118,13 @@ export function agentIdentityDispatcher(
     deliver: vi.fn<BotRunResults['deliver']>(async () => ({ status: 'completed' })),
     couldNotStart: vi.fn()
   }
-  return { dispatcher: createBotAutomationDispatcher(sessions, results), results }
+  return {
+    dispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
+    results
+  }
 }

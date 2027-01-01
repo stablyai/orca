@@ -1,5 +1,5 @@
 import { webContents } from 'electron'
-import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import { onElectronDebuggerLeaseDetached } from '../../../cdp/debugger/electron-debugger-lease'
 import {
   remoteCliBrowserScopeWorkspaceId,

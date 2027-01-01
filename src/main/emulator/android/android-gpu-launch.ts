@@ -1,5 +1,5 @@
 import { platform } from 'node:os'
-import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
+import type { AndroidGpuMode } from '#shared/emulator/emulator-boot-settings'
 import { readAvdConfig } from './android-avd-config'
 
 /** `-gpu` values to launch with, in order; undefined keeps the AVD's renderer. Each later one runs

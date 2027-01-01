@@ -3,8 +3,8 @@ import { pluginRelativePathSchema } from '../manifest/plugin-manifest-fields'
 import { readPluginImageHeader, type PluginImageInfo } from './plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
+  createPluginManifestImageFields,
   pluginImageRuleError,
-  pluginManifestImageFields,
   type PluginCatalogImages,
   type PluginImageKind
 } from './plugin-image-fields'
@@ -15,17 +15,14 @@ const manifestImagesSchema = lazyZodSchema(() =>
   z.object({
     name: z.string().optional(),
     icon: pluginRelativePathSchema.optional(),
-    ...pluginManifestImageFields
+    ...createPluginManifestImageFields()
   })
 )
 
 type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
 /** Reads one repository file; null when missing or larger than `maxBytes`. */
-export type PluginRepositoryFileReader = (
-  path: string,
-  maxBytes: number
-) => Promise<Uint8Array | null>
+type PluginRepositoryFileReader = (path: string, maxBytes: number) => Promise<Uint8Array | null>
 
 /**
  * The catalog `images` for a plugin whose files live in the catalog repository, built from the

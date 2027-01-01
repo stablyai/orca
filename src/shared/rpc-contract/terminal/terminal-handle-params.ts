@@ -1,9 +1,17 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { TERMINAL_KITTY_FILE_MAX_BYTES } from '../../terminal/images/terminal-kitty-file'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalFiniteNumber,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import { AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
+
+const TERMINAL_PRECEDING_WRITES_MAX = 1_000
+const TERMINAL_PRECEDING_WRITE_MAX_SETTLE_MS = 2_000
 
 export const TerminalHandle = lazyZodSchema(() =>
   z.object({
@@ -50,7 +58,7 @@ export const TerminalViewClaudeAgent = lazyZodSchema(() =>
 export const TerminalReveal = lazyZodSchema(() =>
   z.object({
     worktreeId: requiredString('Missing worktree id').pipe(z.string().max(1024)),
-    tabId: requiredString('Missing tab id').pipe(z.string().max(128)),
+    tabId: requiredString('Missing tab id').pipe(z.string().max(128)).optional(),
     leafId: requiredString('Missing leaf id').pipe(z.string().max(128)).optional(),
     executionHostId: OptionalExecutionHostId
   })
@@ -97,7 +105,9 @@ export const TerminalResolveActive = lazyZodSchema(() =>
 export const TerminalResolvePane = lazyZodSchema(() =>
   z.object({
     paneKey: requiredString('Missing pane key'),
-    worktreeId: OptionalString
+    worktreeId: OptionalString,
+    /** An agent's own session id; the reply then says whether that conversation came from the pane. */
+    conversationId: OptionalString
   })
 )
 
@@ -187,12 +197,38 @@ export const TerminalSend = lazyZodSchema(() =>
       })
       .optional(),
     requireAgentStatus: z.enum(['sendable']).optional(),
+    // This bare Enter submits images already in the prompt, not a dialog's answer. Older hosts strip it.
+    submitsPrompt: z.literal(true).optional(),
+    // Both gated on TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY. Empties the agent's input first,
+    // refusing the send when that holds more than a clear can take.
+    clearInput: z.literal(true).optional(),
+    // Go in before `text`, each on its own; nothing follows one that is refused.
+    precedingWrites: z
+      .array(
+        z.object({
+          text: z.string().min(1),
+          settleMs: z.number().int().min(0).max(TERMINAL_PRECEDING_WRITE_MAX_SETTLE_MS)
+        })
+      )
+      .max(TERMINAL_PRECEDING_WRITES_MAX)
+      .optional(),
     // A startup-dialog card's choice: refused unless the screen still reads as this card. Older hosts strip it.
     requireStartupDialog: z
       .string()
       .min(1)
       .max(AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH)
       .optional(),
+    // A permission card's choice: refused once the terminal asks something else. Older hosts strip it.
+    requireInteractivePrompt: z
+      .string()
+      .min(1)
+      .max(AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH)
+      .optional(),
+    // The digest of the last question the phone had shown as this was pressed, null for none: refused when the
+    // terminal has only just asked something else. Older hosts strip it.
+    interactivePromptSeen: z.string().max(64).nullable().optional(),
+    // The same for what its screen showed, see `readTerminalQuestion`, or `TERMINAL_HIDDEN`.
+    screenQuestionSeen: z.string().max(64).nullable().optional(),
     // Why: terminal-generated replies are valid input but must not transfer the shared terminal floor.
     inputKind: z.enum(['query-reply']).optional(),
     // Identify the driver; older clients fall back to the latest mobile actor.
@@ -208,7 +244,8 @@ export const TerminalSend = lazyZodSchema(() =>
         rows: z.number().int().min(1).max(500)
       })
       .optional(),
-    claimViewport: z.literal(true).optional()
+    claimViewport: z.literal(true).optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

@@ -63,7 +63,8 @@ export class NamedTerminals {
     if (
       !leaf ||
       ((leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
-        !this.sleptLeafHandles.isSleptBinding(handle, leaf))
+        !this.sleptLeafHandles.isSleptBinding(handle, leaf) &&
+        !(leaf.ptyId === null && record.ptyId !== null))
     ) {
       throw new Error('terminal_handle_stale')
     }

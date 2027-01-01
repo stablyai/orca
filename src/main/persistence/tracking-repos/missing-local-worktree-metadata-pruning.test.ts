@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import '../../../shared/workspace/identity/workspace-scope'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import '#shared/workspace/identity/workspace-scope'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   captureNativeLocalWorktreeMetadataScanExpectation,
   pruneSessionlessMissingLocalWorktreeMetadataForRepo,

@@ -1,11 +1,11 @@
 import { resolve } from 'node:path'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshEnqueueResult
-} from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   notePRRefreshValidationDenial,
   type PRRefreshValidationDenialReason
@@ -180,7 +180,7 @@ export async function readGitHubRepoUnlessWslStopped<T>(
   )
 }
 
-export type GitHubRepoWslReadOptions = { wake?: boolean; retryStartsIt?: boolean }
+type GitHubRepoWslReadOptions = { wake?: boolean; retryStartsIt?: boolean }
 
 /** readGitHubRepoUnlessWslStopped for a caller already holding the repo's gh distro, e.g. the runtime. */
 export async function readGitHubRepoPathUnlessWslStopped<T>(

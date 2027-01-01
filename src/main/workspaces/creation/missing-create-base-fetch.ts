@@ -1,5 +1,6 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
+import type { Repo } from '#shared/repository/repo-types'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
@@ -15,6 +16,10 @@ export type MissingCreateBaseFetches = Pick<
   RuntimeRemoteFetchController,
   'getOrStartRemoteFetch' | 'getOrStartRemoteTrackingBaseRefresh' | 'resolveRemoteTrackingBase'
 >
+
+/** Some servers serve only branch and tag tips by id. */
+const OBJECT_ID_REFUSAL =
+  /Server does not allow request for unadvertised object|upload-pack: not our ref/
 
 /** The exact tag a base can mean; null for revision expressions and other full refs. */
 function tagRefForBase(base: string): string | null {
@@ -45,14 +50,6 @@ export async function fetchMissingCreateBase(
       return
     }
   }
-  if (isFullGitObjectId(baseBranch)) {
-    await fetches.getOrStartRemoteFetch(repo.path, recorded, options)
-    return
-  }
-  const tagRef = tagRefForBase(baseBranch)
-  if (!tagRef) {
-    return
-  }
   const runNetworkGit = (args: string[]) =>
     gitExecFileAsync(args, {
       cwd: repo.path,
@@ -61,9 +58,32 @@ export async function fetchMissingCreateBase(
       timeout: REMOTE_FETCH_TIMEOUT_MS,
       admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
     })
+  // The recorded remote's other tags may differ from origin's, so never let them follow.
+  const fetchRecorded = (...refspecs: string[]) =>
+    runNetworkGit(['fetch', '--no-tags', '--no-recurse-submodules', '--', recorded, ...refspecs])
+  if (isFullGitObjectId(baseBranch)) {
+    try {
+      await fetchRecorded(baseBranch).catch((error) => {
+        if (!OBJECT_ID_REFUSAL.test(readGitCommandFailureText(error))) {
+          throw error
+        }
+        return fetchRecorded()
+      })
+    } catch (error) {
+      console.warn(
+        `[fetchMissingCreateBase] ${recorded} commit fetch failed for ${repo.path}:`,
+        error
+      )
+    }
+    return
+  }
+  const tagRef = tagRefForBase(baseBranch)
+  if (!tagRef) {
+    return
+  }
   const remotes = await listCachedRemoteNames(repo.path, null, options)
   try {
-    if (remotes?.length !== 1 || remotes[0] !== recorded) {
+    if (!remotes || !remotes.includes(recorded) || remotes.includes('origin')) {
       if (!originFetch.ok && originFetch.errorKind !== 'missing_remote_ref') {
         return
       }
@@ -87,15 +107,7 @@ export async function fetchMissingCreateBase(
         return
       }
     }
-    // Other tags here may differ from origin's, so take only this one.
-    await runNetworkGit([
-      'fetch',
-      '--no-tags',
-      '--no-recurse-submodules',
-      '--',
-      recorded,
-      `${tagRef}:${tagRef}`
-    ])
+    await fetchRecorded(`${tagRef}:${tagRef}`)
   } catch (error) {
     console.warn(`[fetchMissingCreateBase] ${recorded} tag fetch failed for ${repo.path}:`, error)
   }

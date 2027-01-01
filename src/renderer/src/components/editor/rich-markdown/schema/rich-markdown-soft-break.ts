@@ -7,11 +7,13 @@ import {
 } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { createPastedHtmlParser } from '../clipboard/rich-markdown-pasted-html-parser'
 import {
   applyRestores,
   findRewrittenSoftBreaks,
   mapThroughRestores,
   readInlineText,
+  readRangeNeighbors,
   type TextRange
 } from './rich-markdown-soft-break-restore'
 
@@ -31,7 +33,7 @@ type HeldComposition = {
   historyId?: unknown
 }
 
-export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
+class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
   private composition: HeldComposition | null = null
 
   constructor(
@@ -130,7 +132,7 @@ export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
     if (view.composing) {
       // Why: an IME drops its composition when the text node it writes into is redrawn, so the document follows
       // the DOM until the composition ends and the breaks are put back from where it started.
-      if (!held && before.includes('\n')) {
+      if (!held) {
         this.composition = { pos: start.pos, tail, before, selection }
       }
       return parsed
@@ -139,9 +141,6 @@ export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
     if (held && held.pos === start.pos && held.tail === tail) {
       before = held.before
       selection = held.selection
-    }
-    if (!before.includes('\n')) {
-      return parsed
     }
     const found: { entry: { pos?: number }; pos: number }[] = []
     for (const entry of options.findPositions ?? []) {
@@ -156,7 +155,8 @@ export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
       selection,
       carets.length === 0
         ? { from: after.length, to: 0 }
-        : { from: Math.min(...carets), to: Math.max(...carets) }
+        : { from: Math.min(...carets), to: Math.max(...carets) },
+      readRangeNeighbors(paragraph, start.parentOffset, rangeEnd)
     )
     if (restores.length === 0) {
       return parsed
@@ -191,10 +191,13 @@ function restoreAfterComposition(view: EditorView, parser: SoftBreakDomChangePar
   const reach = after.length
   const clamp = (position: number): number => Math.max(0, Math.min(reach, position - held.pos))
   const { selection } = view.state
-  const restores = findRewrittenSoftBreaks(held.before, after, held.selection, {
-    from: clamp(selection.from),
-    to: clamp(selection.to)
-  })
+  const restores = findRewrittenSoftBreaks(
+    held.before,
+    after,
+    held.selection,
+    { from: clamp(selection.from), to: clamp(selection.to) },
+    readRangeNeighbors(paragraph, start.parentOffset, rangeEnd)
+  )
   if (restores.length === 0) {
     return
   }
@@ -209,7 +212,7 @@ function restoreAfterComposition(view: EditorView, parser: SoftBreakDomChangePar
   view.dispatch(transaction)
 }
 
-/** Reads typed DOM changes back without losing a paragraph's soft line breaks. */
+/** Reads typed DOM changes back without losing a paragraph's soft line breaks and plain spaces. */
 export function createSoftBreakDomChangeParser(
   schema: Schema,
   getView: () => EditorView | null = () => null
@@ -247,8 +250,8 @@ export const RichMarkdownSoftBreak = Extension.create({
         },
         props: {
           domParser,
-          // Paste falls back to domParser, and pasted HTML must keep collapsing its formatting whitespace.
-          clipboardParser: ProseMirrorDOMParser.fromSchema(schema)
+          // Paste falls back to domParser, and a web page must keep collapsing its formatting whitespace.
+          clipboardParser: createPastedHtmlParser(schema, domParser)
         },
         view(view) {
           editorView = view

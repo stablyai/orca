@@ -4,6 +4,7 @@ import {
   getAgentPromptHeldSubmitBudgetMs
 } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { readAgentSubmitInput } from './agent-submit-input'
 import type { DueEdge } from './agent-prompt-due-edges'
 import type { AgentPromptControls } from './agent-prompt-controls'
 import type { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
@@ -23,9 +24,9 @@ import {
   type ResolvedTerminalAgentPromptWrite
 } from './windows-antigravity-prompt-file'
 
-export type AgentPromptTarget = { handle: string; ptyId: string; generation: number }
+type AgentPromptTarget = { handle: string; ptyId: string; generation: number }
 
-export type AgentPromptAttemptSignals = {
+type AgentPromptAttemptSignals = {
   /** Until Enter is written: the caller's cancel or the process's end stops it. */
   deliverySignal: AbortSignal
   /** For later Enter retries: also ends when the caller stops watching. */
@@ -49,6 +50,7 @@ export class AgentPromptAttempt {
   private preparedWrite: ResolvedTerminalAgentPromptWrite | null = null
   private renderGate: AgentPromptRenderGate | null = null
   private pastedAt = 0
+  private submitInput = AGENT_PROMPT_SUBMIT
 
   constructor(
     private readonly deps: TerminalInputDeps,
@@ -148,6 +150,10 @@ export class AgentPromptAttempt {
     }
   }
 
+  get submitByteLength(): number {
+    return Buffer.byteLength(this.submitInput, 'utf8')
+  }
+
   submit(): Promise<AgentPromptSubmission> {
     const { controls, options, permission, write } = this
     const { handle, ptyId } = this.target
@@ -172,7 +178,10 @@ export class AgentPromptAttempt {
             permissionBaseline: permission.baseline,
             pastedAt,
             signal: deliverySignal,
-            beforeWrite: () => this.checkProcessBeforeEnter()
+            beforeWrite: async () => {
+              this.submitInput = await readAgentSubmitInput(this.deps, ptyId)
+              await this.checkProcessBeforeEnter()
+            }
           }
         ),
       assertWritable: () => this.guard.assertWritable(deliverySignal),
@@ -193,7 +202,7 @@ export class AgentPromptAttempt {
         this.assertInputAdmitted()
         return this.send(write.pastePayload)
       },
-      writeSubmit: (bytes) => this.send(bytes),
+      writeSubmit: () => this.send(this.submitInput),
       onSubmitWritten: options.onSubmitWritten
     })
   }
@@ -275,7 +284,10 @@ export class AgentPromptAttempt {
   }
 
   private send(bytes: string): boolean {
-    const { ptyController } = this.deps.ptyHost
-    return Boolean(ptyController?.write(this.target.ptyId, bytes, this.options.inputKind))
+    const { ptyHost, records } = this.deps
+    const { ptyId } = this.target
+    const written = Boolean(ptyHost.ptyController?.write(ptyId, bytes, this.options.inputKind))
+    records.terminalRunFacts.noteProgramInput(ptyId)
+    return written
   }
 }

@@ -1,21 +1,21 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import type { LaunchedAgentExitRuntime } from '../../../terminal/wait/launched-agent-exit-watch'
-import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { MailWakeAttempts } from './mail-wake-attempts'
 import { MailWakeInvocations } from './mail-wake-invocations'
 import type { SleptMailRecord } from './mail-wake-obligation'
 
-export type MailWakeLaunchesHost = {
+type MailWakeLaunchesHost = {
   getDb(): OrchestrationDb | null
   getPty(paneKey: string): RuntimePtyWorktreeRecord | null
   isGraphReady(): boolean
-  readonly processes: LaunchedAgentExitRuntime &
-    Pick<OrcaRuntimeService, 'launchedAgentHostProvesAgent'> & {
-      readStartedAt(ptyId: string, incarnationId: string): number | null
-    }
+  readonly processes: LaunchedAgentExitRuntime & {
+    parts: { agents: Pick<PaneAgentsPart, 'launchedAgentHostProvesAgent'> }
+    readStartedAt(ptyId: string, incarnationId: string): number | null
+  }
   readAgentRows(paneKey: string): readonly AgentStatusIpcPayload[]
   /** The attempt's agent runs: its mail counts as delivered to it. */
   confirmed(record: SleptMailRecord): void
@@ -74,7 +74,7 @@ export class MailWakeLaunches {
   readForeground(record: SleptMailRecord): Promise<LaunchedAgentForeground> | null {
     const attempt = record.mailWake?.attempt
     return attempt && this.isRunning(record)
-      ? this.host.processes.readLaunchedAgentForeground(attempt.ptyId, record.agent)
+      ? this.host.processes.parts.agents.readLaunchedAgentForeground(attempt.ptyId, record.agent)
       : null
   }
 
@@ -144,7 +144,7 @@ export class MailWakeLaunches {
         return
       }
       // Hosts that can't prove an agent from its process (Windows) wait for the agent's own report.
-      if (launch && processes.launchedAgentHostProvesAgent(launch.ptyId) === false) {
+      if (launch && processes.parts.agents.launchedAgentHostProvesAgent(launch.ptyId) === false) {
         return
       }
       if (
@@ -152,7 +152,8 @@ export class MailWakeLaunches {
         pty?.connected === true &&
         pty.ptyId === launch.ptyId &&
         pty.incarnationId === launch.incarnationId &&
-        (await processes.readLaunchedAgentForeground(launch.ptyId, launched.agent)) === 'agent' &&
+        (await processes.parts.agents.readLaunchedAgentForeground(launch.ptyId, launched.agent)) ===
+          'agent' &&
         !signal.aborted &&
         this.attempts.get(paneKey) === launched
       ) {

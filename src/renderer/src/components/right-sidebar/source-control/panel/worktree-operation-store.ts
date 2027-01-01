@@ -1,4 +1,6 @@
+import * as z from 'zod'
 import { createStore, type StoreApi } from 'zustand/vanilla'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { useAppStore } from '@/store'
 import { clearRememberedChangeScope } from './change-scope'
 import type { AppState } from '@/store/types'
@@ -9,24 +11,28 @@ import type {
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
-  clearSessionCommitDraftForWorktree,
-  loadSessionCommitDrafts,
-  saveSessionCommitDrafts,
+  clearCommitDraft,
+  readCommitDraft,
+  readSavedReviewText,
+  saveCommitDraft,
+  saveReviewText,
+  sentCommitKey,
+  subscribeCommitDraft,
   subscribeWorktreeCommitDraftRetirement
 } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   GitConflictOperation,
   GitStatusResult,
   GitUpstreamStatus,
   RebaseStopToken
-} from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type { SourceControlActionError } from '../sync/action-error'
 import type { CreatePrIntentNotice } from '../commit/commit-area-types'
-import type { SentCommit } from '../commit/sent-commit'
+import { formatSentCommit, parseSentCommit, type SentCommit } from '../commit/sent-commit'
 import {
   createPrIntentCurrentTargetConflictsWithToken,
   type CreatePrIntentCurrentTarget,
@@ -68,7 +74,7 @@ export type RebaseStopInspectFailure = {
 }
 
 /** Create PR text for one branch: only what the user or AI filled in, so defaults still apply. */
-export type CreateReviewDraft = {
+type CreateReviewDraft = {
   branch: string
   fields: Partial<PullRequestGenerationFields>
   // Above zero only for a field the user edited.
@@ -76,11 +82,13 @@ export type CreateReviewDraft = {
 }
 
 /** Everything Source Control tracks for one worktree copy; lives past panel/section unmounts. */
-export type WorktreeOperationRecord = {
+type WorktreeOperationRecord = {
   readonly draftKey: string
   draft: string
   createReviewDraft: CreateReviewDraft | null
   commitError: string | null
+  /** Its answer was lost, so commitError offers no repair. */
+  commitMayBeDone: boolean
   // The last commit sent from here; status shows when a failed one was finished elsewhere.
   sentCommit: SentCommit | null
   isCommitting: boolean
@@ -116,6 +124,7 @@ type Entry = {
   worktreeId: string
   hostId: ExecutionHostId | null
   instanceId: string | undefined
+  stopDraftSync: () => void
 }
 
 const entries = new Map<string, Entry>()
@@ -131,13 +140,35 @@ function commitDraftKey(worktreeId: string, hostId: ExecutionHostId | null): str
   return isLocalHost(hostId) ? worktreeId : `${hostId}::${worktreeId}`
 }
 
+const SavedCreateReviewDraft = lazyZodSchema(() =>
+  z.object({
+    branch: z.string(),
+    fields: z
+      .object({ base: z.string(), title: z.string(), body: z.string(), draft: z.boolean() })
+      .partial(),
+    revisions: z
+      .object({ base: z.number(), title: z.number(), body: z.number(), draft: z.number() })
+      .partial()
+  })
+)
+
+function readSavedCreateReviewDraft(draftKey: string): CreateReviewDraft | null {
+  const saved = readSavedReviewText(draftKey)
+  try {
+    return saved ? (SavedCreateReviewDraft.safeParse(JSON.parse(saved)).data ?? null) : null
+  } catch {
+    return null
+  }
+}
+
 function createRecord(draftKey: string): WorktreeOperationRecord {
   return {
     draftKey,
-    draft: loadSessionCommitDrafts()[draftKey] ?? '',
-    createReviewDraft: null,
+    draft: readCommitDraft(draftKey),
+    createReviewDraft: readSavedCreateReviewDraft(draftKey),
     commitError: null,
-    sentCommit: null,
+    commitMayBeDone: false,
+    sentCommit: parseSentCommit(readCommitDraft(sentCommitKey(draftKey))),
     isCommitting: false,
     isAbortingOperation: false,
     isContinuingRebase: false,
@@ -167,7 +198,8 @@ function retire(key: string, entry: Entry): void {
   retiredStores.add(entry.store)
   // A late finally on the detached store can no longer claim the run or resurrect the draft.
   entry.store.setState({ createPrIntentRun: null })
-  clearSessionCommitDraftForWorktree(entry.store.getState().draftKey)
+  entry.stopDraftSync()
+  clearCommitDraft(entry.store.getState().draftKey)
 }
 
 function hostRows(entry: Entry, worktreesByRepo: AppState['worktreesByRepo']) {
@@ -254,14 +286,42 @@ export function getWorktreeOperationStore(
     }
     retire(key, existing)
   }
-  const store = createStore<WorktreeOperationRecord>(() =>
-    createRecord(commitDraftKey(worktreeId, hostId))
-  )
-  entries.set(key, { store, worktreeId, hostId, instanceId })
+  const draftKey = commitDraftKey(worktreeId, hostId)
+  const store = createStore<WorktreeOperationRecord>(() => createRecord(draftKey))
+  let reviewText = readSavedReviewText(draftKey)
+  const stopDraftSync = subscribeCommitDraft(draftKey, () => {
+    const draft = readCommitDraft(draftKey)
+    if (draft !== store.getState().draft) {
+      store.setState({ draft })
+    }
+    const sent = readCommitDraft(sentCommitKey(draftKey))
+    if (!store.getState().isCommitting && sent !== formatSentCommit(store.getState().sentCommit)) {
+      store.setState({ sentCommit: parseSentCommit(sent) })
+    }
+    const saved = readSavedReviewText(draftKey)
+    if (saved !== reviewText) {
+      reviewText = saved
+      if (saved !== JSON.stringify(store.getState().createReviewDraft)) {
+        store.setState({ createReviewDraft: readSavedCreateReviewDraft(draftKey) })
+      }
+    }
+  })
+  entries.set(key, { store, worktreeId, hostId, instanceId, stopDraftSync })
   return store
 }
 
-/** Draft writes update the session cache at the boundary so remounts read the latest text. */
+/** Saved like the draft, so a run that quit meanwhile still learns that the commit was made. */
+export function writeSentCommit(
+  store: WorktreeOperationStore,
+  sentCommit: SentCommit | null
+): void {
+  store.setState({ sentCommit })
+  if (store !== UNOWNED_STORE && !retiredStores.has(store)) {
+    saveCommitDraft(sentCommitKey(store.getState().draftKey), formatSentCommit(sentCommit))
+  }
+}
+
+/** Draft writes also reach the saved copy, which remounts and the next run read. */
 export function writeWorktreeCommitDraft(
   store: WorktreeOperationStore,
   update: string | ((draft: string) => string)
@@ -273,7 +333,7 @@ export function writeWorktreeCommitDraft(
   }
   store.setState({ draft: next })
   if (store !== UNOWNED_STORE && !retiredStores.has(store)) {
-    saveSessionCommitDrafts({ ...loadSessionCommitDrafts(), [draftKey]: next })
+    saveCommitDraft(draftKey, next)
   }
 }
 
@@ -286,6 +346,17 @@ export function readCreateReviewDraft(
   return createReviewDraft?.branch === branch ? createReviewDraft : null
 }
 
+function writeCreateReviewDraft(
+  store: WorktreeOperationStore,
+  createReviewDraft: CreateReviewDraft | null
+): void {
+  store.setState({ createReviewDraft })
+  if (!retiredStores.has(store)) {
+    const text = createReviewDraft ? JSON.stringify(createReviewDraft) : ''
+    saveReviewText(store.getState().draftKey, text)
+  }
+}
+
 export function keepCreateReviewFields(
   store: WorktreeOperationStore,
   branch: string,
@@ -296,19 +367,17 @@ export function keepCreateReviewFields(
     return
   }
   const kept = readCreateReviewDraft(store, branch)
-  store.setState({
-    createReviewDraft: {
-      branch,
-      fields: { ...kept?.fields, ...fields },
-      revisions: { ...kept?.revisions, ...revisions }
-    }
+  writeCreateReviewDraft(store, {
+    branch,
+    fields: { ...kept?.fields, ...fields },
+    revisions: { ...kept?.revisions, ...revisions }
   })
 }
 
 /** The review exists, so its text must not come back in the branch's next one. */
 export function forgetCreateReviewDraft(store: WorktreeOperationStore, branch: string): void {
   if (readCreateReviewDraft(store, branch)) {
-    store.setState({ createReviewDraft: null })
+    writeCreateReviewDraft(store, null)
   }
 }
 

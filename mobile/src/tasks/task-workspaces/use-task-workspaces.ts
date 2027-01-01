@@ -55,7 +55,10 @@ export function useTaskWorkspaces(model: ProviderViewProjectionModel) {
   const workspacesRead =
     (own.data !== undefined || own.isFetched) &&
     (!relays || servers.data !== undefined || servers.isFetched)
-  const workspaceFor = useMemo(() => indexTaskWorkspaces(workspaces), [workspaces])
+  const workspaceFor = useMemo(
+    () => indexTaskWorkspaces(workspaces, model.reposById, model.githubRepoSources),
+    [workspaces, model.reposById, model.githubRepoSources]
+  )
   const openTaskWorkspace = useCallback(
     ({ worktreeId, name, executionHost }: TaskWorkspace) => {
       const params = new URLSearchParams({ name })

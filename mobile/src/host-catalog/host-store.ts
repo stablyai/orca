@@ -1,4 +1,4 @@
-import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
@@ -12,6 +12,7 @@ import {
   deleteHostDeviceKey,
   evictHostDeviceKeyCache
 } from '../host-credentials/host-device-key-store'
+import { evictMobileRelayCredentialBundleCache } from '../host-credentials/mobile-relay-credential-bundle'
 import {
   cancelPendingHostCredentialCleanup,
   recordHostCredentialCleanupIntent,
@@ -29,6 +30,8 @@ import {
 } from '../host-credentials/host-credential-write-revision'
 import { createUnpairedHostCredentialDeletion } from '../pairing/unpaired-host-credential-deletion'
 import { readStoredHostProfilesForMutation, toStoredHostProfile } from './host-metadata-store'
+import { computersServiceUrl } from '../account/sign-in-service-url'
+import { setComputerRemoved } from './removed-computers'
 import {
   enqueueHostListMutation,
   hostListMutationsSettled,
@@ -51,6 +54,8 @@ export const peekHosts = (): HostProfile[] | null =>
   hostListLoads.peekSettledHostList()?.profiles ?? null
 export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
+/** A page's own copy must ask the app first; here every load reads them. */
+export const rereadHostCatalog = loadHostCatalog
 
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
   // Wait for full serialized mutations so loads cannot read half-written state.
@@ -88,6 +93,7 @@ const deleteUnpairedHostCredentials = createUnpairedHostCredentialDeletion({
   onDeleted: (hostId) => {
     tokenCache.delete(hostId)
     evictHostDeviceKeyCache(hostId)
+    evictMobileRelayCredentialBundleCache(hostId)
     hostListLoads.dropSharedHostListLoad()
   }
 })
@@ -168,9 +174,16 @@ export async function savePairedHost(
       if (isPairedByCode) {
         return hosts
       }
-      for (const candidate of hosts) {
-        if (candidate.id !== stored.id && candidate.publicKeyB64 === stored.publicKeyB64) {
-          duplicateHostIds.add(candidate.id)
+      if (computersServiceUrl) {
+        await setComputerRemoved(stored.publicKeyB64, false).catch(() => {})
+      }
+      const sameComputer = hosts.filter(
+        ({ id, publicKeyB64 }) => id !== stored.id && publicKeyB64 === stored.publicKeyB64
+      )
+      for (const { id, openedBy } of sameComputer) {
+        // One of another origin is a leftover now, whose removal also closes its connection.
+        if (openedBy === stored.openedBy) {
+          duplicateHostIds.add(id)
         }
       }
       let next: StoredHostProfile[]
@@ -185,7 +198,7 @@ export async function savePairedHost(
       } else {
         next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
       }
-      if (duplicateHostIds.size > 0) {
+      if (sameComputer.length > 0) {
         if (index === -1) {
           // Persist cleanup intent before publishing credentials so process death cannot orphan early token writes.
           await recordHostCredentialCleanupIntent(stored.id)
@@ -257,6 +270,11 @@ export async function removeHost(hostId: string): Promise<void> {
       } catch {
         // Removal remains authoritative when cleanup intent storage is unavailable.
       }
+      const removed = hosts.find((h) => h.id === hostId)
+      // What a sign-in brought is only ever removed by the app itself.
+      if (computersServiceUrl && removed && !removed.openedBy) {
+        await setComputerRemoved(removed.publicKeyB64, true)
+      }
       return hosts.filter((h) => h.id !== hostId)
     })
   } catch (error) {
@@ -267,6 +285,7 @@ export async function removeHost(hostId: string): Promise<void> {
   }
   tokenCache.delete(hostId)
   evictHostDeviceKeyCache(hostId)
+  evictMobileRelayCredentialBundleCache(hostId)
   try {
     await removeMobileRelayHostRouting(hostId)
     hostListLoads.dropSharedHostListLoad()
@@ -279,6 +298,11 @@ export async function removeHost(hostId: string): Promise<void> {
   } catch {
     // Metadata is already committed; orphan-token recovery is best-effort.
   }
+}
+
+/** The paired list as last read, without waiting; null before the first read. */
+export function peekHostCatalog(): HostCatalogEntry[] | null {
+  return hostListLoads.peekSettledHostList()?.catalog ?? null
 }
 
 export async function retryPendingHostCredentialCleanup(): Promise<{

@@ -77,6 +77,15 @@ test('@golden keeps the sticky file filter in place while collapsing a section',
   const expanded = orcaPage.getByRole('button', { name: /^Changes\b/i, expanded: true })
   const collapsed = orcaPage.getByRole('button', { name: /^Changes\b/i, expanded: false })
   await expect(expanded).toBeVisible()
+  // The line total loads late and slides open above the list, shifting the header while it animates.
+  await expect(orcaPage.getByTestId('source-control-branch-line-total')).toHaveText('+40')
+  await expect
+    .poll(() =>
+      orcaPage
+        .getByTestId('source-control-branch-context')
+        .evaluate((node) => node.getAnimations({ subtree: true }).length)
+    )
+    .toBe(0)
   const geometry = await header.evaluate((node) => {
     const scroller = node.parentElement!
     scroller.scrollTop = 0

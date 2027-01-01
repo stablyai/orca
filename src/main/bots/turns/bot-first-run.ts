@@ -1,5 +1,5 @@
 // A new bot's first run: its rules ride Home Chat's setup turns until a real turn completes there.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotFirstRun } from './bot-turn-context-types'
 import { realTurnCompleted } from './bot-turn-rows'
 

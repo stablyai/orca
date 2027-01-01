@@ -20,7 +20,7 @@ export function launchCopiesPageTables(
   platform: NodeJS.Platform = process.platform,
   versions: Readonly<Record<string, string | undefined>> = process.versions
 ): boolean {
-  if (platform !== 'linux' || versions.bun || versions.electron || !versions.uv) {
+  if (platform !== 'linux' || versions.bun || !versions.uv) {
     return false
   }
   const [major, minor] = versions.uv.split('.').map(Number)

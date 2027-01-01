@@ -1,5 +1,5 @@
 /** Where a checkpoint's folder leads: a drive letter can name another folder by the time of a rewind. */
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { readWindowsDriveTarget } from '../../wsl/filesystem/windows-drive-connections'
 import { wslMappedDriveLetterForCheck } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 

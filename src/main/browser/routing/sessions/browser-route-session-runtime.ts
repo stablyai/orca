@@ -1,8 +1,9 @@
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { setBrowserSessionRedirectUnspecifiedToLoopback } from '../../sessions/requests/browser-session-request-gate'
 import { installBrowserRoutePartitionPolicies } from './browser-session-route-policies'
 import { validateBrowserRouteProfile } from './browser-route-profile-validation'
-import { session, webContents } from 'electron'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { app, session, webContents } from 'electron'
 import { setBrowserClientRouteWebContentsProbe } from '../../client-hosts/file-transfers/browser-client-download-routing'
 import type { BrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-store'
 import { currentBrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-runtime'
@@ -94,6 +95,7 @@ export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegist
   retirePreparedPagesOwnedByRenderer: (rendererWebContentsId) =>
     browserRouteSessionRegistry.retirePreparedPagesOwnedByRenderer(rendererWebContentsId),
   reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked),
+  recordOpenedPopup: (opened) => browserManager.recordRouteGuestPopupOpened(opened),
   popupReleased: (opener) => browserManager.invalidateGuestMemoryProtection(opener),
   openNewTabPopup: (source, request, observed, childOpener) =>
     browserManager.openNewTabPopup(source, request, observed, childOpener),
@@ -118,3 +120,18 @@ setBrowserClientRouteWebContentsProbe((webContentsId) => {
     browserRouteSessionRegistry.getPartitionForSession(contents.session) !== null
   )
 })
+
+if (isDesktopCoreOwnerBackend()) {
+  app.on('child-process-gone', (_event, details) => {
+    if (
+      details.serviceName === 'network.mojom.NetworkService' ||
+      details.name === 'Network Service'
+    ) {
+      setImmediate(() => {
+        void browserRouteSessionRegistry.restorePinnedProxies().catch((error) => {
+          console.warn('[browser-route] Failed to restore browser proxy', error)
+        })
+      })
+    }
+  })
+}

@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import type { MobileJiraConnection } from './jira-mobile-connection'
 
-export const EMPTY_MOBILE_JIRA_CONNECTION: MobileJiraConnection = {
+const EMPTY_MOBILE_JIRA_CONNECTION: MobileJiraConnection = {
   connected: false,
   sites: [],
   selection: null,
