@@ -3,16 +3,16 @@ import { shouldHideMergedImplicitReview } from '../../../source-control/branch-r
 import type {
   GitHubRepositoryIdentity as GitHubOwnerRepo,
   GitHubRepositoryIdentity as OwnerRepo
-} from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRMergeMethodSettings,
   GitHubPRStack,
   PRMergeableState,
   PRReviewDecision
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { mapPRState } from '../../api/github-read-response'
 import type { MergedReviewCommitMembership as MergedPRCommitMembership } from '../../../source-control/merged-review-membership-memo'
@@ -49,6 +49,7 @@ export type PullRequestLookupData = {
   isCrossRepository?: boolean
   headRepositoryOwner?: { login?: string } | null
   headRepository?: { name?: string } | null
+  headSshUrl?: string
   headDefaultBranchName?: string
   stack?: GitHubPRStack
   stackMetadataChecked?: boolean
@@ -79,7 +80,12 @@ export type RestPullRequest = {
   head?: {
     ref?: string
     sha?: string
-    repo?: { name?: string; owner?: { login?: string }; default_branch?: string } | null
+    repo?: {
+      name?: string
+      owner?: { login?: string }
+      default_branch?: string
+      ssh_url?: string
+    } | null
     user?: { login?: string }
   }
   stack?: {
@@ -166,6 +172,8 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
     headRefOid: pr.head?.sha,
     headRepositoryOwner: pr.head?.repo?.owner ?? pr.head?.user,
     headRepository: pr.head?.repo,
+    // Keep the published clone address when an exact PR read replaces the repository summary.
+    ...(typeof pr.head?.repo?.ssh_url === 'string' ? { headSshUrl: pr.head.repo.ssh_url } : {}),
     headDefaultBranchName: pr.head?.repo?.default_branch,
     stackMetadataChecked: true,
     ...(stack ? { stack } : {})

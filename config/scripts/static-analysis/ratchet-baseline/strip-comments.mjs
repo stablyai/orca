@@ -1,19 +1,26 @@
-import { parseSync, Visitor } from 'rolldown/utils'
+import { createRequire } from 'node:module'
+
+let rolldownUtils
+function getRolldownUtils() {
+  return (rolldownUtils ??= createRequire(import.meta.url)('rolldown/utils'))
+}
 
 function parseSource(text, file) {
-  const parsed = parseSync(file, text)
+  const parsed = getRolldownUtils().parseSync(file, text)
   if (parsed.errors.length > 0) {
     throw new Error(`Cannot parse ${file}, so its comments cannot be told from code.`)
   }
   return parsed
 }
 
-/** `text` with each comment replaced by a space. Parsed, because a glob in a string looks like a comment. */
+/** Where each comment starts and ends. Parsed, because a glob in a string looks like a comment. */
+export function commentSpans(text, file) {
+  return text.includes('//') || text.includes('/*') ? parseSource(text, file).comments : []
+}
+
+/** `text` with each comment replaced by a space. */
 export function stripComments(text, file) {
-  if (!text.includes('//') && !text.includes('/*')) {
-    return text
-  }
-  return cutSpans(text, parseSource(text, file).comments)
+  return cutSpans(text, commentSpans(text, file))
 }
 
 /** Also without the text of templates and JSX, where a call is only shown. */
@@ -21,6 +28,7 @@ export function stripCommentsAndLiteralText(text, file) {
   const { comments, program } = parseSource(text, file)
   const spans = [...comments]
   const add = (node) => spans.push(node)
+  const { Visitor } = getRolldownUtils()
   new Visitor({ TemplateElement: add, JSXText: add }).visit(program)
   return cutSpans(
     text,

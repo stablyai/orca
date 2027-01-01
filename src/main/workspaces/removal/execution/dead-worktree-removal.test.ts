@@ -25,7 +25,7 @@ import { listDetectedWorktreesForCapturedRepo } from '../../../ipc/worktrees/lis
 import { Store } from '../../../persistence/loading-store/store'
 import type * as PathPresence from '../../catalog/local-worktree-path-presence'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -51,7 +51,11 @@ vi.mock('../../catalog/local-worktree-path-presence', async (importOriginal) => 
   return {
     ...actual,
     localWorktreePathPresence: async (path: string) => {
-      await duringParentCheck.run?.()
+      const { run } = duringParentCheck
+      if (run && path === scratchDir) {
+        duringParentCheck.run = undefined
+        await run()
+      }
       return actual.localWorktreePathPresence(path)
     }
   }
@@ -90,22 +94,24 @@ function createTestContext(
         onMetadataRemoved()
       },
       getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => [],
       getRepos: () => [repo],
       getRepo: () => repo,
       getSettings: () => ({}),
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
           closeFileWatchersForRemoval: async () => {}
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
-      },
-      releaseRemovedWorktreeHostSessions: () => {}
+      }
     },
     worktreeRemovalsInFlight: new Map(),
     options: {}
@@ -223,6 +229,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const result = await recoverPartialLocalWorktreeRemoval({
       error: new Error('verification listing timed out'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},
@@ -255,8 +262,11 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       await git(['worktree', 'prune'], repoPath)
 
       const result = await recoverPartialLocalWorktreeRemoval({
-        error: new Error('failed to delete worktree: Directory not empty'),
+        error: Object.assign(new Error('failed to delete worktree: Directory not empty'), {
+          code: 255
+        }),
         force: false,
+        leftoverRefusal: new Error('leftover'),
         canonicalWorktreePath: worktreePath,
         repoPath,
         localWorktreeGitOptions: {},

@@ -38,8 +38,12 @@ import {
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isRemoteServerOlderThanClientVersion } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
-import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
 import {
+  AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY,
+  AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
+} from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
+import {
+  AGENT_SESSION_SEND_BEHIND_TURN_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY,
@@ -82,12 +86,15 @@ export type StructuredAgentSessionHostSupport = {
   queuedMessageSkillsEdit?: boolean
   // Hosts predating mobile access refuse this feed even if they implement it.
   statusFeed: boolean
+  /** The host takes a phone's read of a chat and withdraws the alerts it covers everywhere. */
+  phoneAttentionAck?: boolean
   quietRepeatedStop: boolean
   /** A send may carry the model and effort its turn runs on. */
   sendSelection?: boolean
   sendOptions: boolean
   /** Older hosts refuse a send body carrying picked skill paths. */
   sendSkills?: boolean
+  sendBehindTurn?: boolean
   /** Older hosts need the workspace folder to scan skills, which the phone does not know. */
   discoverWorkspaceSkills?: boolean
   /** The host filters skills by agent and supports compact snapshot revalidation. */
@@ -194,9 +201,11 @@ export function structuredAgentSessionHostSupport(
       AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY
     ),
     statusFeed: capabilities.includes(AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY),
+    phoneAttentionAck: capabilities.includes(AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY),
     quietRepeatedStop: capabilities.includes(AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY),
     sendSelection: capabilities.includes(AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY),
     sendOptions: capabilities.includes(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY),
+    sendBehindTurn: capabilities.includes(AGENT_SESSION_SEND_BEHIND_TURN_RUNTIME_CAPABILITY),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     discoverWorkspaceSkills: capabilities.includes(SKILL_DISCOVER_WORKSPACE_CAPABILITY),
     discoverCompactSkills: capabilities.includes(SKILL_DISCOVER_COMPACT_CAPABILITY),

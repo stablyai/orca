@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import { GIT_FOR_WINDOWS_ROOT_MARKERS, classifyGitForWindowsBashLauncher } from './git-bash-paths'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const GIT_BASH_LAUNCHER_MEMO_LIMIT = 64
 let launcherMemoGeneration = 0

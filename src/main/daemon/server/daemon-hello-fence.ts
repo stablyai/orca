@@ -1,5 +1,5 @@
 import type { Socket } from 'node:net'
-import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import { DaemonConnectionError } from '../protocol/daemon-connection-error'
 
 /** The refusal a client retries: it reconnects and says hello again. */

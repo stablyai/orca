@@ -1,5 +1,5 @@
-import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorTimerDelay } from './wsl-move-orchestrator-transitions'
 
 /** Codes only: a result's texts can hold paths and names. */

@@ -104,6 +104,10 @@ export function WorktreeCardReferenceRow({
   const t = useTranslate()
   const ProviderMark = PROVIDER_MARKS[provider]
   const sourceText = [ProviderMark ? null : provider, source].filter(Boolean).join(' · ')
+  // The number alone is not unique: two repositories can both have PR #42.
+  const openLabel = t('workspace.links.openItem', 'Open {{label}}', {
+    label: [label, title === label ? null : title, source].filter(Boolean).join(', ')
+  })
   return (
     <div className="flex min-w-0 items-start gap-2" data-stale={stale || undefined}>
       {stale ? (
@@ -133,9 +137,7 @@ export function WorktreeCardReferenceRow({
             target="_blank"
             rel="noreferrer"
             className="block w-full rounded-sm text-xs font-medium leading-snug underline decoration-muted-foreground/50 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={t('workspace.links.openItem', 'Open {{label}}', {
-              label
-            })}
+            aria-label={openLabel}
             onClick={(event) => {
               event.stopPropagation()
               onOpen(url, event)
@@ -150,9 +152,7 @@ export function WorktreeCardReferenceRow({
             type="button"
             className="block w-full rounded-sm text-left text-xs font-medium leading-snug outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             disabled={!onManage}
-            aria-label={t('workspace.links.openItem', 'Open {{label}}', {
-              label
-            })}
+            aria-label={openLabel}
             onClick={onManage}
             onKeyDown={(event) => event.stopPropagation()}
           >

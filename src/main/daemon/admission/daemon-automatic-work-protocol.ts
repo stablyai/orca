@@ -1,7 +1,7 @@
 import {
   AUTOMATIC_WORK_RESUME_UNSUPPORTED,
   type AutomaticWorkStatus
-} from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-errors'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonConnectionError } from '../protocol/daemon-connection-error'
@@ -10,9 +10,7 @@ import type { DaemonAutomaticWorkGuard } from './daemon-automatic-work-guard'
 // Handle before session routing; older daemons reject these request types as unknown.
 export type AutomaticWorkRequestType = 'automaticWorkStatus' | 'resumeAutomaticWork'
 
-export function automaticWorkRequestType(request: {
-  type: string
-}): AutomaticWorkRequestType | null {
+function automaticWorkRequestType(request: { type: string }): AutomaticWorkRequestType | null {
   return request.type === 'automaticWorkStatus' || request.type === 'resumeAutomaticWork'
     ? request.type
     : null

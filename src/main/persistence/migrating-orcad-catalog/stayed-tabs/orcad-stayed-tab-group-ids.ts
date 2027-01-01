@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 /** Each group once, under an id that is free on the host: a group is only a place for its tabs. */
 export function withFreeGroupIds(

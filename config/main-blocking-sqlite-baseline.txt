@@ -10,7 +10,7 @@
 8 src/main/bots/items/bot-items-edits.ts
 2 src/main/bots/items/bot-items-linked-worker-print-reads.ts
 2 src/main/bots/items/bot-items-linked-worker-prints.ts
-17 src/main/bots/requests/bot-replaced-home-requests.ts
+15 src/main/bots/requests/bot-replaced-home-requests.ts
 13 src/main/bots/runs/bot-side-chat-active-runs.ts
 2 src/main/bots/work/bot-work-server-owned-worker-rows.ts
 5 src/main/browser-passwords/browser-password-chromium-import.ts
@@ -20,7 +20,7 @@
 14 src/main/github/pr-watch/pr-pending-actions.ts
 16 src/main/github/pr-watch/pr-watch-tables.ts
 7 src/main/managed-data-accounts/credential-capture.ts
-19 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
+17 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 4 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
 1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
 17 src/main/native-chat/agent-session-journal/database/journal-database.ts
@@ -46,7 +46,7 @@
 2 src/main/persistence/profile-state/automation-runs/profile-state-automation-runs.ts
 4 src/main/persistence/profile-state/database/profile-state-database-snapshot.ts
 5 src/main/persistence/profile-state/database/profile-state-database-validation.ts
-12 src/main/persistence/profile-state/database/profile-state-database.ts
+13 src/main/persistence/profile-state/database/profile-state-database.ts # +1: zero-row write probe on retry open after SQLITE_READONLY (never runs on healthy opens)
 3 src/main/persistence/profile-state/database/profile-state-read-snapshot.ts
 4 src/main/persistence/profile-state/database/profile-state-revision.ts
 3 src/main/persistence/profile-state/database/profile-state-write-transaction.ts
@@ -77,10 +77,11 @@
 10 src/main/runtime/orchestration/db/attempt-observation-store.ts
 38 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
 16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
-32 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
+25 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
-27 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
+25 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+10 src/main/runtime/orchestration/db/bot-requests/bot-chat-share-store.ts # one small table, read by primary key, or whole when teammates change; written only when somebody shares a chat
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
 22 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
@@ -95,9 +96,9 @@
 20 src/main/runtime/orchestration/db/dispatch-context/batch-worker-lineage.ts
 6 src/main/runtime/orchestration/db/dispatch-context/dispatch-brief.ts
 14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
-22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
+24 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts # +2 one lookup each time a bot delete is planned, up to three per delete
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
-14 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
+12 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-starters.ts
@@ -173,7 +174,7 @@
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-progress.ts
 34 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 4 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
-22 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
+20 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 26 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-start-answer.ts

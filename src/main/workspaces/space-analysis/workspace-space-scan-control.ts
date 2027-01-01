@@ -1,6 +1,6 @@
-import type { WorkspaceSpaceScanStatus } from '../../../shared/workspace-disk-space/workspace-space-types'
-import { WorkspaceSpaceScanCapacityError } from '../../../shared/workspace-disk-space/workspace-space-scan-budget'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { WorkspaceSpaceScanStatus } from '#shared/workspace-disk-space/workspace-space-types'
+import { WorkspaceSpaceScanCapacityError } from '#shared/workspace-disk-space/workspace-space-scan-budget'
+import { errorMessage } from '#shared/errors/error-message'
 import { WslBridgeOfflineError } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 export type AsyncLimiter = <T>(task: () => Promise<T>) => Promise<T>

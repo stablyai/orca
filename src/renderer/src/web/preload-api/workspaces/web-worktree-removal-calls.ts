@@ -1,7 +1,5 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { GitWorktreeInfo } from '../../../../../shared/worktree/types'
-import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create-types'
-import { worktreeRemovalReplyTimeoutMs } from '../../../../../shared/worktree/removal/archive-hook-removal-gate'
+import { worktreeRemovalReplyTimeoutMs } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { invalidateRuntimeWorktreeCaches } from '../../runtime/client/web-runtime-session'
@@ -14,7 +12,7 @@ export function createWebWorktreeRemovalCalls(): Pick<
 > {
   return {
     previewNestedRemoval: ({ worktreeId, hostId }) =>
-      callRuntimeResult<GitWorktreeInfo[]>('worktree.previewNestedRemoval', {
+      callRuntimeResult('worktree.previewNestedRemoval', {
         worktree: toRuntimeWorktreeSelector(worktreeId),
         ...(hostId ? { hostId } : {})
       }),
@@ -26,13 +24,16 @@ export function createWebWorktreeRemovalCalls(): Pick<
       allowUnverifiedPtyStop,
       allowFailedArchiveHook,
       skipArchive,
+      approvedArchiveHash,
+      shownCheckoutId,
       requireMissingCheckout
     }) => {
       invalidateRuntimeWorktreeCaches()
-      return callRuntimeResult<RemoveWorktreeResult>(
+      return callRuntimeResult(
         'worktree.rm',
         {
           worktree: toRuntimeWorktreeSelector(worktreeId),
+          supportsManualBranchRetry: true,
           ...(hostId ? { hostId } : {}),
           force,
           ...(approvedNestedWorktrees ? { approvedNestedWorktrees } : {}),
@@ -40,6 +41,8 @@ export function createWebWorktreeRemovalCalls(): Pick<
           allowUnverifiedPtyStop,
           ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
           ...(requireMissingCheckout === true ? { requireMissingCheckout: true } : {}),
+          ...(approvedArchiveHash === undefined ? {} : { approvedArchiveHash }),
+          ...(shownCheckoutId === undefined ? {} : { shownCheckoutId }),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.

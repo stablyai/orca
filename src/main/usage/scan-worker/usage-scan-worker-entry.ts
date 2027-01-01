@@ -29,8 +29,9 @@ import {
   writeUsageSourceCache,
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
+import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-range'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-usage-scan')
 
@@ -72,6 +73,7 @@ async function runRequest(
         : splitUsageCacheFile(request)))
     }
   }
+  request.sourceCache.timeZone = getUsageTimeZoneKey()
   return runScan(request, onFilesScanned)
 }
 

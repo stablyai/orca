@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 import {
   type WorkspaceCleanupBlocker,
@@ -6,8 +6,8 @@ import {
   type WorkspaceCleanupScanError,
   type WorkspaceCleanupUnverifiedRemovalConsent,
   shouldForceWorkspaceCleanupRemoval
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 
@@ -37,6 +37,7 @@ export function hasWorkspaceCleanupRiskEscalated(
   approvedCandidate: WorkspaceCleanupCandidate
 ): boolean {
   return (
+    isOtherCheckout(candidate, approvedCandidate) ||
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
     (approvedCandidate.git.missingCheckout === true && candidate.git.missingCheckout !== true) ||
@@ -45,6 +46,14 @@ export function hasWorkspaceCleanupRiskEscalated(
       hasNewConcreteRisk(blockers, approvedCandidate.git.blockersByRepo?.[repo])
     )
   )
+}
+
+/** Reuses the refusal that says to refresh, which also brings the new id. */
+function isOtherCheckout(
+  { checkoutId }: WorkspaceCleanupCandidate,
+  approved: WorkspaceCleanupCandidate
+): boolean {
+  return !!checkoutId && !!approved.checkoutId && checkoutId !== approved.checkoutId
 }
 
 function hasNewConcreteRisk(

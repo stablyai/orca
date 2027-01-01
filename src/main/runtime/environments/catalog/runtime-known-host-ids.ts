@@ -3,9 +3,9 @@
 import {
   keptSharedHostEnvironmentIds,
   sharedHostKey
-} from '../../../../shared/remote-runtime/pairing/shared-host-keys'
-import { pairedTeammateViewHost } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
-import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+} from '#shared/remote-runtime/pairing/shared-host-keys'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { readSavedRuntimeEnvironmentIds } from './runtime-environment-saved-ids'
 
 /** Saved paired servers plus kept shares; a registry never written saves none. Null when either can't

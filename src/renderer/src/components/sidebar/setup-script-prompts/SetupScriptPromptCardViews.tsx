@@ -39,7 +39,7 @@ function DismissButton({ onDismiss }: DismissButtonProps): React.JSX.Element {
   )
 }
 
-export type DetectedSetupPreviewProps = {
+type DetectedSetupPreviewProps = {
   invalid: boolean
   setup: string
   onSetupChange: (value: string) => void
@@ -94,7 +94,7 @@ export function DetectedSetupPreview({
   )
 }
 
-export type ReviewSetupActionProps = {
+type ReviewSetupActionProps = {
   onReview: () => void
 }
 
@@ -119,7 +119,7 @@ export function ReviewSetupAction({ onReview }: ReviewSetupActionProps): React.J
   )
 }
 
-export type PackageManagerActionsProps = {
+type PackageManagerActionsProps = {
   isSaving: boolean
   onSave: () => void
   onConfigure: () => void
@@ -166,7 +166,7 @@ export function PackageManagerActions({
   )
 }
 
-export type SetupScriptPromptBodyProps = {
+type SetupScriptPromptBodyProps = {
   isInspectionError: boolean
   sharedSetupIgnored: boolean
   isPackageManagerSuggestion: boolean
@@ -236,7 +236,7 @@ export function SetupScriptPromptBody({
   )
 }
 
-export type InspectionErrorActionsProps = {
+type InspectionErrorActionsProps = {
   onRetry: () => void
   onConfigure: () => void
 }
@@ -276,7 +276,7 @@ export function InspectionErrorActions({
   )
 }
 
-export type ConfigureOnlyActionProps = {
+type ConfigureOnlyActionProps = {
   onConfigure: () => void
 }
 

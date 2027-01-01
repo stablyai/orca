@@ -1,7 +1,7 @@
 // A page shows on the host's window only from a computer known now to be the owner's: never a
 // teammate's, and not while pairing is still loading or after the computer is revoked.
 import { expect, it } from 'vitest'
-import type { ClientHostedBrowserRowsEvent } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import type { ClientHostedBrowserRowsEvent } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { ClientHostedBrowserRowPublisher } from './client-hosted-browser-row-publication'
 import { RuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 

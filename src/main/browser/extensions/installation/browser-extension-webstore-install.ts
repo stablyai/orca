@@ -3,8 +3,8 @@ import { startBrowserExtensionsForSettings } from '../profile-sessions/browser-e
 import { randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
-import { BROWSER_EXTENSION_ORIGINAL_MANIFEST_FILE } from '../../../../shared/browser/extensions/browser-extension-worker-api'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
+import { BROWSER_EXTENSION_ORIGINAL_MANIFEST_FILE } from '#shared/browser/extensions/browser-extension-worker-api'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import {
   readBrowserExtensionArchive,
@@ -17,11 +17,12 @@ import {
   refuseOrcaFileCollisions
 } from './browser-extension-load-directory'
 import {
-  readBrowserExtensionManifest,
+  summarizeBrowserExtensionManifest,
   type BrowserExtensionManifestSummary
 } from './browser-extension-manifest'
+import { readBrowserExtensionManifestViaWorker } from './browser-extension-manifest-client'
 import { summarizeManifestPermissions } from '../permissions/browser-extension-permission-summary'
-import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
 import {
   forgetHeldBrowserExtensionUpdate,
   getHeldBrowserExtensionUpdate
@@ -73,7 +74,10 @@ function parseManifest(data: Uint8Array): Record<string, unknown> {
 }
 
 /** Unpacks a verified CRX into a staging folder and reads what the prompt needs. */
-export async function stageWebStoreExtension(crx: VerifiedCrx): Promise<StagedWebStoreExtension> {
+export async function stageWebStoreExtension(
+  crx: VerifiedCrx,
+  source: 'webstore' | 'update' = 'webstore'
+): Promise<StagedWebStoreExtension> {
   const entries = await readBrowserExtensionArchive(crx.archive)
   const manifestEntry = entries.find((entry) => entry.path === 'manifest.json')
   if (!manifestEntry) {
@@ -102,7 +106,10 @@ export async function stageWebStoreExtension(crx: VerifiedCrx): Promise<StagedWe
       extensionId: crx.extensionId,
       version: String(manifest.version),
       directory,
-      summary: await readBrowserExtensionManifest(directory),
+      // The verified manifest remains authoritative if the optional metadata worker can't read its staged copy.
+      summary: await readBrowserExtensionManifestViaWorker(directory, source).catch(() =>
+        summarizeBrowserExtensionManifest(manifest)
+      ),
       access: summarizeManifestPermissions(manifest)
     }
   } catch (error) {

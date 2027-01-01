@@ -4,10 +4,10 @@ import { lookAroundPrompt } from '../../../../bots/look-around/bot-look-around-p
 import { tidyUpPrompt } from '../../../../bots/soul-memory/bot-memory-tidy-up'
 import { tidyUpOpsPrompt } from '../../../../bots/soul-memory/bot-memory-tidy-up-ops-prompt'
 import { createTestParams } from './structured-agent-session-create.test-fixture'
-import { messageWords } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
   hostTestOperationId,
@@ -182,7 +182,10 @@ it('attributes bot openings and preserves human openings and pre-registration ca
     'look',
     lookAroundPrompt({ focus: '', history: { open: [], started: [], dismissed: [] } })
   )
-  await open('tidy', tidyUpPrompt({ memory: '', files: [], chats: [], today: '2026-12-14' }))
+  await open(
+    'tidy',
+    tidyUpPrompt({ memory: '', files: [], skills: '', chats: [], today: '2026-12-14' })
+  )
   await open('ops', tidyUpOpsPrompt({ snapshot: [], files: [], chats: [] }))
   await open('human', 'hello', false)
   await open('withdraw', 'never send', true, true)

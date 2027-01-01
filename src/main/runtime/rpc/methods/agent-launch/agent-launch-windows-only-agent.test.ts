@@ -27,8 +27,8 @@ function contextOf<T>(runtime: T): HostLaunchContext {
 
 it('answers a launch into a workspace refused for a Windows-only agent with its reason', async () => {
   const runtime = {
-    callerTabLists: { holderOf: async () => null },
     parts: {
+      tabs: { callerTabLists: { holderOf: async () => null } },
       launches: {
         createTerminal: async () => {
           throw new WslHostWindowsOnlyAgentError('claude is installed only on Windows')
@@ -79,6 +79,7 @@ it.each<
   const runtime = {
     showRepo: async () => ({ id: 'repo', path: '/home/dev/app', kind: 'git' }),
     parts: {
+      commands: { automations: {} },
       workspaceCreation: {
         createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
           for (const report of reported) {

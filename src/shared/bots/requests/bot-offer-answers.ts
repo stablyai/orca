@@ -2,6 +2,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 // What the owner answered on a bot's offer cards, card by card. Kept on the bot, so a card reads its own answer
 // after a reload or on another device, and one card's answer never touches another's.
 import * as z from 'zod'
+import { CONNECTOR_OFFER_SOURCES } from '../connectors/bot-connector-offer-sources'
 
 export const BotOfferAnswerSchema = lazyZodSchema(() =>
   z.object({
@@ -22,7 +23,9 @@ export const BotOfferAnswerParams = lazyZodSchema(() =>
     botId: z.string().min(1, 'Missing bot id'),
     /** The chat the card sits in; the bot's Chat when absent. */
     sessionId: z.string().min(1).optional(),
-    text: z.string().trim().min(1).max(100_000)
+    text: z.string().trim().min(1).max(100_000),
+    /** Only for Not now on a Connect card. Older hosts still receive the literal Dismiss. */
+    dismissedConnector: z.enum(CONNECTOR_OFFER_SOURCES).optional()
   })
 )
 
@@ -66,7 +69,7 @@ export function withBotOfferAnswer(
 }
 
 /** How one press on an offer card ended. */
-export type BotOfferAnswerOutcome = 'sent' | 'already_answered' | 'refused'
+type BotOfferAnswerOutcome = 'sent' | 'already_answered' | 'refused'
 
 /** One press on an offer card, on any client: claim the answer on the host, so only one window, device or press
  *  tells the bot, then send it. A refused send gives the claim back, so the card can be pressed again. */

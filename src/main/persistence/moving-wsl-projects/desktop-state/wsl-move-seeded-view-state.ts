@@ -5,14 +5,14 @@
  * cannot rewrite) and closed-terminal-tab tombstones. Only for workspaces seeded in this run, so
  * anything the user since changed on the host stays as it is.
  */
-import type { ClosedTerminalTabTombstone } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { ClosedTerminalTabTombstone } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   holdsUnsavedText,
   unsavedDraftFiles,
   withUnsavedTexts
-} from '../../../../shared/workspace-session/repeated-editor-files'
-import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-session/repeated-editor-files'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 

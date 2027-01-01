@@ -1,5 +1,5 @@
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import {
   getPlatformManifestStatus,
@@ -48,7 +48,7 @@ async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string 
   return raceWithAbort(load, signal)
 }
 
-export type LatestStableReleaseTagResult = {
+type LatestStableReleaseTagResult = {
   tag: string | null
   /** The latest stable tag, held because it would downgrade the daemon protocol. */
   daemonProtocolHeldTag?: string

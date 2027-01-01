@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { registerRepoCatalogHandlers } from '../../ipc/repos/repo-catalog-handlers'
 import { Store } from '../../persistence/loading-store/store'
@@ -191,7 +191,7 @@ it('deletes the texts of a project removed here while its server is away, and on
   Reflect.apply(registerRepoCatalogHandlers, undefined, [
     null,
     store,
-    { remoteServerLayouts },
+    { parts: { layout: { remoteServerLayouts } } },
     {
       handle: (name: string, handler: Parameters<IpcHandleRegistrar['handle']>[1]) =>
         handlers.set(name, handler)

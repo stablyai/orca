@@ -10,12 +10,13 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../orca-home/antigravity-cli-settings'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import { envSelectsAgyAdcAuth, envValue } from '../chat/antigravity-chat-credential'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isNonBlankString } from '#shared/validation/non-empty-string'
 
 type AuthFileSummary = {
   nonGoogleSettings: boolean
@@ -49,9 +50,6 @@ const readField = (record: Record<string, unknown>, key: string): unknown =>
 const statIdentity = (s: { size: bigint; mtimeNs: bigint; ctimeNs: bigint; ino: bigint }): string =>
   `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`
 
-const isNonEmptyString = (value: unknown): boolean =>
-  typeof value === 'string' && value.trim().length > 0
-
 function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
   const provider = readField(parsed, 'modelProvider')
   const auth = readField(parsed, 'auth')
@@ -67,8 +65,8 @@ function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
     gatewayEnabled: typeof enabled === 'boolean' ? enabled : null,
     gatewayHasUrl:
       isPlainRecord(gateway) &&
-      (isNonEmptyString(readField(gateway, 'url')) ||
-        isNonEmptyString(readField(gateway, 'baseUrl'))),
+      (isNonBlankString(readField(gateway, 'url')) ||
+        isNonBlankString(readField(gateway, 'baseUrl'))),
     unusable: false
   }
 }
@@ -175,10 +173,7 @@ export const agyUserConfigPath = (homePath: string): string =>
 type EnvMap = Readonly<Record<string, string | undefined>>
 type AgyAuthProbeOptions = { platform?: NodeJS.Platform; adminSettingsPath?: string }
 
-export function agyAdminSettingsPath(
-  env: EnvMap,
-  platform: NodeJS.Platform = process.platform
-): string {
+function agyAdminSettingsPath(env: EnvMap, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'darwin') {
     return '/Library/Application Support/Antigravity/admin_settings.json'
   }

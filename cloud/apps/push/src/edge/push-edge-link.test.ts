@@ -7,7 +7,8 @@ import {
   deriveEdgeLinkKeys,
   readEdgeSessionToken
 } from '@orca-cloud/push-contract/edge-session-token'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PushEdgeLink } from './push-edge-link.js'
 import { createPushHostKeypair } from '../host-auth/host-challenge-answering.test-fixture.js'
 import {
   createPushServerHarness,
@@ -171,6 +172,22 @@ describe('push gateway with an edge', () => {
     expect(harness.fcmRequests).toHaveLength(1)
   })
 
+  it(
+    'still hands out the Apple token while Google fails or hangs',
+    { timeout: 15_000 },
+    async () => {
+      const outages = [
+        () => Promise.reject(new Error('google_down')),
+        () => new Promise<never>(() => {})
+      ]
+      for (const outage of outages) {
+        harness.setFcmTokenGrant(outage)
+        const tokens = await internal('provider-tokens', {})
+        expect(await tokens.json()).toMatchObject({ apns: { issuedAt: harness.now() }, fcm: null })
+      }
+    }
+  )
+
   it('hands provider tokens and receipt answers only to the edge', async () => {
     for (const bearer of ['wrong', await harness.signIn(host)]) {
       expect((await internal('provider-tokens', {}, bearer)).status).toBe(404)
@@ -194,6 +211,40 @@ describe('push gateway with an edge', () => {
     await internal('provider-tokens', { rejected: 'fcm' })
     expect(harness.fcmTokenRequests).toEqual([{ forceRefresh: false }, { forceRefresh: true }])
   })
+})
+
+// Key derivation is real work the fake clock knows nothing of, so time moves until the call is done.
+async function settled(work: Promise<void>): Promise<void> {
+  let done = false
+  void work.then(() => (done = true))
+  while (!done) {
+    await vi.advanceTimersByTimeAsync(10_000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+it('keeps telling the edge of a delete until it hears, or no alert can be left', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    let calls = 0
+    let downFor = 3
+    const link = new PushEdgeLink(
+      { origin: 'https://edge.example.com', secret: SECRET },
+      {
+        fetchImpl: async () =>
+          ++calls > downFor ? Response.json({}) : Response.json({}, { status: 503 })
+      }
+    )
+    const deleted = link.deleteDeviceEventually('AAAAAAAAAAAAAAAA', 'phone')
+    await settled(deleted)
+    expect(calls).toBe(4)
+    downFor = Infinity
+    const abandoned = link.deleteDeviceEventually('AAAAAAAAAAAAAAAA', 'phone')
+    await settled(abandoned)
+    expect(calls).toBe(4 + 31)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('has no internal routes without an edge', async () => {

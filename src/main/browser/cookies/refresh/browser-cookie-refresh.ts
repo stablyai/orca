@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { session } from 'electron'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import {
@@ -58,16 +58,16 @@ const EMPTY_SOURCE_CODES = new Set([
   'allCookiesExpired'
 ])
 
-export type CookieRefreshPlan = Awaited<ReturnType<typeof buildPlan>>
+type CookieRefreshPlan = Awaited<ReturnType<typeof buildPlan>>
 
 async function buildPlan(
   browser: DetectedBrowser,
   partition: string,
   includeChanged: boolean,
   record: CookieImportRecord,
-  generation: number
+  generation: number,
+  recordedSites: string[]
 ) {
-  const recordedSites = Object.keys(record.sites)
   const before = await readJarSiteFingerprints(partition, new Set(recordedSites))
   const now = Date.now()
   const changed = recordedSites.filter((s) =>
@@ -134,7 +134,7 @@ export async function recordBrowserCookieImport(
 export async function prepareCookieRefresh(
   browser: DetectedBrowser,
   partition: string,
-  includeChanged: boolean
+  { includeChanged, approval }: NonNullable<CookieImportOptions['refresh']>
 ): Promise<CookieRefreshPlan | { result: BrowserCookieImportResult }> {
   const generation = readCookieImportPartitionGeneration(partition)
   const record = await readCookieImportRecord(partition)
@@ -146,7 +146,20 @@ export async function prepareCookieRefresh(
   ) {
     return { result: browserCookieImportFailure('noRefreshSource') }
   }
-  return buildPlan(browser, partition, includeChanged, record, generation)
+  const sites = Object.keys(record.sites)
+  if (
+    approval &&
+    (approval.partition !== partition ||
+      approval.generation !== generation ||
+      approval.browserFamily !== source.browserFamily ||
+      approval.profileDirectory !== source.profileDirectory ||
+      sites.length === 0 ||
+      sites.length !== approval.sites.length ||
+      approval.sites.some((site) => !Object.hasOwn(record.sites, site)))
+  ) {
+    return { result: browserCookieImportFailure('notAuthorized') }
+  }
+  return buildPlan(browser, partition, includeChanged, record, generation, sites)
 }
 
 /** Finalizes a refresh: classifies refreshed vs up-to-date sites and updates the import record. */
@@ -173,9 +186,13 @@ export async function finishCookieRefresh(
       )
     : []
   const refreshed = new Set(refreshedSites)
+  const summary = imported?.ok
+    ? imported.summary
+    : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
+  const writtenSites = new Set(summary.domains.map(cookieImportSite))
   const sitesToUpdate = [
     ...new Set([...refreshedSites, ...renewed, ...(plan.includeChanged ? plan.changed : [])])
-  ]
+  ].filter((site) => writtenSites.has(site))
   await recordCookieImport(partition, {
     source: plan.source,
     full: false,
@@ -187,9 +204,6 @@ export async function finishCookieRefresh(
     expectedGeneration: plan.generation,
     requireMatchingSource: true
   })
-  const summary = imported?.ok
-    ? imported.summary
-    : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
   return {
     ok: true,
     profileId: '',

@@ -5,16 +5,16 @@ import type {
   RateLimitBucket,
   RateLimitRuntimeTarget,
   RateLimitWindow
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import {
   resolveAntigravityLoginEmail,
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from '../credentials/native-credential-codec'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type StoredAntigravityUsageSource = 'active' | 'inactive'
+type StoredAntigravityUsageSource = 'active' | 'inactive'
 
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
@@ -134,7 +134,7 @@ export function sanitizeStoredAntigravityUsage(
   return valid.length > 0 ? valid : undefined
 }
 
-export function isSameAntigravityUsageTarget(
+function isSameAntigravityUsageTarget(
   left: RateLimitRuntimeTarget,
   right: RateLimitRuntimeTarget
 ): boolean {

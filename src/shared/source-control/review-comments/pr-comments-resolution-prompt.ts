@@ -1,7 +1,11 @@
 import type { PRComment } from '../../github/comments/comment-types'
+import { truncatePromptText } from '../recovery/source-control-failure-text'
 import type { PRCommentGroup } from './pr-comment-groups'
 
-export type PRCommentsResolutionReviewKind = 'PR' | 'MR'
+// A few rows of ordinary code fit; a row of a minified file does not.
+const DIFF_HUNK_PROMPT_LIMIT = 4_000
+
+type PRCommentsResolutionReviewKind = 'PR' | 'MR'
 
 type SerializablePRComment = {
   id: number
@@ -11,6 +15,7 @@ type SerializablePRComment = {
   side: 'LEFT' | 'RIGHT' | null
   line: number | null
   startLine: number | null
+  diffHunk: string | null
   url: string | null
   isOutdated: boolean
 }
@@ -28,7 +33,7 @@ type SerializablePRCommentGroup =
       replies: SerializablePRComment[]
     }
 
-export type ResolvablePRCommentGroup = Extract<PRCommentGroup, { kind: 'thread' }> & {
+type ResolvablePRCommentGroup = Extract<PRCommentGroup, { kind: 'thread' }> & {
   root: PRComment & { threadId: string; isResolved: false }
 }
 
@@ -39,6 +44,8 @@ export function isResolvablePRCommentGroup(
 }
 
 function serializeComment(comment: PRComment): SerializablePRComment {
+  // A comment on the whole file has no line that the hunk could end on.
+  const diffHunk = comment.line ? (comment.diffHunk ?? comment.originalDiffHunk) : undefined
   return {
     id: comment.id,
     author: comment.author,
@@ -47,6 +54,8 @@ function serializeComment(comment: PRComment): SerializablePRComment {
     side: comment.side ?? null,
     line: comment.line ?? null,
     startLine: comment.startLine ?? null,
+    // The line number counts the pushed file; the reviewed code is still found after local edits.
+    diffHunk: diffHunk ? truncatePromptText(diffHunk, DIFF_HUNK_PROMPT_LIMIT) : null,
     url: comment.url || null,
     isOutdated: comment.isOutdated === true
   }

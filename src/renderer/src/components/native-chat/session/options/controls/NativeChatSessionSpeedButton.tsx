@@ -11,10 +11,10 @@ import {
 import type {
   SessionOptionSelectChoice,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { isFastServiceTier } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
-import { loneFastTier } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+} from '#shared/native-chat/input/native-chat-session-options'
+import { nativeChatSessionChoiceLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { isFastServiceTier } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { loneFastTier } from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 
 /** Fits the longest tier name a host lists today; a longer translated name widens both controls alike. */
@@ -56,7 +56,7 @@ export function NativeChatSessionSpeedButton(props: {
             </span>
           ))}
           <span className="col-start-1 row-start-1 inline-flex items-center gap-2">
-            <Zap className="size-3" />
+            <Zap className={cn('size-3', Boolean(picked) && 'fill-current')} />
             {nameOf(only)}
           </span>
         </span>
@@ -87,7 +87,9 @@ export function NativeChatSessionSpeedButton(props: {
                 <Zap
                   className={cn(
                     'size-3',
-                    !(picked && isFastServiceTier(picked) && name === nameOf(picked)) && 'invisible'
+                    !(picked && isFastServiceTier(picked) && name === nameOf(picked)) &&
+                      'invisible',
+                    picked && isFastServiceTier(picked) && name === nameOf(picked) && 'fill-current'
                   )}
                 />
                 {name}

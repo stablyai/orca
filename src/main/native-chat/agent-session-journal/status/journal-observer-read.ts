@@ -1,15 +1,15 @@
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import type { PromptStandingRead } from '../../agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type { HostUsageLimitCut } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionWorkEvidence } from '../../agent-session-wire/observations/structured-agent-session-work-evidence'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
-import type { ConnectorTurnCommand } from '../../../../shared/connectors/connector-turn-activity-line'
+import type { ConnectorTurnCommand } from '#shared/connectors/connector-turn-activity-line'
 import type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusIndicators } from './journal-status-indicators'
 
@@ -70,6 +70,8 @@ export type JournalObserverResult = {
     activeTurn: { item: AgentJournalRenderItem; turnId: string } | null
     /** The message that opened the running turn (one sent into it joined it); null when none runs. */
     activeTurnOpener?: AgentJournalRenderItem | null
+    /** The message that began the running turn, when not `activeTurnOpener`: sent into the turn before, it ended that one. */
+    activeTurnBegunBy?: AgentJournalRenderItem
     /** The turn-opening message behind an open async question, kept once its turn ends. */
     asyncQuestionOpener?: AgentJournalRenderItem | null
     /** The command the running turn's shown tool runs. */

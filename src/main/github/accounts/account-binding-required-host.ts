@@ -1,8 +1,8 @@
 import {
   isUnresolvedSshHostAlias,
   foldComparableGitHubHost
-} from '../../../shared/git/remotes/git-remote-host-alias'
-import { githubHostFromIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
+} from '#shared/git/remotes/git-remote-host-alias'
+import { githubHostFromIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   rawSshTransportHost,
   remoteUrlUsesSshTransport
@@ -12,7 +12,7 @@ import {
   type SshConfigResolutionContext
 } from '../repositories/github-ssh-host-alias-resolution'
 
-export type SshAliasHostnameResolver = (
+type SshAliasHostnameResolver = (
   alias: string,
   context: SshConfigResolutionContext
 ) => Promise<{ hostname: string | null }>

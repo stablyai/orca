@@ -1,3 +1,4 @@
+import { isEntryDocPreviewUrl } from '../documents/doc-preview-host-readiness'
 import { browserAnnotatePages } from '../guest/browser-annotate-pages'
 import { browserGuestActivity } from '../guest/browser-guest-activity'
 import {
@@ -12,7 +13,7 @@ type DocumentPreview = {
   entryUrl?: string
   currentUrl: string
   reload: () => void
-  remint: boolean
+  failed: boolean
   ready: boolean
 }
 
@@ -63,14 +64,13 @@ export function reopenFilePreview(
       if (!doc || doc.webview !== (guest ?? null)) {
         return
       }
-      if (doc.remint) {
+      // Another page may hold text it never reported, so only the linked page is refreshed.
+      const showsLinkedPage =
+        doc.ready &&
+        doc.entryUrl !== undefined &&
+        isEntryDocPreviewUrl(doc.currentUrl, doc.entryUrl)
+      if (doc.failed || showsLinkedPage) {
         doc.reload()
-      } else if (guest && doc.ready && doc.entryUrl && doc.currentUrl) {
-        if (doc.currentUrl.split('#', 1)[0] === doc.entryUrl.split('#', 1)[0]) {
-          doc.reload()
-        } else {
-          void guest.loadURL(doc.entryUrl).catch(() => {})
-        }
       }
     }
   } catch {

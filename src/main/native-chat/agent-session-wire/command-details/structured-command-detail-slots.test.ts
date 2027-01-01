@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { createAgentStatusStore } from '../../../../shared/agent-status/store/agent-status-store'
-import { createAgentChildWorkAdmission } from '../../../../shared/agent-status/child-work/agent-status-child-work-admission'
-import { reconcileAgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-reconciliation'
-import { makeStructuredAgentStatusSubject } from '../../../../shared/agent-status/contracts/agent-status-subject'
+import { createAgentStatusStore } from '#shared/agent-status/store/agent-status-store'
+import { createAgentChildWorkAdmission } from '#shared/agent-status/child-work/agent-status-child-work-admission'
+import { reconcileAgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-reconciliation'
+import { makeStructuredAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkLiveObservation
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   StructuredCommandDetailSlots,
   type StructuredChildWorkAuthority

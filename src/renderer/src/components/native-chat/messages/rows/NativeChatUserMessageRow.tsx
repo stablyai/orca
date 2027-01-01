@@ -36,7 +36,8 @@ import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDe
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
-import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { withoutSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { useNativeChatBotAnswers } from './native-chat-bot-answer-context'
 import { nativeChatRowChromeReveal } from '../actions/native-chat-row-chrome-reveal'
 
@@ -89,6 +90,7 @@ function PendingUserBubbleContent({
   replyQuote,
   structuredAttachments,
   runtimeContext,
+  pendingStagedScope,
   onRefolded
 }: {
   messageId: string
@@ -99,10 +101,12 @@ function PendingUserBubbleContent({
   replyQuote: ReturnType<typeof nativeChatReplyQuoteOf>
   structuredAttachments: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
+  pendingStagedScope?: string
   onRefolded: () => void
 }): React.JSX.Element {
   const sessionId = useContext(NativeChatMarkdownImageOwnerContext)?.sessionId
-  const stagedScope = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
+  const stagedScope =
+    pendingStagedScope ?? (sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null)
   return markdown ? (
     <NativeChatUserMessageBody
       messageId={messageId}
@@ -132,6 +136,7 @@ export function NativeChatUserMessageRow({
   rowRef,
   onRefolded,
   runtimeContext,
+  pendingStagedScope,
   structuredAttachments = false,
   rewind,
   deliveryNotice
@@ -143,6 +148,7 @@ export function NativeChatUserMessageRow({
   onRefolded: () => void
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
+  pendingStagedScope?: string
   rewind?: NativeChatRewindSurface
   deliveryNotice?: NativeChatDeliveryNotice
 }): React.JSX.Element {
@@ -166,8 +172,13 @@ export function NativeChatUserMessageRow({
   }
   // The quote a reply carries is for the agent; the user sees it as one compact line. Orca never
   // writes one into a connector asker's words, so text shaped like it there shows as typed.
-  const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(markdown)
-  const shownMarkdown = replyQuote?.rest ?? markdown
+  // Copy and Reply keep the cleaned text. Draw the original image positions in the bubble.
+  const original =
+    !from && !message.asker && withoutSentImagePromptMarkers(message) !== message.blocks
+      ? deriveNativeChatRowContent(message.blocks).markdown
+      : markdown
+  const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(original)
+  const shownMarkdown = replyQuote?.rest ?? original
   const rewindAction = rewind && !sending ? { itemId: message.id, surface: rewind } : undefined
   const showsMeta =
     !from &&
@@ -229,6 +240,7 @@ export function NativeChatUserMessageRow({
               replyQuote={replyQuote}
               structuredAttachments={structuredAttachments}
               runtimeContext={runtimeContext}
+              pendingStagedScope={pendingStagedScope}
               onRefolded={onRefolded}
             />
           ) : markdown ? (

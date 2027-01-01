@@ -1,23 +1,42 @@
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { creatorFirstParent, crewTaskDisplay } from './crew-rules'
-import {
-  isEquivalentPaneKey,
-  parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
+import { isEquivalentPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrchestrationProjectionReads } from './orchestration-projection-view'
 import { buildWorkerAttentionContext } from '../workers/reports/worker-attention-context'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { createOrchestrationProjectionScope } from './runtime-agent-orchestration-scope'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
-import type { DispatchContextRow } from '../db/orchestration-records'
+import type { DispatchContextRow, RunRow } from '../db/orchestration-records'
+import type { TaskRuntimeLineageRow } from '../db/run-list-page'
 import type {
   DispatchProjectionOptions,
   RuntimeAgentOrchestrationDependencies
 } from './runtime-agent-orchestration-projection'
 
 type ProjectionScope = ReturnType<typeof createOrchestrationProjectionScope>
-type OwningRun = ReturnType<ProjectionScope['run']>
-type ProjectedTask = ReturnType<ProjectionScope['task']>
+type OwningRun =
+  | Pick<
+      RunRow,
+      | 'legacy'
+      | 'consumer_generation'
+      | 'coordinator_handle'
+      | 'coordinator_pane_key'
+      | 'coordinator_orca_session_id'
+      | 'coordinator_orca_session_id_generation'
+    >
+  | undefined
+type CreatedTask =
+  | Pick<
+      TaskRuntimeLineageRow,
+      | 'created_by_pane_key'
+      | 'created_by_process_incarnation'
+      | 'created_by_run_generation'
+      | 'creator_dispatch_id'
+      | 'creator_dispatch_run_id'
+      | 'creator_dispatch_pane_key'
+      | 'creator_dispatch_process_incarnation'
+    >
+  | undefined
 /** Where a party's row is; a chat has a pane but no terminal handle. */
 type CrewParty = { handle?: string; paneKey?: string }
 
@@ -50,23 +69,29 @@ function activeLegacyRunFor(
 
 /** Durable Run membership identifies the creator; live incarnation/handle checks only decide mutation authority. */
 function createdWithinRun(
-  task: NonNullable<ProjectedTask>,
+  task: NonNullable<CreatedTask>,
   creatorPaneKey: string,
+  runId: string,
   owningRun: OwningRun,
   scope: ProjectionScope
 ): boolean {
-  const paneRuns = scope.paneRuns(creatorPaneKey)
   if (owningRun?.legacy !== 0 || task.created_by_run_generation !== owningRun.consumer_generation) {
     return false
   }
+  // The Run's own coordinator needs no lookup of the Runs bound to its pane.
+  const coordinatorPane = owningRun.coordinator_pane_key
+  if (coordinatorPane && isEquivalentPaneKey(coordinatorPane, creatorPaneKey)) {
+    return true
+  }
+  const paneRuns = scope.paneRuns(creatorPaneKey)
   if (paneRuns.length > 0) {
     return paneRuns.some(
-      (run) => run.id === owningRun.id && run.consumer_generation === task.created_by_run_generation
+      (run) => run.id === runId && run.consumer_generation === task.created_by_run_generation
     )
   }
   return Boolean(
     task.creator_dispatch_id &&
-    task.creator_dispatch_run_id === owningRun.id &&
+    task.creator_dispatch_run_id === runId &&
     task.creator_dispatch_pane_key &&
     task.creator_dispatch_process_incarnation === task.created_by_process_incarnation &&
     parsePaneKey(task.creator_dispatch_pane_key)?.leafId === parsePaneKey(creatorPaneKey)?.leafId
@@ -76,7 +101,8 @@ function createdWithinRun(
 /** The terminal that created this task in the same Run, by its live pane while still the same process. */
 function terminalCreatorOf(
   deps: RuntimeAgentOrchestrationDependencies,
-  task: ProjectedTask,
+  task: CreatedTask,
+  runId: string,
   owningRun: OwningRun,
   scope: ProjectionScope
 ): { handle: string | null; paneKey: string } | undefined {
@@ -86,7 +112,7 @@ function terminalCreatorOf(
   const creatorPaneKey = task.created_by_pane_key
   const handle = deps.getHandleForPaneKey(creatorPaneKey)
   const authority = handle ? deps.getDispatchAuthority(handle) : null
-  if (!createdWithinRun(task, creatorPaneKey, owningRun, scope)) {
+  if (!createdWithinRun(task, creatorPaneKey, runId, owningRun, scope)) {
     return undefined
   }
   const livePaneKey =
@@ -114,24 +140,21 @@ function nestableCreator(
   return isSelf ? undefined : creator
 }
 
-export function composeOrchestrationDispatch(
+/** Who coordinates this Dispatch, and whose row it nests under. */
+export function resolveDispatchParties(
   deps: RuntimeAgentOrchestrationDependencies,
-  dispatch: DispatchContextRow,
-  handle: string,
-  db: OrchestrationProjectionReads | null,
-  options: DispatchProjectionOptions,
+  dispatch: Pick<
+    DispatchContextRow,
+    'run_id' | 'assignee_orca_session_id' | 'creator_orca_session_id'
+  >,
+  task: CreatedTask,
+  owningRun: OwningRun,
+  coordinatorHandle: string | null | undefined,
+  self: { handle: string; paneKey: string | undefined },
   scope: ProjectionScope
-): AgentStatusOrchestrationContext {
-  const { paneKey, evidence, deferAttention = false } = options
-  const session = options.observeSession?.(dispatch)
-  const task = scope.task(dispatch.task_id, dispatch.run_id)
-  const display = crewTaskDisplay(task)
-  const owningRun =
-    task?.run_id && task.run_id === dispatch.run_id ? scope.run(dispatch.run_id) : undefined
-  const legacyRun = activeLegacyRunFor(deps, dispatch, handle, db, owningRun)
-  const coordinatorHandle = owningRun?.coordinator_handle ?? legacyRun?.coordinator_handle
-  const orchestrationRunId = owningRun?.legacy === 0 ? owningRun.id : legacyRun?.id
-  const terminalCreator = terminalCreatorOf(deps, task, owningRun, scope)
+): { coordinator: CrewParty; parent: CrewParty } {
+  const { handle, paneKey } = self
+  const terminalCreator = terminalCreatorOf(deps, task, dispatch.run_id, owningRun, scope)
   const selfSession = dispatch.assignee_orca_session_id
   const selfPane = selfSession ? scope.resolve(selfSession) : paneKey
   const coordinatorSession =
@@ -161,6 +184,35 @@ export function composeOrchestrationDispatch(
       coordinator,
       coordinatorIsSelf || coordinator.paneKey === selfPane
     ) ?? {}
+  return { coordinator, parent }
+}
+
+export function composeOrchestrationDispatch(
+  deps: RuntimeAgentOrchestrationDependencies,
+  dispatch: DispatchContextRow,
+  handle: string,
+  db: OrchestrationProjectionReads | null,
+  options: DispatchProjectionOptions,
+  scope: ProjectionScope
+): AgentStatusOrchestrationContext {
+  const { paneKey, evidence, deferAttention = false } = options
+  const session = options.observeSession?.(dispatch)
+  const task = scope.task(dispatch.task_id, dispatch.run_id)
+  const display = crewTaskDisplay(task)
+  const owningRun =
+    task?.run_id && task.run_id === dispatch.run_id ? scope.run(dispatch.run_id) : undefined
+  const legacyRun = activeLegacyRunFor(deps, dispatch, handle, db, owningRun)
+  const coordinatorHandle = owningRun?.coordinator_handle ?? legacyRun?.coordinator_handle
+  const orchestrationRunId = owningRun?.legacy === 0 ? owningRun.id : legacyRun?.id
+  const { coordinator, parent } = resolveDispatchParties(
+    deps,
+    dispatch,
+    task,
+    owningRun,
+    coordinatorHandle,
+    { handle, paneKey },
+    scope
+  )
   const attention =
     !deferAttention && db && typeof db.terminalListing.getWorkerAttentionFacts === 'function'
       ? buildWorkerAttentionContext({ db, dispatch, task, evidence, session, now: scope.now })

@@ -158,7 +158,7 @@ export function isStructuredAttentionOrigin(value: unknown): value is Structured
 }
 
 /** Session acknowledgement retires all host-minted attention keys with this prefix. */
-export function agentSessionAttentionSubjectPrefix(
+function agentSessionAttentionSubjectPrefix(
   scope: AgentSessionExecutionLocation,
   sessionId: string
 ): string {
@@ -179,7 +179,7 @@ export function agentSessionAttentionKey(edge: AgentSessionAttentionEdge): strin
   return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}turn:${encodeURIComponent(turnId)}`
 }
 
-export function agentSessionPromptAttentionKey(
+function agentSessionPromptAttentionKey(
   scope: AgentSessionExecutionLocation,
   sessionId: string,
   promptId: string
@@ -228,7 +228,11 @@ export function agentSessionAttentionAssistantMessage(
   edge: AgentSessionAttentionEdge,
   lastAssistantMessage: string | undefined
 ): string | undefined {
-  return edge.type === 'completion' && edge.completion.withoutAssistantMessage
-    ? undefined
+  const completion = edge.type === 'completion' ? edge.completion : undefined
+  if (completion?.withoutAssistantMessage) {
+    return undefined
+  }
+  return typeof completion?.lastAssistantMessage === 'string'
+    ? completion.lastAssistantMessage
     : lastAssistantMessage
 }

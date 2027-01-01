@@ -4,6 +4,7 @@ import {
   clampFloatingTerminalBounds,
   getMaximizedFloatingTerminalBounds,
   persistFloatingTerminalPanelBounds,
+  preserveClampedCommittedAxes,
   resolveFloatingTerminalPanelBounds,
   shouldReconcileFloatingTerminalPanelBounds,
   type FloatingTerminalPanelBounds,
@@ -71,9 +72,13 @@ export function useFloatingTerminalPanelGeometry({
       if (!anchoredBounds) {
         return
       }
-      committedBoundsRef.current = anchoredBounds
+      const nextCommitted =
+        boundsSourceRef.current === 'user'
+          ? preserveClampedCommittedAxes(committedBoundsRef.current, clampedBounds, anchoredBounds)
+          : anchoredBounds
+      committedBoundsRef.current = nextCommitted
       boundsSourceRef.current = 'user'
-      persistUserBounds(anchoredBounds)
+      persistUserBounds(nextCommitted)
     },
     [boundsSourceRef, committedBoundsRef, persistUserBounds, setBounds, stagedBoundsRef]
   )

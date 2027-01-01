@@ -12,7 +12,7 @@ import type {
   WorkerListResult,
   WorkerProjection,
   WorkerShowResult
-} from './worker-view-results'
+} from '#shared/orchestration/workers/orchestration-worker-view-results'
 
 type WorkerShowFields = {
   settings?: ReturnType<typeof workerSettings>

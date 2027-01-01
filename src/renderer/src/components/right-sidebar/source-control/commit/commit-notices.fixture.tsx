@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CommitArea } from './commit-area'
+import { IDLE_COMMIT_AREA } from './commit-area-fixture-props'
 import { CommitNotices } from './commit-notices'
 import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
 import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-control-primary-action-types'
@@ -14,26 +15,22 @@ const PRE_COMMIT_HOOK_ERROR = `husky - pre-commit script failed (code 1)
 src/renderer/src/components/App.tsx:42:5 error: Unexpected console statement (no-console)
 Found 1 error.`
 
+const UNKNOWN_AUTHOR_ERROR = `fatal: unable to auto-detect email address (got 'dev@host.(none)')
+Please tell me who you are.`
+
+const BLOCKED_BY_HOOK = {
+  ...IDLE_COMMIT_AREA.notices,
+  commitError: PRE_COMMIT_HOOK_ERROR,
+  commitFailureFix: {
+    ...IDLE_COMMIT_AREA.notices.commitFailureFix,
+    prompt: 'Fix pre-commit hook failure'
+  },
+  recoveryAgent: { ...IDLE_COMMIT_AREA.notices.recoveryAgent, enabled: true, groupId: 'group-1' }
+}
+
 export const longGenerateError = defineFixture({
   width: 320,
-  render: () => (
-    <CommitNotices
-      worktreeId="wt-1"
-      groupId={null}
-      commitError={null}
-      commitFailureRecoveryPrompt={null}
-      pushRecovery={null}
-      remoteActionError={null}
-      generateError={LONG_GENERATE_ERROR}
-      sourceControlAiActionsVisible={false}
-      isFixingCommitFailureWithAI={false}
-      isFixingPushFailureWithAI={false}
-      onFixCommitFailureWithAI={() => false}
-      onFixPushFailureWithAI={() => false}
-      commitFailureSummary={null}
-      hasCommitFailureDetails={false}
-    />
-  ),
+  render: () => <CommitNotices {...IDLE_COMMIT_AREA.notices} generateError={LONG_GENERATE_ERROR} />,
   interact: (frame) => {
     const line = frame.querySelector<HTMLElement>('p[role="alert"]')
     if (!line) {
@@ -64,34 +61,13 @@ export const commitBlockedHook = defineFixture({
     return (
       <div className="bg-sidebar py-2">
         <CommitArea
-          worktreeId="wt-1"
-          groupId="group-1"
+          {...IDLE_COMMIT_AREA}
           commitMessage="fix: tighten recovery notice layout"
-          commitError={PRE_COMMIT_HOOK_ERROR}
-          commitFailureRecoveryPrompt="Fix pre-commit hook failure"
-          pushRecovery={null}
-          remoteActionError={null}
-          isCommitting={false}
-          isFixingCommitFailureWithAI={false}
-          isFixingPushFailureWithAI={false}
-          sourceControlAiActionsVisible
-          aiAgentConfigured
-          isGenerating={false}
-          generateError={null}
-          stagedCount={2}
-          hasPartiallyStagedChanges={false}
-          hasUnresolvedConflicts={false}
-          isRemoteOperationActive={false}
-          inFlightRemoteOpKind={null}
+          readiness={{ ...IDLE_COMMIT_AREA.readiness, stagedCount: 2 }}
+          generator={{ ...IDLE_COMMIT_AREA.generator, enabled: true, agentConfigured: true }}
           primaryAction={resolveCommitAreaPrimaryAction(inputs)}
           dropdownItems={resolveDropdownItems(inputs)}
-          onCommitMessageChange={() => {}}
-          onGenerate={() => {}}
-          onCancelGenerate={() => {}}
-          onFixCommitFailureWithAI={() => false}
-          onFixPushFailureWithAI={() => false}
-          onPrimaryAction={() => {}}
-          onDropdownAction={() => {}}
+          notices={BLOCKED_BY_HOOK}
         />
       </div>
     )
@@ -102,22 +78,7 @@ export const commitBlockedNarrow = defineFixture({
   width: 220,
   render: () => (
     <div className="bg-sidebar px-3 py-2">
-      <CommitNotices
-        worktreeId="wt-1"
-        groupId="group-1"
-        commitError={PRE_COMMIT_HOOK_ERROR}
-        commitFailureRecoveryPrompt="Fix pre-commit hook failure"
-        pushRecovery={null}
-        remoteActionError={null}
-        generateError={null}
-        sourceControlAiActionsVisible
-        isFixingCommitFailureWithAI={false}
-        isFixingPushFailureWithAI={false}
-        onFixCommitFailureWithAI={() => false}
-        onFixPushFailureWithAI={() => false}
-        commitFailureSummary="Pre-commit hook failed."
-        hasCommitFailureDetails
-      />
+      <CommitNotices {...BLOCKED_BY_HOOK} />
     </div>
   )
 })
@@ -126,22 +87,7 @@ export const commitBlockedNoAi = defineFixture({
   width: 310,
   render: () => (
     <div className="bg-sidebar px-3 py-2">
-      <CommitNotices
-        worktreeId="wt-1"
-        groupId="group-1"
-        commitError="fatal: unable to auto-detect email address (got 'dev@host.(none)')"
-        commitFailureRecoveryPrompt={null}
-        pushRecovery={null}
-        remoteActionError={null}
-        generateError={null}
-        sourceControlAiActionsVisible={false}
-        isFixingCommitFailureWithAI={false}
-        isFixingPushFailureWithAI={false}
-        onFixCommitFailureWithAI={() => false}
-        onFixPushFailureWithAI={() => false}
-        commitFailureSummary="fatal: unable to auto-detect email address (got 'dev@host.(none)')"
-        hasCommitFailureDetails
-      />
+      <CommitNotices {...IDLE_COMMIT_AREA.notices} commitError={UNKNOWN_AUTHOR_ERROR} />
     </div>
   )
 })

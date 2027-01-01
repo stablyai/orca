@@ -1,9 +1,10 @@
-import { useBotWebhooks } from '@/lib/bot-catalog'
+import { useBotTeamsEvents, useBotWebhooks } from '@/lib/bot-catalog'
 import type { Translate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
+import type { Bot } from '#shared/bot-types'
 import { automationWontFire } from '../../automations/details/automation-wont-fire'
 import type { BotAutomationCardRow } from './bot-automation-card'
-import { paused, wontFireState } from './bot-automation-row-controls'
+import { pausedState, wontFireState } from './bot-automation-row-controls'
 import type { BotRowState } from '../panel/BotPanelRow'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 
@@ -49,6 +50,7 @@ export function useBotAutomationMembership(bot: Bot, hasConnectorNeed: boolean) 
     bot,
     hasConnectorNeed,
     webhooks: useBotWebhooks(bot.hostId),
+    teamsEvents: useBotTeamsEvents(bot.hostId),
     cloudSignedOut: useOrcaCloudSignedOut()
   }
 }
@@ -61,8 +63,13 @@ export function botAutomationMembershipState(
   t: Translate,
   enabled: boolean
 ): BotRowState | null {
-  if (!enabled && !card.running) {
-    return paused(t)
+  const stopped = pausedState(
+    t,
+    enabled,
+    automationPausedBot({ ...card.row.automation, enabled }, [facts.bot])
+  )
+  if (stopped && !card.running) {
+    return stopped
   }
   if (card.failed) {
     return { kind: 'failed', label: t('bots.automations.failed', 'Failed') }
@@ -71,7 +78,13 @@ export function botAutomationMembershipState(
     return { kind: 'running', label: t('bots.automations.running', 'Running') }
   }
   const { automation, needsSignIn } = card.row
-  const wontFire = automationWontFire(automation, [facts.bot], facts.webhooks, facts.cloudSignedOut)
+  const wontFire = automationWontFire(
+    automation,
+    [facts.bot],
+    facts.webhooks,
+    facts.cloudSignedOut,
+    facts.teamsEvents
+  )
   if (wontFire) {
     return wontFireState(wontFire.label)
   }

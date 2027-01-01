@@ -19,6 +19,11 @@ export class JournalSqlOwnerHolds {
     return this.forkTokens.size > 0 || this.legacyCustodyActive
   }
 
+  reset(): void {
+    this.forkTokens.clear()
+    this.legacyCustodyActive = false
+  }
+
   recordCompletion(command: JournalSqlRequest['command'], response: JournalSqlResponse): void {
     if (command.type === 'maintenance' && response.type === 'maintenance') {
       const { operation } = command
@@ -81,7 +86,7 @@ export function isJournalSqlMutatingCommand(command: JournalSqlRequest['command'
   )
 }
 
-export type IdleStopHost = {
+type IdleStopHost = {
   canStop: () => boolean
   isBusy: () => boolean
   currentWorker: () => JournalSqlWorkerHandle | undefined
@@ -148,6 +153,12 @@ export class JournalSqlOwnerIdleController {
     this.timer.unref?.()
   }
 
+  /** Retire a writer whose handle cannot write, bypassing idle-only guards like record installation. */
+  retire(): boolean {
+    this.clear()
+    return this.stopping === undefined && this.stopCurrentWorker()
+  }
+
   private start(): void {
     if (this.idleStopMs <= 0 || this.stopping !== undefined || !this.host.canStop()) {
       return
@@ -157,9 +168,13 @@ export class JournalSqlOwnerIdleController {
       this.schedule()
       return
     }
+    this.stopCurrentWorker()
+  }
+
+  private stopCurrentWorker(): boolean {
     const target = this.host.currentWorker()
     if (!target) {
-      return
+      return false
     }
     const { worker } = target
     const exited = target.exited.promise
@@ -180,5 +195,6 @@ export class JournalSqlOwnerIdleController {
       }
     })
     this.stopping = run
+    return true
   }
 }

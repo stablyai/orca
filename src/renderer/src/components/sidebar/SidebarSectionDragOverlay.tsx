@@ -13,7 +13,7 @@ import {
 } from '@dnd-kit/core'
 import { ArrowDownUp } from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
-import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import type { SidebarSection } from '#shared/sidebar-section-order'
 import { cloneSidebarDragSource } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 
 const HEADER_PREVIEW_Z_INDEX = 999
@@ -62,6 +62,12 @@ export function SidebarSectionDragArea({
       sensors={useSidebarSectionDragSensors()}
       modifiers={sidebarSectionDragModifiers}
       collisionDetection={pointerWithin}
+      onDragStart={({ activatorEvent }) => {
+        // A focused terminal would keep the Escape that cancels the drag.
+        if (activatorEvent instanceof MouseEvent && document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur()
+        }
+      }}
       onDragEnd={({ active, over }) => {
         if (over && active.id !== over.id) {
           appStoreActions.swapSidebarSections(sectionOfHeader(active.id), sectionOfHeader(over.id))

@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { kimiSessionDirFromWirePath } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'
-import { createKimiActiveBranch } from '../../../kimi/kimi-wire-active-branch'
+import { createKimiActiveBranch } from './kimi-wire-active-branch'
 import { decodeKimiWireLine } from '../../transcript-decoding/transcript-line-decoders-kimi'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'
@@ -8,7 +8,7 @@ import {
   prepareRecordIdTranscriptImport,
   type RecordIdImportResult
 } from './journal-record-id-import'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A Kimi session's newest words from its wire transcript; Kimi's message and block ids are
  *  stable, so they are the journal's record ids. The transcript sits in the session's own folder,

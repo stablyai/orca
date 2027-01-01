@@ -1,14 +1,15 @@
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   RUNTIME_RELEASE_RECEIPT,
   runtimeReleaseId,
   type InstalledRuntimeReleases,
   type ManagedRuntimePin
 } from './managed-runtime-release'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 const RECEIPT_MAX_BYTES = 8 * 1024
 const VERSION_ORDER = new Intl.Collator(undefined, { numeric: true })
@@ -27,14 +28,6 @@ const runtimeReleaseReceiptSchema = lazyZodSchema(() =>
 
 type ReleaseRead = { releaseId: string } | 'broken' | 'unreadable'
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
 async function readReleaseAsync(folder: string, version: string): Promise<ReleaseRead> {
   try {
     const receiptPath = join(folder, RUNTIME_RELEASE_RECEIPT)
@@ -47,7 +40,7 @@ async function readReleaseAsync(folder: string, version: string): Promise<Releas
       return 'broken'
     }
     const receipt = runtimeReleaseReceiptSchema.safeParse(
-      parseJson(await readFile(receiptPath, 'utf8'))
+      parseJsonOrNull(await readFile(receiptPath, 'utf8'))
     )
     if (
       !receipt.success ||

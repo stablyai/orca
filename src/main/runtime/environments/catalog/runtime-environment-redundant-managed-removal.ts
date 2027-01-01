@@ -2,9 +2,9 @@ import {
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment,
   type RuntimeEnvironmentRemoval
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { findManagedSshTwin } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { findManagedSshTwin } from '#shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getManagedServerActions } from '../../hosts/management/managed-server-actions-registry'
 
 /**

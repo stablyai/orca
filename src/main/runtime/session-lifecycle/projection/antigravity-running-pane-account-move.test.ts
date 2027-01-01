@@ -2,12 +2,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
+import * as windowsProcessTable from '../../../windows/windows-process-table'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   partialRuntimeStore,
   storeFolderWorkspace
@@ -119,7 +121,7 @@ async function runtimeWithAgyTerminal(
   const runtime = new AgyTerminalTestRuntime(store)
   createdRuntimes.push(runtime)
   const events: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -128,6 +130,7 @@ async function runtimeWithAgyTerminal(
       return true
     },
     getForegroundProcess: async () => 'agy',
+    confirmForegroundProcess: async () => 'agy',
     getSize: () => size
   })
   // The relaunch itself is the terminal service's; this records what it was asked to start.
@@ -233,3 +236,82 @@ it.each([
     expect(events.filter((event) => !event.startsWith('launch'))).toEqual(stops)
   }
 )
+
+it.each([
+  ['agy', true],
+  ['vim', false]
+])('uses confirmed foreground %s when the quick read reports bash', async (foreground, inFront) => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'bash',
+    confirmForegroundProcess: async () => foreground
+  })
+  const moves = runtime.parts.usageLimits.antigravityPaneMoves
+  expect(await moves.isInFront(AGY, 'initial')).toBe(inFront)
+})
+
+it('excludes a saved agy conversation from the window restart list after suspension', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.ptyController!.confirmForegroundProcess = async () => 'bash'
+  selectHostAccount('next')
+  const reply = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: 'next',
+    movesRunningSessions: true
+  })
+  expect(reply.runningTerminals?.terminals).toEqual([])
+})
+
+it('does not stop an agy terminal while its prompt editor is open, warns, and restarts it after close', async () => {
+  const { runtime, events, restarts } = await runtimeWithAgyTerminal()
+  const emitEvent = vi.spyOn(runtime.parts.events, 'emitClientEvent')
+  runtime.parts.ptyHost.ptyController!.listProcesses = async () => [
+    { id: AGY, rootProcessId: 100, cwd: '', title: '' }
+  ]
+  let editorOpen = true
+  const rows = () => [
+    { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+    { pid: 200, ppid: 100, stat: 'S', command: 'agy' },
+    ...(editorOpen
+      ? [{ pid: 300, ppid: 200, stat: 'S', command: 'vim +12 /tmp/antigravity-prompt-123456.txt' }]
+      : [])
+  ]
+  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockImplementation(async () =>
+    rows().map((row) => ({ ...row, name: '' }))
+  )
+  vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+    async () => rows()
+  )
+
+  selectHostAccount('b')
+  const first = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'a',
+    to: 'b',
+    runningSessions: 'restart'
+  })
+  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
+  expect(await restarts.mock.results[0].value).toEqual({ ok: false, reason: 'unsent_input' })
+  expect(first).toEqual({ runningSessions: { restarting: 1, notMoved: 0 } })
+  expect(events).toEqual([])
+  expect(emitEvent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'agentHeldForUnsentText',
+      agent: 'antigravity',
+      worktreeId: WORKSPACE
+    })
+  )
+
+  editorOpen = false
+  selectHostAccount('c')
+  const second = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'a',
+    to: 'c',
+    runningSessions: 'restart'
+  })
+  expect(second).toEqual({ runningSessions: { restarting: 1, notMoved: 0 } })
+  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(2))
+  await restarts.mock.results[1].value
+  expect(events).toEqual([`stop ${AGY}`, `exited ${AGY}`, expect.stringContaining('conv')])
+})

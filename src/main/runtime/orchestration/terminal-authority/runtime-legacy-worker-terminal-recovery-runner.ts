@@ -1,6 +1,6 @@
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { RuntimeLegacyWorkerTerminalRecoveryController } from './runtime-legacy-worker-terminal-recovery-controller'
 import {
   isAbsentLegacyWorkerTerminalProvenExited,
@@ -14,6 +14,17 @@ import type {
   LegacyWorkerTerminalRecoveryResult
 } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
+type RecoveryPlan = ReturnType<LegacyWorkerRecoveryPorts['preparePlan']>
+
+type ProviderWork = {
+  connectionId: string | null
+  /** `workspace` is null when the worker's workspace is gone. */
+  entries: {
+    candidate: RecoveryPlan['candidates'][number]
+    workspace: LegacyWorkerRecoveryWorkspace | null
+  }[]
+}
+
 export async function runLegacyWorkerTerminalRecovery(
   controller: RuntimeLegacyWorkerTerminalRecoveryController,
   ports: LegacyWorkerRecoveryPorts,
@@ -25,21 +36,10 @@ export async function runLegacyWorkerTerminalRecovery(
       : ports.preparePlan()
   const retryDispatchIds =
     options.retry && options.dispatchIds ? new Set(options.dispatchIds) : null
-  const adoptedDispatchIds: string[] = []
-  const exitedDispatchIds: string[] = []
   const deferredDispatchIds = new Set(plan.ambiguousDispatchIds)
   const pendingResolutions: LegacyWorkerRecoveryResolution[] = []
   const workspaceById = new Map<string, Promise<LegacyWorkerRecoveryWorkspace>>()
-  const providers = new Map<
-    string,
-    {
-      connectionId: string | null
-      entries: {
-        candidate: (typeof plan.candidates)[number]
-        workspace: LegacyWorkerRecoveryWorkspace | null
-      }[]
-    }
-  >()
+  const providers = new Map<string, ProviderWork>()
   for (const candidate of plan.candidates) {
     // A worker already resuming after a restart has its own terminal coming; this pass leaves it be.
     if (
@@ -49,13 +49,7 @@ export async function runLegacyWorkerTerminalRecovery(
       continue
     }
     const sshPty = parseAppSshPtyId(candidate.ptyId)
-    const ptyHost = getPtyExecutionHost(candidate.ptyId)
-    if (
-      ptyHost === 'foreign' ||
-      (ptyHost !== null && !sshPty) ||
-      (sshPty?.connectionId ?? undefined) !== options.connectionId ||
-      (!sshPty && !ports.canRecoverPersistentLocalPtys())
-    ) {
+    if (!isPtyInThisPass(candidate.ptyId, sshPty, ports, options)) {
       deferredDispatchIds.add(candidate.dispatchId)
       continue
     }
@@ -66,34 +60,14 @@ export async function runLegacyWorkerTerminalRecovery(
         workspaceById.set(candidate.worktreeId, resolution)
       }
       const workspace = await resolution
-      if (workspace.scope.connectionId) {
-        if (
-          options.connectionId !== workspace.scope.connectionId ||
-          sshPty?.connectionId !== workspace.scope.connectionId
-        ) {
-          deferredDispatchIds.add(candidate.dispatchId)
-          continue
-        }
-      } else if (
-        options.connectionId !== undefined ||
-        sshPty !== null ||
-        !ports.canRecoverPersistentLocalPtys()
-      ) {
+      if (isWorkspaceInThisPass(workspace.scope.connectionId, sshPty, ports, options)) {
+        addProviderWork(providers, workspace.scope.connectionId, { candidate, workspace })
+      } else {
         deferredDispatchIds.add(candidate.dispatchId)
-        continue
       }
-      const connectionId = workspace.scope.connectionId
-      const providerKey = connectionId === null ? 'local' : `ssh:${connectionId}`
-      const provider = providers.get(providerKey) ?? { connectionId, entries: [] }
-      provider.entries.push({ candidate, workspace })
-      providers.set(providerKey, provider)
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'selector_not_found') {
-        const connectionId = sshPty?.connectionId ?? null
-        const providerKey = connectionId === null ? 'local' : `ssh:${connectionId}`
-        const provider = providers.get(providerKey) ?? { connectionId, entries: [] }
-        provider.entries.push({ candidate, workspace: null })
-        providers.set(providerKey, provider)
+        addProviderWork(providers, sshPty?.connectionId ?? null, { candidate, workspace: null })
       } else {
         deferredDispatchIds.add(candidate.dispatchId)
       }
@@ -153,7 +127,79 @@ export async function runLegacyWorkerTerminalRecovery(
   }
   const persistedDispatchIds =
     pendingResolutions.length > 0 ? await ports.persist(pendingResolutions) : new Set<string>()
-  for (const { candidate, resolution } of pendingResolutions) {
+  const settled = settleResolutions(
+    controller,
+    ports,
+    pendingResolutions,
+    persistedDispatchIds,
+    deferredDispatchIds
+  )
+  const result = {
+    ...settled,
+    deferredDispatchIds: [...deferredDispatchIds]
+  }
+  ports.updateRetry(plan, deferredDispatchIds, options)
+  // Rediscover owning-provider terminals before completing releases.
+  if (!options.retry || pendingResolutions.length > 0 || ports.hasRequestedReleases()) {
+    controller.trackBackgroundWork(
+      ports.reconcileRequestedReleases().catch((error) => {
+        console.warn('[orchestration] worker terminal release reconciliation failed', { error })
+      })
+    )
+  }
+  return result
+}
+
+/** A pass covers one connection, or this computer where its terminals outlive the app. */
+function isPtyInThisPass(
+  ptyId: string,
+  sshPty: ReturnType<typeof parseAppSshPtyId>,
+  ports: LegacyWorkerRecoveryPorts,
+  options: LegacyWorkerRecoveryOptions
+): boolean {
+  const ptyHost = getPtyExecutionHost(ptyId)
+  return !(
+    ptyHost === 'foreign' ||
+    (ptyHost !== null && !sshPty) ||
+    (sshPty?.connectionId ?? undefined) !== options.connectionId ||
+    (!sshPty && !ports.canRecoverPersistentLocalPtys())
+  )
+}
+
+/** The workspace must be on the same connection as the terminal and the pass. */
+function isWorkspaceInThisPass(
+  connectionId: string | null,
+  sshPty: ReturnType<typeof parseAppSshPtyId>,
+  ports: LegacyWorkerRecoveryPorts,
+  options: LegacyWorkerRecoveryOptions
+): boolean {
+  return connectionId
+    ? options.connectionId === connectionId && sshPty?.connectionId === connectionId
+    : options.connectionId === undefined && sshPty === null && ports.canRecoverPersistentLocalPtys()
+}
+
+function addProviderWork(
+  providers: Map<string, ProviderWork>,
+  connectionId: string | null,
+  entry: ProviderWork['entries'][number]
+): void {
+  const providerKey = connectionId === null ? 'local' : `ssh:${connectionId}`
+  const provider = providers.get(providerKey) ?? { connectionId, entries: [] }
+  provider.entries.push(entry)
+  providers.set(providerKey, provider)
+}
+
+/** Acts on each saved verdict; one that was not saved, or not taken up, is deferred. */
+function settleResolutions(
+  controller: RuntimeLegacyWorkerTerminalRecoveryController,
+  ports: LegacyWorkerRecoveryPorts,
+  resolutions: readonly LegacyWorkerRecoveryResolution[],
+  persistedDispatchIds: ReadonlySet<string>,
+  deferredDispatchIds: Set<string>
+): Pick<LegacyWorkerTerminalRecoveryResult, 'adoptedDispatchIds' | 'exitedDispatchIds'> {
+  const adoptedDispatchIds: string[] = []
+  const exitedDispatchIds: string[] = []
+  for (const { candidate, resolution } of resolutions) {
     if (!persistedDispatchIds.has(candidate.dispatchId)) {
       deferredDispatchIds.add(candidate.dispatchId)
       continue
@@ -177,19 +223,5 @@ export async function runLegacyWorkerTerminalRecovery(
     ports.notifyResolution(candidate, 'exited')
     exitedDispatchIds.push(candidate.dispatchId)
   }
-  const result = {
-    adoptedDispatchIds,
-    exitedDispatchIds,
-    deferredDispatchIds: [...deferredDispatchIds]
-  }
-  ports.updateRetry(plan, deferredDispatchIds, options)
-  // Rediscover owning-provider terminals before completing releases.
-  if (!options.retry || pendingResolutions.length > 0 || ports.hasRequestedReleases()) {
-    controller.trackBackgroundWork(
-      ports.reconcileRequestedReleases().catch((error) => {
-        console.warn('[orchestration] worker terminal release reconciliation failed', { error })
-      })
-    )
-  }
-  return result
+  return { adoptedDispatchIds, exitedDispatchIds }
 }

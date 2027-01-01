@@ -1,11 +1,11 @@
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 import { journalSubmissionSelected } from '../submissions/journal-submission-selector'
@@ -41,7 +41,7 @@ export type JournalDomainInputRecoveryOperation = Extract<
   { kind: 'pending-unknown' | 'pending-reject' | 'queued-reject' | 'hold-unsent' }
 >
 
-export type JournalDomainInputRecoveryFacts = {
+type JournalDomainInputRecoveryFacts = {
   /** Physical admission boundary captured once before this opening's recovery writes. */
   openedThrough?: AgentJournalCursor
 }

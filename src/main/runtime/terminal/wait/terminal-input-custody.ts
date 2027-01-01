@@ -3,7 +3,7 @@ import type { TerminalWaiter } from './terminal-waiter'
 import { buildPtyTerminalWaitExitError, getPtyTerminalState } from './terminal-wait-results'
 import type { RuntimeTerminalWaiterRegistry } from './terminal-waiter-registry'
 
-export type TerminalInputCustody = {
+type TerminalInputCustody = {
   target: RuntimePtyWorktreeRecord
   /** Aborted when the process ends, is replaced or pruned, or the caller aborts; the operation may abort it too. */
   stop: AbortController

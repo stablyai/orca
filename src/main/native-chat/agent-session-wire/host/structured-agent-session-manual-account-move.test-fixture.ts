@@ -1,9 +1,9 @@
 import { captureMoveQueue, movePrompts } from './structured-agent-session-account-move-queue'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { expect, afterEach } from 'vitest'
 import { join } from 'node:path'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -63,6 +63,9 @@ export async function setup(
   const currentSession = () => rig.host.collaboratorsForTests().sessions.get(id)!
   await eventually(() => expect(currentSession().child?.phase).toBe('ready'))
   return async (): Promise<AccountMove> => {
+    // A move is refused while the last send is still being handed over.
+    const { runtimeState } = rig.host.collaboratorsForTests()
+    await eventually(() => expect(runtimeState.hasDeliveryWork(id)).toBe(false))
     const session = currentSession()
     const work = await rig.host.currentWork(id)
     const active = work?.activeTurn()

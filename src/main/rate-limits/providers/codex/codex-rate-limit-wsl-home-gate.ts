@@ -1,8 +1,8 @@
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CodexRateLimitHomeResolution } from '../../../codex-accounts/runtime-home/runtime-home-service-types'
-import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { resolveWslDefaultDistro } from '../../../wsl/discovery/wsl-default-distro'
+import { stoppedWslUsageReason } from '../../../wsl/discovery/wsl-stopped-usage-read'
 
 type CodexRateLimitHomeSource = {
   prepareForRateLimitFetch: (
@@ -13,7 +13,7 @@ type CodexRateLimitHomeSource = {
 
 type WslHomeGateDeps = {
   defaultDistro: () => Promise<string | null>
-  isRunning: (distro: string) => Promise<boolean>
+  stoppedReason: (distro: string) => Promise<string | null>
 }
 
 const defaultDeps: WslHomeGateDeps = {
@@ -22,7 +22,7 @@ const defaultDeps: WslHomeGateDeps = {
     const distro = await resolveWslDefaultDistro()
     return typeof distro === 'string' ? distro : null
   },
-  isRunning: (distro) => isWslDistroRunning(distro)
+  stoppedReason: (distro) => stoppedWslUsageReason(distro)
 }
 
 /**
@@ -41,8 +41,12 @@ export async function resolveCodexRateLimitHomeUnlessStopped(
     return { kind: 'skip' }
   }
   const distro = target.wslDistro?.trim() || (await deps.defaultDistro())
-  if (!distro || !(await deps.isRunning(distro))) {
+  if (!distro) {
     return { kind: 'skip' }
+  }
+  const stoppedReason = await deps.stoppedReason(distro)
+  if (stoppedReason) {
+    return { kind: 'skip', stoppedReason }
   }
   const resolution = await source.prepareForRateLimitFetch(target, distro)
   const home = resolution.kind === 'ready' && resolution.codexHomePath

@@ -10,18 +10,15 @@ import { AcpAgentError, AcpConnectionClosedError } from '../../acp/transport/acp
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { AcpHostBackendInput } from '../../acp/launch/acp-launch-contract'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../orca-home/antigravity-cli-settings'
 import {
   AntigravityOAuthNetworkError,
@@ -104,7 +101,7 @@ export function isAntigravityHostAccountHome(home: AgentSessionAccountHome): boo
 
 /** What `agy acp` answered: serving sessions, a compatible server asking to sign in, a binary
  *  that can't serve Orca's chats, or no answer (hung or crashed). */
-export type AntigravityHostAcpAnswer = 'ready' | 'signedOut' | 'incompatible' | 'unanswered'
+type AntigravityHostAcpAnswer = 'ready' | 'signedOut' | 'incompatible' | 'unanswered'
 // Keyed by the binary's identity so an upgrade or reinstall is checked again.
 type HostCheck = {
   invocationKey: string

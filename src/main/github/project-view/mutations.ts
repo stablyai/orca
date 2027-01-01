@@ -1,6 +1,6 @@
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 import { acquire, release } from '../execution/github-operation-slots'
-import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
+import { assertPositiveInt, validateSlugItemArgs } from './project-argument-validation'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { closeGitHubIssue } from '../issues/issue-update'
@@ -8,20 +8,16 @@ import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/r
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runRest } from './project-rest'
 import { classifyProjectError, rateLimitedError } from './project-error-classification'
-import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
+import type { GitHubProjectMutationResult } from '#shared/github/projects/project-result-types'
 import { resolveDescriptionUpdate } from './description-update'
-import type { UpdateIssueBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { UpdateIssueBySlugArgs } from '#shared/github/projects/project-request-types'
 
 export async function updateIssueBySlug(
   args: UpdateIssueBySlugArgs
 ): Promise<GitHubProjectMutationResult> {
-  const validation = validateSlugArgs(args.owner, args.repo)
-  if (!validation.ok) {
-    return validation
-  }
-  const number = assertPositiveInt(args.number, 'number')
-  if (!number.ok) {
-    return { ok: false, error: number.error }
+  const valid = validateSlugItemArgs(args.owner, args.repo, args.number, 'number')
+  if (!valid.ok) {
+    return valid
   }
   if (!args.updates || typeof args.updates !== 'object') {
     return {
@@ -233,6 +229,27 @@ async function updateIssueLabels(
   return { ok: true }
 }
 
+type AssigneesReply = { assignees?: unknown } | null
+
+/** GitHub ignores an assignee edit the user may not make, yet reports success; an unreadable reply proves nothing. */
+function assigneesNotChanged(reply: AssigneesReply, logins: string[], assigned: boolean): boolean {
+  const users = reply?.assignees
+  if (!Array.isArray(users) || users.some((user) => typeof user?.login !== 'string')) {
+    return false
+  }
+  const current = new Set(users.map((user) => user.login.toLowerCase()))
+  return logins.some((login) => current.has(login.toLowerCase()) !== assigned)
+}
+
+const ASSIGNEES_NOT_CHANGED: GitHubProjectMutationResult = {
+  ok: false,
+  error: {
+    type: 'unknown',
+    message: 'Failed to update assignees.',
+    reason: 'assignees_not_changed'
+  }
+}
+
 async function updateIssueAssignees(
   args: UpdateIssueBySlugArgs,
   base: string
@@ -244,9 +261,12 @@ async function updateIssueAssignees(
     for (const login of addAssignees) {
       postArgs.push('--raw-field', `assignees[]=${login}`)
     }
-    const result = await runRest<unknown>(postArgs, undefined, 'core', options)
+    const result = await runRest<AssigneesReply>(postArgs, undefined, 'core', options)
     if (!result.ok) {
       return { ok: false, error: result.error }
+    }
+    if (assigneesNotChanged(result.data, addAssignees, true)) {
+      return ASSIGNEES_NOT_CHANGED
     }
   }
   if (removeAssignees.length > 0) {
@@ -254,9 +274,12 @@ async function updateIssueAssignees(
     for (const login of removeAssignees) {
       deleteArgs.push('--raw-field', `assignees[]=${login}`)
     }
-    const result = await runRest<unknown>(deleteArgs, undefined, 'core', options)
+    const result = await runRest<AssigneesReply>(deleteArgs, undefined, 'core', options)
     if (!result.ok) {
       return { ok: false, error: result.error }
+    }
+    if (assigneesNotChanged(result.data, removeAssignees, false)) {
+      return ASSIGNEES_NOT_CHANGED
     }
   }
   return { ok: true }

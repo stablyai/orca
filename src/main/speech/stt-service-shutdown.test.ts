@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { SpeechModelState } from '../../shared/speech/speech-types'
+import type { SpeechModelState } from '#shared/speech/speech-types'
 import { ModelManager } from './model-manager'
 import { SttService } from './stt-service'
 import { spawnSttWorkerWithCpuFallback } from './stt-worker-cpu-fallback'
@@ -95,3 +95,43 @@ it('quitting during a dictation ends the process and leaves no session to wait o
   await service.stopDictation()
   await expectNoSpeechProcess()
 })
+
+it.runIf(process.platform === 'linux' || process.platform === 'win32')(
+  'cold discovery bypasses the synchronous recognition policy and shutdown waits for exit',
+  async () => {
+    const models = new InstalledModels(modelsDir, () => {
+      throw new Error('Unexpected download')
+    })
+    let exited = false
+    const probe = new SttWorkerChildProcess({
+      send: () => {
+        probe.receiveMessage({
+          type: 'backends',
+          devices: [{ deviceType: 'gpu', name: 'Vulkan0', description: 'Discrete graphics' }]
+        })
+      },
+      kill: () => {
+        setImmediate(() => {
+          exited = true
+          probe.receiveExit(0)
+        })
+      }
+    })
+    const raw = () => probe
+    const cold = new SttService(
+      models,
+      () =>
+        spawnSttWorkerWithCpuFallback(raw, {
+          allowGpu: () => {
+            throw new Error('Discovery must not read the synchronous failure marker')
+          },
+          markGpuFailed: () => {}
+        }),
+      raw
+    )
+    expect(await cold.hasSpeechGpu('speech-modules')).toBe(true)
+    expect(exited).toBe(false)
+    await cold.shutDown()
+    expect(exited).toBe(true)
+  }
+)

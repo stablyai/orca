@@ -1,15 +1,15 @@
-import { structuredAgentSessionTabId } from '../../src/shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   RUNTIME_PROTOCOL_VERSION,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
-} from '../../src/shared/remote-runtime/protocol/protocol-version'
-import type { AgentSessionSubscribeEvent } from '../../src/shared/agent-session/agent-session-wire'
-import type { AgentJournalItemBody } from '../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/protocol/protocol-version'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsSummary
-} from '../../src/shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RpcRequest, RpcResponse } from './mock-server-rpc-handlers'
 
 type Respond = (response: RpcResponse) => void
@@ -75,9 +75,16 @@ const CHATS: MockChat[] = [
   }
 ]
 
+// Pages opened from tapped links, shown on another computer so the phone needs no video of them.
+let linkPages: { pageId: string; url: string }[] = []
+
+export function resetMockForkedChatsState(): void {
+  linkPages = []
+}
+
 const tabId = (chat: MockChat): string => structuredAgentSessionTabId(chat.sessionId)
 
-function tabsResult(): RuntimeMobileSessionTabsResult {
+function tabsResult(request: RpcRequest): RuntimeMobileSessionTabsResult {
   const tabs = CHATS.slice(0, 4).map((chat) => ({
     type: 'agent-session' as const,
     id: tabId(chat),
@@ -88,7 +95,8 @@ function tabsResult(): RuntimeMobileSessionTabsResult {
     isActive: chat.sessionId === 'chat-fork'
   }))
   return {
-    worktree: WORKTREE_ID,
+    // A bot's home shows these chats too, under its own id.
+    worktree: String(request.params?.worktree ?? WORKTREE_ID).replace(/^id:/, ''),
     publicationEpoch: 'mock-forked-chats',
     snapshotVersion: 1,
     activeGroupId: 'group-1',
@@ -97,7 +105,22 @@ function tabsResult(): RuntimeMobileSessionTabsResult {
     tabGroups: [
       { id: 'group-1', activeTabId: tabId(CHATS[1]!), tabOrder: tabs.map((tab) => tab.id) }
     ],
-    tabs
+    tabs: [
+      ...tabs,
+      ...linkPages.map(({ pageId, url }) => ({
+        type: 'browser' as const,
+        id: `browser-${pageId}`,
+        title: 'Example page',
+        browserWorkspaceId: `workspace-${pageId}`,
+        browserPageId: pageId,
+        clientHost: { deviceName: 'Mock Laptop' },
+        url,
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+        isActive: false
+      }))
+    ]
   }
 }
 
@@ -136,7 +159,12 @@ function transcript(sessionId: string): AgentSessionSubscribeEvent {
     {
       kind: 'message',
       role: 'assistant',
-      blocks: [{ type: 'text', text: `This is ${sessionId}` }]
+      blocks: [
+        {
+          type: 'text',
+          text: `This is ${sessionId}\n\n[Pull request 12](http://localhost:4173/pull/12)`
+        }
+      ]
     }
   ]
   const at = (sequence: number) => ({ epoch: 'mock-epoch', sequence })
@@ -271,7 +299,7 @@ export function handleMockForkedChatsRequest(
           runtimeId: 'mock-runtime',
           protocolVersion: RUNTIME_PROTOCOL_VERSION,
           minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-          capabilities: ['aiVault.v1'],
+          capabilities: ['aiVault.v1', 'browser.screencast.v1'],
           graphStatus: 'ready',
           windowCount: 1,
           tabCount: 4,
@@ -283,11 +311,11 @@ export function handleMockForkedChatsRequest(
       respond(success(request.id, { worktrees: worktrees(), totalCount: 1, truncated: false }))
       return true
     case 'session.tabs.list':
-      respond(success(request.id, tabsResult()))
+      respond(success(request.id, tabsResult(request)))
       return true
     case 'session.tabs.subscribe':
-      respond(success(request.id, { type: 'snapshot', ...tabsResult() }, true))
-      respond(success(request.id, { type: 'updated', ...tabsResult() }, true))
+      respond(success(request.id, { type: 'snapshot', ...tabsResult(request) }, true))
+      respond(success(request.id, { type: 'updated', ...tabsResult(request) }, true))
       return true
     case 'session.tabs.unsubscribe':
       respond(success(request.id, { unsubscribed: true }))
@@ -300,6 +328,12 @@ export function handleMockForkedChatsRequest(
     case 'agentSession.subscribe':
       respond(success(request.id, transcript(String(request.params?.sessionId)), true))
       return true
+    case 'browser.tabCreate': {
+      const pageId = String(request.params?.page)
+      linkPages.push({ pageId, url: String(request.params?.url) })
+      respond(success(request.id, { browserPageId: pageId }))
+      return true
+    }
     case 'aiVault.listSessions':
       respond(
         success(request.id, {

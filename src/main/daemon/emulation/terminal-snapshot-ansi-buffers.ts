@@ -1,5 +1,5 @@
 import type { TerminalModes } from '../protocol/terminal-modes'
-import { splitAtAlternateScreenEntry } from '../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import { splitAtAlternateScreenEntry } from '#shared/terminal/protocol/escape/terminal-alternate-screen-split'
 import { CLOSE_OSC_LINK } from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
 
 // The two buffers can be replayed independently into a pane with a stale hyperlink.

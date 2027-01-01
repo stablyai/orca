@@ -165,10 +165,10 @@ export async function setupMainOwnedWorkspace(
       : undefined
   )
   if (opts.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
   }
   const stopped: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -186,7 +186,7 @@ export async function setupMainOwnedWorkspace(
   const { records } = runtime.parts
   const handleOf = (ptyId: string): string => records.issuePtyHandle(records.ptysById.get(ptyId)!)
   let frames = 0
-  runtime.subscribeWorkspaceLayouts(() => {
+  runtime.parts.layout.subscribeWorkspaceLayouts(() => {
     frames += 1
   })
   return {

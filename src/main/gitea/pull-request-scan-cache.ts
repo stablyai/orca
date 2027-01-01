@@ -1,10 +1,10 @@
 import { noteProviderCacheAnswer } from '../source-control/hosted-review-provider-read'
 import type { RawGiteaPullRequest } from './pull-request-mappers'
 
-export type GiteaPullRequestPage = { list: RawGiteaPullRequest[]; hasMore?: boolean }
-export type GiteaPullRequestPageFetcher = (page: number) => Promise<GiteaPullRequestPage | null>
+type GiteaPullRequestPage = { list: RawGiteaPullRequest[]; hasMore?: boolean }
+type GiteaPullRequestPageFetcher = (page: number) => Promise<GiteaPullRequestPage | null>
 
-type GiteaPullRequestScanResult = {
+export type GiteaPullRequestScanResult = {
   pullRequests: RawGiteaPullRequest[]
   status: 'complete' | 'capped' | 'failed'
 }
@@ -19,8 +19,8 @@ type GiteaPullRequestScanEntry = {
 const SCAN_TTL_MS = 30_000
 // Retry failures sooner than successful listings so outages do not look like durable misses.
 const FAILED_SCAN_RETRY_MS = 3_000
-// Each payload can retain hundreds of PRs; TTL alone does not bound session memory.
-const MAX_SCAN_CACHE_ENTRIES = 32
+// TTL alone does not bound session memory. Counted in PRs, so small per-branch answers cannot evict whole scans.
+const MAX_CACHED_PULL_REQUESTS = 8_000
 
 const scanCache = new Map<string, GiteaPullRequestScanEntry>()
 const inFlightScans = new Map<string, Promise<GiteaPullRequestScanResult>>()
@@ -49,12 +49,12 @@ function rememberScanCacheEntry(repoKey: string, result: GiteaPullRequestScanRes
     result
   }
   scanCache.set(repoKey, entry)
-  while (scanCache.size > MAX_SCAN_CACHE_ENTRIES) {
-    const oldestKey = scanCache.keys().next().value
-    if (oldestKey === undefined) {
-      break
+  let cachedCount = 0
+  for (const [key, cached] of [...scanCache].toReversed()) {
+    cachedCount += Math.max(1, cached.result.pullRequests.length)
+    if (cachedCount > MAX_CACHED_PULL_REQUESTS && key !== repoKey) {
+      removeScanCacheEntry(key)
     }
-    removeScanCacheEntry(oldestKey)
   }
 }
 
@@ -73,7 +73,7 @@ function reusableScanCacheEntry(repoKey: string): GiteaPullRequestScanEntry | nu
   return entry
 }
 
-/** Share unfiltered pages so card refresh bursts cannot overload self-hosted servers. */
+/** Share listings so card refresh bursts cannot overload self-hosted servers. */
 export async function scanGiteaPullRequests(
   repoKey: string,
   fetchPage: GiteaPullRequestPageFetcher,
@@ -131,21 +131,29 @@ export async function scanGiteaPullRequests(
   }
 }
 
-/** Invalidate after mutations to prevent stale missing-review results. */
-export function invalidateGiteaPullRequestScan(repoKey: string): void {
-  removeScanCacheEntry(repoKey)
-  inFlightScans.delete(repoKey)
-  if ((activeScanCounts.get(repoKey) ?? 0) > 0) {
-    scanGenerations.set(repoKey, (scanGenerations.get(repoKey) ?? 0) + 1)
+function invalidateScanKey(scanKey: string): void {
+  removeScanCacheEntry(scanKey)
+  inFlightScans.delete(scanKey)
+  if ((activeScanCounts.get(scanKey) ?? 0) > 0) {
+    scanGenerations.set(scanKey, (scanGenerations.get(scanKey) ?? 0) + 1)
   } else {
-    scanGenerations.delete(repoKey)
+    scanGenerations.delete(scanKey)
+  }
+}
+
+/** Invalidate every listing of a repository after mutations to prevent stale missing-review results. */
+export function invalidateGiteaPullRequestScan(repoKey: string): void {
+  for (const scanKey of new Set([...scanCache.keys(), ...inFlightScans.keys()])) {
+    if (scanKey === repoKey || scanKey.startsWith(`${repoKey}::`)) {
+      invalidateScanKey(scanKey)
+    }
   }
 }
 
 /** New credentials can turn any earlier listing around. */
 export function invalidateGiteaPullRequestScans(): void {
-  for (const repoKey of new Set([...scanCache.keys(), ...inFlightScans.keys()])) {
-    invalidateGiteaPullRequestScan(repoKey)
+  for (const scanKey of new Set([...scanCache.keys(), ...inFlightScans.keys()])) {
+    invalidateScanKey(scanKey)
   }
 }
 

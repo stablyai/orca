@@ -1,6 +1,6 @@
 import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
-import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
+import { readCurrentProcessMacSystemResolverHealth } from './health/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
 import { setDaemonProcessName } from './daemon-process-name'
 import {
@@ -22,7 +22,7 @@ import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-sessio
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { uncaughtExceptionLogDetails } from './pty-subprocess/daemon-native-pty-exception'
 import { DaemonRelayServer } from './server/daemon-relay-server'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 function canHostProviderSpawn(): boolean {
   if (
@@ -64,6 +64,17 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
   process.once('exit', () => daemonLog.close())
 
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
+  if (daemonScope) {
+    const [
+      { initializeTerminalScopes, wrapProviderOwnerInTerminalScope },
+      { installProviderOwnerScope }
+    ] = await Promise.all([
+      import('./process-scopes/terminal-scopes-runtime'),
+      import('../provider-process/provider-process-spawn')
+    ])
+    initializeTerminalScopes(daemonScope, (event, details) => daemonLog.log(event, details))
+    installProviderOwnerScope(wrapProviderOwnerInTerminalScope)
+  }
   startDaemonScopeDeathWatch({
     daemonScope,
     log: (event, details) => daemonLog.log(event, details)

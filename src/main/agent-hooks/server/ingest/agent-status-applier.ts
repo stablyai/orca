@@ -5,6 +5,10 @@ import {
   readHookProcessVerdict
 } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
+import {
+  reportsOnlyClaudeModel,
+  withReportedClaudeModel
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-model-switch'
 import { reconcileCodexStatusEvent } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
 import { reportsOnlyComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { resolveCancelVerdictLatch } from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
@@ -13,6 +17,10 @@ import {
   shouldSuppressInheritedTerminalStatus
 } from '#shared/agent-status/identity/agent-status-identity'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import {
+  type AgentProcessIdentity,
+  isSameAgentProcess
+} from '#shared/agent-status/process/agent-process-presence'
 import {
   attachClaudePermissionToolUseId,
   shouldKeepClaudePermissionVisible,
@@ -26,7 +34,8 @@ import type { EndedAgentReconciliation } from '../exits/ended-agent-reconciliati
 import { resolvedHookAgentType, resumedAcceptedTurn } from '../panes/pane-agent-turn-continuity'
 import type { PaneAgents } from '../panes/pane-agents'
 import type { TerminalPaneHost } from '../panes/terminal-pane-host'
-import type { ProgramStatusFacetStore } from '../program-status/facet-store'
+import { claudeHookEndsDialog } from '../program-status/claude-dialog-wait'
+import type { ProgramDialog, ProgramStatusFacetStore } from '../program-status/facet-store'
 import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import { keepProgramBlock } from '../program-status/hook-precedence'
 import type { CliWriterExecutions } from '../rows/cli-writer-executions'
@@ -41,6 +50,7 @@ import { keepCancelledTurn } from '../turns/cancelled-turn'
 import type { ClaudeHelperKills } from '../turns/claude-helper-kills'
 import type { InterruptInference } from '../turns/interrupt-inference'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
+import { keepCodexLaunchPath } from './codex-launch-path'
 import { isForeignTurnHook } from './foreign-turn-hook'
 import { type IncomingAgentHookEvent, withoutIngestOnlyFields } from './incoming-hook-event'
 import type { StatusApplication } from './status-application'
@@ -51,6 +61,34 @@ type Row = EnrichedAgentHookEventPayload
 type Restatement = {
   /** A person answered the Claude permission dialog the hold would otherwise keep. */
   settlesClaudePermission: boolean
+}
+
+function isLiveClaudeSessionClear(
+  fromAgentHook: boolean,
+  payload: AgentHookEventPayload,
+  identity: { inheritedFromActivePane: boolean },
+  rootContext: { continuesOwnerSession?: boolean },
+  incoming: IncomingAgentHookEvent,
+  sender: AgentProcessIdentity | undefined,
+  enriched: Row
+): boolean {
+  return (
+    fromAgentHook &&
+    payload.isReplay !== true &&
+    !identity.inheritedFromActivePane &&
+    enriched.payload.agentType === 'claude' &&
+    incoming.hookEventName === 'SessionStart' &&
+    payload.payload.sessionBoundary === true &&
+    payload.payload.hasEarlierTurns !== true &&
+    rootContext.continuesOwnerSession === true &&
+    (!enriched.agentPresence ||
+      (enriched.agentPresence.agent === 'claude' &&
+        (!enriched.agentPresence.process ||
+          (sender !== undefined && isSameAgentProcess(enriched.agentPresence.process, sender))) &&
+        (!enriched.agentPresence.session ||
+          !incoming.providerSession?.id ||
+          enriched.agentPresence.session === incoming.providerSession.id)))
+  )
 }
 
 /** Turns one admitted report into its pane's next row: who owns the pane, whether the turn may
@@ -65,8 +103,8 @@ export class AgentStatusApplier {
       watermarks: Pick<ConnectionWatermarks, 'nextReceipt' | 'advance'>
       promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
-      facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt'>
-      heldStops: Pick<HeldClaudeStops, 'follow'>
+      facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt' | 'openDialog'>
+      heldStops: Pick<HeldClaudeStops, 'follow' | 'forget'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
       exits: Pick<AgentExits, 'of' | 'forget'>
@@ -84,6 +122,14 @@ export class AgentStatusApplier {
     application: StatusApplication = {},
     restatement?: Restatement
   ): Row | undefined {
+    if (reportsOnlyClaudeModel(incoming)) {
+      const previous = this.parts.rows.get(incoming.paneKey)
+      if (!previous) {
+        return undefined
+      }
+      const next = withReportedClaudeModel(previous, incoming)
+      return next === previous ? previous : this.parts.writer.writeSessionSettings(next, previous)
+    }
     const applied = this.applyEvent(incoming, application, restatement)
     // Claude can still block the prompt after this hook, and its idle may already have landed.
     if (
@@ -95,6 +141,19 @@ export class AgentStatusApplier {
       this.parts.interrupts.settleClaudePromptBlocked(applied)
     }
     return applied
+  }
+
+  /** The dialog Claude's terminal still reports open once this event is taken in. */
+  private openClaudeDialog(
+    previous: Row | undefined,
+    event: AgentHookEventPayload
+  ): ProgramDialog | undefined {
+    const dialog = this.parts.facets.openDialog(event.paneKey)
+    if (dialog && claudeHookEndsDialog(previous, event, dialog)) {
+      dialog.ended = true
+      return undefined
+    }
+    return dialog
   }
 
   /** Orca's own restatement of a row (an inferred settle, a timer or poll republish) carries the
@@ -140,8 +199,13 @@ export class AgentStatusApplier {
     if (!transitioned) {
       return undefined
     }
-    const { authorityRestartId, codexRosterAuthority, liftRestartTokenFence, payload } =
-      withoutIngestOnlyFields({ ...rootContext.event, ...transitioned })
+    const {
+      authorityRestartId,
+      codexRosterAuthority,
+      liftRestartTokenFence,
+      payload: reported
+    } = withoutIngestOnlyFields({ ...rootContext.event, ...transitioned })
+    const payload = origin === 'hook' ? keepCodexLaunchPath(recordedRow, reported) : reported
     if (!this.parts.rows.canWrite(payload)) {
       return undefined
     }
@@ -219,6 +283,7 @@ export class AgentStatusApplier {
       // Identity-only replay must not fabricate status or prompt telemetry.
       onAccepted?.()
       this.parts.pendingReads.cancelReply(terminalOwnedPayload.paneKey)
+      this.parts.heldStops.forget(terminalOwnedPayload.paneKey)
       return this.parts.writer.writeResumeIdentity(
         this.parts.cliWriters.derive(
           {
@@ -254,7 +319,8 @@ export class AgentStatusApplier {
       previous,
       origin === 'hook',
       !!previous && sameAgentStatusTerminalOwner(previous, stateReconciledPayload),
-      rootContext.returningProviderSession
+      rootContext.returningProviderSession,
+      statusAdmissionSession
     )
     const identityResolvedPayload = resolvedHookAgentType(
       rootContextPreservingPayload,
@@ -278,17 +344,19 @@ export class AgentStatusApplier {
     if (heldStop === 'landed') {
       return this.applyEvent(incoming, application, restatement)
     }
+    const keepsPermission =
+      !restatement?.settlesClaudePermission &&
+      shouldKeepClaudePermissionVisible(previous, latch.event)
     const { effectivePayload, rowOrigin } = keepProgramBlock(
       previous,
       latch.event,
       origin,
-      this.parts.facets.get(latch.event.paneKey)
+      this.parts.facets.get(latch.event.paneKey),
+      origin === 'hook' && !keepsPermission
+        ? this.openClaudeDialog(previous, latch.event)
+        : undefined
     )
-    if (
-      previous &&
-      !restatement?.settlesClaudePermission &&
-      shouldKeepClaudePermissionVisible(previous, effectivePayload)
-    ) {
+    if (previous && keepsPermission) {
       return this.parts.writer.holdClaudePermission(previous, effectivePayload, {
         rowBefore,
         onAccepted,
@@ -327,11 +395,22 @@ export class AgentStatusApplier {
       sender
     )
     this.parts.rowTiming.noteTurnCompleted(enriched.paneKey, enriched.payload.turnCompletedAt)
+    const fromAgentHook = origin === 'hook' && !restatement
+    const sessionCleared = isLiveClaudeSessionClear(
+      fromAgentHook,
+      payload,
+      identity,
+      rootContext,
+      incoming,
+      sender,
+      enriched
+    )
     return this.parts.writer.writeNextRow(enriched, {
       rowBefore,
       onCommitted: liftRestartTokenFence,
-      fromAgentHook: origin === 'hook' && !restatement,
-      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId
+      fromAgentHook,
+      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId,
+      sessionCleared
     })
   }
 }

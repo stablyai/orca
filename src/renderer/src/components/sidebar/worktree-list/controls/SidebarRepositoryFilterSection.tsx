@@ -7,13 +7,14 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { optionRowClass, OptionRowValue } from './OptionRowValue'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  getRepoDisplayLabelKey,
-  getRepoDisplayLabelsByPath
-} from '../../../../../../shared/repository/appearance/repo-display-labels'
+  projectFilterEntrySelection,
+  type ProjectFilterEntry
+} from '#shared/sidebar-list/sections/project-filter-entries'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
+import { useProjectFilterEntries } from './use-project-filter-entries'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -21,20 +22,18 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 function getProjectFilterVisibilityLabel(
   {
     selectedCount,
-    selectedRepos,
-    repoLabels
+    selectedEntries
   }: {
     selectedCount: number
-    selectedRepos: readonly Repo[]
-    repoLabels: ReadonlyMap<string, string>
+    selectedEntries: readonly ProjectFilterEntry[]
   },
   t: Translate = translate
 ): string {
   if (selectedCount === 0) {
     return t('auto.components.sidebar.SidebarRepositoryFilterSection.allProjects', 'All projects')
   }
-  if (selectedCount === 1 && selectedRepos[0]) {
-    return repoLabels.get(getRepoDisplayLabelKey(selectedRepos[0])) ?? selectedRepos[0].displayName
+  if (selectedCount === 1 && selectedEntries[0]) {
+    return selectedEntries[0].label
   }
   return t(
     'auto.components.sidebar.SidebarRepositoryFilterSection.selectedProjects',
@@ -44,6 +43,7 @@ function getProjectFilterVisibilityLabel(
 }
 
 type SidebarRepositoryFilterSectionProps = {
+  icon?: React.ReactNode
   preserveWorkspaceBoardOpen?: boolean
   // Agents inject their own persisted filter; workspace navigation supplies the defaults.
   filterRepoIds?: readonly string[]
@@ -55,6 +55,7 @@ type SidebarRepositoryFilterSectionProps = {
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
 const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilterSection({
+  icon,
   preserveWorkspaceBoardOpen = false,
   filterRepoIds: filterRepoIdsProp,
   setFilterRepoIds: setFilterRepoIdsProp,
@@ -72,35 +73,57 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const filterRepoIds = filterRepoIdsProp ?? workspaceFilterRepoIds
   const setFilterRepoIds = setFilterRepoIdsProp ?? setWorkspaceFilterRepoIds
 
-  const canFilterRepos = repos.length > 1
+  const entries = useProjectFilterEntries(repos)
+
   // Ignore removed repo IDs so counts cannot imply a stale active filter.
   const selectedRepoIdSet = useMemo(() => {
     if (filterRepoIds.length === 0) {
       return EMPTY_STRING_SET
     }
     const set = new Set<string>()
-    for (const repo of repos) {
-      if (filterRepoIds.includes(repo.id)) {
-        set.add(repo.id)
+    for (const entry of entries) {
+      for (const id of entry.repoIds) {
+        if (filterRepoIds.includes(id)) {
+          set.add(id)
+        }
       }
     }
     return set
-  }, [repos, filterRepoIds])
-  const selectedCount = selectedRepoIdSet.size
+  }, [entries, filterRepoIds])
+  const selectedEntries = useMemo(
+    () =>
+      entries.filter((entry) => projectFilterEntrySelection(entry, selectedRepoIdSet).selected > 0),
+    [entries, selectedRepoIdSet]
+  )
+  const selectedCount = selectedEntries.length
   const hasRepoFilter = selectedCount > 0
-  const selectedRepos = useMemo(
-    () => repos.filter((repo) => selectedRepoIdSet.has(repo.id)),
-    [repos, selectedRepoIdSet]
+  // A partial filter arrives from before grouping, or from a host added later; keep it selectable to complete.
+  const availableEntries = useMemo(
+    () =>
+      entries.filter((entry) => {
+        const selection = projectFilterEntrySelection(entry, selectedRepoIdSet)
+        return selection.selected < entry.repoIds.length
+      }),
+    [entries, selectedRepoIdSet]
   )
-  const availableRepos = useMemo(
-    () => repos.filter((repo) => !selectedRepoIdSet.has(repo.id)),
-    [repos, selectedRepoIdSet]
+  const canFilterRepos = entries.length > 1
+  const visibilityLabel = getProjectFilterVisibilityLabel({ selectedCount, selectedEntries }, t)
+
+  const selectEntry = useCallback(
+    (entry: ProjectFilterEntry) => {
+      const missing = entry.repoIds.filter((id) => !filterRepoIds.includes(id))
+      if (missing.length > 0) {
+        setFilterRepoIds([...filterRepoIds, ...missing])
+      }
+    },
+    [filterRepoIds, setFilterRepoIds]
   )
-  // Label over every listed project, so a pill keeps its name once its twin is selected too.
-  const repoLabels = useMemo(() => getRepoDisplayLabelsByPath(repos), [repos])
-  const visibilityLabel = getProjectFilterVisibilityLabel(
-    { selectedCount, selectedRepos, repoLabels },
-    t
+
+  const removeEntry = useCallback(
+    (entry: ProjectFilterEntry) => {
+      setFilterRepoIds(filterRepoIds.filter((id) => !entry.repoIds.includes(id)))
+    },
+    [filterRepoIds, setFilterRepoIds]
   )
 
   const clearRepos = useCallback(() => setFilterRepoIds([]), [setFilterRepoIds])
@@ -112,13 +135,12 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between gap-3">
+        {icon}
+        <span className={optionRowClass(icon, true)}>
           <span>
             {t('auto.components.sidebar.SidebarRepositoryFilterSection.7679f0c268', 'Projects')}
           </span>
-          <span className="min-w-0 truncate text-[11px] font-medium text-muted-foreground">
-            {visibilityLabel}
-          </span>
+          <OptionRowValue truncate>{visibilityLabel}</OptionRowValue>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
@@ -143,12 +165,12 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
         </div>
 
         <SidebarProjectFilterPanel
-          availableRepos={availableRepos}
-          selectedRepos={selectedRepos}
-          repoLabels={repoLabels}
+          availableEntries={availableEntries}
+          selectedEntries={selectedEntries}
+          selectedRepoIds={selectedRepoIdSet}
           hasRepoFilter={hasRepoFilter}
-          filterRepoIds={filterRepoIds}
-          setFilterRepoIds={setFilterRepoIds}
+          onSelectEntry={selectEntry}
+          onRemoveEntry={removeEntry}
         />
       </DropdownMenuSubContent>
     </DropdownMenuSub>

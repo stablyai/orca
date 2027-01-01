@@ -7,9 +7,9 @@ import { powerMonitor } from 'electron'
 import type { WslMovePresence } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { fullAppWindows } from '../../window/app-window-registry'
 
-export const WSL_MOVE_AUTO_IDLE_SECONDS = 10 * 60
+const WSL_MOVE_AUTO_IDLE_SECONDS = 10 * 60
 /** Right after the computer wakes, its idle time may still count the sleep: not trusted yet. */
-export const WSL_MOVE_RESUME_GRACE_MS = 2 * 60_000
+const WSL_MOVE_RESUME_GRACE_MS = 2 * 60_000
 
 type AwayWindow = {
   isDestroyed: () => boolean
@@ -27,21 +27,24 @@ function idleSeconds(readIdleSeconds: () => number): number | null {
   }
 }
 
-export function wslMovePresenceFrom(
+function wslMovePresenceFrom(
   readIdleSeconds: () => number,
   window: AwayWindow | null,
   /** Ms since the computer last woke; null when it hasn't since Orca started watching. */
   sinceResumeMs: number | null
 ): WslMovePresence {
-  const resumed = sinceResumeMs !== null && sinceResumeMs < WSL_MOVE_RESUME_GRACE_MS
-  const idle = resumed ? null : idleSeconds(readIdleSeconds)
+  // Before the window: WSL may not answer yet either, whether Orca's window shows or not.
+  if (sinceResumeMs !== null && sinceResumeMs < WSL_MOVE_RESUME_GRACE_MS) {
+    return 'resumed'
+  }
+  const idle = idleSeconds(readIdleSeconds)
   if (idle !== null && idle >= WSL_MOVE_AUTO_IDLE_SECONDS) {
     return 'away'
   }
   if (!window || window.isDestroyed() || window.isMinimized() || !window.isVisible()) {
     return 'away'
   }
-  return resumed ? 'resumed' : idle === null ? 'idle-unreadable' : 'active'
+  return idle === null ? 'idle-unreadable' : 'active'
 }
 
 let resumedAt: number | null = null

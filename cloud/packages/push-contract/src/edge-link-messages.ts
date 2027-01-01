@@ -47,8 +47,10 @@ export const EdgeProviderTokensRequestSchema = z
   .object({ rejected: z.enum(['apns', 'fcm']).optional() })
   .strict()
 export const EdgeProviderTokensSchema = z.object({
+  // Null when this gateway has no Apple key.
   apns: z.object({ token: z.string().min(1), issuedAt: EpochMsSchema }).nullable(),
-  fcm: z.object({ token: z.string().min(1), expiresAt: EpochMsSchema })
+  // Null while Google will not issue one, which must not hold back the Apple token.
+  fcm: z.object({ token: z.string().min(1), expiresAt: EpochMsSchema }).nullable()
 })
 
 export type EdgeDevice = z.infer<typeof EdgeDeviceSchema>

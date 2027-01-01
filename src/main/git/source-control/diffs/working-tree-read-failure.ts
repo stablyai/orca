@@ -1,4 +1,4 @@
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import type { GitBlobReadResult } from './git-blob-read'
 
 /** ENOTDIR and ELOOP mean a file or looping link replaced a parent folder, which Git also reports as deleted. */

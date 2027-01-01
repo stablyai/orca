@@ -11,6 +11,7 @@ import {
   withPrefetchedRolloutReads
 } from './codex-rollout-prefetch-scope'
 import { pollCodexTranscriptStatus, readCodexTranscriptPoll } from './codex-transcript-poll'
+import { getOrCreateCodexSubagentTranscriptState, reconcileRemoteCodexState } from './codex-state'
 
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 const CHILD_ID = '019a8f4b-2c1d-7e00-9a00-000000000001'
@@ -179,4 +180,72 @@ it('does not let a prior question output clear a later approval that omits trans
     toolName: 'Bash',
     toolInput: 'rm -rf build'
   })
+})
+
+function writeTurnModel(model: string) {
+  appendFileSync(rollout, `${JSON.stringify({ type: 'turn_context', payload: { model } })}\n`)
+}
+
+it('syncs turn_context model switches on hooks and polls without reverting hooks', async () => {
+  post({ hook_event_name: 'SessionStart', source: 'startup', model: 'gpt-5.3-codex' })
+  writeTurnModel('gpt-5.4')
+  post({ hook_event_name: 'UserPromptSubmit', prompt: 'switch', model: 'gpt-5.3-codex' })
+  expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload.model).toBe('gpt-5.4')
+  post({ hook_event_name: 'PreToolUse', tool_name: 'Bash', model: 'gpt-5.3-codex' })
+  expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload.model).toBe('gpt-5.4')
+
+  writeTurnModel('gpt-5.4-mini')
+  expect((await poll()).model).toBe('gpt-5.4-mini')
+
+  post({ hook_event_name: 'UserPromptSubmit', prompt: 'fresh', model: 'gpt-6.0' })
+  expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload.model).toBe('gpt-6.0')
+})
+
+it('preserves turn_context model across pre-lead polls and unknown lastHookModel', async () => {
+  const fresh = createHookListenerState()
+  const transcript = getOrCreateCodexSubagentTranscriptState(fresh, PANE_KEY)
+  transcript.parent.filePath = rollout
+  writeTurnModel('gpt-5.4')
+  const reads = await readCodexTranscriptPoll(fresh, PANE_KEY)
+  try {
+    pollCodexTranscriptStatus(fresh, state.lastStatusByPaneKey.get(PANE_KEY)!, body, 'env-1', reads)
+  } finally {
+    reads.batch.release()
+  }
+  expect(transcript.pendingTurnModel).toBe('gpt-5.4')
+
+  const envelope = {
+    paneKey: PANE_KEY,
+    env: 'env-1',
+    payload: {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'lead',
+      turn_id: 'turn-2',
+      transcript_path: rollout,
+      prompt: 'resume',
+      model: 'gpt-5.3-codex'
+    }
+  }
+  expect(normalizeHookPayload(fresh, 'codex', envelope, 'env-1')?.payload.model).toBe('gpt-5.4')
+})
+
+it('applies polled root model on child-attributed remote polls without changing root state', () => {
+  const remote = createHookListenerState()
+  const subagents = [{ id: CHILD_ID, state: 'working' as const, startedAt: 1000 }]
+  const base = { state: 'working' as const, agentType: 'codex' as const, subagents }
+  const prev = {
+    ...base,
+    prompt: 'work',
+    model: 'gpt-5.3-codex',
+    mainAgent: { state: 'working' as const, stateStartedAt: 1000 }
+  }
+  const next = {
+    ...base,
+    prompt: '',
+    model: 'gpt-5.4',
+    mainAgent: { state: 'done' as const, stateStartedAt: 2000 }
+  }
+  const polled = reconcileRemoteCodexState(remote, PANE_KEY, undefined, CHILD_ID, next, prev)
+  expect(polled.model).toBe('gpt-5.4')
+  expect(polled.mainAgent).toEqual({ state: 'working', stateStartedAt: 1000 })
 })

@@ -6,8 +6,10 @@
 import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
 import { Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { NativeChatAutomationMark } from '../../automation-run/NativeChatAutomationMark'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { nativeChatBotFoldDisclosureKey } from '../disclosure/native-chat-disclosure-keys'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import {
@@ -25,7 +27,7 @@ import {
 import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
-} from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+} from '#shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import {
   useNativeChatCalmFoldHead,
   type NativeChatBotFoldMark
@@ -88,6 +90,11 @@ function UpdateMark({
     case 'agent':
     case 'item':
       return <ListTodo aria-hidden className="size-3.5 text-chat-foreground-faint" />
+    case 'slack':
+    case 'telegram':
+    case 'lark':
+    case 'imessage':
+      return <NativeChatAutomationMark mark={kind} />
   }
 }
 
@@ -95,6 +102,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   updates,
   renderUpdate,
   foldKey,
+  arriving = false,
   revealedMember
 }: {
   /** Oldest first; two or more. */
@@ -102,11 +110,15 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   /** One update as its own row, under the open fold. */
   renderUpdate: (message: NativeChatMessage) => React.ReactNode
   foldKey?: string
+  /** Fading in over the row it replaces; its line waits, as that update still shows below. */
+  arriving?: boolean
   revealedMember?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const detailsId = useId()
-  const disclosureKey = foldKey ? `bot-fold:${foldKey}` : nativeChatBotFoldKey(updates)
+  const disclosureKey = foldKey
+    ? nativeChatBotFoldDisclosureKey(foldKey)
+    : nativeChatBotFoldKey(updates)
   const { open: disclosed, setOpen } = useNativeChatDisclosure(disclosureKey, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
@@ -144,7 +156,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const countText = t('components.native-chat.botFold.count', '{{count}} updates', {
     count: head.count
   })
-  const lineText = sender ? `${sender}: ${line}` : line
+  const lineText = arriving ? '' : sender ? `${sender}: ${line}` : line
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
@@ -160,7 +172,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div
         data-native-chat-find-skip=""
-        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7`}
+        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7 ${arriving ? 'duration-180 ease-in-out animate-in fade-in-0' : ''}`}
       >
         <button
           type="button"

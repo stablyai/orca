@@ -1,10 +1,10 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import type * as telemetryClient from '../../../../telemetry/client'
 import { validate } from '../../../../telemetry/validator'
@@ -167,15 +167,15 @@ it('counts early continue sent and refused when the usage reading changes during
 })
 
 it('counts a date-only stop continued early after an Orca reset once as unnamed', async () => {
-  const resetsAt = NOW + 2 * 60 * 60_000
+  const resetsAt = NOW + 24 * 60 * 60_000
   let clock = NOW
   let redeemedAt: number | undefined
   let currentReading: ProviderRateLimits = {
     provider: 'codex',
     status: 'ok',
     updatedAt: NOW + 10_000,
-    session: window(0, resetsAt, 300),
-    weekly: window(70, resetsAt + 86_400_000, 10_080),
+    session: window(0, NOW + 2 * 60 * 60_000, 300),
+    weekly: window(70, resetsAt, 10_080),
     error: null
   }
   const accountHome = (): AgentSessionAccountHome => ({

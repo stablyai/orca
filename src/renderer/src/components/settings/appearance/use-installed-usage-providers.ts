@@ -5,6 +5,7 @@ import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetec
 import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useStatusBarUsageView } from '../../status-bar/usage/status-bar-usage-view'
 import { useUsageMachine } from '../../status-bar/usage/use-usage-host-options'
 import {
   USAGE_STATUS_BAR_PROVIDER_AGENTS,
@@ -31,21 +32,30 @@ export function useInstalledUsageProviders(toggles: readonly StatusBarToggleEntr
     true,
     false
   )
-  const noAgentsDetected =
+  const usageView = useStatusBarUsageView()
+  const nothingDetected =
     detectedIds === null ? detectionFailed || needsServerUpdate : detectedIds.length === 0
-  const isDetecting = !noAgentsDetected && (detectedIds === null || pending)
-  const disabled = settings?.disabledTuiAgents
-  const providers = useMemo(() => {
-    if (isDetecting || noAgentsDetected || !detectedIds) {
-      return []
-    }
-    const enabled = new Set(listedAgentIds({ detected: detectedIds, disabled }))
-    return toggles.filter(
-      (toggle): toggle is UsageStatusBarToggleEntry =>
-        isUsageStatusBarProvider(toggle.id) &&
-        USAGE_STATUS_BAR_PROVIDER_AGENTS[toggle.id].some((agent) => enabled.has(agent))
-    )
-  }, [isDetecting, noAgentsDetected, detectedIds, disabled, toggles])
+  const isDetecting = !nothingDetected && (detectedIds === null || pending)
+  const enabledAgents = new Set(
+    listedAgentIds({ detected: detectedIds, disabled: settings?.disabledTuiAgents })
+  )
+  // A sign-in can show a meter without an enabled agent.
+  const meterIds = new Set(usageView?.availableUsageProviders.map(({ provider }) => provider))
+  const usageToggles = isDetecting
+    ? []
+    : toggles.filter((toggle): toggle is UsageStatusBarToggleEntry =>
+        isUsageStatusBarProvider(toggle.id)
+      )
+  const isAgentEnabled = ({ id }: UsageStatusBarToggleEntry): boolean =>
+    USAGE_STATUS_BAR_PROVIDER_AGENTS[id].some((agent) => enabledAgents.has(agent))
+  const providers = usageToggles.filter(
+    (toggle) => isAgentEnabled(toggle) || meterIds.has(toggle.id)
+  )
 
-  return { providers, isDetecting, noAgentsDetected }
+  return {
+    providers,
+    enabledProviders: usageToggles.filter(isAgentEnabled),
+    isDetecting,
+    noAgentsDetected: nothingDetected && providers.length === 0
+  }
 }

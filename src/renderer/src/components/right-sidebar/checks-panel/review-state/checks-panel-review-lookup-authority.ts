@@ -1,10 +1,10 @@
-import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-confirmation'
-import type { HostedReviewLookupOutcome } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '#shared/source-control/hosted-review/hosted-review-create-confirmation'
+import type { HostedReviewLookupOutcome } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { isPositiveHostedReviewNumber } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 type ReviewLookupNumberLike = number | null | undefined
 
-export type ChecksPanelReviewLookupInput = {
+type ChecksPanelReviewLookupInput = {
   /** Exact-context review details; a usable identity is required to render. */
   pr: { number?: ReviewLookupNumberLike; url?: string | null } | null | undefined
   /** True means PR; false means accepted absence; null means no accepted cache entry. */
@@ -22,14 +22,14 @@ export type ChecksPanelReviewLookupInput = {
   eligibilityReview?: { number?: ReviewLookupNumberLike; url?: string | null } | null
 }
 
-export type ChecksPanelReviewLookupResult = {
+type ChecksPanelReviewLookupResult = {
   state: ChecksPanelReviewLookup
   /** Trusted http(s) URL for Open Review, when one is known; else null. */
   openReviewUrl: string | null
 }
 
 /** Allow only credential-free HTTP(S) URLs to keep credentials out of browser history and shell logs. */
-export function normalizeTrustedReviewUrl(url: string | null | undefined): string | null {
+function normalizeTrustedReviewUrl(url: string | null | undefined): string | null {
   if (!url) {
     return null
   }
@@ -51,7 +51,7 @@ export function normalizeTrustedReviewUrl(url: string | null | undefined): strin
 }
 
 /** Require a positive number to render review details; summary-only evidence remains positive_unresolved. */
-export function isRenderableChecksPanelReviewDetails(
+function isRenderableChecksPanelReviewDetails(
   pr: { number?: ReviewLookupNumberLike } | null | undefined
 ): boolean {
   return pr != null && isPositiveHostedReviewNumber(pr.number)

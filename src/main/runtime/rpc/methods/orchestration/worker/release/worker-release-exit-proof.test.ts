@@ -132,7 +132,10 @@ describe('worker release once the exact process is proven exited', () => {
     const scope = JSON.stringify({ kind: 'local', hostId: 'local' })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      const pending = runtime.inspectTerminalProcessIncarnationLiveness(workerIncarnation, scope)
+      const pending = runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
+        workerIncarnation,
+        scope
+      )
       await vi.advanceTimersByTimeAsync(PTY_CONTROLLER_LIST_TIMEOUT_MS)
       await expect(pending).resolves.toBe('unverifiable')
     } finally {
@@ -151,11 +154,11 @@ describe('worker release once the exact process is proven exited', () => {
     }
     finishStartup()
     await expect(
-      runtime.inspectTerminalProcessIncarnationLiveness(workerIncarnation, scope)
+      runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(workerIncarnation, scope)
     ).resolves.toBe('live')
     serving = { listProcesses: async () => [] }
     await expect(
-      runtime.inspectTerminalProcessIncarnationLiveness(workerIncarnation, scope)
+      runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(workerIncarnation, scope)
     ).resolves.toBe('exited')
   })
 
@@ -170,7 +173,10 @@ describe('worker release once the exact process is proven exited', () => {
     const { dispatchId } = await startSettledWorker()
     const boot = workerBoot(dispatchId)
     const inspect = (scope: object) =>
-      runtime.inspectTerminalProcessIncarnationLiveness(workerIncarnation, JSON.stringify(scope))
+      runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
+        workerIncarnation,
+        JSON.stringify(scope)
+      )
     const local = { kind: 'local', hostId: 'local' }
 
     // Started in this boot, or with no valid boot stamp: absence still proves nothing.
@@ -294,7 +300,7 @@ describe('worker release once the exact process is proven exited', () => {
           goneAfterSettle()
 
           await expect(
-            runtime.inspectTerminalProcessIncarnationLiveness(
+            runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
               workerIncarnation,
               JSON.stringify({ kind: 'local', hostId: 'local' })
             )
@@ -350,7 +356,7 @@ describe('worker release once the exact process is proven exited', () => {
       )
       serveLocalDaemon({ listProcesses: (opts) => resolver.listProcesses(opts) })
       await expect(
-        runtime.inspectTerminalProcessIncarnationLiveness(
+        runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           workerIncarnation,
           JSON.stringify({ kind: 'local', hostId: 'local' })
         )

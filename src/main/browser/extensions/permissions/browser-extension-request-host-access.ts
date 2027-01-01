@@ -1,6 +1,6 @@
 import type { DnrHostAccess } from '../declarative-net-request/matching/extension-matcher'
 import { browserExtensionActiveTabCovers } from './browser-extension-active-tab'
-import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '#shared/browser/extensions/browser-extension-match-pattern'
 import { manifestPermissionSets } from './browser-extension-permission-grants'
 import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
 
@@ -34,7 +34,7 @@ function allows(compiled: CompiledHostPatterns, url: string): boolean {
   )
 }
 
-export type ExtensionRequestTarget = {
+type ExtensionRequestTarget = {
   url: string
   /** Serialised initiator origin; null or "null" when opaque or absent. */
   initiator: string | null

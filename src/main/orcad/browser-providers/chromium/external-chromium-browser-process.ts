@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
@@ -10,13 +10,17 @@ import {
   ExternalChromiumBrowserSession,
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { ExternalChromiumIntercepts } from './external-chromium-intercepts'
 import { externalChromiumWaitCommand } from './external-chromium-command-arguments'
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
-import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
+import {
+  createSelectorCheckingSession,
+  runExternalChromiumPageInput,
+  type PageInputSession
+} from './external-chromium-page-input'
 import {
   runExternalChromiumCommandTrackingFrame,
   runExternalChromiumHistoryOrReload
@@ -250,6 +254,10 @@ export class ExternalChromiumBrowserProcess {
       await this.session.run(args, { timeoutMs: processTimeoutMs })
       return { waited: true }
     }
+    const { what, element, selector, from, to } = params
+    if (what !== 'title' && what !== 'url' && what !== 'cdp-url') {
+      session = createSelectorCheckingSession(session, [element, selector, from, to])
+    }
     const input = await runExternalChromiumPageInput(session, method, params, {
       withPageCdp: (run) =>
         withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send) => run(send)),
@@ -264,6 +272,15 @@ export class ExternalChromiumBrowserProcess {
       throw new BrowserError(
         'browser_command_unavailable',
         'This browser provider cannot reload without the cache.'
+      )
+    }
+    if (method === 'browserCookieGet' && typeof params.url === 'string' && params.url.length > 0) {
+      const { getCookiesForUrl, normalizeCookieGetUrl } =
+        await import('../../../browser/cookies/browser-cookie-get-by-url')
+      const targetUrl = normalizeCookieGetUrl(params.url)
+      // agent-browser's `cookies get` takes no URL filter and reads only the active tab's cookies.
+      return withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send) =>
+        getCookiesForUrl(send, targetUrl)
       )
     }
     if (method === 'browserCookieDelete') {
