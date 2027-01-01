@@ -140,7 +140,7 @@ type ReaderScrollCallbacks = {
   onLeaveEnd: () => void
   onScrollGesture: (gesture: ReaderGesture) => void
   /** A press or key on the content (opening a row, say): the view becomes the reader's again. */
-  onReaderAct?: () => void
+  onReaderAct?: (event?: React.KeyboardEvent<HTMLDivElement>) => void
 }
 
 type NativeChatReaderScrollInputHandlers = Pick<
@@ -214,7 +214,7 @@ function nativeChatReaderScrollInputHandlers({
       report({ kind: 'touch-drag' }, event)
     },
     onKeyDown: (event) => {
-      onReaderAct?.()
+      onReaderAct?.(event)
       if (!READER_SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) {
         return
       }

@@ -1,3 +1,4 @@
+import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -137,6 +138,21 @@ export function detectTerminalUsageLimit(
         : detectAntigravityTerminalUsageLimit
   const limit = detect(row, now)
   return limit ? { provider, limit } : null
+}
+
+export function limitedUnderCommands(row: AgentStatusIpcPayload | null, now: number): boolean {
+  const eligible =
+    !!row &&
+    !row.connectionId &&
+    !row.restoredUnconfirmed &&
+    !row.isReplay &&
+    !row.interactivePrompt &&
+    isLeadDoneUnderMonitoring(row) &&
+    row.mainAgent?.outcome === 'failure' &&
+    row.agentType === 'claude' &&
+    row.claudeCommandsOnly === true
+  const detected = eligible ? detectTerminalUsageLimit(row, now) : null
+  return !!detected && detected.limit.cause !== 'prediction-denied'
 }
 
 export function terminalLimitKey(row: AgentStatusIpcPayload, end: number): string {

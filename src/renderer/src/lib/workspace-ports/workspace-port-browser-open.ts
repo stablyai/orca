@@ -7,7 +7,7 @@ type PortLinkSettings =
   | null
   | undefined
 
-export function shouldOpenWorkspacePortInOrcaBrowser(
+function shouldOpenWorkspacePortInOrcaBrowser(
   settings: { openLinksInApp?: boolean } | null | undefined
 ): boolean {
   return settings?.openLinksInApp === true
