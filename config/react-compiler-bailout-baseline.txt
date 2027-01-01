@@ -116,7 +116,6 @@
 1 src/renderer/src/components/emulator-pane/session/use-emulator-pane-shutdown.ts
 1 src/renderer/src/components/emulator-pane/streaming/emulator-screen-stream-content.tsx
 1 src/renderer/src/components/emulator-pane/streaming/use-emulator-video-stream.ts
-1 src/renderer/src/components/feature-tips/FeatureTipsModal.tsx
 1 src/renderer/src/components/feature-wall/FeatureWallTourSurface.tsx
 1 src/renderer/src/components/feature-wall/agents-orchestration/OrchestrationPage.tsx
 2 src/renderer/src/components/feature-wall/agents-orchestration/UsageAccountsCard.tsx
