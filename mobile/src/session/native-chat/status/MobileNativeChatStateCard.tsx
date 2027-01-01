@@ -11,7 +11,7 @@ import { COMPOSER_INSET_TOP } from '../composer/field/mobile-native-chat-compose
 import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { chatRowType } from '../transcript/messages/mobile-native-chat-message-styles'
 
-export type MobileNativeChatStateCardAction = {
+type MobileNativeChatStateCardAction = {
   label: string
   onPress: () => void
   disabled?: boolean
@@ -38,7 +38,7 @@ export function MobileNativeChatStateCard({
   /** A tap on the sentence: the full story. */
   onOpen?: () => void
 }): React.JSX.Element {
-  const actions = (offered ?? []).filter((action) => action !== null && action !== false)
+  const [main, second] = (offered ?? []).filter((action) => action !== null && action !== false)
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -47,7 +47,7 @@ export function MobileNativeChatStateCard({
   const dock = useContext(MobileNativeChatStateDockContext)
   const error = dock?.error ?? null
   const words = chatRowType(fontScale)
-  const below = actions.length > 1
+  const below = second !== undefined
   return (
     <View style={[styles.card, !below && styles.centred]}>
       <View style={below && { height: words.lineHeight * systemScale, justifyContent: 'center' }}>
@@ -65,27 +65,10 @@ export function MobileNativeChatStateCard({
         >
           {error ?? text}
         </Text>
-        {actions.length > 0 ? (
+        {main ? (
           <View style={styles.actions}>
-            {actions.map((action, index) => (
-              <Pressable
-                key={action.label}
-                accessibilityRole="button"
-                accessibilityHint={action.accessibilityHint}
-                accessibilityState={{ disabled: action.disabled === true }}
-                disabled={action.disabled}
-                hitSlop={6}
-                onPress={action.onPress}
-                style={({ pressed }) => [
-                  styles.button,
-                  index > 0 && styles.secondButton,
-                  action.disabled && styles.disabled,
-                  pressed && pressedStyle
-                ]}
-              >
-                <Text style={[styles.label, index > 0 && styles.secondLabel]}>{action.label}</Text>
-              </Pressable>
-            ))}
+            <StateCardButton action={main} />
+            {second ? <StateCardButton action={second} plain /> : null}
           </View>
         ) : null}
       </View>
@@ -100,6 +83,35 @@ export function MobileNativeChatStateCard({
         </Pressable>
       ) : null}
     </View>
+  )
+}
+
+/** The main way on is filled; the other is plain. */
+function StateCardButton({
+  action,
+  plain = false
+}: {
+  action: MobileNativeChatStateCardAction
+  plain?: boolean
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={action.accessibilityHint}
+      accessibilityState={{ disabled: action.disabled === true }}
+      disabled={action.disabled}
+      hitSlop={6}
+      onPress={action.onPress}
+      style={({ pressed }) => [
+        styles.button,
+        plain && styles.plainButton,
+        action.disabled && styles.disabled,
+        pressed && pressedStyle
+      ]}
+    >
+      <Text style={[styles.label, plain && styles.plainLabel]}>{action.label}</Text>
+    </Pressable>
   )
 }
 
@@ -138,8 +150,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.button,
     backgroundColor: colors.translucentFill
   },
-  secondButton: { backgroundColor: 'transparent' },
+  plainButton: { backgroundColor: 'transparent' },
   disabled: { opacity: feedback.disabledOpacity },
   label: { ...type.buttonCompact, color: colors.textPrimary },
-  secondLabel: { color: colors.textSecondary }
+  plainLabel: { color: colors.textSecondary }
 }))
