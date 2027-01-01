@@ -10,6 +10,7 @@ export type ConnectorPluginApp = {
   app: string
   name: string
   fields: PluginChatAppField[]
+  connectorPanelId?: string
 }
 
 export type ConnectorPluginAccountState =

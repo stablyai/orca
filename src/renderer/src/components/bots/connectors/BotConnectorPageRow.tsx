@@ -218,7 +218,7 @@ export function BotConnectorPageRow({
       )}
       <div hidden={!shown} className={shown ? 'flex flex-col' : undefined}>
         <BotConnectorRowKey.Provider value={null}>
-          <BotConnectorPageSections.Provider value>
+          <BotConnectorPageSections.Provider value={shown}>
             {props.children}
           </BotConnectorPageSections.Provider>
         </BotConnectorRowKey.Provider>

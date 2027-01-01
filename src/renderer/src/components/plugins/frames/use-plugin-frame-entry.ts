@@ -12,6 +12,7 @@ export type PluginFrameEntryState =
       status: 'ready'
       html: string
       sessionToken: string | null
+      callerId?: string
       revision: number
       guest?: PluginFrameGuest
       ui?: 'components'
@@ -86,6 +87,7 @@ export function usePluginFrameEntry(
             status: 'ready',
             html: result.html,
             sessionToken: result.sessionToken,
+            callerId: result.callerId,
             revision,
             ...(result.guest ? { guest: result.guest } : {}),
             ...(result.ui === 'components' ? { ui: 'components' as const } : {})

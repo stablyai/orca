@@ -361,6 +361,15 @@ export function setup() {
 }
 ```
 
+### Connector detail panels
+
+On builds with the chat app plugin trial enabled, set `contributes.chatApps[].connectorPanelId`
+to the ID of a `ui: "components"` panel in the same manifest. Use `placement: "connector"`
+to show it only on the connector detail page, or omit `placement` to keep its sidebar tab as well.
+The desktop loads the panel from its own approved installation. A `plugin.request` from that panel
+asks its plugin worker on the connector's host; other panel host calls stay on the desktop.
+Closing the detail page or changing hosts cancels in-flight connector requests.
+
 ### Custom editors
 
 A custom editor opens files that end in one of its `extensions` (with the dot, such as

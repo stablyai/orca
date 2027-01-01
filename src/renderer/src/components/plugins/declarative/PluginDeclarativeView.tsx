@@ -84,6 +84,7 @@ function buttonVariant(
 }
 
 type PluginDeclarativeViewProps = {
+  inset?: boolean
   /** A tree that already passed `parsePluginDeclarativeTree`. */
   tree: PluginDeclarativeNode | null
   /** Fires a guest callback; the caller adds the revision the tree came from. */
@@ -361,7 +362,8 @@ export function PluginDeclarativeView({
   onEvent,
   onOpenLink,
   onLoadImage,
-  gestures
+  gestures,
+  inset = false
 }: PluginDeclarativeViewProps): React.JSX.Element {
   const services = useMemo<PluginDeclarativeHostServices>(
     () => ({ openLink: onOpenLink, loadImage: onLoadImage }),
@@ -378,7 +380,11 @@ export function PluginDeclarativeView({
       <PluginDeclarativeHostServicesContext.Provider value={services}>
         <div
           ref={containerRef}
-          className="scrollbar-sleek flex h-full min-h-0 flex-col overflow-y-auto p-3 text-sm text-foreground [scrollbar-gutter:stable]"
+          className={
+            inset
+              ? 'flex min-h-0 flex-col text-xs leading-5 text-foreground'
+              : 'scrollbar-sleek flex h-full min-h-0 flex-col overflow-y-auto p-3 text-sm text-foreground [scrollbar-gutter:stable]'
+          }
         >
           {tree ? (
             <PluginDeclarativeNodeView

@@ -276,13 +276,15 @@ export async function buildPluginList(
           kind: capability.kind,
           description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
-        panels: plugin.manifest.contributes.panels.map((panel) => ({
-          id: panel.id,
-          title: panel.title,
-          ...projectPluginPanelIcon(panel.icon),
-          tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
-          ...projectPluginPanelRetention(panel)
-        })),
+        panels: plugin.manifest.contributes.panels
+          .filter((panel) => panel.placement !== 'connector')
+          .map((panel) => ({
+            id: panel.id,
+            title: panel.title,
+            ...projectPluginPanelIcon(panel.icon),
+            tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
+            ...projectPluginPanelRetention(panel)
+          })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,
           title: editor.title,

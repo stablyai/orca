@@ -3,6 +3,7 @@ import type {
   BotGitHubConnectState
 } from '../../bots/connectors/bot-github-connect'
 import type { BotGitHubSignIn } from '../../bots/connectors/bot-github-sign-in'
+import type { PluginHostCallOutcome } from '../../plugins/frames/plugin-protocol'
 import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorPluginClaim,
@@ -168,6 +169,7 @@ export type ConnectorRpcResults = {
   >
   'bots.plugin.stopSignIn': BotSlackResult<undefined>
   'bots.plugin.disconnect': BotSlackResult<undefined>
+  'bots.plugin.panelRequest': PluginHostCallOutcome
   'bots.plugin.people': BotSlackResult<ConnectorTelegramPeopleResult>
   'bots.plugin.retry': BotSlackResult<undefined>
   'bots.plugin.state': BotSlackResult<ConnectorPluginState>

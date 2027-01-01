@@ -9,6 +9,7 @@ import { pluginPanelPushSchema } from '#shared/plugins/workers/plugin-panel-brid
 import {
   createPluginFrameEnvelopeHandler,
   createPluginFrameMessageHandler,
+  type ConnectorPanelRequestRoute,
   type PluginFrameDeclarativeChannel,
   type PluginFrameEditorChannel
 } from './plugin-frame-host'
@@ -29,6 +30,7 @@ export function usePluginFrameHost(options: {
   sessionToken: string | null
   editor?: PluginFrameEditorChannel
   declarative?: PluginFrameDeclarativeChannel
+  connectorRequest?: ConnectorPanelRequestRoute
   /** Must be stable: a one-shot grant from presses on Orca's own controls. */
   consumeHostActivation?: () => boolean
   /** Must be stable: counts the panel's host calls in flight. */
@@ -45,6 +47,7 @@ export function usePluginFrameHost(options: {
     frameKey,
     sessionToken,
     editor,
+    connectorRequest,
     declarative,
     consumeHostActivation,
     trackHostCall,
@@ -82,6 +85,11 @@ export function usePluginFrameHost(options: {
       return
     }
     let active = true
+    const connectorLifetime = connectorRequest ? new AbortController() : undefined
+    const retire = (): void => {
+      active = false
+      connectorLifetime?.abort()
+    }
     const hostOptions = {
       surface,
       getFrameWindow,
@@ -90,6 +98,8 @@ export function usePluginFrameHost(options: {
       onPong: (pingId: number) => watchdog.handlePong(pingId),
       allowsActivation: () => visibleRef.current,
       editor,
+      connectorRequest,
+      connectorSignal: connectorLifetime?.signal,
       declarative,
       consumeHostActivation,
       trackHostCall
@@ -98,7 +108,7 @@ export function usePluginFrameHost(options: {
       const handler = createPluginFrameMessageHandler(hostOptions)
       window.addEventListener('message', handler)
       return () => {
-        active = false
+        retire()
         window.removeEventListener('message', handler)
       }
     }
@@ -123,19 +133,23 @@ export function usePluginFrameHost(options: {
       }
     }
     const onReady = (): void => setLoadedFrameKey(frameKey)
-    const onGone = (): void => onGuestGoneRef.current?.()
+    const onGone = (): void => {
+      connectorLifetime?.abort()
+      onGuestGoneRef.current?.()
+    }
     element.addEventListener('ipc-message', onMessage)
     element.addEventListener('dom-ready', onReady)
     element.addEventListener('destroyed', onGone)
     element.addEventListener('render-process-gone', onGone)
     return () => {
-      active = false
+      retire()
       element.removeEventListener('ipc-message', onMessage)
       element.removeEventListener('dom-ready', onReady)
       element.removeEventListener('destroyed', onGone)
       element.removeEventListener('render-process-gone', onGone)
     }
   }, [
+    connectorRequest,
     consumeHostActivation,
     declarative,
     editor,

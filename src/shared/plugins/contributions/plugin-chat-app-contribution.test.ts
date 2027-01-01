@@ -172,3 +172,16 @@ describe('chat apps switched on', () => {
     ).toBe(true)
   })
 })
+
+it('resolves a connector panel only to a components panel in the same plugin', async () => {
+  const { error } = await load(true)
+  const chatApps = [{ ...chatApp, connectorPanelId: 'details' }]
+  const panel = { id: 'details', title: 'Details', entry: 'panel.js', ui: 'components' }
+  expect(error({ chatApps, panels: [{ ...panel, placement: 'connector' }] })).toBeNull()
+  expect(error({ chatApps, panels: [{ ...panel, placement: 'sidebar' }] })).toBeNull()
+  expect(error({ chatApps, panels: [{ ...panel, id: 'other' }] })).toContain('connectorPanelId')
+  expect(error({ chatApps, panels: [{ ...panel, ui: 'html' }] })).toContain('connectorPanelId')
+  expect(error({ panels: [{ ...panel, ui: 'html', placement: 'connector' }] })).toContain(
+    'placement'
+  )
+})

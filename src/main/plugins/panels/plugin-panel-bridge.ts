@@ -152,6 +152,7 @@ export class PluginPanelBridge {
   }
 
   async request(request: PluginPanelRequest): Promise<PluginJsonValue> {
+    request.signal?.throwIfAborted()
     const plugin = this.deps.findApprovedPlugin(request.pluginKey)
     if (!plugin?.manifest.main) {
       throw new PluginHostCallError('unavailable', 'this plugin has no worker to answer requests')
@@ -159,6 +160,7 @@ export class PluginPanelBridge {
     let worker: PluginWorkerHandle
     try {
       worker = await this.deps.ensureWorker(plugin)
+      request.signal?.throwIfAborted()
     } catch (error) {
       throw new PluginHostCallError('unavailable', errorMessage(error))
     }

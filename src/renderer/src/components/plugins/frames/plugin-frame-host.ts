@@ -23,6 +23,10 @@ import {
   structuredCloneMessageBytes,
   type PanelMessageBudget
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
+import { BotPluginPanelRequest } from '#shared/rpc-contract/bots-connector-setup-params'
+import { isPluginJsonObject } from '#shared/plugins/manifest/plugin-json-object'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botPluginCalls } from '@/lib/bot-connector-host-calls'
 import { translate } from '@/i18n/i18n'
 import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -64,9 +68,18 @@ export type PluginFrameDeclarativeChannel = {
   onRefused?: (message: unknown, retryAfterMs: number | null) => void
 }
 
+export type ConnectorPanelRequestRoute = {
+  requestHostId: ExecutionHostId
+  pluginKey: string
+  contributionId: string
+  callerId?: string
+}
+
 export type PluginFrameHostOptions = {
   surface: 'panel' | 'editor'
   declarative?: PluginFrameDeclarativeChannel
+  connectorRequest?: ConnectorPanelRequestRoute
+  connectorSignal?: AbortSignal
   getFrameWindow: () => PluginFrameWindow | null
   /** Null until main issues one; host calls answer `unavailable` meanwhile. */
   getSessionToken: () => string | null
@@ -108,6 +121,25 @@ export function callPanelActionViaPreload(call: PanelActionCall): Promise<Plugin
   return panelAction(call)
 }
 
+// @protected-copy
+async function requestConnectorPanel(
+  { requestHostId, callerId, ...identity }: ConnectorPanelRequestRoute,
+  payload: unknown,
+  signal: AbortSignal
+): Promise<PluginHostCallOutcome> {
+  const clean = isPluginJsonObject(payload)
+    ? BotPluginPanelRequest.safeParse({ ...payload, ...identity, callerId })
+    : null
+  if (!clean?.success) {
+    return {
+      ok: false,
+      code: 'invalid_params',
+      error: translate('bots.pluginChat.invalidPanelRequest', 'Invalid plugin request.')
+    }
+  }
+  return botPluginCalls(requestHostId).panelRequest(clean.data, signal)
+}
+
 /** The srcdoc iframe path: a window `message` listener that only trusts the frame's own Window. */
 export function createPluginFrameMessageHandler(
   options: PluginFrameHostOptions
@@ -139,8 +171,7 @@ export function createPluginFrameEnvelopeHandler(
   const lanes = createPluginFrameLanes({ save: options.saveBudget, render: options.renderBudget })
   const now = options.now ?? (() => Date.now())
   const callHostMethod = options.callHostMethod ?? callPanelActionViaPreload
-  // Ids the frame cancelled while main was still running the call; their answers are dropped.
-  const inFlight = new Set<number>()
+  const inFlight = new Map<number, AbortController>()
   // A components panel's hidden guest never has a real press of its own; only Orca's grant counts.
   const admitsGesture = createPluginFrameGestureGate(
     options.declarative ? (options.consumeHostActivation ?? (() => false)) : undefined
@@ -250,6 +281,7 @@ export function createPluginFrameEnvelopeHandler(
         options.editor?.onResponse(message)
         return
       case 'cancel':
+        inFlight.get(message.id)?.abort()
         inFlight.delete(message.id)
         return
       case 'req':
@@ -262,13 +294,26 @@ export function createPluginFrameEnvelopeHandler(
     post: (message: PluginEnvelope) => void,
     context: PluginFrameMessageContext
   ): void {
+    if (inFlight.has(request.id)) {
+      return
+    }
+    const controller = new AbortController()
+    const route = request.method === 'plugin.request' ? options.connectorRequest : undefined
+    const signal =
+      route && options.connectorSignal
+        ? AbortSignal.any([controller.signal, options.connectorSignal])
+        : controller.signal
+    inFlight.set(request.id, controller)
     const respond = (response: PluginResponse): void => {
-      if (inFlight.delete(request.id)) {
+      if (inFlight.get(request.id) !== controller) {
+        return
+      }
+      inFlight.delete(request.id)
+      if (!signal.aborted) {
         post(response)
       }
     }
     const sessionToken = options.getSessionToken()
-    inFlight.add(request.id)
     // Why here: frame code can post raw envelopes, so the shell's own check is only a fast path.
     if (!admitsGesture(request.method, context)) {
       respond(
@@ -284,7 +329,10 @@ export function createPluginFrameEnvelopeHandler(
       return
     }
     const settled = options.trackHostCall?.()
-    callHostMethod({ sessionToken, action: request.method, params: request.params })
+    const call = route
+      ? requestConnectorPanel(route, request.params, signal)
+      : callHostMethod({ sessionToken, action: request.method, params: request.params })
+    call
       .then((outcome) => respond(pluginOutcomeResponse(request.id, outcome)))
       .catch((error: unknown) =>
         respond(pluginFailure(request.id, pluginError('action_failed', errorMessage(error))))

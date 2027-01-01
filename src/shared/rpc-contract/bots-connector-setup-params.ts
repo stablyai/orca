@@ -19,6 +19,14 @@ import {
 } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../connectors/connector-return-link-url'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
+import { isQualifiedPluginKey } from '../plugins/frames/plugin-tab-key'
+import { pluginIdSchema } from '../plugins/manifest/plugin-manifest-fields'
+import { PANEL_MESSAGE_MAX_BYTES } from '../plugins/frames/plugin-frame-bridge'
+import { measureStructuredCloneMessage } from '../plugins/frames/plugin-panel-message-budget'
+import {
+  PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS,
+  pluginBridgeNameSchema
+} from '../plugins/workers/plugin-panel-bridge-protocol'
 
 const Id = lazyZodSchema(() => z.string().min(1).max(256))
 const Query = lazyZodSchema(() => z.string().max(200))
@@ -52,6 +60,29 @@ export const BotPluginSignIn = lazyZodSchema(() =>
 )
 
 export const BotPluginPeople = lazyZodSchema(() => BotPluginAccountRef.extend({ query: Query }))
+
+export const BotPluginPanelRequest = lazyZodSchema(() =>
+  z.strictObject({
+    pluginKey: Id.refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
+    contributionId: pluginIdSchema,
+    callerId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{12}$/)
+      .optional(),
+    name: pluginBridgeNameSchema,
+    input: z
+      .unknown()
+      .refine(
+        (input) =>
+          !measureStructuredCloneMessage(input, PANEL_MESSAGE_MAX_BYTES, {
+            visitSharedReferences: true
+          }).refusal
+      )
+      .pipe(z.json())
+      .optional(),
+    timeoutMs: z.number().int().min(1).max(PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS).optional()
+  })
+)
 
 export const BotSlackGrant = lazyZodSchema(() =>
   z.object({

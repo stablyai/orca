@@ -99,6 +99,8 @@ export type PluginFrameEntry = {
   html: string
   /** Authorizes this frame's host calls; main binds it to the plugin and contribution. */
   sessionToken: string
+  /** Public worker push address, not a credential. May be absent on older hosts. */
+  callerId?: string
   /** Desktop IPC only: browser clients never get one and keep the srcdoc iframe. */
   guest?: PluginFrameGuest
   /** A declarative panel: the guest runs a module and Orca renders its tree; `html` is empty. */

@@ -5,6 +5,7 @@ import {
   PLUGIN_EVENT_CAPABILITY,
   type PluginEventName
 } from '../contributions/plugin-event-contribution'
+import type { PluginPanelContribution } from '../contributions/plugin-panel-contribution'
 import type { PluginFileMatch } from '../contributions/plugin-file-match'
 import { validatePluginStatusBarItems } from '../contributions/plugin-status-bar-item-contribution'
 
@@ -14,7 +15,7 @@ type PathContribution = { path: string }
 type ContributionValidationManifest = {
   main?: string
   contributes: {
-    panels: IdentifiedContribution[]
+    panels: Pick<PluginPanelContribution, 'id' | 'placement' | 'ui'>[]
     commands: (IdentifiedContribution & {
       action?: string
       replaces?: string
@@ -35,7 +36,7 @@ type ContributionValidationManifest = {
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
-    chatApps?: IdentifiedContribution[]
+    chatApps?: (IdentifiedContribution & { connectorPanelId?: string })[]
   }
   capabilities: { kind: string }[]
 }
@@ -58,6 +59,34 @@ function rejectDuplicateValues(
       })
     }
     seen.add(value)
+  }
+}
+
+function validateConnectorPanels(
+  contributes: ContributionValidationManifest['contributes'],
+  ctx: RefinementCtx
+): void {
+  const { panels, chatApps = [] } = contributes
+  for (const [index, panel] of panels.entries()) {
+    if (panel.placement === 'connector' && panel.ui !== 'components') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'panels', index, 'placement'],
+        message: 'connector placement requires a components panel'
+      })
+    }
+  }
+  for (const [index, { connectorPanelId }] of chatApps.entries()) {
+    if (
+      connectorPanelId &&
+      !panels.some((panel) => panel.id === connectorPanelId && panel.ui === 'components')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'chatApps', index, 'connectorPanelId'],
+        message: 'must name a components panel in this plugin'
+      })
+    }
   }
 }
 
@@ -173,6 +202,7 @@ export function validatePluginManifestContributions(
     identities.forEach((identity) => keybindingIdentities.add(identity))
   }
 
+  validateConnectorPanels(manifest.contributes, ctx)
   validatePluginStatusBarItems(manifest.contributes, ctx)
   const commands = new Map(manifest.contributes.commands.map((command) => [command.id, command]))
   for (const [index, command] of manifest.contributes.commands.entries()) {

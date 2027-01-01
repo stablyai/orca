@@ -22,6 +22,7 @@ import {
   pluginUnreachable
 } from './bot-plugin-card-face'
 import { PLUGIN_BRAND, pluginSetup } from './plugin-setup-request'
+import { PluginConnectorSlot } from './PluginConnectorSlot'
 import { usePluginWhoCanAsk } from './use-plugin-who-can-ask'
 
 /** An account of a chat app that a plugin connects. */
@@ -192,6 +193,15 @@ export function BotPluginChatCard({
             </div>
           </BotConnectorSection>
           {kind === 'unclaimed' ? null : <BotWhoCanAskInsetList bot={bot} service={people} />}
+          {app?.connectorPanelId && !bot.shareViewer && kind !== 'unclaimed' ? (
+            <PluginConnectorSlot
+              key={JSON.stringify([bot.hostId, bot.id, id, pluginKey, app.connectorPanelId])}
+              requestHostId={bot.hostId}
+              pluginKey={pluginKey}
+              contributionId={app.connectorPanelId}
+              title={app.name}
+            />
+          ) : null}
         </>
       }
     />
