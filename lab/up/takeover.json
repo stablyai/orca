@@ -1,23 +1,53 @@
 {
-  "note": "not counted: does main alone also bring back short histories, with output that fits",
-  "atOnce": 2,
-  "main": "8baae63730b525ce322d4a275eecab8f5111f410",
-  "fix": "97b70073d89851abc8e3326c55c9f731a1f858da",
-  "release": "v1.4.329",
+  "note": "counted: history kept when a terminal prints during the attach, rule in RULE.md",
+  "atOnce": 8,
+  "main": "3d109ab33f96bc0be6382bd8bb73f8e0a10cfa60",
+  "fix": "373aae7bf3a9f22032cc758ca43a96368ce76a51",
+  "release": "",
   "os": ["ubuntu-24.04", "windows-2025"],
-  "packages": "53036361147",
+  "packages": null,
   "rows": null,
-  "try": 11,
+  "try": 12,
   "trial": [
     {
       "os": "ubuntu-24.04",
-      "expect": 5,
-      "sessions": "60001 main:20:nolook:fit; 60002 main:20:nolook:fit; 60003 main:20:nolook:fit; 60004 main:20:nolook:fit; 60005 main:20:nolook:fit"
+      "expect": 6,
+      "sessions": "70001 fix:20:nolook:fit; 70002 main:20:nolook:fit; 70003 fix:20:nolook:fit; 70004 main:20:nolook:fit; 70005 fix:20:nolook:fit; 70006 main:20:nolook:fit"
     },
     {
       "os": "ubuntu-24.04",
-      "expect": 4,
-      "sessions": "61001 fix:20:nolook; 61002 main:20:nolook:fit; 61003 fix:20:nolook; 61004 main:20:nolook:fit"
+      "expect": 6,
+      "sessions": "70101 main:20:nolook:fit; 70102 fix:20:nolook:fit; 70103 main:20:nolook:fit; 70104 fix:20:nolook:fit; 70105 main:20:nolook:fit; 70106 fix:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 6,
+      "sessions": "70201 fix:20:nolook:fit; 70202 main:20:nolook:fit; 70203 fix:20:nolook:fit; 70204 main:20:nolook:fit; 70205 fix:20:nolook:fit; 70206 main:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 6,
+      "sessions": "70301 main:20:nolook:fit; 70302 fix:20:nolook:fit; 70303 main:20:nolook:fit; 70304 fix:20:nolook:fit; 70305 main:20:nolook:fit; 70306 fix:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 6,
+      "sessions": "71001 fix:20:nolook:fit; 71002 main:20:nolook:fit; 71003 fix:20:nolook:fit; 71004 main:20:nolook:fit; 71005 fix:20:nolook:fit; 71006 main:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 6,
+      "sessions": "71101 main:20:nolook:fit; 71102 fix:20:nolook:fit; 71103 main:20:nolook:fit; 71104 fix:20:nolook:fit; 71105 main:20:nolook:fit; 71106 fix:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 6,
+      "sessions": "71201 fix:20:nolook:fit; 71202 main:20:nolook:fit; 71203 fix:20:nolook:fit; 71204 main:20:nolook:fit; 71205 fix:20:nolook:fit; 71206 main:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 6,
+      "sessions": "71301 main:20:nolook:fit; 71302 fix:20:nolook:fit; 71303 main:20:nolook:fit; 71304 fix:20:nolook:fit; 71305 main:20:nolook:fit; 71306 fix:20:nolook:fit"
     }
   ],
   "diagnose": "1"

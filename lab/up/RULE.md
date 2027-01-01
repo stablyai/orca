@@ -559,3 +559,15 @@ First a trial of one round of the six mixed cells per system, not counted, becau
 
 Changed after the trial 53036361147 (one session per mixed cell, not counted; on Linux all six went through without a lost shell or a wrong line, Windows was still running): the lines are counted from before the
 reopening only. Every terminal prints 20 lines a second until the end, so the whole number grew with the length of a session, by 94 lines between sessions of the same kind, more than the 50 allowed.
+
+## History kept when a terminal prints during the attach (2026-12-31)
+
+main 3d109ab33f96 against main plus the fix 373aae7bf3a9, which doesn't contain the kept-output change. Sessions as above with output that fits (`fit`), 12 per build and system, alternating.
+
+Reason: main 8baae63730b brought back 6 terminals with about 1,900 to 2,000 lines instead of 5,050 in 3 of 7 Linux sessions.
+
+- PASS: in all 12 sessions of the fix every one of the 20 terminals has at least 4,900 unbroken lines up to its last one, no shell is dead and no line is repeated, misplaced or foreign.
+- FAIL: anything else in a finished session of the fix.
+- UNDECIDED, which is not a pass: fewer than 3 of main's 12 sessions show a short terminal, so the run could not have shown the fix working.
+
+Judged per system. A session that stops for a reason outside Orca is repeated once. No added rounds.
