@@ -70,6 +70,7 @@ export async function packBot(
     await discardChatFile(root, { id })
     throw error
   })
+  requireMove(packings.get(botId) === packing, 'changed')
   lastHomes.set(botId, { ...packed, move, copy, sessionIds })
   return { file: { id, ...file }, leftOut }
 }
