@@ -21,7 +21,6 @@ import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 
 type HostBots = {
   records: Pick<BotController, 'shareRoles'>
-  /** The state it keeps is read before the hello that says whether this is on. */
   connectorGitHubInstallations?: Pick<ConnectorGitHubInstallations, 'appUser'> | null
   getConnectorCloud: () => Pick<ConnectorCloud, 'cloudFeatures' | 'signedInAccount' | 'call'> | null
 }

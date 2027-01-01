@@ -49,20 +49,25 @@ export class ConnectorGitHubInstallations {
 
   /** For a hello: the signed-in account's installation ids, or none until the cloud has answered for it. */
   ids(): string[] {
+    return this.lastAnswer()?.ids ?? []
+  }
+
+  /** The app's own user, as the cloud last named it to the signed-in account. */
+  appUser(): GitHubAppUser | null {
+    return this.lastAnswer()?.app ?? null
+  }
+
+  /** What is known of the signed-in account now; asks again, without waiting, once it is old. */
+  private lastAnswer(): Known | null {
     const account = this.deps.account()
     if (!account) {
-      return []
+      return null
     }
     const known = this.known?.account === account ? this.known : null
     if (!known || this.now() - known.at >= STALE_MS) {
       void this.ask(account)
     }
-    return known?.ids ?? []
-  }
-
-  /** The app's own user, as the cloud last named it to the signed-in account. */
-  appUser(): GitHubAppUser | null {
-    return this.known?.account === this.deps.account() ? (this.known?.app ?? null) : null
+    return known
   }
 
   /**
