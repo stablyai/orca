@@ -314,7 +314,9 @@ async function claudeLogin(
   child.onData((data) => {
     output = sliceTailAtCodeUnitLimit(`${output}${data}`, 4000)
   })
-  const exited = new Promise<number>((resolve) => child.onExit(({ exitCode }) => resolve(exitCode)))
+  const exited = new Promise<{ exitCode: number; signal?: number }>((resolve) =>
+    child.onExit(resolve)
+  )
   const timer = setTimeout(() => child.kill(), SIGN_IN_TIMEOUT_MS)
   signal.addEventListener('abort', () => child.kill(), { once: true })
   if (signal.aborted) {
@@ -324,8 +326,8 @@ async function claudeLogin(
     clearTimeout(timer)
     void rm(dir, { recursive: true, force: true })
   })
-  // `claude mcp login` exits 0 once the browser has signed it in.
-  const finished = exited.then((code) => code === 0)
+  // `claude mcp login` exits 0 once the browser has signed it in; one killed by a signal reports 0 too.
+  const finished = exited.then((exit) => exit.exitCode === 0 && !exit.signal && !signal.aborted)
   if (!capture) {
     return { authorizationUrl: null, finished }
   }
@@ -335,8 +337,8 @@ async function claudeLogin(
     if (link) {
       return { authorizationUrl: link.trim(), finished }
     }
-    const code = await Promise.race([exited, delay(250).then(() => null)])
-    if (code !== null) {
+    const exit = await Promise.race([exited, delay(250).then(() => null)])
+    if (exit !== null) {
       const said = lastLine(redactBotToolText(output, servers))
       throw said === null
         ? new BotFailureError('toolClaudeSignInFailed', { name })

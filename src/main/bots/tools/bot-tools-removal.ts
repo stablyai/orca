@@ -4,7 +4,7 @@ import { access, rm } from 'node:fs/promises'
 import type { BotToolServer } from '#shared/bot-tools'
 import { assertBotHomePresent } from '../workspaces/bot-home'
 import { claudeUnmirrorArgs } from './bot-tools-claude'
-import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
+import { assertBotToolsWritable, changeBotToolServers, readBotToolServers } from './bot-tools-file'
 import {
   hasBotToolsCli,
   runBotToolsCli,
@@ -37,12 +37,16 @@ async function signOut(
     return
   }
   const cli = home
+  let keepSignIn = await signInShared(cli, server)
   if (endSignIns) {
-    // Another bot's unreadable tools file refuses the removal, so look before ending a sign-in.
-    await signInShared(cli, server)
+    // What can refuse the removal comes before a sign-in ends.
+    if (server) {
+      await assertBotToolsWritable(cli.folder)
+    }
     await endSignIns()
+    // Another bot may have got the tool meanwhile; a file broken by now leaves the earlier answer.
+    keepSignIn = await signInShared(cli, server).catch(() => keepSignIn)
   }
-  const keepSignIn = await signInShared(cli, server)
   if (cli.agent === 'claude') {
     if (
       await access(cli.signInFolder).then(
