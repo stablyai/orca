@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
@@ -29,6 +29,7 @@ import {
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
 import { crossWindowHandoffStagingScopeKey } from './worktree-creation-cross-window-input-sync'
+import { executeWorktreeCreation } from './worktree-creation-flow-execute'
 import { dispatchWorktreeCreationInOwnerWindow } from './worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeFromCrossWindowPayload } from './worktree-creation-flow-launch'
 
@@ -48,7 +49,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/runtime/window-ownership/window-ownership-created-elsewhere-toast', () => ({
-  dispatchCreatedWorkspaceAgentLaunch: mocks.dispatch
+  dispatchCreatedWorkspaceAgentLaunch: mocks.dispatch,
+  resolveCreatedWorkspaceOtherOwner: () => TARGET
 }))
 
 vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
@@ -188,6 +190,39 @@ afterEach(() => {
 })
 
 describe('cross-window worktree creation native chat handoff', () => {
+  it.each([
+    { outcome: 'hands the chat over without Setup', cancelled: false, launches: 1 },
+    { outcome: 'starts no chat once cancelled', cancelled: true, launches: 0 }
+  ])('waits for Setup to end, then $outcome', async ({ cancelled, launches }) => {
+    const creationId = 'cw-waits-for-setup'
+    const request = makeRequest({ executionHostId: 'local', quickPrompt: 'Read the config' })
+    const payloads: OwnershipWorktreeCreationLaunchPayload[] = []
+    const setupEnd = Promise.withResolvers<{ started: boolean }>()
+    const runSetupBeforeChat = vi.fn(() => setupEnd.promise)
+    vi.stubGlobal('window', { api: { worktrees: { runSetupBeforeChat } } })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    seedWorktreeStore(makePending(creationId, request))
+    useAppStore.setState({
+      createWorktree: async () => ({
+        worktree: makeWorktree({ id: WT_ID, repoId: REPO_ID, path: '/repo/feature' }),
+        setup: { runnerScriptPath: '/repo/setup.sh', envVars: {}, waitForAgentStartup: true }
+      })
+    })
+    installTwoWindowDispatchMock({ onLaunchPayload: (payload) => payloads.push(payload) })
+    installOwnerWindowTabStub({ sessionId: 'session-1', tabId: 'chat-1', onPlan: () => {} })
+
+    const creation = executeWorktreeCreation(creationId, request)
+    await vi.waitFor(() => expect(runSetupBeforeChat).toHaveBeenCalledOnce())
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+    if (cancelled) {
+      useAppStore.getState().removePendingWorktreeCreation(creationId)
+    }
+    setupEnd.resolve({ started: true })
+    await creation
+
+    expect(payloads.map(({ setup }) => setup)).toEqual(Array(launches).fill(undefined))
+  })
+
   it('detaches owner-private staged files on failure without touching creator drafts or browser files', async () => {
     const creationId = 'cw-failed-cleanup'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)
