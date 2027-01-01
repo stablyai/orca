@@ -1,3 +1,5 @@
+import { assertExplicitParentBeforeCheckout } from '../../../runtime/workspaces/lineage/runtime-project-lineage'
+import { appendLineageDiagnosticComment } from '../../../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
 import { resolveTaskFolderForCheckout } from '../../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import type { BroadcastableWindow } from '../../../host/full-window-broadcast-port'
@@ -51,6 +53,7 @@ import { prepareLocalCreateSetup } from './local-create-setup'
 import { startLocalCreateTerminals } from './local-create-terminals'
 import { buildLocalCreateResult } from './local-create-result'
 import {
+  desktopParentOrigin,
   assertAttachableParentWorkspace,
   assertCreatableCrossStoreParent,
   recordWorkspaceLineageForCreatedWorktree
@@ -94,18 +97,36 @@ async function performLocalWorktreeCreate(
   request: LocalWorktreeCreateRequest,
   { pathClaim, rearm, onWorkspaceCreated }: LocalCreateRun
 ): Promise<CreateWorktreeResult> {
-  const { args, repo, store, runtime, timing } = request
+  const { repo, store, runtime, timing } = request
+  let { args } = request
+  const restricted = store.getSettings().workspaceLineagePolicy === 'same-project'
+  const resolveParent = () =>
+    runtime.parts.projects.resolveLineageForWorktreeCreate(
+      {
+        parentWorkspace: args.parentWorkspace,
+        ...desktopParentOrigin(args),
+        crossStoreParent: args.crossStoreParent,
+        comment: args.comment
+      },
+      repo
+    )
+  const policyLineage = restricted ? await resolveParent() : undefined
+  if (policyLineage) {
+    args = { ...args, comment: appendLineageDiagnosticComment(args.comment, policyLineage) }
+  }
+  request = { ...request, args }
   // Why: no await without a ref, so the common create keeps its synchronous probe start.
   if (args.crossStoreParent !== undefined) {
     await assertCreatableCrossStoreParent(runtime, args.crossStoreParent)
   }
   // A task id in the note names the parent here, as it does for every other create path.
-  const noteLineage =
+  const resolveNoteLineage = async () =>
     args.comment && !args.parentWorkspace && !args.crossStoreParent
       ? await runtime.parts.projects
           .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
           .catch(() => undefined)
       : undefined
+  let noteLineage = policyLineage ?? (args.comment ? await resolveNoteLineage() : undefined)
   const create = openLocalWorktreeCreate(request)
 
   const { username, branchSettings, chosenBase, taskFolderWorkspaceRoot } =
@@ -166,6 +187,15 @@ async function performLocalWorktreeCreate(
   const worktreePath = taskFolderPlan
     ? joinPath(name.worktreePath, taskFolderPlan.anchor.segment)
     : name.worktreePath
+  // The policy may have been enabled while we fetched the base.
+  if (
+    !restricted &&
+    (args.parentWorkspace || args.crossStoreParent) &&
+    store.getSettings().workspaceLineagePolicy === 'same-project'
+  ) {
+    noteLineage = await resolveParent()
+  }
+  assertExplicitParentBeforeCheckout(store, repo, noteLineage)
   // Why: the catalog watcher can publish the checkout mid-create; the renderer must not seed it a shell yet.
   emitLocalCreateProgress(create, 'creating', {
     worktreeId: composeWorktreeId(repo.id, worktreePath)

@@ -76,7 +76,7 @@ const labelOf = (store: RuntimeStore, id: string, hostId?: ExecutionHostId): str
 }
 
 export function assertNoLiveChildWorkerForRuntime(
-  store: RuntimeStore | null,
+  ownerStore: RuntimeStore | null,
   ptys: Iterable<RuntimePtyWorktreeRecord>,
   getHandles: (ptyId: string) => readonly string[],
   handleRecords: ReadonlyMap<string, { readonly ptyId: string | null }>,
@@ -84,7 +84,7 @@ export function assertNoLiveChildWorkerForRuntime(
   targetIds: string | readonly string[],
   hostId?: ExecutionHostId
 ): void {
-  if (!store) {
+  if (!ownerStore) {
     return
   }
   const byKey = new Map(
@@ -92,11 +92,13 @@ export function assertNoLiveChildWorkerForRuntime(
       const isFolder = parseWorkspaceKey(id)?.type === 'folder'
       const owner = isFolder
         ? undefined
-        : (hostId ?? parseExecutionHostId(store.getWorktreeMeta(id)?.hostId)?.id)
+        : (hostId ?? parseExecutionHostId(ownerStore.getWorktreeMeta(id)?.hostId)?.id)
       // Folder UUIDs are unique across hosts and explicitly allow cross-host child checkouts.
       return [normKey(workspaceKeyOfRow(id)), { id, isFolder, owner, fence: fenceFor(owner) }]
     })
   )
+  const store =
+    ownerStore.parts?.metadata?.savedLineageReader?.({ skipMalformed: true }) ?? ownerStore
   let foldedTargetChildren: Map<string, LineageEdge> | null = null
   const getFoldedTargetChildren = (): Map<string, LineageEdge> => {
     if (foldedTargetChildren) {
@@ -180,16 +182,16 @@ export function assertNoLiveChildWorkerForRuntime(
     const parent = parseWorkspaceKey(lineage.parentWorkspaceKey)
     const targetInst = target.isFolder
       ? undefined
-      : (metaFor(store, target.id, target.owner)?.instanceId ??
+      : (metaFor(ownerStore, target.id, target.owner)?.instanceId ??
         (parent?.type === 'worktree'
-          ? metaFor(store, parent.worktreeId, target.owner)?.instanceId
+          ? metaFor(ownerStore, parent.worktreeId, target.owner)?.instanceId
           : undefined))
     const childOwner: ExecutionHostId | undefined = pty.connectionId
       ? toSshExecutionHostId(pty.connectionId)
       : pty.ptyId.startsWith('remote:')
         ? undefined
         : LOCAL_EXECUTION_HOST_ID
-    const childInst = metaFor(store, lineage.childId, childOwner)?.instanceId
+    const childInst = metaFor(ownerStore, lineage.childId, childOwner)?.instanceId
     if (
       (lineage.parentInstanceId && targetInst && lineage.parentInstanceId !== targetInst) ||
       (lineage.childInstanceId && childInst && lineage.childInstanceId !== childInst)
@@ -238,7 +240,7 @@ export function assertNoLiveChildWorkerForRuntime(
       continue
     }
     throw new LiveChildWorkerRemovalRefusalError(
-      `Cannot remove ${labelOf(store, hit.target.id, hit.target.owner)}: child workspace ${labelOf(store, hit.childId, hit.childOwner)} has a running worker (task ${row.task_id}). Stop the worker or wait for it to finish, then retry.`
+      `Cannot remove ${labelOf(ownerStore, hit.target.id, hit.target.owner)}: child workspace ${labelOf(ownerStore, hit.childId, hit.childOwner)} has a running worker (task ${row.task_id}). Stop the worker or wait for it to finish, then retry.`
     )
   }
 }

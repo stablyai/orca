@@ -89,7 +89,7 @@ export async function readPairedFolderChildren(
             .callOrchestrationWorkerServer(
               environmentId,
               'worktree.lineageList',
-              undefined,
+              { cleanupParentInstallationId: own },
               PAIRED_READ_TIMEOUT_MS,
               undefined,
               { readyOnly: true }

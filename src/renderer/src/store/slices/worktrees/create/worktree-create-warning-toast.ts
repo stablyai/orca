@@ -1,3 +1,6 @@
+import { translate } from '@/i18n/i18n'
+import { localizeProjectLineageMessage } from '#shared/workspace-lineage-policy'
+import type { WorktreeLineageWarning } from '#shared/worktree/lineage-types'
 import { toast } from 'sonner'
 import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
@@ -12,5 +15,11 @@ export function showWorktreeCreateWarningToast(
     : result.warning
   if (warning) {
     toast.warning(localizeWslDistroHoldText(warning))
+  }
+}
+
+export function showLineageWarnings(warnings: readonly WorktreeLineageWarning[]): void {
+  for (const diagnostic of warnings) {
+    toast.warning(localizeProjectLineageMessage(diagnostic.message, translate))
   }
 }

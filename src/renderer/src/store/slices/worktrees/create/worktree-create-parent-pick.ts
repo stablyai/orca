@@ -249,7 +249,8 @@ function parentLabel(state: AppState, parent: WorktreeCreateParentPick): string 
 
 export function notifyWorktreeParentDropped(
   state: AppState,
-  parent: WorktreeCreateParentPick
+  parent: WorktreeCreateParentPick,
+  reason?: string
 ): void {
   const parentDisplayName = parentLabel(state, parent)
   toast.warning(
@@ -264,10 +265,12 @@ export function notifyWorktreeParentDropped(
           'Created without nesting under the selected parent'
         ),
     {
-      description: translate(
-        'auto.store.slices.worktrees.createdWithoutParentNestingDetail',
-        'The parent workspace was no longer available. You can set it from the workspace menu.'
-      )
+      description:
+        reason ??
+        translate(
+          'auto.store.slices.worktrees.createdWithoutParentNestingDetail',
+          'The parent workspace was no longer available. You can set it from the workspace menu.'
+        )
     }
   )
 }

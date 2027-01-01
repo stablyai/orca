@@ -29553,6 +29553,7 @@
     "keepLastCommit": "To keep its last known commit, create a new branch at {{head}}."
   },
   "worktree": {
+    "sameProjectRequired": "The workspace host requires a parent with a confirmed project in the same store.",
     "setupTrust": {
       "createdBranchSkipped": "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved.",
       "runFailed": "Could not start setup.",
@@ -29677,7 +29678,9 @@
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
       "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
-    }
+    },
+    "projectParentConflict": "Parent and child must have the same confirmed project identity. Choose a parent in this project, or use --no-parent.",
+    "projectRootWarning": "The workspace is at the root because Orca could not confirm that both workspaces belong to the same project."
   },
   "projectBoard": {
     "noColumnField": "This board view has no single-select or iteration field to group by, so Orca is listing items instead.",

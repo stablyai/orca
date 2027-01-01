@@ -1,3 +1,6 @@
+import { resolveWorkerTaskCandidate } from './runtime-worker-created-lineage'
+import { savedInstanceIdReader } from './saved-lineage-reads'
+import { getWorkspaceLineagePolicy } from '#shared/workspace-lineage-policy'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import {
   isCrossStoreInferredSource,
@@ -28,7 +31,11 @@ import type {
 } from '../catalog/workspace-selector-candidates'
 import { readStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { assertParentInAnotherStore } from './cross-store-parent-store-check'
-import { savedInstanceIdReader } from './saved-lineage-reads'
+import {
+  enforceCreateLineageHostBoundary,
+  admitProject,
+  validateProjectParent
+} from './runtime-project-lineage'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from './runtime-lineage-error'
 import { readHostBotWorkspacePlace } from '../../../bots/workspaces/bot-workspace-place'
@@ -37,7 +44,6 @@ import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   formatAmbiguousCwdParentMessage,
-  enforceCreateLineageHostBoundary,
   resolveRuntimeWorktreeCreateLineage,
   type ResolvedWorkspaceParent,
   type WorktreeLineageCandidate,
@@ -77,9 +83,12 @@ export class RuntimeWorktreeLineageController {
 
   async resolveCreate(
     input?: WorktreeLineageInput,
-    childHostId?: ExecutionHostId
+    childHostId?: ExecutionHostId,
+    childProjectId?: string
   ): Promise<WorktreeLineageResolution> {
     const resolution = await resolveRuntimeWorktreeCreateLineage(input, {
+      restrictProjects:
+        getWorkspaceLineagePolicy(this.deps.getStore()?.getSettings?.()) === 'same-project',
       resolveParent: (selector) => this.resolveParent(selector),
       // An opted-in explicit parent is classified by its real kind; older requests stay repo-only.
       resolveWorktreeParent: (selector) =>
@@ -100,9 +109,6 @@ export class RuntimeWorktreeLineageController {
         }
       }
     })
-    if (resolution.kind === 'crossStore') {
-      await assertParentInAnotherStore(resolution.parent, () => this.readStoreInstallationId())
-    }
     const retained = enforceCreateLineageHostBoundary(resolution, childHostId)
     if (
       retained.kind === 'lineage' &&
@@ -111,16 +117,26 @@ export class RuntimeWorktreeLineageController {
     ) {
       throw new RuntimeLineageError(LINEAGE_PARENT_AMBIGUOUS, formatAmbiguousCwdParentMessage())
     }
+    const admitted = admitProject(
+      this.deps.getStore(),
+      retained,
+      input,
+      childHostId,
+      childProjectId
+    )
+    if (admitted.kind === 'crossStore') {
+      await assertParentInAnotherStore(admitted.parent, () => this.readStoreInstallationId())
+    }
     const ctx = input?.orchestrationContext
     return ctx?.taskId
       ? {
-          ...retained,
+          ...admitted,
           orchestrationProvenance: {
             taskId: ctx.taskId,
             ...(ctx.orchestrationRunId ? { orchestrationRunId: ctx.orchestrationRunId } : {})
           }
         }
-      : retained
+      : admitted
   }
 
   /** Durable bot ownership of an actor running in `workspaceId`; overridden by `BotWorktreeLineageController`. */
@@ -212,7 +228,12 @@ export class RuntimeWorktreeLineageController {
     const parsed = parseWorkspaceKey(rawSelector)
     const candidate = await this.deps.resolveWorkspace(
       parsed?.type === 'worktree' ? `id:${parsed.worktreeId}` : selector,
-      { matchFolders: options.matchFolders, anyFolderHost: true }
+      {
+        matchFolders: options.matchFolders,
+        anyFolderHost: true,
+        readOnlyAdmission:
+          getWorkspaceLineagePolicy(this.deps.getStore()?.getSettings?.()) === 'same-project'
+      }
     )
     return candidate.kind === 'worktree'
       ? worktreeParent(candidate.worktree)
@@ -226,7 +247,10 @@ export class RuntimeWorktreeLineageController {
 
   /** Repo-backed only, as older requests meant. */
   async resolveWorktreeParent(selector: string): Promise<ResolvedWorkspaceParent> {
-    const candidate = await this.deps.resolveWorkspace(selector)
+    const candidate = await this.deps.resolveWorkspace(selector, {
+      readOnlyAdmission:
+        getWorkspaceLineagePolicy(this.deps.getStore()?.getSettings?.()) === 'same-project'
+    })
     if (candidate.kind !== 'worktree') {
       throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
@@ -244,6 +268,10 @@ export class RuntimeWorktreeLineageController {
       )
     }
     const store = this.deps.getStore()
+    if (validateProjectParent(store, child, parent)) {
+      return
+    }
+
     let readSavedInstanceId: ((id: string) => string | undefined) | undefined
     // Reparent invalidates the resolved cache; saved metadata must cover intermediate nodes or longer loops escape detection.
     const instanceIdOf = (id: string): string | undefined => {
@@ -284,24 +312,7 @@ export class RuntimeWorktreeLineageController {
   }
 
   async resolveTaskCandidate(taskId: string): Promise<WorktreeLineageCandidate | null> {
-    const db = this.deps.getDb()
-    const dispatch = db?.dispatches.getDispatchContext(taskId)
-    const handle =
-      dispatch?.assignee_handle ?? db?.tasks.getTask(taskId)?.created_by_terminal_handle
-    if (!handle) {
-      return null
-    }
-    try {
-      const terminal = await this.deps.showTerminal(handle)
-      return {
-        source: 'orchestration-context',
-        // As for the caller's own terminal: a task made in a folder workspace names that folder.
-        parent: await this.resolveParent(`id:${terminal.worktreeId}`),
-        taskId
-      }
-    } catch {
-      return null
-    }
+    return resolveWorkerTaskCandidate(taskId, this.deps, (id) => this.resolveParent(id))
   }
 
   async listWorktreeLineage(): Promise<Record<string, WorktreeLineage>> {

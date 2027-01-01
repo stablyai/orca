@@ -251,6 +251,9 @@ export function buildLocalWorktreeCreateArgs(
       ? { companionSetupApprovals: request.companionSetupApprovals }
       : {}),
     ...sharedCreateFields(request, attempt),
+    ...(attempt.crossStoreParentInferredFrom === 'active-workspace'
+      ? { crossStoreParentInferredFrom: 'active-workspace' as const }
+      : {}),
     ...(request.startup ? { startup: request.startup } : {}),
     ...(request.creationId ? { creationId: request.creationId } : {})
   }

@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
-import { buildCrossStoreParentRef } from '../metadata/cross-store-parent-ref'
+import { buildCrossStoreParentRef, CrossStorePolicyError } from '../metadata/cross-store-parent-ref'
 import type { WorktreeCreateParentPick } from './worktree-create-parent-pick'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { CrossStoreInferredSource, CrossStoreParentRef } from '#shared/worktree/lineage-types'
@@ -27,25 +27,24 @@ export async function resolveCreateCrossStoreParent(
     pick: WorktreeCreateParentPick
     requestedParentWorktreeId: string | undefined
     note: string | undefined
-    warnParentDropped: () => void
+    warnParentDropped: (reason?: string) => void
   }
 ): Promise<Partial<InferredNoteParent>> {
   const { pick } = create
   if (pick.crossStoreParentRow) {
     try {
-      return {
-        crossStoreParent: await buildCrossStoreParentRef(
-          state,
-          statuses,
-          target,
-          pick.crossStoreParentRow
-        )
-      }
+      return await buildCrossStoreParentRef(
+        state,
+        statuses,
+        target,
+        pick.crossStoreParentRow,
+        pick.crossStoreParentIsActiveFolder
+      )
     } catch (error) {
       if (!pick.crossStoreParentIsActiveFolder) {
         throw error
       }
-      create.warnParentDropped()
+      create.warnParentDropped(error instanceof CrossStorePolicyError ? error.message : undefined)
       return {}
     }
   }
@@ -121,6 +120,7 @@ export function withoutRefusedInferredParent<T extends Partial<InferredNoteParen
   error: unknown
 ): Omit<T, keyof InferredNoteParent> | null {
   if (
+    attempt.crossStoreParentInferredFrom === 'active-workspace' ||
     !attempt.crossStoreParentInferredFrom ||
     !(error instanceof RuntimeRpcCallError && error.code.startsWith('LINEAGE_'))
   ) {

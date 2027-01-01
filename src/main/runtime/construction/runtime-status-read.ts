@@ -1,3 +1,4 @@
+import { getWorkspaceLineagePolicy } from '#shared/workspace-lineage-policy'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
@@ -85,6 +86,7 @@ export function readRuntimeStatus(
     worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
     ...windowsProcessStartTimeStatus(),
     hostPlatform: process.platform,
+    workspaceLineagePolicy: getWorkspaceLineagePolicy(settings),
     machineName: host.readMachineName(),
     ...(window.headlessServer
       ? ({ headlessServer: true as const } satisfies AddedReplyField<

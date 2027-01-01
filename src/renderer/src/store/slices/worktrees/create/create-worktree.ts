@@ -1,4 +1,7 @@
-import { showWorktreeCreateWarningToast } from './worktree-create-warning-toast'
+import {
+  showWorktreeCreateWarningToast,
+  showLineageWarnings
+} from './worktree-create-warning-toast'
 import { reviewSetupTrustMismatch, warnSetupNotChecked } from './created-worktree-setup-trust'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
@@ -111,12 +114,12 @@ export function createCreateWorktree(
         options?.submittedActiveWorkspace
       )
       let warnedParentDropped = false
-      const warnParentDroppedOnce = (): void => {
+      const warnParentDroppedOnce = (reason?: string): void => {
         if (warnedParentDropped) {
           return
         }
         warnedParentDropped = true
-        notifyWorktreeParentDropped(get(), parent)
+        notifyWorktreeParentDropped(get(), parent, reason)
       }
       if (parent.staleBeforeCreate) {
         warnParentDroppedOnce()
@@ -164,7 +167,9 @@ export function createCreateWorktree(
             target,
             pickClientWorktreeCreateSettings(get().settings)
           )
-          if (lostRequestedParent(outcome, parent, target)) {
+          if (outcome.result.warnings?.length) {
+            showLineageWarnings(outcome.result.warnings)
+          } else if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()
           }
           const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)

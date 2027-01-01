@@ -66,6 +66,8 @@ export class Store {
     this.parts.preferences.updateSettings(...args)
   readonly updateSettingsAndFlush: Preferences['updateSettingsAndFlush'] = (...args) =>
     this.parts.preferences.updateSettingsAndFlush(...args)
+  readonly onSettingsApplied: Preferences['onSettingsApplied'] = (...args) =>
+    this.parts.preferences.onSettingsApplied(...args)
   readonly onSettingsChanged: Preferences['onSettingsChanged'] = (...args) =>
     this.parts.preferences.onSettingsChanged(...args)
   readonly getUI: Preferences['getUI'] = (...args) => this.parts.preferences.getUI(...args)

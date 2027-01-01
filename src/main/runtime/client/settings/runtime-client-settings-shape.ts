@@ -155,6 +155,7 @@ export function runtimeClientSettingsUpdateMovesWorktreeRoots(
   updates: RuntimeClientSettingsUpdate
 ): boolean {
   return (
+    updates.workspaceLineagePolicy !== undefined ||
     updates.worktreeVisibilityDefaults !== undefined ||
     updates.nestWorkspaces !== undefined ||
     updates.workspaceDir !== undefined

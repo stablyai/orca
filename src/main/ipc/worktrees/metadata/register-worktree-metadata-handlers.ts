@@ -62,6 +62,16 @@ export function registerWorktreeMetadataHandlers(
       ) {
         return null
       }
+      if (
+        store.getSettings().workspaceLineagePolicy === 'same-project' &&
+        ['projectId', 'hostId', 'projectHostSetupId', 'instanceId', 'identity'].some((key) =>
+          Object.hasOwn(args.updates, key)
+        )
+      ) {
+        throw new Error(
+          'Workspace ownership is assigned by the host project setup, not metadata updates.'
+        )
+      }
       const validatedUpdates = normalizeLinkedWorkItemFields(args.updates)
       const updates =
         validatedUpdates.displayName !== undefined
@@ -152,9 +162,14 @@ export function registerWorktreeMetadataHandlers(
         worktreeId: string
         parentWorktreeId?: string
         noParent?: boolean
+        handoverId?: string
         ifParentWorkspace?: string
       }
     ) => {
+      const handover =
+        typeof args.handoverId === 'string' && args.handoverId
+          ? { handoverId: args.handoverId }
+          : {}
       const condition =
         typeof args.ifParentWorkspace === 'string'
           ? { ifParentWorkspace: args.ifParentWorkspace }
@@ -164,9 +179,9 @@ export function registerWorktreeMetadataHandlers(
         {
           lineage:
             args.noParent === true
-              ? { noParent: true, ...condition }
+              ? { noParent: true, ...handover, ...condition }
               : args.parentWorktreeId
-                ? { parentWorktree: `id:${args.parentWorktreeId}`, ...condition }
+                ? { parentWorktree: `id:${args.parentWorktreeId}`, ...handover, ...condition }
                 : undefined
         },
         OWNER_RPC_CALLER_SCOPE

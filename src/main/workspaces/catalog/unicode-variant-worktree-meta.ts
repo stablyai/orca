@@ -220,6 +220,29 @@ export function adoptUnicodeVariantWorktreeMeta(
   return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators
 }
 
+export function unicodeVariantWorktreeIds(
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  storedIds: Iterable<string>
+): Map<string, string | null> {
+  // Identity key -> listed id; null when Git lists two spellings of one path.
+  const listedIdByKey = new Map<string, string | null>()
+  for (const row of gitWorktrees) {
+    const listedId = composeWorktreeId(repo.id, row.path)
+    const key = worktreeIdentityKey(listedId)
+    listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
+  }
+  // Listed id -> the one stale id spelled differently; null when several are.
+  const staleIdByListedId = new Map<string, string | null>()
+  for (const id of storedIds) {
+    const listedId = listedIdByKey.get(worktreeIdentityKey(id))
+    if (listedId && listedId !== id) {
+      staleIdByListedId.set(listedId, staleIdByListedId.has(listedId) ? null : id)
+    }
+  }
+  return staleIdByListedId
+}
+
 /** Pre-#51828 NFD keys (#51798). Adopts a time-bounded batch per turn across all repos listed in
  *  it; later turns finish the rest. */
 function adoptUnicodeSpellings(
@@ -256,22 +279,8 @@ function adoptUnicodeSpellings(
   if (start > turn.deadline) {
     return false
   }
-  // Identity key -> listed id; null when Git lists two spellings of one path.
-  const listedIdByKey = new Map<string, string | null>()
-  for (const row of gitWorktrees) {
-    const listedId = composeWorktreeId(repo.id, row.path)
-    const key = worktreeIdentityKey(listedId)
-    listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
-  }
-  // Listed id -> the one stale id spelled differently; null when several are.
-  const staleIdByListedId = new Map<string, string | null>()
   const storedIds = turnMetaIds(turn, store, repo)
-  for (const id of storedIds) {
-    const listedId = listedIdByKey.get(worktreeIdentityKey(id))
-    if (listedId && listedId !== id) {
-      staleIdByListedId.set(listedId, staleIdByListedId.has(listedId) ? null : id)
-    }
-  }
+  const staleIdByListedId = unicodeVariantWorktreeIds(repo, gitWorktrees, storedIds)
   const pending = progress.pendingNonAsciiMetaByRepo.get(repo.id)
   let adopted = false
   for (const [listedId, staleId] of staleIdByListedId) {

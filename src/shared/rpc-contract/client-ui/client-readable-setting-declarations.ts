@@ -47,6 +47,7 @@ function declared<K extends string, const LeftOut extends boolean>(
  * `RuntimeClientSettingsController.get()` instead.
  */
 export const CLIENT_READABLE_SETTINGS = {
+  workspaceLineagePolicy: { read: (saved) => saved ?? 'any-project' },
   agentStatusHooksEnabled: ON_UNLESS_OFF,
   claudeSubagentNavigationEnabled: ON_UNLESS_OFF,
   // Phones honor this Copy option; a host too old to send it means on (#19770).

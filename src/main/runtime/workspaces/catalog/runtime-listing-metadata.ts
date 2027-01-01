@@ -5,17 +5,24 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WitnessedRuntimeWorktreeScan } from './runtime-witnessed-worktree-scan'
 import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  peekWorktreeMetaForRepo,
+  readWorktreeMetaForHost
+} from '../../../persistence/host-qualified-worktree-meta'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export function readRuntimeWorktreeMetadata(
   store: RuntimeStore,
   repo: Repo,
   worktreeId: string,
-  repoOwnerCount?: number
+  repoOwnerCount?: number,
+  readOnlyAdmission = false
 ): WorktreeMeta | undefined {
+  const row = readOnlyAdmission
+    ? peekWorktreeMetaForRepo(store, worktreeId, repo)
+    : readWorktreeMetaForHost(store, worktreeId, getRepoExecutionHostId(repo))
   return (
-    readWorktreeMetaForHost(store, worktreeId, getRepoExecutionHostId(repo)) ??
+    row ??
     getRepoOwnedWorktreeMeta(
       repo,
       worktreeId,

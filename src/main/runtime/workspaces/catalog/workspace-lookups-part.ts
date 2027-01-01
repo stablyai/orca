@@ -227,8 +227,20 @@ export class WorkspaceLookupsPart implements Lookups {
     return managedWorktreeDetails(this.deps.host.store, worktree)
   }
 
-  listCrossStoreLineage() {
-    return this.deps.host.store?.getAllCrossStoreWorkspaceLineage() ?? {}
+  listCrossStoreLineage(cleanupParentInstallationId?: string) {
+    const store = this.deps.host.store
+    // Cleanup needs saved children of this caller's store even when the sidebar hides them.
+    if (cleanupParentInstallationId) {
+      const saved = store?.parts?.metadata?.getLineageForPruning?.()
+      if (saved) {
+        return Object.fromEntries(
+          Object.entries(saved.crossStoreLineage).filter(
+            ([, link]) => link.parent.installationId === cleanupParentInstallationId
+          )
+        )
+      }
+    }
+    return store?.getAllCrossStoreWorkspaceLineage() ?? {}
   }
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {

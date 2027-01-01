@@ -21,6 +21,7 @@ import type { WorkspaceLifecycleQueue } from '../../workspaces/lifecycle/workspa
 
 // The settings the visibility filter reads: the defaults, and the layouts that classify a checkout.
 const VISIBILITY_SETTINGS = [
+  'workspaceLineagePolicy',
   'worktreeVisibilityDefaults',
   'workspaceDir',
   'nestWorkspaces',
@@ -97,6 +98,15 @@ export class WorkspaceRowsProducer {
       },
       { consumesTerminalSideEffects: false }
     )
+    // Failed durable writes restore settings without scheduling another save.
+    sources.store?.onSettingsApplied?.((previous, next) => {
+      if (
+        previous.workspaceLineagePolicy !== next.workspaceLineagePolicy &&
+        this.visibilitySettingsChanged()
+      ) {
+        this.revision.bump({ urgent: true })
+      }
+    })
     // Folder workspace and lineage writes are catalog saves.
     sources.store?.onStateWritten?.((domains, options) => {
       if (options?.onlyExternalConversationLinks) {

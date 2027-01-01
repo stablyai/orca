@@ -16,13 +16,18 @@ export type WorktreeLineageCaptureSource =
 /** The caller's own context that implied a parent for a create on another machine. */
 export type CrossStoreInferredSource = Extract<
   WorktreeLineageCaptureSource,
-  'env-workspace' | 'terminal-context' | 'cwd-context' | 'orchestration-context'
+  | 'env-workspace'
+  | 'terminal-context'
+  | 'cwd-context'
+  | 'orchestration-context'
+  | 'active-workspace'
 >
 
 export function isCrossStoreInferredSource(
   source: WorktreeLineageCaptureSource
 ): source is CrossStoreInferredSource {
   return (
+    source === 'active-workspace' ||
     source === 'env-workspace' ||
     source === 'terminal-context' ||
     source === 'cwd-context' ||

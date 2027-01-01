@@ -1,6 +1,10 @@
 import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { BACKEND_OUTCOME_UNKNOWN_MESSAGE } from '#shared/backend/backend-document-ipc'
 import { translate } from '../../i18n/i18n'
+import {
+  localizeProjectLineageMessage,
+  PROJECT_LINEAGE_CONFLICT_MESSAGE
+} from '#shared/workspace-lineage-policy'
 import type { Translate } from '../../i18n/use-translate'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
@@ -87,6 +91,8 @@ export function unwrapIpcErrorMessage(
     return outcomeUnknownText(t)
   }
   switch (unwrapped) {
+    case PROJECT_LINEAGE_CONFLICT_MESSAGE:
+      return localizeProjectLineageMessage(unwrapped, t)
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
     case OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL:

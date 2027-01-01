@@ -69,6 +69,11 @@ export async function handleSettingsSet(
   }
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
+  // A rejected durable mutation freezes later saves. Reject malformed IPC input before it starts.
+  const policy = sanitizedArgs.workspaceLineagePolicy
+  if (policy !== undefined && policy !== 'any-project' && policy !== 'same-project') {
+    throw new Error('Invalid workspace lineage policy.')
+  }
   const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
@@ -209,6 +214,7 @@ export async function handleSettingsSet(
     }
   } else if (
     hooks ||
+    'workspaceLineagePolicy' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {
