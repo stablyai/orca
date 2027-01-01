@@ -1,5 +1,5 @@
 import { Activity, Edit3, PowerOff, RefreshCw, SquareTerminal } from 'lucide-react-native'
-import type { ExecutionHostId } from '../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ActionSheetAction } from './components/sheets/ActionSheetModal'
 import type { ConnectionState } from './transport/connection/connection-state'
 import type { HostProfile } from './host-catalog/host-profile'
