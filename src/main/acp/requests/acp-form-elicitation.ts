@@ -208,13 +208,13 @@ function confirmPresentation(message: string): AcpRequestPresentation {
   return {
     body: {
       kind: 'approval',
-      title: 'The agent is asking for your OK',
+      title: 'Approve this action?',
       ...(message.trim() ? { description: message } : {}),
       personOnly: true,
       detail: null,
       options: [
-        { id: 'accept', label: 'Accept', intent: 'allow_once' },
-        { id: 'decline', label: 'Decline', intent: 'reject_once' }
+        { id: 'accept', label: 'Allow', intent: 'allow_once' },
+        { id: 'decline', label: 'Deny', intent: 'reject_once' }
       ],
       resolution: pendingAcpResolution
     },
@@ -228,7 +228,7 @@ function confirmPresentation(message: string): AcpRequestPresentation {
       if (response.kind === 'option' && response.optionId === 'decline') {
         return { action: 'decline' }
       }
-      throw new AcpRpcError(-32602, 'The request takes Accept or Decline')
+      throw new AcpRpcError(-32602, 'Permission answer must select an offered option')
     }
   }
 }
