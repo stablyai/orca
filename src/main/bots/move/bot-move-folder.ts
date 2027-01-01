@@ -324,16 +324,17 @@ export async function unpackBotFolder(
       const at = placeOf(path)
       const output = at && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
       if (output) {
-        const source = same ? await keptFile(earlier, path, { size, mtime }) : input
+        let kept: FileHandle | undefined
         try {
+          kept = same && (await keptFile(earlier, path, { size, mtime }))
           for (let done = 0; done < size; done += PIECE) {
-            await output.writeFile(await read(start + done, Math.min(PIECE, size - done), source))
+            await output.writeFile(await read(start + done, Math.min(PIECE, size - done), kept))
           }
           await output.utimes(new Date(mtime), new Date(mtime))
           await output.sync()
         } finally {
           await output.close()
-          await (same && source.close())
+          await kept?.close()
         }
       } else if (at) {
         leave(path)
