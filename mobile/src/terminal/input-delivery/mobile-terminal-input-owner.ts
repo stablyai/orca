@@ -54,6 +54,8 @@ export type Owner = {
   preparation?: AbortController
   failed: boolean
   canceled?: boolean
+  // Set once a multi-chunk bracketed paste start leaves the phone until its close frame lands or is sent on failure.
+  bracketedPasteOpen?: boolean
   latencyMs?: number
   baselineMs?: number
   lastScrollSentAt?: number

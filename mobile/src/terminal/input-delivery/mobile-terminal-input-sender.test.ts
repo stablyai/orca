@@ -214,3 +214,80 @@ it('sends nothing to a terminal whose question just came up, then says which one
     ['b', digest, null]
   ])
 })
+
+it('sends BRACKETED_PASTE_END once when a multi-chunk paste ack times out, and skips it when chunk 0 was refused', async () => {
+  const sent: Array<{ text: string; seq?: number }> = []
+  let mode: 'timeout-first' | 'refuse-first' | 'timeout-second' = 'timeout-first'
+  const host = {
+    getState: () => 'connected',
+    getLastConnectedAt: () => 1,
+    sendRequest: async (
+      method: string,
+      params: { text?: string; inputSequence?: { sessionId: string; seq: number } },
+      options?: { beforeSend?: () => void }
+    ) => {
+      if (method === 'terminal.openInputSession') {
+        return { id: 'o', ok: true, result: { inputSessionId: 'sess-1' } }
+      }
+      options?.beforeSend?.()
+      const text = params.text ?? ''
+      sent.push({ text, seq: params.inputSequence?.seq })
+      if (mode === 'timeout-first' && text.startsWith('\x1b[200~')) {
+        throw new Error('ack timeout')
+      }
+      if (mode === 'refuse-first' && text.startsWith('\x1b[200~')) {
+        return {
+          id: 'r',
+          ok: true,
+          result: {
+            send: {
+              handle: 'p',
+              accepted: false,
+              writeSettlement: { outcome: 'refused' }
+            }
+          }
+        }
+      }
+      if (mode === 'timeout-second' && text === 'middle') {
+        throw new Error('ack timeout')
+      }
+      return { id: 'r', ok: true, result: { send: { handle: 'p', accepted: true } } }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the RPC port used by MobileTerminalInputSender.
+  const client = host as unknown as RpcClient
+  const makeChunk = (text: string) => ({
+    terminal: 'p',
+    text,
+    enter: false,
+    client: { id: 'phone', type: 'mobile' as const }
+  })
+  const chunks = [makeChunk('\x1b[200~start'), makeChunk('middle'), makeChunk('end\x1b[201~')]
+
+  // Non-strict (1 in-flight): chunk 0 ack timeout drops middle+end, ESC[201~ still closes paste.
+  const sender1 = new MobileTerminalInputSender()
+  const res1 = await sender1.requestSequence(client, chunks, undefined, false)
+  expect(
+    res1.map((r) => r.ok && (r.result as { send: { accepted: boolean } }).send.accepted)
+  ).toEqual([false, false, false])
+  expect(sent).toEqual([
+    { text: '\x1b[200~start', seq: undefined },
+    { text: '\x1b[201~', seq: undefined }
+  ])
+
+  // Chunk 0 explicitly refused before typing: no unmatched ESC[201~ sent.
+  sent.length = 0
+  mode = 'refuse-first'
+  const sender2 = new MobileTerminalInputSender()
+  await sender2.requestSequence(client, chunks, undefined, false)
+  expect(sent).toEqual([{ text: '\x1b[200~start', seq: undefined }])
+
+  // Strict (sequenced): chunk 1 ack timeout after chunk 0 landed closes paste with next seq.
+  sent.length = 0
+  mode = 'timeout-second'
+  const sender3 = new MobileTerminalInputSender()
+  await sender3.requestSequence(client, chunks, undefined, true)
+  expect(sent[0]).toEqual({ text: '\x1b[200~start', seq: 1 })
+  expect(sent[1]).toEqual({ text: 'middle', seq: 2 })
+  expect(sent.at(-1)).toEqual({ text: '\x1b[201~', seq: sent.length })
+})

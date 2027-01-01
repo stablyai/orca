@@ -8,6 +8,7 @@ import {
   isTerminalInputTooLargeWithYield,
   splitTerminalInputChunks
 } from '#shared/terminal/input/terminal-input'
+import { readTerminalSendAcknowledgment } from '#shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import { pressLandedAt } from '../../../platform/repeat-tap'
 import { epoch } from '../../input-delivery/mobile-terminal-input-owner'
 import { terminalQuestionSeen } from '../../input-delivery/terminal-question'
@@ -194,23 +195,44 @@ export function useMobileTerminalPaste({
         })
         const sendChunk = (text: string) =>
           sendTerminalUserInput(currentClient, buildChunkParams(text)).then(
-            (response) => terminalInputSend.interpret(response) === true,
-            () => false
+            (response) => ({
+              ok: terminalInputSend.interpret(response) === true,
+              refused: response.ok && readTerminalSendAcknowledgment(response.result) === 'refused'
+            }),
+            () => ({ ok: false, refused: false })
           )
         // Enqueue every chunk atomically as 1 waiter with no tail merging so >8 MiB pastes stay within
         // cap, frames stay <= 64 KiB, and keyboard input cannot land inside a bracketed paste.
         const pasteEpoch = epoch(currentClient)
         const chunks = splitTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)
+        let chunk0ExplicitlyRefused = false
         const results = sendTerminalUserInputChunks
           ? await sendTerminalUserInputChunks(currentClient, chunks.map(buildChunkParams)).then(
               (responses) =>
                 responses.map((response) => terminalInputSend.interpret(response) === true),
               () => chunks.map(() => false)
             )
-          : await Promise.all(chunks.map((chunk) => sendChunk(chunk)))
+          : await Promise.all(
+              chunks.map((chunk, index) =>
+                sendChunk(chunk).then((res) => {
+                  if (index === 0 && res.refused) {
+                    chunk0ExplicitlyRefused = true
+                  }
+                  return res.ok
+                })
+              )
+            )
         const firstRefused = results.indexOf(false)
-        if (firstRefused > 0 && bracketed && epoch(currentClient) === pasteEpoch) {
-          // Close a bracketed paste whose start landed so the program leaves paste mode.
+        // MobileTerminalInputSender closes open frames inside fail() with the right inputSequence;
+        // the direct fallback closes here even when chunk 0's ack timed out ambiguously.
+        if (
+          !sendTerminalUserInputChunks &&
+          firstRefused !== -1 &&
+          bracketed &&
+          chunks.length > 1 &&
+          !(firstRefused === 0 && chunk0ExplicitlyRefused) &&
+          epoch(currentClient) === pasteEpoch
+        ) {
           await sendChunk(BRACKETED_PASTE_END)
         }
         if (firstRefused !== -1 || epoch(currentClient) !== pasteEpoch) {

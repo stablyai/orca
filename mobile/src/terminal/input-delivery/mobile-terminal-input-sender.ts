@@ -316,6 +316,7 @@ export class MobileTerminalInputSender {
     for (const batch of owner.pending.splice(0)) {
       this.finish(batch, refused(owner.handle))
     }
+    this.closeBracketedPaste(owner)
     if (!cancelIssued) {
       return
     }
@@ -419,9 +420,34 @@ export class MobileTerminalInputSender {
     }
   }
 
+  private closeBracketedPaste(owner: Owner): void {
+    if (!owner.bracketedPasteOpen) {
+      return
+    }
+    owner.bracketedPasteOpen = false
+    if (!isTerminalInputOwnerConnected(owner)) {
+      return
+    }
+    const params: Params = {
+      terminal: owner.handle,
+      text: BRACKETED_PASTE_END,
+      enter: false,
+      ...(owner.clientId ? { client: { id: owner.clientId, type: 'mobile' as const } } : {}),
+      ...(owner.strict && owner.token
+        ? { inputSequence: { sessionId: owner.token, seq: ++owner.seq } }
+        : {})
+    }
+    void terminalInputSend
+      .request(owner.client, params, { failWhenDisconnected: true })
+      .catch(() => {})
+  }
+
   private async deliver(owner: Owner, batch: Batch): Promise<void> {
     let reply = refused(owner.handle)
     const start = Date.now()
+    const text = batch.params.text ?? ''
+    const opensPaste = text.includes(BRACKETED_PASTE_START) && !text.includes(BRACKETED_PASTE_END)
+    const closesPaste = text.includes(BRACKETED_PASTE_END)
     try {
       const params = owner.strict
         ? { ...batch.params, inputSequence: { sessionId: owner.token!, seq: ++owner.seq } }
@@ -435,17 +461,31 @@ export class MobileTerminalInputSender {
             throw new Error('terminal_input_retired')
           }
           batch.options?.beforeSend?.()
+          if (opensPaste) {
+            owner.bracketedPasteOpen = true
+          }
         }
       })
       const canceled = owner.canceled === true || !isTerminalInputOwnerConnected(owner)
+      const explicitlyRefused =
+        reply.ok && readTerminalSendAcknowledgment(reply.result) === 'refused'
+      if (opensPaste && explicitlyRefused) {
+        // Host confirmed it never wrote the opening frame, so do not emit an unmatched close.
+        owner.bracketedPasteOpen = false
+      }
       if (canceled || terminalInputSend.interpret(reply) !== true) {
         this.fail(owner, canceled)
         // Its word that it typed nothing, which a lost reply is not.
-        if (reply.ok && readTerminalSendAcknowledgment(reply.result) === 'refused') {
+        if (explicitlyRefused) {
           batch.callers.forEach(({ options }) => options.onAdmission?.(false))
         }
-      } else if (owner.strict) {
-        recordTerminalInputLatency(owner, Date.now() - start)
+      } else {
+        if (closesPaste) {
+          owner.bracketedPasteOpen = false
+        }
+        if (owner.strict) {
+          recordTerminalInputLatency(owner, Date.now() - start)
+        }
       }
     } catch {
       this.fail(
