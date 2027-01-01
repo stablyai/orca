@@ -20,7 +20,11 @@ import {
 import { routeAddRepoBrowse } from './add-repo-browse-authority'
 import { useAddRepoWslHostPaths } from '../host-selection/use-add-repo-wsl-host-paths'
 import { useAddRepoDialogModalPaths } from './use-add-repo-dialog-modal-paths'
-import { useAddRepoEntryStepState, useApplyEntryRequest } from './use-add-repo-entry-request-state'
+import {
+  useAddRepoEntryStepState,
+  useApplyEntryRequest,
+  useOpenServerSshEntry
+} from './use-add-repo-entry-request-state'
 import { useAddRepoWindowsDriveRefusal } from '../host-selection/use-add-repo-windows-drive-refusal'
 import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-offer'
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -243,6 +247,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     entryRequest: modalPaths.entryRequest,
     selectedHostId: hostSelection.selectedHostId,
     setCloneUrl: changeCloneUrl
+  })
+  useOpenServerSshEntry({
+    isOpen,
+    entryRequest: modalPaths.entryRequest,
+    selectedHostId: hostSelection.selectedHostId,
+    openRemoteStep: handleOpenRemoteStep
   })
   // Apply dropped paths after host reset so the switch cannot erase them.
   const { prefilledServerPath, clearPrefilledServerPath } = useAddRepoWslHostPaths({

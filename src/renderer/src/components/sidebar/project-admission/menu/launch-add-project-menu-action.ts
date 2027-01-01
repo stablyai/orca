@@ -35,6 +35,11 @@ export async function launchAddProjectMenuAction({
     return
   }
 
+  if (action === 'server-ssh') {
+    onOpenEntryRequest({ id: allocateEntryRequestId(), kind: 'server-ssh', hostId })
+    return
+  }
+
   const parsedHost = parseExecutionHostId(hostId)
   if (parsedHost?.kind === 'local') {
     const paths = await window.api.repos.pickFolders()

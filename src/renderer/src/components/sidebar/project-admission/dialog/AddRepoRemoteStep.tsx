@@ -8,7 +8,6 @@ import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import { SshTargetRow } from '../../host-admission/ssh/SshTargetRow'
 import { AddServerSshHostDialog } from '../../host-admission/ssh/AddServerSshHostDialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { ServerSshHostSharePrompt } from './ServerSshHostSharePrompt'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../../host-picker/HostListSearchField'
@@ -192,7 +191,7 @@ export function RemoteStep({
           </div>
         </div>
 
-        {isWebClientLocation() && selectedTarget && !selectedTarget.relayToPairedClients ? (
+        {selectedTarget && !selectedTarget.relayToPairedClients ? (
           <ServerSshHostSharePrompt
             key={selectedTarget.id}
             environmentId={server.environmentId}

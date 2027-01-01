@@ -2,7 +2,6 @@ import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.gene
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { Repo } from '#shared/repository/repo-types'
 import {
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
   type SshEditableTarget,
@@ -81,12 +80,4 @@ export function browseRuntimeSshDirectory(
 ): Promise<RuntimeSshDirectoryListing> {
   // Why 20s: the server bounds its own SSH listing at 15s.
   return callSshTargetManagement(environmentId, 'ssh.browseDir', { targetId, dirPath }, 20_000)
-}
-
-export async function addRuntimeSshRepo(
-  environmentId: string,
-  args: { connectionId: string; remotePath: string; displayName?: string; kind?: 'git' | 'folder' }
-): Promise<Repo> {
-  const result = await callSshTargetManagement(environmentId, 'repo.addRemote', args)
-  return result.repo
 }

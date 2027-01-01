@@ -43,10 +43,13 @@ export function useRemoteRepo(
   const [remoteError, setRemoteError] = useState<string | null>(null)
   const [isAddingRemote, setIsAddingRemote] = useState(false)
   const remoteGenRef = useRef(0)
+  // Separate from adds: reloading the list after sharing a host must not abandon an add in progress.
+  const targetLoadGenRef = useRef(0)
   const mountedRef = useMountedRef()
 
   const resetRemoteState = useCallback(() => {
     remoteGenRef.current++
+    targetLoadGenRef.current++
     setSshTargets([])
     setSelectedTargetId(null)
     setRemotePath('~/')
@@ -59,11 +62,12 @@ export function useRemoteRepo(
       if (!serverEnvironmentId) {
         return
       }
-      const gen = ++remoteGenRef.current
+      const gen = ++targetLoadGenRef.current
       setStep('remote')
+      setRemoteError(null)
       try {
         const withState = await loadServerSshTargets(serverEnvironmentId)
-        if (gen !== remoteGenRef.current) {
+        if (gen !== targetLoadGenRef.current) {
           return
         }
         setSshTargets(withState)
@@ -80,7 +84,7 @@ export function useRemoteRepo(
           current && withState.some((t) => t.id === current) ? current : (connected?.id ?? current)
         )
       } catch (error) {
-        if (gen !== remoteGenRef.current) {
+        if (gen !== targetLoadGenRef.current) {
           return
         }
         setSshTargets([])

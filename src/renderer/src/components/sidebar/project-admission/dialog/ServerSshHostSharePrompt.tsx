@@ -6,7 +6,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { shareRuntimeSshTarget } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 
-/** A browser opens a server's SSH host only once it is shared, and that server may have no screen
+/** A paired client opens a server's SSH host only once it is shared, and that server may have no screen
  *  of its own to share it from. */
 export function ServerSshHostSharePrompt({
   environmentId,

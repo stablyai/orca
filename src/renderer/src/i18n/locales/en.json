@@ -38324,12 +38324,14 @@
       "notShared": "Share this host to open its projects here. Every desktop and browser paired to this Orca can then use it, with your access to it.",
       "sharing": "Sharing…",
       "share": "Share host",
+      "menu": "Add or open SSH host…",
       "shareHostFirst": "This SSH host isn’t shared with paired devices. Share it and connect it, then try again.",
       "updateHostFirst": "Orca on this SSH host is too old to open from here. Reconnect the host to update it, then try again."
     },
     "hostForm": {
       "shareWithPairedDevices": "Share with paired devices",
-      "shareWithPairedDevicesHelp": "Lets desktops and browsers paired to this Orca open this host’s projects and terminals, with your access to it."
+      "shareWithPairedDevicesHelp": "Lets desktops and browsers paired to this Orca open this host’s projects and terminals, with your access to it.",
+      "serverHostNote": "Every device paired to {{server}} can use this host; turn that off under Advanced. It needs an SSH key {{server}} already has, or {{server}} asks for the password on its own screen."
     }
   },
   "projects": {

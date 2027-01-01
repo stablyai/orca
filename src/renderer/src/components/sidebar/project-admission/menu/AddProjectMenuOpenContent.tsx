@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, Globe, Plus, type LucideIcon } from 'lucide-react'
+import { FolderOpen, Globe, Monitor, Plus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuContent,
@@ -17,6 +17,7 @@ import type {
   AddRepoDialogEntryRequest
 } from '../dialog/add-repo-dialog-types'
 import { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
+import { useReachesServerSshHosts } from '../host-selection/use-reaches-server-ssh-hosts'
 import { AddProjectHostSubmenu } from './AddProjectHostSubmenu'
 import { launchAddProjectMenuAction } from './launch-add-project-menu-action'
 
@@ -44,6 +45,11 @@ const ACTION_ITEMS: readonly {
     Icon: Plus,
     label: (t) =>
       t('auto.components.sidebar.AddProjectMenu.createNewProject', 'Create new project…')
+  },
+  {
+    action: 'server-ssh',
+    Icon: Monitor,
+    label: (t) => t('ssh.serverProject.menu', 'Add or open SSH host…')
   }
 ]
 
@@ -114,6 +120,14 @@ export function AddProjectMenuOpenContent({
     [hostSelection.selectedHostId, onBeforeLaunchAction, onCloseMenu, onOpenEntryRequest]
   )
 
+  const reachesServerSshHosts = useReachesServerSshHosts(
+    hostSelection.selectedParsedHost?.kind === 'runtime'
+      ? hostSelection.selectedParsedHost.environmentId
+      : null
+  )
+  const actionItems = ACTION_ITEMS.filter(
+    ({ action }) => action !== 'server-ssh' || reachesServerSshHosts
+  )
   const actionsDisabled = !hostSelection.selectedHostId
   const isComboboxRows = rowVariant === 'combobox'
   const closeHostSubmenu = (): void => {
@@ -179,7 +193,7 @@ export function AddProjectMenuOpenContent({
           preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
         />
       </div>
-      {ACTION_ITEMS.map(({ action, Icon, label, showShortcut }) => (
+      {actionItems.map(({ action, Icon, label, showShortcut }) => (
         <DropdownMenuItem
           key={action}
           ref={action === 'browse' ? browseItemRef : undefined}
