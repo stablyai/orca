@@ -36,10 +36,16 @@ test.describe('slow paired Home Chat open', () => {
         }
         const priorHist = host.events.filter((e) => e.event === 'history.request').length
         const subGate = await j.openAtlasGated(host, client.page)
-        await j.waitForLoadingSign(client.page, 5_000)
+        expect(await j.waitForLoadingSign(client.page, 5_000), `${sc.name}: loading sign`).toBe(
+          true
+        )
         if (!((await j.latestFrame(client.page))?.skeletonVisible ?? false)) {
-          await j.selectVisibleRow(client.page, sc.selectHoldMs)
-          await j.waitForLoadingSign(client.page, 6_000)
+          expect(await j.selectVisibleRow(client.page, sc.selectHoldMs), `${sc.name}: select`).toBe(
+            true
+          )
+          expect(await j.waitForLoadingSign(client.page, 6_000), `${sc.name}: post-select`).toBe(
+            true
+          )
         }
         await obs.observeRendererWindow(client.page, Math.min(400, sc.currentDelayMs))
         return j.finishSlowOpen(host, client.page, subGate, {

@@ -42,52 +42,64 @@ export const mustPoll = (fn: () => Promise<boolean> | boolean, timeout = 10_000)
   expect.poll(fn, { timeout, intervals: [60, 100] }).toBe(true)
 export const waitForLoadingSign = (p: Page, timeout = 5_000) =>
   obs.waitObserverFrame(p, 'loading', timeout)
-const waitAtlasReady = (p: Page) =>
+const waitSidebarBotsReady = (p: Page) =>
   mustPoll(
     () =>
-      p.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('*')].some(
-          (e) =>
-            !e.children.length &&
-            e.textContent?.trim() === 'Atlas' &&
-            e.getBoundingClientRect().left < 320 &&
-            e.getBoundingClientRect().width > 0
-        )
-      ),
+      p.evaluate(() => {
+        const inRail = (name: string) =>
+          [...document.querySelectorAll<HTMLElement>('*')].some(
+            (e) =>
+              !e.children.length &&
+              e.textContent?.trim() === name &&
+              e.getBoundingClientRect().left < 320 &&
+              e.getBoundingClientRect().width > 0
+          )
+        return document.readyState === 'complete' && inRail('Atlas') && inRail('Notebook')
+      }),
     30_000
   )
 
 export async function bootSlowChatJourney(testInfo: TestInfo, label = 'SlowChatLab') {
-  const tempRoot = process.env.ORCA_E2E_SLOW_CHAT_TEMP_ROOT || os.tmpdir()
+  const tempRoot =
+    process.env.ORCA_E2E_SLOW_CHAT_TEMP_ROOT ||
+    (process.platform === 'linux'
+      ? path.join(os.homedir(), '.cache', 'orca-slow-chat-e2e')
+      : os.tmpdir())
   mkdirSync(tempRoot, { recursive: true })
   const host = await startSlowChatHost({
     baseDir: tempRoot,
     bytesPerSecond: 350_000,
     oneWayLatencyMs: 110
   })
-  const client = await launchPairedElectronClient(
-    { pairingUrl: host.pairingUrl },
-    testInfo,
-    label,
-    { extraEnv: { ORCA_BACKGROUND_LAUNCH: '1', TMPDIR: tempRoot } }
-  )
-  await obs.enableUnthrottledRendererSampling(client.app)
-  await client.page.setViewportSize({ width: 1140, height: 970 })
-  await waitAtlasReady(client.page)
-  await warmAtlasNineUpdateTail(host, client.page)
-  return { host, client, tempRoot }
+  let client: PairedElectronClient | null = null
+  try {
+    client = await launchPairedElectronClient({ pairingUrl: host.pairingUrl }, testInfo, label, {
+      extraEnv: { ORCA_BACKGROUND_LAUNCH: '1', TMPDIR: tempRoot }
+    })
+    await obs.enableUnthrottledRendererSampling(client.app)
+    await client.page.setViewportSize({ width: 1140, height: 970 })
+    await waitSidebarBotsReady(client.page)
+    await warmAtlasNineUpdateTail(host, client.page)
+    return { host, client, tempRoot }
+  } catch (error) {
+    await client?.dispose().catch(() => undefined)
+    await host.dispose().catch(() => undefined)
+    throw error
+  }
 }
 
 export async function reloadReady(client: PairedElectronClient): Promise<void> {
   await client.page.reload()
   await client.page.waitForFunction(
-    () => window.__store?.getState().workspaceSessionReady === true,
-    null,
+    (envId) => {
+      const s = window.__store?.getState()
+      return s?.workspaceSessionReady === true && s.settings?.activeRuntimeEnvironmentId === envId
+    },
+    client.environmentId,
     { timeout: 30_000 }
   )
   await obs.enableUnthrottledRendererSampling(client.app)
-  await waitAtlasReady(client.page)
-  await obs.observeRendererWindow(client.page, 300)
+  await waitSidebarBotsReady(client.page)
 }
 
 export const switchToNotebookSettled = async (page: Page): Promise<void> => {
