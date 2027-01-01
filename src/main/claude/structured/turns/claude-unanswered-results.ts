@@ -242,6 +242,34 @@ export class ClaudeUnansweredResults {
     }
   }
 
+  /** Takes the runs this result answers out of the pending ones. */
+  private takeAnsweredRuns(run: string | null | undefined): Pending[] {
+    const answered: Pending[] = []
+    for (const [id, task] of this.pending) {
+      if (id === run || task.merged) {
+        answered.push(task)
+        this.pending.delete(id)
+        this.changed = true
+      }
+    }
+    return answered
+  }
+
+  /** The turns whose work this result answers, without the turn it ends. */
+  private answeredRoots(
+    settled: readonly Launched[],
+    own: readonly string[]
+  ): { roots: string[]; allKnown: boolean } {
+    const sources = new Set(settled.flatMap((task) => this.rootsOf(task.launch)))
+    if (this.turn.isOpen && this.reply?.originTurnItemId) {
+      sources.add(this.reply.originTurnItemId)
+    }
+    // Work this turn launched is part of its own reply.
+    own.forEach((id) => sources.delete(id))
+    const roots = [...sources].filter((root) => root !== undefined)
+    return { roots, allKnown: roots.length === sources.size }
+  }
+
   private observeResult(
     frame: Record<string, unknown>,
     at: number,
@@ -253,33 +281,20 @@ export class ClaudeUnansweredResults {
       matched.merged = true
       return
     }
-    const settled: Launched[] = this.lines
+    const { lines } = this
     this.lines = []
-    // A result can omit its run id when a Monitor line opened the reply.
-    const named = matched !== undefined || (notice && !run && settled.length > 0)
-    let answered = false
-    for (const [id, task] of this.pending) {
-      if (id === run || task.merged) {
-        settled.push(task)
-        this.pending.delete(id)
-        this.changed = answered = true
-      }
-    }
+    const runs = this.takeAnsweredRuns(run)
     const userInput =
       frame.user_message_uuid ||
       (Array.isArray(frame.user_message_uuids) && frame.user_message_uuids.length)
-    if (!waiting || (!run && !userInput && !answered)) {
+    if (!waiting || (!run && !userInput && !runs.length)) {
       return
     }
-    const sources = new Set(settled.flatMap((task) => this.rootsOf(task.launch)))
-    if (this.turn.isOpen && this.reply?.originTurnItemId) {
-      sources.add(this.reply.originTurnItemId)
-    }
-    // Work this turn launched is part of its own reply.
-    own.forEach((id) => sources.delete(id))
-    const roots = [...sources].filter((root) => root !== undefined)
-    const onlyTasks =
-      named && !userInput && roots.length === sources.size && (!this.turn.isOpen || this.resumed)
+    const settled = [...lines, ...runs]
+    // A result can omit its run id when a Monitor line opened the reply.
+    const named = matched !== undefined || (notice && !run && lines.length > 0)
+    const { roots, allKnown } = this.answeredRoots(settled, own)
+    const onlyTasks = named && !userInput && allKnown && (!this.turn.isOpen || this.resumed)
     const root = onlyTasks && roots.length === 1 ? roots[0] : undefined
     const originCallIds = settled.length ? callsOf(settled) : undefined
     // A turn kept across a restart never reached opened().
