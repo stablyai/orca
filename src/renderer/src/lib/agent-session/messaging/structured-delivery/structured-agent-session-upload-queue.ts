@@ -6,7 +6,6 @@ import {
   updateStructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
-import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
 
 /** Fail an upload attempt if zero byte progress arrives for this long. */
 export const UPLOAD_STALL_TIMEOUT_MS = 30_000
@@ -30,7 +29,7 @@ export function clearStructuredAgentSessionSendChain(sessionId: string): void {
 /** Track an outcome in the session's FIFO send chain and return any predecessor tail to wait on. */
 export function claimStructuredAgentSessionSendChain(
   sessionId: string,
-  outcome: Promise<StructuredAgentSessionSendOutcome>
+  outcome: Promise<unknown>
 ): Promise<void> | undefined {
   const predecessor = sessionSendChains.get(sessionId)
   const tail = Promise.all([predecessor ?? Promise.resolve(), outcome]).then(() => undefined)
@@ -45,7 +44,8 @@ export function claimStructuredAgentSessionSendChain(
 
 type ChainedSendReservation = {
   clientMessageId: string
-  outcome: Promise<StructuredAgentSessionSendOutcome>
+  outcome: Promise<unknown>
+  chain: Promise<void>
   legacy: () => void
   active: () => boolean
   prepare: (
@@ -69,7 +69,7 @@ export function enqueueChainedSend(
   reservation.legacy()
 
   if (!input.prepareAttachments) {
-    const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.outcome)
+    const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.chain)
     void (predecessor ?? Promise.resolve()).then(() => {
       if (!reservation.active()) {
         return
@@ -151,10 +151,7 @@ export function enqueueChainedSend(
           activeAbort = null
         }
         const dispatchQueuedAt = Date.now()
-        const predecessor = claimStructuredAgentSessionSendChain(
-          input.sessionId,
-          reservation.outcome
-        )
+        const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.chain)
         await predecessor
         if (!reservation.active()) {
           return
