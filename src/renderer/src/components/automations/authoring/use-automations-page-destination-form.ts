@@ -10,6 +10,7 @@ import {
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
+import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { automationWorktreesForRepo } from '../listing/automation-list-row-identity'
 import { getAutomationCreateRepos } from './automation-create-projects'
@@ -63,6 +64,7 @@ export function useAutomationsPageDestinationForm({
   const t = useTranslate()
   const {
     repos,
+    repoMap,
     projectHostSetups,
     worktreesByRepo,
     fetchRuntimeEnvironmentRepos,
@@ -181,6 +183,11 @@ export function useAutomationsPageDestinationForm({
     }
   }, [editDestinationRuntimeEnvironmentId, fetchRuntimeEnvironmentRepos])
 
+  const worktreesOf = useCallback(
+    (project: Repo | undefined) =>
+      project ? automationWorktreesForRepo(worktreesByRepo[project.id] ?? [], project, repos) : [],
+    [repos, worktreesByRepo]
+  )
   const handleEditHostChange = (stableKey: string): void => {
     setTargetEdited(true)
     setEditingHostStableKey(stableKey)
@@ -204,14 +211,23 @@ export function useAutomationsPageDestinationForm({
     ) {
       setEditingDestination({ projectId, destination: resolved })
       const { edited } = draftEdits(draftRef.current, local.draftAtOpen)
-      const isSharedId = repos.filter((repo) => repo.id === projectId).length > 1
-      // With no host chosen before, a saved pick may still fit this one; a new pick of a shared id may be another host's.
-      const picksMayBelongElsewhere =
-        editingHostStableKey === null
-          ? isSharedId && (edited('projectId') || edited('workspaceId') || edited('baseBranch'))
-          : editingHostStableKey !== stableKey
+      const sameId = (repo: Repo): boolean => repo.id === projectId
+      // With no host chosen before, picks were made in the listed project, perhaps another host's copy of this one.
+      const noHostBefore = editingHostStableKey === null
+      const listedRepo = editHostProjects.find(sameId) ?? repoMap.get(projectId)
+      const chosenRepo = automationCreateEligibleProjects(repoTables, resolved, repos).find(sameId)
+      const picksMayBelongElsewhere = noHostBefore
+        ? !!listedRepo && !!chosenRepo && !isSameRepoRow(listedRepo, chosenRepo)
+        : editingHostStableKey !== stableKey
       if (picksMayBelongElsewhere) {
-        setDraft((current) => ({ ...current, workspaceId: '', baseBranch: '' }))
+        const picked = draftRef.current
+        const keepsWorkspace =
+          noHostBefore &&
+          (!edited('workspaceId') ||
+            worktreesOf(chosenRepo).some((worktree) => worktree.id === picked.workspaceId))
+        const workspaceId = keepsWorkspace ? picked.workspaceId : ''
+        const baseBranch = noHostBefore && !edited('baseBranch') ? picked.baseBranch : ''
+        setDraft((current) => ({ ...current, workspaceId, baseBranch }))
         if (resolved.authority.kind === 'runtime') {
           void fetchWorktrees(projectId, {
             executionHostId: toRuntimeExecutionHostId(resolved.authority.environmentId)
@@ -249,22 +265,26 @@ export function useAutomationsPageDestinationForm({
     if (!createOpen || editingAutomationId !== null) {
       return
     }
-    setDraft((current) =>
-      !current.projectId ||
-      // Two hosts can share a project id; a pick made on one must not carry to the other.
-      (editorProjects.some((project) => project.id === current.projectId) &&
-        projectHosts(previousProjects, current.projectId) ===
-          projectHosts(editorProjects, current.projectId))
-        ? current
+    setDraft((current) => {
+      const project = editorProjects.find((candidate) => candidate.id === current.projectId)
+      if (
+        !current.projectId ||
+        (project &&
+          projectHosts(previousProjects, project.id) === projectHosts(editorProjects, project.id))
+      ) {
+        return current
+      }
+      // Two hosts can share a project id; only a worktree that the new host has too may carry over.
+      return worktreesOf(project).some((worktree) => worktree.id === current.workspaceId)
+        ? { ...current, baseBranch: '' }
         : { ...current, projectId: '', workspaceId: '', baseBranch: '' }
-    )
-  }, [createOpen, editingAutomationId, editorProjects, setDraft])
+    })
+  }, [createOpen, editingAutomationId, editorProjects, setDraft, worktreesOf])
 
-  const dialogWorktrees = useMemo(() => {
-    const candidates = worktreesByRepo[draft.projectId] ?? []
-    const project = dialogRepos.find((repo) => repo.id === draft.projectId)
-    return project ? automationWorktreesForRepo(candidates, project, repos) : []
-  }, [dialogRepos, draft.projectId, repos, worktreesByRepo])
+  const dialogWorktrees = useMemo(
+    () => worktreesOf(dialogRepos.find((repo) => repo.id === draft.projectId)),
+    [dialogRepos, draft.projectId, worktreesOf]
+  )
   const destinationForProject = useCallback(
     (projectId: string, hostStableKey?: string | null): AutomationCreateDestination | null => {
       const selectedEntry = hostStableKey
