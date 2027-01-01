@@ -50,61 +50,9 @@ export function readJournalDomainEntity(
   operation: JournalDomainEntityRead
 ): JournalSqlPointReadResult {
   const { db, prefix } = scope
-  const canonical = (itemId: string): string => {
-    const alias = db
-      .prepare(`SELECT item_id FROM journal_item_aliases
-      WHERE session_id=? AND epoch=? AND provider_item_id=?`)
-      .get(...prefix, itemId)
-    return alias ? String(alias.item_id) : itemId
-  }
   switch (operation.kind) {
-    case 'provider-turn-in-namespace': {
-      const prefixKey = `p:${providerTimelineKeyPart(operation.namespace)}:`
-      // Codex rows name their thread in columns and an accepted send proves Codex saw the thread.
-      const named =
-        db
-          .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_named_turn
-          WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL
-          AND turn_id>=? AND turn_id<?
-          UNION ALL SELECT 1 FROM journal_items INDEXED BY journal_items_codex_turn
-          WHERE session_id=? AND epoch=? AND hidden=0 AND codex_thread_id=? AND codex_turn_id IS NOT NULL
-          UNION ALL SELECT 1 FROM journal_submission_attempts INDEXED BY journal_submission_codex_turn
-          WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='accepted' AND codex_thread_id=?
-          LIMIT 1`)
-          .get(
-            ...prefix,
-            prefixKey,
-            `${prefixKey.slice(0, -1)};`,
-            ...prefix,
-            operation.namespace,
-            ...prefix,
-            operation.namespace
-          ) !== undefined
-      // A provider turn row whose opener is Orca's own send names no thread; fences only grow, so
-      // the newest one shows whether a turn ran since `sinceFence`. Orca's `/compact` command turns
-      // don't count; past a bounded run of them, nothing is proven unexchanged.
-      const { sinceFence } = operation
-      const newestTurns =
-        named || sinceFence === undefined
-          ? []
-          : db
-              .prepare(`SELECT owner_fence,turn_id FROM journal_items INDEXED BY journal_items_kind
-          WHERE session_id=? AND epoch=? AND hidden=0 AND kind='turn'
-          ORDER BY ordinal DESC LIMIT ?`)
-              .all(...prefix, NEWEST_TURN_SCAN_LIMIT)
-      const newestProviderTurn = newestTurns.find(
-        (row) => !String(row.turn_id).startsWith('compact:')
-      )
-      return {
-        kind: operation.kind,
-        present:
-          named ||
-          (sinceFence !== undefined &&
-            (newestProviderTurn
-              ? Number(newestProviderTurn.owner_fence) >= sinceFence
-              : newestTurns.length === NEWEST_TURN_SCAN_LIMIT))
-      }
-    }
+    case 'provider-turn-in-namespace':
+      return { kind: operation.kind, present: hasProviderTurnInNamespace(scope, operation) }
     case 'saved-item-ids':
       return {
         kind: operation.kind,
@@ -116,38 +64,14 @@ export function readJournalDomainEntity(
           .all(JSON.stringify(operation.itemIds), ...prefix)
           .map((row) => String(row.item_id))
       }
-    case 'metadata': {
-      const head = db
-        .prepare(`SELECT last_sequence,retained_sequence,highest_fence,
-        last_activity_at,context_boundary,history_origin_json,queue_revision FROM journal_chat_state
-        WHERE session_id=? AND epoch=?`)
-        .get(...prefix)!
-      const sequence = Number(head.last_sequence)
-      const historyOrigin: JournalHistoryOrigin | null =
-        head.history_origin_json === null ? null : JSON.parse(String(head.history_origin_json))
+    case 'metadata':
+      return readJournalMetadata(scope)
+    case 'item-detail':
       return {
-        kind: 'metadata',
-        cursor: {
-          epoch: journalContextEpoch(scope.epoch, Number(head.context_boundary)),
-          sequence
-        },
-        physicalCursor: { epoch: scope.epoch, sequence },
-        oldestSequence: Number(head.retained_sequence),
-        highestFence: Number(head.highest_fence),
-        queueRevision: `${scope.epoch}:${Number(head.queue_revision)}`,
-        queueWaitingCount: readJournalDomainWaitingCardCount(db, scope.sessionId, scope.epoch),
-        lastActivityAt: Number(head.last_activity_at),
-        historyOrigin
+        kind: operation.kind,
+        item: readJournalDomainItemDetail(db, scope, operation.itemId)
       }
-    }
-    case 'item':
-    case 'item-detail': {
-      if (operation.kind === 'item-detail') {
-        return {
-          kind: operation.kind,
-          item: readJournalDomainItemDetail(db, scope, operation.itemId)
-        }
-      }
+    case 'item': {
       const row = db
         .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')},item_owner_json FROM journal_items
         WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
@@ -214,48 +138,13 @@ export function readJournalDomainEntity(
           operation.family
         )
       }
-    case 'acceptance': {
-      const row = db
-        .prepare(`SELECT receipt.payload_json,head.context_boundary
-        FROM journal_send_receipts receipt JOIN journal_chat_state head
-          ON head.session_id=receipt.session_id AND head.epoch=receipt.epoch
-        WHERE receipt.session_id=? AND receipt.epoch=? AND receipt.message_id=?`)
-        .get(...prefix, operation.clientMessageId)
-      const receipt: AgentJournalAcceptanceReceipt | null = row
-        ? JSON.parse(String(row.payload_json))
-        : null
+    case 'acceptance':
       return {
-        kind: 'acceptance',
-        receipt: receipt && {
-          ...receipt,
-          cursor: {
-            ...receipt.cursor,
-            epoch: journalContextEpoch(scope.epoch, Number(row!.context_boundary))
-          }
-        }
+        kind: operation.kind,
+        receipt: readAcceptanceReceipt(scope, operation.clientMessageId)
       }
-    }
-    case 'item-provenance': {
-      const alias = db
-        .prepare(`SELECT echo_declared,echo_json FROM journal_item_aliases
-        WHERE session_id=? AND epoch=? AND provider_item_id=?`)
-        .get(...prefix, operation.itemId)
-      const row = db
-        .prepare(`SELECT owner_fence,execution_owner FROM journal_items
-        WHERE session_id=? AND epoch=? AND item_id=?`)
-        .get(...prefix, canonical(operation.itemId))
-      return {
-        kind: 'item-provenance',
-        provenance: {
-          ...(alias?.echo_declared ? { echoOf: JSON.parse(String(alias.echo_json)) } : {}),
-          ownerFence: row ? Number(row.owner_fence) : undefined,
-          executionOwner:
-            row?.execution_owner === null || row?.execution_owner === undefined
-              ? undefined
-              : Number(row.execution_owner)
-        }
-      }
-    }
+    case 'item-provenance':
+      return { kind: operation.kind, provenance: readItemProvenance(scope, operation.itemId) }
     case 'has-recorded-item':
       return {
         kind: 'has-recorded-item',
@@ -276,7 +165,7 @@ export function readJournalDomainEntity(
             .get(...prefix) !== undefined
       }
     case 'presentation-removed': {
-      const itemId = canonical(operation.itemId)
+      const itemId = readCanonicalItemId(scope, operation.itemId)
       return {
         kind: 'presentation-removed',
         removed:
@@ -287,7 +176,7 @@ export function readJournalDomainEntity(
       }
     }
     case 'canonical-item-id':
-      return { kind: 'canonical-item-id', itemId: canonical(operation.itemId) }
+      return { kind: 'canonical-item-id', itemId: readCanonicalItemId(scope, operation.itemId) }
     case 'provider-activity': {
       const row = db
         .prepare(`SELECT last_activity_at FROM journal_provider_activity
@@ -313,5 +202,135 @@ export function readJournalDomainEntity(
         WHERE session_id=? AND epoch=? AND turn_id=?`)
             .get(...prefix, operation.turnId) !== undefined
       }
+  }
+}
+
+function readCanonicalItemId({ db, prefix }: JournalSqlScope, itemId: string): string {
+  const alias = db
+    .prepare(`SELECT item_id FROM journal_item_aliases
+      WHERE session_id=? AND epoch=? AND provider_item_id=?`)
+    .get(...prefix, itemId)
+  return alias ? String(alias.item_id) : itemId
+}
+
+/** Whether a turn of this provider thread is saved, or one may have run since `sinceFence`. */
+function hasProviderTurnInNamespace(
+  { db, prefix }: JournalSqlScope,
+  operation: Extract<JournalDomainEntityRead, { kind: 'provider-turn-in-namespace' }>
+): boolean {
+  const prefixKey = `p:${providerTimelineKeyPart(operation.namespace)}:`
+  // Codex rows name their thread in columns and an accepted send proves Codex saw the thread.
+  const named =
+    db
+      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_named_turn
+      WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL
+      AND turn_id>=? AND turn_id<?
+      UNION ALL SELECT 1 FROM journal_items INDEXED BY journal_items_codex_turn
+      WHERE session_id=? AND epoch=? AND hidden=0 AND codex_thread_id=? AND codex_turn_id IS NOT NULL
+      UNION ALL SELECT 1 FROM journal_submission_attempts INDEXED BY journal_submission_codex_turn
+      WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='accepted' AND codex_thread_id=?
+      LIMIT 1`)
+      .get(
+        ...prefix,
+        prefixKey,
+        `${prefixKey.slice(0, -1)};`,
+        ...prefix,
+        operation.namespace,
+        ...prefix,
+        operation.namespace
+      ) !== undefined
+  // A provider turn row whose opener is Orca's own send names no thread; fences only grow, so
+  // the newest one shows whether a turn ran since `sinceFence`. Orca's `/compact` command turns
+  // don't count; past a bounded run of them, nothing is proven unexchanged.
+  const { sinceFence } = operation
+  const newestTurns =
+    named || sinceFence === undefined
+      ? []
+      : db
+          .prepare(`SELECT owner_fence,turn_id FROM journal_items INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND hidden=0 AND kind='turn'
+      ORDER BY ordinal DESC LIMIT ?`)
+          .all(...prefix, NEWEST_TURN_SCAN_LIMIT)
+  const newestProviderTurn = newestTurns.find((row) => !String(row.turn_id).startsWith('compact:'))
+  return (
+    named ||
+    (sinceFence !== undefined &&
+      (newestProviderTurn
+        ? Number(newestProviderTurn.owner_fence) >= sinceFence
+        : newestTurns.length === NEWEST_TURN_SCAN_LIMIT))
+  )
+}
+
+function readJournalMetadata(scope: JournalSqlScope): JournalSqlPointReadResult {
+  const { db, prefix } = scope
+  const head = db
+    .prepare(`SELECT last_sequence,retained_sequence,highest_fence,
+    last_activity_at,context_boundary,history_origin_json,queue_revision FROM journal_chat_state
+    WHERE session_id=? AND epoch=?`)
+    .get(...prefix)!
+  const sequence = Number(head.last_sequence)
+  const historyOrigin: JournalHistoryOrigin | null =
+    head.history_origin_json === null ? null : JSON.parse(String(head.history_origin_json))
+  return {
+    kind: 'metadata',
+    cursor: {
+      epoch: journalContextEpoch(scope.epoch, Number(head.context_boundary)),
+      sequence
+    },
+    physicalCursor: { epoch: scope.epoch, sequence },
+    oldestSequence: Number(head.retained_sequence),
+    highestFence: Number(head.highest_fence),
+    queueRevision: `${scope.epoch}:${Number(head.queue_revision)}`,
+    queueWaitingCount: readJournalDomainWaitingCardCount(db, scope.sessionId, scope.epoch),
+    lastActivityAt: Number(head.last_activity_at),
+    historyOrigin
+  }
+}
+
+function readAcceptanceReceipt(
+  scope: JournalSqlScope,
+  clientMessageId: string
+): AgentJournalAcceptanceReceipt | null {
+  const { db, prefix } = scope
+  const row = db
+    .prepare(`SELECT receipt.payload_json,head.context_boundary
+    FROM journal_send_receipts receipt JOIN journal_chat_state head
+      ON head.session_id=receipt.session_id AND head.epoch=receipt.epoch
+    WHERE receipt.session_id=? AND receipt.epoch=? AND receipt.message_id=?`)
+    .get(...prefix, clientMessageId)
+  const receipt: AgentJournalAcceptanceReceipt | null = row
+    ? JSON.parse(String(row.payload_json))
+    : null
+  return (
+    receipt && {
+      ...receipt,
+      cursor: {
+        ...receipt.cursor,
+        epoch: journalContextEpoch(scope.epoch, Number(row!.context_boundary))
+      }
+    }
+  )
+}
+
+function readItemProvenance(
+  scope: JournalSqlScope,
+  itemId: string
+): Extract<JournalSqlPointReadResult, { kind: 'item-provenance' }>['provenance'] {
+  const { db, prefix } = scope
+  const alias = db
+    .prepare(`SELECT echo_declared,echo_json FROM journal_item_aliases
+    WHERE session_id=? AND epoch=? AND provider_item_id=?`)
+    .get(...prefix, itemId)
+  const row = db
+    .prepare(`SELECT owner_fence,execution_owner FROM journal_items
+    WHERE session_id=? AND epoch=? AND item_id=?`)
+    .get(...prefix, readCanonicalItemId(scope, itemId))
+  return {
+    ...(alias?.echo_declared ? { echoOf: JSON.parse(String(alias.echo_json)) } : {}),
+    ownerFence: row ? Number(row.owner_fence) : undefined,
+    executionOwner:
+      row?.execution_owner === null || row?.execution_owner === undefined
+        ? undefined
+        : Number(row.execution_owner)
   }
 }

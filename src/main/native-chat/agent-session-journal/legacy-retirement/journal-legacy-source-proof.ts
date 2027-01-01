@@ -158,169 +158,199 @@ function readSourcePage(
   }
   // After the content tables: the original's attachment claims, taken in for chats kept here.
   if (cursor.table > CONTENT_TABLES.length) {
-    if (!tables.has('agent_session_attachment_claims')) {
-      return { next: { table: COPIES, after: null }, sessions: [] }
-    }
-    const page = readLegacyClaimsPage(
-      db,
-      destination,
-      cursor.after === null ? null : [cursor.after, cursor.epoch!]
-    )
-    return {
-      next: page.last
-        ? { table: cursor.table, after: page.last[0], epoch: page.last[1] }
-        : { table: COPIES, after: null },
-      sessions: [],
-      claims: page.claims
-    }
+    return readClaimsSourcePage(db, cursor, destination, tables)
   }
   if (cursor.table > 0) {
-    const table = CONTENT_TABLES[cursor.table - 1]!
-    if (!tables.has(table)) {
-      return {
-        next: { table: cursor.table + 1, after: null },
-        sessions: []
-      }
-    }
-    const columns =
-      table === 'journal_outcomes'
-        ? 'generation'
-        : table === 'queued_messages'
-          ? `session_id,${
-              db
-                .prepare('PRAGMA table_info(queued_messages)')
-                .all()
-                .some((column) => column.name === 'queued_epoch')
-                ? 'queued_epoch'
-                : 'NULL'
-            } AS epoch`
-          : table === 'journal_rows'
-            ? 'session_id,epoch'
-            : 'session_id,epoch,generation'
-    const indexed = table === 'journal_rows' || table === 'journal_outcomes'
-    let rows: SqliteRow[]
-    if (indexed) {
-      // One seek per distinct key: a DISTINCT over the index would read every row of a huge chat
-      // inside a single statement, which no pause between pages can interrupt.
-      const keys = table === 'journal_rows' ? 'session_id,epoch' : 'generation'
-      // The first page starts from the smallest key, whatever it is; later ones seek past the last.
-      const first = db.prepare(`SELECT ${keys} FROM ${table} ORDER BY ${keys} LIMIT 1`)
-      // A key range over (session_id,epoch) would step through every seq of the previous key, so
-      // the next epoch of the same chat and the next chat are each one seek.
-      const next = db.prepare(
-        table === 'journal_rows'
-          ? 'SELECT session_id,epoch FROM journal_rows WHERE session_id=? AND epoch>? ORDER BY epoch LIMIT 1'
-          : 'SELECT generation FROM journal_outcomes WHERE generation>? ORDER BY generation LIMIT 1'
-      )
-      const nextChat = db.prepare(
-        'SELECT session_id,epoch FROM journal_rows WHERE session_id>? ORDER BY session_id,epoch LIMIT 1'
-      )
-      first.setReadBigInts(true)
-      next.setReadBigInts(true)
-      nextChat.setReadBigInts(true)
-      rows = []
-      let after: SqliteRow[string][] | null =
-        cursor.after === null
-          ? null
-          : table === 'journal_rows'
-            ? [cursor.after, cursor.epoch!]
-            : [BigInt(cursor.after)]
-      while (rows.length < 128) {
-        const row =
-          after === null
-            ? first.get()
-            : (next.get(...after) ??
-              (table === 'journal_rows' ? nextChat.get(after[0]!) : undefined))
-        if (!row) {
-          break
-        }
-        rows.push(row)
-        after = table === 'journal_rows' ? [row.session_id, row.epoch] : [row.generation]
-      }
-    } else {
-      const statement = db.prepare(
-        `SELECT rowid AS rowid,${columns} FROM ${table} ${cursor.after === null ? '' : 'WHERE rowid>?'} ORDER BY rowid LIMIT 128`
-      )
-      statement.setReadBigInts(true)
-      rows = statement.all(...(cursor.after === null ? [] : [BigInt(cursor.after)]))
-    }
-    // The retired sender column is never decoded, so its bytes aren't read here.
-    const queued =
-      table === 'queued_messages'
-        ? db.prepare(
-            `SELECT ${db
-              .prepare('PRAGMA table_info(queued_messages)')
-              .all()
-              .map((column) => String(column.name))
-              .filter((name) => name !== 'source_json')
-              .map((name) => `"${name.replaceAll('"', '""')}"`)
-              .join(',')} FROM queued_messages WHERE rowid=?`
-          )
-        : undefined
-    for (const row of rows) {
-      if (queued && !readStoredQueuedMessageRow(queued.get(row.rowid!))) {
-        throw new JournalLegacyRetentionError(
-          'legacy source has unreadable queued text',
-          'source-queue'
-        )
-      }
-
-      const session =
-        table === 'journal_outcomes'
-          ? db
-              .prepare(
-                'SELECT session_id,epoch FROM journal_outcome_generations WHERE generation=?'
-              )
-              .get(row.generation!)
-          : row
-      if (table === 'journal_outcomes' && !session) {
-        throw new JournalLegacyRetentionError(
-          'legacy source has an orphan outcome',
-          'source-orphan'
-        )
-      }
-      if (
-        (table === 'journal_outcomes' || table === 'journal_outcome_generations') &&
-        !db
-          .prepare(
-            'SELECT 1 FROM journal_outcome_epochs WHERE session_id=? AND epoch=? AND generation=?'
-          )
-          .get(session!.session_id!, session!.epoch!, row.generation!)
-      ) {
-        continue
-      }
-      const matchEpoch = table !== 'queued_messages' || session?.epoch != null
-      if (
-        !session ||
-        !db
-          .prepare(
-            `SELECT 1 FROM journal_sessions WHERE session_id=?${matchEpoch ? ' AND epoch=?' : ''}`
-          )
-          .get(session.session_id!, ...(matchEpoch ? [session.epoch!] : []))
-      ) {
-        throw new JournalLegacyRetentionError('legacy source has orphan content', 'source-orphan')
-      }
-    }
-    return {
-      next: rows.length
-        ? {
-            table: cursor.table,
-            after: String(
-              table === 'journal_rows'
-                ? rows.at(-1)!.session_id
-                : table === 'journal_outcomes'
-                  ? rows.at(-1)!.generation
-                  : rows.at(-1)!.rowid
-            ),
-            ...(table === 'journal_rows' ? { epoch: String(rows.at(-1)!.epoch) } : {})
-          }
-        : { table: cursor.table + 1, after: null },
-      sessions: []
-    }
+    return readContentTablePage(db, cursor, tables)
   }
   const rows = readLegacyProofSessions(db, destination, tables, cursor.after)
   return {
     next: rows.length ? { table: 0, after: rows.at(-1)!.sessionId } : { table: 1, after: null },
     sessions: rows
+  }
+}
+
+function readClaimsSourcePage(
+  db: Database.Database,
+  cursor: LegacyProofCursor,
+  destination: Database.Database,
+  tables: ReadonlySet<string>
+): LegacyProofPage {
+  if (!tables.has('agent_session_attachment_claims')) {
+    return { next: { table: COPIES, after: null }, sessions: [] }
+  }
+  const page = readLegacyClaimsPage(
+    db,
+    destination,
+    cursor.after === null ? null : [cursor.after, cursor.epoch!]
+  )
+  return {
+    next: page.last
+      ? { table: cursor.table, after: page.last[0], epoch: page.last[1] }
+      : { table: COPIES, after: null },
+    sessions: [],
+    claims: page.claims
+  }
+}
+
+function readContentTablePage(
+  db: Database.Database,
+  cursor: LegacyProofCursor,
+  tables: ReadonlySet<string>
+): LegacyProofPage {
+  const table = CONTENT_TABLES[cursor.table - 1]!
+  if (!tables.has(table)) {
+    return {
+      next: { table: cursor.table + 1, after: null },
+      sessions: []
+    }
+  }
+  const rows =
+    table === 'journal_rows' || table === 'journal_outcomes'
+      ? readDistinctContentKeys(db, table, cursor)
+      : readContentRows(db, table, cursor)
+  assertContentInCatalog(db, table, rows)
+  return {
+    next: rows.length
+      ? {
+          table: cursor.table,
+          after: String(
+            table === 'journal_rows'
+              ? rows.at(-1)!.session_id
+              : table === 'journal_outcomes'
+                ? rows.at(-1)!.generation
+                : rows.at(-1)!.rowid
+          ),
+          ...(table === 'journal_rows' ? { epoch: String(rows.at(-1)!.epoch) } : {})
+        }
+      : { table: cursor.table + 1, after: null },
+    sessions: []
+  }
+}
+
+function readDistinctContentKeys(
+  db: Database.Database,
+  table: 'journal_rows' | 'journal_outcomes',
+  cursor: LegacyProofCursor
+): SqliteRow[] {
+  // One seek per distinct key: a DISTINCT over the index would read every row of a huge chat
+  // inside a single statement, which no pause between pages can interrupt.
+  const keys = table === 'journal_rows' ? 'session_id,epoch' : 'generation'
+  // The first page starts from the smallest key, whatever it is; later ones seek past the last.
+  const first = db.prepare(`SELECT ${keys} FROM ${table} ORDER BY ${keys} LIMIT 1`)
+  // A key range over (session_id,epoch) would step through every seq of the previous key, so
+  // the next epoch of the same chat and the next chat are each one seek.
+  const next = db.prepare(
+    table === 'journal_rows'
+      ? 'SELECT session_id,epoch FROM journal_rows WHERE session_id=? AND epoch>? ORDER BY epoch LIMIT 1'
+      : 'SELECT generation FROM journal_outcomes WHERE generation>? ORDER BY generation LIMIT 1'
+  )
+  const nextChat = db.prepare(
+    'SELECT session_id,epoch FROM journal_rows WHERE session_id>? ORDER BY session_id,epoch LIMIT 1'
+  )
+  first.setReadBigInts(true)
+  next.setReadBigInts(true)
+  nextChat.setReadBigInts(true)
+  const rows: SqliteRow[] = []
+  let after: SqliteRow[string][] | null =
+    cursor.after === null
+      ? null
+      : table === 'journal_rows'
+        ? [cursor.after, cursor.epoch!]
+        : [BigInt(cursor.after)]
+  while (rows.length < 128) {
+    const row =
+      after === null
+        ? first.get()
+        : (next.get(...after) ?? (table === 'journal_rows' ? nextChat.get(after[0]!) : undefined))
+    if (!row) {
+      break
+    }
+    rows.push(row)
+    after = table === 'journal_rows' ? [row.session_id, row.epoch] : [row.generation]
+  }
+  return rows
+}
+
+function readContentRows(
+  db: Database.Database,
+  table: string,
+  cursor: LegacyProofCursor
+): SqliteRow[] {
+  const columns =
+    table === 'queued_messages'
+      ? `session_id,${
+          db
+            .prepare('PRAGMA table_info(queued_messages)')
+            .all()
+            .some((column) => column.name === 'queued_epoch')
+            ? 'queued_epoch'
+            : 'NULL'
+        } AS epoch`
+      : 'session_id,epoch,generation'
+  const statement = db.prepare(
+    `SELECT rowid AS rowid,${columns} FROM ${table} ${cursor.after === null ? '' : 'WHERE rowid>?'} ORDER BY rowid LIMIT 128`
+  )
+  statement.setReadBigInts(true)
+  return statement.all(...(cursor.after === null ? [] : [BigInt(cursor.after)]))
+}
+
+/** Refuses a page with unreadable queued text, or with content no saved chat owns. */
+function assertContentInCatalog(
+  db: Database.Database,
+  table: string,
+  rows: readonly SqliteRow[]
+): void {
+  // The retired sender column is never decoded, so its bytes aren't read here.
+  const queued =
+    table === 'queued_messages'
+      ? db.prepare(
+          `SELECT ${db
+            .prepare('PRAGMA table_info(queued_messages)')
+            .all()
+            .map((column) => String(column.name))
+            .filter((name) => name !== 'source_json')
+            .map((name) => `"${name.replaceAll('"', '""')}"`)
+            .join(',')} FROM queued_messages WHERE rowid=?`
+        )
+      : undefined
+  for (const row of rows) {
+    if (queued && !readStoredQueuedMessageRow(queued.get(row.rowid!))) {
+      throw new JournalLegacyRetentionError(
+        'legacy source has unreadable queued text',
+        'source-queue'
+      )
+    }
+
+    const session =
+      table === 'journal_outcomes'
+        ? db
+            .prepare('SELECT session_id,epoch FROM journal_outcome_generations WHERE generation=?')
+            .get(row.generation!)
+        : row
+    if (table === 'journal_outcomes' && !session) {
+      throw new JournalLegacyRetentionError('legacy source has an orphan outcome', 'source-orphan')
+    }
+    if (
+      (table === 'journal_outcomes' || table === 'journal_outcome_generations') &&
+      !db
+        .prepare(
+          'SELECT 1 FROM journal_outcome_epochs WHERE session_id=? AND epoch=? AND generation=?'
+        )
+        .get(session!.session_id!, session!.epoch!, row.generation!)
+    ) {
+      continue
+    }
+    const matchEpoch = table !== 'queued_messages' || session?.epoch != null
+    if (
+      !session ||
+      !db
+        .prepare(
+          `SELECT 1 FROM journal_sessions WHERE session_id=?${matchEpoch ? ' AND epoch=?' : ''}`
+        )
+        .get(session.session_id!, ...(matchEpoch ? [session.epoch!] : []))
+    ) {
+      throw new JournalLegacyRetentionError('legacy source has orphan content', 'source-orphan')
+    }
   }
 }

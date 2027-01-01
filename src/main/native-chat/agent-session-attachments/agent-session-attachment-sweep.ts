@@ -35,6 +35,54 @@ export type AgentSessionAttachmentSweepFacts = {
 
 type AgentSessionAttachmentSweepResult = { removed: string[] }
 
+/** Asks once whether the old store's claims can be read, and closes what it opened exactly once. */
+function openLegacyCustody(facts: AgentSessionAttachmentSweepFacts, stopped: () => boolean) {
+  let unknown = false
+  let admitted = false
+  let known: boolean | undefined
+  let closing: Promise<void> | undefined
+  return {
+    admit: async (): Promise<boolean> => {
+      if (known !== undefined) {
+        return known
+      }
+      admitted = true
+      known = await facts.legacyCustodyKnown()
+      return known
+    },
+    reportUnknown: (): void => {
+      unknown = true
+      if (!stopped()) {
+        facts.onLegacyCustodyUnknown?.()
+      }
+    },
+    close: (): Promise<void> => {
+      if (!admitted) {
+        return Promise.resolve()
+      }
+      return (closing ??= Promise.resolve(facts.endLegacyCustody(unknown)))
+    }
+  }
+}
+
+/** The uploads other stores still hold, read once; null when one of them could not be read. */
+function rememberRetainedUploads(facts: AgentSessionAttachmentSweepFacts) {
+  let retained: ReadonlySet<string> | null | undefined
+  return {
+    isRead: (): boolean => retained !== undefined,
+    read: async (): Promise<ReadonlySet<string> | null> => {
+      if (retained === undefined) {
+        try {
+          retained = facts.retention ? await facts.retention.uploads() : new Set<string>()
+        } catch {
+          retained = null
+        }
+      }
+      return retained
+    }
+  }
+}
+
 export async function sweepAgentSessionAttachments(
   store: AgentSessionAttachmentStore,
   facts: AgentSessionAttachmentSweepFacts,
@@ -46,45 +94,15 @@ export async function sweepAgentSessionAttachments(
   if (stopped() || signal?.aborted) {
     return { removed }
   }
-  let unknown = false
+  const custody = openLegacyCustody(facts, stopped)
   const hold = () => {
-    unknown = true
-    if (!stopped()) {
-      facts.onLegacyCustodyUnknown?.()
-    }
+    custody.reportUnknown()
     return { removed }
   }
-  let custodyAdmitted = false
-  let custodyKnown: boolean | undefined
-  let closing: Promise<void> | undefined
-  const close = () => {
-    if (!custodyAdmitted) {
-      return Promise.resolve()
-    }
-    return (closing ??= Promise.resolve(facts.endLegacyCustody(unknown)))
-  }
-  const stop = () => void close()
+  const stop = () => void custody.close()
   signal?.addEventListener('abort', stop, { once: true })
-  const admitCustody = async (): Promise<boolean> => {
-    if (custodyKnown !== undefined) {
-      return custodyKnown
-    }
-    custodyAdmitted = true
-    custodyKnown = await facts.legacyCustodyKnown()
-    return custodyKnown
-  }
   try {
-    let retained: ReadonlySet<string> | null | undefined
-    const retainedUploads = async (): Promise<ReadonlySet<string> | null> => {
-      if (retained === undefined) {
-        try {
-          retained = facts.retention ? await facts.retention.uploads() : new Set<string>()
-        } catch {
-          retained = null
-        }
-      }
-      return retained
-    }
+    const retention = rememberRetainedUploads(facts)
     const remove = async (uploadDir: string): Promise<void> => {
       await removeQuietly(uploadDir)
       facts.onUploadRemoved?.(uploadDir)
@@ -97,13 +115,13 @@ export async function sweepAgentSessionAttachments(
       if (!isAgentSessionAttachmentUploadId(uploadId)) {
         continue
       }
-      if (!(await admitCustody())) {
+      if (!(await custody.admit())) {
         return hold()
       }
       if (stopped()) {
         return { removed }
       }
-      const kept = await retainedUploads()
+      const kept = await retention.read()
       if (stopped()) {
         return { removed }
       }
@@ -114,14 +132,14 @@ export async function sweepAgentSessionAttachments(
         await facts.finishSweep(uploadId)
         continue
       }
-      const custody = await facts.resume(uploadId)
-      if (custody === 'unknown') {
+      const decision = await facts.resume(uploadId)
+      if (decision === 'unknown') {
         return hold()
       }
       if (stopped()) {
         return { removed }
       }
-      if (custody === 'protected') {
+      if (decision === 'protected') {
         await facts.finishSweep(uploadId)
         continue
       }
@@ -154,14 +172,14 @@ export async function sweepAgentSessionAttachments(
       ) {
         continue
       }
-      if (!(await admitCustody())) {
+      if (!(await custody.admit())) {
         return hold()
       }
       if (stopped()) {
         return { removed }
       }
       if (stored && facts.retention) {
-        if (retained === undefined) {
+        if (!retention.isRead()) {
           const preflight = await facts.candidate(uploadId, now, false)
           if (preflight === 'unknown') {
             return hold()
@@ -173,7 +191,7 @@ export async function sweepAgentSessionAttachments(
             continue
           }
         }
-        const kept = await retainedUploads()
+        const kept = await retention.read()
         if (stopped()) {
           return { removed }
         }
@@ -182,14 +200,14 @@ export async function sweepAgentSessionAttachments(
         }
       }
 
-      const custody = await facts.candidate(uploadId, now, stored)
-      if (custody === 'unknown') {
+      const decision = await facts.candidate(uploadId, now, stored)
+      if (decision === 'unknown') {
         return hold()
       }
       if (stopped()) {
         return { removed }
       }
-      if (custody === 'protected' || store.isUploadInFlight(uploadId)) {
+      if (decision === 'protected' || store.isUploadInFlight(uploadId)) {
         continue
       }
       await removeQuietly(uploadDir)
@@ -199,13 +217,13 @@ export async function sweepAgentSessionAttachments(
       facts.onUploadRemoved?.(uploadDir)
       removed.push(uploadDir)
     }
-    if (!stopped() && !(await facts.pruneClaims(stopped, admitCustody))) {
+    if (!stopped() && !(await facts.pruneClaims(stopped, custody.admit))) {
       return hold()
     }
     return { removed }
   } finally {
     signal?.removeEventListener('abort', stop)
-    await close()
+    await custody.close()
   }
 }
 
