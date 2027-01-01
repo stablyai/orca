@@ -10,11 +10,15 @@ export function ArtifactPublishedLinkPanel({
   shareUrl,
   publishing,
   sharingEnabled,
+  updateDisabled = false,
+  updateLabel,
   onUpdate
 }: {
   shareUrl: string
   publishing: boolean
   sharingEnabled: boolean
+  updateDisabled?: boolean
+  updateLabel?: string
   onUpdate: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -111,7 +115,7 @@ export function ArtifactPublishedLinkPanel({
           variant="outline"
           size="sm"
           className="h-auto min-h-8 w-full whitespace-normal"
-          disabled={publishing}
+          disabled={publishing || updateDisabled}
           onClick={onUpdate}
         >
           {/* Both labels share one grid cell, so a wrapped label cannot resize the popover mid-update. */}
@@ -124,10 +128,11 @@ export function ArtifactPublishedLinkPanel({
               aria-hidden={publishing}
             >
               <RefreshCw />
-              {t(
-                'auto.components.artifacts.ArtifactPublishedLinkPanel.update',
-                'Update shared content'
-              )}
+              {updateLabel ??
+                t(
+                  'auto.components.artifacts.ArtifactPublishedLinkPanel.update',
+                  'Update shared content'
+                )}
             </span>
             <span
               className={cn(

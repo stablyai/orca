@@ -135,6 +135,25 @@ export async function publishArtifactFromSurface(
   return null
 }
 
+/** Deletes the source's public link; false when that failed, which the surface says beside the link. */
+export async function unpublishArtifactFromSurface(sourceKey: string): Promise<boolean> {
+  try {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.unshare', { sourceKey })
+      if (result.status === 'ok') {
+        return true
+      }
+      if (result.status === 'unconfigured' || attempt > 0 || !(await reconnectArtifactAccount())) {
+        console.error('Failed to stop sharing artifact:', result.status)
+        return false
+      }
+    }
+  } catch (error) {
+    console.error('Failed to stop sharing artifact:', error)
+  }
+  return false
+}
+
 async function ensureArtifactAccountConnected(): Promise<boolean> {
   const state = useAppStore.getState()
   if (state.orcaProfileAuthStatus?.state === 'connected') {

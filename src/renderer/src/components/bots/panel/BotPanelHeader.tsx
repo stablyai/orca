@@ -1,7 +1,7 @@
 // The top of a bot's Activity tab: its picture (edited in place), name, what it is doing now or does next,
 // and its settings.
 import { useMemo } from 'react'
-import { Copy, MoreHorizontal, Pause, Play, Settings, Share2, UserPlus } from 'lucide-react'
+import { Copy, Globe, MoreHorizontal, Pause, Play, Settings, Share2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,7 @@ import { botSettingsKey, setBotSettingsPlace } from '@/lib/bots/settings/bot-set
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
+import { BotPublishPageDialog } from '../publish-page/BotPublishPageDialog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
@@ -315,6 +316,10 @@ function BotPanelHeaderActions({
                 ? t('bots.share.shareCopy', 'Send a copy…')
                 : t('bots.share.shareBot', 'Share bot…')}
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setSharing('page')}>
+              <Globe />
+              {t('bots.publishPage.menu', 'Publish page…')}
+            </DropdownMenuItem>
             {folderPath ? (
               <>
                 <DropdownMenuSeparator />
@@ -331,6 +336,9 @@ function BotPanelHeaderActions({
         <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
       ) : null}
       {sharing === 'copy' ? <BotShareFlow bot={bot} onClose={() => setSharing(null)} /> : null}
+      {sharing === 'page' ? (
+        <BotPublishPageDialog bot={bot} onClose={() => setSharing(null)} />
+      ) : null}
     </>
   )
 }
