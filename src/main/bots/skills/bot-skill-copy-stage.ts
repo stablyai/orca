@@ -32,6 +32,40 @@ type CopiedSkillTreeResult =
   | { status: 'limit' }
   | { status: 'failed' }
 
+type FileHandle = Awaited<ReturnType<typeof open>>
+
+/** Copies and hashes `input` into `output` and returns what was written, or null when that is not
+ *  exactly `expectedSize` bytes or a write stalls. */
+async function streamExactBytes(args: {
+  input: FileHandle
+  output: FileHandle
+  expectedSize: number
+  buffer: Buffer
+  contentHash: Hash
+}): Promise<BigIntStats | null> {
+  const { input, output, expectedSize, buffer, contentHash } = args
+  let copied = 0
+  for (;;) {
+    const { bytesRead } = await input.read(buffer, 0, buffer.length, null)
+    if (bytesRead === 0) {
+      return copied === expectedSize ? await output.stat({ bigint: true }) : null
+    }
+    copied += bytesRead
+    if (copied > expectedSize) {
+      return null
+    }
+    contentHash.update(buffer.subarray(0, bytesRead))
+    let offset = 0
+    while (offset < bytesRead) {
+      const { bytesWritten } = await output.write(buffer, offset, bytesRead - offset)
+      if (bytesWritten <= 0) {
+        return null
+      }
+      offset += bytesWritten
+    }
+  }
+}
+
 async function copyFileVerifiedStreaming(args: {
   srcPath: string
   destPath: string
@@ -76,32 +110,12 @@ async function copyFileVerifiedStreaming(args: {
     contentHash.update(`F\0${relPath}\0${expectedSize}\0`)
     // Ensure owner-writable so later cleanup on Windows never fails on copied read-only files.
     const output = await open(destPath, 'wx', (Number(opened.mode) | 0o200) & 0o777)
-    let copied = 0
     let writtenStat: BigIntStats | null = null
     try {
-      for (;;) {
-        const { bytesRead } = await input.read(buffer, 0, buffer.length, null)
-        if (bytesRead === 0) {
-          break
-        }
-        copied += bytesRead
-        if (copied > expectedSize) {
-          return { status: 'failed' }
-        }
-        contentHash.update(buffer.subarray(0, bytesRead))
-        let offset = 0
-        while (offset < bytesRead) {
-          const { bytesWritten } = await output.write(buffer, offset, bytesRead - offset)
-          if (bytesWritten <= 0) {
-            return { status: 'failed' }
-          }
-          offset += bytesWritten
-        }
-      }
-      if (copied !== expectedSize) {
+      writtenStat = await streamExactBytes({ input, output, expectedSize, buffer, contentHash })
+      if (!writtenStat) {
         return { status: 'failed' }
       }
-      writtenStat = await output.stat({ bigint: true })
     } finally {
       await output.close()
     }
@@ -126,7 +140,7 @@ async function copyFileVerifiedStreaming(args: {
       sourceStat: opened,
       destStat: afterClose,
       destStatBound,
-      bytesCopied: copied
+      bytesCopied: expectedSize
     }
   } finally {
     await input.close()
