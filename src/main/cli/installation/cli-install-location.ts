@@ -124,7 +124,7 @@ export class CliInstallLocation {
       // Only the first command found runs, except Orca's own terminal shim and launcher folder.
       if (
         !(await isExecutableFile(commandPath)) ||
-        (await isSameDirectoryEntry(commandPath, terminalShim)) ||
+        (await isSameDirectoryEntry(commandPath, terminalShim).catch(() => false)) ||
         (await isSameDirectoryEntry(commandPath, launcherPath))
       ) {
         continue

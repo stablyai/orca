@@ -134,7 +134,7 @@ export class CliInstaller {
     const packagedCommandPath =
       this.appImage.isInUse || (status.state === 'installed' && status.pathConfigured)
         ? null
-        : await this.location.findPackagedLinuxCommand(launcherPath)
+        : await this.location.findPackagedLinuxCommand(launcherPath).catch(() => null)
     return packagedCommandPath ? { ...status, packagedCommandPath } : status
   }
 
