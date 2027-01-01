@@ -330,6 +330,27 @@ async function runStep(
   return reply
 }
 
+/** The bot stays here: its chats go on. Every one is tried, and a failure is told at the end. */
+export async function unlockBotChats(ctx: RpcContext, botMove: string): Promise<void> {
+  const { store } = (await requireInstalledStructuredHost(ctx)).deps
+  const { signal } = new AbortController()
+  const ended = await Promise.allSettled(
+    store
+      .chatsLockedForBot(botMove)
+      .map((chat) =>
+        runStep(
+          ctx,
+          { ...ChatMoveIdentity.strip().parse(chat), action: 'finish', answer: 'cancelled' },
+          signal
+        )
+      )
+  )
+  const failed = ended.find((each) => each.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
+}
+
 export const CHAT_MOVE_METHODS = [
   defineStreamingMethod({
     name: 'chatMove.start',

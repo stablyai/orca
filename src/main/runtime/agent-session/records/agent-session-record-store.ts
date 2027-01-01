@@ -161,6 +161,11 @@ export class AgentSessionRecordStore {
         ({ targetInstallationId: to, targetSessionId, state }) =>
           state === 'moved' && to === installationId && targetSessionId === sessionId
       )
+  /** The chats here that are locked for the move of their bot. */
+  chatsLockedForBot = (botMove: string) =>
+    [...this.state.unreadableRecords.keys()]
+      .flatMap((id) => this.chatMove(id) ?? [])
+      .filter((move) => move.state === 'locked' && move.botMove === botMove)
   workspaceChatStatus = (id: string, operation: 'sleep' | 'retain') =>
     workspaceChatStatus(this.state, id, operation)
   private movedChats = () =>

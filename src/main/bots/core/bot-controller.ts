@@ -94,7 +94,9 @@ export type BotControllerDependencies = {
   openMovedCards?: (botId: string) => Promise<void>
   connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
-  endDepartedChats?: (move: BotMoveIdentity, answer: 'arrived' | 'cancelled') => Promise<void>
+  endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** The bot stays: its chats can be used here again. */
+  unlockDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** Installs a chat of a bot that moved here from its kept file. */
   installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */

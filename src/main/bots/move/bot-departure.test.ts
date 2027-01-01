@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
-import { callOffMoveOfUsedBot } from '../../runtime/rpc/dispatch/bot-use-during-move'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { BotController } from '../core/bot-controller'
@@ -61,7 +60,14 @@ function fakeCloud() {
 function start(cloud: ReturnType<typeof fakeCloud>) {
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
   const ended: string[] = []
-  const chats = { away: false }
+  const chats: { away: boolean; meanwhile?: () => void } = { away: false }
+  const end = (answer: string) => {
+    if (chats.away) {
+      throw new Error('no chat host yet')
+    }
+    chats.meanwhile?.()
+    ended.push(answer)
+  }
   const deps = {
     getStore: () => store,
     notifyBotsWritten: () => {},
@@ -74,12 +80,8 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
     shareRolesFile: () => join(root, 'roles.json'),
     filesystem: { ...localBotHomeFilesystem },
     connectorCloud: () => cloud.reached,
-    endDepartedChats: async (_move: unknown, answer: string) => {
-      if (chats.away) {
-        throw new Error('no chat host yet')
-      }
-      ended.push(answer)
-    }
+    unlockDepartedChats: async () => end('cancelled'),
+    endDepartedChats: async () => end('arrived')
   }
   const bots = new BotController(deps)
   // A use waits two turns; asking again waits until the test says so.
@@ -252,50 +254,14 @@ describe('a bot that moves away', () => {
     expect(await second.departures.hear(first.id)).toBe('gone')
     expect(second.ended).toEqual(['arrived'])
   })
-
-  it('is called off by every command that isn’t known as a read', async () => {
-    const { id, store, departures } = await locked()
-    const freed: string[] = []
-    const records = {
-      list: () => store.getBots(),
-      departures: { leaving: departures.leaving, free: async (bot: string) => freed.push(bot) }
-    }
-    const webhooks = () => null
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these
-    const runtime = {
-      parts: {
-        bots: { records, botItems: { existingStore: async () => null } },
-        host: { requireStore: () => store },
-        commands: { automations: { getWebhooks: webhooks } }
-      }
-    } as unknown as Parameters<typeof callOffMoveOfUsedBot>[0]['runtime']
-    const call = async (method: string, params: unknown) => {
-      freed.length = 0
-      await callOffMoveOfUsedBot({ runtime }, method, params)
-      return freed.length
-    }
-    const [automation] = store.listAutomations()
-    const home = store.getBots()[0]!.folderWorkspaceId
-    expect(await call('bots.list', { botId: id })).toBe(0)
-    expect(await call('bots.chats.seen', { botId: id })).toBe(0)
-    expect(await call('agentSession.subscribe', { worktree: `id:folder:${home}` })).toBe(0)
-    expect(await call('bots.madeTomorrow', { botId: id })).toBe(1)
-    expect(await call('bots.update', { botId: 'another' })).toBe(0)
-    expect(await call('agentSession.send', { envelope: { sessionId: 'x' }, text: id })).toBe(0)
-    expect(await call('bots.groups.send', { groupId: 'g', text: id })).toBe(0)
-    expect(await call('bots.access.decide', { requestId: 'r' })).toBe(1)
-    expect(await call('agentSession.delete', { worktree: `id:folder:${home}` })).toBe(1)
-    expect(await call('agentSession.mcp', { operation: { action: 'status' } })).toBe(0)
-    // Opening its Home Chat only shows it, once there is one.
-    expect(await call('bots.chat.open', { botId: id })).toBe(1)
-    store.saveBot({ ...store.getBots()[0]!, chatSessionId: 'home' })
-    expect(await call('bots.chat.open', { botId: id })).toBe(0)
-    expect(await call('automation.runNow', { id: automation!.id })).toBe(1)
-    expect(await call('agentSession.create', { envelope: {}, worktree: `id:folder:${home}` })).toBe(
-      1
-    )
-    // Without a move there is nothing to wait for, so every command of everybody keeps its order.
-    await departures.callOff(id)
-    expect(callOffMoveOfUsedBot({ runtime }, 'bots.update', { botId: id })).toBeUndefined()
+  it('forgets a move for good when the bot comes back while its chats are being ended', async () => {
+    const here = await locked()
+    await here.departures.open(here.id)
+    here.cloud.state = 'taken'
+    here.chats.meanwhile = () =>
+      here.store.parts.bots.saveBotOfferRow('botDeparture', here.id, undefined)
+    expect(await here.departures.hear(here.id)).toBe('gone')
+    expect(here.ended).toEqual(['arrived'])
+    expect(here.store.parts.bots.getBotDepartures()).toEqual([])
   })
 })

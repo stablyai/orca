@@ -32,9 +32,16 @@ export function botDepartures(
   const inLane = <T>(botId: string, work: () => Promise<T>) =>
     runKeyedSerializedOperation(lanes, botId, work)
 
-  const save = (botId: string, row: BotDeparture | undefined) =>
+  /** `instead`: only where that row still stands. */
+  const save = (botId: string, row: BotDeparture | undefined, instead?: BotDeparture) =>
     queue(async (saved) => {
       const before = rowOf(botId)
+      if (
+        instead &&
+        (before?.move.moveId !== instead.move.moveId || before.state !== instead.state)
+      ) {
+        return
+      }
       const bot = before && saved.getBots().find(({ id }) => id === botId)
       try {
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, row)
@@ -55,16 +62,18 @@ export function botDepartures(
     })
 
   const stay = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
-    await deps().endDepartedChats?.(move, 'cancelled')
+    await deps().unlockDepartedChats?.(move)
     await save(botId, undefined)
     return 'here'
   }
   /** Tried again at every start until it worked. */
   const endChats = async (botId: string) => {
     const row = rowOf(botId)
-    if (row?.state === 'gone' && !row.chatsEnded) {
-      await deps().endDepartedChats?.(row.move, 'arrived')
-      await save(botId, { ...row, chatsEnded: true })
+    const end = deps().endDepartedChats
+    if (row?.state === 'gone' && !row.chatsEnded && end) {
+      await end(row.move)
+      // The bot may have come back meanwhile, which took the row away.
+      await save(botId, { ...row, chatsEnded: true }, row)
     }
   }
   const endedChats = (botId: string) =>
