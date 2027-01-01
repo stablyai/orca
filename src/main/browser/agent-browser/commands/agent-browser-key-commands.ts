@@ -21,6 +21,7 @@ import {
   parseCdpKeyEvent,
   imeFallbackKeyEvent,
   typedInputSteps,
+  type CdpKeyEvent,
   type TypedInputStep
 } from '../../cdp/input/cdp-keyboard-us-layout'
 import {
@@ -28,9 +29,29 @@ import {
   routePageTextInsertion
 } from '../../cdp/input/guest-direct-key-input'
 import type { GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-sessions'
+import type { GuestEditCommand } from '../../cdp/input/guest-key-event-plan'
 import { clearStreamedBrowserClipboardCredit } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { waitForPagePaint } from './agent-browser-page-input'
+
+const META = 4
+const SHIFT = 8
+
+// macOS carries out these shortcuts through the app's menu, which keys sent to a page never reach.
+const MAC_EDIT_SHORTCUTS: readonly { key: string; modifiers: number; command: GuestEditCommand }[] =
+  [
+    { key: 'a', modifiers: META, command: 'selectAll' },
+    { key: 'z', modifiers: META, command: 'undo' },
+    { key: 'Z', modifiers: META | SHIFT, command: 'redo' }
+  ]
+
+function macEditCommands({ key, modifiers }: CdpKeyEvent): GuestEditCommand[] {
+  return process.platform === 'darwin'
+    ? MAC_EDIT_SHORTCUTS.filter(
+        (shortcut) => shortcut.key === key && shortcut.modifiers === modifiers
+      ).map(({ command }) => command)
+    : []
+}
 
 // Bounds the events a typed run holds and how long it keeps the main loop busy.
 const MAX_KEY_EVENTS_PER_RUN = 512
@@ -184,7 +205,8 @@ export class AgentBrowserKeyCommands {
                 // keyDown without text makes Blink synthesize empty input; use rawKeyDown for editing keys.
                 type: step.text === null ? 'rawKeyDown' : 'keyDown',
                 ...event,
-                ...(step.text === null ? {} : { text: step.text, unmodifiedText: step.text })
+                ...(step.text === null ? {} : { text: step.text, unmodifiedText: step.text }),
+                commands: macEditCommands(step)
               },
               // Blink clears a modifier's own bit on keyup.
               { type: 'keyUp', ...event, modifiers: step.modifiers & ~step.selfModifier }

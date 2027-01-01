@@ -1,7 +1,7 @@
 // An agent's people list (the Share dialog's and Settings › Sharing's): a row per person with access,
 // and the Add field's suggestions.
 import { createContext, useContext } from 'react'
-import { Ellipsis, Mail, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { Ellipsis, Mail, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -9,10 +9,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
+import type { BotTeamEveryoneRow } from './use-bot-team-everyone'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,
@@ -22,6 +25,8 @@ import {
   type TeamSharePerson,
   type TeamShareSuggestion
 } from './bot-team-share-people'
+
+import { BOT_MAX_SHARES } from '#shared/bots/sharing/bot-team-shares'
 
 /** Where the person rows sit: in the Share dialog, or in a settings inset group. */
 export const TeamShareRowsInset = createContext(false)
@@ -39,7 +44,8 @@ function RowShell({
   name,
   subline,
   trailing,
-  muted = false
+  muted = false,
+  wrap = false
 }: {
   avatar: React.ReactNode
   name: string
@@ -47,6 +53,8 @@ function RowShell({
   trailing: React.ReactNode
   /** Greyed out: asked, not in yet. */
   muted?: boolean
+  /** The name and the line under it show whole. */
+  wrap?: boolean
 }): React.JSX.Element {
   return (
     <li
@@ -59,16 +67,92 @@ function RowShell({
       <div className="min-w-0 flex-1">
         <div
           className={cn(
-            'truncate text-[13px] leading-5 font-medium',
+            'text-[13px] leading-5 font-medium',
+            !wrap && 'truncate',
             muted && 'text-muted-foreground'
           )}
         >
           {name}
         </div>
-        <div className="truncate text-xs leading-4 text-muted-foreground">{subline}</div>
+        <div className={cn('text-xs leading-4 text-muted-foreground', !wrap && 'truncate')}>
+          {subline}
+        </div>
       </div>
       <div className="flex shrink-0 items-center">{trailing}</div>
     </li>
+  )
+}
+
+/** Everyone on the team, with its switch: what they get, else what is in the way. */
+export function TeamShareEveryoneRow({
+  everyone,
+  agent,
+  hostName
+}: {
+  everyone: BotTeamEveryoneRow
+  agent: string
+  hostName: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { teamName: team, on, readable, paused, saving, onSwitch } = everyone
+  const leftOut = everyone.leftOut ?? 0
+  const tooMany = !on && leftOut > 0
+  const title = t('bots.teamShare.everyone.title', 'Everyone on the team')
+  const subline = !readable
+    ? t(
+        'bots.teamShare.everyone.unreadable',
+        'Orca can’t read who has {{agent}} through the team right now.',
+        { agent }
+      )
+    : tooMany
+      ? t(
+          'bots.teamShare.everyone.tooMany',
+          '{{team}} has too many people. A bot can be shared with up to {{max}}.',
+          { team, max: BOT_MAX_SHARES }
+        )
+      : paused
+        ? t(
+            'bots.teamShare.everyone.paused',
+            'Paused, because Orca can’t check who is on {{team}} right now.',
+            { team }
+          )
+        : leftOut === 1
+          ? t(
+              'bots.teamShare.everyone.leftOutOne',
+              '1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.',
+              { team, agent, max: BOT_MAX_SHARES }
+            )
+          : leftOut > 1
+            ? t(
+                'bots.teamShare.everyone.leftOutMany',
+                '{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.',
+                { people: leftOut, team, agent, max: BOT_MAX_SHARES }
+              )
+            : t(
+                'bots.teamShare.everyone.what',
+                'Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.',
+                { team, agent, host: hostName }
+              )
+  return (
+    <RowShell
+      avatar={
+        <span className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Users className="size-4" aria-hidden />
+        </span>
+      }
+      name={title}
+      subline={subline}
+      wrap
+      trailing={
+        <Switch
+          checked={on}
+          disabled={saving || tooMany || !readable}
+          pending={saving ? 'saving' : undefined}
+          onCheckedChange={onSwitch}
+          aria-label={title}
+        />
+      }
+    />
   )
 }
 
@@ -132,10 +216,12 @@ export function TeamSharePersonRow({
               {t('bots.teamShare.shareAgain', 'Share again')}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
-            <Trash2 />
-            {removeLabel}
-          </DropdownMenuItem>
+          {isTeamShareId(person.key) ? null : (
+            <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
+              <Trash2 />
+              {removeLabel}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     ) : person.kind === 'invite' && onResend ? (
@@ -160,7 +246,7 @@ export function TeamSharePersonRow({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    ) : (
+    ) : isTeamShareId(person.key) ? null : (
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -186,7 +272,7 @@ export function TeamSharePersonRow({
   )
 }
 
-/** The owner, then everyone the agent is shared with. */
+/** The owner, then everyone the agent is shared with; nothing with nobody to list. */
 export function TeamSharePeopleList({
   owner,
   people,
@@ -201,9 +287,13 @@ export function TeamSharePeopleList({
   onResend: (person: TeamSharePerson) => void
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
   className?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const inset = useContext(TeamShareRowsInset)
+  if (!owner && people.length === 0) {
+    return null
+  }
   return (
-    <ul data-inset-row={useContext(TeamShareRowsInset) ? '' : undefined} className={className}>
+    <ul data-inset-row={inset ? '' : undefined} className={className}>
       {owner ? <TeamShareOwnerRow owner={owner} /> : null}
       {people.map((person) => (
         <TeamSharePersonRow

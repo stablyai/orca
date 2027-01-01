@@ -26,6 +26,10 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flexShrink: 1,
     color: colors.textSecondary
   },
+  startFailure: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xs
+  },
   sendError: {
     alignItems: 'center',
     paddingHorizontal: spacing.md,
@@ -50,6 +54,7 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  floatingControlsInRail: { display: 'none' },
   listWrap: {
     flex: 1,
     position: 'relative'

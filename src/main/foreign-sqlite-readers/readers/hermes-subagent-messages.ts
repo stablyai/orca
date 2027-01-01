@@ -40,6 +40,7 @@ type ChildMessageRow = {
   id: number
   session_id: string
   role: string
+  message_uid: string | null
   content: string | null
   tool_calls: string | null
   tool_call_id: string | null
@@ -197,6 +198,11 @@ function messageSelectSql(schema: HermesSchema): string {
     'm.id',
     'm.session_id',
     'm.role',
+    has('message_uid')
+      ? `CASE WHEN m.role = 'assistant' AND typeof(m.message_uid) = 'text'
+          AND length(CAST(m.message_uid AS BLOB)) <= ${MAX_OVERSIZED_TOOL_ID_LENGTH}
+        THEN m.message_uid END AS message_uid`
+      : 'NULL AS message_uid',
     `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(m.content, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
     toolCallsCol,
     has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
@@ -327,6 +333,7 @@ export function readHermesChildMessages(
         role,
         ...(text.trim() ? { text } : {}),
         ...(reasoning ? { reasoning } : {}),
+        ...(toolCalls.length > 0 && row.message_uid ? { messageUid: row.message_uid } : {}),
         ...(toolCalls.length > 0 ? { toolCalls } : {})
       })
     }
