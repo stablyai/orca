@@ -9,6 +9,11 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import type { AppState } from '@/store/types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
@@ -22,11 +27,11 @@ function listedWorkspaceIds(
   >
 ): ReadonlySet<string> {
   return new Set([
-    ...Object.values(state.worktreesByRepo).flatMap((rows) => rows.map(({ id }) => id)),
-    ...Object.values(state.detectedWorktreesByRepo).flatMap(({ worktrees }) =>
+    ...Object.values(selectWorktreesByRepo(state)).flatMap((rows) => rows.map(({ id }) => id)),
+    ...Object.values(selectDetectedWorktreesByRepo(state)).flatMap(({ worktrees }) =>
       worktrees.map(({ id }) => id)
     ),
-    ...state.folderWorkspaces.map(({ id }) => folderWorkspaceKey(id)),
+    ...selectFolderWorkspaces(state).map(({ id }) => folderWorkspaceKey(id)),
     ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey).map((key) => {
       const scope = parseWorkspaceKey(key)
       return scope?.type === 'worktree' ? scope.worktreeId : key
