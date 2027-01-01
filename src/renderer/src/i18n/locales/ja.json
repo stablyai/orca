@@ -193,6 +193,7 @@
         "envHelp": "1 行に 1 組の KEY=value を指定します。Agent のプロセスに渡されます。",
         "envLabel": "環境変数（任意）",
         "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "removeDescription": "{{host}} 上にあるこの Agent のコマンド、環境変数、その他の設定を Orca が削除します。この操作は元に戻せません。",
         "errorCommand": "起動する実行ファイル名またはパスを入力してください。",
         "errorEnv": "環境変数の行が無効です: {{line}}。KEY=value 形式で入力してください。",
         "errorIconUrl": "アイコンには https:// で始まる有効な URL を指定してください。",

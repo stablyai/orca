@@ -1520,6 +1520,7 @@
         "editTooltip": "Bearbeiten",
         "removeAria": "{{name}} entfernen",
         "removeTooltip": "Entfernen",
+        "removeDescription": "Orca löscht den Befehl, die Umgebungsvariablen und weitere Einstellungen dieses Agenten auf {{host}}. Dies kann nicht rückgängig gemacht werden.",
         "probeFailed": "Der ACP-Agent konnte nicht erreicht werden.",
         "probeTitle": "Verbindungsprüfung",
         "probing": "Wird getestet…",

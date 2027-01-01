@@ -1517,6 +1517,7 @@
         "editTooltip": "編輯",
         "removeAria": "移除 {{name}}",
         "removeTooltip": "移除",
+        "removeDescription": "Orca 會刪除此代理程式在 {{host}} 上的命令、環境變數和其他設定。此動作無法復原。",
         "probeFailed": "無法連線到 ACP 代理程式。",
         "probeTitle": "連線檢查",
         "probing": "正在測試…",

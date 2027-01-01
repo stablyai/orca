@@ -171,6 +171,7 @@
         "envHelp": "한 줄에 KEY=value 한 쌍씩 입력하세요. 에이전트 프로세스에 전달됩니다.",
         "envLabel": "환경 변수(선택 사항)",
         "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "removeDescription": "Orca가 {{host}}에서 이 에이전트의 명령, 환경 변수 및 기타 설정을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
         "errorCommand": "실행할 파일 이름이나 경로를 입력하세요.",
         "errorEnv": "환경 변수 줄이 올바르지 않습니다: {{line}}. KEY=value 형식을 사용하세요.",
         "errorIconUrl": "아이콘 URL은 https://로 시작하는 유효한 URL이어야 합니다.",
