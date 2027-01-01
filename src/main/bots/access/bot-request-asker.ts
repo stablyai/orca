@@ -16,7 +16,8 @@ import { isOrcasContinue } from '../turns/bot-orcas-continue'
 import { isOrcasOwnMessage, personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '#shared/bot-types'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
-import { readTurnWindow, reportIsFor, turnWriters } from '../turns/bot-turn-window'
+import { requestJoined, withCarriedAskers } from './bot-request-askers-of'
+import { readTurnWindow, reportIsFor, teammatesIn, turnWriters } from '../turns/bot-turn-window'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = {
@@ -198,6 +199,8 @@ export function readBotActingTurnWithin(
   let reportFor: Pick<BotActingTurn, 'reportFor' | 'nobodysMail'> | undefined
   const wrote: BotRequestAsker[] = []
   let goesBack = true
+  // Whoever's mail joined the turns that only go on with an earlier one.
+  const joined: BotRequestAsker[] = []
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
     const [opening] = window
     const wentOn = opening !== undefined && isOrcasContinue(opening, sends)
@@ -225,9 +228,9 @@ export function readBotActingTurnWithin(
           ...(continues
             ? {
                 goesOn: {
-                  ...before,
+                  ...withCarriedAskers(before, joined),
                   ...(reported ? { readBack: true as const } : {}),
-                  ...reportFor
+                  ...withJoined(reportFor, joined)
                 }
               }
             : {}),
@@ -238,6 +241,9 @@ export function readBotActingTurnWithin(
         }
       : { ...turn, ...reportFor }
     continues &&= wentOn
+    if (continues) {
+      joined.push(...window.flatMap((item) => teammatesIn(item, lookups)))
+    }
     if (!continues && !mayGoOn) {
       return { ...newest, wrote }
     }
@@ -248,7 +254,7 @@ export function readBotActingTurnWithin(
   if (newest) {
     // Only Orca's own continues followed the mail, as after /clear.
     return continues && reportFor?.reportFor
-      ? { ...newest, wrote, goesOn: undefined, ...reportFor }
+      ? { ...newest, wrote, goesOn: undefined, ...withJoined(reportFor, joined) }
       : { ...newest, wrote }
   }
   // No message has opened a turn: the turn acts for the conversation.
@@ -265,15 +271,22 @@ export function readBotActingTurnWithin(
   }
 }
 
+const withJoined = (
+  report: Pick<BotActingTurn, 'reportFor' | 'nobodysMail'> | undefined,
+  joined: readonly BotRequestAsker[]
+): typeof report =>
+  report?.reportFor ? { reportFor: distinctAskers([...report.reportFor, ...joined]) } : report
+
 /** Whether the turn acts for the owner: the owner typed it at the host's window, or everyone it acts
  *  for is the owner and no paired device Orca can't place as the owner typed in it. Every Slack
  *  action's turnFor and the "asked by" line on owner writes read this. */
 export function turnActsForOwner(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByOwner' | 'typedByAnother' | 'goesOn' | 'reportFor'>
+  turn: Pick<BotActingTurn, 'askers' | 'typedByOwner' | 'typedByAnother' | 'goesOn' | 'reportFor'> &
+    Partial<Pick<BotActingTurn, 'requestIds'>>
 ): boolean {
   const { reportFor } = turn.goesOn ?? turn
   if (reportFor) {
-    return actsForOwner(reportFor)
+    return actsForOwner(reportFor) && (!requestJoined(turn) || actsForOwner(turn.askers))
   }
   return (
     turn.typedByAnother !== true &&

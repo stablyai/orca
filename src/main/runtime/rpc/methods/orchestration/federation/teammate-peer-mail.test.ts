@@ -191,6 +191,8 @@ describe("a teammate's bots and the agent shared with them", () => {
   let ownerServer: OrcaRuntimeRpcServer | null
   // What Dana may do with the agents shared with them.
   let access: BotShareAccess
+  // The next delivery to the owner's Orca arrives, and Dana's never hears that it did.
+  let lostWord: boolean
 
   function openSide(
     name: string,
@@ -281,6 +283,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     loaded = true
     ownerServer = null
     access = 'full'
+    lostWord = false
     registerKeptShares()
     withChat.mockReset()
     // Each person's Home of Ranger: the owner's and Dana's.
@@ -300,7 +303,14 @@ describe("a teammate's bots and the agent shared with them", () => {
     dana = openSide("Dana's Mac", "Dana's Mac", [makeTestBot({ id: 'docs', name: 'Docs' })], {
       orchestrationEnvironmentTransport: {
         ...createOrchestrationEnvironmentTransport(),
-        call: (selector, method, params) => callOwner(selector, method, params)
+        call: async (selector, method, params) => {
+          const response = await callOwner(selector, method, params)
+          if (lostWord && method === 'orchestration.peerMailDeliver') {
+            lostWord = false
+            throw new Error('timed out')
+          }
+          return response
+        }
       }
     })
   })
@@ -434,6 +444,14 @@ describe("a teammate's bots and the agent shared with them", () => {
     await reply(dana, DOCS_HOME, answer, 'Thanks')
     await reply(owner, ranger, await newest(owner, ranger, 'Thanks'), 'Ship it too')
     expect(workerMailIsFor(dana.db, await newest(dana, DOCS_HOME, 'Ship it too'))).toEqual(maya)
+
+    // A send that timed out though it arrived: its answer still goes on with the work that asked.
+    lostWord = true
+    await expect(docsAsksRanger({ subject: 'Cut another' })).rejects.toThrow('timed out')
+    const unsure = owner.db.inbox.getUnreadMessages(ranger).at(-1)!
+    expect(unsure.subject).toBe('Cut another')
+    await reply(owner, ranger, unsure.id, 'Build 8')
+    expect(workerMailIsFor(dana.db, await newest(dana, DOCS_HOME, 'Build 8'))).toBeNull()
 
     // An older Orca names no request: in a thread whose question is settled, that is no answer.
     const { conversation_id: conversationId } = dana.db.peerMail.getPeerMailMessage(answer)!

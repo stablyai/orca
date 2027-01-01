@@ -15,15 +15,21 @@ import {
   type PersonSends
 } from '../turns/bot-typed-in-orca'
 
+/** Whether another bot's request joined a turn that goes on with an earlier one. */
+export const requestJoined = (
+  turn: Pick<BotActingTurn, 'goesOn'> & Partial<Pick<BotActingTurn, 'requestIds'>>
+): boolean => turn.goesOn !== undefined && Boolean(turn.requestIds?.length)
+
 /** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner or
  *  a teammate typed in the turn, so the receiving bot never reads the request as the owner's. */
 export function requestAskersOf(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed' | 'goesOn' | 'reportFor'>
+  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed' | 'goesOn' | 'reportFor'> &
+    Partial<Pick<BotActingTurn, 'requestIds'>>
 ): BotRequestAsker[] {
   const { goesOn } = turn
   const { reportFor } = goesOn ?? turn
   if (reportFor) {
-    return reportFor
+    return requestJoined(turn) ? distinctAskers([...reportFor, ...turn.askers]) : reportFor
   }
   const askers = goesOn ? distinctAskers([...turn.askers, ...requestAskersOf(goesOn)]) : turn.askers
   return turn.typedByUnnamed === true ? distinctAskers([...askers, { kind: 'unknown' }]) : askers

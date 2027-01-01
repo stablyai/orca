@@ -151,11 +151,9 @@ export async function sendPeerMail(args: {
     })
     warnings.push(...held)
   } catch (error) {
-    if (keptForAnswer) {
-      forgetPeerQuestionOut(db, id)
-    }
-    // A send that may have arrived keeps its record: its answer can still come.
+    // A send that may have arrived keeps its records: its answer can still come.
     if (appliedNothing(error)) {
+      forgetPeerQuestionOut(db, id)
       forgetAsk()
     }
     throw error

@@ -222,8 +222,9 @@ export function reportIsFor(
 }
 
 /** If anything delivered in a turn comes from a teammate, the turn does not act for the owner alone:
- *  the people a message's mail, other than a request, adds to it. */
-function teammatesIn(
+ *  the people a message's mail adds to it. A request says itself whom it is for, and one that joins
+ *  leaves the opener's own work as it was. */
+export function teammatesIn(
   { body }: AgentJournalRenderItem,
   lookups: BotActingTurnLookups
 ): BotRequestAsker[] {
