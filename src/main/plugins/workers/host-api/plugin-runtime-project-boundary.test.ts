@@ -826,6 +826,6 @@ it('reports an uncertain result without inviting a duplicate after creation disp
     ok: false,
     code: 'action_failed',
     error:
-      'the host disconnected after the request was sent; its result is unknown. Do not repeat the operation; ask the operator to inspect the selected host directly'
+      'the request timed out after it was sent; its result is unknown. Do not repeat the operation; ask the operator to inspect the selected host directly'
   })
 })

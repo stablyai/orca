@@ -50,9 +50,13 @@ export function pluginPairedRuntimeRpc(
         (error.code === 'remote_runtime_unavailable' || error.code === 'runtime_timeout') &&
         !requestWasNotSent(error)
       ) {
+        const message =
+          error.code === 'runtime_timeout'
+            ? 'the request timed out after it was sent'
+            : 'the host disconnected after the request was sent'
         throw new PluginRuntimeMutationOutcomeUnknownError(
           'action_failed',
-          'the host disconnected after the request was sent; its result is unknown. Do not repeat the operation; ask the operator to inspect the selected host directly',
+          `${message}; its result is unknown. Do not repeat the operation; ask the operator to inspect the selected host directly`,
           undefined,
           error.message,
           { cause: error }
