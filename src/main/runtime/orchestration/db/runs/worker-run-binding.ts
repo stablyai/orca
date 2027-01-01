@@ -19,7 +19,7 @@ export function findCallerWorkerDispatches(
   if (address === null) {
     return []
   }
-  return db
+  return db.dispatchLookup
     .getActiveDispatchMailboxOwners(address, caller.paneKey ?? undefined)
     .filter((dispatch) => !isSelfCreatedDispatch(dispatch))
 }
@@ -38,7 +38,9 @@ function callerDispatchWorkingForRun(
         return own
       }
       visited.add(row.id)
-      row = row.creator_dispatch_id ? db.getDispatchContextById(row.creator_dispatch_id) : undefined
+      row = row.creator_dispatch_id
+        ? db.dispatches.getDispatchContextById(row.creator_dispatch_id)
+        : undefined
     }
   }
   return undefined

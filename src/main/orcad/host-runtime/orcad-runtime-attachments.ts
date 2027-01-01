@@ -1,15 +1,18 @@
-import { loadStoredBotGroups } from '../../bots/bot-group-runtime-registry'
+import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcadRelay } from '../orcad-relay'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { installOrcadRelayAndAccount } from '../orcad-orca-account'
+import { installOrcadRelayAndAccount, type DesktopAccountBrowsers } from '../orcad-orca-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
+import {
+  registerAgentCliConsent,
+  unregisterAgentCliConsent
+} from '../../runtime/host-runtime-capabilities'
 
 /** Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach. */
 export function installOrcadDaemonProviderRelayRoute(
@@ -31,9 +34,13 @@ export async function attachOrcadRuntimeServices(args: {
   store: Store
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  host: { browsers?: DesktopAccountBrowsers; desktopProfile?: boolean }
   attachAccounts: () => void
-}): Promise<OrcadRelay> {
+}): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args
+  // Register before RPC starts so early status reads already advertise CLI consent and receipt capabilities.
+  registerAgentCliConsent(runtime, store, Boolean(args.host.desktopProfile))
+  registerCleanup(() => unregisterAgentCliConsent(runtime))
   // Open existing assignments before attaching the status store can restart a limited worker.
   await loadStoredBotGroups(runtime)
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
@@ -46,13 +53,11 @@ export async function attachOrcadRuntimeServices(args: {
   const { firstWorkRenameDeps } =
     await import('../../agent-hooks/first-work/first-work-rename-runtime')
   registerCleanup(installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime)))
-  const { installAgentTurnWorktreeActivity } =
-    await import('../../agent-hooks/runtime/agent-turn-worktree-activity')
-  registerCleanup(installAgentTurnWorktreeActivity())
 
   args.attachAccounts()
   // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
-  const { setRepoRemoteClientNotifier } = await import('../../ipc/repos/repos-changed-notification')
+  const { setRepoRemoteClientNotifier } =
+    await import('../../runtime/events/repos-changed-notification')
   setRepoRemoteClientNotifier(runtime)
   const { startLazyFolderRepoGitUpgradeWatch, stopLazyFolderRepoGitUpgradeWatch } =
     await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
@@ -67,7 +72,7 @@ export async function attachOrcadRuntimeServices(args: {
   installHostPRCache(store, runtime)
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
-  const relay = await installOrcadRelayAndAccount(runtime, registerCleanup)
+  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.host.browsers)
   const { configureSharedCloudServices } = await import('../../backend/shared-runtime-construction')
   configureSharedCloudServices(runtime, {
     userDataPath,
@@ -89,9 +94,9 @@ export async function attachOrcadRuntimeServices(args: {
   )
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
-    await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
+    await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
-  return relay
+  return services
 }
 
 /** Starts session search plus the rule and speech services paired clients read through this host. */
@@ -128,21 +133,25 @@ export async function repairOrcadDuplicatePtyPanes(
   const { repairDuplicatePtyPanesOnStart } =
     await import('../../runtime/terminal/identity/moved-pane-owner-rekey')
   // Wait behind earlier writes and persist repair before reconciliation/RPC admission.
-  await repairDuplicatePtyPanesOnStart(store, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
 }
 
-/** First RPC clients must see a fully published graph. */
+/** A restoring window publishes the first graph only after its terminals reconnect. */
 export async function publishOrcadRuntimeGraph(
   runtime: OrcaRuntimeService,
-  options?: { permanentHeadless?: boolean }
+  options?: { permanentHeadless?: boolean; windowRestoresTerminals?: boolean }
 ): Promise<void> {
-  const { publishHeadlessRuntimeGraph } =
-    await import('../../runtime/session-graph/headless-runtime-graph')
-  publishHeadlessRuntimeGraph(runtime, options)
+  if (!options?.windowRestoresTerminals) {
+    const { publishHeadlessRuntimeGraph } =
+      await import('../../runtime/session-graph/headless-runtime-graph')
+    publishHeadlessRuntimeGraph(runtime.parts.graph, options)
+  }
   // Only the runtime can identify running shells and install deferred migrated history.
-  void runtime.installPendingOrcadMigrationShellHistory().catch((error: unknown) => {
-    console.error('[orcad-migration] installing pending shell history failed:', error)
-  })
+  void runtime.parts.hostMoves.orcadMigration
+    .installPendingShellHistory()
+    .catch((error: unknown) => {
+      console.error('[orcad-migration] installing pending shell history failed:', error)
+    })
 }
 
 export async function startOrcadManagedRuntimeReleases(runtime: OrcaRuntimeService): Promise<void> {
@@ -157,7 +166,7 @@ export async function maintainOrcadOrchestrationDbAtQuit(
 ): Promise<void> {
   const { maintainOrchestrationDbAtQuit } =
     await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-  await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+  await maintainOrchestrationDbAtQuit(runtime.parts.orchestration, { convert: false })
 }
 
 export function sweepOrcadWorktreeTrash(store: Store, signal: AbortSignal): void {
@@ -179,10 +188,10 @@ export function registerOrcadRuntimeShutdownSteps(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): void {
   // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
-  registerCleanup(() => persistLocalQuitResumeRecords(runtime, store))
+  registerCleanup(() => persistLocalQuitResumeRecords(runtime.parts.resume, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
-  registerCleanup(() => runtime.closeNotificationDismissals())
+  registerCleanup(() => runtime.parts.events.mobileNotifications.closeDismissals())
   // Stop recovery retries before final profile flush.
-  registerCleanup(() => runtime.stopRestoredMailRedrive())
-  registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
+  registerCleanup(() => runtime.parts.mail.stopRestoredMailRedrive())
+  registerCleanup(() => runtime.parts.workers.stopLegacyWorkerTerminalRecovery())
 }

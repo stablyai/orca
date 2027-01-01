@@ -2,11 +2,10 @@
  * Wire contract between the extension page preload and main's API host.
  *
  * Pages invoke through ipcMain; extension service workers send the same request payloads over
- * the worker protocol (browser-extension-worker-api.ts). The sandboxed preload writes these names
- * out itself (it cannot load shared chunks); a test pins the two copies together.
+ * the worker protocol (browser-extension-worker-api.ts). Import-free, so preloads stay small.
  */
 
-/** Extension context → main. Payload: BrowserExtensionInvokeRequest; reply: BrowserExtensionInvokeResult. */
+/** Extension context → main. Reply: BrowserExtensionInvokeResult. */
 export const BROWSER_EXTENSION_INVOKE_CHANNEL = 'browserExtension:invoke'
 
 /** Main → extension context, only for events that context registered. Payload: BrowserExtensionEventPayload. */
@@ -22,10 +21,16 @@ export const BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL = 'browserExtension:activeTab
 export const BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE = 'orcaActiveTabs'
 export const BROWSER_EXTENSION_ACTIVE_TABS_EVENT = 'onChanged'
 
-export type BrowserExtensionInvokeRequest =
-  | { type: 'call'; namespace: string; method: string; args: unknown[] }
-  // Why: lets main skip contexts with no listener and restart a stopped worker only when it listens.
-  | { type: 'listen'; namespace: string; event: string; active: boolean }
+/** Exact origin only: a prefix match would hand install rights to look-alike hosts. */
+export const CHROME_WEB_STORE_ORIGIN = 'https://chromewebstore.google.com'
+
+/** Store page → main. Payload: { method, args }; reply: ChromeWebStoreReply. */
+export const BROWSER_EXTENSION_WEB_STORE_CHANNEL = 'browserExtension:webStore'
+/** Main → store page top frame. Payload: { event, args } for management.onInstalled/onUninstalled. */
+export const BROWSER_EXTENSION_WEB_STORE_EVENT_CHANNEL = 'browserExtension:webStoreEvent'
+
+/** First id of a discarded tab: far past webContents ids (they count up from 1), still a 32-bit int like Chrome's tab ids. */
+export const FIRST_DISCARDED_BROWSER_TAB_ID = 1_000_000_000
 
 export type BrowserExtensionInvokeResult =
   | { ok: true; value: unknown }

@@ -1,22 +1,31 @@
-import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import {
+  AgentConversationCopyError,
+  AgentConversationNotCopiedError
+} from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { AgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { retryHeavyWorkers, spawnHeavyWorker } from '../../utility-worker-host/heavy-worker-spawn'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
-import { durableWriteTempPath } from '../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  removeStaleDurableWriteTempFiles
+} from '../../filesystem/durable-file-write'
 import type { ClaudeForkCheckpoint } from './claude-conversation-fork-boundary'
 import type { ClaudeConversationForkWork } from './claude-conversation-fork-worker-entry'
+
+const STALE_COPY_AGE_MS = 10 * 60_000
 
 type ConversationCopy = {
   sessionId: string
   resumeCursor: string
   filePath: string
   coverage: { unit: 'claude-entry'; ids: string[] }
+  sourceKeepsSchedules?: true
 }
 
 /** The native materializer is CPU/memory heavy even when reached through rewind. */
@@ -32,7 +41,10 @@ export async function materializeClaudeConversationTranscript(input: {
 }): Promise<ConversationCopy | null> {
   input.signal?.throwIfAborted()
   const destinationDirectory = input.destinationDirectory ?? dirname(input.sourcePath)
-  const temporaryPath = durableWriteTempPath(join(destinationDirectory, 'conversation.jsonl'))
+  const stagingPath = join(destinationDirectory, 'conversation.jsonl')
+  // Quitting mid-copy skips the cleanup below.
+  await removeStaleDurableWriteTempFiles(stagingPath, { minimumAgeMs: STALE_COPY_AGE_MS })
+  const temporaryPath = durableWriteTempPath(stagingPath)
   const signal = input.signal
   const failure = input.rewind
     ? 'Claude could not rewind this chat. Try again.'
@@ -61,12 +73,16 @@ export async function materializeClaudeConversationTranscript(input: {
       signal?.addEventListener('abort', abort, { once: true })
       worker.once(
         'message',
-        (message: { result?: ConversationCopy | null; error?: string; copyError?: boolean }) => {
+        (message: {
+          result?: ConversationCopy | null
+          error?: string
+          notCopied?: AgentConversationNotCopiedError['reason']
+        }) => {
           if (message.error) {
             reject(
-              new AgentConversationCopyError(
-                message.copyError && !input.rewind ? message.error : failure
-              )
+              message.notCopied && !input.rewind
+                ? new AgentConversationNotCopiedError(message.error, message.notCopied)
+                : new AgentConversationCopyError(failure)
             )
           } else {
             resolve(message.result ?? null)

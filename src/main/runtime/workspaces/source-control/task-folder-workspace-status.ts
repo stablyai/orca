@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
+import type {
+  MultiRepoStatusSelection,
+  MultiRepoWorkspaceStatusSnapshot
+} from '../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -14,8 +17,9 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
-import { noteWslDistrosRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { releaseWslDistroWorkAfterAct } from '../../../wsl/discovery/wsl-distro-act-release'
 import { wslBridgeOfflineSubjectOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { isTaskFolderMemberDeleted } from '../task-folder/deleted-task-folder-member'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
 export type MultiRepoStatusRequest = {
@@ -26,8 +30,10 @@ export type MultiRepoStatusRequest = {
   discoverNested?: boolean
   maxDepth?: number
   ignoreRelativePaths?: string[]
-  /** The user's Refresh: it may start the stopped WSL distros the root and members live in (E9). */
+  /** The user's Refresh: it may start the stopped WSL distros the root and members live in. */
   wakeWslDistro?: boolean
+  /** Plain folders only. */
+  selection?: MultiRepoStatusSelection
 }
 
 type AuthorizeOptions = { allowMissing?: boolean; allowSymlinkLeaf?: boolean }
@@ -66,21 +72,24 @@ export async function collectAuthorizedMultiRepoStatus(
   const members =
     statusMembers(meta?.taskFolderMembers, args.memberRootPath) ??
     (meta ? [] : (args.explicitMembers ?? []))
-  // An offline bridge project is never started, and its distro must not be either (E9).
+  // An offline bridge project is never started, and its distro must not be either.
   const paths = [root, ...members.map((member) => member.checkoutPath)].filter(
     (entry): entry is string => !!entry && !wslBridgeOfflineSubjectOfPath(entry)
   )
   await Promise.all(paths.map((entry) => refreshWslMappedDriveForUserAct(entry)))
+  const actStartedAt = performance.now()
   const snapshot = await runAsWslUserAct(
     paths.flatMap((entry) => wslDistrosForPath(entry)),
     () => collectStatus(store, args)
   )
   // The act's settle already ends the stopped holds; work deferred until these distros run is not drained by it.
-  noteWslDistrosRunning(
-    [root, ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)].flatMap(
-      (readPath) => (readPath ? wslDistrosForPath(readPath) : [])
-    )
-  )
+  const readDistros = [
+    root,
+    ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)
+  ].flatMap((readPath) => (readPath ? wslDistrosForPath(readPath) : []))
+  for (const distro of new Set(readDistros)) {
+    releaseWslDistroWorkAfterAct(distro, actStartedAt)
+  }
   return snapshot
 }
 
@@ -88,13 +97,12 @@ async function collectStatus(
   store: RuntimeStore,
   args: MultiRepoStatusRequest
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
-  const { getAllowedRoots } =
-    await import('../../../ipc/filesystem/access/filesystem-allowed-roots')
+  const { getAllowedRoots } = await import('../../../filesystem/access/filesystem-allowed-roots')
   const allowedRoots = await getAllowedRoots(store)
   const canonicalRoots = (
     await Promise.all(
       allowedRoots.map(async (root) =>
-        // A root in a stopped WSL distro stays as written: resolving it over 9P would start it (E9).
+        // A root in a stopped WSL distro stays as written: resolving it over 9P would start it.
         (await blockedWslDistroForPath(root)) ? root : fs.realpath(root).catch(() => null)
       )
     )
@@ -104,7 +112,7 @@ async function collectStatus(
     candidate: string,
     options?: AuthorizeOptions
   ): Promise<string | null> => {
-    // A status poll is no user act: a workspace root in a stopped WSL distro is refused untouched (E9).
+    // A status poll is no user act: a workspace root in a stopped WSL distro is refused untouched.
     await assertWslUncPathRunning(candidate)
     const stat = await fs.lstat(candidate).catch(() => null)
     if (!stat) {
@@ -133,7 +141,7 @@ async function collectStatus(
     return real
   }
 
-  // Members in a blocked WSL distro, by memberId; the collector reports these without touching them (E9).
+  // Members in a blocked WSL distro, by memberId; the collector reports these without touching them.
   const refusedMembers = new Map<string, Error>()
   const authorizeMembers = async (
     members: readonly TaskFolderMemberCheckout[] | undefined
@@ -176,21 +184,31 @@ async function collectStatus(
       throw new Error('Workspace metadata not found on local host')
     }
     await authorizeAsync(meta.taskFolderRoot)
-    const authorizedMembers = await authorizeMembers(
-      statusMembers(meta.taskFolderMembers, args.memberRootPath)
+    const members = statusMembers(meta.taskFolderMembers, args.memberRootPath) ?? []
+    const authorizedMembers = (await authorizeMembers(members)) ?? []
+    const { taskFolderRoot } = meta
+    const { worktreeId } = args
+    const missing = members.filter((member) => !authorizedMembers.includes(member))
+    const deleted = await Promise.all(
+      missing.map((member) => isTaskFolderMemberDeleted(member, { taskFolderRoot, worktreeId }))
     )
-    return collectMultiRepoWorkspaceStatus({
+    const deletedMemberIds = missing
+      .filter((_, index) => deleted[index])
+      .map((member) => member.memberId)
+    const snapshot = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
       discoverNested: args.memberRootPath === undefined && args.discoverNested,
       discoveryOptions,
       refusedMembers
     })
+    return deletedMemberIds.length > 0 ? { ...snapshot, deletedMemberIds } : snapshot
   }
   // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
   await authorizeAsync(args.workspaceRoot, { allowSymlinkLeaf: true })
   const authorizedMembers = await authorizeMembers(args.explicitMembers)
   return collectMultiRepoWorkspaceStatus({
+    ...args.selection,
     workspaceRoot: path.resolve(args.workspaceRoot),
     explicitMembers: authorizedMembers,
     discoverNested: args.discoverNested,

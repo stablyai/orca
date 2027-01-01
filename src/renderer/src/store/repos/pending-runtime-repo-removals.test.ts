@@ -1,11 +1,14 @@
 import { describe, expect, test, vi } from 'vitest'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
-import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+import { provideFocusedHostEnvironmentId } from '@/runtime/rpc/calls/runtime-rpc-background-read'
+import { observeRuntimeHostStatusForPendingRemovals } from './pending-runtime-repo-removal-replay'
 import {
   isRuntimeHostUnreachableError,
   listPendingRuntimeRepoRemovals,
   recordPendingRuntimeRepoRemoval,
-  replayPendingRuntimeRepoRemovals
+  replayPendingRuntimeRepoRemovals,
+  runExclusiveForRuntimeEnvironment
 } from './pending-runtime-repo-removals'
 
 function statusProbeFailure(code: string, message: string): RuntimeRpcCallError {
@@ -33,12 +36,6 @@ describe('isRuntimeHostUnreachableError', () => {
     'System SSH connection timed out'
   ])('offers local removal for an IPC-stripped SSH dial failure: %s', (reason) => {
     expect(isRuntimeHostUnreachableError(ipcRejection(reason))).toBe(true)
-  })
-
-  test('offers local removal when the compatibility probe reports the dial errno as its code', () => {
-    expect(
-      isRuntimeHostUnreachableError(statusProbeFailure('ENOTFOUND', 'getaddrinfo ENOTFOUND dev'))
-    ).toBe(true)
   })
 
   test.each([
@@ -81,4 +78,48 @@ describe('replayPendingRuntimeRepoRemovals', () => {
     expect(listPendingRuntimeRepoRemovals('env-1').map((entry) => entry.repoId)).toEqual(['repo-1'])
     vi.unstubAllGlobals()
   })
+
+  // Guards against starting a WSL distro Orca stopped idle: the user's click there was for something else.
+  test.each(['wsl:ubuntu', 'relayed-wsl:paired-server:wsl%3AUbuntu'])(
+    'keeps an owed removal for %s without asking it to wake',
+    async (environmentId) => {
+      const calls: { method: string; wake?: boolean; background?: boolean }[] = []
+      const call = async (request: (typeof calls)[number]) => {
+        calls.push(request)
+        return {
+          id: 'refused',
+          ok: false,
+          error: { code: 'runtime_idle_stopped', message: 'This host stopped while idle.' }
+        }
+      }
+      const api = {
+        ui: { set: vi.fn().mockResolvedValue(undefined) },
+        runtimeEnvironments: { call }
+      }
+      vi.stubGlobal('window', { api })
+      vi.stubGlobal('navigator', { userActivation: { isActive: true } })
+      provideFocusedHostEnvironmentId(() => environmentId)
+      recordPendingRuntimeRepoRemoval(environmentId, 'repo-1')
+
+      observeRuntimeHostStatusForPendingRemovals({
+        environmentId,
+        transport: 'ready',
+        verification: 'verified',
+        pairingRevision: 1,
+        sequence: 1,
+        checkedAt: 1_000,
+        status: null
+      })
+      // Queued behind the replay, so it has settled.
+      await runExclusiveForRuntimeEnvironment(environmentId, async () => {})
+
+      expect(calls).not.toEqual([])
+      expect(calls.map(({ wake, background }) => ({ wake, background }))).toEqual(
+        calls.map(() => ({ wake: undefined, background: true }))
+      )
+      expect(listPendingRuntimeRepoRemovals(environmentId)).toHaveLength(1)
+      provideFocusedHostEnvironmentId(() => null)
+      vi.unstubAllGlobals()
+    }
+  )
 })

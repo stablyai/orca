@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { writePiExtensionFile } from '../launch/pi-extension-file'
 import { inspectProcessLiveness } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
@@ -56,7 +56,7 @@ export function trackPiProbeFolder(pathOrName: string | null | undefined, active
 }
 
 /** A folder outlives its child only when its owner died; active or kept Pi relay folders stay. */
-export async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
+async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
   const names = await readdir(probes).catch(() => [])
   await Promise.all(
     names.map(async (name) => {

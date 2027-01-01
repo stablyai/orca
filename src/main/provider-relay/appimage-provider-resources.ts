@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { access, lstat, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { openDirectory } from '../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
 import { keepAppImageForProviderSpawn } from '../cli/appimage/appimage-extraction-pruning'
 import { runningAppImageCopy } from '../cli/appimage/appimage-running-copy'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'

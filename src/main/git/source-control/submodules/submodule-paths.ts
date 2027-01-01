@@ -1,8 +1,8 @@
 import { access } from 'node:fs/promises'
 import * as path from 'node:path'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 
 import {
   type GitRuntimeOptions,
@@ -12,11 +12,11 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isQuietGitControlFlowExit } from '../../command-runner/host-routing/git-command-resolution'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
-import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 
 const SUBMODULE_PATHS_CACHE_TTL_MS = 5_000
-export const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
+const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
 type SubmodulePathsCacheEntry = { paths: string[]; expiresAt: number }
 const submodulePathsCache = new Map<string, SubmodulePathsCacheEntry>()
 const submodulePathsInFlight = new InFlightPromiseDedupe<string[]>()
@@ -234,12 +234,7 @@ export async function withoutPathsInsideSubmodules(
   const gitPaths = relativePaths.map((relativePath) =>
     gitReportedPath(relativePath, worktreePath, options).replace(/\/+$/, '')
   )
-  const parentDirectories = new Set<string>()
-  for (const gitPath of gitPaths) {
-    for (let slash = gitPath.indexOf('/'); slash > 0; slash = gitPath.indexOf('/', slash + 1)) {
-      parentDirectories.add(gitPath.slice(0, slash))
-    }
-  }
+  const parentDirectories = parentDirectoriesOf(gitPaths)
   if (parentDirectories.size === 0) {
     return [...relativePaths]
   }
@@ -264,7 +259,17 @@ export async function withoutPathsInsideSubmodules(
     : relativePaths.filter((_, index) => !hasAncestorInSet(gitPaths[index], gitlinks))
 }
 
-function hasAncestorInSet(gitPath: string, directories: ReadonlySet<string>): boolean {
+export function parentDirectoriesOf(gitPaths: readonly string[]): Set<string> {
+  const parentDirectories = new Set<string>()
+  for (const gitPath of gitPaths) {
+    for (let slash = gitPath.indexOf('/'); slash > 0; slash = gitPath.indexOf('/', slash + 1)) {
+      parentDirectories.add(gitPath.slice(0, slash))
+    }
+  }
+  return parentDirectories
+}
+
+export function hasAncestorInSet(gitPath: string, directories: ReadonlySet<string>): boolean {
   for (let slash = gitPath.indexOf('/'); slash > 0; slash = gitPath.indexOf('/', slash + 1)) {
     if (directories.has(gitPath.slice(0, slash))) {
       return true
@@ -276,10 +281,8 @@ function hasAncestorInSet(gitPath: string, directories: ReadonlySet<string>): bo
 export function findContainingSubmodule(submodulePaths: string[], gitPath: string): string | null {
   let best: string | null = null
   for (const sub of submodulePaths) {
-    if (gitPath === sub || gitPath.startsWith(`${sub}/`)) {
-      if (!best || sub.length > best.length) {
-        best = sub
-      }
+    if ((gitPath === sub || gitPath.startsWith(`${sub}/`)) && (!best || sub.length > best.length)) {
+      best = sub
     }
   }
   return best

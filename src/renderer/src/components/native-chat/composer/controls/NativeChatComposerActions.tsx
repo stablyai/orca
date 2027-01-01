@@ -1,3 +1,5 @@
+import { useUsageIndicatorReadings } from '@/components/usage-indicators/use-usage-indicator-providers'
+import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
@@ -19,7 +21,10 @@ import {
   NativeChatComposerToolbar,
   type NativeChatComposerControl
 } from './NativeChatComposerToolbar'
-import { NativeChatSessionOptionPickers } from '../../session/options/controls/NativeChatSessionOptionPickers'
+import {
+  NativeChatSessionOptionPickers,
+  type NativeChatSessionOptionPickersProps
+} from '@/components/native-chat/session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
@@ -66,6 +71,7 @@ export type NativeChatComposerActionsProps = {
   steerInterrupts?: boolean
   onSteerPreview?: () => void
   onStop?: () => void
+  stepEffortRef?: NativeChatSessionOptionPickersProps['stepEffortRef']
   sessionOptionsSurface: SessionOptionsSurface | null
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
@@ -77,8 +83,8 @@ export type NativeChatComposerActionsProps = {
   contextUsage?: NativeChatContextUsageSummary | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
-  /** A launch prompt: dictation is its only control; launching is the panel's. */
-  launchPrompt?: boolean
+  /** A launch prompt: dictation is its only control, or the page's own row; launching is the panel's. */
+  launchPrompt?: boolean | NativeChatLaunchToolbar
 }
 
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
@@ -106,6 +112,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   steerInterrupts = false,
   onSteerPreview,
   onStop,
+  stepEffortRef,
   sessionOptionsSurface,
   sessionOptionsSnapshot,
   sessionOptionsPickerRequest,
@@ -232,24 +239,57 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  const usageProvider = usageProviderForAgent(agent)
+  const { readings: usageReadings } = useUsageIndicatorReadings({ followMachinePick: false })
+  if (typeof launchPrompt === 'object') {
+    return (
+      <NativeChatComposerToolbar
+        left={[
+          {
+            id: 'attach',
+            content: launchPrompt.attach?.({ disabled: attachDisabled, onAttach }) ?? attach
+          }
+        ]}
+        focusComposer={focusComposer}
+        right={[
+          { id: 'agent', content: launchPrompt.agent },
+          { id: 'dictation', priority: 2, content: dictation }
+        ]}
+        primary={launchPrompt.primary}
+      />
+    )
+  }
   if (launchPrompt) {
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
 
+  // A pick puts the caret back in the box, so Enter sends instead of opening the list again.
+  const permissions = (afterPick?: () => void) => (
+    <NativeChatComposerPermissionPicker
+      surface={sessionOptionsSurface}
+      snapshot={sessionOptionsSnapshot}
+      {...(agent ? { agent } : {})}
+      switchAgent={harnessSwitch?.pendingSwitch?.agent}
+      focusComposer={afterPick}
+    />
+  )
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
-    ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
+    ...(roomReplies
+      ? [
+          {
+            id: 'room-replies',
+            priority: 6,
+            content: roomReplies(focusComposer),
+            overflow: roomReplies
+          }
+        ]
+      : []),
     {
       id: 'permissions',
       priority: 5,
-      content: (
-        <NativeChatComposerPermissionPicker
-          surface={sessionOptionsSurface}
-          snapshot={sessionOptionsSnapshot}
-          {...(agent ? { agent } : {})}
-          switchAgent={harnessSwitch?.pendingSwitch?.agent}
-        />
-      )
+      content: permissions(focusComposer),
+      overflow: permissions
     },
     ...(mode
       ? [
@@ -295,6 +335,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       id: 'model',
       content: (
         <NativeChatSessionOptionPickers
+          stepEffortRef={stepEffortRef}
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           isWorking={isWorking}
@@ -305,7 +346,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
-    ...(usageProviderForAgent(agent)
+    ...(usageReadings.some((reading) => reading.provider === usageProvider)
       ? [{ id: 'plan-usage', priority: 0.5, content: <ComposerUsageMeter agent={agent} /> }]
       : []),
     ...(contextUsage || room?.holdsContextUsage
@@ -332,7 +373,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             id: 'cancel',
             priority: 3,
             content: (
-              <Button type="button" variant="ghost" size="sm" onClick={editSession.cancel}>
+              <Button type="button" variant="chat-ghost" size="sm" onClick={editSession.cancel}>
                 {t('common.cancel', 'Cancel')}
               </Button>
             )

@@ -1,25 +1,25 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceAttachmentSourceContext } from '@/components/sidebar/workspace-card/review/workspace-attachment-source-result'
-import { getWorkspaceReferenceLinearWorkspaceId } from '@/components/sidebar/workspace-card/review/workspace-reference-details'
+} from '#shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
+import { getWorkspaceReferenceLinearWorkspaceId } from '@/lib/workspace/references/workspace-reference-details'
 import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
 import {
   resolveQualifiedIndexedFolderWorkspace,
   selectFolderWorkspaceCopies
-} from '@/store/folder-workspaces/folder-workspace-record-index'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+} from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {

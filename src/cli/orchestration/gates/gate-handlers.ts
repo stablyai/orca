@@ -4,6 +4,7 @@ import { printOrchestrationResult } from '../agent-view'
 import {
   getOptionalJsonFlag,
   getOptionalStringFlag,
+  getRequiredNonBlankStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -11,16 +12,15 @@ import {
   resolveCoordinatorTerminalHandle,
   runScopedSessionCaller
 } from '../identity/terminal-identity'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
-  'orchestration gate-create': async ({ flags, client, cwd, json }) => {
-    const result = await callOrchestrationMutation<{
-      gate: { id: string; task_id: string; status: string }
-    }>(client, flags, 'orchestration.gateCreate', {
+  'orchestration gate-create': async ({ flags, client, json }) => {
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.gateCreate', {
       task: getRequiredStringFlag(flags, 'task'),
-      question: getRequiredStringFlag(flags, 'question'),
+      question: getRequiredNonBlankStringFlag(flags, 'question'),
       options: getOptionalJsonFlag(flags, 'options'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client)
+      from: await resolveCoordinatorTerminalHandle(flags, client)
     })
     // The row echoes the question and options the caller just sent.
     if (!flags.has('full')) {
@@ -35,13 +35,11 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
 
-  'orchestration gate-resolve': async ({ flags, client, cwd, json }) => {
-    const result = await callOrchestrationMutation<{
-      gate: { id: string; task_id: string; status: string; resolution: string }
-    }>(client, flags, 'orchestration.gateResolve', {
+  'orchestration gate-resolve': async ({ flags, client, json }) => {
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.gateResolve', {
       id: getRequiredStringFlag(flags, 'id'),
-      resolution: getRequiredStringFlag(flags, 'resolution'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client)
+      resolution: getRequiredNonBlankStringFlag(flags, 'resolution'),
+      from: await resolveCoordinatorTerminalHandle(flags, client)
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, { fields: (value) => gateReceipt(value.gate) })
@@ -50,22 +48,21 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => `Gate ${value.gate.id} resolved: ${value.gate.resolution}`)
   },
 
-  'orchestration gate-list': async ({ flags, client, cwd, json }) => {
+  'orchestration gate-list': async ({ flags, client, json }) => {
     const run = getOptionalStringFlag(flags, 'run')
     // Named runs can be inspected without resolving a pane identity.
     const from = run
       ? runScopedSessionCaller(flags)
-      : await resolveCoordinatorTerminalHandle(flags, cwd, client)
-    const result = await client.call<{
-      gates: { id: string; task_id: string; question: string; options?: string; status: string }[]
-      count: number
-      runId?: string
-    }>('orchestration.gateList', {
-      task: getOptionalStringFlag(flags, 'task'),
-      status: getOptionalStringFlag(flags, 'status'),
-      run,
-      from
-    })
+      : await resolveCoordinatorTerminalHandle(flags, client)
+    const result = await client.call<RpcResultByMethod['orchestration.gateList']>(
+      'orchestration.gateList',
+      {
+        task: getOptionalStringFlag(flags, 'task'),
+        status: getOptionalStringFlag(flags, 'status'),
+        run,
+        from
+      }
+    )
     if (!flags.has('full')) {
       // Rows also carry resolutions and timestamps that no next command takes.
       printOrchestrationResult(result, json, {

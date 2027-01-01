@@ -49,7 +49,7 @@ export type AgentProviderSessionMetadata = {
   transcriptPath?: string
   /** Folder the agent ran in; resume runs there, not the pane's start folder (#16960). */
   cwd?: string
-  /** Antigravity's live concrete model id (e.g. `gemini-helium-low`); `agy --conversation` does not restore it. */
+  /** Antigravity's live concrete model id (e.g. `gemini-helium-low`), which `agy --conversation` does not restore; or the model a person switched Claude to. */
   model?: string
   /** Claude's live effort level; resume replays it because Claude restores only its saved per-model default. */
   effort?: string
@@ -88,20 +88,6 @@ export type SleepingAgentSessionRecord = {
 /** A record of a slept pane (worktree sleep, or a legacy record); 'quit'/'live' resume a running agent. */
 export function isPaneSleepRecord(record: Pick<SleepingAgentSessionRecord, 'origin'>): boolean {
   return record.origin === undefined || record.origin === 'worktree-sleep'
-}
-
-/** Only host-wake sleep records count: live/quit panes restore themselves, and done or tab-open-only panes wait for their tab. */
-export function hasSleptAgentToWake(
-  records: Record<string, SleepingAgentSessionRecord> | undefined,
-  worktreeId: string
-): boolean {
-  return Object.values(records ?? {}).some(
-    (record) =>
-      record.worktreeId === worktreeId &&
-      isPaneSleepRecord(record) &&
-      record.state !== 'done' &&
-      record.restoreOnTabOpenOnly !== true
-  )
 }
 
 const RESUMABLE_TUI_AGENT_SET: ReadonlySet<string> = new Set(RESUMABLE_TUI_AGENTS)

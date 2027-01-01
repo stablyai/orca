@@ -24,6 +24,7 @@ export async function runRelayedRequestPreflight(args: {
     method: string
     binaryChannel?: unknown
     expectedPeerFingerprint?: unknown
+    skipBrowserHost?: unknown
   }
   /** Its client tagged the request a poll (idlePassive). */
   background?: boolean
@@ -67,8 +68,8 @@ export async function runRelayedRequestPreflight(args: {
     }
     // A poll's status read (tagged background) starts no browser-host lease: each start restarts
     // the lease's two-minute release after its last page, so polls alone would keep it held with
-    // no one using it (E9). On a WSL host the lease is idle-passive and never holds it awake.
-    if (request.method === 'status.get' && !args.background) {
+    // no one using it. On a WSL host the lease is idle-passive and never holds it awake.
+    if (request.method === 'status.get' && !args.background && request.skipBrowserHost !== true) {
       await args.prepareBrowserHost?.(host)
     }
     if (request.method === 'status.get' || request.method.startsWith('updater.')) {

@@ -1,4 +1,5 @@
 import { parseWslUncPath } from '../file-access/wsl-paths'
+import { isRecord } from '../validation/record'
 
 /**
  * `git: 'windows-host'` keeps terminals and agents in WSL but runs Orca's own Git on Windows: for a
@@ -41,6 +42,14 @@ export function normalizeProjectRuntimePreference(value: unknown): LocalWindowsR
   return { kind: 'inherit-global' }
 }
 
+/** Orca's Git runs on Windows while the project's terminals stay in WSL. */
+export function projectRunsWindowsGit(project: {
+  localWindowsRuntimePreference?: LocalWindowsRuntimePreference
+}): boolean {
+  const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
+  return preference.kind === 'wsl' && preference.git === 'windows-host'
+}
+
 /** A project with no saved runtime runs a workspace that lives in a WSL share inside that distro. */
 export function getWorkspaceRuntimePreference(
   projectPreference: LocalWindowsRuntimePreference | undefined,
@@ -70,10 +79,6 @@ export function isKnownMissingDistro(
   availableWslDistros: readonly string[] | null | undefined
 ): boolean {
   return Array.isArray(availableWslDistros) && !availableWslDistros.includes(distro)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function normalizeDistro(value: unknown): string | null {

@@ -12,6 +12,7 @@ import {
   isAnyUsageProviderFetching,
   isUsageEmptyState
 } from './status-bar-provider-visibility'
+import { isStatusBarItemAvailable } from './status-bar-agent-gating'
 import { selectUsageRosterProviders } from './usage-roster-providers'
 import {
   getUsageProviderAccountsSectionId,
@@ -39,7 +40,9 @@ export function useStatusBarController(
   const localRateLimits = useAppStoreKey('rateLimits')
   // Why: with a remote account owner the agents run there, so its usage is the one to show.
   const usageMachine = useUsageMachine(true, options?.followFocusedOwner)
-  const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
+  const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId, {
+    showUsageIndicators: options?.ignoreVisibility
+  })
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
   const remoteOwned = remoteOwner !== null
   const settings = useAppStoreKey('settings')
@@ -66,7 +69,7 @@ export function useStatusBarController(
   // Why: PATH detection describes this viewer, not the remote host whose bars are shown.
   const detectedAgentIds = remoteOwned ? null : localDetectedAgentIds
   const { ensureDetectedAgents, toggleStatusBarItem, refreshDetectedAgents } = appStoreActions
-  // Why: pet segment is driven purely by experimentalPet, not statusBarItems, to avoid double-toggling the surface (see design doc).
+  // Why: pet segment is driven purely by experimentalPet, not statusBarItems, to avoid double-toggling the surface.
   const petEnabled = useAppStoreKey('settings', (settings) => settings?.experimentalPet === true)
   const usageEmptyStateDismissed = useAppStoreKey('usageEmptyStateDismissed')
   const mountedRef = useRef(true)
@@ -111,11 +114,13 @@ export function useStatusBarController(
     isWslOwner: remoteOwner?.wslDistro !== undefined,
     detectedAgentIds
   })
-  const { rosterProviders, showClaude, showCodex } = selectUsageRosterProviders({
+  const disabledTuiAgents = remoteOwned ? undefined : settings?.disabledTuiAgents
+  const { availableUsageProviders, rosterProviders } = selectUsageRosterProviders({
     rateLimits,
     usageSettings,
     statusBarItems,
-    detectedAgentIds
+    detectedAgentIds,
+    disabledTuiAgents
   })
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
@@ -124,12 +129,31 @@ export function useStatusBarController(
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   const hasVisibleUsageMeters = rosterProviders.length > 0
+  // Why not a closed local bar: starting up on this computer shows no loading state.
+  const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
+  // Shown meters whose machine has not answered; hidden ones never count as loading.
+  const pendingUsageProviders = awaitsReadings
+    ? (ownerUsage.pendingProviders ?? []).filter((provider) => statusBarItems.includes(provider))
+    : []
+  const answeredUsageProviders = rosterProviders.filter(
+    (p) => !pendingUsageProviders.includes(p.provider)
+  )
+  // Why not every pending agent: a machine also reads agents it lacks, whose rows would only vanish.
+  const expectedUsageProviders = pendingUsageProviders.filter(
+    (id) =>
+      rosterProviders.some((p) => p.provider === id) ||
+      ((id === 'claude' || id === 'codex') &&
+        isStatusBarItemAvailable(id, detectedAgentIds, null, disabledTuiAgents))
+  )
+  const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
     empty: isUsageEmptyState(rateLimits, usageSettings),
-    hasMeters: hasVisibleUsageMeters
+    hasMeters: hasVisibleUsageMeters,
+    menuOpen: usageMenuOpen,
+    loading: usageLoading
   })
-  const anyVisible = hasVisibleUsageMeters || showResourceUsage
+  const anyVisible = hasVisibleUsageMeters || showResourceUsage || usageMenuOpen || usageLoading
   const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
@@ -148,7 +172,7 @@ export function useStatusBarController(
       return
     }
     const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
-      provider === 'claude' ? showClaude : showCodex
+      rosterProviders.some((entry) => entry.provider === provider)
     )
     setIsRefreshing(true)
     await runWithFinally(
@@ -201,10 +225,14 @@ export function useStatusBarController(
   }
 
   return {
+    answeredUsageProviders,
     anyFetching,
     anyVisible,
+    availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
+    disabledTuiAgents,
+    expectedUsageProviders,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
     handleManageAccounts: () => handleOpenProviderAccounts(null),
@@ -213,13 +241,13 @@ export function useStatusBarController(
     handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
-    hasVisibleUsageMeters,
     isEmptyUsageState: usageSurface === 'empty',
     isProviderRefreshing,
     isRefreshing,
     menuOpen,
     menuPoint,
     ownerUsage,
+    pendingUsageProviders,
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,
@@ -236,6 +264,7 @@ export function useStatusBarController(
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,
+    usageLoading,
     usageMachine,
     usageSurface,
     usageMenuFocusHandoff,

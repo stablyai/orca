@@ -2,10 +2,11 @@ import type {
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
-import { selectAntigravitySummaryBuckets } from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { stripPoolDirectionSuffix } from '#shared/agent-usage/display/grouped-usage-pool'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
+import { isRecord } from '#shared/validation/record'
 
 /** Parse command.data from agy print envelopes (verified 1.2.11); response text rounds fractions and loses ids/disabled flags. */
 
@@ -54,10 +55,6 @@ type RawBucket = {
   remaining_fraction?: unknown
   reset_time?: unknown
   disabled?: unknown
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readString(value: unknown): string | null {
@@ -164,6 +161,18 @@ function readEmptyGroupDescriptions(groups: unknown[]): string | null {
   return descriptions.length > 0 ? descriptions.join(' ') : null
 }
 
+export function summarizeAntigravityBuckets(
+  buckets: readonly RateLimitBucket[]
+): Pick<AntigravityUsageReading, 'session' | 'weekly'> {
+  const summaryBuckets = selectAntigravitySummaryBuckets(buckets)
+  const windowsOf = (minutes: number): RateLimitBucket[] =>
+    summaryBuckets.filter((bucket) => bucket.windowMinutes === minutes)
+  return {
+    session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
+    weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES))
+  }
+}
+
 /** Null means no valid usage reply, distinct from a successful empty quota payload. */
 export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
   if (!isRecord(value)) {
@@ -189,15 +198,7 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
   if (data.groups.length > 0 && buckets.length === 0 && !emptyQuotaNote) {
     return null
   }
-  const summaryBuckets = selectAntigravitySummaryBuckets(buckets)
-  const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
-    summaryBuckets.filter((bucket) => bucket.windowMinutes === minutes)
-  return {
-    session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
-    weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
-    buckets,
-    emptyQuotaNote
-  }
+  return { ...summarizeAntigravityBuckets(buckets), buckets, emptyQuotaNote }
 }
 
 /** Allow CLI log noise around the JSON envelope. */

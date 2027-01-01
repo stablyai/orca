@@ -34,16 +34,25 @@ export type UsageIndicatorState = {
 export function useUsageIndicatorProviders(options?: {
   followMachinePick?: boolean
 }): UsageIndicatorState {
+  const { readings, choice } = useUsageIndicatorReadings(options)
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const thresholds = useUsagePaceColorThresholds()
+  const resets = useMemo(() => readings.map((reading) => reading.window.resetsAt), [readings])
+  const now = useResetCountdownClock(resets)
+  return { readings, choice, thresholds, display, now }
+}
+
+export function useUsageIndicatorReadings(options?: { followMachinePick?: boolean }) {
   const local = useAppStoreKey('rateLimits')
   const usageMachine = useUsageMachine()
   const hostId = options?.followMachinePick === false ? undefined : usageMachine.pickedHostId
-  const { rateLimits, remoteOwner } = useOwnerUsageRateLimits(local, hostId)
+  const { rateLimits, remoteOwner } = useOwnerUsageRateLimits(local, hostId, {
+    showUsageIndicators: true
+  })
   const settings = useAppStoreKey('settings')
   const statusBarItems = useAppStoreKey('statusBarItems')
   const localDetectedAgentIds = useAppStoreKey('detectedAgentIds')
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const choice = useUsageWindowChoice()
-  const thresholds = useUsagePaceColorThresholds()
   const remoteOwned = remoteOwner !== null
   const isWslOwner = remoteOwner?.wslDistro !== undefined
   const readings = useMemo(() => {
@@ -60,14 +69,13 @@ export function useUsageIndicatorProviders(options?: {
       rateLimits,
       usageSettings,
       statusBarItems,
-      detectedAgentIds
+      detectedAgentIds,
+      disabledTuiAgents: remoteOwned ? undefined : settings?.disabledTuiAgents
     })
     return rosterProviders.flatMap((p) => {
       const window = pickUsageWindow(p, choice)
       return window ? [{ provider: p.provider, window }] : []
     })
   }, [rateLimits, settings, remoteOwned, isWslOwner, localDetectedAgentIds, statusBarItems, choice])
-  const resets = useMemo(() => readings.map((reading) => reading.window.resetsAt), [readings])
-  const now = useResetCountdownClock(resets)
-  return { readings, choice, thresholds, display, now }
+  return { readings, choice }
 }

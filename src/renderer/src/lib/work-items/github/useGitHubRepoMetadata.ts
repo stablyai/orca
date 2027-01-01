@@ -1,19 +1,18 @@
 import { useMemo } from 'react'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { useGitHubOperationOwner } from './useGitHubOperationScope'
-import { useGitHubWorkItemTarget } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { useGitHubWorkItemTarget } from './github-work-item-target-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   splitGitHubLabelEntries,
   toGitHubLabelEntries,
-  type GitHubLabelEntry,
-  type GitHubLabelListItem
-} from '../../../../../shared/github/work-items/label-colors'
+  type GitHubLabelEntry
+} from '#shared/github/work-items/label-colors'
 import { createMetadataRequestStore } from '../metadata/metadata-request-cache'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
 
@@ -21,7 +20,7 @@ type GitHubMetadataOptions = {
   /** The repo owner's transport; absent reads through this app. */
   target?: RuntimeClientTarget | null
   ownerRepo?: GitHubOwnerRepo | null
-  /** Mounted by a click (a popover, New issue): may start a stopped WSL distro (E9). */
+  /** Mounted by a click (a popover, New issue): may start a stopped WSL distro. */
   wakeWslDistro?: boolean
 }
 
@@ -78,7 +77,7 @@ export function useRepoLabels(
     store: ghLabelStore,
     errorFallback: 'Failed to load labels',
     load: async () => {
-      const items = await callGitHubTargetOperation<GitHubLabelListItem[]>({
+      const items = await callGitHubTargetOperation({
         target,
         ownerRepo,
         expectedGhAccount: owner.expectedGhAccount,
@@ -145,7 +144,7 @@ export function useRepoAssignees(
     store: ghAssigneeStore,
     errorFallback: 'Failed to load assignees',
     load: async () => {
-      return callGitHubTargetOperation<GitHubAssignableUser[]>({
+      return callGitHubTargetOperation({
         target,
         ownerRepo,
         expectedGhAccount: owner.expectedGhAccount,

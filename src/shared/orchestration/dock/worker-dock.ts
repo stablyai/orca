@@ -10,11 +10,7 @@ export const WorkerDockSubscribe = lazyZodSchema(() =>
     currentOnly: z.boolean().optional()
   })
 )
-/** How long a ready worker whose agent status is not fresh stays in the strip after its last
- *  change: longer than nearly every worker runs, so only a stale record ages out. */
-export const WORKER_DOCK_UNVERIFIED_READY_MS = 24 * 60 * 60_000
-/** A launch or stop whose outcome was never seen is fenced off after an hour. */
-export const WORKER_DOCK_UNKNOWN_MS = 60 * 60_000
+export { WORKER_DOCK_UNVERIFIED_READY_MS, WORKER_DOCK_UNKNOWN_MS } from './worker-dock-expiry'
 /** A failure stays a current attention item for four hours; after that it lives in history. */
 export const WORKER_DOCK_FAILURE_MS = 4 * 60 * 60_000
 /** At most this many failures show at once, newest first. */
@@ -57,7 +53,9 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
-    ownerActionsAvailable: z.boolean().default(true)
+    ownerActionsAvailable: z.boolean().default(true),
+    /** Where a live worker reports its status, so a client can follow it there. Absent from older hosts. */
+    paneKey: z.string().optional()
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>
@@ -88,6 +86,8 @@ export type WorkerDockElsewhereEntry = z.infer<typeof WorkerDockElsewhereEntry>
 export const WorkerDockSnapshot = lazyZodSchema(() =>
   z.object({
     revision: z.number(),
+    /** The host's clock as it sent this, so a paired client can correct for skew. Absent from older hosts. */
+    hostNow: z.number().optional(),
     currentOnly: z.literal(true).optional(),
     nextExpiry: z.number().optional(),
     hasUnverifiedWorkers: z.boolean().optional(),

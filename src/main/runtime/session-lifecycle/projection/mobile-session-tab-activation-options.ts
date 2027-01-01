@@ -1,7 +1,7 @@
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import type { TabActivationIntent } from '../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
+import type { PaneResumeHint } from '#shared/agent-session/lifecycle/resume/pane-resume-hint'
+import type { TabActivationIntent } from '#shared/workspace-layout/tab-groups/tab-activation-intent'
 
 export type MobileSessionTabActivationOptions = {
   /** Whom the activate is for, the caller's (rule 4, teammate-rules.ts). */

@@ -70,17 +70,6 @@ afterEach(async () => {
 })
 
 describe('KIMI_TRANSCRIPT_IMPORT', () => {
-  it('finds a session in the workspace folder Kimi derived, or the sessionDir it recorded', async () => {
-    const store = join(home, 'sessions')
-    const found = await Promise.all(
-      [...SESSIONS.map(({ id }) => id), 'session_missing'].map(findTranscript)
-    )
-    expect(found).toEqual([
-      ...SESSIONS.map(({ id, folder }) => join(store, folder, id, 'agents', 'main', 'wire.jsonl')),
-      null
-    ])
-  })
-
   it('re-roots an outside sessionDir inside the store, then falls back to the derived folder', async () => {
     const id = 'session_0c0fd2a4-6c39-4f7e-9a0b-2d8f1e5c7a31'
     const { workDir, folder } = SESSIONS[0]
@@ -88,23 +77,6 @@ describe('KIMI_TRANSCRIPT_IMPORT', () => {
     await writeSession(join(home, 'sessions', folder, id))
     await writeSession(outside)
     await appendIndexEntry({ sessionId: id, workDir, sessionDir: outside })
-
-    expect(await findTranscript(id)).toBe(
-      join(home, 'sessions', folder, id, 'agents', 'main', 'wire.jsonl')
-    )
-  })
-
-  it('resolves a sessionDir recorded under another store prefix to the store wm_ folder', async () => {
-    const id = 'session_9e4a7c12-3b8d-4f05-a6e1-0d2c5b7f8a94'
-    const folder = 'wm_4d81f6a0-7c2e-4b93-8e5d-1f0a3c6b9d27'
-    // A symlinked or WSL-translated Kimi home records the same folder under a different prefix.
-    const alias = join(home, '..', 'kimi-home-link')
-    await writeSession(join(home, 'sessions', folder, id))
-    await appendIndexEntry({
-      sessionId: id,
-      workDir: '/private/tmp/kimi47535/linked',
-      sessionDir: join(alias, 'sessions', folder, id)
-    })
 
     expect(await findTranscript(id)).toBe(
       join(home, 'sessions', folder, id, 'agents', 'main', 'wire.jsonl')

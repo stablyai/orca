@@ -12,7 +12,7 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { workerTurnStopDispatchId } from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -23,27 +23,18 @@ import {
   agentBackgroundWait,
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { WorkerBackgroundWaits } from './worker-background-waits'
+import { WorkerBackgroundWaits, type WorkerBackgroundWaitsDeps } from './worker-background-waits'
 import {
   readWorkerPresence,
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
-import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
+import { terminalRequestError } from './terminal-request-error'
+import * as limits from '../../../terminal/recovery/claude-terminal-limit'
 export { resolveTerminalWorkerDispatch }
 
-export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
-  readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<TerminalLimitSwitchOutcome> | null
-  classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
-  setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
-  getHandle: (paneKey: string) => string | null
-  getProcessIncarnation: (handle: string) => string | null
+export type TerminalWorkerTurnStopsDeps = WorkerBackgroundWaitsDeps & {
   readScreen: (handle: string) => Promise<RuntimeTerminalRead>
   /** The pane's open approval Orca can answer. */
   takeOpenApproval: (paneKey: string, dispatchId: string) => Promise<WorkerApprovalPayload | null>
@@ -92,6 +83,10 @@ export class TerminalWorkerTurnStops {
   }
 
   observe(change: AgentPaneChange): void {
+    const limit = limits.observedClaudeLimit(change)
+    if (limit) {
+      void this.reportRest(change.paneKey, limit, false)
+    }
     this.news.observe(change)
     this.backgroundWaits.observe(change)
     // A turn starting is the worker's own news: once per edge, not per hook post.
@@ -129,7 +124,9 @@ export class TerminalWorkerTurnStops {
    *  its user stopped, or a session boundary, is no news here either, as it is live. */
   async reportRestingPane(paneKey: string, skipLimitSwitch = false): Promise<void> {
     const row = this.deps.readHookRow(paneKey)
-    if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
+    const failed = this.backgroundWaits.reportFailedLeadTurn(paneKey, row)
+    if (failed) {
+      await failed
       return
     }
     if (row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null) {
@@ -162,7 +159,7 @@ export class TerminalWorkerTurnStops {
         dispatch.consumer_generation !== previous.consumer_generation + 1 ||
         dispatch.process_incarnation !== incarnation ||
         dispatch.capability_revoked_at ||
-        resolved.db.isWorkerStopRequested(dispatchId)
+        resolved.db.workerStops.isWorkerStopRequested(dispatchId)
       ) {
         return
       }
@@ -191,8 +188,9 @@ export class TerminalWorkerTurnStops {
     if (!incarnation) {
       return
     }
+    const stamp = limits.workerStopStamp(stop.row)
     const pendingSwitch =
-      source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
+      source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stamp)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
     if (
       switchOutcome?.outcome === 'superseded' ||
@@ -263,8 +261,8 @@ export class TerminalWorkerTurnStops {
         // An approval seen on a prompt already reported is news of its own.
         fence:
           reportedFence ??
-          `${incarnation}:${stop.row.stateStartedAt}${approval ? `:approval:${approval.approvalId}` : ''}`,
-        legacyStopKey: `${stop.paneKey}:${stop.row.stateStartedAt}`,
+          `${incarnation}:${stamp}${approval ? `:approval:${approval.approvalId}` : ''}`,
+        legacyStopKey: `${stop.paneKey}:${stamp}`,
         rest: {
           from: resolved.handle,
           turnStartedAt: stop.row.turnStartedAt,
@@ -308,11 +306,10 @@ export class TerminalWorkerTurnStops {
   private stillStopped(stop: PreparedStop, moved: boolean) {
     const current = this.deps.readHookRow(stop.paneKey)
     // The new process can have a different idle row or no row, but a newer turn supersedes this stop.
+    const stamp = limits.workerStopStamp(stop.row)
     const stopped = moved
-      ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stop.row.stateStartedAt
-      : current !== null &&
-        current.state !== 'working' &&
-        current.stateStartedAt === stop.row.stateStartedAt
+      ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stamp
+      : current !== null && current.state !== 'working' && limits.workerStopStamp(current) === stamp
     const resolved = stopped ? this.resolve(stop.paneKey) : null
     return resolved && workerTurnStopDispatchId(resolved.target) === stop.dispatchId
       ? resolved

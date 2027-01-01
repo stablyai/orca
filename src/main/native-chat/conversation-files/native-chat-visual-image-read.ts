@@ -8,14 +8,14 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type {
   AgentSessionReadVisualImageResult,
   AgentSessionVisualImageReadError
-} from '../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-visual-params'
 import {
   isLocalNativeChatVisualImagePath,
   NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
   stripNativeChatVisualImageQuery
-} from '../../../shared/native-chat/visuals/native-chat-visual-images'
-import { detectBrowserImageMimeType } from '../../../shared/file-content/image-file-signature'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+} from '#shared/native-chat/visuals/native-chat-visual-image-source'
+import { detectBrowserImageMimeType } from '#shared/file-content/image-file-signature'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import {
   isDescendantOrEqualExact,
   isENOENT
@@ -62,12 +62,15 @@ function pathFor(folder: string, src: string): string | null {
   return join(folder, src)
 }
 
-/** Literal-first spellings for an image attribute value (`&amp;`, percent-decoded, then query/fragment stripped). */
-export function nativeChatVisualImageSpellings(src: string): string[] {
+/** Only older clients need the `&amp;` fallback for attributes they didn't decode. */
+export function nativeChatVisualImageSpellings(src: string, literalAmpersands = true): string[] {
   const bare = stripNativeChatVisualImageQuery(src)
   const out: string[] = []
   for (const item of bare && bare !== src ? [src, bare] : [src]) {
-    out.push(item, item.replaceAll('&amp;', '&'))
+    out.push(item)
+    if (!literalAmpersands) {
+      out.push(item.replaceAll('&amp;', '&'))
+    }
     try {
       out.push(decodeURIComponent(item))
     } catch {
@@ -79,9 +82,11 @@ export function nativeChatVisualImageSpellings(src: string): string[] {
   )
 }
 
-/** Paths the page's text may mean, most literal first: literal, `&amp;`, percent-decoded, then query/fragment stripped. */
-function candidatePaths(folder: string, src: string): string[] {
-  const paths = nativeChatVisualImageSpellings(src).map((spelling) => pathFor(folder, spelling))
+/** Try literal, percent-decoded and query/fragment-stripped paths in order. */
+function candidatePaths({ folder, src, literalAmpersands }: ImageReadArgs): string[] {
+  const paths = nativeChatVisualImageSpellings(src, literalAmpersands === true).map((spelling) =>
+    pathFor(folder, spelling)
+  )
   return [...new Set(paths)].filter((path): path is string => path !== null && !path.includes('\0'))
 }
 
@@ -112,6 +117,7 @@ async function authorizedPath(
 type ImageReadArgs = {
   folder: string
   src: string
+  literalAmpersands?: true
   store: RuntimeStore
   knownRevision?: string
   offset?: number
@@ -203,7 +209,7 @@ export async function readNativeChatVisualImageFile(
   args: ImageReadArgs
 ): Promise<AgentSessionReadVisualImageResult> {
   try {
-    for (const path of candidatePaths(args.folder, args.src)) {
+    for (const path of candidatePaths(args)) {
       const read = await readCandidate(path, args)
       if (read) {
         return read

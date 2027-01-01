@@ -1,4 +1,5 @@
 import type { IBuffer, IBufferCell, IBufferLine } from '@xterm/xterm'
+import { CURSOR_AGENT_EMPTY_PROMPTS } from '#shared/terminal/input/cursor-agent-composer-draft'
 
 export type TerminalImeAnchor = {
   row: number
@@ -7,7 +8,6 @@ export type TerminalImeAnchor = {
 
 const CURSOR_AGENT_HEADER = 'Cursor Agent'
 const CURSOR_AGENT_INPUT_MARKER = '→'
-const CURSOR_AGENT_EMPTY_PROMPTS = ['Plan, search, build anything', 'Add a follow-up'] as const
 const CURSOR_AGENT_HEADER_SCAN_ROWS = 6
 
 export function resolveCursorAgentImeAnchor(args: {

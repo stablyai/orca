@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Link, RefreshCw } from 'lucide-react'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -14,7 +15,7 @@ import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import type { LinkedExplorerFolder } from '@/store/slices/editor/explorer/explorer-dir-state'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import { FileExplorerTreeStatus } from '../tree/FileExplorerTreeStatus'
 
 const ROW_HEIGHT = 26
@@ -32,7 +33,7 @@ async function readLinkedFolder(folder: LinkedExplorerFolder): Promise<DirEntry[
     folder.worktreePath,
     folder.runtimeEnvironmentId
   )
-  return callRuntimeRpc<DirEntry[]>(
+  return callRuntimeRpc<Extract<RpcResultByMethod['files.readDir'], DirEntry[]>>(
     target,
     'files.readDir',
     { worktree: address.worktreeSelector, relativePath: address.relativePath },
@@ -167,7 +168,12 @@ export default function LinkedFolderList({
           <RefreshCw className="size-3" />
         </HeaderButton>
       </div>
-      <ScrollArea className="min-h-0 flex-1" viewportRef={setScroller} viewportClassName="h-full">
+      <ScrollArea
+        className="min-h-0 flex-1"
+        viewportRef={setScroller}
+        scrollbarClassName="w-2"
+        viewportClassName="h-full"
+      >
         {entries.length === 0 ? (
           <FileExplorerTreeStatus
             isLoading={!loaded}

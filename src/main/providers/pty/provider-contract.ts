@@ -1,3 +1,4 @@
+import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
@@ -166,8 +167,18 @@ export type IPtyProvider = {
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
+  writeNumbered?(
+    id: string,
+    data: string,
+    frame: NumberedInput,
+    reply: InputReply
+  ): InputAck['reason']
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
-  writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  writeWithSettlement: (
+    id: string,
+    data: string,
+    policy?: 'typing'
+  ) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
@@ -220,6 +231,8 @@ export type IPtyProvider = {
   closeStartupQueryAuthority?: (id: string) => Promise<number> | number
   /** Host-wide viewer colours the PTY owner answers OSC 10/11 from. */
   setColorQueryReplyColors?: (colors: TerminalOscColorQueryReplyColors) => void
+  /** Sends an owner in another process one paired device's changed theme, or without an id every device's. */
+  syncDeviceThemes?: (deviceId?: string) => void
   acknowledgeDataEvent(id: string, charCount: number): void
   hasChildProcesses(id: string): Promise<boolean>
   supportsForegroundObservation?(id: string): boolean
@@ -228,6 +241,8 @@ export type IPtyProvider = {
   confirmForegroundProcess?: (id: string) => Promise<string | null>
   /** Fresh execution-host proof that the spawned shell owns the PTY foreground. */
   confirmShellForeground?: (id: string) => Promise<boolean>
+  /** Proof that armed mouse tracking was left by a dead program; hosts that cannot tell leave it out. */
+  confirmMouseTrackingStale?: (id: string) => Promise<boolean>
   /** Persist main's live launch where the PTY outlives main; only the daemon keeps one. */
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
@@ -264,6 +279,8 @@ export type IPtyProvider = {
       replacedByRestart?: true
       /** The session's host went away; its pane and history stay to cold-restore. */
       hostLost?: true
+      /** With `hostLost`: this whole host is going down, so nothing should respawn the session now. */
+      hostStopping?: true
       /** The emitting provider already reported this exit to the runtime through configure().onExit. */
       runtimeFed?: true
     }) => void

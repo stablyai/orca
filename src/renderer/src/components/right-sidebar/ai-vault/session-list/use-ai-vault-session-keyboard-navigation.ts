@@ -1,5 +1,5 @@
 import { useImperativeHandle, useMemo, useState, type KeyboardEvent, type Ref } from 'react'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultListRow } from './AiVaultVirtualRow'
 
 export type AiVaultSessionListKeyboard = {
@@ -7,7 +7,7 @@ export type AiVaultSessionListKeyboard = {
   handleKeyDown: (event: KeyboardEvent<HTMLElement>) => void
 }
 
-export type AiVaultSessionSelection = {
+type AiVaultSessionSelection = {
   selectedIndex: number | null
   select: (index: number) => void
   /** Moves one session up or down, clamped at the ends; returns the new row index. */

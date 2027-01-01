@@ -13,7 +13,7 @@ import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
-import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
+import { cliWriterTopology } from '../../agent-hooks/server/rows/cli-writer-topology'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import * as windowTitleStatus from '../../window/window-title-status'
 import {
@@ -24,16 +24,9 @@ import {
   activeMainWorkingByPaneKey,
   clearClosedMainEffectDelegatePin,
   clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
   resolveClosedMainEffectDelegate,
   seededDelegatePanes
 } from './closed-main-effect-delegate'
-
-export {
-  clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
-  resolveClosedMainEffectDelegate
-}
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
@@ -44,7 +37,7 @@ let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentSt
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
   return (
-    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, hint) ??
+    state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(worktreeId, hint) ??
     workspaceIdentityFor(worktreeId, hint)
   )
 }
@@ -89,7 +82,7 @@ export function sendAgentStatusToFullWindows(
   }
   let effectTarget = appWindowByKey(ownerKey)
   let ownerWindowClosed = false
-  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire (D10 / F4).
+  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire.
   if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
     effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
     ownerWindowClosed = effectTarget !== null
@@ -154,6 +147,7 @@ export function installMainWindowAgentStatusListeners(
       evidenceObservedAt,
       stateStartedAt,
       turnStartedAt,
+      personSentAt,
       turnEndedAt,
       turnEndDisposition,
       launchToken,
@@ -176,12 +170,12 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator (W25).
+    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator.
     if (structuredHost) {
       if (!providerSessionOnly && worktreeId) {
         const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
         if (
-          state.core.runtime?.windowOwnership.hasNonMainOwners() &&
+          state.core.runtime?.parts.window.windowOwnership.hasNonMainOwners() &&
           ownerOfTab(ws, tabId) !== MAIN_WINDOW_KEY
         ) {
           windowTitleStatus.notifyWindowTitleAgentStatusEvent(
@@ -201,10 +195,12 @@ export function installMainWindowAgentStatusListeners(
       }
       return
     }
-    const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(
-      paneKey,
-      payload.agentType
-    )
+    const launchConfig = state.core.runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
+      agentType: payload.agentType,
+      harness: payload.harness,
+      launchToken,
+      providerSession
+    })
     // A tmux host's conversation reaches the window as shared so it leaves no resume checkpoint.
     const shared = cliWriterTopology(row) === 'shared' ? { executionHost: 'shared' as const } : {}
     if (providerSessionOnly) {
@@ -239,9 +235,10 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     const runtime = state.core.runtime
-    const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
-    const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
-    const statusEvent = {
+    const orchestration =
+      runtime?.parts.agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)
+    const terminalHandle = runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
+    const event = {
       ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
       ...payload,
       paneKey,
@@ -255,6 +252,7 @@ export function installMainWindowAgentStatusListeners(
       ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+      ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined
@@ -274,6 +272,8 @@ export function installMainWindowAgentStatusListeners(
       // Mark reconnect replays so cached completions do not notify again.
       ...(isReplay === true ? { isReplay: true } : {})
     }
+    const statusEvent =
+      runtime?.parts.usageLimits.terminalUsageLimit.withLimitSwitch(event) ?? event
     sendAgentStatusToFullWindows(statusEvent, worktreeId, connectionId)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', statusEvent)
     // A facet-only republish (progress tick) or a settled id is not a state the agent entered.

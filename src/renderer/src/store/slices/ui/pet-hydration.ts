@@ -1,6 +1,6 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../../shared/pets/pet-types'
-import { DEFAULT_PET_ID, isBundledPetId } from '../../../components/pet/pet-model-ids'
+import { DEFAULT_PET_ID, isBundledPetId } from './pet-model-ids'
 import type { UISlice } from './ui-slice-contract'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
 

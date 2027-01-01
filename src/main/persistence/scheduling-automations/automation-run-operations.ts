@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
 import {
+  allowsStartRetry,
+  isRetryableStartFailure
+} from '../../../shared/automations/scheduling/automation-start-retry'
+import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
   runStartFailureFlags,
@@ -9,7 +13,8 @@ import {
   type AutomationRun,
   type AutomationRunStarter,
   type AutomationRunTrigger,
-  type ReadonlyAutomationRun
+  type ReadonlyAutomationRun,
+  type SentAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
@@ -99,21 +104,39 @@ export function createAutomationRun(
   event?: AutomationRunEvent,
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID(),
-  startedBy?: AutomationRunStarter
+  startedBy?: AutomationRunStarter,
+  rerunOf?: ReadonlyAutomationRun
 ): AutomationRun {
+  const rerun = rerunOf && {
+    sourceRunId: rerunOf.id,
+    originalRunId: rerunOf.rerun?.originalRunId ?? rerunOf.id
+  }
+  const retriesStart =
+    trigger === 'scheduled' &&
+    (operations.state.automationRuns ?? []).some(
+      (run) =>
+        run.automationId === automation.id &&
+        run.trigger === 'scheduled' &&
+        run.scheduledFor === scheduledFor &&
+        isRetryableStartFailure(run)
+    )
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
       run.trigger === trigger &&
-      !(automation.once && onceRunAllowsRetryRow(run)) &&
-      (trigger === 'event'
-        ? event !== undefined && runHasEvent(run, event.key)
-        : run.scheduledFor === scheduledFor)
+      (rerun
+        ? run.rerun?.originalRunId === rerun.originalRunId &&
+          !isFinalAutomationRunStatus(run.status)
+        : !(automation.once ? onceRunAllowsRetryRow(run) : retriesStart && allowsStartRetry(run)) &&
+          (trigger === 'event'
+            ? event !== undefined && runHasEvent(run, event.key)
+            : run.scheduledFor === scheduledFor))
   )
   if (existing) {
     return existing
   }
   const now = Date.now()
+  const scheduledTimezone = rerunOf ? rerunOf.scheduledTimezone : automation.timezone
   // Retention prunes history, so derive the next ordinal from the newest survivor rather than count.
   const runNumber = nextAutomationRunNumber(
     (operations.state.automationRuns ?? []).filter((run) => run.automationId === automation.id)
@@ -126,6 +149,8 @@ export function createAutomationRun(
     sourceContext: automation.sourceContext ?? null,
     title: `${automation.name} run ${runNumber}`,
     scheduledFor,
+    ...(scheduledTimezone ? { scheduledTimezone } : {}),
+    ...(rerun ? { rerun } : {}),
     status: 'pending',
     trigger,
     workspaceId: automation.workspaceId,
@@ -155,8 +180,9 @@ export function createAutomationRun(
           }
         }
       : {}),
+    ...(automation.bot?.resultsTo ? { resultsTo: automation.bot.resultsTo } : {}),
     ...(startedBy ? { startedBy } : {})
-  }
+  } satisfies SentAutomationRun
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next

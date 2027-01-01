@@ -6,17 +6,17 @@ import type {
   FeedbackRequestFailure,
   FeedbackSubmitArgs,
   FeedbackSubmitResult
-} from '../../../shared/feedback/feedback-submit-contract'
+} from '#shared/feedback/feedback-submit-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   errorFailure,
   FEEDBACK_API_URL,
-  messageFromError,
   postFeedback,
   responseFailure,
-  type FeedbackDiagnosticBundleAttachment,
   type FeedbackSubmissionType,
   type FeedbackSubmitBody
 } from './feedback-request'
+import type { FeedbackDiagnosticBundleAttachment } from '../../crash-reporting/reports/crash-feedback-diagnostic-bundle'
 
 const FEEDBACK_ATTACHMENT_REQUEST_TIMEOUT_MS = 60_000
 // Content-shaped rejections may still accept small JSON after dropping attachments (corporate filters/body caps).
@@ -68,17 +68,17 @@ async function retryFeedbackOnPrimary(
     return {
       ok: false,
       status: retry.status,
-      error: `${messageFromError(primaryError)}; retry: ${retryMessage}`
+      error: `${errorMessage(primaryError)}; retry: ${retryMessage}`
     }
   } catch (retryError) {
-    const message = messageFromError(retryError)
+    const message = errorMessage(retryError)
     if (primaryError === undefined) {
       return { ok: false, status: null, error: message }
     }
     return {
       ok: false,
       status: null,
-      error: `${messageFromError(primaryError)}; retry: ${message}`
+      error: `${errorMessage(primaryError)}; retry: ${message}`
     }
   }
 }

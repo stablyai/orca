@@ -12,20 +12,32 @@ import type {
   DispatchWorkerSelector,
   WorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
-import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
+import type {
+  CreatedDispatch,
+  DispatchCreators
+} from '../dispatch-context/dispatches-created-by-any-read'
 import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
-import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import type {
   LinkedWorkerPrintEntry,
   PrintedRows
-} from '../../../../bots/bot-items-linked-worker-print-reads'
-import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
-import type { ServerOwnedWorkerRow } from '../../../../bots/bot-work-server-owned-worker-rows'
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import type { LinkedWorkerState } from '../../../../bots/items/bot-items-linked-worker-states'
+import type { ServerOwnedWorkerRow } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
+import type {
+  readRemoteWorkPending,
+  readWorkerHandoffs
+} from '../bot-requests/worker-handoff-reports'
+import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
+import type {
+  readAutomationRunsDailyOutcomes,
+  readOrchestrationDailyOutcomes
+} from '../telemetry/orchestration-outcomes-daily-read'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -59,7 +71,7 @@ export type OrchestrationReads = {
   }
   dispatchesCreatedByAny: {
     args: {
-      creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
+      creators: DispatchCreators
       recentLimit: number
     }
     value: CreatedDispatch[]
@@ -76,9 +88,14 @@ export type OrchestrationReads = {
     args: { dispatchIds: readonly string[] }
     value: WorkerLineageRows
   }
+  unsettledDispatchChains: { args: { limit: number }; value: string[] }
   serverOwnedWorkerRows: {
     args: { dispatchIds: readonly string[] }
     value: ServerOwnedWorkerRow[]
+  }
+  unreadReportDispatches: {
+    args: { dispatchIds: readonly string[] }
+    value: string[]
   }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
@@ -95,9 +112,33 @@ export type OrchestrationReads = {
       reasons: Map<string, string>
     }
   }
+  botItemCommentMail: {
+    args: { messageId: string }
+    value: { to_handle: string; read: number } | null
+  }
   inboxReply: {
     args: InboxReplyArgs
     value: InboxReplyPage
+  }
+  workerHandoffs: {
+    args: Parameters<typeof readWorkerHandoffs>[1]
+    value: ReturnType<typeof readWorkerHandoffs>
+  }
+  remoteWorkPending: {
+    args: Parameters<typeof readRemoteWorkPending>[1]
+    value: boolean
+  }
+  mailboxesHoldingMail: {
+    args: Parameters<typeof readMailboxesHoldingMail>[1]
+    value: ReturnType<typeof readMailboxesHoldingMail>
+  }
+  orchestrationDailyOutcomes: {
+    args: Parameters<typeof readOrchestrationDailyOutcomes>[1]
+    value: ReturnType<typeof readOrchestrationDailyOutcomes>
+  }
+  automationRunsDailyOutcomes: {
+    args: Parameters<typeof readAutomationRunsDailyOutcomes>[1]
+    value: ReturnType<typeof readAutomationRunsDailyOutcomes>
   }
 }
 

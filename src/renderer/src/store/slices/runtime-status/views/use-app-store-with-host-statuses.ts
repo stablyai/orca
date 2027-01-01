@@ -4,12 +4,11 @@ import type { AppState } from '../../../types'
 import { useAppStateView, type AppStateView } from '../../../retained-views/app-state-view'
 import { readRuntimeStatusesForView, type RuntimeStatuses } from './runtime-status-owner'
 import { runtimeStatusSubscriptionsFor } from './runtime-status-subscriptions'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type HostStatusesSelector<T> = (state: AppState, statuses: RuntimeStatuses) => T
 type Selection<T> = { value: T }
 
-const noop = (): void => {}
-const subscribeNothing = (): (() => void) => noop
 const liveAppStore = (): AppStateView => useAppStore
 
 function useViewWithHostStatuses<T>(
@@ -20,7 +19,7 @@ function useViewWithHostStatuses<T>(
   disabledFallback?: { value: T }
 ): T {
   // One joined wake per publication from the owner, so a host write never notifies a reader twice.
-  const subscribe = live ? runtimeStatusSubscriptionsFor(view).subscribeStore : subscribeNothing
+  const subscribe = live ? runtimeStatusSubscriptionsFor(view).subscribeStore : subscribeToNothing
   // Why every read reruns the selector: like useAppStore, a render must see facts read outside the
   // store; one record per reader, updated in place, keeps an equal result without allocating.
   const selection = useRef<Selection<T> | null>(null)

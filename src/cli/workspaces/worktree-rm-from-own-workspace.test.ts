@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { runCliMain } from '../cli-main'
 import { RuntimeClient } from '../runtime/client'
-import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRequestSelection } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -41,6 +41,8 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
         }
       } else if (method === 'status.get') {
         result = { capabilities }
+      } else if (method === 'git.atRiskLocalFiles') {
+        result = { count: 0, samplePaths: [], paths: [], complete: true }
       } else if (method === 'worktree.rm') {
         // The transport asks for params once the host status arrives; a refusal stops the send.
         const selected = options?.requestSelection?.paramsForStatus({ capabilities }) ?? params

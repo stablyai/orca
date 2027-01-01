@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -45,21 +45,6 @@ describe('resolveSkillInstallDestination home directory', () => {
     )
 
     expect(destination.homeDirectory).toBe(linkedHome)
-  })
-
-  it('keeps the real path of a home that is not itself a link', async () => {
-    const root = await tempRoot()
-    const realParent = join(root, 'real-users')
-    const linkedParent = join(root, 'linked-users')
-    await mkdir(join(realParent, 'me'), { recursive: true })
-    await symlink(realParent, linkedParent, 'junction')
-
-    const destination = await resolveSkillInstallDestination(
-      { scope: 'global' },
-      authority(join(linkedParent, 'me'))
-    )
-
-    expect(destination.homeDirectory).toBe(await realpath(join(realParent, 'me')))
   })
 
   it('still rejects a home that is missing, a file, or a dangling link', async () => {

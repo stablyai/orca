@@ -1,5 +1,5 @@
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import type { TabsSlice } from './tabs-slice-contract'
+import { collapseWorktreeGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import {
@@ -7,15 +7,16 @@ import {
   recordRecentTabActivation,
   sanitizeRecentTabIds
 } from './tab-selection-history'
-import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsMoveActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'moveUnifiedTabToGroup'> {
   return {
     moveUnifiedTabToGroup: (tabId, targetGroupId, opts) => {

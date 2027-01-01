@@ -1,11 +1,11 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
-} from '../../../shared/project/project-config-types'
+} from '#shared/project/project-config-types'
 import {
   summarizeSecretBinding,
   type HostProjectSecretBinding,
@@ -13,11 +13,11 @@ import {
   type ProjectSecretBindingSummary,
   type ProjectSecretCheckEntry,
   type ProjectSecretReadinessResult
-} from '../../../shared/project/secrets/project-secret-types'
-import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
+} from '#shared/project/secrets/project-secret-types'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
-import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { foldLegacyRemoteBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
@@ -125,7 +125,7 @@ export class HostProjectSecretBindingStore {
         )
         return {
           version: 1,
-          bindings: foldBitbucketSshBindings(bindings),
+          bindings: foldLegacyRemoteBindings(bindings),
           sealedBlobs:
             record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
         }

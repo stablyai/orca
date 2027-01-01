@@ -29,8 +29,14 @@ export function expiresAgentModelListing(agent: string): boolean {
     agent === 'opencode2' ||
     agent === 'claude' ||
     agent === 'codex' ||
-    agent === 'pi'
+    agent === 'pi' ||
+    agent === 'zcode'
   )
+}
+
+/** Its CLI listing says which models the asking workspace's own config leaves out (OMP's enabledModels). */
+export function scopesListedModelsByWorkspace(agent: string): boolean {
+  return agent === 'omp'
 }
 
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
@@ -51,6 +57,11 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
   return agent === 'kiro' || agent === 'dsh'
+}
+
+/** Custom providers name their own levels. Only the selected model's live menu can validate one. */
+export function requiresLiveEffortOption(agent: string): boolean {
+  return agent === 'minimax-code'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {

@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getZcodeCliSetupSearchEntry } from '../agents/launch/zcode-cli-setup-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export const ACCOUNTS_ZCODE_SECTION_ID = 'accounts-zcode'
 
@@ -29,26 +29,14 @@ const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): Setting
       'auto.components.settings.accounts.search.zcodePlan.description',
       'Choose Z.AI or Zhipu (BigModel) and enter your GLM Coding Plan API key.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.glm', 'glm'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.zai', 'zai'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.zhipu',
-        'zhipu'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.bigmodel',
-        'bigmodel'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.codingPlan',
-        'coding plan'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.rateLimit',
-        'rate limit'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.accounts.search.zcodePlan.kw.glm', 'glm'],
+      ['auto.components.settings.accounts.search.zcodePlan.kw.zai', 'zai'],
+      ['auto.components.settings.accounts.search.zcodePlan.kw.zhipu', 'zhipu'],
+      ['auto.components.settings.accounts.search.zcodePlan.kw.bigmodel', 'bigmodel'],
+      ['auto.components.settings.accounts.search.zcodePlan.kw.codingPlan', 'coding plan'],
+      ['auto.components.settings.accounts.search.zcodePlan.kw.rateLimit', 'rate limit']
+    ])
   },
   {
     targetSectionId: ACCOUNTS_ZCODE_SECTION_ID,

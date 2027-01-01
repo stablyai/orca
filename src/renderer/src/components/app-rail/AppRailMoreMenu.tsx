@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH, AppRailButton } from './AppRailButton'
 import { appRailSlotCapacity } from './app-rail-overflow'
 import type { AppRailCustomizeRow } from './app-rail-menu-focus'
@@ -82,7 +82,8 @@ export function AppRailMoreMenu({
  */
 export function useAppRailSlotCapacity(
   toolbar: HTMLElement | null,
-  onWillChange?: () => void
+  onWillChange?: () => void,
+  reservedHeight = 0
 ): number {
   const [capacity, setCapacity] = useState(Number.POSITIVE_INFINITY)
   const lastRef = useRef(Number.POSITIVE_INFINITY)
@@ -103,7 +104,9 @@ export function useAppRailSlotCapacity(
       const style = getComputedStyle(toolbar)
       const padding =
         (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
-      const next = appRailSlotCapacity(toolbar.getBoundingClientRect().height - padding)
+      const next = appRailSlotCapacity(
+        toolbar.getBoundingClientRect().height - padding - reservedHeight
+      )
       if (next === lastRef.current) {
         return
       }
@@ -121,6 +124,6 @@ export function useAppRailSlotCapacity(
       retired = true
       observer.disconnect()
     }
-  }, [toolbar])
+  }, [toolbar, reservedHeight])
   return capacity
 }

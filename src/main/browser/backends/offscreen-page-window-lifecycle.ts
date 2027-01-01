@@ -1,11 +1,12 @@
 import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
-import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
-import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '#shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BrowserError } from '../browser-error'
-import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { installBrowserJavaScriptDialogs } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
@@ -298,10 +299,7 @@ export function startOffscreenPageLoad(args: {
       : loadOffscreenPageUrl(win, url, httpReferrer)
   void load()
     .catch((error) => {
-      console.warn(
-        '[offscreen-browser] page load failed:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[offscreen-browser] page load failed:', errorMessage(error))
     })
     .finally(() => {
       // A profile switch only needs the submitted address until the first load settles.

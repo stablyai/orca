@@ -3,10 +3,11 @@ import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
 } from './worktree-sidebar-header-drop-preview'
-import { placeRanks } from '../../../../../../shared/sidebar-list/place-ranks'
-import { compareProjectGroups } from '../../../../../../shared/sidebar-list/sections/project-group-tree'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { placeRanks } from '#shared/sidebar-list/place-ranks'
+import { compareProjectGroups } from '#shared/sidebar-list/sections/project-group-tree'
+import type { Row } from '#shared/sidebar-list/row-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { mapSidebarDropIndexToSiblingInsertIndex } from './sibling-insert-index'
 
 export type ProjectGroupHeaderDragBucketKey = string
 
@@ -20,7 +21,7 @@ export type ProjectGroupHeaderDragRect = {
   sectionBottom?: number
 }
 
-export type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
+type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
 
 /** What the drag reads of a header: its bucket. The Bots section's rows reuse it. */
 export type ProjectGroupHeaderDragItem = Pick<ProjectGroup, 'parentGroupId'>
@@ -83,19 +84,6 @@ export function getSidebarOrderedProjectGroupHeaderIdsByBucket(
   return buckets
 }
 
-export function mapSidebarProjectGroupDropIndexToSiblingInsertIndex(args: {
-  sidebarDropIndex: number
-  sourceIndex: number
-  siblingCount: number
-}): number {
-  // Convert the row-model insertion slot to the sibling list with the dragged header removed.
-  const adjustedDropIndex =
-    args.sourceIndex >= 0 && args.sidebarDropIndex > args.sourceIndex
-      ? args.sidebarDropIndex - 1
-      : args.sidebarDropIndex
-  return Math.max(0, Math.min(args.siblingCount, adjustedDropIndex))
-}
-
 /** The listed siblings as the drop orders them; none when it moves nothing. */
 export function getHeaderOrderForSidebarDrop(args: {
   sidebarProjectGroupHeaderIds: readonly string[]
@@ -109,7 +97,7 @@ export function getHeaderOrderForSidebarDrop(args: {
   const siblingIds = args.sidebarProjectGroupHeaderIds.filter(
     (groupId) => groupId !== args.draggedGroupId
   )
-  const siblingDropIndex = mapSidebarProjectGroupDropIndexToSiblingInsertIndex({
+  const siblingDropIndex = mapSidebarDropIndexToSiblingInsertIndex({
     sidebarDropIndex: args.sidebarDropIndex,
     sourceIndex,
     siblingCount: siblingIds.length

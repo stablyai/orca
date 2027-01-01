@@ -1,6 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
 import {
   isPotentialWindowsGitBashShell,
   resolveWindowsGitBashShellPathAsync
@@ -159,7 +159,8 @@ function createWindowsLocalPtyLaunchPlan(
       cwd,
       defaultCwd,
       wslContext: seed.launchWslContext,
-      startupCommand: args.command
+      startupCommand: args.command,
+      launchAgent: args.launchAgent
     })
     const primaryAttempt = windowsFallbackAttempts[0]
     if (primaryAttempt) {

@@ -1,9 +1,9 @@
 /** Use live/unverifiable/exited evidence like SSH: loss of host-generation contact never proves death, including a structured host not yet installed. */
 
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { OrchestrationWorkerReadTranscriptResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { OrchestrationWorkerReadTranscriptResult } from '#shared/orchestration/workers/orchestration-worker-output'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerStructuredJournalArchive } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
@@ -21,7 +21,8 @@ import { pageWorkerTranscriptMessages } from '../../../../orchestration/workers/
 import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
-} from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   requireRunningStructuredWorker,
   resolveStructuredWorkerIdentity,
@@ -48,8 +49,8 @@ export function resolveStructuredWorkerForDispatch(
   dispatchId: string
 ): StructuredWorkerIdentity | null {
   const handle =
-    db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
-    db.getDispatchContextById(dispatchId)?.assignee_handle
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle
   return handle ? resolveStructuredWorkerIdentity(handle, db) : null
 }
 
@@ -66,8 +67,9 @@ export type StructuredWorkerStopOutcome = {
  * Re-resolve /clear successors after each close. Unverifiable sessions remain untouched and retained. */
 export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
-  runtime: StructuredSessionSurfaceRuntime &
-    Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
+  runtime: StructuredSessionSurfaceRuntime & {
+    parts: { mail: Pick<AgentMailPart, 'forgetStructuredSessionMail'> }
+  },
   closeOptions: Pick<
     StructuredAgentSessionCloseOptions,
     'evictedBy' | 'admitClose' | 'closesHeldTab'
@@ -84,7 +86,7 @@ export async function stopStructuredWorker(
       sessionId = requireRunningStructuredWorker(identity).sessionId
     } catch (error) {
       // Return uncertainty so worker-stop can settle its already-stopping dispatch instead of stranding it.
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       return { stopped: false, closeAttempted, reason }
     }
     if (closed.has(sessionId)) {
@@ -95,7 +97,7 @@ export async function stopStructuredWorker(
       runtime,
       ...closeOptions,
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
-      afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
+      afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime.parts.mail)
     })
     closeAttempted ||= outcome.closeAttempted
     if (!outcome.stopped) {
@@ -283,7 +285,7 @@ export function readArchivedStructuredJournal(args: {
     start: cursor?.position,
     limit: args.limit,
     archived: true,
-    // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
+    // Archives precede close and prove no exit; only settled release can certify death (docs/agents-md-refs/ssh-execution-boundary.md).
     liveness: args.releaseState === 'released' ? 'exited' : 'unverifiable'
   })
 }

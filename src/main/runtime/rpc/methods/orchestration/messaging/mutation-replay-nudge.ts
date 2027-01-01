@@ -57,13 +57,13 @@ export function replayMutationNudge(
 ): void {
   if (replayNudge.kind === 'federation') {
     if (replayNudge.environmentId !== undefined) {
-      runtime.ensureOrchestrationPeerMailRelay(replayNudge.environmentId)
+      runtime.parts.mail.ensureOrchestrationPeerMailRelay(replayNudge.environmentId)
     } else {
-      runtime.ensureOrchestrationFederationRelay(replayNudge.runId)
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(replayNudge.runId)
     }
     return
   }
   for (const target of replayNudge.targets) {
-    runtime.notifyMessageArrived(target.to, target.type)
+    runtime.parts.mail.notifyMessageArrived(target.to, target.type)
   }
 }

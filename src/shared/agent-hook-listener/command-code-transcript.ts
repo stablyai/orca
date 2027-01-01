@@ -9,7 +9,7 @@ import {
   TRANSCRIPT_MAX_SCAN_BYTES
 } from './transcript-reader'
 
-export function extractCommandCodeUserPromptFromLine(line: string): string | undefined {
+function extractCommandCodeUserPromptFromLine(line: string): string | undefined {
   let entry: unknown
   try {
     entry = parseAgentHookJson(line)
@@ -23,12 +23,12 @@ export function extractCommandCodeUserPromptFromLine(line: string): string | und
   return record.role === 'user' ? extractAssistantContentText(record.content) : undefined
 }
 
-export function hashInteractionKeyPart(value: string): string {
+function hashInteractionKeyPart(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 12)
 }
 
 // Interaction keys require absolute byte offsets, including across backward-read chunks.
-export function findLastCommandCodePromptInRegion(
+function findLastCommandCodePromptInRegion(
   region: Buffer
 ): { prompt: string; byteOffset: number } | undefined {
   let lineEnd = region.length
@@ -76,7 +76,7 @@ export function readLastCommandCodeUserPromptEntryFromTranscript(
   )
 }
 
-export function extractCommandCodeAssistantTextFromLine(line: string): string | undefined {
+function extractCommandCodeAssistantTextFromLine(line: string): string | undefined {
   let entry: unknown
   try {
     entry = parseAgentHookJson(line)

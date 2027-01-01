@@ -1,5 +1,6 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 
 export class AgentSessionAcquisitionRefusal extends Error {
@@ -61,7 +62,7 @@ export class AgentSessionPreSpawnError extends Error {
     cause: unknown,
     options: { reason?: AgentSessionPreSpawnReason; message?: string } = {}
   ) {
-    super(options.message ?? (cause instanceof Error ? cause.message : String(cause)), { cause })
+    super(options.message ?? errorMessage(cause), { cause })
     this.name = 'AgentSessionPreSpawnError'
     this.reason = options.reason ?? (isAgentSessionPreSpawnError(cause) ? cause.reason : undefined)
   }
@@ -83,8 +84,10 @@ const LAUNCH_ACCOUNT_FENCED = 'AgentSessionLaunchAccountFenced'
 /** A replayed start resolved its launch to another account than the one its replay was allowed
  *  for (see `StructuredAgentSessionStartupAttempt.accountFence`). Nothing spawned; the host ends
  *  the start with the answer it was replaying. */
-export function launchAccountFencedError(): AgentSessionPreSpawnError {
-  const fenced = new Error('the account changed before a replayed start launched')
+export function launchAccountFencedError(
+  message = 'the account changed before a replayed start launched'
+): AgentSessionPreSpawnError {
+  const fenced = new Error(message)
   fenced.name = LAUNCH_ACCOUNT_FENCED
   return new AgentSessionPreSpawnError(fenced, { reason: 'accountSwitchInProgress' })
 }

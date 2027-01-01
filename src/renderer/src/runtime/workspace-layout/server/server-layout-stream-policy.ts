@@ -1,5 +1,6 @@
 // Capability-based mode selection and ownership subscription helpers for paired server layout streams.
 
+import type { UnsentLeftTexts } from './pure-client-desktop-overlay-sync'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   isRuntimeHostContactRevoked,
@@ -8,13 +9,20 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import {
+  LAYOUT_AUTOMATIC_RESTORE_CAPABILITY,
   LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY,
   LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY,
+  LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY,
   LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import {
+  runtimeStatusSubscriptionsFor,
+  type RuntimeStatuses,
+  type RuntimeStatusStore
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { getPairedDeviceIdsByEnvironment } from '../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
@@ -34,6 +42,16 @@ import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
 export type WantedServerStream = {
   readonly identity: string
+}
+
+/** This desktop's own device id on a paired server, when known. */
+export function pairedDeviceIdOf(store: RuntimeStatusStore, environmentId: string): string | null {
+  return (
+    getPairedDeviceIdsByEnvironment(
+      store.getState().runtimeEnvironments ?? [],
+      runtimeStatusSubscriptionsFor(store).readStatuses()
+    ).get(environmentId) ?? null
+  )
 }
 
 /** Determine which paired servers want a layout stream (desktop main's pure-client fanout). */
@@ -149,19 +167,21 @@ export function createServerLayoutApplyRoute(options: {
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
     desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
     redraw,
+    guardsAutomaticRestores: capabilities.includes(LAYOUT_AUTOMATIC_RESTORE_CAPABILITY),
     holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
     guardsDrawnGroupRatios: capabilities.includes(LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY),
     movesPanesToTabs: capabilities.includes(LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY),
+    movesTabsToWorkspaces: capabilities.includes(LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY),
     serverLayout: () => translator.serverLayout(worktreeId)
   }
 }
 
 export type ServerLayoutStreamHandle = {
-  /** Hands the server's workspaces back to the mirror unless a replacement stream takes them. */
-  close: (handBack: boolean) => void
-  /** The workspaces the mirror leaves to this stream now. */
-  gated: () => ReadonlySet<string>
+  /** The mirror stays out of the returned workspaces until a next stream's snapshot or a hand-back. */
+  close: (returnWorkspaces: boolean) => ReadonlySet<string>
 }
+
+export const recoveringTexts = new Map<string, UnsentLeftTexts>()
 
 export function createServerStreamReconciler(
   readStatuses: () => RuntimeStatuses,
@@ -169,7 +189,8 @@ export function createServerStreamReconciler(
     environmentId: string,
     inherited: ReadonlySet<string>,
     onRefused: () => void
-  ) => ServerLayoutStreamHandle
+  ) => ServerLayoutStreamHandle,
+  handBack: (environmentId: string, held: ReadonlySet<string>) => void
 ): {
   reconcile: (
     environments: readonly PublicKnownRuntimeEnvironment[],
@@ -178,41 +199,58 @@ export function createServerStreamReconciler(
   closeAll: () => void
 } {
   const open = new Map<string, { identity: string; frames: ServerLayoutStreamHandle }>()
+  /** Closed without a next stream yet: losing contact does not withdraw a server's layout. */
+  const held = new Map<string, ReadonlySet<string>>()
   const refusedRuntimeByEnv = new Map<string, string>()
   const runtimeIdOf = (statuses: RuntimeStatuses, environmentId: string): string =>
     lastVerifiedRuntimeStatus(statuses.get(environmentId))?.runtimeId ?? ''
   return {
     reconcile: (environments, statuses) => {
+      const wanted = resolveWantedServerStreams(environments, statuses)
+      const retiring = recoveringTexts.size ? new Set(recoveringTexts.keys()) : null
+      const uncertain = new Set<string>()
       for (const environment of environments) {
         const status = lastVerifiedRuntimeStatus(statuses.get(environment.id))
+        if (!status || isRuntimeHostContactRevoked(statuses.get(environment.id))) {
+          uncertain.add(environment.id)
+        }
+        const snapshot = statuses.get(environment.id)?.snapshot
+        const unverified = !status || snapshot?.verification === 'blocked'
+        if (!snapshot?.retired && (unverified || wanted.has(environment.id))) {
+          retiring?.delete(environment.id)
+        }
         if (status && !status.capabilities?.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)) {
           // Verified downgrade/old server: lift pure-client freeze so legacy runtime:* resumes.
           setPureClientPartitionFrozen(environment.id, false)
         }
       }
-      const wanted = resolveWantedServerStreams(environments, statuses)
-      const replaced = new Map<string, ReadonlySet<string>>()
+      retiring?.forEach((id) => recoveringTexts.delete(id))
       for (const [environmentId, entry] of open) {
         const refusedId = refusedRuntimeByEnv.get(environmentId)
         const currentRuntimeId = runtimeIdOf(statuses, environmentId)
-        // Reopen a refused stream once a new server runtimeId clears main's refusal memory (R2-2).
+        // Reopen a refused stream once a new server runtimeId clears main's refusal memory.
         const refusalCleared =
           refusedId !== undefined && currentRuntimeId !== '' && currentRuntimeId !== refusedId
         if (refusalCleared || wanted.get(environmentId)?.identity !== entry.identity) {
           refusedRuntimeByEnv.delete(environmentId)
           open.delete(environmentId)
-          const replacing = wanted.has(environmentId)
-          entry.frames.close(!replacing)
-          if (replacing) {
-            replaced.set(environmentId, entry.frames.gated())
-          }
+          held.set(environmentId, entry.frames.close(!wanted.has(environmentId)))
+        }
+      }
+      for (const [environmentId, workspaces] of held) {
+        if (!wanted.has(environmentId) && !uncertain.has(environmentId)) {
+          held.delete(environmentId)
+          handBack(environmentId, workspaces)
         }
       }
       for (const [environmentId, target] of wanted) {
         if (!open.has(environmentId)) {
           let entry: { identity: string; frames: ServerLayoutStreamHandle } | null = null
-          const frames = openStream(environmentId, replaced.get(environmentId) ?? new Set(), () => {
+          const inherited = held.get(environmentId) ?? new Set<string>()
+          held.delete(environmentId)
+          const frames = openStream(environmentId, inherited, () => {
             if (entry === null || open.get(environmentId) === entry) {
+              recoveringTexts.delete(environmentId)
               refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
             }
           })
@@ -222,9 +260,9 @@ export function createServerStreamReconciler(
       }
     },
     closeAll: () => {
-      for (const { frames } of open.values()) {
-        frames.close(true)
-      }
+      open.forEach(({ frames }, environmentId) => held.set(environmentId, frames.close(true)))
+      held.forEach((workspaces, environmentId) => handBack(environmentId, workspaces))
+      held.clear()
       open.clear()
       refusedRuntimeByEnv.clear()
     }

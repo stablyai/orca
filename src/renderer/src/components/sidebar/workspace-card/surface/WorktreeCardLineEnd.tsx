@@ -1,7 +1,12 @@
 import React, { useId } from 'react'
 import { Activity } from 'lucide-react'
-import { BotRowChevron, BotRowMarkGlyph, type BotRowMark } from '@/components/bots/BotRowText'
+import {
+  BotRowChevron,
+  BotRowMarkGlyph,
+  type BotRowMark
+} from '@/components/bots/sidebar/rows/BotRowText'
 import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock/worker-dock-labels'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
@@ -41,8 +46,8 @@ export function WorktreeCardLineEnd({
   const markId = useId()
   const countId = useId()
   const { lineageChildCount, lineageCollapsed, onLineageToggle } = card
-  const fold =
-    !card.windowMarkerOwnerKey && lineageChildCount > 0 && onLineageToggle ? onLineageToggle : null
+  const moved = Boolean(card.windowMarkerOwnerKey)
+  const fold = lineageChildCount > 0 && onLineageToggle ? onLineageToggle : null
   const showCount = fold !== null && lineageCollapsed
   const mark = worktreeLineMark(status)
   const label =
@@ -50,12 +55,32 @@ export function WorktreeCardLineEnd({
       ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
       : mark && getWorktreeStatusLabel(mark)
   const foldDescribedBy = [showCount && countId, mark && markId].filter(Boolean).join(' ')
-  // Open in another window: only its state shows, before the window icon.
-  if (card.windowMarkerOwnerKey && !mark) {
+  const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
+  // Open in another window: only its state and fold arrow show, before the window icon.
+  if (moved && !mark && !fold) {
     return null
   }
+  const vmState = !moved && status.showStatus ? status.vmState : null
+  const offline = !moved && status.offline
+  const hasState = Boolean(mark || vmState || offline)
+  const stateShown = hasState && display.status
+  // Empty, the slot keeps marks and the fold arrow lined up.
+  const time =
+    fold || (!moved && (display.timestamp || display.status)) ? (
+      <LiveTitleTime
+        exceptions={status.exceptions}
+        at={display.timestamp && !moved ? status.at : null}
+      />
+    ) : null
+  const slotClassName = cn('inline-flex', fold && 'row-end-active:opacity-0')
   return (
-    <span className="relative flex h-5 shrink-0 items-center gap-1.5 not-can-hover:pr-7">
+    <span
+      className={
+        stateShown || time
+          ? 'relative flex h-5 shrink-0 items-center gap-1.5 not-can-hover:pr-7'
+          : 'contents'
+      }
+    >
       {showCount ? (
         <span className="text-3xs leading-none text-muted-foreground tabular-nums">
           <span aria-hidden="true">{lineageChildCount}</span>
@@ -64,7 +89,7 @@ export function WorktreeCardLineEnd({
           </span>
         </span>
       ) : null}
-      <span className={cn('inline-flex', fold && 'row-end-active:opacity-0')}>
+      <span className={stateShown ? slotClassName : 'sr-only'}>
         {mark && label ? (
           <span
             id={markId}
@@ -84,23 +109,27 @@ export function WorktreeCardLineEnd({
               <BotRowMarkGlyph mark={mark === 'page-prompt' ? 'permission' : mark} />
             )}
           </span>
-        ) : status.vmState && status.showStatus ? (
+        ) : vmState ? (
           <WorktreeCardVmStateBadge
-            state={status.vmState}
+            state={vmState}
             failure={status.vmFailure}
             className="size-3.5 p-0"
           />
-        ) : status.offline ? (
+        ) : offline ? (
           <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-        ) : (
-          <LiveTitleTime exceptions={status.exceptions} at={status.at} />
-        )}
+        ) : null}
       </span>
+      {!stateShown && time ? <span className={slotClassName}>{time}</span> : null}
+      {!stateShown && !time && card.showDeleteQuickAction && !moved ? (
+        // Keep the delete button's slot reserved so hover does not shift or re-truncate the title.
+        <span aria-hidden="true" className="block w-5.5 shrink-0" />
+      ) : null}
       {fold ? (
         <span className="absolute right-0 flex can-hover:opacity-0 row-end-active:opacity-100">
           <BotRowChevron
             fold={{ open: !lineageCollapsed, name: card.visibleCardTitle, onToggle: fold }}
             describedBy={foldDescribedBy || undefined}
+            besideBadge={moved}
           />
         </span>
       ) : null}

@@ -1,12 +1,12 @@
 // Every paired computer's bots, and its relayed servers', as one list: Home's Bots tab and Feed's section.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
-import type { PhoneBot } from '../../bots/host-bots-operations'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
+import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
-import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import { pairedNewBotComputers, type NewBotComputer } from '../../bots/create/new-bot-computers'
+import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import type { HomeBotFolderSource } from './home-bot-folders'
 import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
@@ -65,6 +65,7 @@ export type HomeBotRowsInput = {
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   t: Translate
+  intlLocale: string
 }
 
 /** Needs you first, then the most recent; name and key keep equal rows in place. */
@@ -237,7 +238,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     const first = rows.length
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
-      rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
+      rows.push(...keptRows(place, answer, entry, groups, lastActivity, input.now, input.t))
       if (entry.mode === 'offline') {
         nextTimeChangeAt = Math.min(nextTimeChangeAt, nextRowsAgeChangeAt(rows, first, input.now))
       }
@@ -255,7 +256,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         // Only the paired computer's own agents answered its own-work read.
         ownWork: own ? input.ownWorkByHost?.[pairedHostId] : undefined,
         now: input.now,
-        t: input.t
+        t: input.t,
+        intlLocale: input.intlLocale
       })
       rows.push(...built.rows)
       nextTimeChangeAt = Math.min(nextTimeChangeAt, built.nextTimeChangeAt)

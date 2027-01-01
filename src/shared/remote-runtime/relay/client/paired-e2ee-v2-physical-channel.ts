@@ -11,6 +11,7 @@ import {
 } from '../../e2ee/paired-e2ee-client-handshake'
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { RelayClientSocket } from './relay-client-platform'
+import { toError } from '../../../errors/to-error'
 
 const UTF8_ENCODER = new TextEncoder()
 
@@ -74,7 +75,7 @@ export class PairedE2EEV2PhysicalChannel {
     const { channel } = args.handshake
     this.inbound = new WsInboundMessageQueue(
       (raw) => this.processMessage(raw, this.generation),
-      (error) => args.onError(asError(error))
+      (error) => args.onError(toError(error))
     )
     this.outboundQueue = createWsOutboundBackpressureQueue<OutboundItem>({
       // Why: encryption happens only when an admitted item reaches the wire,
@@ -232,7 +233,7 @@ export class PairedE2EEV2PhysicalChannel {
       }
     } catch (error) {
       if (generation === this.generation) {
-        this.args.onError(asError(error))
+        this.args.onError(toError(error))
       }
       return
     }
@@ -240,7 +241,7 @@ export class PairedE2EEV2PhysicalChannel {
       (frame) => this.finishSendAuth(frame, generation),
       (error) => {
         if (generation === this.generation) {
-          this.args.onError(asError(error))
+          this.args.onError(toError(error))
         }
       }
     )
@@ -253,7 +254,7 @@ export class PairedE2EEV2PhysicalChannel {
     try {
       this.args.socket.send(frame)
     } catch (error) {
-      this.args.onError(asError(error))
+      this.args.onError(toError(error))
       return
     }
     this.authSent = true
@@ -267,7 +268,4 @@ export class PairedE2EEV2PhysicalChannel {
     // Once the socket send starts, even a throw is ambiguous. Only refused frames may retry.
     return this.outboundQueue.enqueue(item) || !!item.attempted
   }
-}
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

@@ -7,7 +7,8 @@ import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation,
   ManagedRuntimeProgram
-} from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
@@ -15,9 +16,17 @@ import {
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
-import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import {
+  installFailureForClients,
+  installFailureText,
+  installRuntimeRelease
+} from './managed-runtime-release-install'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
-import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
+import {
+  ManagedRuntimeAutoUpdater,
+  type AutomaticInstall,
+  type AutomaticRunFlags
+} from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
 
@@ -41,10 +50,6 @@ export type ManagedRuntimeInstallationDeps = {
 }
 
 type Run = { id: string; controller: AbortController; committed: boolean } & AutomaticRunFlags
-
-let releasesRevision = 0
-/** Rises whenever an install or removal settles, so answers that read Orca's copies retire. */
-export const managedRuntimeReleasesRevision = (): number => releasesRevision
 
 type ReleaseChangeListener = (agent: string, releaseChanged: boolean) => void
 const releaseChangeListeners = new Set<ReleaseChangeListener>()
@@ -152,8 +157,8 @@ export class ManagedRuntimeInstallation {
     }
   }
 
-  updateIfBehind(): Promise<void> {
-    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
+  updateIfBehind(onSettled?: AutomaticInstall['onSettled']): Promise<void> {
+    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), onSettled)
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
@@ -162,7 +167,7 @@ export class ManagedRuntimeInstallation {
   }
 
   /** Join installs; canceled work must finish cleanup before another begins. */
-  install(options?: { automatic: true }): ManagedRuntimeOperation {
+  install(options?: AutomaticInstall): ManagedRuntimeOperation {
     const { label } = this.runtime
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
@@ -190,6 +195,12 @@ export class ManagedRuntimeInstallation {
     this.running = run
     this.state.set(operation)
     this.mutation = this.mutation.then(() => this.runInstall(run))
+    if (options?.onSettled) {
+      // A branch off the queue, so a throw here can't reach the next install.
+      void this.mutation
+        .then(() => options.onSettled?.(run))
+        .catch((error: unknown) => console.warn('[managed-runtime] result not reported:', error))
+    }
     return operation
   }
 
@@ -246,7 +257,6 @@ export class ManagedRuntimeInstallation {
       if (settles) {
         // Reread the disk now so onRelease learns the outcome even when no client is watching.
         void this.status(false).catch(() => {})
-        releasesRevision += 1
         const releaseChanged = patch.phase === 'succeeded' || operation.kind === 'remove'
         releaseChangeListeners.forEach((listener) => listener(this.agent, releaseChanged))
       }
@@ -299,7 +309,12 @@ export class ManagedRuntimeInstallation {
       } else {
         this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
-        finish({ phase: 'failed', error: this.autoUpdater.failureText(text, before) })
+        const failure = deadline.aborted ? null : installFailureForClients(error)
+        finish({
+          phase: 'failed',
+          error: this.autoUpdater.failureText(text, before),
+          ...(failure && { failure })
+        })
       }
     } finally {
       run.unwatch?.()
@@ -313,7 +328,7 @@ export class ManagedRuntimeInstallation {
       await this.autoUpdater.forget().catch(() => undefined)
       this.publish(run, { phase: 'succeeded' })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       this.publish(run, { phase: 'failed', error: message })
     } finally {
       this.running = this.running === run ? null : this.running

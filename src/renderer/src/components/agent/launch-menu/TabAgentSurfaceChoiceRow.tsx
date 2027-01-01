@@ -1,8 +1,8 @@
 import React, { useRef } from 'react'
-import { AgentSurfaceLaunchButton } from '@/components/agent/AgentSurfaceLaunchButton'
+import { AgentSurfaceLaunchButton } from '@/components/agent/launch-menu/AgentSurfaceLaunchButton'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import { terminalPendingReason } from './new-tab-agent-menu-model'
+import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { rowTitle } from './agent-menu-row-presentation'
 import { useTranslate } from '@/i18n/use-translate'
 

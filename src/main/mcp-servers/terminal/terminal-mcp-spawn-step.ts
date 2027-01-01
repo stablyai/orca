@@ -1,7 +1,7 @@
 // The spawn assembly's MCP step, for both spawn lanes (window and runtime).
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { withTerminalMcpServers, type TerminalMcpPaneLaunch } from './terminal-mcp-launch'
 
 /**

@@ -27,7 +27,7 @@ import { MobileRelayDirectGraceTimer } from '../relay/mobile-relay-direct-grace-
 import type { MobileRelaySessionEstablisher } from '../relay/mobile-relay-session-establisher'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ForegroundNudgeReason } from './connection-state'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { MobileRelayBackgroundGrace, type RelayHedge } from '../relay/mobile-relay-background-grace'
 import type { MobileEndpointCredentialRotator } from './mobile-endpoint-credential-rotator'
 
@@ -65,9 +65,13 @@ export class MobileEndpointSupervisor {
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
     this.relayReconnect = new RelayReconnectController(
       dependencies,
-      this.recoverRelay.bind(this),
+      (retry) =>
+        retry && this.operationOwner === 'none' && this.directGrace.retryRace(retry)
+          ? this.recoverRelay(true, true)
+          : this.recoverRelay(),
       () =>
-        this.logRelay('retry paused until a screen opens this host, app resume, or network change')
+        this.logRelay('retry paused until a screen opens this host, app resume, or network change'),
+      () => this.relayRotationPending
     )
     this.relayReconnect.reportRecoveryTo(logical)
     const shared = {
@@ -93,12 +97,9 @@ export class MobileEndpointSupervisor {
       this.relayRotationPending = true
       void this.recoverRelay(true)
     })
-    this.directGrace = new MobileRelayDirectGraceTimer(
-      dependencies,
-      shared,
-      hostId,
-      () => void this.recoverRelay(true, true)
-    )
+    this.directGrace = new MobileRelayDirectGraceTimer(dependencies, shared, hostId, () => {
+      void this.recoverRelay(true, true)
+    })
     this.sessionEstablisher = createSupervisorSessionEstablisher({
       ...shared,
       hostId,
@@ -272,6 +273,7 @@ export class MobileEndpointSupervisor {
     this.operationOwner = 'relay'
     this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
     const startEpoch = this.dialAbort.epoch()
+    const isCancelled = () => this.dialAbort.epoch() !== startEpoch
     let retryAfterOperation = false
     let withdrewWithoutDial = false
     try {
@@ -280,7 +282,8 @@ export class MobileEndpointSupervisor {
         forceReplacement,
         ownsRecovery,
         endsWithSession,
-        extraAbort: () => this.dialAbort.epoch() !== startEpoch || Boolean(extraAbort?.()),
+        isCancelled,
+        extraAbort: extraAbort ? () => isCancelled() || extraAbort() : isCancelled,
         logical: this.logical,
         relayReconnect: this.relayReconnect,
         sessionEstablisher: this.sessionEstablisher,

@@ -3,6 +3,7 @@
 import type { StructuredLaunchRequest } from './structured-agent-account-route'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { SuggestInput, SuggestOutcome } from '../../../bots/look-around/bot-look-around-state'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import * as relayFront from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -20,6 +21,7 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import type { GitHubEnvResolver, SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 /** Where a launch's shared inputs come from. */
@@ -29,11 +31,15 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Settles once a desktop-managed host has its first account push, or stops waiting for it. */
+  awaitHostAccount?: () => Promise<void>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
-  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveSessionEnv?: SessionEnvResolver
+  /** What a bot's git and gh need over the sealed child's environment; none for any other chat. */
+  resolveGitHubEnv?: GitHubEnvResolver
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
@@ -53,6 +59,8 @@ export type StructuredAgentLaunchSources = {
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** How a session may only read (a bot's look-around or tidy-up); absent or null: it isn't. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
+  /** Saves a look-around run's suggestion; it refuses any other session. */
+  suggestFromLook?: (sessionId: string, input: SuggestInput) => SuggestOutcome
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
   prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
@@ -105,6 +113,8 @@ export type StructuredAgentLaunchBasis = Pick<
   permissionMode?: AgentChatPermissionChoice
   /** The session may only read: the agent's part adds its own enforcement of this mode. */
   readOnly: ReadOnlySessionMode | null
+  /** Set only for a look-around run: saves its suggestion without a shell. */
+  suggest?: (input: SuggestInput) => SuggestOutcome
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
    *  turn tools off refuses every request and stops the run at its first tool call. */
   toolFree: boolean
@@ -119,6 +129,10 @@ export type StructuredAgentLaunchPart<L> = {
   launch: Omit<L, ComposedLaunchFields> & { release?: () => Promise<void> }
   /** The agent's environment, before the seal names the child. */
   env: Record<string, string>
+  /** Set only where neither `env` nor the project's environment has a value. */
+  envDefaults?: Readonly<Record<string, string>>
+  /** See `SessionEnvLaunch`. */
+  configDir?: string
   /** Agent-specific inherited keys to strip; composition adds the shared pane-identity keys. */
   inheritedEnvToDelete: readonly string[]
   /** See `sealStructuredSessionChild`. */
@@ -147,7 +161,7 @@ export type StructuredAgentLaunchResolver<L> = (
 ) => Promise<ComposedStructuredLaunch<L>>
 
 /** The same launch for a read that starts no child: the agent's own env, unsealed. */
-export type StructuredAgentLaunchReader<L> = (
+type StructuredAgentLaunchReader<L> = (
   identity: AgentSessionJournalIdentity
 ) => Promise<ComposedStructuredLaunch<L>>
 
@@ -167,6 +181,7 @@ async function composedPart<L>(
 > {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
+  await sources.awaitHostAccount?.()
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
@@ -182,6 +197,7 @@ async function composedPart<L>(
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
   const toolFree = toolFreeSession(readOnly)
+  const { suggestFromLook } = sources
   const basis: StructuredAgentLaunchBasis = {
     record,
     start,
@@ -243,6 +259,9 @@ async function composedPart<L>(
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,
+    ...(readOnly === 'look-around' && suggestFromLook
+      ? { suggest: (input) => suggestFromLook(record.sessionId, input) }
+      : {}),
     toolFree
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.
@@ -275,12 +294,13 @@ export function composeStructuredLaunch<L>(
     const resolved = await composedPart(definition, sources, part, input)
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)
-      const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
+      const sessionEnv = (await sources.resolveSessionEnv?.(record, resolved)) ?? null
       const child = await sealStructuredLaunchChildAsync({
         agent: definition.agent,
         sessionId: identity.sessionId,
         spawnToken,
         env: resolved.env,
+        envDefaults: resolved.envDefaults,
         inheritedEnvToDelete: resolved.inheritedEnvToDelete,
         explicitLaunchEnv: resolved.explicitLaunchEnv,
         sessionEnv,
@@ -288,13 +308,15 @@ export function composeStructuredLaunch<L>(
         prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
         logger: sources.logger
       })
+      const gitHubEnv = (await sources.resolveGitHubEnv?.(record, child.env)) ?? {}
       admittedRecord(definition, sources.store, identity.sessionId)
       return {
         ...resolved.launch,
         cwd: resolved.cwd,
-        env: child.env,
+        env: { ...child.env, ...gitHubEnv },
         envToDelete: child.envToDelete,
-        commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
+        // PATH too: Codex starts each command from the login shell's, which puts the real gh first.
+        commandEnv: { ...resolved.commandEnv, ...child.commandEnv, ...gitHubEnv }
       }
     } catch (error) {
       await resolved.launch.release?.().catch(() => undefined)
@@ -324,11 +346,13 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.awaitHostAccount ? { awaitHostAccount: deps.awaitHostAccount } : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
     ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
+    ...(deps.resolveGitHubEnv ? { resolveGitHubEnv: deps.resolveGitHubEnv } : {}),
     ...(deps.prepareSelectedCodexHomeForChat
       ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
       : {}),
@@ -340,6 +364,7 @@ export function structuredAgentLaunchSources(
       ? { resolveInstructions: deps.resolveSessionInstructions }
       : {}),
     ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
+    ...(deps.suggestFromLook ? { suggestFromLook: deps.suggestFromLook } : {}),
     ...(deps.resolveSessionToolServers
       ? { resolveToolServers: deps.resolveSessionToolServers }
       : {}),

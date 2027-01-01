@@ -3,19 +3,37 @@
  * waiting for its host, with the phase it reached, a reason code and duration and size buckets.
  * Every raw code is narrowed onto the schema's enums here; nothing a user or host named leaves.
  */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
-  WSL_MOVE_REFUSAL_VALUES,
-  WSL_MOVE_RESET_REASON_VALUES
-} from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+  WSL_MOVE_LEFT_OUT_REASON_VALUES,
+  WSL_MOVE_REFUSAL_VALUES
+} from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
+  WslMoveBlocker,
+  WslMoveProgressStep,
   WslMoveRefusal,
+  WslMoveRefusedProject,
   WslMoveRefusalCode,
   WslMoveResult
-} from '../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import type {
+  WslMoveConnectWait,
+  WslMoveDropStep,
+  WslMoveHostDrop
+} from '#shared/wsl-move/wsl-move-host-drop'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import {
+  wslMovePathConflictsWith,
+  wslMoveUnverifiableReasons
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
+import { wslMoveHostDropDetails } from '../persistence/moving-wsl-projects/execution/wsl-move-host-drop'
+import { wslMoveResetDetail } from './wsl-move-reset-detail'
+import { wslMoveResetReason } from './wsl-move-reset-reason'
+import { observeWslMoveSleeps } from './wsl-move-sleep-telemetry'
 
 type Props = EventProps<'wsl_move'>
 
@@ -53,13 +71,6 @@ function bytesBucket(bytes: number): Props['bytes_bucket'] {
   return bytes < 100 * mb ? '10mb_100mb' : 'gte_100mb'
 }
 
-function unprovenChatsProps(count: number): Pick<Props, 'unproven_chats_bucket'> {
-  if (count === 0) {
-    return {}
-  }
-  return { unproven_chats_bucket: count === 1 ? '1' : count <= 5 ? '2_5' : 'gte_6' }
-}
-
 function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
   switch (phase) {
     case null:
@@ -79,29 +90,121 @@ function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
   }
 }
 
-// Ordered: the first match names the reason, so specific codes come before generic ones.
-const RESET_REASON_PATTERNS: readonly [RegExp, Props['reset_reason']][] = [
-  [/orcad_migration_staged_claim_conflict/u, 'staged_claim_conflict'],
-  [/orcad_migration_repository_path_conflict/u, 'repository_path_conflict'],
-  [/distro_unregistered|wsl_distro_not_registered/u, 'distro_unregistered'],
-  [/terminals-started-after-pause/u, 'terminals_started'],
-  [/exit-unverifiable/u, 'exit_unverifiable'],
-  [/wsl_move_stage_not_staged/u, 'stage_rejected'],
-  [/orcad_migration_blob/u, 'blob_rejected'],
-  [/wsl_move_commit_not_committed|orcad_migration_catalog_not_staged/u, 'commit_rejected'],
-  [/destination_unreachable|ECONNREFUSED|ECONNRESET|EPIPE/u, 'host_unreachable']
-]
-
-/** Only the matched code leaves, never the detail text itself. */
-export function wslMoveResetReason(detail: string): Props['reset_reason'] {
-  const match = RESET_REASON_PATTERNS.find(([pattern]) => pattern.test(detail))
-  return pick(WSL_MOVE_RESET_REASON_VALUES, match?.[1] ?? 'other', 'other')
+/** Why a `pause_failed` move could not pause; nothing for any other refusal. */
+export function wslMovePauseReasonProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'pause_reason' | 'missing_workspace_reason'> {
+  return refusal.code === 'wsl_move_pause_failed'
+    ? {
+        pause_reason: refusal.pauseReason ?? 'other',
+        ...(refusal.missingWorkspaceReason
+          ? { missing_workspace_reason: refusal.missingWorkspaceReason }
+          : {})
+      }
+    : {}
 }
 
-/** Why a `pause_failed` move could not pause; nothing for any other refusal. */
-export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
-  return refusal.code === 'wsl_move_pause_failed'
-    ? { pause_reason: refusal.pauseReason ?? 'other' }
+/** Which terminal was still open after the pause; nothing for any other reason. */
+function wslMoveLiveTerminalProps(refusal: WslMoveRefusal): Pick<Props, 'live_terminal'> {
+  return refusal.code === 'wsl_move_pause_failed' &&
+    refusal.pauseReason === 'terminals_live' &&
+    refusal.liveTerminal
+    ? { live_terminal: refusal.liveTerminal }
+    : {}
+}
+
+/** Why a workspace stayed awake; nothing for any other reason. */
+function wslMoveTerminalStopProps(refusal: WslMoveRefusal): Pick<Props, 'terminal_stop_cause'> {
+  return refusal.code === 'wsl_move_pause_failed' &&
+    refusal.pauseReason === 'terminal_stop' &&
+    refusal.terminalStopCause
+    ? { terminal_stop_cause: refusal.terminalStopCause }
+    : {}
+}
+
+/** Why a `host_unavailable` host could not be set up or reached; nothing for any other refusal. */
+export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'host_failure'> {
+  return refusal.code === 'wsl_move_host_unavailable'
+    ? { host_failure: refusal.hostFailure ?? 'other' }
+    : {}
+}
+
+/** What fills a `manifest_too_large` move; nothing for any other refusal. */
+export function wslMoveLargestPartProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'manifest_largest_part'> {
+  return refusal.code === 'wsl_move_manifest_too_large' && refusal.largestPart
+    ? { manifest_largest_part: refusal.largestPart }
+    : {}
+}
+
+/** What stopped a `scope_changed` move after its pause; nothing for any other refusal. */
+export function wslMoveChangedPartProps(refusal: WslMoveRefusal): Pick<Props, 'changed_part'> {
+  return refusal.code === 'wsl_move_scope_changed' && refusal.changedPart
+    ? { changed_part: refusal.changedPart }
+    : {}
+}
+
+/** Which saved state an `export_incomplete` move could not take; nothing for any other refusal. */
+export function wslMoveExportReasonProps(refusal: WslMoveRefusal): Pick<Props, 'export_reason'> {
+  return refusal.code === 'wsl_move_export_incomplete'
+    ? { export_reason: refusal.exportReason ?? 'other' }
+    : {}
+}
+
+/** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
+export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
+  return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
+}
+
+/** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
+export function wslMoveLeftOutReasonProps(
+  refused: readonly WslMoveRefusedProject[] | undefined,
+  isPart = false
+): Pick<Props, 'left_out_reasons'> {
+  const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
+  if (isPart) {
+    codes.add('next_move')
+  }
+  const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
+  return reasons.length > 0 ? { left_out_reasons: reasons } : {}
+}
+
+export function wslMoveUnverifiableReasonProps(
+  blockers: readonly WslMoveBlocker[] | undefined
+): Pick<Props, 'unverifiable_reasons'> {
+  const reasons = wslMoveUnverifiableReasons(blockers)
+  return reasons.length > 0 ? { unverifiable_reasons: reasons } : {}
+}
+
+export function wslMovePathConflictProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'path_conflict_with'> {
+  const owners = wslMovePathConflictsWith(refused)
+  return owners.length > 0 ? { path_conflict_with: owners } : {}
+}
+
+const DROP_STEP: Record<WslMoveProgressStep, WslMoveDropStep> = {
+  preparing: 'preparing',
+  'pausing-terminals': 'pausing',
+  copying: 'copying',
+  switching: 'switching',
+  finishing: 'finishing',
+  done: 'finishing'
+}
+
+/** Why and where the host dropped a call; nothing for any other failure. */
+export function wslMoveHostDropProps(
+  reason: Props['reset_reason'],
+  { hostDrop, connectWait }: { hostDrop?: WslMoveHostDrop; connectWait?: WslMoveConnectWait },
+  step: WslMoveDropStep
+): Pick<Props, 'host_drop' | 'drop_step' | 'connect_wait'> {
+  return reason === 'host_call_dropped'
+    ? {
+        host_drop: hostDrop ?? 'other',
+        drop_step: step,
+        ...(connectWait ? { connect_wait: connectWait } : {})
+      }
     : {}
 }
 
@@ -120,6 +223,8 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(result.phase),
         reset_reason: 'none',
+        ...wslMovePathConflictProps(result.refused),
+        ...wslMoveLeftOutReasonProps(result.refused, Boolean(result.later?.length)),
         ...base
       }
     case 'refused':
@@ -128,23 +233,43 @@ export function wslMoveOutcomeProps(
         refusal: pick(WSL_MOVE_REFUSAL_VALUES, result.code.replace(/^wsl_move_/u, ''), 'other'),
         phase: phaseValue(observed.phase),
         // A pause refusal after a reset carries the reason in its detail.
-        reset_reason: result.detail ? wslMoveResetReason(result.detail) : 'none',
+        reset_reason: result.detail
+          ? wslMoveResetReason(result.detail)
+          : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
+        ...wslMoveLiveTerminalProps(result),
+        ...wslMoveTerminalStopProps(result),
+        ...wslMoveHostFailureProps(result),
+        ...wslMoveLargestPartProps(result),
+        ...wslMoveChangedPartProps(result),
+        ...wslMoveExportReasonProps(result),
+        ...wslMoveUnverifiableReasonProps(result.blockers),
+        ...wslMovePathConflictProps(result.refused),
+        ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
     case 'reset':
-    case 'waiting-for-host':
+    case 'waiting-for-host': {
+      const reason = wslMoveResetReason(result.detail, result.errorCode)
       return {
         outcome: result.outcome === 'reset' ? 'reset' : 'waiting_for_host',
         refusal: 'none',
         phase: phaseValue(observed.phase),
-        reset_reason: wslMoveResetReason(result.detail),
+        reset_reason: reason,
+        ...(reason === 'other' ? { reset_detail: wslMoveResetDetail(result) } : {}),
+        ...(result.outcome === 'waiting-for-host'
+          ? {
+              ...wslMovePathConflictProps(result.refused),
+              ...wslMoveLeftOutReasonProps(result.refused)
+            }
+          : {}),
         ...base
       }
+    }
   }
 }
 
-function safeTrack(props: Props): void {
+export function trackWslMove(props: Props): void {
   try {
     // track() applies the consent gate and validates against the strict schema.
     track('wsl_move', props)
@@ -163,31 +288,27 @@ export async function runTrackedWslMove(
   run: (deps: WslMoveDriverDeps) => Promise<WslMoveResult>
 ): Promise<WslMoveResult> {
   const startedAt = deps.now().getTime()
-  const observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number } = {
-    phase: null,
-    bytesTotal: 0
-  }
-  // By id: a move sleeps its chats twice, and again after a failure.
-  const unprovenChats = new Set<string>()
+  const observed: {
+    phase: WslMoveCutoverPhase | null
+    bytesTotal: number
+    step: WslMoveProgressStep
+    distro: string
+  } = { phase: null, bytesTotal: 0, step: 'preparing', distro: '' }
+  const sleeps = observeWslMoveSleeps(deps.quiesce)
   const tracked: WslMoveDriverDeps = {
     ...deps,
     initiator,
-    quiesce: {
-      ...deps.quiesce,
-      sleepWorkspaces: async (workspaceIds, pausedIds) => {
-        const slept = await deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
-        slept.unprovenChatIds?.forEach((id) => unprovenChats.add(id))
-        return slept
-      }
-    },
+    quiesce: sleeps.quiesce,
     progress: (event) => {
       observed.phase = event.phase ?? observed.phase
+      observed.step = event.step
+      observed.distro = event.distro
       observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
       // The window keeps Orca's own move out of the move dialog.
       deps.progress({ ...event, initiator })
     }
   }
-  safeTrack({
+  trackWslMove({
     outcome: 'started',
     refusal: 'none',
     phase: 'none',
@@ -200,24 +321,36 @@ export async function runTrackedWslMove(
   try {
     result = await run(tracked)
   } catch (error) {
-    safeTrack({
+    const reason = wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error))
+    trackWslMove({
       outcome: 'reset',
       refusal: 'none',
       phase: phaseValue(observed.phase),
-      reset_reason: 'other',
+      reset_reason: reason,
+      ...wslMoveHostDropProps(
+        reason,
+        wslMoveHostDropDetails(observed.distro, error),
+        DROP_STEP[observed.step]
+      ),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
-      ...unprovenChatsProps(unprovenChats.size),
+      ...sleeps.props(),
       initiator
     })
     throw error
   }
-  safeTrack({
-    ...wslMoveOutcomeProps(result, {
-      ...observed,
-      durationMs: Math.max(0, deps.now().getTime() - startedAt)
-    }),
-    ...unprovenChatsProps(unprovenChats.size),
+  const props = wslMoveOutcomeProps(result, {
+    ...observed,
+    durationMs: Math.max(0, deps.now().getTime() - startedAt)
+  })
+  trackWslMove({
+    ...props,
+    ...wslMoveHostDropProps(
+      props.reset_reason,
+      'hostDrop' in result ? result : {},
+      DROP_STEP[observed.step]
+    ),
+    ...sleeps.props(),
     initiator
   })
   return result

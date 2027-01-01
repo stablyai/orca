@@ -2,8 +2,6 @@ import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { UNGROUPED_PROJECT_GROUP_KEY } from '../../project/groups/project-groups'
 
-import '../../workspace-view/workspace-pr-groups'
-
 const PROJECT_GROUP_KEY_PREFIX = 'project-group:'
 
 export function getProjectGroupHeaderKey(groupId: string | null): string {
@@ -26,8 +24,12 @@ export function isProjectSectionGroupKey(key: string): boolean {
   return /^(?:repo|project):/.test(key) || isProjectGroupHeaderKey(key)
 }
 
+export function isPinnedSectionGroupKey(key: string): boolean {
+  return /^pinned(?:$|:host:)/.test(key)
+}
+
 export function isProjectOrPinnedSectionGroupKey(key: string): boolean {
-  return /^pinned(?:$|:host:)/.test(key) || isProjectSectionGroupKey(key)
+  return isPinnedSectionGroupKey(key) || isProjectSectionGroupKey(key)
 }
 
 export const ALL_GROUP_KEY = 'all'

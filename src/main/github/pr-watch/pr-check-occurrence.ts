@@ -2,11 +2,12 @@ import {
   classifyPRCheckRollupResult,
   normalizeRollupCheck,
   type PRCheckRollupResult
-} from '../../../shared/source-control/checks/pr-check-status'
+} from '#shared/source-control/checks/pr-check-status'
 import {
   classifyCheckOutcome,
   type CheckOutcome
-} from '../../../shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
+import { isRecord } from '#shared/validation/record'
 
 /** One check context on one head as of the last occurrence recorded for it. */
 export type PRCheckContextState = {
@@ -16,7 +17,7 @@ export type PRCheckContextState = {
   pendingSeen: boolean
 }
 
-export type PRCheckOccurrenceEvaluation = {
+type PRCheckOccurrenceEvaluation = {
   result: PRCheckRollupResult
   /** Set when this observation is a new final occurrence that reports a line. */
   verdict: 'failure' | 'success' | null
@@ -28,16 +29,14 @@ export type PRCheckOccurrenceEvaluation = {
 
 type ObservedContext = { context: string; state: CheckOutcome; runId: string | null }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
-
 /** A check run reruns as a new run with a new id; a legacy status reruns under a new target URL. */
 function observedContext(row: unknown): ObservedContext | null {
   if (!isRecord(row) || row.pendingApproval) {
     return null
   }
-  const state = classifyCheckOutcome(normalizeRollupCheck(row))
+  const normalized = normalizeRollupCheck(row)
+  // Why: skipped is not a real pass; saving it as passed hides a later success with the same run id.
+  const state = normalized.conclusion === 'skipped' ? 'neutral' : classifyCheckOutcome(normalized)
   if (row.__typename === 'CheckRun') {
     const { name, databaseId: runId } = row
     const suiteId = isRecord(row.checkSuite) ? row.checkSuite.databaseId : undefined
@@ -101,7 +100,11 @@ export function evaluatePRCheckOccurrence(
   }
   const changed = observed.some(({ context, state, runId }) => {
     const row = prior.get(context)
-    return !row || row.pendingSeen || row.lastState !== state || row.lastRunId !== runId
+    if (!row || row.pendingSeen || row.lastRunId !== runId) {
+      return true
+    }
+    // Why: older versions saved a skip as passed; reading it as neutral now is not a new result.
+    return row.lastState !== state && !(row.lastState === 'passed' && state === 'neutral')
   })
   return {
     result,

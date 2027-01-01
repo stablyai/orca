@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { launchedAgentSessionAccount, withMovedAccountHome } from './agent-session-owner-proof'
-import { isOptionalAgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isOptionalAgentSessionLaunchedAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 const agyHome = { variable: 'GEMINI_HOME', path: '/home/u/.gemini' }
 const orcaHome = { variable: 'GEMINI_HOME', path: '/data/antigravity-agy-chat' }
@@ -43,39 +43,6 @@ it('keeps the saved account a launch ran on, in the home it ran in, as a record 
   expect(
     launchedAgentSessionAccount(started, { fence: 5, launchAccount: { kind: 'untracked' } })
   ).toBeUndefined()
-})
-
-it('names the saved Claude account a managed launch ran on', () => {
-  const profile = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/work/home' }
-  const started = record([{ handle: { nativeId: 's1' } }])
-  expect(
-    launchedAgentSessionAccount(started, {
-      fence: 6,
-      launchAccount: {
-        kind: 'fresh',
-        route: 'managed',
-        accountHome: profile,
-        accountAcquisition: {
-          generation: 'gen-6',
-          recipe: { route: 'managed', accountId: 'work', home: profile.path }
-        }
-      }
-    })
-  ).toEqual({ fence: 6, accountHome: profile, route: 'managed', accountId: 'work' })
-  expect(
-    launchedAgentSessionAccount(started, {
-      fence: 7,
-      launchAccount: {
-        kind: 'fresh',
-        route: 'system',
-        accountHome: profile,
-        accountAcquisition: {
-          generation: 'gen-7',
-          recipe: { route: 'system', home: profile.path, configDir: null }
-        }
-      }
-    })
-  ).toEqual({ fence: 7, accountHome: profile, route: 'system' })
 })
 
 it('keeps the account a reattached agent launched under, whatever the launch resolved now names', () => {

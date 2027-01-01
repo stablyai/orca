@@ -9,14 +9,14 @@ import type {
   ClaudeUsageSessionRow,
   ClaudeUsageSnapshot,
   ClaudeUsageSummary
-} from '../../shared/agent-usage/analytics/claude-usage-types'
-import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
-import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
+} from '#shared/agent-usage/analytics/claude-usage-types'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { ClaudeUsagePersistedState } from './types'
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
 import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
-import { dailyRowsFrom } from '../usage/reporting/range-query/usage-scope-filters'
+import { dailyRowsOn } from '../usage/reporting/range-query/usage-scope-filters'
 import {
   scanClaudeUsageFilesViaWorker,
   splitUsageCacheFileViaWorker
@@ -130,7 +130,7 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
       return null
     }
     const day = formatLocalDay(new Date())
-    const rows = dailyRowsFrom(this.state.dailyAggregates, day)
+    const rows = dailyRowsOn(this.state.dailyAggregates, day)
     let tokens = 0
     for (const row of rows) {
       tokens += totalClaudeTokens(row)

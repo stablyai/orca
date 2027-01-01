@@ -1,7 +1,7 @@
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
@@ -23,7 +23,7 @@ export async function assertRestartKeptConversation(
 ): Promise<void> {
   const [lost, head] = record(sessionId)?.providerHandleChain.slice(-2) ?? []
   if (
-    reason === 'replaced' &&
+    (reason === 'replaced' || reason === 'permission' || reason === 'auto') &&
     lost &&
     child &&
     head?.mintedAtFence === child.fence &&
@@ -33,7 +33,7 @@ export async function assertRestartKeptConversation(
     const offersResume = !isBotGroupMemberSession(sessionId)
     if (
       !(await sentByPerson(next, journal, offersResume)) ||
-      !(await journal.reads.hasProviderTurn(lost.handle.nativeId))
+      !(await journal.reads.hasProviderTurn(lost.handle.nativeId, lost.mintedAtFence))
     ) {
       return
     }

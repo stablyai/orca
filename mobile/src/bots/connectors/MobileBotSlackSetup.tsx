@@ -9,9 +9,14 @@ import {
   slackAppMessagesUrl,
   slackConfigTokenKind,
   slackTeamState
-} from '../../../../src/shared/connector-bot-slack-contract'
-import { slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
+} from '#shared/connector-bot-slack-contract'
+import {
+  inAnySlackWorkspace,
+  SLACK_APP_LIMIT,
+  slackOffersOnly
+} from '#shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
+import { failToast } from '../../components/feedback/fail-toast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -24,12 +29,13 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { slackErrorMessage } from './mobile-slack-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import {
+  SlackAdminStep,
   SlackConnectOnly,
   SlackOrcaStep,
   SlackPickStep,
@@ -96,6 +102,18 @@ export function MobileBotSlackSetup(props: {
       setToken(text)
     }
   }
+  // Empty also covers a refused iOS paste.
+  const paste = async () => {
+    const text = await clipboard.readText().catch(() => '')
+    if (text.trim()) {
+      take(text)
+    } else {
+      failToast(
+        props.showToast,
+        t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard")
+      )
+    }
+  }
   // Only text that lands at once is a paste; typed text waits for Create.
   const change = (text: string) => {
     if (text.length - token.length > 1) {
@@ -144,15 +162,23 @@ export function MobileBotSlackSetup(props: {
       />
     )
   }
+  const appLimitTeam =
+    step.kind === 'failed' && step.detail === SLACK_APP_LIMIT ? step.teamId : undefined
+  // Slack has the request or the app, or refused: there is nothing left to cancel.
+  const asked = appLimitTeam !== undefined || (step.kind === 'admin' && step.approval !== 'needed')
   const header = (
     <SheetHeader
       title={
-        props.inSlack && props.teamId === undefined
+        props.teamId === undefined && inAnySlackWorkspace(props.slack.view, props.inSlack)
           ? t('bots.slack.setup.connectAnother', 'Connect another Slack workspace')
           : t('bots.slack.setup.connect', 'Connect Slack')
       }
       subtitle={t('bots.setup.for', 'for {{name}}', { name: props.botName })}
-      leading={{ label: t('bots.slack.setup.cancel', 'Cancel'), onPress: props.onClose }}
+      leading={{
+        label: asked ? t('common.close', 'Close') : t('bots.slack.setup.cancel', 'Cancel'),
+        symbol: 'close',
+        onPress: props.onClose
+      }}
       trailing={
         tokenStep
           ? {
@@ -161,6 +187,7 @@ export function MobileBotSlackSetup(props: {
                 : tokenStep.reconnect
                   ? t('bots.slack.setup.reconnectShort', 'Reconnect')
                   : t('bots.slack.setup.createShort', 'Create'),
+              symbol: tokenStep.unsure || tokenStep.reconnect ? undefined : 'check',
               disabled: !canCreate,
               onPress: () => send(trimmed)
             }
@@ -169,7 +196,7 @@ export function MobileBotSlackSetup(props: {
     />
   )
   const overLimitTeam =
-    step.kind === 'failed' && slackOrcaLimit(step.detail) ? step.teamId : undefined
+    step.kind === 'failed' && slackOffersOnly(step.detail) ? step.teamId : undefined
   const mark = <MobileConnectorLogo source="slack" size={28} />
   const body = (() => {
     switch (step.kind) {
@@ -180,6 +207,7 @@ export function MobileBotSlackSetup(props: {
         return (
           <MobileStateView
             loading
+            onRetry={null}
             title={
               step.kind === 'adding'
                 ? t('bots.slack.orca.adding', 'Adding {{name}} to Slack…', { name: props.botName })
@@ -197,6 +225,8 @@ export function MobileBotSlackSetup(props: {
             onOnly={() => setup.connectOnly(step.teamId)}
           />
         )
+      case 'admin':
+        return <SlackAdminStep {...props} step={step} onSetUp={setup.setUp} />
       case 'prepare':
         return (
           <>
@@ -284,12 +314,7 @@ export function MobileBotSlackSetup(props: {
                   <MobileBotTextButton
                     label={t('bots.slack.token.paste', 'Paste')}
                     disabled={!props.online}
-                    onPress={() =>
-                      void clipboard
-                        .readText()
-                        .then(take)
-                        .catch(() => {})
-                    }
+                    onPress={() => void paste()}
                   />
                 }
               />
@@ -338,11 +363,9 @@ export function MobileBotSlackSetup(props: {
       case 'pick':
         return (
           <SlackPickStep
-            client={props.client}
-            hostBots={props.hostBots}
+            {...props}
             teamIds={step.teamIds}
             slack={props.slack.view}
-            online={props.online}
             onPick={setup.setUp}
             onAnother={setup.pasteToken}
           />
@@ -351,13 +374,9 @@ export function MobileBotSlackSetup(props: {
       case 'other-user':
         return (
           <SlackProblemStep
+            {...props}
             kind={step.kind}
             teamId={step.teamId}
-            client={props.client}
-            hostBots={props.hostBots}
-            botName={props.botName}
-            hostName={props.hostName}
-            online={props.online}
             onNewLink={() => setup.setUp(step.teamId)}
           />
         )
@@ -376,7 +395,11 @@ export function MobileBotSlackSetup(props: {
             title={slackErrorMessage(step, props.hostName, t)}
             action={
               props.online
-                ? { label: t('bots.slack.setup.retry', 'Try again'), onPress: setup.retry }
+                ? {
+                    label: t('bots.slack.setup.retry', 'Try again'),
+                    // The app is made by now, so starting over would lose the workspace.
+                    onPress: appLimitTeam ? () => setup.setUp(appLimitTeam) : setup.retry
+                  }
                 : null
             }
           />

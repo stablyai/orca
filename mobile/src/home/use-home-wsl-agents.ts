@@ -1,8 +1,9 @@
-import { useCallback, useMemo } from 'react'
-import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { useCallback, useEffect, useMemo } from 'react'
+import { hashKey, useQueries, useQueryClient } from '@tanstack/react-query'
+import type { QueryClient, QueryObserverResult } from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { hostObserverOptions } from '../query/host-query'
+import type { HostQueryKey } from '../query/host-query-key'
 import { useDirectPairingInstallations } from '../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -12,8 +13,17 @@ import {
   type HomeWorktreeCounts
 } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeRead } from './home-worktree-read'
-import { pickHomeWslHosts, withWslHostAgents, type HomeWslHostRows } from './home-wsl-host-agents'
+import { withoutEmptyChatRows } from '../worktree/row-presentation/worktree-host-row-identity'
+import {
+  pickHomeWslHosts,
+  withWslHostAgents,
+  type HomeWslHostList,
+  type HomeWslHostRows,
+  type HomeWslHostPick
+} from './home-wsl-host-agents'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
+
+const previousKeys = new WeakMap<QueryClient, Map<string, HostQueryKey>>()
 
 type HomeHost = { hostId: string; client: RpcClient | null }
 
@@ -61,7 +71,9 @@ export function useHomeWslAgents(
   isLive: (hostId: string, readAt: number) => boolean,
   subscribed: boolean,
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
-  hostStates: Readonly<Record<string, ConnectionState>>
+  hostStates: Readonly<Record<string, ConnectionState>>,
+  /** False for a reader of one desktop, whose picks say nothing of the rows Home keeps in the same cache. */
+  retires = true
 ): Readonly<Record<string, HostWorktreeInfo>> {
   const hostQueries = useMemo(
     () =>
@@ -78,8 +90,8 @@ export function useHomeWslAgents(
   )
   // Only a read on the desktop's current connection lists its hosts.
   const combineHosts = useCallback(
-    (results: QueryObserverResult<readonly MobileRelayHost[]>[]) => {
-      const byDesktop: Record<string, readonly MobileRelayHost[] | undefined> = {}
+    (results: QueryObserverResult<HomeWslHostList>[]) => {
+      const byDesktop: Record<string, HomeWslHostList | undefined> = {}
       homeHosts.forEach(({ hostId }, at) => {
         const result = results[at]
         byDesktop[hostId] =
@@ -90,6 +102,19 @@ export function useHomeWslAgents(
     [homeHosts, isLive]
   )
   const reads = useQueries({ queries: hostQueries, combine: combineHosts, subscribed })
+  const withStores = useMemo(() => {
+    let merged: Record<string, HostWorktreeInfo> | undefined
+    for (const [hostId, read] of Object.entries(reads)) {
+      const info = worktreeInfo[hostId]
+      if (read?.hasRoster && info?.rows) {
+        if (!merged) {
+          merged = { ...worktreeInfo }
+        }
+        merged[hostId] = { ...info, lineageStores: read.stores }
+      }
+    }
+    return merged ?? worktreeInfo
+  }, [worktreeInfo, reads])
   const picks = useMemo(
     () =>
       pickHomeWslHosts(
@@ -98,32 +123,73 @@ export function useHomeWslAgents(
       ),
     [homeHosts, reads]
   )
+  const cache = useQueryClient()
   const rowQueries = useMemo(() => {
     const clients = new Map(homeHosts.map((host) => [host.hostId, host.client]))
+    const previous = previousKeys.get(cache)
+    function params({ desktopHostId, host }: HomeWslHostPick) {
+      if (!host.wsl) {
+        return NO_HOST_LIST_INPUT
+      }
+      const wslInstall = host.installationId ?? null
+      const prior = previous?.get(hashKey([desktopHostId, host.hostId, wslInstall]))
+      const rows = prior?.[4].runtime === null && cache.getQueryData<HomeWslHostRows>(prior)
+      if (prior && typeof rows === 'object' && rows.runtimeId === host.runtimeId) {
+        return prior[4]
+      }
+      return { wslInstall, runtime: host.runtimeId ?? prior?.[4].runtime ?? null }
+    }
     return picks.map((pick) =>
       hostObserverOptions(
         homeWslHostRowsQuery,
         clients.get(pick.desktopHostId) ?? null,
         pick.desktopHostId,
         { exec: pick.host.hostId },
-        NO_HOST_LIST_INPUT
+        params(pick)
       )
     )
-  }, [homeHosts, picks])
+  }, [homeHosts, picks, cache])
   const combineRows = useCallback(
     (results: QueryObserverResult<HomeWslHostRows>[]) =>
       picks.map((pick, at) => {
         const result = results[at]
-        return result?.data && isLive(pick.desktopHostId, result.dataUpdatedAt)
-          ? result.data
-          : undefined
+        if (!result?.data || !isLive(pick.desktopHostId, result.dataUpdatedAt)) {
+          return undefined
+        }
+        const data = result.data
+        const icons = reads[pick.desktopHostId]?.hasRoster && pick.host.sleepAwareEmptyChats
+        if (typeof data === 'string' || (!result.isError && icons)) {
+          return data
+        }
+        const worktrees = withoutEmptyChatRows(data.worktrees)
+        return worktrees === data.worktrees ? data : { ...data, worktrees }
       }),
-    [picks, isLive]
+    [picks, isLive, reads]
   )
   const rows = useQueries({ queries: rowQueries, combine: combineRows, subscribed })
+  // WSL rows stay fresh indefinitely. Retire them when the host disappears or restarts.
+  useEffect(() => {
+    if (!retires) {
+      return
+    }
+    const current = new Map<string, HostQueryKey>()
+    for (const { queryKey: key } of rowQueries) {
+      if ('wslInstall' in key[4]) {
+        current.set(hashKey([key[1], key[3].exec, key[4].wslInstall]), key)
+      }
+    }
+    for (const [id, key] of previousKeys.get(cache) ?? []) {
+      if (!reads[key[1]] && cache.getQueryState(key)) {
+        current.set(id, key)
+      } else if (current.get(id)?.[4].runtime !== key[4].runtime) {
+        cache.removeQueries({ queryKey: key, exact: true })
+      }
+    }
+    previousKeys.set(cache, current)
+  }, [cache, retires, rowQueries, reads])
   const pairings = useDirectPairingInstallations()
   return useMemo(
-    () => withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
-    [worktreeInfo, picks, rows, pairings, hostStates]
+    () => withWslHostAgents(withStores, picks, rows, { pairings, hostStates }),
+    [withStores, picks, rows, pairings, hostStates]
   )
 }

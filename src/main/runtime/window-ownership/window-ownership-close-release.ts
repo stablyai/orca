@@ -1,36 +1,23 @@
-import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
+import { releaseWindowClaims } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   isFloatingTerminalWindowClaim,
   isNonFloatingWindowClaim,
   workspaceIdentityOf,
-  type WindowClaim,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
+  type WindowClaim
+} from '#shared/window-ownership/window-claims'
+import { parentWindowKeyOfClaim } from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimCause,
   ClaimRefusalCode,
   WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { currentOwnerOfClaim } from './window-ownership-validation'
 import { executeClaimMutationReconcile } from './window-ownership-reconcile-commit'
 import type { WindowGroupOwnership } from './window-group-service'
-
-export const workspacesOfClaims = (claims: readonly WindowClaim[]): WorkspaceIdentity[] => [
-  ...new Set(
-    claims.flatMap((claim) =>
-      claim.kind === 'workspace' || claim.kind === 'group'
-        ? [workspaceIdentityOf(claim.hostId, claim.workspaceKey)]
-        : claim.kind === 'bot'
-          ? [workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)]
-          : []
-    )
-  )
-]
 
 export function validateTargetedRelease(params: {
   readonly state: WindowOwnershipState

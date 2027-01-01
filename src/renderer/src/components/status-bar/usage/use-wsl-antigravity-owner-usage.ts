@@ -4,16 +4,18 @@ import {
   isWslAntigravitySwitchRetryPending,
   readWslAntigravityOwnerUsage,
   requestWslAntigravityOwnerUsage,
+  rereadStoppedWslAntigravityUsage,
   subscribeWslAntigravityOwnerUsage,
   wslAntigravityOwnerKey,
   type WslAntigravityUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type {
   AntigravityAccountUsage,
   RateLimitRuntimeTarget,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { WslProviderState } from './wsl-owner-rate-limits'
 import { USAGE_PROVIDER_KEYS } from './owner-usage-rate-limits'
@@ -68,7 +70,8 @@ function useAntigravityEntry(key: string | null): WslAntigravityUsageEntry | nul
 export function useWslAntigravityOwnerUsage(
   distro: string | null,
   local: RateLimitState,
-  active = true
+  active = true,
+  showUsageIndicators = false
 ): {
   provider: WslProviderState
   accounts: AntigravityAccountUsage[]
@@ -78,7 +81,7 @@ export function useWslAntigravityOwnerUsage(
     ['statusBarVisible', 'settings', 'statusBarItems'],
     (s) =>
       active &&
-      s.statusBarVisible !== false &&
+      (showUsageIndicators || s.statusBarVisible !== false) &&
       isTuiAgentEnabled('antigravity', s.settings?.disabledTuiAgents) &&
       (s.statusBarItems ? s.statusBarItems.includes('antigravity') : true)
   )
@@ -101,7 +104,13 @@ export function useWslAntigravityOwnerUsage(
     }
     window.addEventListener('focus', read)
     document.addEventListener('visibilitychange', onVisibilityChange)
+    const stopRunning = subscribeWslDistroRunning((running) => {
+      if (running === key) {
+        rereadStoppedWslAntigravityUsage(distro)
+      }
+    })
     return () => {
+      stopRunning()
       window.removeEventListener('focus', read)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }

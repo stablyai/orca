@@ -18,13 +18,18 @@ export type CodexAppServerExit = {
   code?: number | null
   signal?: NodeJS.Signals | null
   ownerLost?: true
+  inputAtExit?: ProviderInputAtExit
+  inputFailed?: true
   relayStop?: ProviderRelayStopReason
 }
 
 export type CodexAppServerConnectionHandlers = {
+  sharedServer?: boolean
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
+  /** Called from `notify('initialized')` on a live connection, before any kept-server return. */
+  onInitialized?: () => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
   onExit?: (error: Error, exit?: CodexAppServerExit) => void
   /** No later request can run; process exit proof may still be pending. */
@@ -62,18 +67,24 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
-  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections. */
-  markOutdated?: () => void
+  captureBeforeDelete?: () => Promise<void>
+  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections.
+   *  `stuckThreadId`: a thread whose file that server holds until it exits. */
+  markOutdated?: (stuckThreadId?: string) => void
   /** Drains a shared server whose in-memory auth is stale and marks siblings for auth retirement. */
   markAuthRetired?: () => void
   /** True once this connection's shared server had its auth retired. */
   readonly authRetired?: boolean
+  /** The app-server's latest auth result, from any chat on it, was a 401. */
+  lastTurnSignedOut?: boolean
   /** The last close's separate root and workload observations. */
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
   readonly processTreeUnproven?: boolean
   /** The proven launch account binding of the server serving this connection, when pooled. */
   readonly launchAccount?: CodexLaunchAccountBinding
+  /** Key of the login its app-server started on (see `readCodexLaunchLoginKey`); null: unknown. */
+  readonly launchLogin?: Promise<string | null>
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
     /** Stable per-app-server daemon relay id, preserved across Orca restarts while the server lives. */
@@ -82,8 +93,10 @@ export type CodexAppServerConnection = {
     readonly reattached: boolean
     /** The app-server runs for this chat alone, so every thread it loads is one of the chat's. */
     readonly ownServer: boolean
-    /** Lets the kept output through once the chat can route it. */
-    releaseOutput: () => void
+    /** Lets the kept output through once the chat can route it; settles once all is handed on. */
+    releaseOutput: () => Promise<void>
+    /** Kept output isn't all handed on yet, though answers to new requests already pass it. */
+    holdsOutput?: () => boolean
     /** Work the daemon saw end while no app was attached, keyed per marker group. */
     endedWork: () => Record<string, string[][]> | undefined
     /** Work the daemon carried open across the restart, keyed per marker group. */
@@ -99,6 +112,7 @@ export type CodexAppServerConnection = {
     claimHelper?: (threadId: string) => boolean
     /** Whether another chat on the shared server owns this thread. */
     heldByOther?: (threadId: string) => boolean
+    heldThreads?: () => ReadonlySet<string>
     /** What each thread read here was spawned by (null: not a spawned agent), shared by every chat
      *  on the server; it never changes once Codex starts the thread. */
     spawnSources?: CodexThreadSpawnSources
@@ -119,6 +133,7 @@ export type CodexAppServerConnection = {
     settleReplayForOutgrown?: () => Promise<boolean>
   }
 }
+import type { ProviderInputAtExit } from '../../provider-process/provider-child'
 import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 

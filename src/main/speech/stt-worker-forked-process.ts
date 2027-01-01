@@ -1,12 +1,9 @@
 import { dirname } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { forkProcess } from '@orca/process-host/fork-process'
-import {
-  isBunAotExecutable,
-  isBunStandaloneRuntime
-} from '../../shared/runtime/bun-compiled-executable'
-import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+import { isBunAotExecutable, isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { nodeModeEnv } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { getSttWorkerPath } from './stt-worker-paths'
 import {
   logSttWorkerStderr,
@@ -14,6 +11,14 @@ import {
   SttWorkerChildProcess,
   type SttWorkerProcess
 } from './stt-worker-process'
+
+function forkedSttWorkerEnv(options: { cpuOnly: boolean }): NodeJS.ProcessEnv {
+  return {
+    ...nodeModeEnv(sttWorkerEnv(options)),
+    // macOS malloc otherwise keeps the recognizer's freed buffers resident. Intel, which decodes on the CPU, is unmeasured.
+    ...(process.platform === 'darwin' && process.arch === 'arm64' ? { MallocLargeCache: '0' } : {})
+  }
+}
 
 /** For orcad, which has no Electron utility processes. */
 export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerProcess {
@@ -25,7 +30,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
         cwd: dirname(process.execPath),
         serialization: 'advanced',
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: nodeModeEnv(sttWorkerEnv(options))
+        env: forkedSttWorkerEnv(options)
       })
     : forkProcess({
         modulePath,
@@ -34,7 +39,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
         serialization: 'advanced',
         execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: nodeModeEnv(sttWorkerEnv(options))
+        env: forkedSttWorkerEnv(options)
       })
   const kill = (): void => {
     child.kill('SIGKILL')

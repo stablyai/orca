@@ -4,15 +4,15 @@ import { expectPaneToClose } from '@/runtime/workspace-layout/intents/layout-own
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 const SOLE_PANE_EXIT_MAIN_FALLBACK_MS = 2_000
 
 const keptOrRestartedByMain = (status: string | undefined): boolean =>
   status === 'exited' || status === 'starting' || status === 'resuming'
 
-/** Layout-owner main closes exited panes; wait for its frame. False (the caller closes it now) for paired-server
+/** Main closes exited panes; wait for its frame. False (the caller closes it now) for paired-server
  *  ownership, and when main's frame already dropped the pane (another client closed it): no later frame would. */
 export function expectExitedSplitPaneClose(
   pane: {

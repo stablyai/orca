@@ -9,7 +9,7 @@ import {
   type TerminalLinkPtyMouseSuppression
 } from '../gestures/terminal-link-pty-mouse-suppression'
 import { getTerminalBufferPositionForMouseEvent } from '../../input/pointer/terminal-mouse-buffer-position'
-import { findTerminalHttpLinkAtBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+import { findTerminalHttpLinkAtBufferPosition } from '#shared/terminal/links/terminal-link-buffer-hit-testing'
 import { isTerminalLinkifierHoverActive } from '@/lib/pane-manager/terminal-input/terminal-linkifier-hover-reset'
 import {
   buildHttpLinkActions,
@@ -46,7 +46,7 @@ type UrlLinkClickFallbackDeps = {
   getActionDestinations?: (url: string) => HttpLinkActionDestinations
 }
 
-export type HttpLinkClickFallbackBinding = IDisposable & {
+type HttpLinkClickFallbackBinding = IDisposable & {
   ptyMouseSuppression: TerminalLinkPtyMouseSuppression
 }
 
@@ -90,21 +90,6 @@ export function handleTerminalHttpLink(
       }
     )
   })
-}
-
-export function openHttpLinkAtTerminalMouseEvent(
-  terminal: Terminal,
-  event: MouseEvent,
-  deps: UrlLinkHitTestDeps
-): boolean {
-  if (event.button !== 0 || !isTerminalHttpLinkActivation(event)) {
-    return false
-  }
-  const position = getTerminalBufferPositionForMouseEvent(terminal, event)
-  if (!position) {
-    return false
-  }
-  return openHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols, deps)
 }
 
 export function findHttpLinkAtTerminalMouseEvent(

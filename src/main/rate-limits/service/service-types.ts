@@ -5,6 +5,7 @@ import type {
 import type { ZcodePlanSite } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
+import type { OpenCodeAgentEnabled } from '../../opencode/accounts/opencode-credential-backend'
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home/runtime-home-service-types'
@@ -20,7 +21,7 @@ export { MIN_REFETCH_MS, type FullFetchOptions }
 
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
-  | { kind: 'skip' }
+  | { kind: 'skip'; stoppedReason?: string }
 
 export type InactiveCodexAccountInfo = {
   id: string
@@ -39,6 +40,7 @@ export type ClaudeAuthPreparationResolver = (
 ) => Promise<ClaudeRuntimeAuthPreparation>
 
 export type OpenCodeGoRateLimitConfig = {
+  isAgentEnabled?: OpenCodeAgentEnabled
   sessionCookie: string
   workspaceIdOverride: string
 }
@@ -85,6 +87,15 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
+export type OpenCodeGoConfigResolver = () => OpenCodeGoRateLimitConfig
+export type OpenCodeGoApiKeyResolver = () => string | null | Promise<string | null>
+export type MiniMaxConfigResolver = () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+export type ZcodePlanConfigResolver = () =>
+  | ZcodePlanRateLimitConfig
+  | Promise<ZcodePlanRateLimitConfig>
+export type DeepSeekConfigResolver = () =>
+  | DeepSeekRateLimitConfig
+  | Promise<DeepSeekRateLimitConfig>
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
@@ -169,10 +180,6 @@ export function isSystemDefaultClaudeAuth(
   }
   const provenance = authPreparation?.provenance
   return provenance === 'system' || Boolean(provenance?.endsWith(':system'))
-}
-
-export function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {

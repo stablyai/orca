@@ -4,9 +4,10 @@ import {
   remoteInstallVersionDirRegex,
   ORCAD_INSTALL_MODEL
 } from '../install/remote-install-model'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const ORCAD_ACTIVATION_FILENAME = 'orcad-active.json'
-export const ORCAD_ACTIVATION_SCHEMA_VERSION = 1
+const ORCAD_ACTIVATION_SCHEMA_VERSION = 1
 
 export const ORCAD_STATE_SNAPSHOT_DIR = 'orcad-state-snapshots'
 
@@ -64,7 +65,7 @@ export function parseOrcadActivationRecord(raw: string | null): OrcadActivationR
   } catch (error) {
     return {
       state: 'unreadable',
-      reason: `activation record is not JSON: ${error instanceof Error ? error.message : String(error)}`
+      reason: `activation record is not JSON: ${errorMessage(error)}`
     }
   }
   if (typeof parsed !== 'object' || parsed === null) {

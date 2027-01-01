@@ -1,12 +1,13 @@
 import React, { useEffect, useRef } from 'react'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
-} from '../../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { buildCombinedGitStatusSnapshot } from '../resolve-changes/combined-diff-git-status-signature'
 import {
   getCombinedDiffFileTreeSectionKey,
@@ -32,6 +33,7 @@ export function useCombinedDiffSectionRevalidation({
   requestSectionReload,
   sectionIndexByKeyRef,
   sectionEntries,
+  setSections,
   shouldAutoReloadFromGitStatus,
   treeMode
 }: {
@@ -40,16 +42,17 @@ export function useCombinedDiffSectionRevalidation({
   hasUncommittedEntriesSnapshot: boolean
   registry: Pick<
     CombinedDiffSectionLoadRegistry,
-    'loadedIndicesRef' | 'loadingIndicesRef' | 'pendingIndexOidReloadsRef'
+    'loadedIndicesRef' | 'loadingIndicesRef' | 'pendingIndexOidReloadsRef' | 'sectionsRef'
   >
   requestSectionReload: (index: number, pinnedIndexOid?: string) => void
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
   // Use stable entry paths for status signatures so progressive content loads cannot trigger full rescans.
   sectionEntries: readonly CombinedDiffFileTreeEntry[]
+  setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
   shouldAutoReloadFromGitStatus: boolean
   treeMode: CombinedDiffFileTreeMode
 }): string {
-  const { loadedIndicesRef, loadingIndicesRef, pendingIndexOidReloadsRef } = registry
+  const { loadedIndicesRef, loadingIndicesRef, pendingIndexOidReloadsRef, sectionsRef } = registry
   const statusSnapshot = React.useMemo(() => {
     if (!shouldAutoReloadFromGitStatus) {
       return null
@@ -155,6 +158,14 @@ export function useCombinedDiffSectionRevalidation({
         })
         const index = sectionIndexByKeyRef.current.get(key)
         if (index !== undefined) {
+          // The file itself changed, so its new text outranks the review taken over from a closed tab.
+          if (sectionsRef.current[index]?.unreadSinceReopen) {
+            setSections((prev) =>
+              prev.map((section, i) =>
+                i === index ? { ...section, unreadSinceReopen: undefined } : section
+              )
+            )
+          }
           requestSectionReload(index)
         }
       }
@@ -167,6 +178,8 @@ export function useCombinedDiffSectionRevalidation({
     file.worktreeId,
     requestSectionReload,
     sectionIndexByKeyRef,
+    sectionsRef,
+    setSections,
     treeMode
   ])
 

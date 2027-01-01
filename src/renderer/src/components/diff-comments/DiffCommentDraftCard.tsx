@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 
-export type DiffCommentDraftCardProps = {
+type DiffCommentDraftCardProps = {
   lineNumber: number
   startLine?: number
   imageUploadAddress?: GitHubImageIntake['address']
@@ -109,14 +109,21 @@ export function DiffCommentDraftCard({
       return
     }
     const textarea = textareaRef.current
-    if (textarea) {
+    // Measured in a hidden zone, the field would open too low and jump on the first key.
+    if (textarea?.getClientRects().length) {
       resizeDraftTextarea(textarea)
     }
     onContentResizeRef.current()
     if (typeof ResizeObserver === 'undefined') {
       return
     }
+    // A carried-over note mounts in a hidden zone, where the height of its text reads as zero.
+    let unmeasured = bodyRef.current !== ''
     const observer = new ResizeObserver(() => {
+      if (unmeasured && textarea?.getClientRects().length) {
+        unmeasured = false
+        resizeDraftTextarea(textarea)
+      }
       onContentResizeRef.current?.()
     })
     observer.observe(card)

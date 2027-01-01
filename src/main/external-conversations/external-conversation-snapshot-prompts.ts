@@ -1,7 +1,7 @@
 import type { PromptPublication } from './external-conversation-prompt-publication'
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import { conversationId, type ConversationKey } from './external-conversation-types'
 
@@ -21,7 +21,7 @@ type ConversationPrompts = {
   pending: Set<Attempt>
 }
 
-export type SnapshotPromptSource = 'live' | 'restated' | 'none'
+type SnapshotPromptSource = 'live' | 'restated' | 'none'
 
 /** Why a snapshot entry reads as it does, for the snapshot's trace only; never sent. */
 export type SnapshotEntryTrace = {
@@ -29,6 +29,8 @@ export type SnapshotEntryTrace = {
   promptId?: string | null
   heard: 'told' | 'delivery' | 'report' | 'none'
   prompt: SnapshotPromptSource
+  /** Its agent isn't back yet, so the prompt can't be answered; it is told once it is. */
+  waitsForAgent?: true
   standing?: StructuredAgentSessionPromptStanding
 }
 /** Only attempted eligible wire forms survive a watch; raw local observations grant no publication. */

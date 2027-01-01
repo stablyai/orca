@@ -3,9 +3,9 @@ import {
   LEGACY_TERMINAL_PROCESS_LIMIT_HINT,
   PTY_ALLOCATION_HINT,
   TERMINAL_PROCESS_LIMIT_HINT
-} from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+} from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
 
-export type NodePtyDiagnostic = {
+type NodePtyDiagnostic = {
   step: string
   errno: number
 }
@@ -39,7 +39,7 @@ const RESOURCE_EXHAUSTION_ERRNOS = new Set([
   35 // EAGAIN on macOS
 ])
 
-export function parseNodePtyDiagnostic(message: string): NodePtyDiagnostic | null {
+function parseNodePtyDiagnostic(message: string): NodePtyDiagnostic | null {
   const match =
     NODE_PTY_DIAGNOSTIC_RE.exec(message) ?? NODE_PTY_DIAGNOSTIC_ANYWHERE_RE.exec(message)
   if (match) {
@@ -66,7 +66,7 @@ export function parseNodePtyDiagnostic(message: string): NodePtyDiagnostic | nul
   return null
 }
 
-export function getNodePtyRecoveryHint(diagnostic: NodePtyDiagnostic): string | null {
+function getNodePtyRecoveryHint(diagnostic: NodePtyDiagnostic): string | null {
   if (diagnostic.step === 'posix_spawn' && diagnostic.errno === 2) {
     return "Daemon's node-pty install is gone (worktree deleted?). Restart Orca."
   }

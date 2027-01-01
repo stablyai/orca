@@ -3,10 +3,9 @@ import { readRecordChanges } from '@/store/record-transitions/keyed-record-chang
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
+import { ACTIVE_OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
 import type { MobileSessionPublicationInputs } from './types'
-
-export { ACTIVE_OWNER_FIELDS, OWNER_FIELDS }
+import { setsEqual } from '#shared/collections/sets-equal'
 
 /** What one mobile publication read, so the next can tell which workspaces' inputs moved. */
 export type MobileSessionPublicationSources = {
@@ -86,7 +85,7 @@ export function collectDirtyMobileSessionWorkspaces(
   if (
     previous.publication.terminalTheme !== next.publication.terminalTheme ||
     previous.publication.generatedTitlesEnabled !== next.publication.generatedTitlesEnabled ||
-    !sameMembers(previous.ambiguousTerminalTabIds, next.ambiguousTerminalTabIds) ||
+    !setsEqual(previous.ambiguousTerminalTabIds, next.ambiguousTerminalTabIds) ||
     !sameCatalogOwnership(before, after, { includeInstanceId: true })
   ) {
     return 'all'
@@ -210,19 +209,4 @@ function addPresent(dirty: Set<string>, worktreeId: string | null | undefined): 
   if (worktreeId) {
     dirty.add(worktreeId)
   }
-}
-
-function sameMembers(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const value of a) {
-    if (!b.has(value)) {
-      return false
-    }
-  }
-  return true
 }

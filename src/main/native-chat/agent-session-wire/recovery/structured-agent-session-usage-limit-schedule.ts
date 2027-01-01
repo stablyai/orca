@@ -1,3 +1,5 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import { switchProviderForAgent } from '#shared/settings/automatic-account-switching'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -5,6 +7,67 @@ import {
   isUsageLimitChatOpen,
   openUsageLimitChats
 } from './structured-agent-session-usage-limit-disposition'
+
+export function subscribeUsageLimitSettings(
+  deps: UsageLimitSweepDeps,
+  schedule: UsageLimitSweepSchedule,
+  told: ReadonlySet<(id?: string) => void>,
+  publish: () => Promise<void>,
+  warn: (message: string, error: unknown) => void
+): (() => void) | undefined {
+  const auto = deps.host.usageLimitAutoContinue
+  if (!auto) {
+    return
+  }
+  const mode = (provider?: string) =>
+    auto.isAutomaticAccountSwitchingOn?.(provider)
+      ? 'switch'
+      : auto.isEnabled(provider)
+        ? 'reset'
+        : 'off'
+  const read = () => ({ main: mode(), providers: AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.map(mode) })
+  let previous = read()
+  return auto.subscribe(() => {
+    const before = previous
+    const next = read()
+    previous = next
+    const mainChanged = next.main !== before.main
+    if (mainChanged) {
+      const enabled = next.main !== 'off'
+      const wasEnabled = before.main !== 'off'
+      const switching = next.main === 'switch'
+      if (enabled !== wasEnabled) {
+        told.forEach((listener) => listener())
+      }
+      if (!switching) {
+        void schedule.tick()
+      }
+      void publish().catch((error: unknown) =>
+        warn('publishing usage-limit schedules failed', error)
+      )
+      if (enabled !== wasEnabled) {
+        return
+      }
+    }
+    // A switch/reset transition can also turn continuation on or off for an opted-out provider.
+    const changed = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter((_, index) =>
+      mainChanged
+        ? (before.providers[index] === 'off') !== (next.providers[index] === 'off')
+        : before.providers[index] !== next.providers[index]
+    )
+    if (changed.length) {
+      for (const id of openUsageLimitChats(deps.host.store)) {
+        const provider = switchProviderForAgent(deps.host.store.getRecord(id)?.provider)
+        if (provider && changed.includes(provider)) {
+          told.forEach((listener) => listener(id))
+          if (!mainChanged || next.main === 'switch') {
+            schedule.wakeForHold(id)
+          }
+        }
+      }
+    }
+  })
+}
 
 export async function publishScheduledUsageLimits(
   deps: UsageLimitSweepDeps,

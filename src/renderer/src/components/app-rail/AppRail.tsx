@@ -18,6 +18,8 @@ import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-gu
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
 import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
 import { UsageRingStrip } from '../usage-indicators/UsageRingStrip'
+import { USAGE_RING_SIZE } from '../usage-indicators/UsageRing'
+import { useUsageIndicatorReadings } from '../usage-indicators/use-usage-indicator-providers'
 import { AppRailFrame } from './AppRailFrame'
 import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
@@ -29,7 +31,7 @@ import {
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -54,7 +56,7 @@ import {
   shownRailDestinationsFromKey,
   type AppRailDestinationId
 } from './app-rail-destinations'
-import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
+import { getTitlebarSidebarToggle } from './titlebar-sidebar-toggle-ref'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
@@ -86,9 +88,9 @@ export function AppRail(props: {
         : null,
     [setupProgress]
   )
-  // Milestones sits at the top of the account menu, so Help's own list leaves it out; the menu has its own groups, so
-  // Help's rows come grouped. The rail owns the controller so its feedback dialog outlives the account menu closing.
-  const help = useHelpMenuController(null, 'grouped')
+  // The account menu lists Milestones, feedback and links itself, so its Help submenu takes only the app rows.
+  // The rail owns the controller so its feedback dialog outlives the account menu closing.
+  const help = useHelpMenuController(null, 'app')
 
   const toolbarRef = useRef<HTMLDivElement | null>(null)
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
@@ -100,9 +102,18 @@ export function AppRail(props: {
   }, [])
   // Focus ownership sampled at the moment a fold/unfold is about to commit; only that transition may recover it.
   const transitionOwnerRef = useRef<AppRailItemId | null>(null)
-  const capacity = useAppRailSlotCapacity(toolbar, () => {
-    transitionOwnerRef.current = toolbarRef.current ? railItemOwningFocus(toolbarRef.current) : null
-  })
+  const { readings } = useUsageIndicatorReadings()
+  // One ring's label, the strip's vertical padding, and its bottom margin need room too.
+  const usageViewportHeight = readings.length > 0 ? USAGE_RING_SIZE + 4 + 8 + 14 : 0
+  const capacity = useAppRailSlotCapacity(
+    toolbar,
+    () => {
+      transitionOwnerRef.current = toolbarRef.current
+        ? railItemOwningFocus(toolbarRef.current)
+        : null
+    },
+    usageViewportHeight
+  )
   // Customize can change the shown set with its menu open; sample focus before that commits, as for a fold.
   useLayoutEffect(
     () =>

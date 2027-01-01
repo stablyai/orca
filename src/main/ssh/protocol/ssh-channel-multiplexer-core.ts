@@ -1,5 +1,6 @@
-import { FrameDecoder } from '../../../shared/remote-runtime/relay/relay-frame-decoder'
-import type { DecodedFrame } from '../../../shared/remote-runtime/relay/relay-frame-decoder-contract'
+import { FrameDecoder } from '#shared/remote-runtime/relay/relay-frame-decoder'
+import type { DecodedFrame } from '#shared/remote-runtime/relay/relay-frame-decoder-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   MessageType,
   encodeJsonRpcFrame,
@@ -31,7 +32,7 @@ export type RequestHandler = (params: Record<string, unknown>) => unknown
 type MultiplexerDisposeReason = 'shutdown' | 'connection_lost'
 
 // Centralize disposal errors so every producer preserves reconnect-overlay vs permanent-shutdown handling.
-export function createSshDisposalError(reason: MultiplexerDisposeReason): Error & { code: string } {
+function createSshDisposalError(reason: MultiplexerDisposeReason): Error & { code: string } {
   const lost = reason === 'connection_lost'
   const err = new Error(
     lost ? 'SSH connection lost, reconnecting...' : 'Multiplexer disposed'
@@ -255,7 +256,7 @@ export abstract class SshChannelMultiplexerCore {
   }
 
   private handleProtocolError(err: unknown): void {
-    console.warn(`[ssh-mux] Protocol error: ${err instanceof Error ? err.message : String(err)}`)
+    console.warn(`[ssh-mux] Protocol error: ${errorMessage(err)}`)
     this.dispose('connection_lost')
   }
 

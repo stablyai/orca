@@ -1,13 +1,14 @@
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   nextBrowserHostReconnectDelay,
   type BrowserHostReconnectDelay
 } from './browser-host-lease-reconnect-delay'
+import { toError } from '#shared/errors/to-error'
 
 type BrowserHostInitialAdmissionRetryOptions = {
   attach(timeoutMs: number): Promise<BrowserClientHostLeaseAuthority>
@@ -32,7 +33,7 @@ export async function attachBrowserHostWithInitialAdmissionRetry(
     try {
       return await options.attach(remaining)
     } catch (error) {
-      lastError = asError(error)
+      lastError = toError(error)
       if (!isBrowserHostAdmissionCapacityError(lastError)) {
         throw lastError
       }
@@ -62,7 +63,7 @@ export async function attachBrowserHostWithInitialAdmissionRetry(
   )
 }
 
-export function isBrowserHostAdmissionCapacityError(error: unknown): boolean {
+function isBrowserHostAdmissionCapacityError(error: unknown): boolean {
   return toRemoteRuntimeClientErrorLike(error).code === 'runtime_busy'
 }
 
@@ -72,8 +73,4 @@ export function isRecoverableBrowserHostLeaseError(error: unknown): boolean {
     isRecoverableRemoteRuntimeConnectionError(classified) ||
     isBrowserHostAdmissionCapacityError(classified)
   )
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

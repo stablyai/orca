@@ -6,15 +6,13 @@ import {
   browserClientHostedPageInventoryByteLength,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import {
-  BrowserClientPageMetadataParams,
-  isChromeExtensionSchemeUrl
-} from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { isChromeExtensionSchemeUrl } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export function createBrowserClientPageInventory(
   event: BrowserClientHostCommandEvent,
@@ -48,7 +46,7 @@ export function createBrowserClientPageInventory(
   })
 }
 
-export function snapshotBrowserClientPageInventory(
+function snapshotBrowserClientPageInventory(
   inventory: BrowserClientHostedPageInventory,
   renderer: BrowserClientPageRenderer,
   lifecycleClaim: BrowserRouteGuestLifecycleClaim,
@@ -145,8 +143,7 @@ export function prepareBrowserClientPageInventoryForAttach(
     })
     .sort(
       (left, right) =>
-        right.savings - left.savings ||
-        compareBrowserPageIds(left.browserPageId, right.browserPageId)
+        right.savings - left.savings || compareCodeUnits(left.browserPageId, right.browserPageId)
     )
   for (const candidate of optionalUrls) {
     if (inventoryBytes <= BROWSER_CLIENT_HOST_PAGE_INVENTORY_MAX_BYTES) {
@@ -159,35 +156,7 @@ export function prepareBrowserClientPageInventoryForAttach(
   return prepared.success ? prepared.data : undefined
 }
 
-/** Include user navigation so restored pages reopen where the guest was left. */
-export function recordBrowserClientPagePublishedUrl(
-  pages: ReadonlyMap<
-    string,
-    { generation: number; inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
-  >,
-  params: unknown,
-  freedPages?: ReadonlyMap<
-    string,
-    { inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
-  >
-): void {
-  const metadata = BrowserClientPageMetadataParams.safeParse(params)
-  if (!metadata.success) {
-    return
-  }
-  const { browserPageId, pageHostGeneration, revision, url } = metadata.data
-  const page = pages.get(browserPageId)
-  if (page && page.generation === pageHostGeneration) {
-    page.metadataRevision = Math.max(page.metadataRevision ?? 0, revision)
-    page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, url)
-    return
-  }
-  const freed = freedPages?.get(browserPageId)
-  if (freed && freed.inventory.pageHostGeneration === pageHostGeneration) {
-    freed.metadataRevision = Math.max(freed.metadataRevision ?? 0, revision)
-  }
-}
-
+/** Follows user navigation, so a restored page reopens where its guest was left. */
 export function updateBrowserClientPageInventoryCurrentUrl(
   inventory: BrowserClientHostedPageInventory,
   currentUrl: string
@@ -225,8 +194,4 @@ function browserRouteGuestLifecycleClaimIsCurrent(
   } catch {
     return false
   }
-}
-
-function compareBrowserPageIds(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
 }

@@ -2,11 +2,11 @@ import { Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
-import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
-import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useBotForChat, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
+import { botItemQuestionLine } from '#shared/bots/items/bot-item-ask'
+import type { NativeChatBotAskedItem } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
   NATIVE_CHAT_TIMELINE_ROW_CLASS,

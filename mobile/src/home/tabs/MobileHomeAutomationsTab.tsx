@@ -1,16 +1,15 @@
 import { CalendarClock } from 'lucide-react-native'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
-import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
-import {
-  automationErrorMessage,
-  automationOutcomeUnknownMessage
-} from '../../automations/automation-error'
-import { automationUpdateWrite } from '../../automations/automation-operations'
-import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import { useAutomationServer } from '../../automations/use-automation-server'
+import type { AutomationsPageOptions } from '../../automations/use-open-mobile-automations'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useHostStatusGates } from '../../transport/connection/host-status-gates'
 import { useAutomationCatalog } from '../../automations/use-automation-catalog'
 import { useAutomationRuns } from '../../automations/use-automation-runs'
+import { useAutomationSwitches } from '../../automations/use-automation-switches'
 import { useAutomationProjectNames } from '../../automations/use-automation-project-names'
 import { automationsEmptyMessage, automationsEmptyTitle } from '../../automations/AutomationList'
 import { describeLoadError } from '../../components/feedback/load-error-description'
@@ -35,12 +34,12 @@ import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeade
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 const RECENT_RUN_LIMIT = 5
-const UPDATE_OPTIONS = { failWhenDisconnected: true }
-type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 
-/** One desktop's automations and recent runs; managing them happens on the Automations page. */
+export type HomeAutomationTarget = { hostId: string; server?: string }
+
 export function MobileHomeAutomationsTab(props: {
   active?: boolean
+  screenFocused?: boolean
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostCatalog: readonly HostCatalogEntry[]
@@ -48,9 +47,8 @@ export function MobileHomeAutomationsTab(props: {
   hostCatalogAuthoritative: boolean
   hostStates: Record<string, ConnectionState>
   bottomInset: number
-  onOpenAutomations: (hostId: string) => void
-  /** Reports the desktop the tab is showing, so the floating + can create on it. */
-  onHostChange: (hostId: string | null) => void
+  onOpenAutomation: (hostId: string, options: AutomationsPageOptions) => void
+  onHostChange: (target: HomeAutomationTarget | null) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -62,28 +60,58 @@ export function MobileHomeAutomationsTab(props: {
     catalogLoaded: props.hostCatalogLoaded,
     catalogAuthoritative: props.hostCatalogAuthoritative
   })
-  const hostId = host?.id ?? null
-  const { onHostChange, onOpenAutomations } = props
-  useEffect(() => {
-    onHostChange(hostId)
-  }, [hostId, onHostChange])
-  const openAutomations = useCallback(
-    () => (hostId ? onOpenAutomations(hostId) : undefined),
-    [hostId, onOpenAutomations]
+  const hostId = host?.id
+  const { client, state } = useHostClient(hostId, { passive: true })
+  const { hostCapabilities } = useHostStatusGates({ hostId, client, connState: state })
+  const [selection, setSelection] = useState<HomeAutomationTarget | null>(null)
+  const server = selection?.hostId === hostId ? selection?.server : undefined
+  const relay = useAutomationServer({
+    client,
+    hostCapabilities,
+    authority: server ?? 'paired',
+    active: props.active || server !== undefined
+  })
+  const unavailable = !!server && !relay.client
+  const { onHostChange, onOpenAutomation } = props
+  useLayoutEffect(() => {
+    onHostChange(hostId && !unavailable ? { hostId, server } : null)
+  }, [hostId, server, unavailable, onHostChange])
+  const openAutomation = useCallback(
+    (automation: string, run?: string) =>
+      hostId ? onOpenAutomation(hostId, { automation, run, server }) : undefined,
+    [hostId, server, onOpenAutomation]
   )
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.automations', 'Automations')
-  const hostTitle = useHostDisplay(host).title
-  const computerOptions = useMemo(() => hostPickerOptions(t, [...props.hosts]), [props.hosts, t])
+  const desktop = useHostDisplay(host).title
+  const hostTitle = relay.options.find((option) => option.value === server)?.label ?? desktop
+  const desktopState = hostId ? (props.hostStates[hostId] ?? 'disconnected') : null
   const { computer, picker } = useHomeTabComputer({
     label: hostTitle,
-    state: host ? (props.hostStates[host.id] ?? 'disconnected') : null,
+    state: unavailable ? 'disconnected' : desktopState,
     pickerTitle: t('home.automationsTab.showFor', 'Show automations for'),
-    options: computerOptions,
-    selected: hostId ?? '',
-    onPick: pick,
+    options: [
+      ...hostPickerOptions(t, [...props.hosts]).map((option) => ({
+        ...option,
+        value: `desktop:${option.value}`
+      })),
+      // Two desktops can each have a server of the same name.
+      ...relay.options.map((option) => ({
+        ...option,
+        subtitle: [desktop, option.subtitle].filter(Boolean).join(' · ')
+      }))
+    ],
+    selected: server ?? `desktop:${hostId}`,
+    onPick: (value) => {
+      if (value.startsWith('desktop:')) {
+        setSelection(null)
+        pick(value.slice('desktop:'.length))
+      } else if (hostId) {
+        setSelection({ hostId, server: value })
+      }
+    },
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
-      desktop: hostTitle
+      desktop: server ? `${hostTitle}, ${desktop}` : hostTitle
     })
   })
   return (
@@ -105,11 +133,15 @@ export function MobileHomeAutomationsTab(props: {
             />
           ) : host ? (
             <HostAutomations
-              key={host.id}
+              key={JSON.stringify([host.id, server])}
+              client={server ? relay.client : client}
+              // Stays mounted through a dropped connection: mounting again would count as a tap.
+              server={server ? { id: server, title: hostTitle, unavailable } : undefined}
               active={props.active !== false}
+              screenFocused={props.screenFocused !== false}
               host={host}
               state={props.hostStates[host.id]}
-              onOpen={openAutomations}
+              onOpen={openAutomation}
             />
           ) : (
             <AutomationsEmpty
@@ -129,42 +161,61 @@ export function MobileHomeAutomationsTab(props: {
 
 function HostAutomations(props: {
   active: boolean
+  screenFocused: boolean
   host: HostProfile
+  client: RpcClient | null
+  server?: { id: string; title: string; unavailable: boolean }
   state: ConnectionState | undefined
-  onOpen: () => void
+  onOpen: (automationId: string, runId?: string) => void
 }) {
   const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const desktop = useHostDisplay(props.host).title
-  const { client } = useHostClient(props.host.id, { passive: true })
-  const catalog = useAutomationCatalog(props.host.id, client)
+  const { client, server } = props
+  // Only opening the tab counts as a tap; coming back to Home from a page does not.
+  const tap = props.active ? '' : null
+  const catalog = useAutomationCatalog(
+    props.host.id,
+    client,
+    normalizeExecutionHostId(server?.id) ?? undefined,
+    {
+      reading: props.active && props.screenFocused,
+      tap
+    }
+  )
   const history = useAutomationRuns(
     client,
     null,
     catalog.revision,
-    catalog.connected && props.active
+    catalog.connected && props.active,
+    undefined,
+    !server || props.screenFocused,
+    tap
   )
-  const enabled = useOptimisticEnabled(catalog)
+  const switches = useAutomationSwitches(catalog, { failed: Alert.alert })
   const reducedMotion = useReduceMotion()
   const now = useNow(60_000, props.active)
-  const projectName = useAutomationProjectNames(props.host.id, client, true, props.active)
+  const projectName = useAutomationProjectNames(props.host.id, client, !server, props.active)
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
 
   if (!catalog.loaded) {
-    if (catalog.error) {
-      // The catalog reports an old desktop's missing automation methods with this sentence.
-      const outdated = catalog.hostOutdated
-      return outdated ? (
+    if (server?.unavailable) {
+      return (
+        <AutomationsEmpty
+          title={server.title}
+          message={t('automations.mobile.unavailable', 'Unavailable')}
+        />
+      )
+    }
+    // The catalog reports an old desktop's missing automation methods with this sentence.
+    if (catalog.error && catalog.hostOutdated) {
+      return (
         <HostUpdateNotice
           hostId={props.host.id}
           hostName={desktop}
+          serverName={server?.title}
           variant="screen"
           feature={t('home.automationsTab.needsNewerOrca', 'Automations need a newer version.')}
-        />
-      ) : (
-        <AutomationsEmpty
-          title={emptyTitle}
-          message={describeLoadError(catalog.error, t).message}
         />
       )
     }
@@ -177,6 +228,15 @@ function HostAutomations(props: {
             'Connect {{desktop}} to view and run automations.',
             { desktop }
           )}
+        />
+      )
+    }
+    if (catalog.error) {
+      return (
+        <AutomationsEmpty
+          title={emptyTitle}
+          message={describeLoadError(catalog.error, t).message}
+          onRetry={catalog.connected ? () => void catalog.refresh(true) : undefined}
         />
       )
     }
@@ -204,9 +264,9 @@ function HostAutomations(props: {
             <MobileHomeAutomationRow
               row={row}
               project={projectName(row.automation)}
-              enabled={enabled.valueOf(row)}
+              enabled={switches.enabledOf(row)}
               disabled={!catalog.connected}
-              onToggle={enabled.toggle}
+              onToggle={switches.toggle}
               onOpen={props.onOpen}
             />
           </Fragment>
@@ -232,79 +292,16 @@ function HostAutomations(props: {
   )
 }
 
-// The switch shows the requested value until the host answers; a refused write falls back to the host's.
-function useOptimisticEnabled(catalog: AutomationCatalog) {
+function AutomationsEmpty(props: { title: string; message: string; onRetry?: () => void }) {
   const t = useMobileTranslation()
-  const [requested, setRequested] = useState<ReadonlyMap<string, boolean>>(new Map())
-  async function toggle(row: MobileAutomationRow, value: boolean) {
-    const id = row.automation.id
-    setRequested((previous) => new Map(previous).set(id, value))
-    const outcome: { attempted: boolean; saved: boolean; failure: unknown } = {
-      attempted: false,
-      saved: false,
-      failure: null
-    }
-    await catalog.perform(
-      async (client) => {
-        outcome.attempted = true
-        try {
-          return automationUpdateWrite.interpret(
-            await automationUpdateWrite.request(
-              client,
-              {
-                id,
-                updates: { enabled: value },
-                expectedOwner: toAutomationOwnerPrecondition(row.item.selector)
-              },
-              UPDATE_OPTIONS
-            )
-          )
-        } catch (failure) {
-          outcome.failure = failure
-          throw failure
-        }
-      },
-      ({ automation }) => {
-        outcome.saved = true
-        catalog.setRows((previous) =>
-          previous.map((entry) => (entry.automation.id === id ? { ...entry, automation } : entry))
-        )
-      }
-    )
-    setRequested((previous) => {
-      const next = new Map(previous)
-      next.delete(id)
-      return next
-    })
-    if (outcome.attempted && !outcome.saved) {
-      // The alert carries the failure, so the catalog need not keep it.
-      catalog.setError(null)
-      Alert.alert(
-        t('home.automationsTab.toggleFailed', 'Couldn’t update {{name}}', {
-          name: row.automation.name
-        }),
-        outcome.failure === null
-          ? automationOutcomeUnknownMessage(t)
-          : automationErrorMessage(outcome.failure, t)
-      )
-    }
-  }
-  const toggleRef = useRef(toggle)
-  useLayoutEffect(() => {
-    toggleRef.current = toggle
-  })
-  const stableToggle = useCallback((row: MobileAutomationRow, value: boolean) => {
-    void toggleRef.current(row, value)
-  }, [])
-  return {
-    valueOf: (row: MobileAutomationRow) =>
-      requested.get(row.automation.id) ?? row.automation.enabled,
-    toggle: stableToggle
-  }
-}
-
-function AutomationsEmpty(props: { title: string; message: string }) {
-  return <MobileStateView icon={CalendarClock} title={props.title} message={props.message} />
+  return (
+    <MobileStateView
+      icon={CalendarClock}
+      title={props.title}
+      message={props.message}
+      action={props.onRetry && { label: t('common.retry', 'Retry'), onPress: props.onRetry }}
+    />
+  )
 }
 
 const stylesSheet = themedStyleSheet(() => ({

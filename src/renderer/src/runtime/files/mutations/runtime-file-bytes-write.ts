@@ -5,17 +5,19 @@ import {
   FILE_REPLACE_WITH_UPLOAD_METHOD,
   FILE_REPLACE_WITH_UPLOAD_RUNTIME_CAPABILITY,
   type FileBytesWritePrecondition
-} from '../../../../../shared/file-write/file-bytes-write'
+} from '#shared/file-write/file-bytes-write'
 import {
   parseFileWriteResult,
   type FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
+} from '#shared/file-write/file-write-disk-precondition'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
   callRuntimeFileMutation,
   callRuntimeFileMutationWithCapabilities
 } from './runtime-file-mutation-rpc'
+import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
+import { removeRuntimeTempFile } from './runtime-temp-file-removal'
 import {
   localAccess,
   assertLocalFilesystemFallbackAllowed,
@@ -37,7 +39,7 @@ export async function writeRuntimeFileBytes(
   access: LocalFileAccess | undefined,
   precondition: FileBytesWritePrecondition,
   /** Runs at the last moment before the bytes replace the file; throwing aborts the write. */
-  beforeSend?: () => void
+  beforeSend?: (provenRuntimeId?: string) => void
 ): Promise<FileWriteResult> {
   const remoteArgs = getRemoteFileArgs(context, filePath)
   if (!remoteArgs) {
@@ -61,6 +63,7 @@ export async function writeRuntimeFileBytes(
   }
   const { target } = remoteArgs
   const pairing = captureRuntimeEnvironmentRequestRevision(target.environmentId)
+  const contactAtStart = readRuntimeHostContact(target.environmentId)
   const tempRelativePath = runtimeSiblingTempPath(remoteArgs.relativePath, 'save')
   const params = withSshMutationExpectation(context, { worktree: remoteArgs.worktreeSelector })
   const chunk = (offset: number) => ({
@@ -69,18 +72,25 @@ export async function writeRuntimeFileBytes(
     contentBase64: encodeBase64Bytes(bytes.subarray(offset, offset + FILE_BYTES_WRITE_CHUNK_BYTES)),
     append: offset > 0
   })
+  let runtimeId: string | undefined
+  let chunk0Sent = false
   try {
     await callRuntimeFileMutationWithCapabilities(
       target,
       'files.writeBase64Chunk',
       async (capabilities) => {
         if (!capabilities.includes(FILE_REPLACE_WITH_UPLOAD_RUNTIME_CAPABILITY)) {
-          throw new Error(FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE)
+          return { missingCapability: new Error(FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE) }
         }
         return { params: chunk(0) }
       },
       30_000,
-      pairing
+      pairing,
+      (provenRuntimeId) => {
+        beforeSend?.(provenRuntimeId)
+        runtimeId = provenRuntimeId
+        chunk0Sent = true
+      }
     )
     for (
       let offset = FILE_BYTES_WRITE_CHUNK_BYTES;
@@ -92,7 +102,9 @@ export async function writeRuntimeFileBytes(
         'files.writeBase64Chunk',
         chunk(offset),
         30_000,
-        pairing
+        pairing,
+        undefined,
+        runtimeId
       )
     }
     return parseFileWriteResult(
@@ -107,18 +119,19 @@ export async function writeRuntimeFileBytes(
         },
         30_000,
         pairing,
-        beforeSend
+        beforeSend,
+        runtimeId
       )
     )
   } catch (error) {
-    // The host removes the temp file once it swaps; a failed upload leaves it here.
-    await callRuntimeFileMutation(
-      target,
-      'files.delete',
-      { ...params, relativePath: tempRelativePath, recursive: false },
-      15_000,
-      pairing
-    ).catch(() => {})
+    if (chunk0Sent) {
+      // The host removes the temp file once it swaps; a failed upload leaves it here.
+      const temp = { ...params, relativePath: tempRelativePath, recursive: false }
+      const host = { target, expectedEnvironmentPairingRevision: pairing }
+      await removeRuntimeTempFile(host, temp, contactAtStart, () =>
+        callRuntimeFileMutation(target, 'files.delete', temp, 15_000, pairing)
+      )
+    }
     throw error
   }
 }
