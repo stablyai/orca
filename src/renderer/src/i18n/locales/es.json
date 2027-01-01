@@ -500,6 +500,10 @@
         "description": "Oculta los controles de minimizar y maximizar y mueve las pestañas arriba. Usa tu gestor de ventanas para mover Orca o cambiar su tamaño.",
         "restartDescription": "Reinicia Orca para aplicar el cambio del marco de la ventana."
       },
+      "lowResourceMode": {
+        "title": "Modo de bajo consumo",
+        "description": "Reduce el uso de CPU en escritorios remotos desactivando las animaciones de estado repetitivas, la aparición gradual del texto y el desenfoque del fondo."
+      },
       "reduceVisualEffects": {
         "description": "Desactiva el desenfoque de menús y diálogos para mejorar el rendimiento. La transparencia de la ventana se desactiva tras reiniciar.",
         "keywords": {

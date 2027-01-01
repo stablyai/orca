@@ -1823,6 +1823,10 @@
         "description": "隱藏最小化和最大化按鈕，並將分頁移到頂端。請使用視窗管理員移動 Orca 或調整大小。",
         "restartDescription": "重新啟動 Orca 以套用視窗邊框變更。"
       },
+      "lowResourceMode": {
+        "title": "低資源模式",
+        "description": "停止循環狀態動畫、文字淡入和背景模糊，降低遠端桌面的 CPU 使用量。"
+      },
       "reduceVisualEffects": {
         "description": "停用選單與對話方塊的模糊效果以提升效能。重新啟動後也會關閉視窗透明效果。",
         "keywords": {

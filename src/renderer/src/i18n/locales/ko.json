@@ -478,6 +478,10 @@
         "description": "최소화·최대화 버튼을 숨기고 탭을 맨 위로 옮깁니다. 창 관리자로 Orca를 이동하거나 크기를 조절하세요.",
         "restartDescription": "창 테두리 변경을 적용하려면 Orca를 다시 시작하세요."
       },
+      "lowResourceMode": {
+        "title": "저사양 모드",
+        "description": "상태 애니메이션 반복, 텍스트 페이드 인, 배경 흐림을 꺼서 원격 데스크톱의 CPU 사용량을 줄입니다."
+      },
       "reduceVisualEffects": {
         "description": "메뉴와 대화상자의 흐림 효과를 꺼 성능을 높입니다. 창 투명도는 다시 시작한 후 꺼집니다.",
         "keywords": {

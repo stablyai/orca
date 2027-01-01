@@ -43,7 +43,7 @@ function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()
   const settings = useAppStoreKey('settings')
   const activeModal = useAppStoreKey('activeModal')
-  useReduceVisualEffects(settings?.reduceVisualEffects)
+  useReduceVisualEffects(settings?.reduceVisualEffects, settings?.lowResourceMode)
   useAppThemePaint()
 
   useEffect(() => {

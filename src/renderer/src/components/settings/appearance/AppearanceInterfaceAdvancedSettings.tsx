@@ -24,7 +24,7 @@ export function AppearanceInterfaceAdvancedSettings({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const titlebarEntry = getTitlebarEntries()[0]
-  const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
+  const [reduceVisualEffectsEntry, lowResourceEntry] = getReduceVisualEffectsEntries()
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
   const advancedEntries = [
@@ -57,6 +57,15 @@ export function AppearanceInterfaceAdvancedSettings({
         enabled={settings.reduceVisualEffects === true}
         updateSettings={updateSettings}
       />
+
+      <SearchableSetting id={lowResourceEntry.settingsSearchTargetId} {...lowResourceEntry}>
+        <SettingsSwitchRow
+          label={lowResourceEntry.title}
+          description={lowResourceEntry.description}
+          checked={settings.lowResourceMode === true}
+          onChange={() => updateSettings({ lowResourceMode: !settings.lowResourceMode })}
+        />
+      </SearchableSetting>
 
       {supportsSystemTray ? (
         <SearchableSetting

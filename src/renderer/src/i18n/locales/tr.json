@@ -1826,6 +1826,10 @@
         "description": "Küçültme ve büyütme düğmelerini gizleyip sekmeleri üste taşıyın. Orca'yı taşımak veya boyutlandırmak için pencere yöneticinizi kullanın.",
         "restartDescription": "Pencere çerçevesi değişikliğini uygulamak için Orca’yı yeniden başlatın."
       },
+      "lowResourceMode": {
+        "title": "Düşük kaynak modu",
+        "description": "Döngüsel durum animasyonlarını, metin geçişlerini ve arka plan bulanıklığını kapatarak uzak masaüstlerinde CPU kullanımını azaltır."
+      },
       "reduceVisualEffects": {
         "description": "Performansı artırmak için menü ve iletişim kutusu bulanıklığını kapatın. Pencere saydamlığı yeniden başlatmadan sonra kapanır.",
         "keywords": {

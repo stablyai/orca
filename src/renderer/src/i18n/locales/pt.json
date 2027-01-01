@@ -2579,6 +2579,10 @@
           "syntax": "sintaxe"
         }
       },
+      "lowResourceMode": {
+        "title": "Modo de baixo consumo",
+        "description": "Reduz o uso da CPU em áreas de trabalho remotas desativando animações de status em loop, transições de texto e desfoque do fundo."
+      },
       "reduceVisualEffects": {
         "description": "Desative o desfoque de menus e diálogos para melhorar o desempenho. A transparência da janela é desativada após reiniciar.",
         "keywords": {

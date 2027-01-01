@@ -60,7 +60,8 @@ export function useDocumentAppearance(): void {
   usePluginIconThemeActivation(useAppStoreKey('settings', (settings) => settings?.pluginIconTheme))
   usePluginFontRegistration()
   const reduceEffects = useReduceVisualEffects(
-    useAppStoreKey('settings', (settings) => settings?.reduceVisualEffects)
+    useAppStoreKey('settings', (settings) => settings?.reduceVisualEffects),
+    useAppStoreKey('settings', (settings) => settings?.lowResourceMode)
   )
   const surfaceOpacity = useAppStoreKey(
     'settings',
