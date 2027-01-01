@@ -11,6 +11,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../src/shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { WorkspaceOptionsModel } from './workspace-options-model'
@@ -130,13 +131,13 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings } = model
   const [query, setQuery] = useState('')
-  const needle = toComposedSearchQuery(query.trim())
+  const needle = toComposedSearchQuery(foldSearchText(query.trim()))
   const selected = model.view.filters.filterRepoIds
   const repos = model.uniqueRepos.filter(
     (repo) =>
       !needle.lower ||
       [repo.name, ...repo.names].some((name) =>
-        includesComposedSearchText(name.toLowerCase(), needle)
+        includesComposedSearchText(foldSearchText(name), needle)
       )
   )
   return (
