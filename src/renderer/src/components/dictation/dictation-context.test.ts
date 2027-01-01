@@ -62,6 +62,7 @@ describe('captureDictationContext execution host scoping', () => {
     expect(context.executionHostId).toBe('ssh:prod-box')
     expect(context.worktreePath).toBeUndefined()
     expect(context.openFilePaths).toBeUndefined()
+    expect(context.openFileRelativePaths).toEqual(['src/index.ts'])
     expect(context.repoTerms).toEqual([{ term: 'ProdCluster', heardAs: 'prod cluster' }])
     expect(context.conversationTerms).toEqual(['RemoteRouter'])
   })

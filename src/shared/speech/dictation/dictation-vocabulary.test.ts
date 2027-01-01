@@ -94,26 +94,67 @@ describe('extractWorkspaceIdentifiers', () => {
     }
   })
 
-  it('excludes string literals and sensitive assignment values while preserving source code identifiers', () => {
+  it('excludes string literals, Python prefixed/triple-quoted strings, and annotated sensitive assignments', () => {
     const source = [
       'const databasePassword = "WinterIsComing"',
       "const secretPhrase = 'AutumnLeavesFall'",
       'const greeting = `HiddenTemplateValue ${PitchLimit}`',
       'api_secret: SuperSecretPhrase',
-      'password = MyUnquotedSecret'
+      'password = MyUnquotedSecret',
+      "databasePassword: Optional[str] = r'MyRawSecret'",
+      'databasePassword: Optional[str] = f"TopSecretToken"',
+      'const databasePassword: string = "HiddenPassphrase"',
+      "let api_token?: string = 'OptionalSecretVal'",
+      "secret_val = rb'''TripleSecretToken'''",
+      'class WorkspaceIndexer:',
+      '  def parse_audio_frame(): pass'
     ].join('\n')
     const counts = extractWorkspaceIdentifiers(source)
     expect(counts.has('databasePassword')).toBe(true)
     expect(counts.has('PitchLimit')).toBe(true)
+    expect(counts.has('WorkspaceIndexer')).toBe(true)
+    expect(counts.has('parse_audio_frame')).toBe(true)
     for (const forbidden of [
       'WinterIsComing',
       'AutumnLeavesFall',
       'HiddenTemplateValue',
       'SuperSecretPhrase',
-      'MyUnquotedSecret'
+      'MyUnquotedSecret',
+      'MyRawSecret',
+      'TopSecretToken',
+      'HiddenPassphrase',
+      'OptionalSecretVal',
+      'TripleSecretToken'
     ]) {
       expect(counts.has(forbidden), `expected "${forbidden}" to be excluded`).toBe(false)
     }
+  })
+
+  it('ignores comment delimiters before entering string or template state', () => {
+    const backtickComment = '// The ` character starts a template.\nexport const PitchLimit = 1\n'
+    const blockComment = '/* Contains ` and " quotes */\nexport const AudioBuffer = 1\n'
+    const unclosedDoubleComment = '// "unclosed double quote\nexport const WorkspaceScanner = 1\n'
+
+    expect(extractWorkspaceIdentifiers(backtickComment).has('PitchLimit')).toBe(true)
+    expect(extractWorkspaceIdentifiers(blockComment).has('AudioBuffer')).toBe(true)
+    expect(extractWorkspaceIdentifiers(unclosedDoubleComment).has('WorkspaceScanner')).toBe(true)
+  })
+
+  it('scans pathological repeated sensitive-word sequences in linear time without ReDoS', () => {
+    const probe819 = `${'// '}${'auth.'.repeat(819)}\nconst PitchLimit = 1\n`
+    const probe4000 = `${'auth.'.repeat(4000)}\nconst PitchLimit = 1\n`
+    const probeRepeatedColon = `${'password: '.repeat(2000)}\nconst PitchLimit = 1\n`
+
+    const start = performance.now()
+    const first = extractWorkspaceIdentifiers(probe819)
+    const second = extractWorkspaceIdentifiers(probe4000)
+    const third = extractWorkspaceIdentifiers(probeRepeatedColon)
+    const elapsedMs = performance.now() - start
+
+    expect(first.has('PitchLimit')).toBe(true)
+    expect(second.has('PitchLimit')).toBe(true)
+    expect(third.has('PitchLimit')).toBe(true)
+    expect(elapsedMs).toBeLessThan(100)
   })
 
   it('strips both complete and truncated unterminated PEM blocks before extracting identifiers', () => {
@@ -142,13 +183,16 @@ describe('extractWorkspaceIdentifiers', () => {
     expect(truncatedCounts.has('MoreTruncated_Base64Line')).toBe(false)
   })
 
-  it('does not extract partial identifiers adjacent to $ or Unicode letters', () => {
-    const source = `
-      const result = db.$queryRaw()
-      const note = 解析PitchLimit + PitchLimit解析
-      const ok = db.queryRawSafe()
-      const good = PitchLimitValue
-    `
+  it('does not extract partial identifiers adjacent to $, Unicode letters, or JS ID_Continue characters', () => {
+    const source = [
+      'const result = db.$queryRaw()',
+      'const note = 解析PitchLimit + PitchLimit解析',
+      'const accented = queryRaw\u0301',
+      'const zwnj = queryRaw\u200c',
+      'const zwj = queryRaw\u200d',
+      'const ok = db.queryRawSafe()',
+      'const good = PitchLimitValue'
+    ].join('\n')
     const counts = extractWorkspaceIdentifiers(source)
     expect(counts.has('queryRaw')).toBe(false)
     expect(counts.has('PitchLimit')).toBe(false)
@@ -158,22 +202,39 @@ describe('extractWorkspaceIdentifiers', () => {
 })
 
 describe('extractConversationIdentifiers', () => {
-  it('extracts only technical identifier tokens and never raw prose, sensitive assignments, or truncated PEM blocks', () => {
+  it('extracts only technical identifier tokens and redacts unquoted, quoted, and annotated sensitive assignments', () => {
     const fakeKey = ['sk', 'proj', 'AbCdEf1234567890GhIjKl'].join('-')
     const counts = extractConversationIdentifiers([
       `Please refactor \`PitchLimit\` and \`pitch_limit\` in the audio pipeline, ignoring ${fakeKey}, password = SecretConversationVal, api_token: AnotherSecretVal, and https://secret.internal/private_route.`,
-      '-----BEGIN PRIVATE KEY-----\nLeakedConv_PemPayload'
+      '-----BEGIN PRIVATE KEY-----\nLeakedConv_PemPayload',
+      '{"password": "WinterIsComing"}',
+      '{"password": "Secret,WithComma", "WorkspaceRouter": "ok"}',
+      "{'api_key': 'SuperSecretToken', 'audio_buffer': 'ok'}",
+      "databasePassword: Optional[str] = r'MyAnnotatedSecret'",
+      'databasePassword: Optional[str] = f"TopAnnotatedToken"'
     ])
     expect(counts.has('PitchLimit')).toBe(true)
     expect(counts.has('pitch_limit')).toBe(true)
-    expect(counts.has('Please')).toBe(false)
-    expect(counts.has('refactor')).toBe(false)
-    expect(counts.has('pipeline')).toBe(false)
-    expect(counts.has('private_route')).toBe(false)
-    expect(counts.has(fakeKey)).toBe(false)
-    expect(counts.has('SecretConversationVal')).toBe(false)
-    expect(counts.has('AnotherSecretVal')).toBe(false)
-    expect(counts.has('LeakedConv_PemPayload')).toBe(false)
+    expect(counts.has('WorkspaceRouter')).toBe(true)
+    expect(counts.has('audio_buffer')).toBe(true)
+    for (const forbidden of [
+      'Please',
+      'refactor',
+      'pipeline',
+      'private_route',
+      fakeKey,
+      'SecretConversationVal',
+      'AnotherSecretVal',
+      'LeakedConv_PemPayload',
+      'WinterIsComing',
+      'Secret',
+      'WithComma',
+      'SuperSecretToken',
+      'MyAnnotatedSecret',
+      'TopAnnotatedToken'
+    ]) {
+      expect(counts.has(forbidden), `expected "${forbidden}" to be excluded`).toBe(false)
+    }
   })
 })
 

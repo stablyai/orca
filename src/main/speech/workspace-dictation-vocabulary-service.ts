@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import {
   getRepoExecutionHostId,
-  isRemoteExecutionHostId
+  isRemoteExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
@@ -28,6 +30,12 @@ import type { DictationContext, VoiceSettings } from '#shared/speech/speech-type
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  collectRemoteOpenRelativePaths,
+  makeRemoteScanCacheKey,
+  scanRemoteWorkspaceSymbols,
+  type RemoteWorkspaceVocabularyDeps
+} from './remote-workspace-dictation-vocabulary'
 import { scanWorkspaceSymbols, type OpenWorkspaceFileInput } from './workspace-symbol-scanner'
 
 const CACHE_TTL_MS = 15_000
@@ -35,6 +43,7 @@ const MAX_CACHE_ENTRIES = 16
 const MAX_OPEN_FILES_INPUT = 20
 const MAX_DRAFT_CACHE_BYTES = 64 * 1024
 const SCORE_CONVERSATION_ONLY_TERM = 50
+const DEFAULT_REMOTE_WARM_TIMEOUT_MS = 2_000
 
 type VocabularyFolderWorkspaceView = {
   folderPath: string
@@ -122,6 +131,10 @@ function collectAllSessionOpenFiles(
   const activeEntries: OpenWorkspaceFileInput[] = []
   const otherEntries: OpenWorkspaceFileInput[] = []
   for (const file of openFiles) {
+    // Skip remote host-owned persisted files so local scans never ingest remote drafts or wrong local paths.
+    if (file.externalSshTargetId || file.runtimeEnvironmentId) {
+      continue
+    }
     const isActive =
       activeNormalized !== null &&
       normalizeRuntimePathForComparison(file.filePath) === activeNormalized
@@ -180,20 +193,27 @@ function resolveRepoForWorktree(store: VocabularyStoreView, worktreeId: string):
   return store.getRepo(getRepoIdFromWorktreeId(worktreeId))
 }
 
-function isRemoteWorkspaceOwner(
+function resolveExecutionHostId(
   context: Pick<DictationContext, 'executionHostId'> | undefined,
   repo: Repo | undefined,
   folderWorkspace: VocabularyFolderWorkspaceView | undefined
-): boolean {
+): ExecutionHostId {
   if (context?.executionHostId && isRemoteExecutionHostId(context.executionHostId)) {
-    return true
+    return context.executionHostId
   }
-  if (repo && isRemoteExecutionHostId(getRepoExecutionHostId(repo))) {
-    return true
+  if (repo) {
+    const repoHost = getRepoExecutionHostId(repo)
+    if (isRemoteExecutionHostId(repoHost)) {
+      return repoHost
+    }
   }
-  return Boolean(
-    folderWorkspace && isRemoteExecutionHostId(getRepoExecutionHostId(folderWorkspace))
-  )
+  if (folderWorkspace) {
+    const folderHost = getRepoExecutionHostId(folderWorkspace)
+    if (isRemoteExecutionHostId(folderHost)) {
+      return folderHost
+    }
+  }
+  return LOCAL_EXECUTION_HOST_ID
 }
 
 function makeScanCacheKey(
@@ -264,6 +284,59 @@ async function getCachedWorkspaceSymbols({
   return pending
 }
 
+async function getCachedRemoteWorkspaceSymbols({
+  executionHostId,
+  worktreeId,
+  openFileRelativePaths,
+  conversationTexts,
+  timeoutMs,
+  now,
+  remoteDeps
+}: {
+  executionHostId: ExecutionHostId
+  worktreeId: string
+  openFileRelativePaths: readonly string[]
+  conversationTexts: readonly string[]
+  timeoutMs?: number
+  now: number
+  remoteDeps?: RemoteWorkspaceVocabularyDeps
+}): Promise<WorkspaceSymbolCandidate[]> {
+  const key = makeRemoteScanCacheKey(
+    executionHostId,
+    worktreeId,
+    openFileRelativePaths,
+    conversationTexts
+  )
+  const cached = scanCache.get(key)
+  if (cached && cached.expiresAt > now) {
+    return cached.candidates
+  }
+  const existing = inFlightScans.get(key)
+  if (existing) {
+    return existing
+  }
+  const pending = scanRemoteWorkspaceSymbols({
+    executionHostId,
+    worktreeId,
+    openFileRelativePaths,
+    conversationTexts,
+    timeoutMs,
+    deps: remoteDeps
+  })
+    .then((candidates) => {
+      scanCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, candidates })
+      evictOverflowCacheEntries()
+      return candidates
+    })
+    .finally(() => {
+      if (inFlightScans.get(key) === pending) {
+        inFlightScans.delete(key)
+      }
+    })
+  inFlightScans.set(key, pending)
+  return pending
+}
+
 function conversationOnlyCandidates(texts: readonly string[]): WorkspaceSymbolCandidate[] {
   const counts = extractConversationIdentifiers(texts)
   return [...counts.entries()].map(([term, count]) => ({
@@ -281,6 +354,7 @@ type ExternalDictationVocabularyRequest = {
   openFiles?: readonly OpenWorkspaceFileInput[]
   conversationTexts?: readonly string[]
   readConversationTexts?: (worktreeId: string) => readonly string[]
+  remoteDeps?: RemoteWorkspaceVocabularyDeps
   limit?: number
   now?: number
 }
@@ -311,21 +385,35 @@ export async function resolveExternalDictationVocabulary(
   const manualTerms = dictationTermsFor(request.store.getSettings().voice, repo)
   const conversationTexts =
     request.conversationTexts ?? request.readConversationTexts?.(worktreeId) ?? []
-  const isRemote = isRemoteWorkspaceOwner(undefined, repo, undefined)
-  const worktreePath = isRemote
-    ? null
-    : resolveWorktreePathFromStore(request.store, worktreeId, request.worktreePath ?? undefined)
+  const executionHostId = resolveExecutionHostId(undefined, repo, undefined)
   const session = request.session ?? request.store.getWorkspaceSession?.()
-  const openFiles = request.openFiles ?? extractOpenFilesFromSession(session, worktreeId)
-  const workspaceCandidates = worktreePath
-    ? await getCachedWorkspaceSymbols({
-        worktreeId,
-        worktreePath,
-        openFiles,
-        conversationTexts,
-        now
-      })
-    : conversationOnlyCandidates(conversationTexts)
+  let workspaceCandidates: WorkspaceSymbolCandidate[]
+  if (isRemoteExecutionHostId(executionHostId)) {
+    workspaceCandidates = await getCachedRemoteWorkspaceSymbols({
+      executionHostId,
+      worktreeId,
+      openFileRelativePaths: collectRemoteOpenRelativePaths(executionHostId, session, worktreeId),
+      conversationTexts,
+      now,
+      remoteDeps: request.remoteDeps
+    })
+  } else {
+    const worktreePath = resolveWorktreePathFromStore(
+      request.store,
+      worktreeId,
+      request.worktreePath ?? undefined
+    )
+    const openFiles = request.openFiles ?? extractOpenFilesFromSession(session, worktreeId)
+    workspaceCandidates = worktreePath
+      ? await getCachedWorkspaceSymbols({
+          worktreeId,
+          worktreePath,
+          openFiles,
+          conversationTexts,
+          now
+        })
+      : conversationOnlyCandidates(conversationTexts)
+  }
   const entries = buildDictationVocabularyEntries({
     manualTerms,
     workspaceCandidates,
@@ -405,7 +493,8 @@ function conversationTextsFromContext(
 
 /**
  * Resolves merged manual + workspace DictationTerms for Orca's built-in dictation pipeline.
- * Never scans local disk for remote SSH/runtime workspaces; falls back cleanly on timeout.
+ * Routes remote SSH/runtime workspaces to their owning execution host (never scanning local disk)
+ * and falls back cleanly on timeout or unreachable hosts.
  */
 export async function resolveBuiltInDictationTerms(
   store: VocabularyStoreView,
@@ -414,6 +503,7 @@ export async function resolveBuiltInDictationTerms(
     timeoutMs?: number
     limit?: number
     readConversationTexts?: (worktreeId: string) => readonly string[]
+    remoteDeps?: RemoteWorkspaceVocabularyDeps
   } = {}
 ): Promise<DictationTerm[]> {
   const voice = store.getSettings().voice
@@ -432,14 +522,31 @@ export async function resolveBuiltInDictationTerms(
     context,
     options.readConversationTexts
   )
-  if (isRemoteWorkspaceOwner(context, repo, folderWorkspace)) {
-    const remoteCandidates = conversationOnlyCandidates(conversationTexts)
-    if (remoteCandidates.length === 0) {
+  const executionHostId = resolveExecutionHostId(context, repo, folderWorkspace)
+  if (isRemoteExecutionHostId(executionHostId)) {
+    const remotePromise = getCachedRemoteWorkspaceSymbols({
+      executionHostId,
+      worktreeId,
+      openFileRelativePaths: collectRemoteOpenRelativePaths(
+        executionHostId,
+        store.getWorkspaceSession?.(),
+        worktreeId,
+        context?.openFileRelativePaths
+      ),
+      conversationTexts,
+      timeoutMs: options.timeoutMs,
+      now: Date.now(),
+      remoteDeps: options.remoteDeps
+    })
+    const candidates =
+      (await awaitBounded(remotePromise, options.timeoutMs)) ??
+      conversationOnlyCandidates(conversationTexts)
+    if (candidates.length === 0) {
       return manualTerms
     }
     const entries = buildDictationVocabularyEntries({
       manualTerms,
-      workspaceCandidates: remoteCandidates,
+      workspaceCandidates: candidates,
       limit: options.limit ?? DEFAULT_DICTATION_VOCABULARY_LIMIT
     })
     return mergeDictationTermsWithWorkspaceVocabulary(manualTerms, entries)
@@ -471,7 +578,8 @@ export async function resolveBuiltInDictationTerms(
 export async function warmWorkspaceDictationVocabulary(
   store: VocabularyStoreView,
   context: DictationContext | undefined,
-  readConversationTexts?: (worktreeId: string) => readonly string[]
+  readConversationTexts?: (worktreeId: string) => readonly string[],
+  remoteDeps?: RemoteWorkspaceVocabularyDeps
 ): Promise<void> {
   const voice = store.getSettings().voice
   if (voice?.dictationWorkspaceVocabulary === false || !context?.worktreeId) {
@@ -479,7 +587,27 @@ export async function warmWorkspaceDictationVocabulary(
   }
   const repo = resolveRepoForWorktree(store, context.worktreeId)
   const folderWorkspace = resolveFolderWorkspace(store, context.worktreeId)
-  if (isRemoteWorkspaceOwner(context, repo, folderWorkspace)) {
+  const executionHostId = resolveExecutionHostId(context, repo, folderWorkspace)
+  const conversationTexts = conversationTextsFromContext(
+    context.worktreeId,
+    context,
+    readConversationTexts
+  )
+  if (isRemoteExecutionHostId(executionHostId)) {
+    await getCachedRemoteWorkspaceSymbols({
+      executionHostId,
+      worktreeId: context.worktreeId,
+      openFileRelativePaths: collectRemoteOpenRelativePaths(
+        executionHostId,
+        store.getWorkspaceSession?.(),
+        context.worktreeId,
+        context.openFileRelativePaths
+      ),
+      conversationTexts,
+      timeoutMs: DEFAULT_REMOTE_WARM_TIMEOUT_MS,
+      now: Date.now(),
+      remoteDeps
+    }).catch(() => undefined)
     return
   }
   const worktreePath = resolveWorktreePathFromStore(store, context.worktreeId, context.worktreePath)
@@ -490,11 +618,7 @@ export async function warmWorkspaceDictationVocabulary(
     worktreeId: context.worktreeId,
     worktreePath,
     openFiles: openFilesFromContext(store, context.worktreeId, context),
-    conversationTexts: conversationTextsFromContext(
-      context.worktreeId,
-      context,
-      readConversationTexts
-    ),
+    conversationTexts,
     now: Date.now()
   }).catch(() => undefined)
 }

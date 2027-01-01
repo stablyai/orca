@@ -1,4 +1,16 @@
-import { mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  unlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,6 +18,7 @@ import {
   getDefaultVoiceSettings,
   getDefaultWorkspaceSession
 } from '#shared/orca-profiles/constants'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { Repo } from '#shared/repository/repo-types'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { composeWorktreeId } from '#shared/worktree/id'
@@ -16,7 +29,11 @@ import {
   resolveBuiltInDictationTerms,
   resolveExternalDictationVocabulary
 } from './workspace-dictation-vocabulary-service'
-import { readVerifiedBoundedTextFile, scanWorkspaceSymbols } from './workspace-symbol-scanner'
+import {
+  readVerifiedWorktreeTextFile,
+  scanWorkspaceSymbols,
+  type WorkspaceScannerFsOps
+} from './workspace-symbol-scanner'
 
 const tempDirs: string[] = []
 
@@ -109,27 +126,83 @@ describe('scanWorkspaceSymbols', () => {
       expect(terms).toContain('InsideSafeSymbol')
       expect(terms).not.toContain('OutsideEscapedSymbol')
 
-      // O_NOFOLLOW rejects opening a symlink directly, and fstat dev/ino binding rejects swapped files.
-      const insideFile = join(worktree, 'inside.ts')
-      const insideInfo = await stat(insideFile)
+      // Root-bound verification accepts real contained files and rejects symlinked leaves/escapes.
+      const realWorktree = await realpath(worktree)
+      const insideFile = join(realWorktree, 'inside.ts')
+      expect(await readVerifiedWorktreeTextFile(realWorktree, insideFile, 4096)).toContain(
+        'InsideSafeSymbol'
+      )
+      expect(await readVerifiedWorktreeTextFile(realWorktree, escapeLink, 4096)).toBeNull()
+      expect(await readVerifiedWorktreeTextFile(realWorktree, outsideFile, 4096)).toBeNull()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects a directory component swapped to an outside symlink before file lstat or restored after open (CWE-367)',
+    async () => {
+      const worktree = await createTempDir('orca-vocab-dirswap-wt-')
+      const outside = await createTempDir('orca-vocab-dirswap-out-')
+      const realWorktree = await realpath(worktree)
+      const realOutside = await realpath(outside)
+      const subDir = join(realWorktree, 'nested')
+      const backupDir = join(realWorktree, 'nested-backup')
+      await mkdir(subDir, { recursive: true })
+      await writeFile(join(subDir, 'mod.ts'), 'export const SafeInnerSymbol = 1\n')
+      await writeFile(join(realOutside, 'mod.ts'), 'export const EscapedDirSwapSymbol = 1\n')
+      const targetFile = join(subDir, 'mod.ts')
+
+      // Case 1: Swap directory to outside symlink AFTER parent lstat and BEFORE leaf lstat/open.
+      let swappedBeforeLeaf = false
+      const swapBeforeLeafOps: WorkspaceScannerFsOps = {
+        lstat: async (filePath) => {
+          if (!swappedBeforeLeaf && filePath === targetFile) {
+            swappedBeforeLeaf = true
+            await rename(subDir, backupDir)
+            await symlink(realOutside, subDir)
+          }
+          return lstat(filePath)
+        },
+        open: (filePath, flags) => open(filePath, flags),
+        realpath: (filePath) => realpath(filePath)
+      }
       expect(
-        await readVerifiedBoundedTextFile(
-          { realPath: insideFile, dev: insideInfo.dev, ino: insideInfo.ino },
-          4096
-        )
-      ).toContain('InsideSafeSymbol')
-      expect(
-        await readVerifiedBoundedTextFile(
-          { realPath: insideFile, dev: insideInfo.dev, ino: insideInfo.ino + 1 },
-          4096
-        )
+        await readVerifiedWorktreeTextFile(realWorktree, targetFile, 4096, {
+          fsOps: swapBeforeLeafOps
+        })
       ).toBeNull()
+      expect(swappedBeforeLeaf).toBe(true)
+
+      // Restore directory for Case 2.
+      await unlink(subDir)
+      await rename(backupDir, subDir)
+
+      // Case 2: Swap directory before leaf lstat AND restore the real directory immediately after open.
+      let swappedAndRestored = false
+      const swapAndRestoreOps: WorkspaceScannerFsOps = {
+        lstat: async (filePath) => {
+          if (!swappedAndRestored && filePath === targetFile) {
+            swappedAndRestored = true
+            await rename(subDir, backupDir)
+            await symlink(realOutside, subDir)
+          }
+          return lstat(filePath)
+        },
+        open: async (filePath, flags) => {
+          const handle = await open(filePath, flags)
+          if (swappedAndRestored && filePath === targetFile) {
+            await unlink(subDir)
+            await rename(backupDir, subDir)
+          }
+          return handle
+        },
+        realpath: (filePath) => realpath(filePath)
+      }
       expect(
-        await readVerifiedBoundedTextFile(
-          { realPath: escapeLink, dev: insideInfo.dev, ino: insideInfo.ino },
-          4096
-        )
+        await readVerifiedWorktreeTextFile(realWorktree, targetFile, 4096, {
+          fsOps: swapAndRestoreOps
+        })
       ).toBeNull()
+      expect(swappedAndRestored).toBe(true)
     }
   )
 
@@ -451,15 +524,209 @@ describe('resolveBuiltInDictationTerms', () => {
       getRepo: (id) => (id === remoteRepo.id ? remoteRepo : undefined)
     })
 
-    const terms = await resolveBuiltInDictationTerms(store, {
-      worktreeId,
-      worktreePath: localLookalikeDir,
-      executionHostId: 'ssh:prod-box',
-      openFilePaths: [filePath],
-      conversationTerms: ['RemoteConversationSymbol']
-    })
+    const terms = await resolveBuiltInDictationTerms(
+      store,
+      {
+        worktreeId,
+        worktreePath: localLookalikeDir,
+        executionHostId: 'ssh:prod-box',
+        openFilePaths: [filePath],
+        conversationTerms: ['RemoteConversationSymbol']
+      },
+      {
+        remoteDeps: {
+          resolveEnvironmentIdForHost: async () => null
+        }
+      }
+    )
     expect(terms.map((entry) => entry.term)).toContain('RemoteManualTerm')
     expect(terms.map((entry) => entry.term)).toContain('RemoteConversationSymbol')
     expect(terms.map((entry) => entry.term)).not.toContain('WrongLocalHostSymbol')
+  })
+
+  it('resolves remote runtime and managed SSH workspace file symbols on the owning host without scanning local disk', async () => {
+    const localCollisionDir = await createTempDir('orca-remote-collision-')
+    await writeFile(join(localCollisionDir, 'index.ts'), 'export const LocalCollisionSymbol = 1\n')
+    const runtimeRepo = makeRepo({
+      id: 'repo-runtime',
+      path: localCollisionDir,
+      executionHostId: 'runtime:env-prod',
+      dictationTerms: [{ term: 'ManualOverrideTerm', heardAs: 'remote pitch' }]
+    })
+    const runtimeWorktreeId = composeWorktreeId(runtimeRepo.id, localCollisionDir)
+    const store = partialRuntimeStore({
+      getSettings: () => ({
+        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationWorkspaceVocabulary: true }
+      }),
+      getRepo: (id) => (id === runtimeRepo.id ? runtimeRepo : undefined)
+    })
+
+    const rpcOk = (id: string, result: unknown): RuntimeRpcResponse<unknown> => ({
+      id,
+      ok: true,
+      result,
+      _meta: { runtimeId: 'remote-runtime-1' }
+    })
+
+    const remoteCalls: { environmentId: string; method: string; relativePath: unknown }[] = []
+    const runtimeTerms = await resolveBuiltInDictationTerms(
+      store,
+      {
+        worktreeId: runtimeWorktreeId,
+        executionHostId: 'runtime:env-prod',
+        openFileRelativePaths: ['src/audio.ts'],
+        conversationTerms: ['RemoteChatSymbol']
+      },
+      {
+        remoteDeps: {
+          callRemoteRuntime: async ({
+            environmentId,
+            method,
+            params
+          }): Promise<RuntimeRpcResponse<unknown>> => {
+            remoteCalls.push({ environmentId, method, relativePath: params.relativePath })
+            if (method === 'files.readDir' && params.relativePath === '') {
+              return rpcOk('1', [
+                { name: 'src', isDirectory: true, isSymlink: false },
+                { name: '.env', isDirectory: false, isSymlink: false },
+                { name: 'escape.ts', isDirectory: false, isSymlink: true }
+              ])
+            }
+            if (method === 'files.readDir' && params.relativePath === 'src') {
+              return rpcOk('2', [{ name: 'worker.ts', isDirectory: false, isSymlink: false }])
+            }
+            if (method === 'files.read' && params.relativePath === 'src/audio.ts') {
+              return rpcOk('3', {
+                content: 'export const RemotePitch = 1\nexport const RemoteAudioGraph = 2\n',
+                isBinary: false
+              })
+            }
+            if (method === 'files.read' && params.relativePath === 'src/worker.ts') {
+              return rpcOk('4', {
+                content: 'export const RemoteWorkerPool = 3\n',
+                isBinary: false
+              })
+            }
+            return { id: '5', ok: false, error: { code: 'not_found', message: 'not found' } }
+          }
+        }
+      }
+    )
+
+    const runtimeTermNames = runtimeTerms.map((entry) => entry.term)
+    expect(remoteCalls.length).toBeGreaterThan(0)
+    expect(remoteCalls.every((call) => call.environmentId === 'env-prod')).toBe(true)
+    expect(remoteCalls.some((call) => call.relativePath === '.env')).toBe(false)
+    expect(remoteCalls.some((call) => call.relativePath === 'escape.ts')).toBe(false)
+    expect(runtimeTermNames).toContain('ManualOverrideTerm')
+    expect(runtimeTermNames).toContain('RemoteAudioGraph')
+    expect(runtimeTermNames).toContain('RemoteWorkerPool')
+    expect(runtimeTermNames).toContain('RemoteChatSymbol')
+    expect(runtimeTermNames).not.toContain('RemotePitch')
+    expect(runtimeTermNames).not.toContain('LocalCollisionSymbol')
+
+    // Managed SSH workspace resolves through its managed orcad environment without local disk reads.
+    const sshRepo = makeRepo({
+      id: 'repo-managed-ssh',
+      path: localCollisionDir,
+      executionHostId: 'ssh:prod-box'
+    })
+    const sshWorktreeId = composeWorktreeId(sshRepo.id, localCollisionDir)
+    const sshStore = partialRuntimeStore({
+      getSettings: () => ({
+        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationWorkspaceVocabulary: true }
+      }),
+      getRepo: (id) => (id === sshRepo.id ? sshRepo : undefined)
+    })
+    const sshTerms = await resolveBuiltInDictationTerms(
+      sshStore,
+      {
+        worktreeId: sshWorktreeId,
+        executionHostId: 'ssh:prod-box',
+        openFileRelativePaths: ['src/ssh_service.ts']
+      },
+      {
+        remoteDeps: {
+          resolveEnvironmentIdForHost: async (hostId) =>
+            hostId === 'ssh:prod-box' ? 'managed-ssh-env-1' : null,
+          callRemoteRuntime: async ({
+            environmentId,
+            method,
+            params
+          }): Promise<RuntimeRpcResponse<unknown>> => {
+            if (
+              environmentId === 'managed-ssh-env-1' &&
+              method === 'files.read' &&
+              params.relativePath === 'src/ssh_service.ts'
+            ) {
+              return rpcOk('ssh-1', {
+                content: 'export const ManagedSshSymbol = 42\n',
+                isBinary: false
+              })
+            }
+            return rpcOk('ssh-2', [])
+          }
+        }
+      }
+    )
+    expect(sshTerms.map((entry) => entry.term)).toContain('ManagedSshSymbol')
+    expect(sshTerms.map((entry) => entry.term)).not.toContain('LocalCollisionSymbol')
+  })
+
+  it('skips remote-owned persisted open files in local session collection so remote drafts never leak locally', async () => {
+    const worktreePath = await createTempDir('orca-skip-remote-open-')
+    const localFile = join(worktreePath, 'local.ts')
+    const collidingPath = join(worktreePath, 'remote_shadow.ts')
+    await writeFile(localFile, 'export const GenuineLocalSymbol = 1\n')
+    await writeFile(collidingPath, 'export const WrongShadowLocalFile = 1\n')
+    const repo = makeRepo({ id: 'repo-local-mix', path: worktreePath })
+    const worktreeId = composeWorktreeId(repo.id, worktreePath)
+    const store = partialRuntimeStore({
+      getSettings: () => ({
+        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationWorkspaceVocabulary: true }
+      }),
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      getWorkspaceSession: () => ({
+        ...getDefaultWorkspaceSession(),
+        activeWorktreeId: worktreeId,
+        openFilesByWorktree: {
+          [worktreeId]: [
+            {
+              filePath: localFile,
+              relativePath: 'local.ts',
+              worktreeId,
+              language: 'typescript'
+            },
+            {
+              filePath: collidingPath,
+              relativePath: 'remote_shadow.ts',
+              worktreeId,
+              language: 'typescript',
+              externalSshTargetId: 'ssh-prod',
+              dirtyDraftContent: 'export const LeakedSshDraftSymbol = 2\n'
+            },
+            {
+              filePath: join(worktreePath, 'runtime_shadow.ts'),
+              relativePath: 'runtime_shadow.ts',
+              worktreeId,
+              language: 'typescript',
+              runtimeEnvironmentId: 'env-remote',
+              dirtyDraftContent: 'export const LeakedRuntimeDraftSymbol = 3\n'
+            }
+          ]
+        },
+        activeFileIdByWorktree: { [worktreeId]: localFile }
+      })
+    })
+
+    const terms = await resolveBuiltInDictationTerms(store, {
+      worktreeId,
+      worktreePath,
+      openFilePaths: [localFile]
+    })
+    const names = terms.map((entry) => entry.term)
+    expect(names).toContain('GenuineLocalSymbol')
+    expect(names).not.toContain('LeakedSshDraftSymbol')
+    expect(names).not.toContain('LeakedRuntimeDraftSymbol')
   })
 })

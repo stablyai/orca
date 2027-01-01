@@ -1,6 +1,5 @@
-import { constants as fsConstants } from 'node:fs'
-import { open, opendir, realpath, stat } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { opendir } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import {
   extractConversationIdentifiers,
   extractWorkspaceIdentifiers,
@@ -8,14 +7,21 @@ import {
   isSensitiveOrExcludedPath
 } from '#shared/speech/dictation/dictation-symbol-extractor'
 import type { WorkspaceSymbolCandidate } from '#shared/speech/dictation/dictation-vocabulary-types'
-import { isDescendantOrEqualAsync } from '../filesystem/local-file-io/filesystem-path-containment'
+import {
+  DEFAULT_SCANNER_FS_OPS,
+  readVerifiedWorktreeTextFile,
+  resolveWorktreeRelativeSegments,
+  verifyContainedWorktreeDraftPath,
+  type WorkspaceScannerFsOps
+} from './worktree-safe-file-reader'
+
+export { readVerifiedWorktreeTextFile, type WorkspaceScannerFsOps }
 
 const DEFAULT_MAX_FILES_SCANNED = 40
 const DEFAULT_MAX_BYTES_PER_FILE = 64 * 1024
 const DEFAULT_MAX_DIR_DEPTH = 4
 const DEFAULT_MAX_ENTRIES_PER_DIR = 120
 const DEFAULT_MAX_VISITED_ENTRIES = 600
-const BINARY_PROBE_BYTES = 8 * 1024
 
 const SCORE_ACTIVE_OPEN_FILE = 100
 const SCORE_OPEN_FILE = 60
@@ -23,9 +29,6 @@ const SCORE_CONVERSATION_TERM = 50
 const SCORE_RECENT_FILE_BASE = 20
 const SCORE_RECENT_FILE_BONUS = 10
 const MAX_COUNT_BONUS = 20
-
-const OPEN_READ_NOFOLLOW_FLAGS =
-  fsConstants.O_RDONLY | (typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0)
 
 export type OpenWorkspaceFileInput = {
   filePath: string
@@ -40,12 +43,12 @@ type ScanWorkspaceSymbolsOptions = {
   maxFiles?: number
   maxBytesPerFile?: number
   signal?: AbortSignal
+  fsOps?: WorkspaceScannerFsOps
 }
 
-type VerifiedWorktreeFile = {
-  realPath: string
-  dev: number
-  ino: number
+type DiscoveredWorktreeFile = {
+  relativePath: string
+  canonicalPath: string
   mtimeMs: number
 }
 
@@ -64,82 +67,18 @@ function addWeightedIdentifiers(
   }
 }
 
-/**
- * Reads up to `maxBytes` from a pre-validated regular file using O_NOFOLLOW + fstat identity binding
- * so a symlink swap between containment validation and open cannot escape the worktree (CWE-367).
- */
-export async function readVerifiedBoundedTextFile(
-  target: Pick<VerifiedWorktreeFile, 'realPath' | 'dev' | 'ino'>,
-  maxBytes: number
-): Promise<string | null> {
-  let handle: Awaited<ReturnType<typeof open>> | null = null
-  try {
-    handle = await open(target.realPath, OPEN_READ_NOFOLLOW_FLAGS)
-    const openedStat = await handle.stat()
-    if (!openedStat.isFile() || openedStat.dev !== target.dev || openedStat.ino !== target.ino) {
-      return null
-    }
-    const buffer = Buffer.allocUnsafe(maxBytes)
-    const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0)
-    if (bytesRead === 0) {
-      return ''
-    }
-    const probeLen = Math.min(bytesRead, BINARY_PROBE_BYTES)
-    if (buffer.subarray(0, probeLen).includes(0)) {
-      return null
-    }
-    return buffer.subarray(0, bytesRead).toString('utf8')
-  } catch {
-    return null
-  } finally {
-    if (handle) {
-      try {
-        await handle.close()
-      } catch {
-        // Ignore close errors on an already-closed descriptor.
-      }
-    }
-  }
-}
-
-async function resolveSafeWorktreeFile(
-  worktreeRootRealPath: string,
-  candidatePath: string
-): Promise<VerifiedWorktreeFile | null> {
-  if (!candidatePath || candidatePath.includes('\0')) {
-    return null
-  }
-  try {
-    const resolved = resolve(worktreeRootRealPath, candidatePath)
-    const real = await realpath(resolved)
-    if (!(await isDescendantOrEqualAsync(real, worktreeRootRealPath))) {
-      return null
-    }
-    const rel = relative(worktreeRootRealPath, real)
-    if (!rel || isSensitiveOrExcludedPath(rel)) {
-      return null
-    }
-    const info = await stat(real)
-    if (!info.isFile()) {
-      return null
-    }
-    return { realPath: real, dev: info.dev, ino: info.ino, mtimeMs: info.mtimeMs }
-  } catch {
-    return null
-  }
-}
-
 async function collectRecentWorktreeFiles(
   worktreeRootRealPath: string,
   alreadyScanned: ReadonlySet<string>,
   remainingBudget: number,
+  fsOps: WorkspaceScannerFsOps,
   signal?: AbortSignal
-): Promise<VerifiedWorktreeFile[]> {
+): Promise<DiscoveredWorktreeFile[]> {
   if (remainingBudget <= 0) {
     return []
   }
   const queue: { dirPath: string; depth: number }[] = [{ dirPath: worktreeRootRealPath, depth: 0 }]
-  const discovered: VerifiedWorktreeFile[] = []
+  const discovered: DiscoveredWorktreeFile[] = []
   let totalVisited = 0
 
   while (queue.length > 0 && totalVisited < DEFAULT_MAX_VISITED_ENTRIES) {
@@ -182,14 +121,14 @@ async function collectRecentWorktreeFiles(
           continue
         }
         const rel = relative(worktreeRootRealPath, fullPath)
-        if (isSensitiveOrExcludedPath(rel)) {
+        if (!rel || isSensitiveOrExcludedPath(rel) || alreadyScanned.has(fullPath)) {
           continue
         }
-        const safeFile = await resolveSafeWorktreeFile(worktreeRootRealPath, fullPath)
-        if (!safeFile || alreadyScanned.has(safeFile.realPath)) {
+        const info = await fsOps.lstat(fullPath).catch(() => null)
+        if (!info || info.isSymbolicLink() || !info.isFile()) {
           continue
         }
-        discovered.push(safeFile)
+        discovered.push({ relativePath: rel, canonicalPath: fullPath, mtimeMs: info.mtimeMs })
       }
     } finally {
       try {
@@ -203,13 +142,13 @@ async function collectRecentWorktreeFiles(
   discovered.sort(
     (left, right) =>
       right.mtimeMs - left.mtimeMs ||
-      (left.realPath < right.realPath ? -1 : left.realPath > right.realPath ? 1 : 0)
+      (left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0)
   )
   return discovered.slice(0, remainingBudget)
 }
 
 /**
- * Asynchronously extracts sanitized symbol candidates from a worktree using strictly bounded I/O.
+ * Asynchronously extracts filtered symbol candidates from a worktree using strictly bounded I/O.
  * Rejects symlinks escaping the worktree root, secret/credential files, binaries, and build dirs.
  */
 export async function scanWorkspaceSymbols(
@@ -218,6 +157,7 @@ export async function scanWorkspaceSymbols(
   if (!options.worktreePath || options.signal?.aborted) {
     return []
   }
+  const fsOps = options.fsOps ?? DEFAULT_SCANNER_FS_OPS
   const maxFiles = Math.max(1, Math.min(options.maxFiles ?? DEFAULT_MAX_FILES_SCANNED, 100))
   const maxBytesPerFile = Math.max(
     1024,
@@ -226,7 +166,7 @@ export async function scanWorkspaceSymbols(
 
   let worktreeRootRealPath: string
   try {
-    worktreeRootRealPath = await realpath(options.worktreePath)
+    worktreeRootRealPath = await fsOps.realpath(options.worktreePath)
   } catch {
     return []
   }
@@ -241,15 +181,38 @@ export async function scanWorkspaceSymbols(
     if (scannedPaths.size >= maxFiles || options.signal?.aborted) {
       break
     }
-    const safeFile = await resolveSafeWorktreeFile(worktreeRootRealPath, openFile.filePath)
-    if (!safeFile || scannedPaths.has(safeFile.realPath)) {
+    const parsed = resolveWorktreeRelativeSegments(
+      worktreeRootRealPath,
+      openFile.filePath,
+      options.worktreePath
+    )
+    if (!parsed || scannedPaths.has(parsed.targetPath)) {
       continue
     }
-    scannedPaths.add(safeFile.realPath)
-    const content =
-      typeof openFile.dirtyDraftContent === 'string'
-        ? openFile.dirtyDraftContent.slice(0, maxBytesPerFile)
-        : await readVerifiedBoundedTextFile(safeFile, maxBytesPerFile)
+    let content: string | null
+    if (typeof openFile.dirtyDraftContent === 'string') {
+      const verifiedPath = await verifyContainedWorktreeDraftPath(
+        worktreeRootRealPath,
+        openFile.filePath,
+        options.worktreePath,
+        fsOps
+      )
+      if (!verifiedPath) {
+        continue
+      }
+      content = openFile.dirtyDraftContent.slice(0, maxBytesPerFile)
+    } else {
+      content = await readVerifiedWorktreeTextFile(
+        worktreeRootRealPath,
+        openFile.filePath,
+        maxBytesPerFile,
+        { rawWorktreePath: options.worktreePath, fsOps }
+      )
+    }
+    if (content === null) {
+      continue
+    }
+    scannedPaths.add(parsed.targetPath)
     if (!content) {
       continue
     }
@@ -273,6 +236,7 @@ export async function scanWorkspaceSymbols(
     worktreeRootRealPath,
     scannedPaths,
     remainingBudget,
+    fsOps,
     options.signal
   )
   for (let index = 0; index < recentFiles.length; index += 1) {
@@ -280,7 +244,12 @@ export async function scanWorkspaceSymbols(
       break
     }
     const file = recentFiles[index]!
-    const content = await readVerifiedBoundedTextFile(file, maxBytesPerFile)
+    const content = await readVerifiedWorktreeTextFile(
+      worktreeRootRealPath,
+      file.canonicalPath,
+      maxBytesPerFile,
+      { fsOps }
+    )
     if (!content) {
       continue
     }

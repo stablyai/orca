@@ -10,6 +10,7 @@ import {
   resolveBuiltInDictationTerms,
   warmWorkspaceDictationVocabulary
 } from '../speech/workspace-dictation-vocabulary-service'
+import { RUNTIME_REMOTE_WORKSPACE_VOCABULARY_DEPS } from '../runtime/speech/runtime-remote-vocabulary-deps'
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
 import { MAX_CLOUD_AUDIO_SAMPLES } from '../speech/openai-transcription-client'
 import {
@@ -78,7 +79,8 @@ export function registerSpeechHandlers(
       try {
         const terms = await resolveBuiltInDictationTerms(store, args.context, {
           timeoutMs: 250,
-          readConversationTexts: collectAgentConversationTexts
+          readConversationTexts: collectAgentConversationTexts,
+          remoteDeps: RUNTIME_REMOTE_WORKSPACE_VOCABULARY_DEPS
         })
         if (pending.isCanceled()) {
           return { status: 'canceled' }
@@ -98,7 +100,12 @@ export function registerSpeechHandlers(
   )
 
   ipc.handle('speech:refreshDictationVocabulary', (_event, context?: DictationContext) =>
-    warmWorkspaceDictationVocabulary(store, context, collectAgentConversationTexts)
+    warmWorkspaceDictationVocabulary(
+      store,
+      context,
+      collectAgentConversationTexts,
+      RUNTIME_REMOTE_WORKSPACE_VOCABULARY_DEPS
+    )
   )
 
   ipc.handle('speech:cancelDictationCleanup', (_event, requestId: unknown) => {
@@ -420,7 +427,8 @@ function registerDictationHandlers(
 
         const dictationTerms = await resolveBuiltInDictationTerms(store, context, {
           timeoutMs: 250,
-          readConversationTexts: collectAgentConversationTexts
+          readConversationTexts: collectAgentConversationTexts,
+          remoteDeps: RUNTIME_REMOTE_WORKSPACE_VOCABULARY_DEPS
         })
         if (isRunCanceled()) {
           cleanupSessionListener()

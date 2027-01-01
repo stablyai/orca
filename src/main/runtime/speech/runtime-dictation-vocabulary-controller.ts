@@ -4,6 +4,7 @@ import { collectAgentConversationTexts } from '../../speech/dictation-conversati
 import { resolveExternalDictationVocabulary } from '../../speech/workspace-dictation-vocabulary-service'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
+import { RUNTIME_REMOTE_WORKSPACE_VOCABULARY_DEPS } from './runtime-remote-vocabulary-deps'
 
 type DictationVocabularyControllerDeps = {
   getStore: () => RuntimeStore | null
@@ -41,7 +42,8 @@ export class RuntimeDictationVocabularyController {
         worktreePath: resolved.path,
         session: this.deps.getWorkspaceSessionForWorktree(resolved.id),
         limit: params.limit,
-        readConversationTexts
+        readConversationTexts,
+        remoteDeps: RUNTIME_REMOTE_WORKSPACE_VOCABULARY_DEPS
       })
     }
 
@@ -66,7 +68,8 @@ export class RuntimeDictationVocabularyController {
       worktreePath,
       session: this.deps.getWorkspaceSessionForWorktree(activeWorktreeId) ?? activeSession,
       limit: params.limit,
-      readConversationTexts
+      readConversationTexts,
+      remoteDeps: RUNTIME_REMOTE_WORKSPACE_VOCABULARY_DEPS
     })
   }
 }

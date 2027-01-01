@@ -162,6 +162,8 @@ export type DictationContext = {
   worktreePath?: string
   /** Open files in the active local worktree (active editor file first) for prioritized symbol extraction. */
   openFilePaths?: string[]
+  /** Open worktree-relative file paths for owning-host remote workspace symbol extraction. */
+  openFileRelativePaths?: string[]
   /** Pre-sanitized technical identifiers from active conversation context (never raw prose). */
   conversationTerms?: string[]
   repoTerms?: DictationTerm[]
