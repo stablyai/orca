@@ -42,7 +42,7 @@ type MobileStructuredSend = StructuredAgentSessionOptimisticMessage & {
 const NO_SENDS: readonly MobileStructuredSend[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
 
-/** While the chat works, a send bound for its queue is drawn there instead of in the transcript. */
+/** A send that had to wait when it left is drawn in the queue instead of the transcript. */
 function splitQueueingSends(
   sends: readonly MobileStructuredSend[],
   onRecord: (clientMessageId: string) => boolean
@@ -110,10 +110,13 @@ export function useMobileStructuredSends(args: {
   useLayoutEffect(() => {
     sendsBySessionRef.current = sendsBySession
   }, [sendsBySession])
-  const queuedMessagesRef = useRef(queuedMessages)
+  // By chat: a late reply can land after a switch to another one.
+  const shownQueuesRef = useRef(new Map<string, typeof queuedMessages>())
+  const sendsWaitRef = useRef(sendsWait)
   useLayoutEffect(() => {
-    queuedMessagesRef.current = queuedMessages
-  }, [queuedMessages])
+    shownQueuesRef.current.set(sessionKey, queuedMessages)
+    sendsWaitRef.current = sendsWait
+  }, [queuedMessages, sendsWait, sessionKey])
   // Held sends by journal id; their deadlines pause while the host is out.
   const [holds] = useState(createUnconfirmedSendDeadlines<string>)
   // Expired holds whose host lookup is out: a row arriving meanwhile still settles them.
@@ -178,7 +181,8 @@ export function useMobileStructuredSends(args: {
   )
   const accept = useCallback(
     (send: MobileStructuredSend, images?: string[]) => {
-      keep(send)
+      // Placed once: an idle chat's send starts its turn, and must not move to the queue then.
+      keep(sendsWaitRef.current ? send : { ...send, delivery: undefined })
       if (images?.length) {
         // Use the host’s row id so attached photos survive acceptance or failure.
         const messageId = agentJournalSubmissionKey(send.clientMessageId)
@@ -205,9 +209,9 @@ export function useMobileStructuredSends(args: {
   const acknowledgeQueued = useCallback(
     (clientMessageId: string) => {
       replied(clientMessageId)
-      amend(clientMessageId, { queuedAfter: queuedMessagesRef.current })
+      amend(clientMessageId, { queuedAfter: shownQueuesRef.current.get(sessionKey) ?? null })
     },
-    [amend, replied]
+    [amend, replied, sessionKey]
   )
   const reject = useCallback(
     (clientMessageId: string) => {
@@ -399,10 +403,8 @@ export function useMobileStructuredSends(args: {
   const loaded = cursor != null
   const { optimistic, queueing } = useMemo(() => {
     const shown = loaded ? sends : sends.filter((send) => send.queuedAt !== null)
-    return sendsWait
-      ? splitQueueingSends(shown, onRecord.has)
-      : { optimistic: shown, queueing: NO_SENDS }
-  }, [loaded, onRecord, sends, sendsWait])
+    return splitQueueingSends(shown, onRecord.has)
+  }, [loaded, onRecord, sends])
 
   return {
     optimistic,

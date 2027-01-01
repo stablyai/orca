@@ -144,10 +144,10 @@ it('draws a send queued behind a running turn exactly once until the host shows 
     sends!.accept(send('steer'))
   })
   expect(drawn()).toEqual([['steer'], ['queued']])
-  show({ ...working, sendsWait: false })
-  expect(drawn()).toEqual([['queued', 'steer'], []])
+  const answered = sends!.acknowledgeQueued
+  show({ ...working, sessionKey: 'other', queuedMessages: echo('elsewhere') })
+  act(() => answered('queued'))
   show(working)
-  act(() => sends!.acknowledgeQueued('queued'))
   expect(drawn()).toEqual([['steer'], ['queued']])
   show({ ...working, queuedMessages: echo('queued') })
   expect(drawn()).toEqual([['steer'], []])
@@ -166,4 +166,10 @@ it('draws a send queued behind a running turn exactly once until the host shows 
     sends!.holdUnconfirmed('lost', () => {})
   })
   expect(drawn()).toEqual([['steer', 'lost'], []])
+
+  // An idle chat's send starts the turn itself, so it stays where it was drawn.
+  show({ ...working, sendsWait: false })
+  act(() => sends!.accept(queueing('first')))
+  show(working)
+  expect(drawn()).toEqual([['steer', 'lost', 'first'], []])
 })
