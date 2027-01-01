@@ -105,7 +105,8 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     }
     return isAgentOwnItemStatusNote(note) ? 'update' : 'hidden'
   }
-  if (message.queued || message.automationRunNotStarted) {
+  // Another agent's waiting mail is here only as the running turn takes it: an update already.
+  if ((message.queued && !message.from) || message.automationRunNotStarted) {
     return 'kept'
   }
   if (message.role === 'user') {

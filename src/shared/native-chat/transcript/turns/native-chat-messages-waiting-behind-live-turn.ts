@@ -41,7 +41,7 @@ export function nativeChatMessagesWaitingBehindLiveTurn(
   if (candidates.length === 0 || !items) {
     return new Set()
   }
-  const behindHold = stopping || commandTurnRunning(items, host.latestTurn)
+  const behindHold = stopping || runningTurn(items, host.latestTurn) === 'command'
   const behindOpening =
     host.working !== false &&
     submissions !== undefined &&
@@ -57,18 +57,35 @@ export function nativeChatMessagesWaitingBehindLiveTurn(
   )
 }
 
-function commandTurnRunning(
+function runningTurn(
   items: readonly AgentJournalRenderItem[],
   latestTurn: AgentSessionLatestTurn | null | undefined
-): boolean {
+): 'none' | 'command' | 'ordinary' {
   const running = runningStructuredAgentSessionTurnScope({
     items,
     ...(latestTurn !== undefined ? { latestTurn } : {})
   })
+  if (running.kind !== 'turn') {
+    return 'none'
+  }
   const bodyOf = (itemId: string) => items.find((item) => item.itemId === itemId)?.body
+  return isStructuredAgentSessionCommandTurn(
+    readAgentJournalTurn(bodyOf(running.turnItemId)),
+    bodyOf
+  )
+    ? 'command'
+    : 'ordinary'
+}
+
+/** Whether a send goes into the running turn at once: the turn is open, and no command holds it. */
+export function nativeChatLiveTurnTakesSends(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[],
+  latestTurn: AgentSessionLatestTurn | null | undefined
+): boolean {
   return (
-    running.kind === 'turn' &&
-    isStructuredAgentSessionCommandTurn(readAgentJournalTurn(bodyOf(running.turnItemId)), bodyOf)
+    runningTurn(items, latestTurn) === 'ordinary' &&
+    structuredAgentSessionOpeningSendIn(items, submissions) === null
   )
 }
 
