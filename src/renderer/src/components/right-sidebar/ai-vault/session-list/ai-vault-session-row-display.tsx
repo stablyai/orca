@@ -13,7 +13,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 
 import type { AiVaultScope, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { aiVaultSessionMessageCountKnown } from '../../../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { sessionModelLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
@@ -42,8 +42,12 @@ export function SessionMetadata({
   sourceHostLabel?: string
 }) {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const modelLabel = detailsExpanded ? sessionModelLabel(session) : null
   const origin = antigravitySessionOrigin(session.filePath)
+  const creditsSpent = session.creditsSpent
+  const lastResponseTokens = session.lastResponseTokens
+  const hasUsage = creditsSpent !== undefined || lastResponseTokens !== undefined
   const agent = agentLabel(session.agent)
   const role =
     session.subagentSource === 'orca'
@@ -77,6 +81,22 @@ export function SessionMetadata({
       data-testid="ai-vault-session-metadata"
       className="mt-1.5 flex min-w-0 flex-col gap-1 text-2xs leading-4 text-muted-foreground"
     >
+      {hasUsage ? (
+        <div className="flex min-w-0 items-center gap-4 tabular-nums">
+          {creditsSpent !== undefined ? (
+            <span>
+              {`${t('auto.components.status.bar.tooltip.f21b2ba897', 'Credits')}: ${creditsSpent.toLocaleString(intlLocale, { maximumFractionDigits: 2 })}`}
+            </span>
+          ) : null}
+          {lastResponseTokens !== undefined ? (
+            <span>
+              {t('auto.components.stats.usage.overview.sections.tokenTotal', '{{tokens}} tokens', {
+                tokens: lastResponseTokens.toLocaleString(intlLocale)
+              })}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <MetadataIcon label={agent}>
