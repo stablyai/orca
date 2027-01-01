@@ -51,7 +51,7 @@ export async function prepareAccountProfile(
   id: string,
   { store, backend }: { store: AntigravityAccountStore; backend: ProfileBackend },
   now: () => number,
-  purpose: 'chat' | undefined,
+  purpose: 'chat' | 'terminal' | undefined,
   locked: <T>(operation: () => Promise<T>) => Promise<T>
 ) {
   const read = async () => {
@@ -61,8 +61,8 @@ export async function prepareAccountProfile(
     return backend.readForImport()
   }
   const sync = (firstUse?: NativeBackend['read']) =>
-    locked(() => syncAccountProfile(userData, id, store, now, firstUse))
-  if (purpose !== 'chat') {
+    locked(() => syncAccountProfile(userData, id, store, now, purpose === 'terminal', firstUse))
+  if (purpose === undefined) {
     return sync(read)
   }
   try {
@@ -87,6 +87,7 @@ async function syncAccountProfile(
   id: string,
   store: AntigravityAccountStore,
   now: () => number,
+  terminal: boolean,
   read?: NativeBackend['read']
 ) {
   const { syncProfileCredential } = await import('../profiles/antigravity-profile-credential')
@@ -123,6 +124,10 @@ async function syncAccountProfile(
     if (changed || row.profileOwnerMismatch) {
       delete row.profileOwnerMismatch
       await store.write(vault)
+    }
+    if (terminal) {
+      const { linkTerminalFiles } = await import('../profiles/agy-terminal-profile')
+      await linkTerminalFiles(profileDir)
     }
     return profileDir
   })

@@ -38,3 +38,42 @@ export function parseAntigravityCliVersion(
   }
   return release ?? parseCliVersion(output?.trim() ? output : stderr)
 }
+
+export function agyMaintenanceCommand(args: string[]) {
+  return ['update', 'help', '--help', '-h', '--version'].includes(args[0])
+}
+
+export async function checkAgyTerminalVersion(
+  program: string,
+  prefix: string[],
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  cwd?: string
+) {
+  for (const arg of args) {
+    if (arg === '--') {
+      break
+    }
+    if (/^--?(?:gemini[-_]dir|app[-_]data[-_]dir)(?:=|$)/.test(arg)) {
+      throw new Error('Cannot override directories for a saved Antigravity account.')
+    }
+  }
+  const { runProcess } = await import('@orca/process-host')
+  const result = await runProcess({
+    program,
+    args: [...prefix, '--version'],
+    env,
+    cwd,
+    timeoutMs: 5000,
+    maxOutputBytes: 4096
+  }).catch(() => null)
+  const version =
+    result?.code === 0 && !result.timedOut
+      ? parseAntigravityCliVersion(result.stdout, result.stderr)
+      : null
+  if (!version && prefix.length && !result?.timedOut) {
+    return false
+  }
+  requireSavedAgyVersion(version)
+  return true
+}

@@ -11,6 +11,10 @@ export const AntigravityAccountTargetParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const AntigravityTerminalParams = lazyZodSchema(() =>
+  z.strictObject({ home: z.string(), paneKey: z.string().optional() })
+)
+
 export const AntigravityAccountListParams = lazyZodSchema(() =>
   AntigravityAccountTargetParams.extend({ usageMenu: z.literal(true).optional() })
 )

@@ -107,7 +107,7 @@ export class AntigravityAccountService {
         )
   }
 
-  prepareProfile(id: string, purpose?: 'chat') {
+  prepareProfile(id: string, purpose?: 'chat' | 'terminal') {
     const root = this.privateUserData
     if (!root) {
       throw new Error('Private Antigravity accounts are unavailable.')
@@ -118,7 +118,7 @@ export class AntigravityAccountService {
       this.usageReadDeps(),
       this.now,
       purpose,
-      (sync) => this.serialize(() => this.withVaultWrite(sync), purpose !== 'chat')
+      (sync) => this.serialize(() => this.withVaultWrite(sync), purpose === undefined)
     )
   }
 
