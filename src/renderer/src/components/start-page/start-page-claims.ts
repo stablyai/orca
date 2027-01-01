@@ -80,7 +80,7 @@ function claimByAsking(key: string): Promise<boolean> {
       resolve(free)
     }
     const onAnswer = ({ data }: MessageEvent<Message>): void => {
-      if (data.to === self && data.taken === key) {
+      if ((data.to === self && data.taken === key) || (data.wanted === key && data.from < self)) {
         settle(false)
       }
     }

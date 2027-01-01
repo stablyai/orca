@@ -272,7 +272,7 @@ export function clientRunsWorkspace(
   return owner.kind === 'resolved' && owner.environmentId === null
 }
 
-/** Resolve paired server, or null for local/direct SSH/twins, preserving main’s reader path. refusalAction logs ambiguous skipped writes once. */
+/** Resolve paired server, or null for local, direct SSH and twins (one workspace id on several hosts), preserving main’s reader path. refusalAction logs ambiguous skipped writes once. */
 export function runtimeEnvironmentIdUnlessTwin(
   state: WorktreeOperationRouteState,
   workspaceId: string | null | undefined,

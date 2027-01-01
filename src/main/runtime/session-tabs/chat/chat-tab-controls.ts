@@ -79,6 +79,7 @@ export function createChatTabControls(
     locations: chatHost.structuredSessionLocations,
     getPublication: () => tabs.sessionTabsPublication,
     getStore: () => host.store,
+    savedAtStart: new Set(host.inputs.legacyStructuredSessionTabIds),
     hydrateSavedTabs: () => hydrateSavedTabs(deps),
     takesTabs: (workspaceId) => workspaceTakesTabs(deps, workspaceId),
     applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
