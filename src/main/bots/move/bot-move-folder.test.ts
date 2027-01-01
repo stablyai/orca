@@ -111,14 +111,25 @@ describe("a bot's folder on its way to another computer", () => {
         // Orca's own, made again there.
         ['.claude/skills', join(home, 'skills')],
         ['.claude/memory', join(home, 'memory')],
-        ['.mine', join(home, 'skills')]
+        ['.mine', join(home, 'skills')],
+        ['.agents/skills/notes', join(home, 'skills', 'notes')],
+        ['.agents/skills/mine', join(home, 'skills', 'notes')]
       ]
       mkdirSync(join(home, '.claude'))
+      mkdirSync(join(home, '.agents', 'skills'), { recursive: true })
       for (const [path, to] of links) {
         symlinkSync(to, join(home, path))
       }
       const { leftOut, notHere } = await move()
-      const named = ['.claude/memory', '.mine', 'full', 'notes/up', 'secret', 'unclear']
+      const named = [
+        '.agents/skills/mine',
+        '.claude/memory',
+        '.mine',
+        'full',
+        'notes/up',
+        'secret',
+        'unclear'
+      ]
       expect([leftOut.sort(), notHere]).toEqual([named, []])
       expect(readdirSync(join(there, '.claude'))).toEqual([])
       expect(readFileSync(packedAt()).includes('hidden words')).toBe(false)
@@ -211,7 +222,17 @@ describe("a bot's folder on its way to another computer", () => {
     }
   )
 
-  it('can be tried again when a file is cut short while it is packed', async () => {
+  it.each([
+    ['cut short', () => truncateSync(join(home, 'z.md'), 3)],
+    ['written anew', () => writeFileSync(join(home, 'z.md'), 'not of it')],
+    [
+      'swapped',
+      () => {
+        writeFileSync(join(root, 'other'), 'not of it')
+        renameSync(join(root, 'other'), join(home, 'z.md'))
+      }
+    ]
+  ])('can be tried again when a file is %s while it is packed', async (_name, change) => {
     write('z.md', 'all of it')
     const large = write('a.bin', Buffer.alloc(20_000_000))
     const packing = pack()
@@ -219,7 +240,7 @@ describe("a bot's folder on its way to another computer", () => {
     while (!existsSync(packedAt())) {
       await new Promise((resolve) => setImmediate(resolve))
     }
-    truncateSync(join(home, 'z.md'), 3)
+    change()
     await expect(packing).rejects.toMatchObject({ reason: 'changed', path: 'z.md' })
     expect(lstatSync(large).size).toBe(20_000_000)
   })

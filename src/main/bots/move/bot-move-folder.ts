@@ -2,8 +2,9 @@
 // read or written through a link, so nothing outside the home comes along or is touched. The bot rests by
 // then; a file somebody else adds in the seconds it takes to pack may stay behind unnamed.
 import { createHash } from 'node:crypto'
+import type { Stats } from 'node:fs'
 import { mkdir, readlink, realpath, symlink } from 'node:fs/promises'
-import { join, posix, relative, resolve, sep } from 'node:path'
+import { join, posix } from 'node:path'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
@@ -12,6 +13,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { lstat, open, readdir } from '../../filesystem/asar-transparent-fs'
 import { readFileHandleBytes } from '../../filesystem/local-file-io/local-regular-file-read'
 import { isWindowsUnusableEntryName, usesWindowsPaths } from '../../filesystem/windows-entry-name'
+import { linksTo } from '../skills/bot-own-skills-dir-link'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from '../../native-chat/conversation-files/native-chat-visual-file-read'
 
 const PIECE = 1024 * 1024
@@ -63,13 +65,28 @@ function leftOutOf() {
 /** A link that says by its words alone that it stays in its folder. */
 const isPlainLink = (to: string): boolean => !posix.isAbsolute(to) && !to.split('/').includes('..')
 
-/** A link from an agent's folder to the bot's skills. Orca makes these again wherever the bot is. */
-const isSkillsLink = (homes: string[], path: string, target: string): boolean =>
-  Object.values(BOT_AGENT_SKILLS_FOLDERS).some((folder) => `${path}/`.startsWith(`${folder}/`)) &&
-  homes.some((home) => relative(home, target).split(sep)[0] === BOT_OWN_SKILLS_FOLDER)
+/** A link Orca keeps from an agent's folder to the bot's skills, or to one of them under its own name. It
+ *  makes these again wherever the bot is (linkBotOwnSkills). */
+async function isOwnSkillsLink(home: string, path: string): Promise<boolean> {
+  const folder = Object.values(BOT_AGENT_SKILLS_FOLDERS).find(
+    (each) => path === each || posix.dirname(path) === each
+  )
+  if (!folder) {
+    return false
+  }
+  const skills = join(BOT_OWN_SKILLS_FOLDER, path.slice(folder.length))
+  const links = [home, await realpath(home)].map((each) =>
+    linksTo(join(home, path), join(each, skills), process.platform)
+  )
+  return (await Promise.all(links)).includes(true)
+}
 
-async function listHome(home: string, leave: (path: string) => void): Promise<Index> {
+const isSameFile = (a: Stats, b: Stats): boolean =>
+  a.ino === b.ino && a.size === b.size && a.ctimeMs === b.ctimeMs
+
+async function listHome(home: string, leave: (path: string) => void) {
   const index: Index = { folders: [], files: [], links: [] }
+  const listed = new Map<string, Stats>()
   const walk = async (folder: string): Promise<void> => {
     const names = await readdir(join(home, folder)).catch(unreadable)
     if (!names) {
@@ -83,11 +100,12 @@ async function listHome(home: string, leave: (path: string) => void): Promise<In
         index.folders.push({ path, mode: stat.mode & 0o777 })
         await walk(path)
       } else if (stat?.isFile()) {
+        listed.set(path, stat)
         const mtime = Math.max(0, Math.trunc(stat.mtimeMs))
         index.files.push({ path, mode: stat.mode & 0o777, size: stat.size, mtime })
       } else {
         const to = stat?.isSymbolicLink() ? await readlink(at).catch(unreadable) : null
-        if (to !== null && isSkillsLink(homes, path, resolve(home, folder, to))) {
+        if (to !== null && (await isOwnSkillsLink(home, path))) {
           continue
         }
         if (to !== null && path !== 'memory' && !usesWindowsPaths() && isPlainLink(to)) {
@@ -101,14 +119,13 @@ async function listHome(home: string, leave: (path: string) => void): Promise<In
   if (!(await lstat(home)).isDirectory()) {
     leave('.')
   }
-  const homes = [home, await realpath(home)]
   await walk('.')
   const paths = new Set([...index.files, ...index.links].map(({ path }) => path))
   const missing = ['SOUL.md', 'MEMORY.md', 'bot.json'].find((path) => !paths.has(path))
   if (missing) {
     throw new BotFolderRefused('changed', missing)
   }
-  return index
+  return { index, listed }
 }
 
 function refuseTooLarge({ files }: Index): void {
@@ -131,7 +148,7 @@ export async function packBotFolder(
   to: string
 ): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[] }> {
   const { paths: leftOut, leave } = leftOutOf()
-  const index = await listHome(home, leave)
+  const { index, listed } = await listHome(home, leave)
   refuseTooLarge(index)
   const files: Index['files'] = []
   const hash = createHash('sha256')
@@ -154,14 +171,19 @@ export async function packBotFolder(
         leave(file.path)
         continue
       }
-      const start = byteLength
-      const isFile = (await input.stat()).isFile()
-      for await (const bytes of isFile ? input.createReadStream() : []) {
-        await append(bytes)
-      }
-      await input.close()
-      if (!isFile || byteLength - start !== file.size) {
-        throw new BotFolderRefused('changed', file.path)
+      try {
+        const before = listed.get(file.path)!
+        const isAsListed = async () => isSameFile(before, await input.stat())
+        let isSame = await isAsListed()
+        for await (const bytes of isSame ? input.createReadStream({ autoClose: false }) : []) {
+          await append(bytes)
+        }
+        isSame &&= await isAsListed()
+        if (!isSame) {
+          throw new BotFolderRefused('changed', file.path)
+        }
+      } finally {
+        await input.close()
       }
       files.push(file)
     }
