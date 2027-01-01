@@ -29,6 +29,7 @@ export type HermesSubagentSnapshot = {
   segmentIds: string[]
   startedAt: number
   endedAt?: number
+  lastActivityAt?: number
   state: NativeChatSubagentState
   label?: string
   error?: string
@@ -166,6 +167,9 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
     startedAt: value.startedAt,
     ...(typeof value.endedAt === 'number' && Number.isFinite(value.endedAt)
       ? { endedAt: value.endedAt }
+      : {}),
+    ...(typeof value.lastActivityAt === 'number' && Number.isFinite(value.lastActivityAt)
+      ? { lastActivityAt: value.lastActivityAt }
       : {}),
     state,
     ...(typeof value.label === 'string' && value.label ? { label: value.label } : {}),

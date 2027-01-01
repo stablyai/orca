@@ -1,7 +1,7 @@
 import { ipcMain, nativeTheme } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { APPEARANCE_MENU_KEYS } from '#shared/settings/appearance-menu'
 import {
   hasSharedPersistedUIChange,
   overlayWindowChromeUIState,
@@ -30,13 +30,6 @@ import type { SecondaryWindowUIStore } from '../ui'
 import type { BackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
 import type { BackendNativeUiWrites } from './backend-native-ui-writes'
 import { setDesktopUiStateChangedHandler } from './backend-desktop-host-actions'
-
-const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
-  'showTasksButton',
-  'showAutomationsButton',
-  'showMobileButton',
-  'showTitlebarAppName'
-]
 
 function resolveSecondaryBaseChrome(
   nativeSettings: NativeSettingsProjection,

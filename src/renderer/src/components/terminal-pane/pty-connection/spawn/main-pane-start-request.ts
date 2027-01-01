@@ -193,7 +193,7 @@ export function armHeldPaneStartRetry(
 }
 
 /** Bounded wait for a paired server startPane to deliver a handle before surfacing failure. */
-const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
+export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
 export function startPaneThroughMainThenAttach(

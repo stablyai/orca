@@ -1,6 +1,6 @@
 // The item page's comment box, docked at the bottom: it sends with the chat composer's arrow, and a sent
 // comment shows in Activity at once while it goes (one that fails stays there with Retry). Closing the
-// panel keeps each item's draft, photos too, for the session. Offline, Comment waits. While the agent's
+// panel or the app keeps each item's draft, photos too. Offline, Comment waits. While the agent's
 // question waits, "Replying to" names it, as on the desktop; its × sends the comment as one of its own.
 // The chat's field and mic: the session's dictation lands here while the box is its target. Photos
 // attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle and unfocused it is
@@ -48,7 +48,11 @@ import {
   useMobileNativeChatDictationFailed
 } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
-import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import {
+  readMobileNativeChatDraftInputs,
+  updateMobileNativeChatDraftInputs,
+  useMobileComposerFocus
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -58,18 +62,15 @@ import { mobileBotItemCommentBoxStylesSheet as stylesSheet } from './MobileBotIt
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotDraftImages } from '../core/use-bot-draft-images'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
+import { botItemCommentDraftKey, botItemCommentEditor } from './bot-item-comment-drafts'
 import {
-  botItemCommentEditor,
-  botItemCommentDrafts as drafts,
-  useBotItemCommentDraft
-} from './bot-item-comment-drafts'
+  readMobileNativeChatDraftText,
+  useMobileNativeChatDraft
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 
-// Skills picked into each item's draft, by the file the comment's mail names.
-const pickedSkills = new Map<string, readonly BotItemCommentSkill[]>()
-const NO_SKILLS: readonly BotItemCommentSkill[] = []
 const NO_FILES: readonly never[] = []
 
 /** The agent's question the item waits on, and who asked it. */
@@ -127,8 +128,9 @@ export function MobileBotItemCommentBox({
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
   const key = botItemAskCardKey(hostKey, bot.id, item.uid)
-  const text = useBotItemCommentDraft(key)
-  const editor = useMemo(() => botItemCommentEditor(key), [key])
+  const draftKey = botItemCommentDraftKey(key)
+  const text = useMobileNativeChatDraft(draftKey)
+  const editor = useMemo(() => botItemCommentEditor(draftKey), [draftKey])
   const quote = question && !replyMark.hidden ? question : null
   const [refusal, setRefusal] = useState<{ text: string; message: string } | null>(null)
   const error = refusal?.text === text ? refusal.message : null
@@ -140,10 +142,18 @@ export function MobileBotItemCommentBox({
     },
     [editor]
   )
+  // Picked into the draft, by the file the comment's mail names.
+  const setSkills = (
+    change: (held: readonly BotItemCommentSkill[]) => readonly BotItemCommentSkill[]
+  ) =>
+    updateMobileNativeChatDraftInputs(draftKey, (inputs) => ({
+      ...inputs,
+      skills: change(inputs.skills)
+    }))
   // A late transcript lands in this item's draft even after the box closed.
   const insertDictation = useCallback(
-    (insert: (draft: string) => string) => setText(insert(drafts.get(key) ?? '')),
-    [setText, key]
+    (insert: (draft: string) => string) => setText(insert(readMobileNativeChatDraftText(draftKey))),
+    [setText, draftKey]
   )
   const boxRef = useRef<HostInstance>(null)
   const discoverWorkspaceSkills = useRouteCapability(SKILL_DISCOVER_WORKSPACE_CAPABILITY)
@@ -193,10 +203,7 @@ export function MobileBotItemCommentBox({
         return
       }
       const name = skill.token.slice(1)
-      pickedSkills.set(key, [
-        ...(pickedSkills.get(key) ?? NO_SKILLS).filter((held) => held.name !== name),
-        { name, path }
-      ])
+      setSkills((held) => [...held.filter((skill) => skill.name !== name), { name, path }])
     },
     focusField: () => input.current?.focus()
   })
@@ -209,9 +216,9 @@ export function MobileBotItemCommentBox({
   })
   const photos = useBotDraftImages({
     client,
-    draftKey: item.uid,
+    draftKey,
     sessionId: attachTo,
-    editText: (change) => setText(change(drafts.get(key) ?? '')),
+    editText: (change) => setText(change(readMobileNativeChatDraftText(draftKey))),
     showToast
   })
   const micActive = mic?.micActive ?? false
@@ -227,7 +234,8 @@ export function MobileBotItemCommentBox({
       const refuse = (message: string) => setRefusal({ text, message })
       let skills: BotItemCommentSkill[]
       try {
-        skills = sentBotItemCommentSkills(text, pickedSkills.get(key) ?? NO_SKILLS, bot.agent)
+        const picked = readMobileNativeChatDraftInputs(draftKey).skills
+        skills = sentBotItemCommentSkills(text, picked, bot.agent)
       } catch (error) {
         if (!(error instanceof SkillRefLimitError)) {
           throw error
@@ -253,7 +261,7 @@ export function MobileBotItemCommentBox({
         return refuse(botItemHeldAnswersLimitNotice(t, limit))
       }
       triggerSelection()
-      pickedSkills.delete(key)
+      setSkills(() => [])
       setText('')
       photos.clearSent(photos.images.map((image) => image.id))
     }

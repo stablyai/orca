@@ -12,6 +12,10 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
 
+export type ContinueStartReport = (
+  result: 'turn_started' | 'not_continued' | 'failed_other' | 'start_unconfirmed'
+) => void
+
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
   readMigratedSavedCut?: (
@@ -50,7 +54,11 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   ) => ReturnType<typeof sendStructuredAgentSessionTurn>
   publish: (id: string) => void
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
-  resumeStoppedGoal?: (id: string, continueId: string) => Promise<void>
+  resumeStoppedGoal?: (
+    id: string,
+    continueId: string,
+    report?: ContinueStartReport
+  ) => Promise<void>
   /** True while the chat is starting or running a turn; when set, caps the chats a sweep restarts.
    *  `filter` says which child work counts. */
   agentBusy?: (id: string, filter?: ChildWorkFilter) => boolean

@@ -283,6 +283,7 @@ export function MobileNativeChatOverlayContent({
                       status={session.status}
                       error={session.error}
                       readFailedFinally={session.readFailedFinally === true}
+                      onRetryRead={session.retryRead}
                       clearing={session.clearing === true}
                       agent={controller.nativeChatAgent}
                       sessionLive={controller.nativeChatSessionLive}

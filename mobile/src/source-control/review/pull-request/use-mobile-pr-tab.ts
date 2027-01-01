@@ -77,6 +77,8 @@ export type MobilePrCreateSettled = { created: MobilePrCreated | null; committed
 type MobilePrCreated = {
   url: string
   warning: string | null
+  /** One was already open, so none was made. */
+  existing: boolean
   provider: string
   committed: boolean
 }

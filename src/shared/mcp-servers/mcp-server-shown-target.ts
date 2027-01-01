@@ -1,7 +1,7 @@
 // What a server runs or reaches, as text that may land in a log. Each word of a start command is
 // shown exactly as it runs or, when it may hold a key, left out whole: a cut inside a word is a
 // guess, and a wrong one shows the key or hides something else unnoticed.
-import { botToolNameFrom, type BotToolServer } from '../bot-tools'
+import { botToolNameFromCommand, type BotToolServer } from '../bot-tools'
 
 const KEY_NAME = String.raw`(?:key|token|secret|pass|pwd|credential|auth(?!ors?\b)|bearer|cookie|(?<![a-z])pat(?![a-z]))[\w.-]*`
 const KEY_FLAG = new RegExp(`^-[^=\\s]*${KEY_NAME}$`, 'i')
@@ -82,9 +82,10 @@ export function isNamedAfterKey(server: BotToolServer): boolean {
     return false
   }
   const words = [server.command, ...server.args]
-  const made = botToolNameFrom(words.join(' '))
-  const plain = words.filter((_, i) => !mayHoldKey(words, i))
-  return server.name.startsWith(made) && made !== botToolNameFrom(plain.join(' '))
+  const made = botToolNameFromCommand(words)
+  // Replaced, not left out: what a word says depends on the one before it.
+  const plain = words.map((word, i) => (mayHoldKey(words, i) ? 'x=' : word))
+  return server.name.startsWith(made) && made !== botToolNameFromCommand(plain)
 }
 
 /** The names of a server's headers or environment values, never the values. */

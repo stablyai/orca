@@ -4760,6 +4760,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este computador",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} mais",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Escolha um projeto para editar repositórios, segredos, hooks e padrões de espaços de trabalho."
     },
@@ -15859,9 +15863,9 @@
             "226d1e7773": "Progresso",
             "a702bc08d4": "Ponto",
             "b4a7101fe1": "Círculo",
-            "1a9383112b": "Conductor Progress",
-            "caebe3c10f": "Conductor Review",
-            "895f381714": "Conductor Done",
+            "1a9383112b": "Conductor Progresso",
+            "caebe3c10f": "Conductor Revisão",
+            "895f381714": "Conductor Concluído",
             "caabd5ca85": "Zinco",
             "7adb43ecf0": "Rosa",
             "ddf25b6262": "Esmeralda",
@@ -20456,7 +20460,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "O GitHub ainda está calculando o status de merge deste pull request",
+              "a80132573b": "O GitHub está verificando se este pull request pode ser mesclado. Atualize para verificar novamente.",
               "f958920f3a": "Verificando",
               "9bd983ce8f": "O GitHub diz que este PR pode ser mergeado, mas as verificações ainda estão em execução",
               "4e2507176b": "Verificações pendentes",
@@ -27433,6 +27437,14 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "É instalado em um terminal.",
+        "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+        "website": "Abre o site do {{agent}}.",
+        "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+        "checkCommand": "Verifique seu Comando em Configurações › Agentes"
       }
     },
     "tab": {

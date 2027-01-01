@@ -33,6 +33,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     private readonly child: {
       send(message: SttWorkerRequest): void
       kill(): void
+      waitForExit?(): Promise<number>
       sendPort?(message: SttWorkerRequest, port: MessagePortMain): void
     }
   ) {
@@ -58,7 +59,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     if (!this.exited) {
       this.child.kill()
     }
-    return this.exit.promise
+    return this.child.waitForExit?.() ?? this.exit.promise
   }
 
   receiveMessage(message: unknown): void {

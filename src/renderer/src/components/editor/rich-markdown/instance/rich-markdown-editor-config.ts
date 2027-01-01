@@ -5,6 +5,7 @@ import type { Editor, UseEditorOptions } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
 import { handleRichMarkdownPaste } from '../clipboard/rich-markdown-paste-handler'
+import type { RichMarkdownSourcePaste } from '../clipboard/rich-markdown-source-paste'
 import { handleRichMarkdownPasteAdmission } from '../clipboard/rich-markdown-paste-admission'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
@@ -114,7 +115,7 @@ type StableEditorConfigParams = Pick<
   | 'richMarkdownSpellcheckEnabled'
   | 'runtimeTarget'
   | 'fileId'
->
+> & { sourcePaste: RichMarkdownSourcePaste }
 
 export function createRichMarkdownEditorConfig(
   readParams: () => EditorConfigParams,
@@ -132,7 +133,8 @@ export function createRichMarkdownEditorConfig(
     isMac,
     richMarkdownSpellcheckEnabled,
     runtimeTarget,
-    fileId
+    fileId,
+    sourcePaste
   } = stable
 
   const linkDomEvents = createRichMarkdownLinkDomEventHandlers({
@@ -180,6 +182,7 @@ export function createRichMarkdownEditorConfig(
     // Nothing listens for Tiptap's delete event, and computing it froze the window after a large paste.
     enableCoreExtensions: { delete: false },
     editorProps: {
+      ...sourcePaste.editorProps,
       handleScrollToSelection: handleRichMarkdownViewportReveal,
       attributes: {
         class: 'rich-markdown-editor',
@@ -187,15 +190,17 @@ export function createRichMarkdownEditorConfig(
       },
       handleDOMEvents: {
         cut: handleRichMarkdownCut,
-        paste: (view, event) =>
-          handleRichMarkdownPasteAdmission({
+        paste: (view, event) => {
+          sourcePaste.startPaste()
+          return handleRichMarkdownPasteAdmission({
             editor: readParams().editorRef.current,
             event,
             filePath,
             worktreeId,
             runtimeEnvironmentId,
             view
-          }),
+          })
+        },
         ...linkDomEvents.domEvents
       },
       handlePaste: (view, event, slice) =>
@@ -205,6 +210,7 @@ export function createRichMarkdownEditorConfig(
           filePath,
           worktreeId,
           runtimeEnvironmentId,
+          sourcePaste,
           slice,
           view
         }),

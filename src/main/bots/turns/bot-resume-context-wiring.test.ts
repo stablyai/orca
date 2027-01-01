@@ -11,7 +11,14 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  claudeRow,
+  claudeTurn,
+  TEST_PROVIDER
+} from '../../claude/transcripts/claude-at-rest-history.test-fixture'
+import { catchUpClaudeTranscript } from '../../claude/transcripts/claude-transcript-catch-up'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { BOT_MEMORY_SEED_INTRO } from '#shared/bot-memory-lines'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { claudeToolBody } from '../../claude/structured/journal/claude-structured-item-translation'
 import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
@@ -42,6 +49,8 @@ const BOT_ID = 'bot-pip'
 const SOUL_V1 = '# Pip\n\nKeep status updates to three lines.\n'
 const SOUL_V2 = '# Pip\n\nInclude the deploy SHA in every update.\n'
 const MEMORY_V1 = '- 2026-11-01 canary runs on Tuesdays\n'
+const MEMORY_HEAD = `# Memory\n\n${BOT_MEMORY_SEED_INTRO}\n\n`
+const MEMORY_LONG = `${MEMORY_V1}- 2026-10-02 the team meets at ten\n- 2026-10-01 docs live in the wiki\n`
 const RECENT_DIGEST = {
   text: '[Orca: your other chats active in the last 48 h]\nchat-tango  "Release check"',
   key: 'digest-v1'
@@ -60,7 +69,10 @@ const sentText = (message: AgentJournalMessageItem): string =>
 /** Wire real botSessionInstructions + createBotTurnContext + StructuredAgentSessionHost together. */
 async function setupWiredBotChat(options?: {
   soul?: string
-  retainedPrompt?: boolean
+  memory?: string
+  retainedPrompt?: 'launched' | 'kept'
+  /** False: the agent starts and Orca never hears that it did. */
+  answers?: () => boolean
   firstRun?: boolean
   legacyNoKeys?: boolean
   onStoppedRequest?: () => void
@@ -197,7 +209,7 @@ async function setupWiredBotChat(options?: {
       homeDir = join(root, 'pip-home')
       mkdirSync(homeDir, { recursive: true })
       writeFileSync(join(homeDir, 'SOUL.md'), soul)
-      writeFileSync(join(homeDir, 'MEMORY.md'), MEMORY_V1)
+      writeFileSync(join(homeDir, 'MEMORY.md'), options?.memory ?? MEMORY_V1)
     },
     hostDeps: {
       turnContext: wiredTurnContext
@@ -205,8 +217,12 @@ async function setupWiredBotChat(options?: {
     wrapAdapter: (scripted) => ({
       ...scripted,
       open: async (input) => ({
-        ...(await scripted.open(input)),
-        ...(options?.retainedPrompt && { promptAfterCompaction: 'opening-or-launch' as const })
+        ...(await (options?.answers?.() === false
+          ? new Promise<never>(() => {})
+          : scripted.open(input))),
+        ...(options?.retainedPrompt === 'launched' && {
+          promptAfterCompaction: 'opening-or-launch' as const
+        })
       }),
       awaitStoppedRequestEnd: async () => options?.onStoppedRequest?.(),
       acquire: async (input) => {
@@ -291,11 +307,12 @@ async function setupWiredBotChat(options?: {
   }
 
   const idleEvict = async () => {
+    const { runtimeState, lifetime, sessions } = rig!.host.collaboratorsForTests()
+    // The sweep keeps an agent whose last message is still being filed, after its reply and receipt.
+    await eventually(() => expect(runtimeState.hasDeliveryWork(SESSION)).toBe(false))
     now += 31 * 60_000
-    await rig!.host.collaboratorsForTests().lifetime.idleSweep.tick()
-    await eventually(() =>
-      expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeUndefined()
-    )
+    await lifetime.idleSweep.tick()
+    await eventually(() => expect(sessions.get(SESSION)?.child).toBeUndefined())
   }
 
   const restartOrca = async () => {
@@ -308,8 +325,33 @@ async function setupWiredBotChat(options?: {
     }
   }
 
+  /** The message whose agent start Orca dies in: its process is recorded, its answer is not. */
+  const sendIntoCrash = async (): Promise<void> => {
+    const body = textMsg('Into the crash')
+    const env = rig!.envelope(
+      { body: agentSessionMessagePayload(body) },
+      'agentSession.send',
+      hostTestOperationId()
+    )
+    const lease = () => rig!.store.getRecord(SESSION)!.lease
+    const expectedRuntimeFence = lease().runtimeFence
+    void rig!.host
+      .send(QUEUED_RIG_CALLER, { envelope: { ...env, expectedRuntimeFence }, body, userSend: true })
+      .catch(() => {})
+    await eventually(() => expect(lease().ownerProcess).not.toBeNull())
+  }
+
+  /** The message the crash held up goes to the agent once Orca is back. */
+  const completeAfterCrash = async (): Promise<void> => {
+    const last = () => rig!.dispatch.mock.calls.at(-1)![0]
+    await eventually(() => expect(sentText(last().body)).toContain('Into the crash'))
+    await completeTurn(last().clientMessageId)
+  }
+
   return {
     homeDir,
+    sendIntoCrash,
+    completeAfterCrash,
     bot: () => botState,
     planOrigins,
     launchUpdateOrigins,
@@ -402,7 +444,7 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
 })
 
 it('restores only the retained prompt file a failed command changed and reverted', async () => {
-  const chat = await setupWiredBotChat({ retainedPrompt: true })
+  const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
   await chat.sendAndComplete(textMsg('Start'))
   await waitForContextReceipt()
   await chat.emitCompaction()
@@ -430,6 +472,176 @@ it('restores only the retained prompt file a failed command changed and reverted
   const restored = await chat.sendAndComplete(textMsg('Continue'))
   expect(restored).toContain(SOUL_V1.trim())
   expect(restored).not.toContain(MEMORY_V1.trim())
+})
+
+// Wrongly counted as held, the bot goes on with outdated memory and nothing tells it.
+it('after an Orca restart, tells a compacted chat only what changed since the prompt it gets back', async () => {
+  const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
+  const first = '- 2026-11-02 Maya signs off releases'
+  const second = '- 2026-11-03 the staging port is 4100'
+  const next = async () => {
+    await waitForContextReceipt()
+    await chat.emitCompaction()
+    return chat.sendAndComplete(textMsg('After compaction'))
+  }
+  await chat.writeMemory(`${MEMORY_HEAD}${MEMORY_LONG}`)
+  await chat.sendAndComplete(textMsg('Start'))
+
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('After restart'))
+  const unchanged = await next()
+  expect(unchanged).toContain('Use the MEMORY.md in the system prompt')
+  expect(unchanged).not.toContain(MEMORY_V1.trim())
+
+  await chat.writeMemory(`${MEMORY_HEAD}${first}\n${MEMORY_LONG}`)
+  const changed = await next()
+  expect(changed).toContain(`Added: ${first}`)
+  expect(changed).not.toContain(MEMORY_V1.trim())
+
+  await waitForContextReceipt()
+  await chat.idleEvict()
+  await chat.writeMemory(`${MEMORY_HEAD}${second}\n${first}\n${MEMORY_LONG}`)
+  await chat.sendAndComplete(textMsg('Relaunched'))
+  expect(await next()).toContain('Use the MEMORY.md in the system prompt')
+})
+
+// A list of changes doesn't say which section, so the bot would deploy to the port of the other one.
+it.each(['live', 'restarted'] as const)(
+  'gives a compacted %s chat its whole memory when a section of it changed',
+  async (which) => {
+    const [first, second] = ['- the port is 4100', '- the port is 4200']
+    const memory = (production: string, staging: string) =>
+      `${MEMORY_LONG}\n## Production\n${production}\n\n## Staging\n${staging}\n`
+    const chat = await setupWiredBotChat({
+      retainedPrompt: 'launched',
+      memory: memory(first, second)
+    })
+    await chat.sendAndComplete(textMsg('Start'))
+    if (which === 'restarted') {
+      await chat.restartOrca()
+      await chat.sendAndComplete(textMsg('After restart'))
+    }
+    await waitForContextReceipt()
+    const swapped = memory(second, first)
+    await chat.writeMemory(swapped)
+    await chat.emitCompaction()
+    expect(await chat.sendAndComplete(textMsg('After compaction'))).toContain(swapped.trim())
+
+    await waitForContextReceipt()
+    const added = memory(first, `${second}\n- the port is 4300`)
+    await chat.writeMemory(added)
+    await chat.emitCompaction()
+    expect(await chat.sendAndComplete(textMsg('After the next'))).toContain(added.trim())
+  }
+)
+
+// Nothing proves which files an agent that ran on was started with, whatever the record says.
+it.each(['crash', 'clear', 'switch', 'rewind', 'older Orca'] as const)(
+  'gives an agent that ran on past an Orca restart its whole files after a compaction: %s',
+  async (happened) => {
+    const agent: { retainedPrompt: 'launched' | 'kept' } = { retainedPrompt: 'launched' }
+    let answering = true
+    const chat = await setupWiredBotChat(Object.assign(agent, { answers: () => answering }))
+    await chat.sendAndComplete(textMsg('Start'))
+    await waitForContextReceipt()
+    await chat.idleEvict()
+    const { store } = rig!
+    const { lease } = store.getRecord(SESSION)!
+    if (happened === 'clear') {
+      const operation = { callerKey: 'caller', operationId: 'clear-1' }
+      const done = { command: 'clear', phase: 'committed', state: 'completed' } as const
+      await store.commitOperationReceipt(
+        store.conversationReceipts.clear(
+          () => ({
+            sessionId: SESSION,
+            fence: lease.runtimeFence,
+            command: { ...done, ...operation },
+            now: HOST_TEST_NOW
+          }),
+          operation
+        )
+      )
+    } else if (happened === 'switch') {
+      for (const provider of ['codex', 'claude'] as const) {
+        const { accountHome } = store.getRecord(SESSION)!
+        await store.updateRecord(SESSION, {
+          kind: 'commit-provider-switch',
+          commit: { provider, accountHome, now: HOST_TEST_NOW }
+        })
+      }
+    } else if (happened === 'rewind') {
+      await store.updateRecord(SESSION, {
+        kind: 'rewind',
+        fence: lease.runtimeFence,
+        rewind: {
+          operationId: 'rewind-1',
+          callerKey: 'caller',
+          itemId: 'item-1',
+          expectedEpoch: 'epoch-1',
+          phase: 'completed'
+        }
+      })
+    }
+    await chat.writeMemory('- 2026-11-02 canary runs on Fridays\n')
+    if (happened === 'older Orca') {
+      // It starts agents without recording their files.
+      agent.retainedPrompt = 'kept'
+      await chat.sendAndComplete(textMsg('Started by the older Orca'))
+    } else {
+      answering = false
+      await chat.sendIntoCrash()
+    }
+    await chat.writeMemory(MEMORY_V1)
+    agent.retainedPrompt = 'kept'
+    answering = true
+    await chat.restartOrca()
+    await chat.sendAndComplete(textMsg('Reattached'))
+    if (happened !== 'older Orca') {
+      await chat.completeAfterCrash()
+    }
+    await waitForContextReceipt()
+    await chat.emitCompaction()
+    const next = await chat.sendAndComplete(textMsg('After compaction'))
+    expect(next).toContain(MEMORY_V1.trim())
+    expect(next).toContain(SOUL_V1.trim())
+  }
+)
+
+// That program ran without Orca's prompt, so the chat no longer has the bot's files.
+it('gives a chat its whole files again after a compaction another program ran', async () => {
+  const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
+  await chat.sendAndComplete(textMsg('Start'))
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('After restart'))
+  const transcriptPath = join(chat.homeDir, 'transcript.jsonl')
+  const rows = [
+    ...claudeTurn('0', null, 0, 'First', 'First reply'),
+    ...claudeTurn('1', 'd0', 10, 'Outside', 'Outside reply'),
+    claudeRow('c1', null, 20, {
+      logicalParentUuid: 'd1',
+      type: 'system',
+      subtype: 'compact_boundary',
+      content: 'Compacted',
+      compactMetadata: { trigger: 'auto', preTokens: 39_559 }
+    }),
+    ...claudeTurn('2', 'c1', 30, 'On', 'Yes')
+  ]
+  await writeFile(transcriptPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+  expect(
+    await catchUpClaudeTranscript({
+      sessionId: SESSION,
+      providerSessionId: TEST_PROVIDER,
+      leafUuid: 'a0',
+      claudeConfigDir: chat.homeDir,
+      transcriptPath,
+      skipEmptyCommit: true,
+      sink: rig!.providerEvents()
+    })
+  ).toBe(true)
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+  const next = await chat.sendAndComplete(textMsg('After the import'))
+  expect(next).toContain(MEMORY_V1.trim())
+  expect(next).toContain(SOUL_V1.trim())
 })
 
 it('does not let an in-flight turn taken receipt overwrite a compaction clear', async () => {

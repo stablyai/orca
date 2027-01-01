@@ -112,7 +112,7 @@ function stillEdited(
 }
 
 function ComputerRowSheets(
-  props: ComponentProps<typeof HostRowSheets> & { onAnswered: () => void }
+  props: ComponentProps<typeof HostRowSheets> & { shown: boolean; onAnswered: () => void }
 ) {
   const { asked, onAnswered, onOpenChange } = props
   const { hostId } = props.press
@@ -120,8 +120,9 @@ function ComputerRowSheets(
   const { client, state: connState } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState })
   const blocked = gates.compatVerdict.kind === 'blocked'
-  // Every reconnect asks again. Paused, not unmounted: a running delete keeps its prompt and its answer.
-  const held = blocked || gates.statusPending
+  // Every reconnect asks again: nothing new opens until it answers, but pausing what is up would lose a typed name.
+  // Paused, not unmounted: a running delete keeps its prompt and its answer.
+  const held = blocked || (gates.statusPending && !props.shown)
   const paused = props.paused || held
   const [mounted, setMounted] = useState(false)
   if (!mounted && client && !paused) {
@@ -145,7 +146,12 @@ function ComputerRowSheets(
   return mounted ? (
     <HostStatusGatesContext.Provider value={gates}>
       <Suspense fallback={null}>
-        <RowSheets {...props} paused={paused} onOpenChange={onShowChange} />
+        <RowSheets
+          {...props}
+          asked={asked && !gates.statusPending}
+          paused={paused}
+          onOpenChange={onShowChange}
+        />
       </Suspense>
     </HostStatusGatesContext.Provider>
   ) : null
@@ -222,6 +228,7 @@ export function useHomeWorkspaceSheets(
       key={press.hostId}
       press={press}
       asked={press === asked}
+      shown={open.includes(press.hostId)}
       paused={!showing || front !== press.hostId}
       bottomInset={bottomInset}
       onAnswered={onAnswered}

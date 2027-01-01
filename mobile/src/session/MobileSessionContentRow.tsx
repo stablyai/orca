@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useState, type RefObject } from 'react'
 import { Keyboard, View, Text, Pressable, type HostInstance } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
@@ -10,7 +10,6 @@ import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
-import { DEFAULT_TERMINAL_THEME } from '../terminal/terminal-webview-html/theme'
 import type { PendingNewTab } from './tabs/pending-new-tab'
 import { SessionPageStage } from './motion/SessionPageStage'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
@@ -55,10 +54,12 @@ export type MobileSessionContentRowController = Pick<
 // Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   controller,
+  columnRef,
   motion,
   connectionIssue
 }: {
   controller: MobileSessionContentRowController
+  columnRef: RefObject<HostInstance | null>
   motion: SessionPageMotion
   connectionIssue: boolean
 }) {
@@ -90,13 +91,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
       controller.bulkClose.activeMarkdownTab != null ||
       controller.selection.activeSessionTab?.type === 'terminal'
   )
-  const columnRef = useRef<HostInstance>(null)
   const setColumn = useCallback(
     (node: HostInstance | null) => {
       columnRef.current = node
       swipeOpensSidebar(node)
     },
-    [swipeOpensSidebar]
+    [columnRef, swipeOpensSidebar]
   )
   return (
     <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
@@ -192,13 +192,16 @@ function PendingTabPage({
   terminals: MobileSessionContentRowController['terminalState']['terminals']
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const theme = terminals[0]?.terminalTheme?.theme ?? DEFAULT_TERMINAL_THEME
+  // Until a terminal here has told the computer's colours, the page's own ground.
+  const ground = terminals[0]?.terminalTheme?.theme.background
   useEffect(() => Keyboard.dismiss(), [])
   return (
     <View
       style={[
         styles.pendingTabPage,
-        tab.type === 'terminal' && !tab.agentId && { backgroundColor: theme.background }
+        tab.type === 'terminal' &&
+          !tab.agentId &&
+          ground !== undefined && { backgroundColor: ground }
       ]}
       accessibilityState={{ busy: true }}
     />

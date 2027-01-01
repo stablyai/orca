@@ -37,6 +37,13 @@ function findTopLevelTables(lines: readonly string[]): PipeTable[] {
   return tables
 }
 
+/** Whether the text is one pipe table and nothing else, so that each line is a row. */
+export function isPipeTable(text: string): boolean {
+  const lines = text.split('\n')
+  const table = findTopLevelTables(lines).at(0)
+  return table?.start === 0 && table.end === lines.length
+}
+
 // Counted by hand: / {2,}\|/ is quadratic on a long run of spaces with no pipe after it.
 function countTrailingSpaces(cell: string): number {
   let count = 0

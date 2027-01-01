@@ -128,6 +128,7 @@ export function botChatJournal(
         return null
       }
       const { snapshot } = await journal.operationWindow({
+        caller: 'bot-chat-reads',
         latestTurns: 1,
         anchorsOnly: true,
         indexedOnly: true,
@@ -174,8 +175,12 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
     signal?.throwIfAborted()
     const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
     signal?.throwIfAborted()
-    return (await reads.operationWindow({ ...anchors, withoutToolOutput: true }, { signal }))
-      .snapshot
+    return (
+      await reads.operationWindow(
+        { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
+        { signal }
+      )
+    ).snapshot
   }
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.

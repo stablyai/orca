@@ -1,5 +1,6 @@
 import {
   botToolNameFrom,
+  botToolNameFromCommand,
   BotToolServerSchema,
   freeBotToolName,
   botToolInputError,
@@ -85,7 +86,7 @@ function readPastedServer(
     rest: [command, ...args]
   } = extractLeadingEnvAssignments(parsed.tokens)
   const input = {
-    name: botToolNameFrom([command, ...args].join(' ')),
+    name: botToolNameFromCommand([command, ...args]),
     command: command ?? '',
     args,
     env: Object.entries(env ?? {}).map(([key, value]) => ({ key, value }))

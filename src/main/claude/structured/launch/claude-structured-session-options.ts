@@ -163,7 +163,9 @@ export async function refreshClaudeStructuredSessionOptions(
   session: ClaudeSession,
   timeoutMs: number | undefined,
   current: () => boolean,
-  report: (options: StructuredAgentSessionLiveOptions) => void
+  report: (options: StructuredAgentSessionLiveOptions) => void,
+  /** Runs before the answer is recorded; it may count as a write of its own. */
+  onSettings?: (settings: unknown) => void
 ): Promise<void> {
   const sequence = session.optionMutationSequence
   const token = { pending: session.settingsObservation?.pending ?? false }
@@ -179,7 +181,8 @@ export async function refreshClaudeStructuredSessionOptions(
   ) {
     return
   }
-  observeClaudeSettingsReadback(session, settings, sequence)
+  onSettings?.(settings)
+  observeClaudeSettingsReadback(session, settings, session.optionMutationSequence)
   report(claudeStructuredSessionOptionsFrom(session, null))
 }
 

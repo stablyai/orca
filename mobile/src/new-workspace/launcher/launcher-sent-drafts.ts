@@ -19,6 +19,7 @@ const sentDraftsSchema = z.array(
     id: z.string(),
     at: z.number(),
     project: z.string().optional(),
+    place: z.string().optional(),
     prompt: z.string(),
     note: z.string(),
     attachments: z.string()
@@ -69,7 +70,7 @@ function joinAttachments(sent: string, current: string): string {
   }
 }
 
-function hasDraftContent(fields: Readonly<Record<string, string>>): boolean {
+export function hasDraftContent(fields: Readonly<Record<string, string>>): boolean {
   return Boolean(fields.prompt?.trim() || fields.note?.trim() || fields.attachments)
 }
 
@@ -89,6 +90,7 @@ function putBack(
   // A branch or issue means nothing in another project.
   if ((hasText || restorable) && sent.project && unused) {
     updateDurableDraftField(key, 'project', sent.project, hostId)
+    updateDurableDraftField(key, 'place', sent.place ?? '', hostId)
     restoredProjects.forEach((listener) => listener(key))
   }
   // Something typed since is kept after it.
@@ -111,12 +113,15 @@ export function sendLauncherDraft(
   row: DraftRow,
   text: LauncherDraftText,
   project = readDurableDraftFields(row.key).project,
-  source?: ComposerSourceState | null
+  source?: ComposerSourceState | null,
+  /** The workspace it starts in; empty for a new one. */
+  place?: string
 ): LauncherSend {
   const { key, hostId } = row
   const sent: SentDraft = {
     ...text,
     project,
+    place,
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
     at: Date.now()
   }
@@ -140,6 +145,7 @@ export function sendLauncherDraft(
   // A project picked after this point belongs to the next draft, even before typing.
   if (sent.project && !hasDraftContent(readDurableDraftFields(key))) {
     updateDurableDraftField(key, 'project', '', hostId)
+    updateDurableDraftField(key, 'place', '', hostId)
   }
   let finished = false
   return {

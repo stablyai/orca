@@ -217,6 +217,30 @@ describe('commitExchangedCloudSession', () => {
     expect(await revokedTokens()).toEqual(['a-token'])
   })
 
+  it('does not restore a temporary session when sign-out never reached the desktop', async () => {
+    clearOrcaCloudSession(profileId, userDataPath)
+    let retained: string | null = null
+    setSecretStore({
+      ...getSecretStore(),
+      isEncryptionAvailable: () => false,
+      encryptStringAsync: async () => {
+        throw new Error('no keyring')
+      },
+      sessionMemory: {
+        read: async () => retained,
+        write: async (_, value) => {
+          retained = value
+        },
+        delete: () => {}
+      }
+    })
+    expect((await commit(exchangeFor('user-b', 'b-token'))).status).toBe('committed')
+    expect(retained).toContain('b-token')
+    await signOutCurrentOrcaProfile(userDataPath)
+    expect(retained).toContain('b-token')
+    expect((await loadDesktopSession(profileId, userDataPath))?.status).toBe('missing')
+  })
+
   it('retains the rotation across a lost sealing reply without writing plaintext', async () => {
     const path = getOrcaCloudSessionPath(profileId, userDataPath)
     const original = readFileSync(path, 'utf8')

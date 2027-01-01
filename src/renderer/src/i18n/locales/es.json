@@ -2388,6 +2388,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este equipo",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} más",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Elige un proyecto para editar repositorios, secretos, hooks y valores predeterminados de los espacios de trabajo."
     },
@@ -5477,7 +5481,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub todavía está calculando el estado de merge de este pull request",
+              "a80132573b": "GitHub está comprobando si este pull request se puede fusionar. Actualiza para volver a comprobarlo.",
               "f958920f3a": "Verificando",
               "9bd983ce8f": "GitHub dice que este PR se puede fusionar, pero los checks siguen en ejecución",
               "4e2507176b": "Checks pendientes",
@@ -9253,9 +9257,9 @@
             "226d1e7773": "Progreso",
             "a702bc08d4": "Punto",
             "b4a7101fe1": "Círculo",
-            "1a9383112b": "Conductor Progress",
-            "caebe3c10f": "Conductor Review",
-            "895f381714": "Conductor Done",
+            "1a9383112b": "Conductor Progreso",
+            "caebe3c10f": "Conductor Revisión",
+            "895f381714": "Conductor Hecho",
             "caabd5ca85": "Zinc",
             "7adb43ecf0": "Rosa",
             "ddf25b6262": "Esmeralda",
@@ -25063,6 +25067,14 @@
       "movedProjectChat": {
         "text": "Este proyecto se movió al host {{distro}}, así que los chats nuevos empiezan allí.",
         "open": "Nuevo chat allí"
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "Se instala en un terminal.",
+        "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
+        "website": "Abre el sitio web de {{agent}}.",
+        "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
+        "checkCommand": "Revisa su Comando en Ajustes › Agentes"
       }
     },
     "tab": {

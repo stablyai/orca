@@ -23,6 +23,7 @@ import {
 } from '../../../../shared/plugins/appearance/plugin-theme-settings'
 import { normalizeTerminalDefaultShell } from '../../../../shared/shell/launch/terminal-default-shell'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
+import { getDefaultCommitMessageAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import { normalizeNativeChatShellEnvironmentVariables } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
@@ -48,11 +49,20 @@ import { normalizePausedAccounts } from '../../../../shared/settings/paused-acco
 import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
 import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
+import {
+  isActualPlainObject,
+  salvageLoadedAccountList,
+  salvageLoadedClaudeManagedAccount,
+  salvageLoadedCodexManagedAccount,
+  salvageLoadedVoiceSettings,
+  sanitizeStringRecord
+} from '#shared/settings/desktop-settings-value-checks'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
   terminal: PreparedLoadedTerminalSettings,
-  profile: PreparedLoadedProfileSettings
+  profile: PreparedLoadedProfileSettings,
+  markNeedsSave?: () => void
 ): PersistedState['settings'] {
   const {
     defaults,
@@ -61,6 +71,7 @@ export function normalizeLoadedGlobalSettings(
     migratedTerminalFontWeight,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
+    salvagedLegacyCommitMessageAi,
     migratedOptionAsAlt,
     migratedFloatingTerminalEnabled,
     migratedOsc52Clipboard,
@@ -93,11 +104,12 @@ export function normalizeLoadedGlobalSettings(
     normalizedSourceControlGroupOrder
   } = profile
   const pluginOwnedSettings = normalizePluginOwnedSettings(parsed.settings ?? {})
-  const voice = {
-    ...getDefaultVoiceSettings(),
-    ...parsed.settings?.voice,
-    ...migrateDictationShortcutMode(parsed.settings)
-  }
+  const strippedSettings = stripRetiredGlobalSettings(parsed.settings)
+  const salvaged = salvageLoadedSettingsCollections(
+    parsed.settings,
+    strippedSettings,
+    markNeedsSave
+  )
   const matchTerminalSidebarInputs = {
     pluginAppThemeLight: pluginOwnedSettings.pluginAppThemeLight,
     pluginAppThemeDark: pluginOwnedSettings.pluginAppThemeDark,
@@ -110,11 +122,14 @@ export function normalizeLoadedGlobalSettings(
     // Legacy stored booleans cannot distinguish opt-in from the old default; retain explicit true.
     ...normalizeLoadedWorkspaceDirSetting(
       {
-        ...stripRetiredGlobalSettings(parsed.settings),
+        ...strippedSettings,
         workspaceDirHistory: normalizeWorkspaceDirHistory(parsed.settings?.workspaceDirHistory)
       },
       defaults.settings
     ),
+    agentCmdOverrides: salvaged.agentCmdOverrides,
+    claudeManagedAccounts: salvaged.claudeManagedAccounts,
+    codexManagedAccounts: salvaged.codexManagedAccounts,
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
     defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
@@ -236,8 +251,8 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.automaticAccountSwitchingByProvider
     ),
     pausedAccounts: normalizePausedAccounts(parsed.settings?.pausedAccounts, {
-      claude: parsed.settings?.claudeManagedAccounts,
-      codex: parsed.settings?.codexManagedAccounts
+      claude: salvaged.claudeManagedAccounts,
+      codex: salvaged.codexManagedAccounts
     }),
     notifications: normalizedNotifications,
     sourceControlAi: migratedSourceControlAi,
@@ -246,17 +261,64 @@ export function normalizeLoadedGlobalSettings(
     // Refresh the legacy projection for rollback builds that still read commitMessageAi.
     commitMessageAi: projectSourceControlAiToLegacyCommitMessageAi(
       migratedSourceControlAi,
-      parsed.settings?.commitMessageAi ?? defaults.settings.commitMessageAi
+      salvagedLegacyCommitMessageAi
+        ? {
+            ...(defaults.settings.commitMessageAi ?? getDefaultCommitMessageAiSettings()),
+            ...salvagedLegacyCommitMessageAi
+          }
+        : defaults.settings.commitMessageAi
     ),
-    voice: { ...voice, sttModel: replaceRetiredSpeechModelId(voice.sttModel) },
+    voice: {
+      ...salvaged.voice,
+      sttModel: replaceRetiredSpeechModelId(salvaged.voice.sttModel)
+    },
     voiceDictationModeDefaultedToAuto: true
+  }
+}
+
+function salvageLoadedSettingsCollections(
+  settings: PersistedState['settings'] | undefined,
+  strippedSettings: Partial<PersistedState['settings']>,
+  markNeedsSave?: () => void
+) {
+  const rawAgentCmdOverrides: unknown = strippedSettings.agentCmdOverrides
+  const agentCmdOverrides = sanitizeStringRecord(rawAgentCmdOverrides)
+  const overridesRepaired =
+    rawAgentCmdOverrides !== undefined &&
+    (!isActualPlainObject(rawAgentCmdOverrides) ||
+      Object.keys(agentCmdOverrides).length !== Object.keys(rawAgentCmdOverrides).length)
+  const voice = salvageLoadedVoiceSettings(
+    settings?.voice,
+    getDefaultVoiceSettings(),
+    migrateDictationShortcutMode(settings)
+  )
+  const claude = salvageLoadedAccountList(
+    settings?.claudeManagedAccounts,
+    salvageLoadedClaudeManagedAccount
+  )
+  const codex = salvageLoadedAccountList(
+    settings?.codexManagedAccounts,
+    salvageLoadedCodexManagedAccount
+  )
+  if (overridesRepaired || voice.repaired || claude.repaired || codex.repaired) {
+    markNeedsSave?.()
+  }
+  return {
+    agentCmdOverrides,
+    voice: voice.voice,
+    claudeManagedAccounts: claude.accounts,
+    codexManagedAccounts: codex.accounts
   }
 }
 
 function migrateDictationShortcutMode(
   settings: PersistedState['settings'] | undefined
 ): Pick<VoiceSettings, 'dictationMode' | 'dictationHoldToRecord'> {
-  const stored: { dictationMode?: unknown; dictationHoldToRecord?: unknown } = settings?.voice ?? {}
+  const stored: { dictationMode?: unknown; dictationHoldToRecord?: unknown } = isActualPlainObject(
+    settings?.voice
+  )
+    ? settings.voice
+    : {}
   if (stored.dictationMode === 'hold') {
     return dictationShortcutModeSettings('hold')
   }

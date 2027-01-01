@@ -130,7 +130,7 @@ export function MobileTasksItemDetailPage({
   onOpenSubIssue: (child: LinearIssueChild) => void
   hasSubIssueOpen: boolean
   /** The sub-issues list with the page of the one tapped in it pushed over. */
-  overSubIssues: (list: ReactNode) => ReactNode
+  overSubIssues: (list: ReactNode, onBack: () => void) => ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -147,15 +147,16 @@ export function MobileTasksItemDetailPage({
   const barHeight = startWorkspaceBarHeight(model.insets.bottom)
   const { column, lift, scroll } = useCommentBoxOverKeyboard(barHeight, model.insets.bottom)
   const copyKey = mobileTaskCopyKey(item)
-  // Back closes an open checks or sub-issues list before it leaves the item.
-  useBackClaim(() => {
-    if (pager.page) {
+  // Back closes an open checks or sub-issues list before it leaves the item. One already closing counts as left.
+  const back = () => {
+    if (pager.page && !pager.swipe.current.closing) {
       pager.close()
     } else {
       onBack()
     }
     return true
-  })
+  }
+  useBackClaim(back)
   // The list's own line is under this page.
   const offlineLine = <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
   const main = (
@@ -204,7 +205,7 @@ export function MobileTasksItemDetailPage({
           leading={
             <NavBarButton
               icon={ChevronLeft}
-              onPress={pager.close}
+              onPress={back}
               accessibilityLabel={t('common.back', 'Back')}
             />
           }
@@ -231,7 +232,7 @@ export function MobileTasksItemDetailPage({
       fill
       pager={pager}
       main={main}
-      page={pager.page === 'subIssues' ? overSubIssues(subpage) : subpage}
+      page={pager.page === 'subIssues' ? overSubIssues(subpage, back) : subpage}
     />
   )
 }

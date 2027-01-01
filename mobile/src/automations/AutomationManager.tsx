@@ -41,6 +41,7 @@ import type { MobileAutomationRow, MobileAutomationRun } from './automation-repl
 import {
   automationDeleteWrite,
   automationRunWrite,
+  automationShowRead,
   automationUpdateWrite
 } from './automation-operations'
 import { automationUpdateParams, type AutomationDraft } from './automation-draft'
@@ -244,7 +245,29 @@ export function AutomationManager(props: {
           if (!prepared || !current()) {
             return null
           }
-          const params = automationUpdateParams(editing.automation.id, prepared, original, targets)
+          let currentPrecheck: Pick<MobileAutomationRow['automation'], 'precheck'> | undefined
+          if (
+            prepared.precheckCommand !== original.precheckCommand ||
+            prepared.precheckTimeout !== original.precheckTimeout
+          ) {
+            const reply = await automationShowRead.request(
+              client,
+              automationOwnedBy(editing),
+              ACTION_OPTIONS
+            )
+            currentPrecheck = automationShowRead.interpret(reply).automation
+          }
+          // The reread can outlive the editor; never write after its authority has moved on.
+          if (!current()) {
+            return null
+          }
+          const params = automationUpdateParams(
+            editing.automation.id,
+            prepared,
+            original,
+            targets,
+            currentPrecheck
+          )
           const result = automationUpdateWrite.interpret(
             await automationUpdateWrite.request(
               client,
@@ -294,7 +317,12 @@ export function AutomationManager(props: {
     <>
       {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
       <RouteOfflineBanner
-        host={{ name: props.hostName, client: props.client, online: catalog.connected }}
+        host={{
+          name: props.hostName,
+          client: props.client,
+          online: catalog.connected,
+          down: props.serverDown
+        }}
         hasData={catalog.loaded}
         // Runs have reads of their own.
         asOf={tab === 'runs' ? null : catalog.revision}

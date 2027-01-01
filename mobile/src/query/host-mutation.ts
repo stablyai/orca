@@ -207,7 +207,11 @@ export function useHostMutation<TVars, TResult>(
   const { hostId, client } = host
   const queryClient = useQueryClient()
   const state = useClientState(client)
-  const calmState = useCalmConnectionState(state, client?.getLastConnectedAt() ?? null)
+  // No client yet is no outage: counted as one, it would keep the action off for seconds after it comes.
+  const calmState = useCalmConnectionState(
+    client ? state : 'connected',
+    client?.getLastConnectedAt() ?? null
+  )
   // A write refused for being offline while the calm state still hid the drop.
   const [refusedOffline, setRefusedOffline] = useState(false)
   if (refusedOffline && state === 'connected') {

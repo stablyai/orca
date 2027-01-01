@@ -60,7 +60,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     data?.pr.prRepo,
     provider
   )
-  const resolving = useResolveInList(rowActions, commentActions.ready)
+  const resolving = useResolveInList(rowActions, commentActions.ready, groups)
   const drawn = groups.map(resolving.drawn)
   const isFolded = useIsFoldedComment(drawn)
   const unresolved = groups.filter(isUnresolvedThread)

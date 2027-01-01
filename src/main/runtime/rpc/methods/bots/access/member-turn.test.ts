@@ -283,6 +283,11 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   }
   expect(await removes({ bot: { ...bot, home: 'lea' } })).toBe(false)
   expect(await removes({ bot: { ...bot, home: 'ben' } })).toBe(true)
+  // Made in Slack by the login they linked; and one in their Home that is for somebody else.
+  const isFor = { kind: 'person', ...slack('U_LEA', 'lea').asker }
+  expect(await removes({ bot: { ...bot, isFor } })).toBe(false)
+  const bens = { ...isFor, userId: 'U_BEN', viaAccount: 'ben' }
+  expect(await removes({ bot: { ...bot, home: 'lea', isFor: bens } })).toBe(true)
   // Their own, moved to another bot.
   saved = { bot: { ...bot, home: 'lea' } }
   const moved = (botId: string) =>
@@ -300,6 +305,13 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   expect(await moved('other')).toBe(true)
   saved = { bot: { ...bot, botId: 'other', home: 'lea' } }
   expect(await moved('ranger')).toBe(true)
+  const pause = { id: 'a1', updates: { enabled: false } }
+  for (const theirs of [{ home: 'lea' }, { isFor }]) {
+    saved = { bot: { ...bot, ...theirs } }
+    expect(await refusedAutomation('automation.update', RANGER_THREAD, pause)).toBe(false)
+    saved = { bot: { ...bot, ...theirs, botId: 'other' } }
+    expect(await refusedAutomation('automation.update', RANGER_THREAD, pause)).toBe(true)
+  }
   saved = { bot: { ...bot, home: 'lea' } }
   const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
   expect(await removes(wait)).toBe(true)

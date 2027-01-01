@@ -5,7 +5,7 @@ import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
 import { resolveMobileHostedReviewPrefill as resolveMobilePrPrefill } from './mobile-hosted-review-service'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
-import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
+import { isBehindOnlyUpstream, displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 import {
   commitMobileHostedReviewStagedChanges,
   fastForwardMobileHostedReviewBranch,
@@ -298,7 +298,8 @@ export async function prepareMobileHostedReviewCreateIntent(
   for (let attempts = 0; attempts < 2; attempts++) {
     const remote = await applyMobileHostedReviewRemotePrerequisite(client, worktreeId, prefill, {
       ...input,
-      status: currentStatus
+      status: currentStatus,
+      pushLease: displayedPushLease(input.status?.upstreamStatus)
     })
     if (!remote.ok) {
       return { ...remote, committed: committed.committed, status: currentStatus }

@@ -50,6 +50,8 @@ export type MobileNativeChatSendIntent = {
   goal?: true
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
+  /** The skill picked to lead the text, which may share a mode command's name. */
+  skillOrigin?: string | null
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */
   usageLimitContinuationOfTurnItemId?: string
   /** A structured send's journal id, minted by the caller so it can be saved before the send leaves. */
@@ -84,6 +86,7 @@ export type MobileNativeChatOwnInputs = {
   skills: readonly AgentJournalSkillRef[]
   skillOrigin: string | null
   targetSelection?: StructuredAgentSessionTargetSelection
+  clientMessageId?: string
 }
 
 export type MobileNativeChatWriteOutcome = Exclude<MobileNativeChatSendOutcome, 'queued'>

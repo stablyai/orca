@@ -97,7 +97,6 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
     github ? threadCommentActions : undefined,
     github?.prRepo
   )
-  const sheet = controller.sheet
   // The tap named the file, so its title never waits for the review.
   const { openingTarget } = controller
   const named =
@@ -114,10 +113,6 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
       },
       t
     )
-  const selectedRange =
-    sheet?.kind === 'range'
-      ? { startLine: sheet.startLine, line: sheet.line }
-      : controller.lineSelection
   // A thread's Reply or row opens it over the diff, as the Comments page does.
   const threadPager = useOptionPager<'thread'>()
   const [openThread, setOpenThread] = useState<{ id: string; focusReply: boolean } | null>(null)
@@ -260,7 +255,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               staleCommentIds={controller.staleCommentIds}
               threadsByLine={controller.threadsByLine}
               threadActions={threadActions}
-              selectedRange={selectedRange}
+              selectedRange={controller.lineSelection}
               onSelectLines={controller.selectLines}
               onOpenThread={(id, focusReply) => {
                 setOpenThread({ id, focusReply })
@@ -279,9 +274,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 busyAction={controller.busyAction}
                 item={item}
                 selection={controller.lineSelection}
-                onComment={(range) =>
-                  controller.openNewNoteSheet({ kind: 'range', itemKey: item.key, ...range })
-                }
+                onComment={controller.commentOnLines}
                 onClearSelection={() => controller.selectLines(null)}
                 onMarkViewed={() => void controller.markReviewed()}
                 onStageAndOpenNext={controller.stageAndOpenNext}

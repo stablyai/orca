@@ -105,7 +105,8 @@ export async function discardUnpersistedPtySpawn(
         // Keep potentially live ownership as unverifiable until observed exit or successful cleanup.
         runtime?.parts.ptyHost.markPtyLivenessUnverifiable(
           result.id,
-          `discard shutdown failed: ${errorMessage(error)}`
+          `discard shutdown failed: ${errorMessage(error)}`,
+          result.incarnationId
         )
         return
       }

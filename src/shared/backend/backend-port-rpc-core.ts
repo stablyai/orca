@@ -76,6 +76,10 @@ export class BackendPortRpcCore {
     ]
   }
 
+  get connectionSignal(): AbortSignal {
+    return this.lifetime.signal
+  }
+
   get pendingCount(): number {
     return this.outgoing.pendingCount
   }

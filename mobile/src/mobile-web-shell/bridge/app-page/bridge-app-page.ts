@@ -38,6 +38,7 @@ const sentWorkspaceSchema = z.object({
     .optional(),
   computer: sentNameSchema.optional(),
   task: sentNameSchema.optional(),
+  thread: z.literal(true).optional(),
   leaving: z.literal(true).optional(),
   state: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('creating') }),
@@ -45,7 +46,9 @@ const sentWorkspaceSchema = z.object({
       kind: z.literal('ready'),
       worktreeId: sentNameSchema,
       name: sentNameSchema,
-      warning: sentNameSchema.optional()
+      warning: sentNameSchema.optional(),
+      paneKey: sentNameSchema.optional(),
+      expectedPeerFingerprint: sentNameSchema.optional()
     }),
     z.object({ kind: z.literal('failed'), message: sentNameSchema, uncertain: z.boolean() })
   ])

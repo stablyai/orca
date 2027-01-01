@@ -251,7 +251,6 @@ function Facts(
         placeholder={t('bots.memory.addPlaceholder', 'Remember something new…')}
         value={quickAdd}
         onChangeText={setQuickAdd}
-        editable={!props.disabled}
         returnKeyType="done"
         onSubmitEditing={() => void add()}
         style={styles.quickAdd}

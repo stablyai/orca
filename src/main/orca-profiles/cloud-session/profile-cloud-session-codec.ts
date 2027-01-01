@@ -34,7 +34,7 @@ export type PersistedPlaintextSession = {
   session: OrcaCloudSession
 }
 
-function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
+export function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
   if (
     !isPlainRecord(value) ||
     !isPlainRecord(value.capabilities) ||

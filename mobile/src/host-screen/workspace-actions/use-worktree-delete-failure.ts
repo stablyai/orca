@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
+import { lostWriteText } from '../../query/offline-refusal'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
-import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { HostScreenState } from '../use-host-screen-state'
 import type { WorktreeKeptCertainty } from './worktree-remove-request'
 
 export type WorktreeDeleteFailure = {
@@ -22,8 +23,7 @@ type DeleteFailureCause = Error | { code?: string; message: string } | undefined
 function deleteFailureReason(
   cause: DeleteFailureCause
 ): { hostUpdate: boolean; message: string } | null {
-  // A lost reply proves nothing: the host may have deleted it, so its listing decides.
-  if (cause === undefined || isRpcDeliveryUnknown(cause)) {
+  if (cause === undefined) {
     return null
   }
   const code = cause instanceof Error ? undefined : cause.code
@@ -45,16 +45,27 @@ function keptMessage(kept: WorktreeKeptCertainty): string {
 }
 
 /** Desktop's failure toast for a delete: held until dismissed, since a refreshed list proves nothing about why. */
-export function useWorktreeDeleteFailure(client: RpcClient | null) {
+export function useWorktreeDeleteFailure(
+  client: RpcClient | null,
+  { clientRef, setActionError }: Pick<HostScreenState, 'clientRef' | 'setActionError'>
+) {
   const [failure, setFailure] = useState<WorktreeDeleteFailure | null>(null)
   const reportDeleteFailure = useCallback(
     (desktopClient: RpcClient, item: Worktree, cause: DeleteFailureCause) => {
+      // It proves nothing: the host may have deleted it, so its listing decides and no failure is claimed.
+      const lost = lostWriteText(cause)
+      if (lost !== null) {
+        if (desktopClient === clientRef.current) {
+          setActionError(lost)
+        }
+        return
+      }
       const reason = deleteFailureReason(cause)
       if (reason !== null) {
         setFailure({ desktopClient, item, kept: false, ...reason })
       }
     },
-    []
+    [clientRef, setActionError]
   )
   const reportWorktreeKept = useCallback(
     (desktopClient: RpcClient, item: Worktree, kept: WorktreeKeptCertainty) =>

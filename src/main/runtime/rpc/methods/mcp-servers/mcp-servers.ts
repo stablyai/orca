@@ -45,6 +45,7 @@ import { addForCommandLine, peopleOnly, removeForCaller } from './mcp-servers-co
 import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from '../bots/tools/bots-tools'
 import { problemsClient } from '../problems-client'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { mcpServersOfPaste } from '../../../../mcp-servers/mcp-server-paste'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -113,26 +114,33 @@ export const MCP_SERVER_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerAdd,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.add']> =>
-      onHost(
-        context,
-        async () => {
-          if (!isPersonRpcCaller(context)) {
-            const added = await addForCommandLine(params, context)
-            return { ...changed(added[0]!), servers: added }
-          }
-          const given =
-            'config' in params
-              ? [resolveBotToolInput(params.config)]
-              : mcpServersOfPaste(params.source, params.name)
-          // A name the user gave is refused when taken; a paste's own names move to a free one.
-          const nameGiven = 'config' in params || (params.name !== undefined && given.length === 1)
-          const { workspaces, agentsOff } = params
-          const { signal } = context
-          const servers = await addMcpServers(given, { nameGiven, signal, workspaces, agentsOff })
-          return { ...changed(servers[0]), servers }
-        },
-        'written',
-        { approves: true }
+      rememberClientWrite('mcpServers.add', params.clientWriteId, context, () =>
+        onHost(
+          context,
+          async () => {
+            if (!isPersonRpcCaller(context)) {
+              const added = await addForCommandLine(params, context)
+              return { ...changed(added[0]!), servers: added }
+            }
+            const given =
+              'config' in params
+                ? [resolveBotToolInput(params.config)]
+                : mcpServersOfPaste(params.source, params.name)
+            // A name the user gave is refused when taken; a paste's own names move to a free one.
+            const nameGiven =
+              'config' in params || (params.name !== undefined && given.length === 1)
+            const servers = await addMcpServers(given, {
+              nameGiven,
+              // With a write id the caller can ask after a lost line, so the add outlives it.
+              signal: params.clientWriteId ? undefined : context.signal,
+              workspaces: params.workspaces,
+              agentsOff: params.agentsOff
+            })
+            return { ...changed(servers[0]), servers }
+          },
+          'written',
+          { approves: true }
+        )
       )
   }),
   defineMethod({

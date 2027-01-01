@@ -21,8 +21,9 @@ type RouteOfflineProps = {
   /** The computer kept it current until the drop. */
   live?: boolean
   resizesOnce?: boolean
-  /** The view's own host: a relayed server can be out while the paired desktop it rides stays connected. */
-  host?: { name: string; client: RpcClient | null; online: boolean }
+  /** The view's own host: a relayed server can be out while the paired desktop it rides stays connected.
+   *  `down`: known to be out, for a server that has no client then. */
+  host?: { name: string; client: RpcClient | null; online: boolean; down?: boolean }
 }
 
 /** The offline line over what a screen keeps while the computer its route is on is out. */
@@ -46,9 +47,11 @@ export function useRouteOffline({
   const inputs = useHostConnectionInputs(hostId)
   const routeHostName = useWorkspaceHostName(hostId)
   const link = useClientState(host?.client ?? null)
-  const connState = !host
+  // A screen has no client yet as it opens, which says nothing of the computer.
+  const unknown = !host?.client && !host?.online && !host?.down
+  const connState = unknown
     ? route.state
-    : host.online
+    : host?.online
       ? 'connected'
       : link === 'connected'
         ? 'disconnected'

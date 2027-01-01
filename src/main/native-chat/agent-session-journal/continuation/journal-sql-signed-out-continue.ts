@@ -177,9 +177,9 @@ function resolveSwitchedContinueRoot(
       ...(head.fence !== undefined && { fence: head.fence }),
       ...(head.cause !== 'signed-out' && {
         cause: head.cause,
-        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model }),
-        ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId })
+        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model })
       }),
+      ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
       ...noSubscriptionStop(state, head, ptr.turnItemId),
       ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
     }
@@ -291,6 +291,7 @@ export function readJournalSqlSignedOutContinue(
         signedOut: {
           at: head.at,
           ...(head.fence !== undefined ? { fence: head.fence } : {}),
+          ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
           ...noSubscriptionStop(state, head, prev.item.itemId)
         }
       }

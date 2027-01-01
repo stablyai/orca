@@ -337,7 +337,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'baseline',
     columnGap: spacing.sm
   },
-  label: { ...type.chatRow, flexShrink: 1, color: colors.textPrimary },
+  label: { ...type.chatRow, flexShrink: 1, minWidth: 0, color: colors.textPrimary },
   otherLabel: { color: colors.textSecondary },
   recommended: { ...type.rowSubtitle, color: colors.statusGreen },
   actions: {

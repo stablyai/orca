@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
+import { botToolLauncher, botToolLaunchTarget } from './bots/tools/bot-tool-launch-target'
 import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
@@ -277,7 +278,7 @@ function nameFromScriptPath(path: string): string {
 }
 
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
-export function botToolNameFrom(detail: string): string {
+export function botToolNameFrom(detail: string, fallback = 'tool'): string {
   let name: string
   try {
     name = meaningful(new URL(detail).hostname.split('.'))
@@ -293,7 +294,20 @@ export function botToolNameFrom(detail: string): string {
       name = meaningful(words) || meaningful([scope ?? ''])
     }
   }
-  return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
+  return BOT_TOOL_NAME_PATTERN.test(name) ? name : fallback
+}
+
+/** A short name for a start command, from its separate words so a quoted value stays whole. */
+export function botToolNameFromCommand(words: readonly string[]): string {
+  const launcher = botToolLauncher(words)
+  if (!launcher) {
+    return botToolNameFrom(words.join(' '))
+  }
+  if (launcher === 'cmd') {
+    return botToolNameFromCommand(words.slice(2))
+  }
+  const target = botToolLaunchTarget(words)
+  return target ? botToolNameFrom(`${launcher} ${target}`, launcher) : launcher
 }
 
 /** `name`, or the first of name-2, name-3… that nothing in `taken` uses. */

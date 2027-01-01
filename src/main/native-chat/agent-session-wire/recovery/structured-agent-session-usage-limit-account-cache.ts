@@ -238,6 +238,7 @@ export function timedQuota(
   }
   return {
     turnItemId: failure.turnItemId,
+    replyTurnItemId: cut.turnItemId,
     turnEndedAt: failure.at,
     fence: failure.fence,
     resetsAt: failure.resetsAt,

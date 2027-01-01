@@ -291,7 +291,9 @@ export function MobileSessionBotItemsHost({
     },
     []
   )
-  const online = connState === 'connected'
+  const connected = connState === 'connected'
+  // A drop the link heals by itself dims nothing and takes no field away.
+  const online = connected || presentedConnState === 'connected'
   const hostName =
     (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
@@ -314,6 +316,7 @@ export function MobileSessionBotItemsHost({
             shown={shown}
             routeBot={routeBot}
             client={client}
+            connected={connected}
             online={online}
             hostName={hostName}
             hostId={hostId}
@@ -355,6 +358,7 @@ export function MobileSessionBotItemsHost({
     botDraftBack,
     closePanel,
     client,
+    connected,
     online,
     hostName,
     worktreeId,

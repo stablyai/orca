@@ -87,6 +87,8 @@ export function createDesktopSharedHostsFixture(prefix: string) {
   let savedTestSwitch: string | undefined
 
   beforeEach(() => {
+    // Another file in this worker may have left its window broadcast behind.
+    setAllWindowBroadcaster(null)
     savedTestSwitch = process.env.ORCA_TEST_TEAM_SHARING
     delete process.env.ORCA_TEST_TEAM_SHARING
   })

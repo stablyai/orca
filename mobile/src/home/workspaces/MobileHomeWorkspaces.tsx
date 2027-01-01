@@ -1,6 +1,10 @@
 import { FolderGit2, Plus, ListFilter } from 'lucide-react-native'
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
+import { openListedBotGroup } from '../../bots/listed-bot-group'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { groupByChoices } from '../../host-screen/workspace-options/workspace-option-controls-copy'
@@ -79,6 +83,9 @@ export function MobileHomeWorkspaces(props: {
     search
   })
   const openMobileSession = useOpenMobileSession()
+  const queryClient = useQueryClient()
+  const { router } = data
+  const botRows = data.bots.rows
   const { computerOf } = listed
   const computerOfRow = useCallback((row: Worktree) => computerOf.get(row), [computerOf])
   const computerTitles = useMemo(
@@ -110,17 +117,30 @@ export function MobileHomeWorkspaces(props: {
       if (row.unread) {
         readOnArrival(data.allClients, hostId, row, onRowPatched)
       }
+      const executionHost = row.hostId?.startsWith('runtime:') ? row.hostId : undefined
+      // A group's folder has no tabs of its own: its room is what the row names.
+      const room = botRows.find(
+        (bot) =>
+          bot.kind === 'group' &&
+          bot.pairedHostId === hostId &&
+          bot.executionHost === (executionHost ?? LOCAL_EXECUTION_HOST_ID) &&
+          botHomeWorktreeId(bot.group) === row.worktreeId
+      )
+      if (room?.kind === 'group') {
+        openListedBotGroup(queryClient, router, room)
+        return
+      }
       openMobileSession({
         hostId,
         worktreeId: row.worktreeId,
         name: row.displayName.trim() || row.repo,
-        ...(row.hostId?.startsWith('runtime:') ? { executionHost: row.hostId } : {}),
+        ...(executionHost ? { executionHost } : {}),
         // This list spans computers, so Back returns here rather than to one computer's list.
         standalone: true,
         ...(paneKey ? { paneKey } : {})
       })
     },
-    [openMobileSession, data.allClients, onRowPatched]
+    [openMobileSession, botRows, data.allClients, onRowPatched, queryClient, router]
   )
   const press = useCallback(
     (row: Worktree, hostId: string | undefined, swiped: boolean) => {

@@ -4,6 +4,7 @@ export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'star-nag:hide',
   'automations:changed',
   'bots:changed',
+  'mobile:devicesChanged',
   'browser:session:profilesChanged',
   'runtime:orchestrationSessionWorkersChanged',
   'runtime:peerMailReturned',

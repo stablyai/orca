@@ -117,8 +117,10 @@ export function useHostWorktreeDelete(args: {
   state: HostScreenState
 }) {
   const { client, clientForRow, fetchWorktrees, onRowTaken, state } = args
-  const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } =
-    useWorktreeDeleteFailure(client)
+  const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } = useWorktreeDeleteFailure(
+    client,
+    state
+  )
   const reportUnreachable = useUnreachableReport(reportDeleteFailure)
   const {
     clientRef,
