@@ -26431,7 +26431,6 @@
       "noContext": "沒有可用於在新工作階段中繼續的上下文。",
       "agentDisabled": "{{agent}} 已在代理程式設定中停用。",
       "agentUnavailable": "未在此工作區主機上偵測到 {{agent}}。",
-      "sent": "已將工作階段上下文傳送到新的 {{agent}} 工作階段。",
       "deliveryFailed": "新的 {{agent}} 工作階段已啟動，但無法傳送上下文。",
       "deliveryUnconfirmed": "Orca 無法確認 {{agent}} 已收到工作階段上下文。請檢查新工作階段，如果其輸入為空，請自行貼上。",
       "copyPrompt": "複製提示詞",
