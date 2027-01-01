@@ -11,18 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.5.0 }
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y -qq busybox dash zsh ksh >/dev/null; mkdir -p /tmp/c ~/d; bad=0; bun lab/lock/print.ts linux-x64 ~/d/.install-lock /tmp/c
+          sudo apt-get install -y -qq busybox dash zsh ksh >/dev/null; mkdir -p /tmp/c /tmp/labd; bad=0; cp lab/lock/linux/* /tmp/c/
           dd if=/dev/zero of=/tmp/e.img bs=1M count=8 status=none; mkfs.ext4 -q -m 0 /tmp/e.img
           for fs in tmpfs ext4; do for sh in dash bash "busybox sh" ksh; do
-            if [ $fs = tmpfs ]; then sudo mount -t tmpfs -o size=256k,uid=$(id -u) tmpfs ~/d; else sudo mount -o loop /tmp/e.img ~/d; sudo chown $(id -u) ~/d; fi
-            echo "== $fs"; bash lab/lock/posix.sh ~/d /tmp/c $sh || bad=1; sudo umount ~/d; done; done; exit $bad
+            if [ $fs = tmpfs ]; then sudo mount -t tmpfs -o size=256k,uid=$(id -u) tmpfs /tmp/labd; else sudo mount -o loop /tmp/e.img /tmp/labd; sudo chown $(id -u) /tmp/labd; fi
+            echo "== $fs"; bash lab/lock/posix.sh /tmp/labd /tmp/c $sh || bad=1; sudo umount /tmp/labd; done; done; exit $bad
       - if: runner.os == 'macOS'
         run: |
-          mkdir -p /tmp/c; hdiutil create -size 4m -fs HFS+ -volname lab -attach /tmp/l.dmg >/dev/null; bad=0; bun lab/lock/print.ts darwin-arm64 /Volumes/lab/.install-lock /tmp/c
+          mkdir -p /tmp/c; hdiutil create -size 4m -fs HFS+ -volname lab -attach /tmp/l.dmg >/dev/null; bad=0; cp lab/lock/darwin/* /tmp/c/
           for sh in "/bin/sh" "/bin/bash" "/bin/zsh" "/bin/dash"; do bash lab/lock/posix.sh /Volumes/lab /tmp/c $sh || bad=1; done; exit $bad
       - if: runner.os == 'Windows'
-        run: mkdir -p out; bun lab/lock/print.ts win32-x64 'V:\slot\.install-lock' out; powershell.exe -NoProfile -ExecutionPolicy Bypass -File lab/lock/windows.ps1
+        run: mkdir -p out; cp lab/lock/win32/* out/; powershell.exe -NoProfile -ExecutionPolicy Bypass -File lab/lock/windows.ps1
