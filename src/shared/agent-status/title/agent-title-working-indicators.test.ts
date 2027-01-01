@@ -11,7 +11,9 @@ describe('clearWorkingIndicators', () => {
     ['Fix auth - \u{2328}\u{FE0F} Running shell command', 'Fix auth'],
     ['Fix auth - \u{2328} Running shell command (main)', 'Fix auth (main)'],
     ['Fix auth - \u{1F9ED} Planning', 'Fix auth'],
-    ['Fix auth - \u{1F4CB} Queued', 'Fix auth']
+    ['Fix auth - \u{1F4CB} Queued', 'Fix auth'],
+    ['Done: running claude tests - \u{23F3} Working', 'Done: running claude tests'],
+    ['\u{2726} - \u{23F3} Working', '']
   ])('clears Cursor working title %s to %s', (title, expected) => {
     expect(detectAgentStatusFromTitle(title)).toBe('working')
     const cleared = clearWorkingIndicators(title)
@@ -29,7 +31,8 @@ describe('clearWorkingIndicators', () => {
 
   it.each([
     ['Working | fix-bug | MCode', 'fix-bug | MCode'],
-    ['Working | Working | fix-bug | MCode', 'fix-bug | MCode']
+    ['Working | Working | fix-bug | MCode', 'fix-bug | MCode'],
+    ['Working |   Working | fix-bug | MCode', 'fix-bug | MCode']
   ])('clears MCode working title %s to %s', (title, expected) => {
     expect(detectAgentStatusFromTitle(title)).toBe('working')
     const cleared = clearWorkingIndicators(title)

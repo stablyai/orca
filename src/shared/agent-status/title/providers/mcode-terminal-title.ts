@@ -42,7 +42,7 @@ export function clearMCodeWorkingTitle(title: string): string | null {
   }
   let current = title.trim()
   while (mcodeTitleStatus(current) === 'working') {
-    current = current.slice(`Working${MCODE_TITLE_SEPARATOR}`.length)
+    current = current.slice(`Working${MCODE_TITLE_SEPARATOR}`.length).trimStart()
   }
   return current
 }
