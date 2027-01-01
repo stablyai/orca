@@ -285,7 +285,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
           }
         }}
         onInteractOutside={preventOutsideDismissWhenDirty(
-          () => !progress && folder.path.trim() !== ''
+          () => step !== 'results' && folder.path.trim() !== ''
         )}
         onEscapeKeyDown={(event) => {
           if (canBack) {
