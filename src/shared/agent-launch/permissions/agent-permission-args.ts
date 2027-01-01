@@ -93,7 +93,8 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   antigravity: ['-mode', '-dangerously-skip-permissions'],
   // Why: Kimi rejects --yolo (and its aliases) combined with --auto.
   kimi: ['-y', '--yolo', '--yes', '--auto-approve'],
-  copilot: COPILOT_PERMISSION_CARRIERS
+  copilot: COPILOT_PERMISSION_CARRIERS,
+  'sakana-code': ['--permission-mode']
 }
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: CODEX_LAUNCH_VALUE_OPTIONS,
@@ -103,7 +104,8 @@ const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   copilot: COPILOT_LAUNCH_VALUE_OPTIONS,
   pi: PI_LAUNCH_VALUE_OPTIONS,
   omp: OMP_LAUNCH_VALUE_OPTIONS,
-  opencode: OPENCODE_LAUNCH_VALUE_OPTIONS
+  opencode: OPENCODE_LAUNCH_VALUE_OPTIONS,
+  'sakana-code': ['--permission-mode']
 }
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,
