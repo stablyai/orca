@@ -89,7 +89,10 @@ export function readJournalSqlWorkState(
     commandAdmission: {
       promptPending: actionablePrompts.some((item) => item.sequence > floor),
       owesSend: owed.length > 0,
-      handoverOwesSend: owed.some(work.handingOver)
+      // A guarded send was compared with this conversation, so it must not change before handover.
+      handoverOwesSend: owed.some(
+        (send) => work.handingOver(send) || context.inputAttempt(send.clientMessageId).guarded
+      )
     },
     liveFence: work.liveFence,
     allowsObservation: work.allowsObservation(),

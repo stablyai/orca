@@ -33,7 +33,13 @@ import type { RpcResponse } from '../rpc/core'
 import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-stream-options'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
-import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
+import {
+  CHAT,
+  clearChat,
+  liveTurn,
+  rewindRefusalMessage,
+  writeTurn
+} from './agent-conversation-send-wait-turns.test-fixture'
 
 const ADDRESS = `orca_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
@@ -63,7 +69,7 @@ async function start(
     sessionId: CHAT,
     ...(agent === 'claude' ? { agent } : {}),
     ...(reportsEffort ? { reportsEffort } : {}),
-    ...(restartable ? { restartable } : {})
+    ...(restartable ? { restartable, rewind: async () => ({ ok: true as const }) } : {})
   })
   rig = current
   setStructuredAgentSessionHost(current.host)
@@ -742,16 +748,7 @@ it('ifConversation guards immediate, queued, manual, recovered, and moved sends 
   const { send, dispatch, agentWait, restart, rig: current } = await start('codex', undefined, true)
   const readToken = async () =>
     resultOf<AgentReadResult>(await dispatch('agent.read', { id: ADDRESS })).conversationToken!
-  const clear = async () => {
-    const env = current.envelope(
-      { command: 'clear' },
-      'agentSession.conversationCommand',
-      hostTestOperationId()
-    )
-    expect(
-      await current.host.conversationCommand(QUEUED_RIG_CALLER, { envelope: env, command: 'clear' })
-    ).toMatchObject({ ok: true })
-  }
+  const clear = async () => expect(await clearChat(current)).toMatchObject({ ok: true })
   const refusedWait = {
     status: 'refused',
     reason: 'conversation_changed',
@@ -861,6 +858,15 @@ it('ifConversation guards immediate, queued, manual, recovered, and moved sends 
     status: 'accepted',
     receipt: { requestId: REQUEST_A, chat: { operationId: okQueued.chat.operationId } }
   })
+
+  // A rewind right behind an accepted guarded send must not carry it into the rewound chat.
+  const racedReq = '9a5c2c97-f496-4417-a6d5-c2b3a4958ab7'
+  const raced = receiptOf(await send(racedReq, 'raced', { ifConversation: afterThirdClear }))
+  expect(await rewindRefusalMessage(current, liftId, raced.chat.epoch)).toBe(
+    'agent_session_rewind:busy'
+  )
+  await current.settleAccepted(raced.chat.operationId, 'turn-raced')
+  await writeTurn(current, raced.chat.operationId, 'turn-raced', 'completed', 'success')
 
   // Restart-recovered guarded send (`holdUnsent`) keeps its token and withdraws on resume after /clear.
   const requestRecover = '3a9c6c31-9e30-4eb1-a07f-6c5d4e3f2ab1'
