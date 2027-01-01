@@ -10,11 +10,9 @@ import {
   teammatesOf
 } from '../../../../../bots/team-share/bot-chat-shares'
 import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
-import {
-  isOwnerWork,
-  isWorkOf,
-  workPersonOfSession
-} from '../../../../../bots/team-share/work-person'
+import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
+import { chatWorkPerson } from '../../../../../bots/team-share/chat-work-person'
+import { isOwnerWork, isWorkOf } from '../../../../../bots/team-share/work-person'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 import { defineMethod, InvalidArgumentError } from '../../../core'
@@ -39,7 +37,8 @@ export const BOT_CHATS_SHARE_METHOD = defineMethod({
     }
     const chatId = createChatOrcaSessionIdResolver()(named)
     const share = { everyone, accountIds: [...new Set(accountIds)] }
-    const person = workPersonOfSession(runtime, chatId)
+    // Its stamp itself: `workPersonOfSession` calls every chat the owner's once no teammate is left.
+    const person = chatWorkPerson(readBotConversationActsFor(runtime, chatId))
     const teammate = actingTeammateOf(context)
     const isTheirs = teammate ? isWorkOf(person, teammate) : isOwnerWork(person)
     if (!isTheirs && (teammate || !narrowsChatShare(runtime, chatId, share))) {

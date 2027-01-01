@@ -218,7 +218,12 @@ const NamedChats = lazyZodSchema(() =>
   })
 )
 
-const NamedMessage = lazyZodSchema(() => z.looseObject({ messageId: z.string() }))
+const NamedMessages = lazyZodSchema(() =>
+  z.looseObject({
+    messageId: z.string().optional(),
+    batch: z.looseObject({ messageIds: z.array(z.string()) }).optional()
+  })
+)
 
 const NamedItem = lazyZodSchema(() => z.looseObject({ item: z.string() }))
 
@@ -246,11 +251,13 @@ const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
   'agentSession.setTargetSelection'
 ])
 
-/** The same, but for their own message still waiting in a chat shared with them. */
+/** The same, but for their own messages still waiting in a chat shared with them. */
 const MEMBERS_OWN_MESSAGE: ReadonlySet<string> = new Set([
   'agentSession.queuedMessageUpdate',
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessageMove',
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessagesSendAll',
   'agentSession.queuedMessageDelete'
 ])
 
@@ -338,18 +345,19 @@ function ownsChats(
   )
 }
 
-/** Whether the waiting message a call names is the caller's, in a chat they see. */
-async function isOwnWaitingMessage(
+/** Whether the waiting messages a call names are all the caller's, in a chat they see. */
+async function areOwnWaitingMessages(
   context: RpcContext,
   scope: BotShareCallerScope,
   chats: readonly string[],
   params: unknown
 ): Promise<boolean> {
-  const { messageId } = NamedMessage.safeParse(params).data ?? {}
+  const { messageId, batch } = NamedMessages.safeParse(params).data ?? {}
+  const messageIds = [...(messageId ? [messageId] : []), ...(batch?.messageIds ?? [])]
   const [sessionId] = chats
   const host = getStructuredAgentSessionHost()
   if (
-    !messageId ||
+    messageIds.length === 0 ||
     !sessionId ||
     !host ||
     !botShareReachesSession(context.runtime, scope, sessionId)
@@ -357,8 +365,13 @@ async function isOwnWaitingMessage(
     return false
   }
   const { journal } = await host.conversation(sessionId)
-  const typedBy = (await journal.queuedMessages.get(messageId))?.body.typedBy
-  return typedBy?.by === 'device' && typedBy.accountId === scope.accountId
+  for (const id of messageIds) {
+    const typedBy = (await journal.queuedMessages.get(id))?.body.typedBy
+    if (typedBy?.by !== 'device' || typedBy.accountId !== scope.accountId) {
+      return false
+    }
+  }
+  return true
 }
 
 async function namesItemOf(context: RpcContext, botId: string, params: unknown): Promise<boolean> {
@@ -382,7 +395,7 @@ async function holdMemberCall(
     onlyAnAdminMay(context, scope, { method, params }, chats) ||
     (MEMBERS_OWN_MESSAGE.has(method.name) &&
       !ownsChats(context, scope, chats) &&
-      !(await isOwnWaitingMessage(context, scope, chats, params)))
+      !(await areOwnWaitingMessages(context, scope, chats, params)))
   ) {
     return { refusal: 'member_refused' }
   }

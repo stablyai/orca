@@ -15,7 +15,7 @@ import { actingShareScopeOf } from './teammate-view-caller'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
-import { isChatSharedWith } from './bot-chat-shares'
+import { isInChatSharedWith } from './bot-chat-shares'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
@@ -169,7 +169,7 @@ export function botShareScopedView(
       !scope.viewsOwnerList &&
       (inScope ? inScope(sessionId) : botShareReachesSession(runtime, scope, sessionId)) &&
       (isWorkOf(workPersonOfSession(runtime, sessionId), { accountId: scope.accountId }) ||
-        isChatSharedWith(runtime, sessionId, scope.accountId)),
+        isInChatSharedWith(runtime, sessionId, scope.accountId)),
     'status.get': botShareStatus,
     'bots.linear.state': (state) => botShareLinearState(state, sharedBot()),
     'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),

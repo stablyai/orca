@@ -82,6 +82,8 @@ it('opens the chat to a Member while it is shared, and ends what they have open 
   expect(await send(provider === 'codex' ? 'claude' : 'codex')).toMatchObject(refusedAsMember)
 
   const watching = await mate.open('agentSession.subscribeStatus', null)
+  expect(watching.answers[0]).toMatchObject({ ok: true })
+  expect(watching.closed).toBe(false)
   expect(await shareAs(r, 'owner-desk', O, [])).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(watching.closed).toBe(true))
   expect(await seenByMate(r)).toEqual(nowhere)

@@ -161,13 +161,12 @@ async function withdrawMessagesOf(
  *  whose own person lost the bot is shared with nobody, so neither comes back with it. A bot missing
  *  from the list may only be switched off; a deleted one's go in `cleanupDeletedBotOrchestration`. */
 export async function endChatSharesOfFormerTeammates(runtime: OrcaRuntimeService): Promise<void> {
-  const shared =
-    runtime.parts.orchestration
-      .getExistingOrchestrationDb()
-      ?.botChatShares.listEveryBotChatShare() ?? []
-  for (const { botId, sessionId, share } of shared) {
+  const store = runtime.parts.orchestration.getExistingOrchestrationDb()?.botChatShares
+  for (const { botId, sessionId } of store?.listEveryBotChatShare() ?? []) {
+    // Read again: somebody may have taken it back while an earlier one was being ended.
+    const share = store?.listBotChatShares([sessionId]).get(sessionId)
     const bot = runtime.parts.bots.records.list().find(({ id }) => id === botId)
-    if (!bot) {
+    if (!bot || !share) {
       continue
     }
     const whose = chatWorkPerson(readBotConversationActsFor(runtime, sessionId))
