@@ -29,7 +29,7 @@ export function optionsAfterChangedConnection(
  * `owner-changed`: the tab still wants this file, but its host connected anew or its owner changed
  * during the read. The answer is not trusted, and nothing else starts another read.
  */
-export type EditorFileReadState = 'current' | 'superseded' | 'owner-changed'
+type EditorFileReadState = 'current' | 'superseded' | 'owner-changed'
 
 export function editorFileReadState(read: {
   isNewest: boolean

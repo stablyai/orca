@@ -15,6 +15,7 @@ import type {
 import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 import type { ProviderTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
+import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
@@ -72,7 +73,8 @@ const OPTION_TIMEOUT_MS = 15_000
 
 export type ZcodeSessionDeps = {
   sink: ProviderTimelineSink
-  eventSink: StructuredAgentSessionChildWorkProducer
+  eventSink: StructuredAgentSessionChildWorkProducer &
+    Pick<StructuredAgentSessionEventSink, 'bindReadingControl'>
   logger?: StructuredAgentSessionLogger
   onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
   onChildWorkEvidence: (
@@ -101,6 +103,7 @@ export class ZcodeStructuredSession {
   private readonly instructions?: ZcodeSessionInstructions
   private activeCompactCommand: StructuredAgentSessionCommandRun | null = null
   private subagentRefreshInFlight: Promise<void> | null = null
+  private unbindReadingControl?: () => void
   private readonly modeWrites = new ZcodeModeWriteQueue({
     isOpen: () =>
       Boolean(this._providerSessionId && this.lane && !this._rootExited && !this._closing),
@@ -215,6 +218,8 @@ export class ZcodeStructuredSession {
     if (this._closing || this._rootExited) {
       throw new Error('ZCode session closed while subscribing')
     }
+    // Startup replies must stay readable; journal pressure paces only later output.
+    this.unbindReadingControl = this.deps.eventSink.bindReadingControl?.(this.connection)
 
     const startupPermissionMode = resolveZcodeStartupPermissionMode(
       this.launch.permissionMode,
@@ -318,7 +323,7 @@ export class ZcodeStructuredSession {
     })
   }
 
-  async cancelTurn(): Promise<AgentSessionCancelOutcome> {
+  async cancelTurn(turnId?: string): Promise<AgentSessionCancelOutcome> {
     if (!this._providerSessionId || this._rootExited) {
       return { cancelled: false }
     }
@@ -348,7 +353,8 @@ export class ZcodeStructuredSession {
           { timeoutMs: 10_000 }
         )
       ])
-      return { cancelled: results.some((r) => r.status === 'fulfilled') }
+      const cancelled = results.some((r) => r.status === 'fulfilled')
+      return cancelled ? { cancelled: true, ...(turnId ? { turnId } : {}) } : { cancelled: false }
     } catch {
       return { cancelled: false }
     } finally {
@@ -478,6 +484,9 @@ export class ZcodeStructuredSession {
   private release(): Promise<void> {
     this.lane?.finish(true)
     this.lane = null
+    this.unbindReadingControl?.()
+    // A paused pipe would otherwise keep its unread output and descriptor after exit.
+    this.connection.resumeReading()
     return (this.released ??= this.launch.release?.() ?? Promise.resolve())
   }
 

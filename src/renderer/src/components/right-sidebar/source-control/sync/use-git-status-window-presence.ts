@@ -6,7 +6,9 @@ import type { GitStatusRefreshScheduler } from './git-status-refresh-scheduler'
 export function useGitStatusWindowPresence(
   schedulerRef: { readonly current: GitStatusRefreshScheduler | null },
   canFetch: boolean,
-  pollScope: string | null
+  pollScope: string | null,
+  // A rebuilt scheduler starts with safety polling off; reconcile again so it keeps polling.
+  schedulerRebuildKey?: unknown
 ): void {
   useEffect(() => {
     const reconcile = (catchUp: boolean): void => {
@@ -50,5 +52,5 @@ export function useGitStatusWindowPresence(
       window.removeEventListener('focus', handleWindowFocus)
       stopResume?.()
     }
-  }, [schedulerRef, canFetch, pollScope])
+  }, [schedulerRef, canFetch, pollScope, schedulerRebuildKey])
 }

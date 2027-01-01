@@ -125,7 +125,7 @@ export function mapScreenToBrowserPoint(
 /** Wheel distances in the browser's viewport before page zoom. */
 export type BrowserWheelDelta = { dx: number; dy: number }
 
-export function browserScreenToPageCssScale(
+function browserScreenToPageCssScale(
   geometry: BrowserFrameGeometry | null,
   zoomScale: number
 ): number | null {

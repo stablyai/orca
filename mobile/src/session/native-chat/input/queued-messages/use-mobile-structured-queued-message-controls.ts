@@ -10,15 +10,15 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { mapSettledWithConcurrency } from '../../../../../../src/shared/concurrency/map-with-concurrency'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
-} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import { queuedMessagesQueuePause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { queuedMessagesQueuePause } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { createWaitingAgentMailRows } from '#shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   createStatedFailureFacts,
   mobileQueuedMessageCards,
@@ -34,11 +34,11 @@ import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-ed
 import { useQueuedCommandStop, type CommandStopSource } from './use-mobile-queued-command-stop'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-import { clearAllTakes } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   createQueueBatchCardSource,
   type QueueBatchControl
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
 
 const CLEAR_DELETE_CONCURRENCY = 8
 
@@ -153,24 +153,6 @@ export function useMobileStructuredQueuedMessageControls(args: {
     submissions,
     t
   ])
-  const { begin: beginInlineEdit, editor } = useMobileStructuredQueuedEdit({
-    ...args,
-    enabled: args.enabled && args.editCapable === true,
-    messages: queuedMessages,
-    cards: allCards
-  })
-  // Agent mail waits in the queue card with the person's own messages; only its arrival is read
-  // out here, as the screen reader would otherwise miss a card that appears off focus.
-  const agentMailRowsOf = useMemo(() => createWaitingAgentMailRows(), [])
-  const waitingAgentMail = useMemo(
-    () => (args.transcriptShown ? agentMailRowsOf(queuedMessages, submissions) : NO_ROWS),
-    [agentMailRowsOf, args.transcriptShown, queuedMessages, submissions]
-  )
-  useMobileWaitingAgentMailArrivalAnnouncement(waitingAgentMail, {
-    key: args.sessionKey,
-    listening:
-      args.chatActive && args.transcriptShown && args.queueCurrent && queuedMessages !== null
-  })
   const resolved = useCallback(
     (accepted: boolean): boolean => {
       if (accepted) {
@@ -180,23 +162,6 @@ export function useMobileStructuredQueuedMessageControls(args: {
     },
     [onActionResolved]
   )
-  const send = useCallback(
-    async (messageId: string): Promise<boolean> =>
-      resolved(
-        (
-          await mutate('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
-            messageId
-          })
-        ).status === 'accepted'
-      ),
-    [mutate, resolved]
-  )
-  const sendAll = useMobileQueuedBatch(args, {
-    cards: allCards,
-    current: args.queueCurrent && args.enabled && orderedMessages === queuedMessages,
-    editing: editor !== undefined,
-    resolved
-  })
   const deleteQueued = useCallback(
     async (messageId: string, copied: boolean): Promise<boolean> => {
       const result = await mutate(
@@ -220,6 +185,42 @@ export function useMobileStructuredQueuedMessageControls(args: {
     (messageId: string) => deleteQueued(messageId, false),
     [deleteQueued]
   )
+  const { begin: beginInlineEdit, editor } = useMobileStructuredQueuedEdit({
+    ...args,
+    enabled: args.enabled && args.editCapable === true,
+    messages: queuedMessages,
+    cards: allCards,
+    remove: deleteDraft
+  })
+  // Agent mail waits in the queue card with the person's own messages; only its arrival is read
+  // out here, as the screen reader would otherwise miss a card that appears off focus.
+  const agentMailRowsOf = useMemo(() => createWaitingAgentMailRows(), [])
+  const waitingAgentMail = useMemo(
+    () => (args.transcriptShown ? agentMailRowsOf(queuedMessages, submissions) : NO_ROWS),
+    [agentMailRowsOf, args.transcriptShown, queuedMessages, submissions]
+  )
+  useMobileWaitingAgentMailArrivalAnnouncement(waitingAgentMail, {
+    key: args.sessionKey,
+    listening:
+      args.chatActive && args.transcriptShown && args.queueCurrent && queuedMessages !== null
+  })
+  const send = useCallback(
+    async (messageId: string): Promise<boolean> =>
+      resolved(
+        (
+          await mutate('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
+            messageId
+          })
+        ).status === 'accepted'
+      ),
+    [mutate, resolved]
+  )
+  const sendAll = useMobileQueuedBatch(args, {
+    cards: allCards,
+    current: args.queueCurrent && args.enabled && orderedMessages === queuedMessages,
+    editing: editor !== undefined,
+    resolved
+  })
   const clear = useCallback(
     async (messageIds: string[]): Promise<boolean> => {
       if (messageIds.length === 0) {

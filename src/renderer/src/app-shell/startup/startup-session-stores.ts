@@ -47,7 +47,10 @@ export function hydrateStartupSessionStores(
       actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
       actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
       actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
-      seedHydratedMainOwnedSessionBaselines(sessionRead.hydratedMainOwnedSessionsByHost)
+      seedHydratedMainOwnedSessionBaselines(
+        sessionRead.hydratedMainOwnedSessionsByHost,
+        useAppStore.getState()
+      )
       layoutStreams.startHydratedWorkspaceLayoutStreams()
     })
   )

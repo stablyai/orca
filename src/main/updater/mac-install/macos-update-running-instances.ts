@@ -41,7 +41,7 @@ export async function getMacUpdateRunningInstances(
   return parseMacUpdateRunningInstances(result.stdout, currentPid)
 }
 
-export function parseMacUpdateRunningInstances(listing: string, currentPid: number): number[] {
+function parseMacUpdateRunningInstances(listing: string, currentPid: number): number[] {
   const pids: unknown = JSON.parse(listing)
   if (
     !Array.isArray(pids) ||

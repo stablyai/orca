@@ -43,6 +43,7 @@ import {
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
 import {
+  isConnectorTripOpen,
   startConnectorTrip,
   waitConnectorTrip
 } from '../../../../../connector-cloud/connector-connect-trips'
@@ -238,7 +239,11 @@ export const BOT_TEAMS_METHODS = [
         return trip.ok ? { ok: true, value: { ...said, ...trip.value } } : trip
       })
       if (answer.ok) {
-        endSignInWithAccess(context, () => cancelConnectorConnect('teams', startedBy))
+        const { tripId } = answer.value
+        endSignInWithAccess(context, {
+          isOpen: () => isConnectorTripOpen(tripId),
+          end: () => cancelConnectorConnect('teams', startedBy)
+        })
       }
       return tripAnswer(context, answer)
     }
@@ -363,7 +368,8 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.people',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    // Gated on bots.teams-people.v1; older hosts refuse a phone here.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsPeople,
     handler: (
       { botId, companyId, query },
@@ -371,7 +377,7 @@ export const BOT_TEAMS_METHODS = [
     ): Promise<RpcResultByMethod['bots.teams.people']> =>
       lookUp(context, (client) => client.teamsPeople(botId, companyId, query))
   }),
-  // "It's me": links the person who pressed it in Teams to this Orca's own account.
+  // "Link Orca account": links the person who pressed it in Teams to this Orca's own account.
   defineMethod({
     name: 'bots.teams.linkMe',
     permission: 'accounts-admin',

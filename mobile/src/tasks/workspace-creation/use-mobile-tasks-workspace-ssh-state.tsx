@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import type { WorkspaceCreationModel } from './use-workspace-creation'
 import { taskRepoClient } from '../repositories/task-repo-host-routing'
-import { getDefaultSetupDecision } from '../../../../src/shared/workspace-setup/hooks/orca-hook-setup-config'
+import { getDefaultSetupDecision } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { readRepoHooksSetupCommand } from '../../new-workspace/creation/setup-hook-trust'
 import {
   pickWorkspaceAgent,

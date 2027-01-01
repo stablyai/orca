@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { ActivityThreadHoverCard } from '@/components/activity/thread-preview/activity-thread-hover-card'
+import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import type { SidebarThread } from '../thread-record'
 import { threadAgentStatus, type ThreadMark } from './thread-mark'
 import type { useThreadRowFacts } from './thread-row-facts'
@@ -15,6 +16,7 @@ const MARK_TEXT_CLASS: Record<ThreadMark, string> = {
   limited: 'text-agent-question-text',
   done: 'text-status-success',
   unread: 'text-muted-foreground',
+  woke: 'text-foreground',
   failed: 'text-destructive',
   unverifiable: 'text-status-warning-text',
   unconfirmed: 'text-status-warning-text',
@@ -35,14 +37,14 @@ function statusClassName(thread: SidebarThread, mark: ThreadMark | undefined): s
 /** Activity's thread card, in the words of the row it opens from. */
 export function ThreadHoverCard({
   thread,
-  facts: { title, workspace, agent, status, mark },
+  facts: { title, forked, workspace, elsewhere, agent, status, mark },
   suppressed,
   children
 }: {
   thread: SidebarThread
   facts: Pick<
     ReturnType<typeof useThreadRowFacts>,
-    'title' | 'workspace' | 'agent' | 'status' | 'mark'
+    'title' | 'forked' | 'workspace' | 'elsewhere' | 'agent' | 'status' | 'mark'
   >
   suppressed: boolean
   children: ReactElement
@@ -51,13 +53,15 @@ export function ThreadHoverCard({
     <ActivityThreadHoverCard
       thread={thread}
       facts={{
-        title,
+        title: forked ? <ForkMarkedName name={title} /> : title,
         workspace,
+        elsewhere,
         agent,
         agentIcon: <ThreadAgentIcon thread={thread} />,
         status,
         statusClassName: statusClassName(thread, mark),
-        statusMark: mark ? <ThreadMarkGlyph mark={mark} /> : null
+        // The row already shows the working spinner right beside the card.
+        statusMark: mark && mark !== 'working' ? <ThreadMarkGlyph mark={mark} /> : null
       }}
       // The row itself opens the thread there.
       canJumpToWorkspace={false}

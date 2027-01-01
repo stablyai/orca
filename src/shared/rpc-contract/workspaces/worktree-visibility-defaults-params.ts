@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { EXTERNAL_WORKTREE_VISIBILITIES } from '../../repository/repo-types'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
@@ -8,7 +9,7 @@ import {
 export const WorktreeVisibilityDefaultsUpdate = lazyZodSchema(() =>
   z
     .object({
-      external: z.enum(['hide', 'show']).optional(),
+      external: z.enum(EXTERNAL_WORKTREE_VISIBILITIES).optional(),
       customSources: z
         .unknown()
         .transform((value) => normalizeCustomWorktreeVisibilitySources(value))

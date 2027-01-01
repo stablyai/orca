@@ -234,7 +234,7 @@ export function NativeChatStructuredSessionStatus(props: {
         elsewhere={elsewhere}
         onOpenElsewhere={elsewhereOpen}
         incomplete={backgroundTasks.incomplete}
-        unavailable={!feed.available}
+        unavailable={!feed.available && !feed.retryingInitialStartup}
         tasks={backgroundTasks.tasks}
         settledTasks={backgroundTasks.settledTasks}
         {...(childViews ? { childViews, childRowContext } : {})}
@@ -270,6 +270,7 @@ export function NativeChatStructuredSessionStatus(props: {
         <Suspense fallback={null}>
           <WorkerDockProviderDetailsDialog
             row={shownDetails.row}
+            childViews={childViews}
             opener={shownDetails.opener}
             openerPane={shownDetails.pane}
             sessionId={props.sessionId}

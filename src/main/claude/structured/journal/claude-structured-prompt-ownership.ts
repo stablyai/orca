@@ -20,7 +20,7 @@ import {
 } from '../permissions/claude-prompt-registry'
 import { CLAUDE_STOP_GRACE_MS } from '../turns/claude-request-end-wait'
 import { askKeptBypassLeavingPlan } from '../../relay/claude-kept-permission'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
 type AnswerInput = Parameters<StructuredAgentSessionAdapter['answerPrompt']>[0]
@@ -50,11 +50,19 @@ function cancelClaudeConversation(
   onDispatchSettledLate: ClaudeLateDispatchSettlement | undefined
 ): Promise<AgentSessionCancelOutcome> {
   const acquisitionGeneration = session.acquisitionGeneration
-  const isCurrent = async (): Promise<boolean> =>
-    sessions.get(request.sessionId) === session &&
-    session.fence === request.fence &&
-    session.acquisitionGeneration === acquisitionGeneration &&
-    ((await claudeLiveTurnId(session, request)) !== null || session.dispatchWaiters.length > 0)
+  const isCurrent = async (): Promise<boolean> => {
+    const current =
+      sessions.get(request.sessionId) === session &&
+      session.fence === request.fence &&
+      session.acquisitionGeneration === acquisitionGeneration &&
+      ((await claudeLiveTurnId(session, request)) !== null || session.dispatchWaiters.length > 0)
+    const commandTurnId = session.translator?.commandTurnId
+    // Suppress compaction reporting when the interrupted command ends.
+    if (current && commandTurnId) {
+      session.translator?.commandInterruptRequested(commandTurnId)
+    }
+    return current
+  }
   return cancelClaudeTurn(
     session,
     timeoutMs,

@@ -1,7 +1,7 @@
 import { type ComponentProps, useState } from 'react'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
@@ -92,7 +92,6 @@ export function useAccountsPaneResetActions(
     liveCodexLimits ?? EMPTY_CODEX_LIMITS,
     scopeEnvironmentId,
     remoteHostSnapshot,
-    codexSectionShown,
     codexSectionShown && hostResetAllowed && localSelectionMatchesLive && liveCodexLimits !== null
   )
 

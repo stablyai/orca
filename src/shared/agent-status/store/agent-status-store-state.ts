@@ -112,7 +112,7 @@ function hasMatchingFence(child: AgentChildWorkRecord, alias: AgentChildWorkAlia
 type Lookup<V> = { get(key: string): V | undefined; has(key: string): boolean }
 
 /** What one record's validity depends on besides itself. */
-export type AgentStatusStoreRecordLookups = {
+type AgentStatusStoreRecordLookups = {
   revision: number
   parents: Lookup<AgentStatusParentRecord>
   children: Lookup<AgentChildWorkRecord>
@@ -186,7 +186,7 @@ export function storedTombstoneIsValid(
 }
 
 /** Every invariant over the whole store: for snapshot restore, and the oracle mutations are held to. */
-export function validateAgentStatusStoreState(state: AgentStatusStoreState): boolean {
+function validateAgentStatusStoreState(state: AgentStatusStoreState): boolean {
   if (state.tombstones.size > AGENT_STATUS_STORE_TOMBSTONE_LIMIT) {
     return false
   }

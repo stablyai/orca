@@ -1,16 +1,25 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
-import { withBotShareInvites, withBotShareRenewed } from '#shared/bots/sharing/bot-team-shares'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import {
+  botShareUnemailed,
+  withBotShareInvites,
+  withBotShareRenewed,
+  type BotShare
+} from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
+  BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend
 } from '#shared/rpc-contract/bots-team-shares-params'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
-import { removeBotShare } from '../../../../../bots/team-share/bot-share-access'
+import { renewedTeamShareId } from '../../../../../bots/team-share/team-offers'
+import { endBotShare } from '../../../../../bots/team-share/end-bot-share'
 import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
@@ -27,13 +36,15 @@ function sharerOnly(context: RpcContext): void {
 
 // All of one press, for everyone in it: over before a paired computer gives up on the call (15 s).
 const PRESS_LIMIT_MS = 12_000
+// By share id: a press that meets another's send takes its result, never a second email.
+const sending = new Map<string, Promise<boolean>>()
 
 /** Emails each invite the cloud has by now, once, and marks each as it goes out. The rest wait for
  *  Resend; the share reaches them in Orca either way. */
 async function emailInvites(
   context: RpcContext,
   bot: Bot,
-  invites: readonly { shareId: string; email: string }[]
+  invites: readonly BotShare[]
 ): Promise<{ bot: Bot; emailed: string[] }> {
   const { records } = context.runtime.parts.bots
   const cloud = context.runtime.parts.bots.getConnectorCloud()
@@ -62,15 +73,30 @@ async function emailInvites(
       console.warn('[bots] invite email not sent', { step: 'share', reason: 'not-ready' })
       continue
     }
+    // Another press sent its first email meanwhile.
+    if (botShareUnemailed(invite) && !botShareUnemailed(share)) {
+      emailed.push(invite.shareId)
+      continue
+    }
     const email = {
       to: invite.email,
       agentName: bot.name,
       ...(mascot ? { mascot } : {}),
       requestId: `${invite.shareId}-${pressedAt}`
     }
-    if (await sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)) {
+    let send = sending.get(invite.shareId)
+    if (!send) {
+      send = sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)
+      sending.set(invite.shareId, send)
+      // Held until the mark is final: a change already under way can save over it.
+      void send
+        .then((sent) =>
+          sent ? records.shareEmailed(bot.id, invite.shareId, Date.now()) : undefined
+        )
+        .finally(() => sending.delete(invite.shareId))
+    }
+    if (await waitForPromiseWithSignal(send, limit).catch(() => false)) {
       emailed.push(invite.shareId)
-      void records.shareEmailed(bot.id, invite.shareId, Date.now())
     }
   }
   return { bot: records.list().find((entry) => entry.id === bot.id) ?? bot, emailed }
@@ -111,23 +137,32 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesResend,
-    handler: async ({ botId, shareId }, context) => {
+    handler: async ({ botId, shareId, emailOnly }, context) => {
       sharerOnly(context)
       const saved = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
-      if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
-        const bot = await context.runtime.parts.bots.records.update(botId, (current) => ({
+      const declined = invite?.kind === 'account' && invite.declinedAt !== undefined
+      if (saved && declined && !emailOnly) {
+        const { records } = context.runtime.parts.bots
+        const renewedId = isTeamShareId(shareId)
+          ? renewedTeamShareId(records.shareRoles.offeringTeam(botId), invite.accountId)
+          : randomUUID()
+        const bot = await records.update(botId, (current) => ({
           shares: [
             ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
-              shareId: randomUUID(),
+              shareId: renewedId,
               addedAt: Date.now()
             }))
           ]
         }))
         return { bot, emailed: false }
       }
-      if (!saved || invite?.kind !== 'invite') {
+      // An account that answered, or was mailed, has nothing left to resend.
+      const settled =
+        declined ||
+        (invite?.kind === 'account' && (invite.acceptedAt !== undefined || !invite.unemailed))
+      if (!saved || !invite || settled) {
         throw new InvalidArgumentError('That invite is no longer on the share list.')
       }
       const { bot, emailed } = await emailInvites(context, saved, [invite])
@@ -142,37 +177,33 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const bot = await removeBotShare(
-        {
-          update: (id, edit) => context.runtime.parts.bots.records.update(id, edit),
-          devices: context.runtime.parts.host.botShareDevices,
-          automations: {
-            list: () => context.runtime.parts.commands.automations.listForScope().automations,
-            pause: async (ids) => {
-              const results = await context.runtime.parts.commands.automations.updateMany(
-                ids.map((id) => ({ id, updates: { enabled: false } }))
-              )
-              for (const result of results) {
-                if ('error' in result) {
-                  console.warn('[bots] could not pause a removed teammate’s automation', {
-                    botId,
-                    automationId: result.id
-                  })
-                }
-              }
-            }
-          }
-        },
-        botId,
-        shareId
-      )
-      await context.runtime.parts.workspaceRemoval.teammateWorkspaceEnding.endUnshared()
+      const { shareRoles } = context.runtime.parts.bots.records
+      if (isTeamShareId(shareId) && (shareRoles.teamOf(botId) || !shareRoles.readable())) {
+        throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
+      }
+      const bot = await endBotShare(context.runtime, botId, shareId)
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,
         deviceId: context.pairedDeviceId ?? null
       })
       return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.everyone',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotTeamSharesEveryone,
+    // `on` turns it on or off for `team`; `refresh` reads the team first. everyone: null with no team.
+    handler: async ({ botId, on, team, refresh }, context) => {
+      sharerOnly(context)
+      const { botTeamEveryone } = context.runtime.parts.bots
+      if (on !== undefined && team) {
+        await botTeamEveryone?.set(botId, team, on)
+      }
+      return { everyone: (await botTeamEveryone?.view(botId, refresh === true)) ?? null }
     }
   })
 ]

@@ -1,12 +1,12 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
-import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 import type { EmulatorTabsHost } from './emulator-tabs'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 
-export type EmulatorHostSettings = Pick<
+type EmulatorHostSettings = Pick<
   GlobalSettings,
   | 'mobileEmulatorEnabled'
   | 'mobileEmulatorDefaultDeviceUdid'
@@ -73,28 +73,28 @@ export function createRuntimeEmulatorCommandHost(
     ownerWindowKeyForWorkspace: deps.ownerWindowKeyForWorkspace,
     getEmulatorTabs: deps.getEmulatorTabs,
     notifyEmulatorAutoAttach: (worktreeId, info, openTab, split) => {
-      const notify = deps.getNotifier()?.emulatorAutoAttach
-      if (!notify) {
+      const notifier = deps.getNotifier()
+      if (!notifier) {
         return false
       }
-      notify(worktreeId, info, openTab, split)
+      notifier.emulatorAutoAttach(worktreeId, info, openTab, split)
       return true
     },
     ...(deps.onConnectionClosed ? { onConnectionClosed: deps.onConnectionClosed } : {}),
     notifyEmulatorPaneFocus: (worktreeId) => {
-      const notify = deps.getNotifier()?.emulatorPaneFocus
-      if (!notify) {
+      const notifier = deps.getNotifier()
+      if (!notifier) {
         return false
       }
-      notify(worktreeId)
+      notifier.emulatorPaneFocus(worktreeId)
       return true
     },
     notifyEmulatorSessionEnded: (worktreeId, deviceUdid, deviceStopped) => {
-      const notify = deps.getNotifier()?.emulatorSessionEnded
-      if (!notify) {
+      const notifier = deps.getNotifier()
+      if (!notifier) {
         return false
       }
-      notify(worktreeId, deviceUdid, deviceStopped)
+      notifier.emulatorSessionEnded(worktreeId, deviceUdid, deviceStopped)
       return true
     },
     getSettings: () => deps.getStore().getSettings(),

@@ -1,4 +1,5 @@
 import type { ITheme } from '@xterm/xterm'
+import { HEX_COLOR_RE } from '../color/color-validation'
 import type { GlobalSettings } from '../settings/global-settings-types'
 
 export type TerminalColorOverrides = {
@@ -73,15 +74,29 @@ export function hasTerminalColorOverrides(
   )
 }
 
-/** Cleared fields stay undefined in memory until reload; they must not blank the theme's color. */
+const UNFINISHED_HEX_RE = /^#(?![0-9a-f]{3,4}$|[0-9a-f]{6}$|[0-9a-f]{8}$)/i
+
+/** The color typed into a field, with the "#" it may lack; null while it is not one yet (`#f`). */
+export function paintableColor(text: string): string | null {
+  // Why trim: a padded " #1e1e2e" breaks the opacity math downstream.
+  const trimmed = text.trim()
+  const color = HEX_COLOR_RE.test(trimmed) ? `#${trimmed.replace('#', '')}` : trimmed
+  const paintable =
+    typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      ? CSS.supports('color', color)
+      : color !== '' && !UNFINISHED_HEX_RE.test(color)
+  return paintable ? color : null
+}
+
+/** Cleared and half-typed fields must not blank the theme's color. */
 export function withTerminalColorOverrides(
   theme: ITheme,
   overrides: TerminalColorOverrides | undefined
 ): ITheme {
-  // Why: the hex field stores pasted text verbatim; a padded " #1e1e2e" breaks the opacity math downstream.
-  const painted = Object.entries(overrides ?? {}).flatMap(([key, value]) =>
-    typeof value === 'string' && value.trim().length > 0 ? [[key, value.trim()]] : []
-  )
+  const painted = Object.entries(overrides ?? {}).flatMap(([key, value]) => {
+    const color = typeof value === 'string' ? paintableColor(value) : null
+    return color === null ? [] : [[key, color]]
+  })
   return painted.length === 0 ? theme : { ...theme, ...Object.fromEntries(painted) }
 }
 

@@ -4,7 +4,7 @@ import { inspectConductorConfig } from './setup-script-import-conductor'
 import { inspectCopilotSetupStepsConfig } from './setup-script-import-copilot-setup-steps'
 import { inspectCursorEnvironmentConfig } from './setup-script-import-cursor-environment'
 import { inspectDevcontainerConfig } from './setup-script-import-devcontainer'
-import { parseJsonObject } from './setup-script-import-parsers'
+import { parseJsoncObject, parseJsonObject } from './setup-script-import-parsers'
 import { inspectPackageManagerSetupCandidate } from './setup-script-package-manager-suggestion'
 import type { SetupScriptImportProvider } from './setup-script-import-providers'
 import {
@@ -118,7 +118,7 @@ async function inspectCmuxConfig(
   readFile: SetupScriptImportFileRead
 ): Promise<SetupScriptImportCandidate | null> {
   for (const configPath of CMUX_CONFIG_PATHS) {
-    const config = parseJsonObject(await readFile(configPath))
+    const config = parseJsoncObject(await readFile(configPath))
     const candidate = config ? buildCmuxSetupCandidate(configPath, config) : null
     if (candidate) {
       return candidate

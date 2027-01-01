@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { NavBarButton, NavBarButtonGroup } from '../../components/nav-bar/NavBarButton'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -65,11 +65,13 @@ export function ShellWaitingChrome({
           pointerEvents="box-none"
           style={[styles.floatingBack, { top: insets.top + spacing.sm }]}
         >
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('common.back', 'Back')}
-            onPress={onBackToHosts}
-          />
+          <NavBarButtonGroup>
+            <NavBarButton
+              icon={ChevronLeft}
+              accessibilityLabel={t('common.back', 'Back')}
+              onPress={onBackToHosts}
+            />
+          </NavBarButtonGroup>
         </View>
       ) : null}
       <View style={styles.centered}>{children}</View>

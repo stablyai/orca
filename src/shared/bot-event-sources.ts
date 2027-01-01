@@ -12,6 +12,7 @@ import { isGoogleTrigger } from './automation-google-triggers'
 import type { Automation } from './automations/automation-definition'
 import type { Bot } from './bot-types'
 import { quotePosixDoubleQuotedUnlessPlain } from './shell/launch/shell-argument-quoting'
+import { botIsInTeams } from './connectors/chat-app-registry'
 import { CONNECTOR_SOURCE_NAMES } from './connectors/external-conversation-link'
 import {
   hostNotSignedIn,
@@ -24,7 +25,12 @@ import {
 // cloudSignedOut: the bot's host isn't signed in to Orca Cloud (orcaCloudNeedsSignIn), so nothing
 // reaches it through Orca Cloud.
 export type BotConnectors = Pick<Bot, 'name'> &
-  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'larkApps' | 'telegramBots'>> & {
+  Partial<
+    Pick<
+      Bot,
+      'slack' | 'github' | 'linear' | 'google' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+    >
+  > & {
     webhooks?: boolean
     cloudSignedOut?: boolean
     /** Its host is a headless Orca server by this name, whose signed-out copy names it; null on a
@@ -36,6 +42,8 @@ export type BotConnectors = Pick<Bot, 'name'> &
     githubWorkflows?: boolean
     /** Its host's Orca Cloud sends github.ci_finished (`triggers.ci_finished`). */
     githubCiFinished?: boolean
+    /** Its host's Orca Cloud sends events of Teams (`triggers.teams`); absent where nobody asked. */
+    teamsEvents?: boolean
   }
 
 type EventRule = Pick<AutomationEventTrigger, 'source' | 'event'>
@@ -48,6 +56,7 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     slack: bot.slack,
     github: bot.github,
     linear: bot.linear,
+    teams: bot.teamsEvents !== false && botIsInTeams(bot),
     lark: Boolean(bot.larkApps?.length),
     telegram: Boolean(bot.telegramBots?.length),
     webhook: bot.webhooks === true,
@@ -87,7 +96,7 @@ function connectorNames(
     : (names[0] ?? '')
 }
 
-/** The rules whose events come through Orca Cloud: Slack, GitHub, Linear and webhooks. */
+/** The rules whose events come through Orca Cloud: Slack, GitHub, Linear, Teams and webhooks. */
 export function cloudEventRules<Rule extends EventRule>(triggers: readonly Rule[]): Rule[] {
   return triggers.filter(
     (rule) =>
@@ -106,7 +115,8 @@ function cloudEventNames(rules: readonly EventRule[]): string {
 }
 
 function signedOutRefusal(bot: BotConnectors, rules: readonly EventRule[]): string {
-  const offer = rules[0].source === 'webhook' ? 'webhook' : rules[0].source
+  // Signed out, any offer shows the Sign in line; there is none for Teams.
+  const offer = rules[0].source === 'teams' ? 'webhook' : rules[0].source
   return withServerSignInSteps(
     [
       `${hostNotSignedIn(bot.signInServer)}, and ${cloudEventNames(rules)} reach ${bot.name} through Orca Cloud, so nothing was saved.`,
@@ -210,7 +220,7 @@ export function wontFireNote(bot: BotConnectors, triggers: readonly EventRule[])
   return reasons.length > 0 ? `won't fire: ${reasons.join('; ')}` : null
 }
 
-/** A bot automation's event sources its bot has no connector for; null when it hears them all or
+/** A bot automation's event sources its bot has no connector for; null when an event can still start it or
  *  the bot is not listed (deleted, or another host's). `scheduled`: its schedule still runs it. */
 export function automationUnheardSources<B extends BotConnectors & Pick<Bot, 'id'>>(
   automation: Pick<Automation, 'dtstart'> & {
@@ -226,8 +236,10 @@ export function automationUnheardSources<B extends BotConnectors & Pick<Bot, 'id
   }
   // As in wontFireNote: a list that doesn't say whether the cloud takes webhooks lets them fire.
   const heard = { ...bot, webhooks: bot.webhooks ?? true }
-  const sources = [
-    ...new Set(unheardEventTriggers(heard, automation.on ?? []).map((t) => t.source))
-  ]
-  return sources.length > 0 ? { bot, sources, scheduled: hasAutomationSchedule(automation) } : null
+  const rules = automation.on ?? []
+  const unheard = unheardEventTriggers(heard, rules)
+  const sources = [...new Set(unheard.map((t) => t.source))]
+  return sources.length > 0 && unheard.length === rules.length
+    ? { bot, sources, scheduled: hasAutomationSchedule(automation) }
+    : null
 }

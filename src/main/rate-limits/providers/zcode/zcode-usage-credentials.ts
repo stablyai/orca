@@ -7,8 +7,8 @@ import {
   localZcodeCredentialHost,
   type ZcodeCredentialHost
 } from '../../../zcode/zcode-v2-plan-credentials'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { asPlainRecord } from '../../../../shared/validation/plain-record'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const SUPPORTED_HOSTS = new Set(['api.z.ai', 'open.bigmodel.cn', 'dev.bigmodel.cn'])
 const CREDENTIAL_IDENTITY_KEY = randomBytes(32)

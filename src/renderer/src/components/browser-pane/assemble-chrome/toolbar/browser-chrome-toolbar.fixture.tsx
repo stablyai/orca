@@ -3,7 +3,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import { DocPreviewOverflowMenu } from '../../workspace-doc/doc-preview-overflow-menu'
 import { BrowserChromeToolbar } from './browser-chrome-toolbar'
-import type { GrabIntent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { GrabIntent } from '#shared/browser/element-grab/browser-grab-types'
 
 const noop = (): void => {}
 

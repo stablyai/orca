@@ -4,9 +4,9 @@ import {
 } from './structured-agent-session-fresh-input-admission'
 import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
 import {
   awaitToolsRefresh,
@@ -121,7 +121,8 @@ export async function beginStructuredAgentSessionInputHandover(
           startKey = next.clientMessageId
         ) =>
           failedStructuredAgentSessionInputContinuation(
-            session.journal,
+            session,
+            next.clientMessageId,
             failureTextContext,
             cause,
             fence,

@@ -36,7 +36,7 @@ export function effectiveAgentEffort(
 
 /** The effort a saved pick runs under its saved model: one the model's row in a finished saved listing
  *  lacks gives way to the model's default (Cursor's chat spelling of a level counts as it). Pi clamps
- *  instead; unlisted, unprobed or unverified models keep the pick. */
+ *  instead; unlisted, unprobed or unverified models keep the pick. `standIn` is that default. */
 export function savedEffectiveEffort(
   { model, effort }: { model?: string; effort?: string },
   agent: string,
@@ -44,15 +44,20 @@ export function savedEffectiveEffort(
     inventory,
     listedModelIds
   }: { inventory: AgentSessionModelCatalogResult; listedModelIds?: readonly string[] }
-): string | undefined {
+): { effort?: string; standIn?: string } {
   const row =
     model && listedModelIds && inventory.origin !== 'unknown' && agent !== 'pi'
       ? listedModelDescribing(inventory.models, listedModelIds, model)
       : undefined
   const levels = agentSessionEffortLevels(row)
   if (!effort || !levels) {
-    return effort
+    return { effort }
   }
   const spelled = agent === 'cursor' ? CURSOR_CHAT_EFFORT_IDS.get(effort) : undefined
-  return levels.has(effort) || (spelled !== undefined && levels.has(spelled)) ? effort : undefined
+  if (levels.has(effort) || (spelled !== undefined && levels.has(spelled))) {
+    return { effort }
+  }
+  const standIn = row?.defaultEffort
+  // Models run 'none' (reasoning off) without listing it, so no default stands in for it.
+  return standIn && effort !== 'none' && levels.has(standIn) ? { standIn } : {}
 }

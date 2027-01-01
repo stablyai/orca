@@ -27,7 +27,7 @@ type Engine = {
 }
 type Katex = { renderToString(tex: string, options: KatexOptions): string }
 /** Sanitized SVG; throws a PeleError, whose message is safe to show as text, for source it can't draw. */
-export type MermaidRenderer = (source: string, idPrefix: string) => DrawnSvg
+type MermaidRenderer = (source: string, idPrefix: string) => DrawnSvg
 
 const RENDER_OPTIONS = {
   // System faces only: an expanded or exported diagram can't load the app's web font.

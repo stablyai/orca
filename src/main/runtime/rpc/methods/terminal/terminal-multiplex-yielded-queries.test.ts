@@ -4,7 +4,7 @@ import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
-} from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../../pty/delivery/pty-hidden-delivery-gate'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'

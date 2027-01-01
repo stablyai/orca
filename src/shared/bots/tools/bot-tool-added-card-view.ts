@@ -10,7 +10,7 @@ export const BOT_TOOL_ADDED_CARD_COPY = {
 
 export type BotToolAddedCardSay = BotCardSay<keyof typeof BOT_TOOL_ADDED_CARD_COPY>
 
-export type BotToolAddedCardView = {
+type BotToolAddedCardView = {
   /** The words before the tool's name: Added, or Removed once the bot no longer has it. */
   lead: string
   /** After the name while it is on the bot: its subtitle and sign-in line. */

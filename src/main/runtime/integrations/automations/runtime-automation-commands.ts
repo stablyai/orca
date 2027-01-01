@@ -1,3 +1,4 @@
+import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
 import type { AutomationsChangedPayload } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationOwnerPrecondition,
@@ -33,7 +34,7 @@ type DeferredAutomationScheduler = Pick<AutomationService, 'externalProbePriorit
   load(): Promise<unknown>
 }
 
-export type RuntimeAutomationCommandsHost = {
+type RuntimeAutomationCommandsHost = {
   controller: RuntimeAutomationController
   store: Pick<RuntimeStore, 'automationChangeSelector'> | null
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void
@@ -233,11 +234,12 @@ export class RuntimeAutomationCommands {
   runNow(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition,
-    startedBy?: AutomationRunStarter
+    startedBy?: AutomationRunStarter,
+    beforeRun?: BeforeManualRun
   ): Promise<AutomationRun> {
     return this.withProbePriority(async () => {
       await this.loadDeferredScheduler()
-      return this.host.controller.runNow(id, expectedOwner, startedBy)
+      return this.host.controller.runNow(id, expectedOwner, startedBy, beforeRun)
     })
   }
 

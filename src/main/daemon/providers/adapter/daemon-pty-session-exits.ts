@@ -5,6 +5,7 @@ import {
   type TerminalExitCause
 } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
+import { isSystemSessionEnding } from '../../../host/system-session-ending'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkpoint-scheduler'
@@ -43,6 +44,18 @@ function isUnrequestedExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>
 function isCleanExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
   const reported = cause ?? resolveUnreportedExitCause(code)
   return reported.kind === 'exited' && reported.exitCode === 0
+}
+
+/**
+ * DBG_TERMINATE_PROCESS: Windows ends console programs with it at shutdown, restart and sign-out,
+ * seconds before it tells Orca. Ctrl+C gives 0xC000013A.
+ */
+const WINDOWS_SESSION_END_EXIT_CODE = 0x40010004
+
+function isHostGoingDown(exit: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
+  return (
+    isHostShuttingDown() || isSystemSessionEnding() || exit.code === WINDOWS_SESSION_END_EXIT_CODE
+  )
 }
 
 /** Settles sessions that ended on their own: state first, then everyone listening. */
@@ -119,8 +132,9 @@ export class DaemonPtySessionExits {
       return
     }
     // A clean exit is nearly always the user's own, so it closes at once instead of asking systemd.
-    if (isHostShuttingDown() || isCleanExit(exit) || !this.parts.readHostStopping) {
-      finish(isHostShuttingDown())
+    const isGoingDown = isHostGoingDown(exit)
+    if (isGoingDown || isCleanExit(exit) || !this.parts.readHostStopping) {
+      finish(isGoingDown)
       return
     }
     const claimExit = this.holdExit(sessionId, exit)
@@ -151,6 +165,11 @@ export class DaemonPtySessionExits {
     wslDistro: string,
     exitAt: number
   ): Promise<void> {
+    // Asking a WSL that Windows is stopping takes seconds, and it may still list the distro.
+    if (isUnrequestedExit(exit) && isHostGoingDown(exit)) {
+      this.finishObservedExit(sessionId, exit)
+      return
+    }
     const claimExit = this.holdExit(sessionId, exit)
     const verdict = await classifyWslPaneExit(
       wslDistro,
@@ -170,6 +189,11 @@ export class DaemonPtySessionExits {
       { verdict, code: exit.code, probeMs }
     )
     if (!claimExit()) {
+      return
+    }
+    // Windows may have said so while WSL was asked.
+    if (isUnrequestedExit(exit) && isHostGoingDown(exit)) {
+      this.finishObservedExit(sessionId, exit)
       return
     }
     if (verdict !== 'lost' && verdict !== 'rebooted') {

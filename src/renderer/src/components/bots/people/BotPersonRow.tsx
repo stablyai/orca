@@ -19,10 +19,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
   teamSharePersonName,
+  teamShareResendable,
   teamShareWaitingStatus,
   type TeamSharePerson
 } from '../team-share/bot-team-share-people'
@@ -45,22 +47,21 @@ export function WaitingPersonRow({
     destructive: true,
     onSelect: () => list.onRemove(person)
   }
-  const ask: PersonAction | null =
-    person.kind === 'invite'
+  const ask: PersonAction | null = teamShareResendable(person)
+    ? {
+        key: 'resend',
+        label: t('bots.teamShare.resendInvite', 'Resend invite'),
+        icon: <Mail />,
+        onSelect: () => list.onResend(person)
+      }
+    : declined
       ? {
-          key: 'resend',
-          label: t('bots.teamShare.resendInvite', 'Resend invite'),
-          icon: <Mail />,
-          onSelect: () => list.onResend(person)
+          key: 'share-again',
+          label: t('bots.teamShare.shareAgain', 'Share again'),
+          icon: <UserPlus />,
+          onSelect: () => void list.onShareAgain(person)
         }
-      : declined
-        ? {
-            key: 'share-again',
-            label: t('bots.teamShare.shareAgain', 'Share again'),
-            icon: <UserPlus />,
-            onSelect: () => void list.onShareAgain(person)
-          }
-        : null
+      : null
   return (
     <PersonRow
       rowKey={person.key}
@@ -75,12 +76,12 @@ export function WaitingPersonRow({
       status={{ label: teamShareWaitingStatus(person, t), tone: declined ? 'warning' : 'neutral' }}
       onOpen={null}
       muted
-      actions={ask ? [ask, remove] : [remove]}
+      actions={[...(ask ? [ask] : []), ...(isTeamShareId(person.key) ? [] : [remove])]}
     />
   )
 }
 
-export type PersonAction = {
+type PersonAction = {
   key: string
   label: string
   icon: React.ReactNode
@@ -97,7 +98,7 @@ export function PersonRow({
   selected = false,
   muted = false,
   fresh = false,
-  changedAt = 0,
+  lastActiveAt = 0,
   onOpen,
   actions
 }: {
@@ -109,7 +110,7 @@ export function PersonRow({
   selected?: boolean
   muted?: boolean
   fresh?: boolean
-  changedAt?: number
+  lastActiveAt?: number
   onOpen: (() => void) | null
   actions: readonly PersonAction[]
 }): React.JSX.Element {
@@ -147,9 +148,9 @@ export function PersonRow({
               className="size-1.5 shrink-0 rounded-full bg-foreground"
             />
           ) : null}
-          {changedAt > 0 ? (
+          {lastActiveAt > 0 ? (
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {formatUiShortTimeAgo(changedAt, intlLocale)}
+              {formatUiShortTimeAgo(lastActiveAt, intlLocale)}
             </span>
           ) : null}
           {actions.length > 0 ? (

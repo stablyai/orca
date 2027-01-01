@@ -21,7 +21,7 @@ type RequestMessage = Extract<BridgeClientMessage, { type: 'request' }>
 // Suppress cancelled requests’ late replies so an id the page abandoned cannot receive an old answer.
 type PendingRequest = { live: boolean; retire?: () => void }
 
-export type BridgeHostRequestDeps = {
+type BridgeHostRequestDeps = {
   client: RpcClient
   isIdTaken: (id: string) => boolean
   sendReply: (id: string, payload: RpcResponse) => void
@@ -60,7 +60,7 @@ export class BridgeHostRequests {
     return true
   }
 
-  // Replay the exact argument arity for the golden recorder. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
+  // Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
   private forward(message: RequestMessage, record: PendingRequest): Promise<RpcResponse> {
     const { client } = this.deps
     if (isBridgeNativeMethod(message.method)) {
@@ -82,12 +82,7 @@ export class BridgeHostRequests {
     if (message.method === 'status.get' && params === undefined && message.envelope === undefined) {
       return sendHostStatusRead(client, options)
     }
-    if (options !== undefined) {
-      return client.sendRequest(message.method, params, options)
-    }
-    return 'params' in message
-      ? client.sendRequest(message.method, params)
-      : client.sendRequest(message.method)
+    return client.sendRequest(message.method, params, options)
   }
 
   private async forwardExact(

@@ -18,7 +18,7 @@ const VISIBLE = /(?!\p{Default_Ignorable_Code_Point})[^\p{M}\s]/u
 const visibleName = (name: string | undefined) => shownConnectorName(name)?.match(VISIBLE)?.input
 
 /** The name Telegram gives a forward's first writer or channel: a label only, never a sender. */
-export function forwardedFromName(msg: TelegramMessage): string | undefined {
+function forwardedFromName(msg: TelegramMessage): string | undefined {
   const from = msg.forward_origin
   const user = from?.sender_user
   const chat = from?.sender_chat ?? from?.chat

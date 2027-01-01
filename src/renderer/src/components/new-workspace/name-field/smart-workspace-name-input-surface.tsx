@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorkspaceEmojiPickerButton } from '@/components/workspace-emoji/WorkspaceEmojiPickerButton'
-import { isBlockingJiraUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import { isBlockingLinearUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
+import { isBlockingJiraUrlIntent } from '#shared/new-workspace/smart-workspace-source-results'
+import { isBlockingLinearUrlIntent } from '#shared/new-workspace/smart-workspace-linear-intent'
 import { handleSmartWorkspaceNameKeyDown } from './smart-workspace-name-keyboard'
 import { isComposerFieldToFieldFocus } from './smart-workspace-source-popover-focus'
 import { cn } from '@/lib/class-names'
@@ -68,6 +68,19 @@ export function renderSmartWorkspaceNameInput(
     }
   }
 
+  const clearSelectedSource = (): void => {
+    if (controller.startPage) {
+      clearOnPage()
+      return
+    }
+    onClearSelectedSource()
+    cancelLocalInputFocusFrame()
+    localInputFocusFrameRef.current = requestAnimationFrame(() => {
+      localInputFocusFrameRef.current = null
+      localInputRef.current?.focus({ preventScroll: true })
+    })
+  }
+
   if (selectedSource) {
     return (
       <div
@@ -87,16 +100,7 @@ export function renderSmartWorkspaceNameInput(
             !event.altKey
           ) {
             event.preventDefault()
-            if (controller.startPage) {
-              clearOnPage()
-              return
-            }
-            onClearSelectedSource()
-            cancelLocalInputFocusFrame()
-            localInputFocusFrameRef.current = requestAnimationFrame(() => {
-              localInputFocusFrameRef.current = null
-              localInputRef.current?.focus({ preventScroll: true })
-            })
+            clearSelectedSource()
             return
           }
           if (
@@ -162,7 +166,7 @@ export function renderSmartWorkspaceNameInput(
               variant="ghost"
               size="icon-xs"
               tabIndex={-1}
-              onClick={controller.startPage ? clearOnPage : onClearSelectedSource}
+              onClick={clearSelectedSource}
               className="size-6 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
               aria-label={t(
                 'auto.components.new.workspace.SmartWorkspaceNameField.7199ff19c7',

@@ -4,23 +4,25 @@ import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ConversationPanel } from '@/components/github/ConversationPanel'
 import {
   resolvePullRequestRepo,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
+import { getCheckCounts } from '@/components/github/pr-check-counts'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubAssignableUser,
   GitHubPRFile
-} from '../../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import { pullRequestFileTotal } from '#shared/github/pull-requests/pull-request-file-total'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import {
   patchCachedPRChecks,
@@ -31,7 +33,6 @@ import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/check
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'
 import { PRFilesLoading } from '../files/files-loading'
-import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
 
 // Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
 const PRFilesCombinedDiffViewer = lazyWithPreload(
@@ -105,7 +106,7 @@ export function PullRequestPageTabs({
 }): React.JSX.Element {
   const t = useTranslate()
   React.useEffect(() => PRFilesCombinedDiffViewer.preload(), [])
-  const brokenChecksCount = getBrokenChecks(checks).length
+  const failingCount = getCheckCounts(checks).failing
   const hasFiles = files.length > 0
   const fileTotal = pullRequestFileTotal(files.length, details?.item.changedFiles)
   const prRepo = React.useMemo(
@@ -115,7 +116,11 @@ export function PullRequestPageTabs({
   return (
     <Tabs
       value={tab}
-      onValueChange={(value) => onTabChange(value as ItemDialogTab)}
+      onValueChange={(value) => {
+        if (value === 'conversation' || value === 'checks' || value === 'files') {
+          onTabChange(value)
+        }
+      }}
       className="flex h-full min-h-0 flex-col gap-0"
     >
       {/* Why: stays mounted across tabs so one polite status covers a sustained cold read. */}
@@ -138,15 +143,15 @@ export function PullRequestPageTabs({
           <TabsTrigger value="checks">
             <ListChecks className="size-3.5" />
             {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
-            {brokenChecksCount > 0 ? (
+            {failingCount > 0 ? (
               <span className="ml-1 rounded-full bg-destructive/15 px-1.5 text-2xs text-destructive">
                 {/* Why: the tint alone says these are failures; spell it out for assistive tech. */}
-                <span aria-hidden="true">{brokenChecksCount}</span>
+                <span aria-hidden="true">{failingCount}</span>
                 <span className="sr-only">
                   {t(
                     'auto.components.PullRequestPage.statusChecksFailing',
                     '{{count}} checks failing',
-                    { count: brokenChecksCount, defaultValue_one: '{{count}} check failing' }
+                    { count: failingCount, defaultValue_one: '{{count}} check failing' }
                   )}
                 </span>
               </span>
@@ -170,9 +175,8 @@ export function PullRequestPageTabs({
       {statusStrip}
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-        <TabsContent value="conversation" className="mt-0">
+        <ConversationPanel key={detailsCacheKey}>
           <ConversationTab
-            key={detailsCacheKey}
             item={displayWorkItem ?? workItem}
             repoPath={repoPath}
             repoId={effectiveRepoId}
@@ -181,6 +185,7 @@ export function PullRequestPageTabs({
             bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={bodyImageUrls}
             comments={comments}
+            commentsUnavailable={details?.commentsLoaded === false}
             files={files}
             headSha={details?.headSha}
             baseSha={details?.baseSha}
@@ -190,9 +195,9 @@ export function PullRequestPageTabs({
             participants={details?.participants ?? []}
             projectOrigin={projectOrigin}
             onMutated={invalidateCurrentDetailsCache}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
             onBodyUpdated={(nextBody, representation) => {
@@ -211,7 +216,7 @@ export function PullRequestPageTabs({
               )
             }}
           />
-        </TabsContent>
+        </ConversationPanel>
 
         {/* Why: stay mounted so a Fix checks launch keeps its setup/fallback dialog when the user switches tabs. */}
         <TabsContent value="checks" forceMount className="mt-0 data-[state=inactive]:hidden">
@@ -227,9 +232,9 @@ export function PullRequestPageTabs({
             fixRequested={fixChecksRequested && tab === 'checks'}
             onFixRequestHandled={onFixChecksRequestHandled}
             onFixingChange={onFixingChecksChange}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
           />

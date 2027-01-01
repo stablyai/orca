@@ -7,3 +7,12 @@ export function frameTextZoom(probe: HTMLElement): number {
     Number.parseFloat(getComputedStyle(probe).fontSize) / Number.parseFloat(probe.style.fontSize)
   return zoom > 0 ? zoom : 1
 }
+
+export function pageTextZoom(document: Document, textSizeAdjust = 'inherit'): number {
+  const probe = document.createElement('span')
+  probe.style.setProperty('-webkit-text-size-adjust', textSizeAdjust)
+  document.body.appendChild(probe)
+  const zoom = frameTextZoom(probe)
+  probe.remove()
+  return zoom
+}

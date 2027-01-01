@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import type { ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { _resetSecretStoreForTests } from '../../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests } from '#shared/secure-storage/secret-store'
 import {
   botToolCredentialsPath,
   botToolCredentialsTransaction,

@@ -1,5 +1,5 @@
 import { useCallback, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import {
   DRAW_AHEAD_SCREENS,
@@ -119,6 +119,8 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   roots?: MobileNativeChatScrollRoots
   rowBox: () => ReturnType<MobileNativeChatScrollNode['querySelector']>
   isFollowing: () => boolean
+  /** Holds the place while the chat shows, but a later visit opens at its end. */
+  detachedByOpenRow: () => boolean
   resting: () => boolean
   write: (scroller: S, to: number, layoutFrom?: number) => void
   setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
@@ -130,7 +132,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   keepPlace: (scroller: S, force?: boolean) => boolean
   forgetPlace: () => void
 } {
-  const { latest, roots, isFollowing, resting, write, setDrawn } = args
+  const { latest, roots, isFollowing, detachedByOpenRow, resting, write, setDrawn } = args
   const { onEndDistance, onPlaceRestored, rowBox: getRowBox } = args
   const place = useRef<MobileNativeChatReadingUnit[] | null>(null)
   const notedTop = useRef(0)
@@ -154,7 +156,8 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       const view = s.getBoundingClientRect()
       const rowBox = getRowBox()
-      const sampled = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view)
+      const diagram = place.current?.[0]?.diagram
+      const sampled = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view, diagram)
       const top = s.scrollTop
       if (readerFrom !== undefined) {
         carryFractionalDrift(place.current, sampled, top - readerFrom)
@@ -176,7 +179,11 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         ...savedHeights,
         place: place.current
       }
-      setBoundedScopeCacheEntry(savedPlaces, rowKeys.scope, saved, MAX_CACHED_TRANSCRIPTS)
+      if (detachedByOpenRow()) {
+        savedPlaces.delete(rowKeys.scope)
+      } else {
+        setBoundedScopeCacheEntry(savedPlaces, rowKeys.scope, saved, MAX_CACHED_TRANSCRIPTS)
+      }
       const drawnFrom = keys[first]
       if (drawnFrom !== undefined) {
         // Anchor a sliding window to its first drawn row so arriving rows extend below a parked reader.
@@ -191,7 +198,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         })
       }
     },
-    [getRowBox, isFollowing, latest, setDrawn]
+    [detachedByOpenRow, getRowBox, isFollowing, latest, setDrawn]
   )
 
   // With nothing saved, or its rows gone, the chat opens following.
@@ -206,6 +213,10 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         place.current = null
         savedPlaces.delete(scope)
         write(s, 0)
+        // The same chat's list can mount again, and an open row's place was not saved.
+        if (detachedByOpenRow()) {
+          onEndDistance(0, true)
+        }
         return false
       }
       place.current = saved.place
@@ -223,7 +234,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       onPlaceRestored(scope)
       return true
     },
-    [latest, onEndDistance, onPlaceRestored, roots, setDrawn, write]
+    [detachedByOpenRow, latest, onEndDistance, onPlaceRestored, roots, setDrawn, write]
   )
 
   const keepPlace = useCallback(

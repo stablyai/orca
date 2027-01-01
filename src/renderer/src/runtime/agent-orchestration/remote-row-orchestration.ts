@@ -1,22 +1,22 @@
 import {
   isRestoredLineage,
   type AgentStatusOrchestrationContext
-} from '../../../../shared/agent-status/contracts/agent-status-types'
-import { parseAgentStatusPaneIdentity } from '../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { toWebTerminalSurfaceTabId } from '../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { orchestrationContextsEqual } from '@/store/slices/agent-status/orchestration/agent-status-orchestration-context'
 import type { AppState } from '@/store/types'
 import { aliasKey, rowIdentities, type RowIdentities } from './orchestration-row-identities'
 import { terminalProvenance } from './terminal-provenance'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
-export type TerminalHosts = {
+type TerminalHosts = {
   ptys: ReadonlyMap<string, string | null>
   tabs: ReadonlyMap<string, string | null>
 }
 
-export const EMPTY_REMOTE_ROWS: Contexts = Object.freeze({})
+const EMPTY_REMOTE_ROWS: Contexts = Object.freeze({})
 type RemoteRowState = Parameters<typeof rowIdentities>[0] &
   Parameters<typeof terminalProvenance>[0] &
   Partial<Pick<AppState, 'runtimeAgentOrchestrationByPaneKey' | 'remoteAgentOrchestrationByHost'>>

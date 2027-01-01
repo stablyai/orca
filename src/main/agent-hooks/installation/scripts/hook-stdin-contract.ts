@@ -1,11 +1,11 @@
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 
-export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
+type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
 
 /** Canonical Orca pane identity environment variable. */
-export const ORCA_PANE_ENV = 'ORCA_PANE_KEY' as const
+const ORCA_PANE_ENV = 'ORCA_PANE_KEY' as const
 
-export type PaneGuardOptions = {
+type PaneGuardOptions = {
   /** Also admit `ORCA_AGENT_PANE` for callers/hosts that restore the scrub-safe alias. */
   acceptScrubSafeAlias?: boolean
   /** Exact neutral stdout line emitted via shell builtins before exiting 0 outside Orca. */
@@ -18,7 +18,7 @@ export function buildPosixPaneEarlyExitCommand(): string {
 }
 
 /** Windows `cmd.exe` condition checking pane identity without expanding values. */
-export function buildWindowsCmdPaneGuardCondition(
+function buildWindowsCmdPaneGuardCondition(
   options: Pick<PaneGuardOptions, 'acceptScrubSafeAlias'> = {}
 ): string {
   return options.acceptScrubSafeAlias
@@ -36,10 +36,10 @@ export function buildWindowsCmdPaneEarlyExitLine(options: PaneGuardOptions = {})
 }
 
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
-export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
+const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`
 /** Tail-position drain: replaces the shell with /bin/cat instead of forking a child process. */
-export const POSIX_HOOK_STDIN_EXEC_DRAIN_COMMAND = `if { [ -p /dev/stdin ] || [ -S /dev/stdin ]; } && [ -f /bin/cat ] && [ -x /bin/cat ]; then exec /bin/cat >/dev/null 2>&1; fi; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
+const POSIX_HOOK_STDIN_EXEC_DRAIN_COMMAND = `if { [ -p /dev/stdin ] || [ -S /dev/stdin ]; } && [ -f /bin/cat ] && [ -x /bin/cat ]; then exec /bin/cat >/dev/null 2>&1; fi; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
 /** Neutral JSON answer before tail-exec draining; ignores SIGPIPE so a closed stdout cannot abort the drain. */
 export const POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND = `trap '' PIPE; printf '{}\\n' 2>/dev/null || :; ${POSIX_HOOK_STDIN_EXEC_DRAIN_COMMAND}`
 /** For writers that may hold stdin open: drain in the background so the hook still returns at once. */
@@ -50,7 +50,7 @@ export const POSIX_HOOK_JSON_STDIN_FIRST_BYTE_TIMEOUT_SECONDS = 5
 /** Stop stalled input that never forms complete JSON. */
 export const POSIX_HOOK_JSON_STDIN_IDLE_TIMEOUT_SECONDS = 1.5
 /** Caps held-open stdin at 3 s so stdin + 1.5 s curl stays well under agy's 10 s kill; normal EOF returns immediately. */
-export const POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS = 3
+const POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS = 3
 
 // Grok keeps stdin open: return complete JSON unchanged, decode incrementally, and fail only before reading.
 const POSIX_HOOK_JSON_STDIN_PYTHON = [
@@ -93,7 +93,7 @@ const POSIX_HOOK_JSON_STDIN_PYTHON = [
 
 // Embed the script once to avoid oversized command lines flagged by EDR.
 const POSIX_HOOK_JSON_STDIN_PYTHON_VAR = 'orca_hook_json_stdin_py'
-export const POSIX_HOOK_JSON_STDIN_PRELUDE: readonly string[] = [
+const POSIX_HOOK_JSON_STDIN_PRELUDE: readonly string[] = [
   `${POSIX_HOOK_JSON_STDIN_PYTHON_VAR}='${POSIX_HOOK_JSON_STDIN_PYTHON}'`
 ]
 
@@ -107,7 +107,7 @@ const POSIX_HOOK_JSON_STDIN_HOME_GUARD = '{ [ -d "${HOME:-}" ] || unset HOME; }'
 export const POSIX_HOOK_JSON_STDIN_READER = `${POSIX_HOOK_JSON_STDIN_HOME_GUARD}; ${jsonStdinInterpreter('python3')} || ${jsonStdinInterpreter('python')} || ${POSIX_HOOK_STDIN_READER}`
 
 /** Emit prelude before capture when overriding the reader for callers that keep stdin open. */
-export type PosixHookStdinReader = {
+type PosixHookStdinReader = {
   readonly reader: string
   readonly prelude: readonly string[]
 }
@@ -165,7 +165,7 @@ export function buildPosixHookPayloadCapture(
   ]
 }
 
-export type PosixHookSpoolOptions = {
+type PosixHookSpoolOptions = {
   /** Only the WSL guest Claude hook spools tool events for relay hand-over. */
   spoolToolEvents?: boolean
 }

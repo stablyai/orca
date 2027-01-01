@@ -1,4 +1,5 @@
 import type { GitUpstreamStatus } from '../status/git-status-types'
+import type { GitPushLease } from '../../worktree/types'
 
 export type GitUpstreamDivergedProbeMode = 'exact' | 'fast'
 
@@ -51,6 +52,15 @@ export function shouldForcePushWithLeaseForUpstream(
     status.behind > 0 &&
     status.behindCommitsArePatchEquivalent === true
   )
+}
+
+/** The remote commit on screen. A status without one leaves Force Push on Git's own, weaker lease. */
+export function displayedPushLease(
+  status: Pick<GitUpstreamStatus, 'hasUpstream' | 'upstreamName' | 'upstreamOid'> | undefined
+): GitPushLease | undefined {
+  return status?.hasUpstream && status.upstreamName && status.upstreamOid
+    ? { upstreamName: status.upstreamName, upstreamOid: status.upstreamOid }
+    : undefined
 }
 
 export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefined): boolean {

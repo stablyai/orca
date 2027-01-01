@@ -8,13 +8,11 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 
-export const VALID_CUSTOM_VIEW_MODELS = ['issue', 'project'] as const
+const VALID_CUSTOM_VIEW_MODELS = ['issue', 'project'] as const
 
-export const LinearPriority = lazyZodSchema(() => z.number().int().min(0).max(4).optional())
+const LinearPriority = lazyZodSchema(() => z.number().int().min(0).max(4).optional())
 
-export const LinearLabelIds = lazyZodSchema(() =>
-  z.array(requiredString('Invalid label ID')).optional()
-)
+const LinearLabelIds = lazyZodSchema(() => z.array(requiredString('Invalid label ID')).optional())
 
 export const Connect = lazyZodSchema(() =>
   z.object({
@@ -30,9 +28,10 @@ export const WorkspaceSelection = lazyZodSchema(() =>
     .optional()
 )
 
-export const ConcreteWorkspaceId = requiredString(
+const ConcreteWorkspaceId = requiredString('Concrete Linear workspace ID is required').refine(
+  (value) => value !== 'all',
   'Concrete Linear workspace ID is required'
-).refine((value) => value !== 'all', 'Concrete Linear workspace ID is required')
+)
 
 export const SelectWorkspace = lazyZodSchema(() =>
   z.object({
@@ -152,6 +151,8 @@ export const IssueUpdate = lazyZodSchema(() =>
       stateId: OptionalString,
       title: OptionalString,
       description: z.string().optional(),
+      baseDescription: z.string().optional(),
+      unconfirmedDescriptions: z.array(z.string()).optional(),
       assigneeId: z.union([z.string(), z.null()]).optional(),
       estimate: z.union([z.number().int().min(0), z.null()]).optional(),
       priority: z.number().int().min(0).max(4).optional(),

@@ -147,6 +147,7 @@ export function installMainWindowAgentStatusListeners(
       evidenceObservedAt,
       stateStartedAt,
       turnStartedAt,
+      personSentAt,
       turnEndedAt,
       turnEndDisposition,
       launchToken,
@@ -196,6 +197,7 @@ export function installMainWindowAgentStatusListeners(
     }
     const launchConfig = state.core.runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
       agentType: payload.agentType,
+      harness: payload.harness,
       launchToken,
       providerSession
     })
@@ -250,6 +252,7 @@ export function installMainWindowAgentStatusListeners(
       ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+      ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined

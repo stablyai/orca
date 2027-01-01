@@ -10,6 +10,7 @@ import {
   resolveMobileRenamedBranchPushTarget,
   type MobileSourceControlReviewInputs
 } from './mobile-source-control-primary-action'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 import { getMobileForcePushBlockedReason } from './mobile-source-control-review-copy'
 
 export function useMobileSourceControlActionSheet(
@@ -19,6 +20,7 @@ export function useMobileSourceControlActionSheet(
   const t = useMobileTranslation()
   const {
     primaryActionArgs,
+    folderProject,
     status,
     rebaseBaseRef,
     upstreamKnown,
@@ -39,11 +41,17 @@ export function useMobileSourceControlActionSheet(
     [primaryActionArgs, review]
   )
 
+  const pushLease = useMemo(
+    () => displayedPushLease(status?.upstreamStatus),
+    [status?.upstreamStatus]
+  )
+
   return useMemo<ActionSheetAction[]>(
     () =>
       buildMobileSourceControlActions(
         {
           decision: buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, review }),
+          folderProject,
           conflictOperation: status?.conflictOperation,
           // Desktop rebases onto the effective base, not an upstream compare base.
           rebaseBaseRef,
@@ -58,7 +66,7 @@ export function useMobileSourceControlActionSheet(
               void runActionSheetCommitSequence('commit-push', [
                 {
                   method: 'git.push',
-                  params: { pushTarget, ...(forceWithLease ? { forceWithLease } : {}) }
+                  params: { pushTarget, ...(forceWithLease ? { forceWithLease, pushLease } : {}) }
                 }
               ]),
             commitSync: () => void runActionSheetCommitSync(pushTarget),
@@ -68,7 +76,7 @@ export function useMobileSourceControlActionSheet(
               ]),
             forcePush: () =>
               void runActionSheetGitSequence('force-push', [
-                { method: 'git.push', params: { pushTarget, forceWithLease: true } }
+                { method: 'git.push', params: { pushTarget, forceWithLease: true, pushLease } }
               ]),
             pull: () =>
               void runActionSheetGitSequence('pull', [
@@ -102,9 +110,11 @@ export function useMobileSourceControlActionSheet(
     [
       busyAction,
       createPr,
+      folderProject,
       openBranchPicker,
       openHistory,
       primaryActionArgs,
+      pushLease,
       pushTarget,
       rebaseBaseRef,
       review,

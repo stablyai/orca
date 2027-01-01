@@ -69,7 +69,8 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     const copyDeps = {
       resolveWorkspacePath: deps.resolveWorkspacePath,
       resolveEnvironment: deps.resolveEnvironment,
-      resolveCommandSettings: deps.resolveCommandSettings
+      resolveCommandSettings: deps.resolveCommandSettings,
+      openConnection: deps.openConnection
     }
     this.copyConversation = createZcodeConversationCopier(copyDeps)
     this.forkForRewind = createZcodeForkForRewind(copyDeps)
@@ -183,7 +184,11 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     if (!session || session.fence !== input.fence) {
       return { cancelled: false }
     }
-    return session.cancelTurn()
+    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.openTurnId
+    if (input.turnId !== undefined && input.turnId !== liveTurnId) {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    return session.cancelTurn(liveTurnId ?? undefined)
   }
 
   stopBackgroundTasks: NonNullable<StructuredAgentSessionAdapter['stopBackgroundTasks']> = async (
@@ -225,6 +230,10 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     await session.answerPrompt(input)
   }
 
+  routePromptCancel: NonNullable<StructuredAgentSessionAdapter['routePromptCancel']> = () => ({
+    kind: 'dismiss'
+  })
+
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
     const session = this.sessions.get(input.sessionId)
     if (!session || session.fence !== input.fence) {
@@ -247,6 +256,14 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
   }) =>
     this.sessions.has(sessionId) &&
     (key === 'model' || key === 'effort' || key === 'interactionMode' || key === 'permissionMode')
+
+  readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) => {
+    const session = this.sessions.get(input.sessionId)
+    if (!session || session.fence !== input.fence || session.rootExited) {
+      throw new Error('ZCode session is not active')
+    }
+    return session.options.liveOptions(session.runningPermissionMode)
+  }
 
   applyPermissionMode: NonNullable<StructuredAgentSessionAdapter['applyPermissionMode']> = async (
     input

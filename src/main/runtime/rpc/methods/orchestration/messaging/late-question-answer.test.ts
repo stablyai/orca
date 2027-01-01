@@ -10,8 +10,32 @@ import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owne
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 import { workerAskNotices } from './worker-ask-notices'
+import { ORCHESTRATION_ASK_METHODS } from './ask-methods'
+import { AskParams } from '#shared/rpc-contract/orchestration/orchestration-params'
+import { questionAnswerWaitHandle } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { HOST_TEST_LOCATION } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
-afterEach(() => vi.restoreAllMocks())
+const chatHarness = createOrchestrationRpcHarness()
+let chatRig: QueuedMessageTestRig | undefined
+
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await chatRig?.dispose()
+  chatRig = undefined
+  chatHarness.cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 const ANSWER = 'Use the staging bucket.'
 
@@ -246,7 +270,7 @@ it('continues the worker as its coordinator when the unanswered notice is still 
       workerAskNotices(
         runtime,
         'shell'
-      )({ messageId: questionId, taker: 'shell', kind: 'worker-ask' })
+      )({ messageId: questionId, taker: 'shell', kind: 'worker-ask', takerStillReads: false })
     ).toBe('told')
     await finish()
     await answer()
@@ -304,7 +328,7 @@ it('does not continue the worker for the unanswered notice alone', async () => {
     workerAskNotices(
       runtime,
       'shell'
-    )({ messageId: questionId, taker: 'shell', kind: 'worker-ask' })
+    )({ messageId: questionId, taker: 'shell', kind: 'worker-ask', takerStillReads: false })
     await finish()
 
     const runMail = `run:${db.dispatches.getDispatchContextById(dispatchId)?.run_id}`
@@ -533,4 +557,294 @@ it('continues the worker as the older sender when the answering coordinator is n
   } finally {
     db.close()
   }
+})
+
+async function askIsWaiting(runtime: OrcaRuntimeService, db: OrchestrationDb): Promise<void> {
+  await vi.waitFor(() => {
+    const id = db.db.prepare('SELECT message_id FROM question_threads').get()?.message_id
+    const question = db.questions.getQuestion(String(id))
+    expect(
+      question &&
+        runtime.parts.mail.hasMessageWaiterFor(questionAnswerWaitHandle(question), 'status')
+    ).toBe(true)
+  })
+}
+
+/** A worker that reported, is talked to again and asks. */
+async function finishedWorkerAsking() {
+  const fixture = createWorkerReleaseFixture()
+  const { taskId, dispatchId } = await fixture.startWorker()
+  await fixture.call('orchestration.send', {
+    from: 'term_worker',
+    subject: 'Completed',
+    type: 'worker_done',
+    payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+  })
+  const { db, call } = fixture
+  const ask = (timeoutMs: number, resume?: string) =>
+    call('orchestration.ask', {
+      from: 'term_worker',
+      timeoutMs,
+      ...(resume ? { resume } : { question: 'Which bucket?' })
+    })
+  const questionId = () =>
+    String(db.db.prepare('SELECT message_id FROM question_threads').get()?.message_id)
+  return {
+    ...fixture,
+    dispatchId,
+    ask,
+    questionId,
+    answer: (body = ANSWER) =>
+      call('orchestration.reply', { from: 'term_coord', id: questionId(), body }),
+    /** The mailbox the worker reads, once nothing is left to continue it with. */
+    settledMail: async () => {
+      await vi.waitFor(() =>
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
+      )
+      const followUp = getFollowUpDispatch(db, dispatchId)
+      return {
+        followUp,
+        second: followUp && getFollowUpDispatch(db, followUp.id),
+        unread: db.inbox
+          .getUnreadMessages(`dispatch:${followUp?.id ?? dispatchId}`)
+          .map(({ body }) => body)
+      }
+    }
+  }
+}
+
+it('continues a finished worker with the answer that came after its ask stopped waiting', async () => {
+  const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    expect(await ask(20)).toMatchObject({ timedOut: true })
+    await answer()
+    await answer()
+
+    const { followUp, second, unread } = await settledMail()
+    expect(followUp).toBeDefined()
+    expect(second).toBeUndefined()
+    expect(unread).toEqual([ANSWER])
+  } finally {
+    db.close()
+  }
+})
+
+it('gives the answer once, to the ask still waiting', async () => {
+  const { db, runtime, ask, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    const waiting = ask(5_000)
+    await askIsWaiting(runtime, db)
+    await answer()
+
+    expect(await waiting).toMatchObject({ answer: ANSWER })
+    // A restart finds nothing left to continue the worker with either.
+    continueAllUnreadWorkerMail(runtime, db)
+    expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })
+  } finally {
+    db.close()
+  }
+})
+
+it('continues the worker when its ask is cancelled just as the answer wakes it', async () => {
+  const { db, runtime, questionId, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    const cancel = new AbortController()
+    const params = AskParams.parse({ from: 'term_worker', question: 'Which bucket?' })
+    const asked = ORCHESTRATION_ASK_METHODS[0].handler(params, { runtime, signal: cancel.signal })
+    await askIsWaiting(runtime, db)
+    const notify = runtime.notifyMessageWaiters
+    vi.spyOn(runtime, 'notifyMessageWaiters').mockImplementation((handle) => {
+      const woken = notify(handle)
+      cancel.abort()
+      return woken
+    })
+    await answer()
+
+    expect(await asked).toMatchObject({ messageId: questionId(), answer: null, cancelled: true })
+    expect((await settledMail()).unread).toEqual([ANSWER])
+  } finally {
+    db.close()
+  }
+})
+
+it('tells the coordinator when the late answer’s worker is one Orca did not start', async () => {
+  const { db, activeRunId, dispatchId, ask, answer } = await finishedWorkerAsking()
+  try {
+    db.db.prepare('DELETE FROM worker_dispatches WHERE dispatch_id = ?').run(dispatchId)
+    await ask(20)
+    await answer()
+    await vi.waitFor(() =>
+      expect(
+        db.inbox.getUnreadMessages(`run:${activeRunId}`).map(({ subject }) => subject)
+      ).toContain('Mail did not reach the finished worker')
+    )
+  } finally {
+    db.close()
+  }
+})
+
+it.each(['before', 'after'] as const)(
+  'gives an answer sent just %s the wait ends to the ask or to one follow-up, never to both',
+  async (order) => {
+    const { db, runtime, ask, answer, settledMail } = await finishedWorkerAsking()
+    try {
+      vi.useFakeTimers()
+      // Both timers are due at the same moment and fire in the order they were set.
+      const answerThen = () => setTimeout(() => void answer(), 40)
+      if (order === 'before') {
+        answerThen()
+      }
+      const asked = ask(40)
+      await vi.advanceTimersByTimeAsync(0)
+      if (order === 'after') {
+        answerThen()
+      }
+      await vi.advanceTimersByTimeAsync(40)
+      expect(await asked).toMatchObject(
+        order === 'before' ? { answer: ANSWER } : { answer: null, timedOut: true }
+      )
+      vi.useRealTimers()
+
+      continueAllUnreadWorkerMail(runtime, db)
+      const { second, unread } = await settledMail()
+      expect(unread).toEqual(order === 'before' ? [] : [ANSWER])
+      expect(second).toBeUndefined()
+    } finally {
+      db.close()
+    }
+  }
+)
+
+it('starts nothing for an answer that `ask --resume` takes first', async () => {
+  const { db, runtime, ask, answer, questionId, settledMail } = await finishedWorkerAsking()
+  try {
+    await ask(20)
+    const claim = vi.spyOn(db.workerStarts, 'createStartingWorkerDispatch')
+    const [, resumed] = await Promise.all([answer(), ask(5_000, questionId())])
+
+    expect(resumed).toMatchObject({ answer: ANSWER })
+    await vi.waitFor(() => expect(claim.mock.results.map(({ type }) => type)).toEqual(['throw']))
+    continueAllUnreadWorkerMail(runtime, db)
+    expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })
+    expect(
+      db.db
+        .prepare("SELECT 1 FROM messages WHERE subject = 'Mail did not reach the finished worker'")
+        .get()
+    ).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
+it('starts one follow-up for two late answers sent together', async () => {
+  const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    await ask(20)
+    await Promise.all([answer(), answer('Use slot B.')])
+
+    await vi.waitFor(async () =>
+      expect((await settledMail()).unread).toEqual([ANSWER, 'Use slot B.'])
+    )
+    const { followUp, second } = await settledMail()
+    expect(followUp).toBeDefined()
+    expect(second).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
+const WORKER_CHAT = testOrcaSessionId('finished-worker')
+const SENDER_CHAT = testOrcaSessionId('new-work-sender')
+const chatCaller = (sessionId: typeof WORKER_CHAT): OrchestrationSessionCaller => ({
+  sessionId,
+  orcaSessionId: sessionId,
+  address: `orca_session_id:${sessionId}`,
+  terminalHandle: null,
+  paneKey: null,
+  workspaceId: HOST_TEST_LOCATION.workspaceId
+})
+
+/** A finished worker chat whose question went to the chat that gave it new work. */
+async function chatAskedAnotherChat() {
+  const rig = await createQueuedMessageTestRig({ sessionId: WORKER_CHAT })
+  chatRig = rig
+  setStructuredAgentSessionHost(rig.host)
+  await rig.store.setSessionTabVisibility(WORKER_CHAT, true)
+  const { db, runtime, ctx } = chatHarness.setup(false)
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  const run = db.runs.createRun({
+    objective: 'Deploy',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = db.tasks.createTask({ spec: 'Plan a deployment', runId: run.id })
+  const worker = chatCaller(WORKER_CHAT)
+  const dispatch = createRootDispatch(db, task.id, worker.address)
+  db.dispatchCompletion.completeDispatch(dispatch.id)
+  const { message } = db.questions.createQuestion({
+    runId: run.id,
+    dispatchId: dispatch.id,
+    askerHandle: worker.address,
+    question: 'Which bucket?',
+    to: `orca_session_id:${SENDER_CHAT}`,
+    outsideRun: true
+  })
+  return {
+    db,
+    rig,
+    runtime,
+    questionId: message.id,
+    answer: () =>
+      chatHarness.call(
+        'orchestration.reply',
+        { id: message.id, body: ANSWER },
+        { ...ctx, orchestrationCaller: chatCaller(SENDER_CHAT) }
+      ),
+    resume: (timeoutMs: number) =>
+      chatHarness.call(
+        'orchestration.ask',
+        { from: worker.address, resume: message.id, timeoutMs },
+        { ...ctx, orchestrationCaller: worker }
+      ),
+    /** Runs a full delivery pass of the worker's own mailbox. */
+    deliverAgain: () =>
+      runtime.parts.mail.orchestrationStructuredMailboxPointerDelivery.deliverRestoredForHandle(
+        worker.address
+      ),
+    handedOver: () =>
+      rig.dispatch.mock.calls.filter((args) => JSON.stringify(args).includes(ANSWER)).length
+  }
+}
+
+it('hands another chat’s late answer to the finished worker’s own chat once', async () => {
+  const { rig, answer, deliverAgain, handedOver } = await chatAskedAnotherChat()
+  await answer()
+  await answer()
+  await vi.waitFor(() => expect(handedOver()).toBe(1))
+  await rig.settleAccepted(rig.dispatch.mock.calls[0]![0].clientMessageId, 'answer-item')
+  await deliverAgain()
+  expect(handedOver()).toBe(1)
+})
+
+it.each(['while', 'as'] as const)(
+  'gives another chat’s answer only to an ask resumed %s it comes',
+  async (when) => {
+    const { db, runtime, answer, resume, deliverAgain, handedOver } = await chatAskedAnotherChat()
+    const early = when === 'while' ? resume(5_000) : undefined
+    if (early) {
+      await askIsWaiting(runtime, db)
+    }
+    const [, resumed] = await Promise.all([answer(), early ?? resume(5_000)])
+    expect(resumed).toMatchObject({ answer: ANSWER })
+    await deliverAgain()
+    expect(handedOver()).toBe(0)
+  }
+)
+
+it('refuses another chat’s answer when the finished worker’s chat is gone', async () => {
+  const { db, rig, questionId, answer } = await chatAskedAnotherChat()
+  await rig.store.setSessionTabVisibility(WORKER_CHAT, false)
+  await expect(answer()).rejects.toMatchObject({ code: 'session_caller_not_live' })
+  expect(db.questions.getQuestion(questionId)?.status).toBe('pending')
 })

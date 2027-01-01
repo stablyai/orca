@@ -2,13 +2,13 @@ import { resolve as resolvePath } from 'node:path'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
-import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { resolveRealPathSync } from '#shared/file-access/real-path-sync'
+import { isWslUncPath, parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 
 // One CLI process is one command, so the folder prefilter and ranking share each resolution.
@@ -49,6 +49,11 @@ export function createCwdContainment(
       ? normalizeRuntimePathForComparison(real)
       : null
   }
+}
+
+/** cwd as its \\wsl.localhost path, also from the drive letter cmd's `pushd` gives one; else undefined. */
+export function callerWslFolder(cwd: string): string | undefined {
+  return [cwd, realPathOf(resolvePath(cwd))].find(isWslUncPath)
 }
 
 /** Unstamped rows belong to the answering Orca, as the caller-host rule treats them. */

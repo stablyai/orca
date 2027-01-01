@@ -25,10 +25,11 @@ import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
 /** What a sender is now: its recorded name, never an agent-painted title, its agent, and the paired
  *  server a worker there runs on. */
-export type SenderSnapshot = {
+type SenderSnapshot = {
   name: string | null
   agent: AgentType | null
   bot?: boolean
+  botWorker?: boolean
   host?: string
 }
 
@@ -43,16 +44,20 @@ export function observeSenderSnapshot(
   const observation = observeOrchestrationSender(party, sources, reportedDispatchId)
   const liveName = liveSenderName(observation, sources)
   const worker = liveName ? null : (recorded ?? observedWorker(observation, sources.db))
+  const workerOfBot = observation.chat?.workerOfBot
+  // With no name of its own, it goes on speaking as the bot.
+  const unnamed = workerOfBot && !liveName && !worker?.title
   return {
     name:
       liveName ||
+      (unnamed && workerOfBot) ||
       (worker && workerIdentityName(worker)) ||
       orchestrationSenderName(party, sources, reportedDispatchId, observation),
     agent:
       liveSenderAgent(observation) ??
       worker?.agent ??
       orchestrationSenderAgent(sources, observation),
-    ...(observation.chat?.bot ? { bot: true } : {}),
+    ...(observation.chat?.bot || unnamed ? { bot: true } : workerOfBot ? { botWorker: true } : {}),
     ...(worker?.hostLabel ? { host: worker.hostLabel } : {})
   }
 }
@@ -92,6 +97,7 @@ export function agentMessageSender(
     name: agentMessageSenderName(snapshot.name ?? peerLabel),
     ...(snapshot.agent ? { agent: snapshot.agent } : {}),
     ...(snapshot.bot ? { bot: true } : {}),
+    ...(snapshot.botWorker ? { botWorker: true } : {}),
     ...(snapshot.host ? { host: snapshot.host } : {})
   }
 }

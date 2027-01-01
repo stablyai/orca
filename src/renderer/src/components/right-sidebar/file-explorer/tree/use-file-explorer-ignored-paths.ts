@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
-import { buildIgnoredSet } from '../../../../../../shared/git/status/git-path-decoration'
+import { buildIgnoredSet } from '#shared/git/status/git-path-decoration'
 import { getWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import {
   createFileExplorerWorktreeSnapshots,
@@ -9,9 +9,9 @@ import {
 } from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 
 const EMPTY_IGNORED_PATHS: readonly string[] = []
-export const FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS = 300
+const FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS = 300
 
-export type IgnoredPathResult = {
+type IgnoredPathResult = {
   activeWorktreeId: string
   paths: string[]
   worktreePath: string

@@ -6,7 +6,7 @@ import {
   botHomeOfSession,
   sameBotHome,
   type BotHomeOf
-} from '../../../../../../shared/bots/chats/bot-home-of'
+} from '#shared/bots/chats/bot-home-of'
 import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
@@ -16,18 +16,19 @@ import { composioSetupHomes } from '../../../../../composio/composio-setup-homes
 import { googleSetupRuns } from '../../../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 
-export type SetupKind = 'google' | 'composio'
+type SetupKind = 'google' | 'composio'
 
-export const SETUP_HOME_UNKNOWN =
+const SETUP_HOME_UNKNOWN =
   'Orca doesn’t know whose chat this setup is in. Start it again from Connectors.'
 export const OUTSIDE_AGENT_CHAT = "Run this from the agent's chat."
 export const SETUP_HOME_NOT_YOURS =
   'This agent’s setup is running in someone else’s Home. Start it again once it’s done.'
 
 /** The Home the setup was stamped with; null until someone starts it. */
-export function setupHomeOf(kind: SetupKind, botId: string): BotHomeOf | null {
+function setupHomeOf(kind: SetupKind, botId: string): BotHomeOf | null {
   return kind === 'google'
     ? (googleSetupRuns().get(botId)?.home ?? null)
     : composioSetupHomes().get(botId)
@@ -40,7 +41,7 @@ function setupHomesRead(kind: SetupKind, botId: string): Promise<void> {
 
 /** That Home's chat, once opened; none when the Home isn't known. */
 export function setupChatOf(
-  runtime: OrcaRuntimeService,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   kind: SetupKind,
   botId: string,
   home: BotHomeOf | null = setupHomeOf(kind, botId)

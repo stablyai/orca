@@ -5,7 +5,7 @@ import {
 import type { RelayAssignmentStore } from '../assignment-store.js'
 import type { RelayConfig } from '../../config.js'
 import { googleMetadataIdentityToken } from '../../authentication/google-metadata-identity-token.js'
-import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-runtime-observer.js'
 import { jitteredSweepIntervalMs } from '../../process-lifecycle/relay-sweep-schedule.js'
 
 type RegionalRehomeWorkerOptions = {
@@ -18,7 +18,7 @@ type RegionalRehomeWorkerOptions = {
   safetySnapshot?: () => RegionalRehomeSafetySnapshot
 }
 
-export type RegionalRehomeWorker = {
+type RegionalRehomeWorker = {
   run: () => Promise<void>
   stop: () => void
 }

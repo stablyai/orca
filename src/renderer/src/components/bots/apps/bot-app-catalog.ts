@@ -1,6 +1,7 @@
 // What "Add to <bot>" lists: each app once, under the route that reaches it directly (Orca's own
 // connector, later an official server), in its natural category; Composio's apps in a section of
 // their own. A new MCP app is one BOT_MCP_APPS entry and its logo in BotAppBrandLogo.
+import type { ConnectorPluginApp } from '#shared/connector-bot-plugin-contract'
 import { translate } from '@/i18n/i18n'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { BotConnector } from '../connectors/bot-connectors'
@@ -9,12 +10,12 @@ import {
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../../shared/bots/connectors/bot-mcp-apps'
+} from '#shared/bots/connectors/bot-mcp-apps'
 import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp
-} from '../../../../../shared/composio/composio-curated-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
+} from '#shared/composio/composio-curated-apps'
+import { botMcpAppLine } from '#shared/bots/connectors/bot-app-lines'
 
 export type { BotAppCategory }
 export { BOT_APP_CATEGORIES }
@@ -44,6 +45,11 @@ export type BotDirectApp = { category: BotAppCategory; composio?: readonly strin
       /** One of Orca's own connectors, set up by its own dialogs. */
       route: 'connector'
       connector: Exclude<BotConnector['id'], 'webhooks'>
+    }
+  | {
+      /** A chat app that a plugin connects. */
+      route: 'plugin'
+      plugin: ConnectorPluginApp
     }
   | {
       /** An MCP server: added to the bot's tools by URL under `id`, then signed in to in a browser. */
@@ -87,6 +93,11 @@ export function directAppLine(app: BotDirectApp): string {
   if (app.route === 'mcp') {
     return botMcpAppLine(app, translate)
   }
+  if (app.route === 'plugin') {
+    return translate('bots.pluginChat.through', 'Through the plugin {{plugin}}', {
+      plugin: app.plugin.pluginKey
+    })
+  }
   switch (app.connector) {
     case 'github':
       return translate('bots.apps.line.github', 'Mentions and events on issues and PRs')
@@ -112,7 +123,7 @@ export function directAppLine(app: BotDirectApp): string {
 const DIRECT_COMPOSIO = new Set(DIRECT_APPS.flatMap((app) => app.composio ?? []))
 
 /** Whether a Composio app also has a direct route, so it is listed under Composio only in its full catalog. */
-export function hasDirectRoute(slug: string): boolean {
+function hasDirectRoute(slug: string): boolean {
   return DIRECT_COMPOSIO.has(slug)
 }
 
