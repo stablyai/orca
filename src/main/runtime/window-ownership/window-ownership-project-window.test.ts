@@ -177,7 +177,7 @@ describe('WindowOwnershipService project-window invariants', () => {
   it('gives a server project window the workspaces the server lists, now and later', async () => {
     const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
     const { windows, notices } = makeHarness([])
-    runtime.windowOwnership.setPorts({ windows })
+    runtime.parts.window.windowOwnership.setPorts({ windows })
     const upstream: RemoteLayoutUpstreamCallbacks[] = []
     const status = verifiedServerStatus('box')
     runtime.parts.layout.remoteServerLayouts.attachTransport({
@@ -197,10 +197,10 @@ describe('WindowOwnershipService project-window invariants', () => {
       layout: { worktreeId: key, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
     })
     const owner = (key: string) =>
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
+      runtime.parts.window.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
     send({ type: 'snapshot', seq: 1, epoch: 'e', workspaces: [entry(WS_1), entry(WS_B)] })
 
-    const claimed = await runtime.windowOwnership.claim(
+    const claimed = await runtime.parts.window.windowOwnership.claim(
       { kind: 'project', hostId: 'runtime:box', repoId: REPO_A },
       'new-window',
       { cause: 'user' }
@@ -213,14 +213,14 @@ describe('WindowOwnershipService project-window invariants', () => {
     expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
 
     send({ type: 'removed', seq: 3, key: WS_1 })
-    await runtime.windowOwnership.reconcileMembershipNow()
+    await runtime.parts.window.windowOwnership.reconcileMembershipNow()
     expect(owner(WS_1)).toBe(windowKey)
 
     vi.spyOn(runtime.parts.sidebar.ownershipRows, 'peekSnapshot').mockReturnValue({
       revision: 1,
       servers: [{ hostId: 'runtime:box', freshness: 'live', host: null, rows: [] }]
     })
-    await runtime.windowOwnership.reconcileMembershipNow()
+    await runtime.parts.window.windowOwnership.reconcileMembershipNow()
     expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
     expect(notices.at(-1)).toMatchObject({
       workspaces: [workspaceIdentityOf('runtime:box', WS_1)],
@@ -251,12 +251,13 @@ describe('WindowOwnershipService project-window invariants', () => {
     })
     const runtime = new OrcaRuntimeService(store)
     vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('desktop')
-    const { windowOwnership } = runtime
+    const { windowOwnership } = runtime.parts.window
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
       events: runtime.parts.events,
       sidebar: runtime.parts.sidebar,
+      window: runtime.parts.window,
       workers: runtime.parts.workers,
       workspaces: runtime.parts.workspaces,
       userDataPath: tmpdir(),

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
+import { RelayControlClosedError } from '../control-channel/relay-control-client'
 import type { RelayAssignment } from '../director/relay-http-client'
 import type { RelayControlOriginOptions } from './relay-control-origin-options'
 import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
@@ -8,9 +9,10 @@ import { RelayOriginPool } from './relay-origin-pool'
 const origins = vi.hoisted(() => {
   class FakeOrigin {
     static openFailure: Error | null = null
+    static beforeOpenAck: (() => void) | null = null
     live = false
     openedWith: { degraded?: boolean } | undefined
-    rebind = vi.fn(async (): Promise<void> => {
+    rebind = vi.fn(async (_relayJwt: string, _assignment: RelayAssignment): Promise<void> => {
       throw new Error('relay_rebind_rejected')
     })
     readonly pendingRequestCount = 0
@@ -33,6 +35,8 @@ const origins = vi.hoisted(() => {
       if (FakeOrigin.openFailure) {
         throw FakeOrigin.openFailure
       }
+      await Promise.resolve()
+      FakeOrigin.beforeOpenAck?.()
       this.live = true
     }
 
@@ -130,6 +134,7 @@ function setUp(): void {
 function tearDown(): void {
   origins.created.length = 0
   origins.FakeOrigin.openFailure = null
+  origins.FakeOrigin.beforeOpenAck = null
   vi.useRealTimers()
   vi.restoreAllMocks()
 }
@@ -245,4 +250,207 @@ describe('RelayOriginPool reconnect spreading', () => {
     expect(pool.isRecovering()).toBe(false)
     pool.closeNow()
   })
+})
+
+// Guards phone sessions: a host that repeats a refused epoch loses its control when the lease ends.
+describe('RelayOriginPool renewal refused at its epoch', () => {
+  beforeEach(setUp)
+  afterEach(tearDown)
+
+  const RENEWAL_AND_RETRY_MS = 70 * 60_000
+
+  function refuseEpochsBelow(epoch: number): void {
+    origins.created[0].rebind.mockImplementation(async (_relayJwt, assignment) => {
+      if (assignment.assignmentEpoch < epoch) {
+        throw new RelayControlClosedError(4409, 'relay_control_closed_4409')
+      }
+    })
+  }
+
+  async function untilAsked(asks: () => number): Promise<void> {
+    for (let ms = 0; asks() === 0 && ms < RENEWAL_AND_RETRY_MS; ms += 1_000) {
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    expect(asks()).toBe(1)
+  }
+
+  it('renews the same control at the epoch the director has stored', async () => {
+    const asks: unknown[] = []
+    const pool = await openPool(async (_url, init) => {
+      asks.push(JSON.parse(String(init?.body)))
+      return Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
+    })
+    refuseEpochsBelow(2)
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    expect(pool.activeAssignment?.assignmentEpoch).toBe(2)
+    expect(origins.created).toHaveLength(1)
+    expect(pool.hasLiveControl()).toBe(true)
+    // Without regionCorrection the director may move this connected host and raise the epoch again.
+    expect(asks).toEqual([
+      expect.objectContaining({
+        reconnect: true,
+        regionCorrection: { v: 1, action: 'issue-window' }
+      })
+    ])
+    pool.closeNow()
+  })
+
+  it('uses a newer epoch it already holds while the director is unreachable', async () => {
+    const pool = await openPool(async () => {
+      throw new Error('director_unreachable')
+    })
+    refuseEpochsBelow(2)
+    pool.applyAssignmentMetadata({ ...ASSIGNMENT, assignmentEpoch: 2 })
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    expect(pool.activeAssignment?.assignmentEpoch).toBe(2)
+    expect(pool.hasLiveControl()).toBe(true)
+    pool.closeNow()
+  })
+
+  it('keeps the control on a new URL when the relay closes the old one before its ack', async () => {
+    const movedUrl = 'https://moved.example.test'
+    const pool = await openPool(async () =>
+      Response.json({ ...ASSIGNMENT, cellUrl: movedUrl, assignmentEpoch: 2 })
+    )
+    const [first] = origins.created
+    refuseEpochsBelow(2)
+    let recoveringAtClose = false
+    origins.FakeOrigin.beforeOpenAck = () => {
+      first.drop(4408)
+      recoveringAtClose = pool.isRecovering()
+    }
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    // Otherwise the coordinator rebuilds the session over this one.
+    expect(recoveringAtClose).toBe(true)
+    // A recovery started by that close would open a third control over the second.
+    expect(origins.created.map((origin) => origin.cellUrl)).toEqual([CELL, movedUrl])
+    expect(pool.activeAssignment?.cellUrl).toBe(movedUrl)
+    expect(pool.hasLiveControl()).toBe(true)
+    expect(pool.controlFailure).toBeNull()
+    pool.closeNow()
+  })
+
+  it('asks the director again when the epoch it held is refused too', async () => {
+    const pool = await openPool(async () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 3 }))
+    refuseEpochsBelow(3)
+    pool.applyAssignmentMetadata({ ...ASSIGNMENT, assignmentEpoch: 2 })
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    expect(pool.activeAssignment?.assignmentEpoch).toBe(3)
+    pool.closeNow()
+  })
+
+  it('recovers when the old control closes and its replacement fails to open', async () => {
+    const pool = await openPool(async () =>
+      Response.json({ ...ASSIGNMENT, cellUrl: 'https://moved.example.test', assignmentEpoch: 2 })
+    )
+    const [first] = origins.created
+    refuseEpochsBelow(2)
+    let recovering: Promise<boolean> | null = null
+    origins.FakeOrigin.beforeOpenAck = () => {
+      origins.FakeOrigin.beforeOpenAck = null
+      first.drop(4408)
+      recovering = pool.recoveryAttemptSettled().then(() => pool.isRecovering())
+      throw new Error('relay_control_connect_timeout')
+    }
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    expect(await recovering).toBe(true)
+    pool.closeNow()
+  })
+
+  it('leaves the answer to a recovery that started during the ask', async () => {
+    let answer = (_response: Response): void => {}
+    const moved = { ...ASSIGNMENT, cellUrl: 'https://moved.example.test', assignmentEpoch: 2 }
+    let asks = 0
+    const pool = await openPool(() =>
+      asks++ === 0
+        ? new Promise<Response>((resolve) => {
+            answer = resolve
+          })
+        : Promise.resolve(Response.json(moved))
+    )
+    refuseEpochsBelow(2)
+    await untilAsked(() => asks)
+    origins.created[0].drop(4503)
+    answer(Response.json(moved))
+
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    // Both would seat a control, the second displacing the first and its phones.
+    expect(origins.created.map((origin) => origin.cellUrl)).toEqual([CELL, moved.cellUrl])
+    expect(pool.hasLiveControl()).toBe(true)
+    pool.closeNow()
+  })
+
+  it('leaves a control that a recovery replaced during the ask alone', async () => {
+    const moved = { ...ASSIGNMENT, cellUrl: 'https://moved.example.test', assignmentEpoch: 2 }
+    const later = { ...ASSIGNMENT, cellUrl: 'https://later.example.test', assignmentEpoch: 3 }
+    let answerRecovery = (_response: Response): void => {}
+    let asks = 0
+    const pool = await openPool(() =>
+      asks++ === 0
+        ? new Promise<Response>((resolve) => {
+            answerRecovery = resolve
+          })
+        : Promise.resolve(Response.json(later))
+    )
+    const [first] = origins.created
+    refuseEpochsBelow(2)
+    for (let ms = 0; first.rebind.mock.calls.length === 0 && ms < RENEWAL_AND_RETRY_MS; ms += 100) {
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    // The refused renewal asks 15 s after its refusal, here behind the recovery's unanswered ask.
+    await vi.advanceTimersByTimeAsync(10_000)
+    first.drop(1006)
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(asks).toBe(1)
+    answerRecovery(Response.json(moved))
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(asks).toBe(2)
+
+    // Seating the later answer for the replaced control would leave two live ones.
+    expect(origins.created.map((origin) => origin.cellUrl)).toEqual([CELL, moved.cellUrl])
+    expect(pool.activeAssignment?.cellUrl).toBe(moved.cellUrl)
+    expect(pool.hasLiveControl()).toBe(true)
+    pool.closeNow()
+  })
+
+  it.each([
+    ['fails', async () => new Response(null, { status: 503 }), 10],
+    ['knows no newer epoch', async () => Response.json(ASSIGNMENT), 8],
+    ['never answers', () => new Promise<Response>(() => {}), 1]
+  ])(
+    'asks seldom while refused and renews once that ends, when the director %s',
+    async (_case, answer, most) => {
+      let asks = 0
+      const pool = await openPool(() => {
+        asks++
+        return answer()
+      })
+      const [first] = origins.created
+      refuseEpochsBelow(2)
+      await untilAsked(() => asks)
+      // The shortest jitter gives the most asks.
+      random = 0
+      await vi.advanceTimersByTimeAsync(36 * 60_000)
+      expect(asks).toBeLessThanOrEqual(most)
+
+      let renewed = false
+      first.rebind.mockImplementation(async () => {
+        renewed = true
+      })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(renewed).toBe(true)
+      pool.closeNow()
+    }
+  )
 })

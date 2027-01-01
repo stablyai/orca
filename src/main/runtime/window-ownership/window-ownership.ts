@@ -19,6 +19,12 @@ import type {
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import { WindowGroupOwnership } from './window-group-service'
 import {
   INITIAL_ROWS_WAIT_TIMEOUT_MS,
@@ -134,6 +140,16 @@ export class WindowOwnershipService {
   }
   setBotHomeTabGuard = (guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void => {
     this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
+  }
+  isBotHomeTab = (ws: WorkspaceIdentity, tab: LayoutTab): boolean => {
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
+    const key = getWorktreeIdFromHostIdentity(ws)
+    return this.ports.catalog.isBotHomeTab?.(hostId, key, tab) === true
+  }
+  isArchivedWorkspace = (ws: WorkspaceIdentity): boolean => {
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
+    const row = this.ports.catalog.findWorkspaceRow(hostId, getWorktreeIdFromHostIdentity(ws))
+    return row.exists && row.isArchived
   }
   setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void => {
     this.state.setOnHasClaimsChanged(listener)
