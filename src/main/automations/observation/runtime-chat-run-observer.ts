@@ -125,7 +125,8 @@ export async function observeAutomationChatRun(
           status: 'dispatch_failed',
           ...automationRunFailure('agentNoResultWithin6h', { agent })
         }),
-      Math.max(1, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
+      // An overdue run gets a minute after a restart for its chat's saved result to be read.
+      Math.max(60_000, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
     )
     const reread = createChatRunReader({
       host,
