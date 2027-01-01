@@ -136,17 +136,18 @@ function resolveMovedPairedAutomationRunPane(
   return matches.length === 1 ? matches[0] : null
 }
 
-/** True only when the server's own layout binds the pane to another PTY; missing layout data (an older server, an unloaded workspace) proves nothing. */
+/** True only when the server's own layout binds the run's leaf to another PTY, in any terminal tab; missing layout data (an older server, an unloaded workspace) proves nothing. */
 function isServerPaneRebound(
   environmentId: string,
   worktreeId: string,
-  pane: { tabId: string; leafId: string },
+  leafId: string,
   terminalPtyId: string
 ): boolean {
   const serverPtyId = serverLayoutApplyRoute(environmentId, worktreeId)
     ?.serverLayout?.()
-    ?.tabs.find((tab) => tab.kind === 'terminal' && tab.entityId === pane.tabId)
-    ?.terminal?.panes.find((candidate) => candidate.leafId === pane.leafId)?.ptyId
+    ?.tabs.filter((tab) => tab.kind === 'terminal')
+    .flatMap((tab) => tab.terminal?.panes ?? [])
+    .find((candidate) => candidate.leafId === leafId)?.ptyId
   return serverPtyId !== undefined && serverPtyId !== terminalPtyId
 }
 
@@ -176,7 +177,7 @@ function resolveAutomationRunTerminalTarget(
   }
   if (
     run.terminalPtyId &&
-    isServerPaneRebound(ownerEnvironmentId, worktreeId, parsed, run.terminalPtyId)
+    isServerPaneRebound(ownerEnvironmentId, worktreeId, parsed.leafId, run.terminalPtyId)
   ) {
     return 'rebound'
   }
@@ -352,7 +353,7 @@ export function resolveAutomationRunTarget(
           isServerPaneRebound(
             recorded.environmentId,
             recorded.worktreeId,
-            recorded.pane,
+            recorded.pane.leafId,
             recorded.terminalPtyId
           )))
   const ownerOnly = !paneRebound && recorded !== null

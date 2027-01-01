@@ -173,7 +173,7 @@ afterEach(() => {
 })
 
 /** The server's frames show the run's pane in a second tab while the old tab keeps only another pane. */
-function serverMovesRunPaneToAnotherTab(): void {
+function serverMovesRunPaneToAnotherTab(movedPtyId = 'host-pty-run'): void {
   const layout: PublishedWorkspaceLayout = {
     worktreeId: WORKTREE,
     groups: [{ id: 'group-1', tabIds: ['host-tab', 'host-tab-2'] }],
@@ -201,7 +201,7 @@ function serverMovesRunPaneToAnotherTab(): void {
         color: null,
         terminal: {
           root: { type: 'leaf', leafId: LEAF },
-          panes: [{ leafId: LEAF, ptyId: 'host-pty-run', terminalHandle: 'term-1' }]
+          panes: [{ leafId: LEAF, ptyId: movedPtyId, terminalHandle: 'term-1' }]
         }
       }
     ],
@@ -281,6 +281,16 @@ describe('paired automation run terminal identity', () => {
       terminalTarget: movedMirroredPane,
       paneRebound: false,
       viewState: { availability: 'terminal', canOpen: true }
+    })
+  })
+
+  it('rejects a moved mirror pane the server has rebound to another PTY', () => {
+    serverMovesRunPaneToAnotherTab('host-pty-other')
+
+    expect(resolveAutomationRunTarget(movedPairedState, pairedRun, AUTHORITY)).toMatchObject({
+      terminalTarget: null,
+      paneRebound: true,
+      viewState: { availability: 'workspace', canOpen: true }
     })
   })
 })
