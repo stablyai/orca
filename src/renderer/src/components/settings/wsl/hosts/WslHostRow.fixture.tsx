@@ -117,6 +117,17 @@ export const moveHostDidNotConnect = defineFixture({
     })
 })
 
+/** Orca gave its own move up; the row names what was open at the last try. */
+export const moveGivenUpWithOpenTerminals = defineFixture({
+  width: 640,
+  render: () =>
+    waitingMove({
+      kind: 'parked',
+      reason: 'attempts-exhausted',
+      openTerminals: ['Notes', 'build (Side window)']
+    })
+})
+
 /** Orca's own move failed again and again, with a project still to move. */
 export const ownMoveKeepsFailing = defineFixture({
   width: 640,
