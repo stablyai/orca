@@ -1506,6 +1506,7 @@
         "editTooltip": "Edit",
         "removeAria": "Remove {{name}}",
         "removeTooltip": "Remove",
+        "removeDescription": "Orca deletes this agent’s command, environment variables and other settings on {{host}}. This cannot be undone.",
         "probeFailed": "Could not reach ACP agent.",
         "probeTitle": "Connection check",
         "probing": "Testing…",
@@ -38208,6 +38209,13 @@
     "queued": "Queued",
     "readyForReview": "Ready for review",
     "resolveComments": "Resolve comments",
-    "resolveConflicts": "Resolve conflicts"
+    "resolveConflicts": "Resolve conflicts",
+    "copyLink": "Copy link",
+    "copyLinkFailed": "Could not copy link",
+    "editTitle": "Edit title",
+    "linkCopied": "Link copied",
+    "notLinked": "This {{review}} isn't linked to this workspace.",
+    "openedAt": "Opened {{date}}",
+    "refreshing": "Refreshing…"
   }
 }
