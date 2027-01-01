@@ -29,6 +29,7 @@ import {
   CONNECTOR_SHARE_PHONES_FEATURE,
   CONNECTOR_SHARES_HELD_FEATURE,
   CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE,
+  CONNECTOR_FILES_OFFERED_FEATURE,
   CONNECTOR_TEAMS_READ_FEATURE,
   listsTeams
 } from '#shared/connector-cloud-features'
@@ -235,6 +236,7 @@ export function connectorHello(
     features: [
       ...FEATURES,
       ...(machine.prEvent ? ['prEvents'] : []),
+      ...(said.teamsRead && machine.fileWanted ? [CONNECTOR_FILES_OFFERED_FEATURE] : []),
       ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : []),
       ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : []),
       ...(said.teamsRead ? [CONNECTOR_TEAMS_READ_FEATURE] : []),

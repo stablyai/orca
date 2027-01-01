@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import {
@@ -10,6 +10,7 @@ import {
   getVirtualizedScrollAnchorForOffset
 } from '@/lib/list-interaction/virtualized-scrolling/virtualized-scroll-anchor-recording'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { COMBINED_DIFF_ROW_SELECTOR } from './combined-diff-viewport'
 import {
@@ -18,6 +19,7 @@ import {
 } from '../remember-view/combined-diff-view-cache'
 
 export type CombinedDiffScrollAnchors = {
+  holdToggledSection: (section: DiffSection) => void
   persistScrollAnchor: () => void
   scrollToSectionIndex: (index: number) => void
   recordVirtualScrollAnchor: (scrollTop: number) => void
@@ -113,6 +115,35 @@ export function useCombinedDiffScrollAnchors({
     virtualizer
   })
 
+  const collapseAnchorRef = useRef<VirtualizedScrollAnchor>(null)
+  const holdToggledSection = useCallback(
+    (section: DiffSection): void => {
+      const anchor = scrollAnchorRef.current
+      collapseAnchorRef.current = section.collapsed ? null : anchor
+      if (!section.collapsed && anchor?.key === section.key) {
+        // The offset points into the body being removed; restore would land on later sections.
+        anchor.offset = Math.min(anchor.offset, 0)
+      }
+    },
+    [scrollAnchorRef]
+  )
+  // Every commit: a collapsed row can mount and get its size over several of them.
+  useLayoutEffect(() => {
+    const anchor = scrollAnchorRef.current
+    const container = scrollContainerRef.current
+    if (!anchor || anchor !== collapseAnchorRef.current || !container || !hasLayoutBox(container)) {
+      return
+    }
+    const row = container.querySelector(
+      `[data-combined-diff-section-key="${CSS.escape(anchor.key)}"]`
+    )
+    if (row) {
+      // The end of the list can stop a collapsed row short; hold where it is, or a longer list would move it.
+      const offset = container.getBoundingClientRect().top - row.getBoundingClientRect().top
+      anchor.offset = Math.min(anchor.offset, offset)
+    }
+  })
+
   const persistScrollAnchor = useCallback((): void => {
     const container = scrollContainerRef.current
     const anchor =
@@ -153,6 +184,7 @@ export function useCombinedDiffScrollAnchors({
   )
 
   return {
+    holdToggledSection,
     persistScrollAnchor,
     recordVirtualScrollAnchor,
     scrollToSectionIndex,

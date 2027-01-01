@@ -1,6 +1,7 @@
 import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
+import { inheritedCodexEffort } from '../catalog/codex-structured-session-options'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
   codexMessageInputOptions,
@@ -33,13 +34,31 @@ function carriedEffort(
   model: string | undefined,
   models: ReturnType<typeof captureCodexMessageCompilerInputs>['models']
 ): string | undefined {
-  if (!last?.effort || last.effort === 'none' || !last.model || last.model === model) {
+  if (!last?.effort || last.effort === 'none' || !last.model) {
     return last?.effort
   }
   const listed = models.find((entry) => entry.id === model)
   return !listed?.efforts?.length || listed.efforts.includes(last.effort)
     ? last.effort
     : listed.efforts.find((effort) => effort === listed.defaultEffort)
+}
+
+function reconcileCarriedEffort(
+  retained: Record<string, string>,
+  sameModel: boolean,
+  carried: string | undefined
+): string | undefined {
+  if (sameModel && retained.effort && retained.effort !== carried) {
+    // A failed write cannot confirm that the replacement ran.
+    delete retained.effort
+    return carried
+  }
+  if (retained.effort && carried) {
+    retained.effort = carried
+  } else {
+    delete retained.effort
+  }
+  return undefined
 }
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
@@ -87,6 +106,7 @@ export async function startCodexTurn(
   let requested: Readonly<Record<string, string>> = {}
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
   let requestControls: Record<string, string> = {}
+  let replacementEffort: string | undefined
   let enqueued = false
   let discardSettingsAttempt: (() => void) | undefined
   const enqueue = (
@@ -130,10 +150,13 @@ export async function startCodexTurn(
     }
     const { interactionMode, ...nativeOptions } = sent
     const last = previousApplied?.effort ? previousApplied : host.reportedOptions
-    const carried =
-      inputChoices.effort === undefined
-        ? carriedEffort(last, model, compilerInputs.models)
-        : undefined
+    const sameModel = !!model && last?.model === model
+    let carried: string | undefined
+    if (inputChoices.effort === undefined && nativeOptions.effort === undefined) {
+      carried = sameModel
+        ? inheritedCodexEffort(host.catalogAccess, model, last?.effort)
+        : carriedEffort(last, model, compilerInputs.models)
+    }
     const collaborationMode = {
       mode: interactionMode,
       settings: {
@@ -151,11 +174,7 @@ export async function startCodexTurn(
         : {})
     }
     retainedApplied = { ...previousApplied }
-    if (retainedApplied.effort && carried) {
-      retainedApplied.effort = carried
-    } else {
-      delete retainedApplied.effort
-    }
+    replacementEffort = reconcileCarriedEffort(retainedApplied, sameModel, carried)
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
       delete retainedApplied[key]
@@ -248,7 +267,11 @@ export async function startCodexTurn(
     }
     throw error
   }
-  host.appliedTurnOptions = { ...retainedApplied, ...requested }
+  host.appliedTurnOptions = {
+    ...retainedApplied,
+    ...requested,
+    ...(replacementEffort ? { effort: replacementEffort } : {})
+  }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,
     {

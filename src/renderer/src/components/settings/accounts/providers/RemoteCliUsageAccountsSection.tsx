@@ -19,11 +19,12 @@ import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-u
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { needsKeychainPermission } from '../../../status-bar/usage/usage-roster-row-state'
-import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
+import { GrokUsageSetting } from './GrokUsageSetting'
 import {
   REMOTE_CLI_PROVIDER_META,
   remoteCliHeaderCopy,
@@ -129,8 +130,7 @@ export function RemoteCliUsageAccountsSection({
   const meta = REMOTE_CLI_PROVIDER_META[provider]
   const keywords = remoteCliSearchKeywords(provider)
   const header = remoteCliHeaderCopy(provider, hostLabel, t)
-  const grokWindow =
-    provider === 'grok' ? (drawnUsage?.weekly ?? drawnUsage?.monthly ?? null) : null
+  const hasGrokWindow = provider === 'grok' && Boolean(drawnUsage?.weekly || drawnUsage?.monthly)
   const cursorPools = provider === 'cursor' ? (drawnUsage?.buckets ?? []) : []
   const cursorMonthly = provider === 'cursor' ? (drawnUsage?.monthly ?? null) : null
   const copilotBuckets = provider === 'copilot' ? (drawnUsage?.buckets ?? []) : []
@@ -140,10 +140,7 @@ export function RemoteCliUsageAccountsSection({
     (bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME
   )
   const hasReadings =
-    grokWindow !== null ||
-    cursorPools.length > 0 ||
-    cursorMonthly !== null ||
-    copilotBuckets.length > 0
+    hasGrokWindow || cursorPools.length > 0 || cursorMonthly !== null || copilotBuckets.length > 0
   const signedIn =
     authConfigured ||
     hasReadings ||
@@ -271,50 +268,12 @@ export function RemoteCliUsageAccountsSection({
         </Button>
       </div>
 
-      {provider === 'grok' && grokWindow ? (
-        <SearchableSetting
-          title={
-            usage?.weekly
-              ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
-              : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
-          }
-          description={
-            usage?.weekly
-              ? t(
-                  'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
-                  'Same weekly credit % as the grok /usage screen in the terminal.'
-                )
-              : t(
-                  'auto.components.settings.GrokAccountsSection.75e396bf42',
-                  'Included monthly usage for Grok unified-billing accounts.'
-                )
-          }
-          keywords={keywords}
-          className="py-3"
-        >
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs">
-              <Badge variant="secondary">
-                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
-              </Badge>
-              {grokWindow.resetDescription ? (
-                <span className="text-muted-foreground">
-                  {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
-                    when: grokWindow.resetDescription
-                  })}
-                </span>
-              ) : null}
-              {usage?.status === 'error' ? (
-                <span className="text-muted-foreground">
-                  <UsageUpdatedAge updatedAt={usage.updatedAt} />
-                </span>
-              ) : null}
-            </div>
-            {statusError && usage?.status === 'error' ? (
-              <p className="text-xs text-destructive">{statusError}</p>
-            ) : null}
-          </div>
-        </SearchableSetting>
+      {drawnUsage && hasGrokWindow ? (
+        <GrokUsageSetting usage={drawnUsage} keywords={keywords}>
+          {statusError && usage?.status === 'error' ? (
+            <p className="text-xs text-destructive">{statusError}</p>
+          ) : null}
+        </GrokUsageSetting>
       ) : null}
 
       {provider === 'cursor' && (cursorPools.length > 0 || cursorMonthly) ? (
@@ -331,7 +290,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={pool.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -339,7 +298,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorMonthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={cursorMonthly.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
