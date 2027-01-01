@@ -429,13 +429,12 @@ it.each([
     command: 'claude-custom',
     refusal:
       "claude-custom : The term 'claude-custom' is not recognized as the name of a cmdlet, function,",
-    exitCode: 1,
-    platform: 'win32'
+    exitCode: 1
   },
   {
     name: 'an agent that ran and exited 1',
     command: 'claude-custom',
-    refusal: 'claude-custom: fatal: lost connection',
+    refusal: "ENOENT: no such file or directory, open '/home/me/claude-custom/settings.json'",
     exitCode: 1,
     expectedCode: 'agentNoCompletion'
   },
@@ -449,21 +448,10 @@ it.each([
   }
 ])(
   'names a launch command the shell refused in a hidden terminal: $name',
-  async ({
-    command,
-    refusal,
-    exitCode,
-    platform,
-    later = '',
-    expectedCode = 'agentCommandMissing'
-  }) => {
-    if (platform) {
-      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    }
+  async ({ command, refusal, exitCode, later = '', expectedCode = 'agentCommandMissing' }) => {
     vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
     onTestFinished(() => {
       vi.useRealTimers()
-      vi.restoreAllMocks()
     })
     const { runtime, paneKey } = paneAtShellPrompt()
     runtime.parts.ingestion.setPtyTransientFactDelegation('pty-a', true)

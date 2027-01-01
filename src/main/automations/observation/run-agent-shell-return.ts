@@ -66,9 +66,6 @@ export async function readRunAgentShellReturn(
   return (await agents.confirmTerminalShellAlone(ptyId)) ? 'failed' : null
 }
 
-const SHELL_REFUSAL =
-  /not found|no such file|unknown command|permission denied|cannot execute|is not recognized as (?:the|a) name of a cmdlet/i
-
 /** The line where the shell refused the run's launch command; null once another command has run since. */
 export function readRefusedLaunchLine(
   runtime: OrcaRuntimeService,
@@ -81,15 +78,13 @@ export function readRefusedLaunchLine(
     return null
   }
   const { exitCode } = evidence
-  // PowerShell exits 1 for a command it cannot find.
-  const neverRan =
-    exitCode === 126 || exitCode === 127 || (exitCode === 1 && process.platform === 'win32')
+  const refusal =
+    exitCode === 126 || exitCode === 127
+      ? /not found|no such file|unknown command|permission denied|cannot execute/i
+      : // PowerShell exits 1 for a command it cannot find, as an agent that ran can.
+        /is not recognized as (?:the|a) name of a cmdlet/i
   const printed = readLaunchCommandOutput(
     output.readRecentTerminalOutput(run.terminalPtyId ?? '') ?? ''
   )
-  return (
-    (neverRan &&
-      printed.split('\n').find((line) => line.includes(command) && SHELL_REFUSAL.test(line))) ||
-    null
-  )
+  return printed.split('\n').find((line) => line.includes(command) && refusal.test(line)) ?? null
 }
