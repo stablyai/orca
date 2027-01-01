@@ -16,6 +16,7 @@ import {
 import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import { withBotsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import { getMainHttpClient } from '../../network/http-client'
 import type { BotController } from '../core/bot-controller'
@@ -46,7 +47,10 @@ import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 type HostBots = {
   records: Pick<BotController, 'shareRoles' | 'list'>
   connectorGitHubInstallations?: Pick<ConnectorGitHubInstallations, 'appUser'> | null
-  getConnectorCloud: () => Pick<ConnectorCloud, 'cloudFeatures' | 'signedInAccount' | 'call'> | null
+  getConnectorCloud: () => Pick<
+    ConnectorCloud,
+    'cloudFeatures' | 'signedInAccount' | 'call' | 'isIdle' | 'status'
+  > | null
 }
 
 /** The app "Orca", which GitHub names when a person connects an account. Public, and it has no secret. */
@@ -60,6 +64,10 @@ const NO_TOKENS = { GH_TOKEN: '', GITHUB_TOKEN: '' }
 // Until the cloud has named the app's user; no person's name on GitHub can have the brackets.
 const APP_UNREAD = 'orca-bots[bot]'
 
+// Only right after Orca starts is there no answer yet.
+const FIRST_ANSWER_WAIT_MS = 5_000
+const LOOK_AGAIN_MS = 100
+
 const byHost = new WeakMap<HostBots, BotGitHub>()
 
 export function botGitHubOf(bots: HostBots): BotGitHub {
@@ -71,6 +79,7 @@ export function botGitHubOf(bots: HostBots): BotGitHub {
 class BotGitHub {
   private readonly deps: BotGitHubSignInDeps
   private readonly signIns: BotGitHubSignIns
+  private firstAnswer: Promise<void> | null = null
   private readonly standIns = new BoundedMap<string, boolean>({ maxEntries: 500 })
   readonly accounts: GitHubAccounts
   readonly connects: GitHubAccountConnects
@@ -111,10 +120,40 @@ class BotGitHub {
     if (this.isOn() || !this.mayUseConnected()) {
       return this.isOn()
     }
+    if (this.isUnheard() && this.bots.records.list().some(({ id }) => this.deps.onTeam(id))) {
+      return true
+    }
     return await this.accounts.byBot().then(
       (accounts) => accounts.size > 0,
       () => true
     )
+  }
+
+  /** A connection that the cloud hasn't answered yet; not one that isn't there. */
+  private isUnheard(): boolean {
+    const cloud = this.bots.getConnectorCloud()
+    return (
+      cloud?.cloudFeatures() === null && !cloud.isIdle() && !orcaCloudNeedsSignIn(cloud.status())
+    )
+  }
+
+  /** A team's bot where this is on. Waits for the cloud's first answer, once; without one it counts as on. */
+  private async isTeams(bot: Pick<Bot, 'id'>): Promise<boolean> {
+    if (!this.deps.onTeam(bot.id)) {
+      return false
+    }
+    if (this.isUnheard() && !gitHubIsHandledOutside()) {
+      await (this.firstAnswer ??= this.hearFirst())
+      return this.isOn() || this.isUnheard()
+    }
+    return this.isOn()
+  }
+
+  private async hearFirst(): Promise<void> {
+    const until = Date.now() + FIRST_ANSWER_WAIT_MS
+    while (this.isUnheard() && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS))
+    }
   }
 
   /** Whether the bot's rules may say a name: what its chats start with decides that too. */
@@ -134,13 +173,14 @@ class BotGitHub {
   hasNoGitHub(
     bot: Pick<Bot, 'id'>,
     agent: string,
-    isConnected = this.accounts.knownByBot()?.has(bot.id) === true
+    isConnected = this.accounts.knownByBot()?.has(bot.id) === true,
+    isTeams = this.isOn() && this.deps.onTeam(bot.id)
   ): boolean {
     const isOther = !takesAppSignIn(agent)
     return (
       !gitHubIsHandledOutside() &&
       !sharesToolProcess(agent) &&
-      ((this.isOn() && this.deps.onTeam(bot.id) && (isOther || process.platform === 'win32')) ||
+      ((isTeams && (isOther || process.platform === 'win32')) ||
         (isOther && this.mayUseConnected() && isConnected))
     )
   }
@@ -222,7 +262,9 @@ class BotGitHub {
       return {}
     }
     // Accounts that can't be read count as one: never its person's sign-in by mistake.
-    if (bot && this.hasNoGitHub(bot, agent, (await this.connectedTo(bot)) !== undefined)) {
+    const isConnected = bot !== null && (await this.connectedTo(bot)) !== undefined
+    const isTeams = bot !== null && !sharesToolProcess(agent) && (await this.isTeams(bot))
+    if (bot && this.hasNoGitHub(bot, agent, isConnected, isTeams)) {
       this.standIns.set(sessionId, true)
       return noGitHubEnv(env, this.bots.connectorGitHubInstallations?.appUser() ?? null)
     }
@@ -235,7 +277,7 @@ class BotGitHub {
 
   /** A team's bot, and one with an account of its own: its person's gh, keys and name aren't for it. */
   async isNeverItsPerson(bot: Pick<Bot, 'id'>): Promise<boolean> {
-    return (await this.connectedTo(bot)) !== undefined || (this.isOn() && this.deps.onTeam(bot.id))
+    return (await this.connectedTo(bot)) !== undefined || (await this.isTeams(bot))
   }
 
   /** Null for one that can't be read, which isn't none: each command then asks again, and says so. */

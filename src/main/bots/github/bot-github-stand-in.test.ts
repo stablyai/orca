@@ -202,6 +202,68 @@ it("asks with the person's own SSH settings file where an alias leads", async ()
 })
 
 // Such a computer's bots work with what it gives them, and would lose it.
+it("never starts a team's bot with its person's sign-in before the cloud has answered", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-unheard-'))
+  installFakeAppEnvironment({ getPath: () => home })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+  const host = (answer: { features: Set<string> | null }, team = ['scout']) => {
+    const parts = {
+      records: {
+        shareRoles: { onTeam: (id: string) => team.includes(id) },
+        list: () => [{ id: 'scout' }, { id: 'own' }]
+      },
+      getConnectorCloud: () => ({
+        cloudFeatures: () => answer.features,
+        isIdle: () => false,
+        status: () => 'ok'
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.
+    return botGitHubOf(parts as unknown as Parameters<typeof botGitHubOf>[0])
+  }
+  // Another agent, whose start is the same on every system.
+  const start = async (gitHub: ReturnType<typeof host>, id: string, ms: number) => {
+    const settled = vi.fn()
+    void gitHub.launchEnv('chat', { id }, 'cursor', {}).then(settled)
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(settled.mock.calls.length > 0 || vi.getTimerCount() > 0).toBe(true)
+    })
+    await vi.advanceTimersByTimeAsync(ms)
+    return settled
+  }
+  try {
+    const none = host({ features: null })
+    expect(await none.mayChangeChats()).toBe(true)
+    expect(await start(none, 'scout', 4_000)).not.toHaveBeenCalled()
+    expect(await start(none, 'scout', 2_000)).toHaveBeenCalledWith(
+      expect.objectContaining({ GH_TOKEN: NO_GITHUB_TOKEN })
+    )
+    // Waited for once, and never for a person's own bot.
+    expect(await start(none, 'scout', 0)).toHaveBeenCalledOnce()
+    expect(await start(none, 'own', 0)).toHaveBeenCalledWith({})
+    expect(await host({ features: null }, []).mayChangeChats()).toBe(false)
+
+    for (const [features, env] of [
+      [
+        [CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE],
+        expect.objectContaining({ GH_TOKEN: NO_GITHUB_TOKEN })
+      ],
+      [[], {}]
+    ] as const) {
+      const answer: { features: Set<string> | null } = { features: null }
+      const late = await start(host(answer), 'scout', 1_000)
+      expect(late).not.toHaveBeenCalled()
+      answer.features = new Set(features)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(late).toHaveBeenCalledWith(env)
+    }
+  } finally {
+    vi.useRealTimers()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 it("leaves a team's bot alone where its computer's GitHub sign-in is handled outside", async () => {
   const home = await mkdtemp(join(tmpdir(), 'bot-git-outside-'))
   installFakeAppEnvironment({ getPath: () => home })
