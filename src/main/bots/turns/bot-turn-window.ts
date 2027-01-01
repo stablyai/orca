@@ -62,6 +62,15 @@ export const botRequestIdsOf = (
   requestIdsOf: BotActingTurnLookups['requestIdsOf']
 ): string[] => mailIdsOf(body).flatMap((messageId) => requestIdsOf(messageId))
 
+/** A chat app says who wrote: on a team, whoever can't be read there is somebody Orca doesn't know. */
+const unreadSender = ({ onTeam }: BotActingTurnLookups): BotRequestAsker =>
+  onTeam ? { kind: 'unknown', notOwner: true } : { kind: 'unknown' }
+
+const carriedBy = (body: AgentJournalItemBody, lookups: BotActingTurnLookups): BotRequestAsker[] =>
+  carriedAskersOf(body, lookups.conversationWorkspaceId).map((asker) =>
+    asker.kind === 'unknown' ? unreadSender(lookups) : asker
+  )
+
 function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): ItemReading {
   if (body.kind !== 'message') {
     return { kind: 'agent' }
@@ -79,7 +88,7 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
   // A person's connector message whose asker didn't parse is someone Orca can't name, never the owner;
   // an event no one asked through acts for its conversation, like an automation's prompt.
   if (body.origin === 'connector' && !body.memorySource) {
-    return { kind: 'asker', asker: { kind: 'unknown' }, ...(wokenAt ? { wokenAt } : {}) }
+    return { kind: 'asker', asker: unreadSender(lookups), ...(wokenAt ? { wokenAt } : {}) }
   }
   // A teammate typing in any chat of a shared agent (the owner's included) asks as themself.
   const typist = body.memorySource ? null : botMessageTypist(lookups.bot ?? null, body.typedBy)
@@ -159,7 +168,7 @@ function turnIsFor(
   const run = reading.kind === 'conversation' ? reading.run : undefined
   const records =
     reading.kind === 'request' ? reading.messageIds.map((id) => lookups.botRequestActsFor(id)) : []
-  const carried = carriedAskersOf(body, lookups.conversationWorkspaceId)
+  const carried = carriedBy(body, lookups)
   const from: readonly BotRequestAsker[] =
     reading.kind === 'asker'
       ? [reading.asker]
@@ -291,7 +300,7 @@ export function turnWriters(
         : by
     ),
     ...(readItem(item.body, lookups).kind === 'request' ? teammatesIn(item, lookups) : []),
-    ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
+    ...carriedBy(item.body, lookups)
   ])
 }
 
@@ -305,7 +314,7 @@ export function readTurnWindow(
 ): BotActingTurn | null {
   const readings = window.map((item) => ({ item, reading: readItem(item.body, lookups) }))
   const carried = window.flatMap((item) => [
-    ...carriedAskersOf(item.body, lookups.conversationWorkspaceId),
+    ...carriedBy(item.body, lookups),
     ...teammatesIn(item, lookups)
   ])
   const fromOtherDevices = readings.filter(({ item }) => typedOnAnotherDevice(item))

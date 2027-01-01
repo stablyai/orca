@@ -27769,7 +27769,8 @@
         "failed": "无法保存新侧边栏设置。请重试",
         "laterTitle": "随时可以试用对话视图"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "editor": {
     "recoveredText": {
@@ -29036,6 +29037,8 @@
         "ownerSilent": "发起此次登录的设备已停止响应",
         "superseded": "此主机上的账户变更中断了登录。请重新开始",
         "noPrompt": "服务器上的登录命令在一分钟内没有显示登录链接。请更新服务器上的 Orca，然后重试。",
+        "addUnsupported": "此服务器运行的是旧版 Orca，无法从此处添加账户。请更新该服务器上的 Orca，或在该服务器的终端中运行 `orca account add`。",
+        "reauthUnsupported": "此服务器运行的是旧版 Orca，无法从此处重新进行账户身份验证。请更新该服务器上的 Orca，或删除账户后重新添加。",
         "failed": "登录失败。请重试"
       }
     },
@@ -36501,7 +36504,8 @@
         "title": "在 Teams 中更新 {{name}}",
         "how": "Teams 仍显示旧名称。你的 Teams 管理员可用此文件更新它。",
         "message": "请在 Teams 管理中心更新助手 {{name}}：在“管理应用”中打开它，选择“上传文件”，然后选取附件中的文件。",
-        "addAgain": "更新后，请将 {{name}} 从每个团队中移除，再重新添加。否则它可能看不到讨论串中较早的消息。"
+        "addAgain": "更新后，请将 {{name}} 从每个团队中移除，再重新添加。否则它可能看不到讨论串中较早的消息。",
+        "files": "要在私信中向 {{name}} 发送文件，需先由管理员在 Teams 中更新它，然后每个人在与它的聊天中点按“立即更新”。"
       },
       "unreadable": {
         "team": "{{name}} 无法读取 {{team}} 中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。",
@@ -36531,6 +36535,43 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+    },
+    "wish": {
+      "you": "你",
+      "about": "{{what}}，由 {{name}} 提出",
+      "working": "{{name}} 正在处理",
+      "saving": "Orca 尚无法确定是否已保存",
+      "approvedBy": "已由 {{name}} 批准",
+      "declinedBy": "已由 {{name}} 拒绝",
+      "both": "两个都要，由 {{bot}} 合并",
+      "unchangedLines": "显示 {{count}} 行未更改的内容",
+      "soul": "灵魂",
+      "memory": "记忆",
+      "listConflict": "{{file}}冲突：{{title}}",
+      "list": "{{file}}：{{title}}",
+      "askSeveral": "要进行此更改吗？",
+      "askChange": "要更改这一行吗？",
+      "askRemember": "要记住这条内容吗？",
+      "askForget": "要忘记这条内容吗？",
+      "askAdd": "要添加这一行吗？",
+      "askRemove": "要移除这一行吗？",
+      "somebody": "某人",
+      "approve": "批准",
+      "decline": "拒绝",
+      "wantedBy": "{{name}} 的请求",
+      "there": "此内容已保存",
+      "close": "关闭",
+      "unread": "目前无法读取 {{file}}",
+      "lineGone": "此后，这一行已被更改或移除",
+      "askGone": "要如何处理？",
+      "todayFor": "当前的 {{file}}（{{name}} 的请求已批准）",
+      "conflict": "{{name}} 的建议与 {{other}} 后来所做的更改冲突",
+      "original": "原始行",
+      "askConflict": "要保留哪一个？",
+      "theirs": "{{name}} 的版本",
+      "wordsGo": "{{name}} 的“{{words}}”将被移除",
+      "today": "当前内容",
+      "declines": "{{name}} 的愿望将被拒绝"
     }
   },
   "speechModelUpdate": {

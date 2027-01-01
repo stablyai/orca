@@ -475,7 +475,8 @@
         "failed": "無法儲存新的側邊欄設定。請再試一次。",
         "laterTitle": "隨時可以試用討論串檢視"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "app": {
     "saving": {
@@ -29302,6 +29303,8 @@
         "ownerSilent": "發起這次登入的裝置已停止回應。",
         "superseded": "此主機上的帳戶變更中斷了登入。請重新開始。",
         "noPrompt": "伺服器的登入命令在一分鐘內沒有顯示登入連結。請更新伺服器上的 Orca，然後再試一次。",
+        "addUnsupported": "此伺服器執行的是舊版 Orca，無法從這裡新增帳戶。請更新該伺服器上的 Orca，或在該伺服器的終端機中執行 `orca account add`。",
+        "reauthUnsupported": "此伺服器執行的是舊版 Orca，無法從這裡重新驗證帳戶。請更新該伺服器上的 Orca，或移除帳戶後再新增一次。",
         "failed": "登入失敗。請再試一次。"
       }
     },
@@ -36455,7 +36458,8 @@
         "title": "在 Teams 中更新 {{name}}",
         "how": "Teams 仍顯示舊名稱。你的 Teams 管理員可用此檔案更新它。",
         "message": "請在 Teams 系統管理中心更新助理 {{name}}：在「管理應用程式」中開啟它，選擇「上傳檔案」，然後選取附加的檔案。",
-        "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。"
+        "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。",
+        "files": "若要在私訊中傳送檔案給 {{name}}，請先由管理員在 Teams 中更新它，然後每個人在與它的聊天中按「立即更新」。"
       },
       "unreadable": {
         "team": "{{name}} 無法讀取 {{team}} 中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。",
@@ -36485,6 +36489,43 @@
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+    },
+    "wish": {
+      "you": "你",
+      "about": "{{what}}，由 {{name}} 提出",
+      "working": "{{name}} 正在處理",
+      "saving": "Orca 還無法確認是否已儲存",
+      "approvedBy": "已由 {{name}} 核准",
+      "declinedBy": "已由 {{name}} 拒絕",
+      "both": "兩個都要，由 {{bot}} 合併",
+      "unchangedLines": "顯示 {{count}} 行未變更的內容",
+      "soul": "靈魂",
+      "memory": "記憶",
+      "listConflict": "{{file}}衝突：{{title}}",
+      "list": "{{file}}：{{title}}",
+      "askSeveral": "要進行這項變更嗎？",
+      "askChange": "要變更這一行嗎？",
+      "askRemember": "要記住這件事嗎？",
+      "askForget": "要忘記這件事嗎？",
+      "askAdd": "要新增這一行嗎？",
+      "askRemove": "要移除這一行嗎？",
+      "somebody": "某人",
+      "approve": "核准",
+      "decline": "拒絕",
+      "wantedBy": "{{name}} 的要求",
+      "there": "這項內容已儲存。",
+      "close": "關閉",
+      "unread": "目前無法讀取 {{file}}。",
+      "lineGone": "這一行在那之後已變更或移除。",
+      "askGone": "要怎麼處理？",
+      "todayFor": "目前的 {{file}}（已核准 {{name}} 的要求）",
+      "conflict": "{{name}} 的建議與 {{other}} 較新的變更衝突。",
+      "original": "原來的行",
+      "askConflict": "要保留哪一個？",
+      "theirs": "{{name}} 的版本",
+      "wordsGo": "{{name}} 的「{{words}}」會被移除。",
+      "today": "目前這一行",
+      "declines": "{{name}} 的請求會被拒絕。"
     }
   },
   "plugins": {
@@ -37915,7 +37956,7 @@
     "messageContact": "傳訊息給 {{name}}",
     "contactAway": "{{name}} 目前無法聊天。",
     "notSaid": "無法連線到 {{name}}，請再試一次。",
-    "keptAsDraft": "未能送出，Orca 已將它保留為草稿。",
+    "keptAsDraft": "未能送出。你的草稿已儲存。",
     "openTerminal": "開啟終端機",
     "openAgent": "開啟 {{agent}}",
     "createWorkspace": "建立工作區",

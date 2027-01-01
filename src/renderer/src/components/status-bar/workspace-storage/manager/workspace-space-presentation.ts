@@ -173,7 +173,7 @@ function compareRows(
       return compareDisplayName(left.displayName, right.displayName)
     case 'repo':
       return (
-        left.repoDisplayName.localeCompare(right.repoDisplayName) ||
+        compareDisplayName(left.repoDisplayName, right.repoDisplayName) ||
         compareDisplayName(left.displayName, right.displayName)
       )
     case 'activity':

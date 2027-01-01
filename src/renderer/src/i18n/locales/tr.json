@@ -478,7 +478,8 @@
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
         "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} içinde"
   },
   "app": {
     "saving": {
@@ -29300,6 +29301,8 @@
         "ownerSilent": "Bu oturum açma işlemini başlatan cihaz yanıt vermeyi bıraktı.",
         "superseded": "Bu sunucudaki bir hesap değişikliği oturum açma işlemini durdurdu. Yeniden başlatın.",
         "noPrompt": "Sunucudaki oturum açma komutu bir dakika içinde oturum açma bağlantısı göstermedi. Sunucudaki Orca'yı güncelleyin, ardından tekrar deneyin.",
+        "addUnsupported": "Bu sunucuda, buradan hesap eklenmesini desteklemeyen eski bir Orca sürümü çalışıyor. Sunucudaki Orca'yı güncelleyin veya sunucudaki bir terminalde `orca account add` komutunu çalıştırın.",
+        "reauthUnsupported": "Bu sunucuda, hesaplarda buradan yeniden oturum açılmasını desteklemeyen eski bir Orca sürümü çalışıyor. Sunucudaki Orca'yı güncelleyin veya hesabı kaldırıp yeniden ekleyin.",
         "failed": "Oturum açılamadı. Yeniden deneyin."
       }
     },
@@ -36352,7 +36355,8 @@
         "title": "{{name}} asistanını Teams’te güncelle",
         "how": "Teams hâlâ eski adı gösteriyor. Teams yöneticiniz bunu bu dosyayla günceller.",
         "message": "Lütfen {{name}} asistanını Teams yönetim merkezinde güncelleyin: Uygulamaları yönet altında açın, Dosya yükle’yi seçin ve ekteki dosyayı belirtin.",
-        "addAgain": "Güncellemeden sonra {{name}} asistanını her ekipten kaldırıp yeniden ekleyin. Aksi halde yazışmalardaki önceki iletileri göremeyebilir."
+        "addAgain": "Güncellemeden sonra {{name}} asistanını her ekipten kaldırıp yeniden ekleyin. Aksi halde yazışmalardaki önceki iletileri göremeyebilir.",
+        "files": "{{name}} asistanına doğrudan mesajla dosya göndermek için önce bir yönetici onu Teams’te günceller, sonra herkes onunla sohbetinde “Şimdi güncelle”ye basar."
       },
       "unreadable": {
         "team": "{{name}}, {{team}} ekibindeki önceki iletileri okuyamıyor. Bir ekip sahibi bunu düzeltebilir: {{name}} asistanını ekipten kaldırıp yeniden eklemek yeterli.",
@@ -36382,6 +36386,43 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+    },
+    "wish": {
+      "you": "siz",
+      "about": "{{what}}, isteyen: {{name}}",
+      "working": "{{name}} bunun üzerinde çalışıyor",
+      "saving": "Orca bunun kaydedilip kaydedilmediğini henüz bilmiyor",
+      "approvedBy": "Onaylayan: {{name}}",
+      "declinedBy": "Reddeden: {{name}}",
+      "both": "İkisi de, {{bot}} bunları birleştirir",
+      "unchangedLines": "Değişmeyen {{count}} satırı göster",
+      "soul": "Kişilik",
+      "memory": "Hafıza",
+      "listConflict": "{{file}} çakışması: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Bu değişiklik yapılsın mı?",
+      "askChange": "Bu satır değiştirilsin mi?",
+      "askRemember": "Bu hatırlansın mı?",
+      "askForget": "Bu unutulsun mu?",
+      "askAdd": "Bu satır eklensin mi?",
+      "askRemove": "Bu satır kaldırılsın mı?",
+      "somebody": "Biri",
+      "approve": "Onayla",
+      "decline": "Reddet",
+      "wantedBy": "İsteyen: {{name}}",
+      "there": "Bu zaten kaydedilmiş.",
+      "close": "Kapat",
+      "unread": "{{file}} şu anda okunamıyor.",
+      "lineGone": "Bu satır o zamandan beri değiştirilmiş veya kaldırılmış.",
+      "askGone": "Ne yapılsın?",
+      "todayFor": "{{file}} dosyasının bugünkü hâli, {{name}} için onaylandı",
+      "conflict": "{{name}} tarafından yapılan öneri, {{other}} tarafından yapılan daha yeni değişiklikle çakışıyor.",
+      "original": "Orijinal satır",
+      "askConflict": "Hangisi kalsın?",
+      "theirs": "{{name}} tarafından önerilen sürüm",
+      "wordsGo": "{{name}} tarafından eklenen “{{words}}” kaldırılır.",
+      "today": "Bugünkü satır",
+      "declines": "{{name}} tarafından iletilen istek reddedilir."
     }
   },
   "plugins": {
