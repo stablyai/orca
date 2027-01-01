@@ -4,7 +4,7 @@
 import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isHostWindowDocument } from '../host-window-document'
@@ -53,6 +53,10 @@ import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
 import { storedMessageBody } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import { botMessageTypist } from '../../../bots/turns/bot-typed-in-orca'
 import { ownerDeviceViewCaller } from '../../../bots/team-share/teammate-view-caller'
+import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { uploadPasteToAgentSessionAttachments } from '../../agent-attachments/agent-session-attachment-upload'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -358,6 +362,34 @@ it('keeps a view this computer answers, and its browser host, when removed serve
   bindPairedTeammateView(view.K, removed)
   noteRuntimeEnvironmentTransportPublished(removed)
   await vi.waitFor(() => expect(clientHostRouteIdentities.has(view.selector)).toBe(false))
+})
+
+it('stores a file attached in a viewed chat through its window only', async () => {
+  const r = await rig()
+  const view = openView(r)
+  const root = mkdtempSync(join(tmpdir(), 'teammate-view-attachments-'))
+  const store = new AgentSessionAttachmentStore(root, { hasSession: () => true })
+  setAgentSessionAttachmentStore(store)
+  onTestFinished(() => setAgentSessionAttachmentStore(null))
+  const target = {
+    sessionId: randomUUID(),
+    expectedEnvironmentRuntimeId: r.runtime.parts.host.getRuntimeId(),
+    pipelinedChunks: true,
+    streamedUpload: true
+  }
+  const bytes = Buffer.alloc(AGENT_SESSION_ATTACHMENT_CHUNK_BYTES + 7, 3)
+  const upload = (fromWindow: boolean) =>
+    uploadPasteToAgentSessionAttachments(
+      target,
+      view.selector,
+      root,
+      fromWindow,
+      bytes,
+      'notes.txt'
+    )
+
+  expect(readFileSync(await upload(true)).equals(bytes)).toBe(true)
+  await expect(upload(false)).rejects.toThrow('unknown_tab_list_person')
 })
 
 it('still knows, on a bot with a team, who typed a message once they lost the bot', () => {

@@ -69,6 +69,8 @@ export function createBackgroundWait(
       cap = { expired: () => clock.awakeFor() >= opts.limitMs, stop: () => done.resolve() }
       void clock.limit(done.promise, opts.limitMs).then((r) => r === 'timed_out' && opts.onExpire())
     },
+    /** A continuation's own work gets a full wait, not what the cut turn left of it. */
+    restart: () => (cap?.stop(), (cap = waiting = undefined)),
     stop: () => (cap?.stop(), off())
   }
 }
@@ -190,10 +192,12 @@ export function resolveRunBackgroundWork(
     if (!outcome || outcome === 'success' || takenOver) {
       return null
     }
+    const own = !isMixed(entry) && !isJoined(entry)
     return {
       outcome,
-      message:
-        isMixed(entry) || isJoined(entry) ? '' : runTurnMessage(items, entry.itemId, outcome),
+      // A usage limit is followed from the turn it cut, unless another message shares that turn.
+      ...(own ? { turnItemId: entry.itemId } : {}),
+      message: own ? runTurnMessage(items, entry.itemId, outcome) : '',
       ...(outcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, entry.itemId),
