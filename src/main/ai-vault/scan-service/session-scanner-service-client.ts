@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import * as state from './session-scanner-service-client-state'
 import type { AiVaultServiceScanListener } from './session-scanner-service-request-deadline'
@@ -31,6 +32,7 @@ export class AiVaultScannerServiceClient {
   private readonly idleRetirement = new state.AiVaultServiceIdleRetirement()
   private readonly restartPolicy = new AiVaultServiceRestartPolicy()
   private readonly sessionSearch = new AiVaultServiceSessionSearchHold()
+  private pendingReconcileSettled: { status: AiVaultSearchStatus; epoch: number } | null = null
   private disposed = false
   private readonly outOfMemory = new AiVaultServiceOutOfMemoryRecovery()
 
@@ -50,18 +52,21 @@ export class AiVaultScannerServiceClient {
       return Promise.reject(createAiVaultScanCancelledError())
     }
     const cached =
-      body.operation === 'searchStatus' && !this.child && !this.readyWaiter
-        ? this.sessionSearch.cachedStatusForColdInit(() => this.options.init().sessionSearch)
+      body.operation === 'searchStatus' && !this.hasPendingSearchMutation()
+        ? !this.child && !this.readyWaiter
+          ? this.sessionSearch.cachedStatusForColdInit(() => this.options.init().sessionSearch)
+          : this.sessionSearch.cachedStatus
         : null
     if (cached) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers of searchStatus expect AiVaultSearchStatus.
       return Promise.resolve(cached as T)
     }
-    if (body.operation === 'searchReconcile' || body.operation === 'searchClear') {
-      this.sessionSearch.markUnsettled()
-    }
     if (this.queue.length + this.active.size >= state.AI_VAULT_SERVICE_MAX_CALLS) {
       return Promise.reject(new Error('AI Vault service queue is full.'))
+    }
+    if (body.operation === 'searchReconcile' || body.operation === 'searchClear') {
+      this.pendingReconcileSettled = null
+      this.sessionSearch.markUnsettled()
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers choose T as the result value of the operation they send.
     return lifecycle.buildAiVaultServicePendingRequest({
@@ -70,17 +75,25 @@ export class AiVaultScannerServiceClient {
       signal,
       scanListener,
       queue: this.queue,
-      onCancel: (aborted) =>
+      onCancel: (aborted) => {
+        if (aborted.request.operation === 'searchReconcile') {
+          this.pendingReconcileSettled = null
+        }
         state.cancelAiVaultServiceCall(aborted, {
           queue: this.queue,
           active: this.active,
           child: this.child,
           pump: () => this.pump(),
           onFault: (error) => this.onFault(error)
-        }),
+        })
+      },
       onEnqueued: () => {
-        this.sessionSearch.noteInteractiveActivity()
-        this.idleRetirement.clear()
+        if (body.operation === 'searchStatus') {
+          this.idleRetirement.pause()
+        } else {
+          this.sessionSearch.noteInteractiveActivity()
+          this.idleRetirement.clear()
+        }
         this.pump()
       }
     }) as Promise<T>
@@ -90,6 +103,7 @@ export class AiVaultScannerServiceClient {
     if (this.disposed) {
       return
     }
+    this.pendingReconcileSettled = null
     if (!this.sessionSearch.record(init, this.child)) {
       this.scheduleIdleIfNeeded()
       return
@@ -129,6 +143,7 @@ export class AiVaultScannerServiceClient {
     this.stopForwardingWslNotes()
     this.restartPolicy.dispose()
     this.idleRetirement.clear()
+    this.pendingReconcileSettled = null
     this.sessionSearch.clearBackgroundReconcile()
     this.deferredInvalidations.clear()
     const error = new Error('AI Vault service client was disposed.')
@@ -143,6 +158,45 @@ export class AiVaultScannerServiceClient {
     this.outOfMemory.rejectAll(error)
     this.invalidations.rejectAll(error)
     this.retireChild()
+  }
+
+  private hasPendingSearchMutation(): boolean {
+    for (const call of [...this.active.values(), ...this.queue]) {
+      if (
+        call.request.operation === 'searchClear' ||
+        call.request.operation === 'searchReconcile'
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private hasActiveSearchReconcileOnly(): boolean {
+    if (this.active.get('interactive')?.request.operation !== 'searchReconcile') {
+      return false
+    }
+    return !this.queue.some(
+      (call) =>
+        call.request.operation === 'searchClear' || call.request.operation === 'searchReconcile'
+    )
+  }
+
+  private applySearchState(
+    idle: boolean,
+    status: AiVaultSearchStatus,
+    epoch: number,
+    cacheStatus = true
+  ): void {
+    const transition = this.sessionSearch.onSearchState(idle, status, epoch, cacheStatus)
+    if (transition === 'active') {
+      this.idleRetirement.pause()
+    } else if (transition !== 'ignored') {
+      if (transition === 'settled-changed') {
+        this.idleRetirement.clear()
+      }
+      this.scheduleIdleIfNeeded()
+    }
   }
 
   private pump(): void {
@@ -235,20 +289,32 @@ export class AiVaultScannerServiceClient {
         this.scheduleIdleIfNeeded()
       },
       onSearchState: (idle, status, epoch) => {
-        const transition = this.sessionSearch.onSearchState(idle, status, epoch)
-        if (transition === 'active') {
-          this.idleRetirement.pause()
-        } else if (transition !== 'ignored') {
-          if (transition === 'settled-changed') {
-            this.idleRetirement.clear()
-          }
-          this.scheduleIdleIfNeeded()
+        if (!idle) {
+          this.pendingReconcileSettled = null
+          this.applySearchState(false, status, epoch)
+          return
         }
+        if (this.hasPendingSearchMutation()) {
+          // Record idle immediately so retirement cannot pin on abort/error; cache status only if reconcile succeeds.
+          this.applySearchState(true, status, epoch, false)
+          if (this.hasActiveSearchReconcileOnly()) {
+            this.pendingReconcileSettled = { status, epoch }
+          }
+          return
+        }
+        this.applySearchState(true, status, epoch)
       },
       onInvalidated: (generation) =>
         void (this.invalidations.settle(generation) && this.scheduleIdleIfNeeded()),
-      onCallSettled: (lane) => {
+      onCallSettled: (lane, ok) => {
         this.active.delete(lane)
+        if (lane === 'interactive') {
+          const pending = this.pendingReconcileSettled
+          this.pendingReconcileSettled = null
+          if (ok && pending && !this.hasPendingSearchMutation()) {
+            this.applySearchState(true, pending.status, pending.epoch)
+          }
+        }
         this.pump()
       },
       onFault: (error) => this.onFault(error)
@@ -264,6 +330,7 @@ export class AiVaultScannerServiceClient {
     }
     this.child = null
     this.idleRetirement.clear()
+    this.pendingReconcileSettled = null
     this.sessionSearch.onFault()
     lifecycle.faultAiVaultServiceChild({
       child,

@@ -164,7 +164,7 @@ export function routeAiVaultServiceChildMessage(
     onReady: () => void
     onSearchState: (idle: boolean, status: AiVaultSearchStatus, epoch: number) => void
     onInvalidated: (generation: number) => void
-    onCallSettled: (lane: AiVaultServicePendingCall['lane']) => void
+    onCallSettled: (lane: AiVaultServicePendingCall['lane'], ok: boolean) => void
     onFault: (error: Error) => void
   }
 ): void {
@@ -199,7 +199,7 @@ export function routeAiVaultServiceChildMessage(
   }
   const call = [...state.active.values()].find((entry) => entry.request.id === message.id)
   if (call && answerAiVaultServiceCall(call, message)) {
-    state.onCallSettled(call.lane)
+    state.onCallSettled(call.lane, message.type === 'result')
   }
 }
 

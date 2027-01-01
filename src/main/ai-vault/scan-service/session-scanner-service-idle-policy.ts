@@ -94,7 +94,8 @@ export class AiVaultServiceSessionSearchHold {
   onSearchState(
     idle: boolean,
     status: AiVaultSearchStatus,
-    epoch: number
+    epoch: number,
+    cacheStatus = true
   ): AiVaultSessionSearchStateTransition {
     if (epoch !== this.epoch) {
       return 'ignored'
@@ -105,10 +106,15 @@ export class AiVaultServiceSessionSearchHold {
       return 'active'
     }
     const changed = this.lastSettledGeneration !== status.generation
-    this.lastSettledGeneration = status.generation
-    // Never cache a status whose enabled flag disagrees with the active setting.
-    this.lastSettledStatus = this.enabled && status.enabled ? status : null
-    return changed ? 'settled-changed' : 'settled-unchanged'
+    if (cacheStatus) {
+      this.lastSettledGeneration = status.generation
+      // Never cache a status whose enabled flag disagrees with the active setting.
+      this.lastSettledStatus = this.enabled && status.enabled ? status : null
+      return changed ? 'settled-changed' : 'settled-unchanged'
+    }
+    // Mark indexer idle for retirement without exposing unconfirmed status as cachedStatus.
+    this.lastSettledStatus = null
+    return 'settled-unchanged'
   }
 
   onFault(): void {

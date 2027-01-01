@@ -289,6 +289,7 @@ export type AiVaultServicePendingCall = {
 export class AiVaultServiceIdleRetirement {
   private timer: NodeJS.Timeout | null = null
   private idleSince: number | null = null
+  private deadlineMs: number | null = null
 
   /** Pause the timer without resetting elapsed idle time (e.g. during a brief periodic search pass). */
   pause(): void {
@@ -296,6 +297,7 @@ export class AiVaultServiceIdleRetirement {
       clearTimeout(this.timer)
       this.timer = null
     }
+    this.deadlineMs = null
   }
 
   clear(): void {
@@ -304,15 +306,22 @@ export class AiVaultServiceIdleRetirement {
   }
 
   schedule(busy: boolean, timeoutMs: number, retire: () => void): void {
-    if (busy || this.timer) {
+    if (busy) {
       return
     }
-    const now = Date.now()
+    const now = performance.now()
     this.idleSince ??= now
     const remainingMs = Math.max(0, timeoutMs - (now - this.idleSince))
+    const nextDeadline = now + remainingMs
+    if (this.timer && this.deadlineMs !== null && nextDeadline >= this.deadlineMs) {
+      return
+    }
+    this.pause()
+    this.deadlineMs = nextDeadline
     this.timer = setTimeout(() => {
       this.timer = null
       this.idleSince = null
+      this.deadlineMs = null
       retire()
     }, remainingMs)
     this.timer.unref?.()
