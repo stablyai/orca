@@ -134,6 +134,30 @@ describe('mergeRendererGitHubCacheSave', () => {
     expect(newer.issue['o/r#1'].data?.title).toBe('newest')
   })
 
+  it('saves an entry the window marked stale with fetchedAt 0, unless another window refreshed it', () => {
+    const store = {}
+    const base = cache(
+      { 'o/r#1': { data: pr(1, 'PR'), fetchedAt: 100 } },
+      { 'o/r#1': { data: issue(1, 'one'), fetchedAt: 100 } }
+    )
+    const markedStale = cache(
+      { 'o/r#1': { data: pr(1, 'PR'), fetchedAt: 0 } },
+      { 'o/r#1': { data: issue(1, 'one'), fetchedAt: 0 } }
+    )
+    recordRendererGitHubCacheSnapshot(store, 1, base)
+    recordRendererGitHubCacheSnapshot(store, 2, base)
+
+    const saved = mergeRendererGitHubCacheSave(store, 1, base, markedStale)
+    expect(saved.pr['o/r#1'].fetchedAt).toBe(0)
+    expect(saved.issue['o/r#1'].fetchedAt).toBe(0)
+
+    const refreshed = cache(
+      { 'o/r#1': { data: pr(1, 'PR refreshed'), fetchedAt: 200 } },
+      { 'o/r#1': { data: issue(1, 'one refreshed'), fetchedAt: 200 } }
+    )
+    expect(mergeRendererGitHubCacheSave(store, 2, refreshed, markedStale)).toBe(refreshed)
+  })
+
   it('does not delete entries on a save with no recorded window snapshot', () => {
     const current = cache({}, { 'o/r#1': { data: issue(1, 'one'), fetchedAt: 1 } })
     const merged = mergeRendererGitHubCacheSave(

@@ -39,17 +39,21 @@ function setup(seed: GitHubCache) {
     })
   }
   const handlers = new Map<string, (event: unknown, args?: unknown) => unknown>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration only calls handle, and the cache handlers only read sender.id.
   const registrar = {
     handle: (channel: string, listener: (event: unknown, args?: unknown) => unknown) => {
       handlers.set(channel, listener)
     }
   } as unknown as IpcHandleRegistrar
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the cache handlers only use these two store methods.
   registerSharedSettingsHandlers(store as unknown as Store, registrar, {
     registryRoot: () => '/tmp/orca-cache-handler-test'
   })
   const invoke = (channel: string, senderId: number, args?: unknown): unknown => {
     const handler = handlers.get(channel)
-    if (!handler) throw new Error(`missing handler ${channel}`)
+    if (!handler) {
+      throw new Error(`missing handler ${channel}`)
+    }
     return handler({ sender: { id: senderId } }, args)
   }
   return { store, invoke, current: () => cache }

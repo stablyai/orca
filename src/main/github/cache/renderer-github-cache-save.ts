@@ -23,7 +23,12 @@ function mergeSection<T extends { fetchedAt: number }>(
       continue
     }
     const known = current[key]
-    if (known && known.fetchedAt > entry.fetchedAt) {
+    // A lower fetchedAt loses only to another window's write; this window may reset its own entry to 0.
+    if (
+      known &&
+      known.fetchedAt > entry.fetchedAt &&
+      !(before && isDeepStrictEqual(known, before))
+    ) {
       continue
     }
     if (known && isDeepStrictEqual(known, entry)) {
@@ -74,7 +79,9 @@ export function recordRendererGitHubCacheSnapshot(
   snapshots.set(windowId, cache)
   while (snapshots.size > MAX_REMEMBERED_WINDOWS) {
     const oldest = snapshots.keys().next().value
-    if (oldest === undefined) break
+    if (oldest === undefined) {
+      break
+    }
     snapshots.delete(oldest)
   }
 }
