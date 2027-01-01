@@ -1,16 +1,13 @@
 import React, { useEffect, useEffectEvent, useState } from 'react'
-import { toast } from 'sonner'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
-import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import {
   WslDriveProjectBlockers,
   wslDriveProjectBlockerRepairable
 } from './WslDriveProjectBlockers'
 import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
 import { WslDriveWorktreesInDistro } from './WslDriveWorktreesInDistro'
-import { checkWslDriveProject, type WslDriveProjectCheck } from './wsl-drive-project-check'
+import type { WslDriveProjectCheck } from './wsl-drive-project-check'
 import {
   looksInDistro,
   useHasWorkspaceInDistro,
@@ -19,12 +16,7 @@ import {
   worktreesInDistro
 } from './wsl-worktrees-in-distro'
 import { WslDriveLinksUnknown } from './WslDriveLinksUnknown'
-
-/** The worktrees WSL Git linked, and what kept Orca from looking. Never reads a distro share. */
-export async function readWslLinkedWorktrees(projectId: string): Promise<WslDriveProjectBlocker[]> {
-  const preview = await window.api.wslDriveProject.preview(projectId, 'windows')
-  return preview.blockers.filter(({ kind }) => kind !== 'not-wsl-runtime')
-}
+import { readWslLinkedWorktrees, useWslLinkedWorktrees } from './use-wsl-linked-worktrees'
 
 /**
  * Worktrees Git for Windows can't follow: Repair for those on a drive, then the move for those in the
@@ -47,64 +39,13 @@ export function WslDriveLinkedWorktrees({
   onMoveResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [linked, setLinked] = useState<WslDriveProjectBlocker[]>([])
-  const [isUnread, setIsUnread] = useState(false)
   const hasWorkspaceInDistro = useHasWorkspaceInDistro(repoIds)
-  // Another folder for new workspaces can be what the read waited for.
-  const worktreeFolders = useWorktreeFolders(repoIds)
-  const [found, setFound] = useState<WslDriveProjectCheck | null>(null)
-  const [isChecking, setIsChecking] = useState(false)
-  useEffect(() => {
-    let current = true
-    readWslLinkedWorktrees(projectId).then(
-      (blockers) => {
-        if (current) {
-          setLinked(blockers)
-          setIsUnread(false)
-        }
-      },
-      () => (current ? setIsUnread(true) : undefined)
-    )
-    return () => {
-      current = false
-    }
-  }, [projectId, worktreeFolders])
-  const readAgain = async (): Promise<void> => {
-    setIsChecking(true)
-    try {
-      setLinked(await readWslLinkedWorktrees(projectId))
-      setIsUnread(false)
-    } catch {
-      setIsUnread(true)
-    }
-    setIsChecking(false)
-  }
-  const check = async ({ startDistro }: { startDistro: boolean }): Promise<void> => {
-    setIsChecking(true)
-    try {
-      setFound(
-        await checkWslDriveProject(projectId, startDistro, { target: 'windows', runsWindowsGit })
-      )
-    } catch {
-      toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
-    }
-    setIsChecking(false)
-  }
-  const repair = async (repoId: string): Promise<void> => {
-    if (!(await repairWslDriveWorktrees({ projectId, repoId, target: 'windows' }, t))) {
-      return
-    }
-    if (found) {
-      await check({ startDistro: false })
-      return
-    }
-    try {
-      setLinked(await readWslLinkedWorktrees(projectId))
-    } catch {
-      // The old list stays: an empty one would read as nothing left to repair.
-      toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
-    }
-  }
+  const { linked, isUnread, found, isChecking, readAgain, check, repair } = useWslLinkedWorktrees({
+    projectId,
+    t,
+    repoIds,
+    runsWindowsGit
+  })
   const inDistro = worktreesInDistro(projectId, linked)
   const unknown = withoutRepair(linked)
   if (!found && linked.length === unknown.length && (isUnread || unknown.length > 0)) {
@@ -191,10 +132,3 @@ export function useWorktreesToMoveFirst(projectId: string, isAsked: boolean): st
   }, [projectId, isAsked])
   return isAsked ? (worktreesInDistro(projectId, linked)?.paths ?? null) : null
 }
-
-const useWorktreeFolders = (repoIds: readonly string[]): string =>
-  useAppStoreKey('repos', (repos) =>
-    repos
-      .flatMap((repo) => (repoIds.includes(repo.id) ? (repo.worktreeBasePath ?? '') : []))
-      .join('\n')
-  )
