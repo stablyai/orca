@@ -14,7 +14,7 @@ import {
   type ServerCheckOptions
 } from './remote-server-release-policy'
 
-type RemoteServerTargetValidation =
+export type RemoteServerTargetValidation =
   | RemoteServerReleaseResolution
   | {
       kind: 'refused'
