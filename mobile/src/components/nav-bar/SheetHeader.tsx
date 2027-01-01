@@ -23,7 +23,9 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useNavRail } from '../../layout/nav-rail'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useLargeSystemText } from '../../theme/use-large-system-text'
+import { MobileEdgeFade } from '../list/MobileEdgeFade'
 import { usePageSurface } from '../bottom-drawer/use-page-surface'
 import { useDrawerPageBack } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import {
@@ -99,6 +101,7 @@ export function SheetHeader(props: SheetHeaderProps) {
     belowTitle
   } = props
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
   const bar = useContext(SheetPageBarContext)
@@ -132,14 +135,26 @@ export function SheetHeader(props: SheetHeaderProps) {
     PINNED,
     { marginHorizontal: -bar.inset, paddingHorizontal: bar.inset }
   ]
-  const divider = bar ? (
-    <Animated.View pointerEvents="none" style={[styles.divider, { opacity: bar.dividerOpacity }]} />
+  // A glass bar's ground brings its own fade (SheetBarGround).
+  const edge = bar ? (
+    <Animated.View
+      pointerEvents="none"
+      style={[bar.onGlass ? styles.divider : styles.fade, { opacity: bar.dividerOpacity }]}
+    >
+      {bar.onGlass ? null : (
+        <MobileEdgeFade
+          edge="top"
+          size={spacing.xl}
+          color={inRail ? ground : colors.sheetSurface}
+        />
+      )}
+    </Animated.View>
   ) : null
   if (inRail) {
     return (
       <View style={[frame, bar && { backgroundColor: ground }]}>
         <RailSheetHeader {...props} />
-        {divider}
+        {edge}
       </View>
     )
   }
@@ -253,7 +268,7 @@ export function SheetHeader(props: SheetHeaderProps) {
           </View>
         </View>
         {titleAboveActions && !stacked ? belowTitle : null}
-        {divider}
+        {edge}
       </View>
     </NavBarButtonOnSheetContext>
   )
@@ -352,6 +367,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle
   },
+  fade: { position: 'absolute', top: '100%', left: 0, right: 0, height: spacing.xl },
   heading: { alignItems: 'center', paddingTop: spacing.sm, paddingHorizontal: spacing.md },
   // The sheet's groupInset already sets the edge: its buttons line up with the groups below.
   header: {

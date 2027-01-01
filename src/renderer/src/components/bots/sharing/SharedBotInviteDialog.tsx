@@ -125,13 +125,17 @@ export function SharedBotInviteDialog({
                 )}
           </Fact>
           <Fact icon={Eye}>
-            {t(
-              'bots.share.invite.everyoneSeesChats',
-              'Everyone with access sees all of {{name}}’s chats.',
-              {
-                name: request.botName
-              }
-            )}
+            {request.agentCard?.membersSeeOwnChats
+              ? t(
+                  'bots.share.invite.membersSeeOwnChats',
+                  'People who can change {{name}} see all of its chats. Others see only their own.',
+                  { name: request.botName }
+                )
+              : t(
+                  'bots.share.invite.everyoneSeesChats',
+                  'Everyone with access sees all of {{name}}’s chats.',
+                  { name: request.botName }
+                )}
           </Fact>
           <Fact icon={Moon}>
             {t('bots.share.invite.pausesThere', 'It pauses while that computer is off.')}

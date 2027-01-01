@@ -143,12 +143,13 @@ export function SessionHistorySettingsPane({
   async function enableOnAllComputers(): Promise<void> {
     setBusy(true)
     setError(null)
+    const failed: string[] = []
     try {
       if (!policy.enabled) {
         try {
           await writePolicy({ enabled: true })
         } catch {
-          setError(saveErrorMessage())
+          failed.push(localEntry.name)
         }
       }
       // Handle hosts serially and keep one failure from stopping the rest.
@@ -156,8 +157,12 @@ export function SessionHistorySettingsPane({
         try {
           await window.api.aiVault.setSearchEnabled(toRuntimeExecutionHostId(entry.id), true)
         } catch {
-          setError(serverToggleErrorMessage(entry.name))
+          failed.push(entry.name)
         }
+      }
+      if (failed.length > 0) {
+        const names = new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(failed)
+        setError(serverToggleErrorMessage(names))
       }
     } finally {
       if (mounted.current) {

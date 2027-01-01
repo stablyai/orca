@@ -1,4 +1,4 @@
-import { awaitGitHubChange } from '@/lib/bot-github-state'
+import { awaitGitHubChange } from '@/lib/bots/connectors/bot-github-state'
 import {
   openConnectorPageByDefault,
   openConnectorPageIn

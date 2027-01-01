@@ -14,9 +14,9 @@ import {
 import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
 import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
-import { wslBridgeOfflineMappedDistro } from './wsl-bridge-offline'
+import { wslBridgeOfflineMappedDistro } from './distro-offline/wsl-bridge-offline'
 import { readWslMappedDriveShare, wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
-import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
+import { wslMoveOrchestratorDistroKey } from './move-status/wsl-move-orchestrator-status'
 
 type OwnProjectsState = Pick<
   AppState,
