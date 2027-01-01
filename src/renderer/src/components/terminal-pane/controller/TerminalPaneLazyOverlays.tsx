@@ -200,6 +200,7 @@ export function TerminalPaneLazyOverlays({
           return connected
         }
       : undefined
+  const returnFocusToPane = (): void => focusPaneIfFocusUnclaimed(activePane ?? null)
 
   return (
     <>
@@ -305,7 +306,7 @@ export function TerminalPaneLazyOverlays({
             hostId={quickCommandEditorHostId}
             onOpenChange={setQuickCommandEditorOpen}
             onSave={saveQuickCommand}
-            onCloseAutoFocus={() => focusPaneIfFocusUnclaimed(activePane ?? null)}
+            onCloseAutoFocus={returnFocusToPane}
           />
         </Suspense>
       )}
@@ -315,6 +316,7 @@ export function TerminalPaneLazyOverlays({
             open
             fork={agentSessionFork}
             onOpenChange={(open) => !open && setAgentSessionFork(null)}
+            onCancelAutoFocus={returnFocusToPane}
           />
         </Suspense>
       )}

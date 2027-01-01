@@ -9,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import {
   copyAgentSessionForkContext,
   startAgentSessionFork,
@@ -21,6 +20,7 @@ type TerminalAgentSessionForkDialogProps = {
   open: boolean
   fork: PreparedAgentSessionFork | null
   onOpenChange: (open: boolean) => void
+  onCancelAutoFocus: () => void
 }
 
 async function runForkDialogAction(
@@ -44,13 +44,14 @@ async function runForkDialogAction(
 export function TerminalAgentSessionForkDialog({
   open,
   fork,
-  onOpenChange
+  onOpenChange,
+  onCancelAutoFocus
 }: TerminalAgentSessionForkDialogProps): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   // A started fork opens its own agent, which takes the keyboard.
-  const { markCancelled, focusProps } = useCancelledDialogFocus()
+  const cancelledRef = useRef(false)
 
   const handleCopyContext = async (): Promise<void> => {
     if (!fork || busyRef.current) {
@@ -75,13 +76,20 @@ export function TerminalAgentSessionForkDialog({
     if (busyRef.current && !nextOpen) {
       return
     }
-    markCancelled()
+    cancelledRef.current = !nextOpen
     onOpenChange(nextOpen)
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-[520px]" {...focusProps}>
+      <DialogContent
+        className="sm:max-w-[520px]"
+        onCloseAutoFocus={() => {
+          if (cancelledRef.current) {
+            onCancelAutoFocus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="text-base">
             {t(
