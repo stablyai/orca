@@ -7,6 +7,7 @@ import type {
 } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { setupChangedError } from '../submission/quick-creation-request'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
@@ -104,9 +105,12 @@ export function useProjectGroupSetup(
   return {
     ...derived,
     support,
-    /** Whether the group's saved script or run policy is no longer the one this render shows. */
-    isSetupChanged: (saved: RepoHookSettings | undefined): boolean =>
-      ready && setupKeyOf(saved) !== setupKeyOf(inspectedGroup?.hookSettings),
+    /** Throws when the group's saved script or run policy is no longer the one this render shows. */
+    assertSetupUnchanged: (saved: RepoHookSettings | undefined): void => {
+      if (ready && setupKeyOf(saved) !== setupKeyOf(inspectedGroup?.hookSettings)) {
+        throw setupChangedError()
+      }
+    },
     commitHooks: (result: GroupHookCheckResult) => {
       if (!context) {
         return

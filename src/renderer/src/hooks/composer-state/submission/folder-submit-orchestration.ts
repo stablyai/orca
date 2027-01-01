@@ -8,7 +8,7 @@ import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-clien
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { useAppStore } from '@/store/index'
-import { setupChangedError, type QuickSubmitOptions } from './quick-creation-request'
+import type { QuickSubmitOptions } from './quick-creation-request'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
@@ -49,13 +49,6 @@ function folderPrompt(
         comment: note.trim()
       }
     : { note }
-}
-
-// Outside the hook: the React compiler skips a component that throws inside `try`.
-function assertSetupUnchanged(changed: boolean): void {
-  if (changed) {
-    throw setupChangedError()
-  }
 }
 
 export function useFolderSubmitOrchestration(
@@ -147,7 +140,7 @@ export function useFolderSubmitOrchestration(
             return
           }
           groupSetup.commitHooks(inspected)
-          assertSetupUnchanged(groupSetup.isSetupChanged(inspected.hookSettings))
+          groupSetup.assertSetupUnchanged(inspected.hookSettings)
           const inspectedGroup = { ...selectedProjectGroup, hookSettings: inspected.hookSettings }
           const setup = deriveWorkspaceSetupState(
             inspectedGroup,
