@@ -11,3 +11,12 @@ export const SkillsCancelInstallParams = lazyZodSchema(() =>
 )
 
 export const SkillsDiscoverParams = lazyZodSchema(() => SkillDiscoveryTargetSchema.default({}))
+
+export const SkillsPreviewFileParams = lazyZodSchema(() =>
+  z
+    .object({
+      skillId: z.string().min(1).max(128),
+      relativePath: z.string().min(1).max(4096).optional()
+    })
+    .strict()
+)

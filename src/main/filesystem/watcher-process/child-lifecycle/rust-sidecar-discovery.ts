@@ -137,6 +137,11 @@ export function awaitRustSidecarProbe(): Promise<string | null> {
   if (!isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
     return Promise.resolve(null)
   }
+  return resolveRustSidecarBinary()
+}
+
+// Non-watcher commands remain usable after the watcher has fallen back to Node.
+export function resolveRustSidecarBinary(): Promise<string | null> {
   if (process.env.ORCA_SIDECAR_BIN) {
     return Promise.resolve(process.env.ORCA_SIDECAR_BIN)
   }

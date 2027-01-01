@@ -1429,6 +1429,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'skills.listManagedInstalls': CALLERS_0,
   'skills.planBundledOrca': CALLERS_0,
   'skills.previewDelete': CALLERS_0,
+  'skills.previewFile': CALLERS_0,
   'skills.previewInstall': CALLERS_0,
   'skills.removeInstall': CALLERS_0,
   'skills.share': CALLERS_0,

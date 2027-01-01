@@ -1,4 +1,6 @@
-import { FolderOpen, Share2, Trash2 } from 'lucide-react'
+import { SkillFilePreviewPanel } from './SkillFilePreviewPanel'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { ArrowLeft, FolderOpen, Share2, Trash2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -65,6 +67,7 @@ export function SkillDetailDialog({
   onShare,
   onDelete,
   onReveal,
+  runtimeTarget,
   ownerHostId
 }: {
   skill: DiscoveredSkill | null
@@ -79,6 +82,7 @@ export function SkillDetailDialog({
   onShare: () => void
   onDelete: () => void
   onReveal: () => void
+  runtimeTarget: RuntimeClientTarget | null
   /** Host the skill file lives on. */
   ownerHostId: ExecutionHostId
 }): React.JSX.Element | null {
@@ -89,18 +93,31 @@ export function SkillDetailDialog({
   }
 
   const agents = agentNames(skill, agentByRootPath)
+  const previewTarget = skill.installed ? runtimeTarget : null
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
         size="flush"
         scrollable
-        className="max-w-2xl grid-rows-[auto_minmax(5rem,1fr)_auto]"
+        className={
+          previewTarget
+            ? 'h-[min(52rem,calc(100dvh-3rem))] w-[calc(100vw-2rem)] grid-rows-[auto_auto_minmax(5rem,1fr)_auto] sm:max-w-6xl'
+            : 'max-w-2xl grid-rows-[auto_minmax(5rem,1fr)_auto]'
+        }
       >
         {/* Why: pr-10 keeps the title clear of the dialog's own close button. */}
         <DialogHeader className="space-y-1 border-b border-border py-4 pr-10 pl-5">
           <div className="flex min-w-0 items-center gap-2">
-            <DialogTitle className="min-w-0 break-words text-base">{skill.name}</DialogTitle>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+              <ArrowLeft className="size-4" />
+              {t('auto.components.skills.SkillsList.listLabel', 'Skills')}
+            </Button>
+            <DialogTitle className="min-w-0">
+              <span className="block truncate" title={skill.name}>
+                {skill.name}
+              </span>
+            </DialogTitle>
             {!skill.installed ? (
               <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px]">
                 {t('auto.components.skills.SkillsPage.35b9a724a0', 'Available')}
@@ -114,12 +131,18 @@ export function SkillDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="scrollbar-sleek relative max-h-[60vh] min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+        <div
+          className={
+            previewTarget
+              ? 'scrollbar-sleek relative max-h-[22dvh] min-h-0 space-y-2 overflow-y-auto px-5 py-3'
+              : 'scrollbar-sleek relative max-h-[60vh] min-h-0 space-y-4 overflow-y-auto px-5 py-4'
+          }
+        >
           <p className="whitespace-pre-wrap break-words text-sm leading-6">
             {skill.description ??
               t('auto.components.skills.SkillsPage.9963dff6d3', 'No description found.')}
           </p>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-border pt-4 text-xs">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
             {agents.length > 0 ? (
               <DetailRow label={t('auto.components.skills.SkillDetailDialog.agents', 'Agents')}>
                 {agents.join(', ')}
@@ -146,8 +169,15 @@ export function SkillDetailDialog({
             </DetailRow>
           </dl>
         </div>
+        {previewTarget ? (
+          <SkillFilePreviewPanel
+            key={JSON.stringify([ownerHostId, skill.id])}
+            skillId={skill.id}
+            target={previewTarget}
+          />
+        ) : null}
 
-        <DialogFooter className="border-t border-border px-5 py-3">
+        <DialogFooter variant="bar" className="shrink-0 flex-row flex-wrap items-center">
           <Button type="button" variant="ghost" size="sm" onClick={onReveal}>
             <FolderOpen className="size-3.5" />
             {t('auto.components.skills.SkillsPage.dc4c3328ee', 'Reveal file')}
