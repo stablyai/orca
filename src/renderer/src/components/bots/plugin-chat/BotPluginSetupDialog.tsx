@@ -179,6 +179,12 @@ export function BotPluginSetupDialog(p: {
         : live?.state === 'waiting'
           ? pluginUnreachable(app.name, t)
           : undefined
+  // The form is gone while its login signs in.
+  const signingInUnsaved =
+    signIn !== null &&
+    Object.entries(typed).some(
+      ([key, value]) => value.trim() !== '' && value !== saved?.typed?.[key]
+    )
   useClaimState(calls, bot, claim?.status === 'pending' ? claim.accountId : null, setClaim)
 
   return (
@@ -191,7 +197,7 @@ export function BotPluginSetupDialog(p: {
       botName={bot.name}
       waiting={signIn !== null}
       contentClassName="sm:max-w-[456px]"
-      onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
+      onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved || signingInUnsaved)}
     >
       {!claim && unreadable && !replacing ? (
         <>
