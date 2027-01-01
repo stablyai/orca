@@ -1,7 +1,15 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { rememberManagedAgentRelease } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { stampAttributedAntigravityReading } from '../../service/antigravity-reading-fetch'
+import {
+  startInactiveAntigravityFetch,
+  type InactiveAntigravityQueueHost
+} from '../../service/service-inactive-antigravity'
 import { applyStalePolicy } from '../../service/service-result-policy'
 import {
   fetchAntigravityRateLimits,
@@ -86,16 +94,88 @@ describe('Antigravity usage proxy env', () => {
     expect(layeredEnv.HTTPS_PROXY).toBe('http://127.0.0.1:8080')
   })
 
-  it('scopes unsupported /usage verdicts to program and version so a newer copy is not blocked', () => {
-    markAntigravityUsageRuntimeUnsupported('host', '/opt/old/agy', '1.5.10')
-    expect(isAntigravityUsageRuntimeUnsupported('host', '/opt/old/agy', '1.5.10')).toBe(true)
-    expect(
-      isAntigravityUsageRuntimeUnsupported(
-        'host',
-        '/data/agent-runtimes/antigravity-cli/1.6.7/agy',
-        '1.6.7'
+  it('clears an unsupported /usage verdict when the host agy file or Orca copy changes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-agy-latch-'))
+    const bin = join(dir, 'agy')
+    await writeFile(bin, 'v1', { mode: 0o755 })
+    try {
+      await markAntigravityUsageRuntimeUnsupported('host-test', bin)
+      expect(await isAntigravityUsageRuntimeUnsupported('host-test')).toBe(true)
+
+      // Installing or changing Orca's managed copy invalidates the latch.
+      rememberManagedAgentRelease(
+        'antigravity',
+        join(dir, 'agent-runtimes', 'antigravity-cli', '1.6.7')
       )
-    ).toBe(false)
+      expect(await isAntigravityUsageRuntimeUnsupported('host-test')).toBe(false)
+
+      // Re-latching holds while unchanged, and clears when the host agy binary changes in place.
+      await markAntigravityUsageRuntimeUnsupported('host-test', bin)
+      expect(await isAntigravityUsageRuntimeUnsupported('host-test')).toBe(true)
+      await writeFile(bin, 'v2-updated', { mode: 0o755 })
+      expect(await isAntigravityUsageRuntimeUnsupported('host-test')).toBe(false)
+
+      // Saved-account passes skip reading the vault while host agy is latched, and resume after it changes.
+      await markAntigravityUsageRuntimeUnsupported('host', bin)
+      let savedReads = 0
+      const host: InactiveAntigravityQueueHost = {
+        target: () => ({ runtime: 'host', wslDistro: null }),
+        recorder: () => ({
+          readSnapshot: async () => ({
+            login: null,
+            accounts: [],
+            selectedAccountId: null,
+            activeAccountId: null,
+            hasActiveLogin: false
+          }),
+          finish: async () => null,
+          seedCachedUsage: async () => [],
+          readInactiveCandidates: async () => {
+            savedReads += 1
+            return {
+              accounts: [],
+              selectedAccountId: null,
+              activeAccountId: null,
+              hasActiveLogin: false
+            }
+          },
+          recordInactiveReadings: async () => null
+        }),
+        state: {
+          inFlight: null,
+          forceQueued: false,
+          signInHolds: new Map(),
+          lastReadAt: new Map(),
+          readStatus: new Map(),
+          inFlightProbes: new Map()
+        },
+        antigravityGeneration: () => 1,
+        beginCycle: () => {
+          const controller = new AbortController()
+          return { controller, signal: controller.signal }
+        },
+        finishCycle: () => {},
+        isStopped: () => false,
+        isEnabled: () => true,
+        isActiveLaneFetching: () => false,
+        waitForActiveLaneIdle: async () => {},
+        networkProxySettings: () => undefined,
+        publishAccounts: () => {},
+        publishCliLogin: () => {},
+        publishReadStatus: () => {}
+      }
+      for (let i = 0; i < 3; i += 1) {
+        await startInactiveAntigravityFetch(host, true)
+      }
+      expect(savedReads).toBe(0)
+
+      await writeFile(bin, 'v3-updated-again', { mode: 0o755 })
+      await startInactiveAntigravityFetch(host, true)
+      expect(savedReads).toBe(1)
+    } finally {
+      rememberManagedAgentRelease('antigravity', null)
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

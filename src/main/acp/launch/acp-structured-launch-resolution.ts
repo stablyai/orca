@@ -26,7 +26,6 @@ import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-sess
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
-import { inheritLoginShellCaptureStatus } from '../../shell-environment/login-shell-environment'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
@@ -86,7 +85,6 @@ async function readAcpLaunchInvocation(
     overlayEnvironmentVariables(base, launchEnv, process.platform)
   )
   inheritWindowsDiscoveryPath(base, env)
-  inheritLoginShellCaptureStatus(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
   const builtInAgent = isTuiAgent(baseSpec.agent) ? baseSpec.agent : null
   const settingsKey =
@@ -112,16 +110,11 @@ async function readAcpLaunchInvocation(
     spec.env
   )
   inheritWindowsDiscoveryPath(env, resolved.env)
-  inheritLoginShellCaptureStatus(env, resolved.env)
   const kept =
     deps.chat !== undefined &&
     acpSpecRelays(spec) &&
     keptRunningProviderRelayPid(deps.chat) !== null
-  let invocation: StructuredAgentCommand & {
-    version?: string
-    mayMarkPrivateLoginReady?: boolean
-    kept?: contract.AcpKeptLaunch
-  }
+  let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
     invocation = {
       ...(await resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings })),
