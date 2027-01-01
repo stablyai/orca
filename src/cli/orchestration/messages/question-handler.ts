@@ -8,13 +8,13 @@ import { printResult } from '../../output/command-result-output'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import { ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import {
   clampOrchestrationAskTimeoutMs,
   ORCHESTRATION_ASK_MAX_TIMEOUT_MS,
   resolveOrchestrationAskClientTimeoutMs
-} from '../../../shared/orchestration/mailbox/orchestration-ask-timeout'
+} from '#shared/orchestration/mailbox/orchestration-ask-timeout'
 import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { withReceiptNext } from '../receipt-next-text'

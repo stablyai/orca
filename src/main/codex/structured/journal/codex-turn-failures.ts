@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { providerDetailLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
@@ -16,7 +16,7 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexAuthenticationFailure } from '../session-lifecycle/codex-authentication-failure'
 import { knownModelRequirements } from '../../../agent-cli-update/agent-cli-model-requirements'
 import { CodexUsageLimits } from '../catalog/codex-usage-limits'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   unhandledProviderFrameJournalItem,
   type UnhandledProviderFrameJournalItem
@@ -25,6 +25,7 @@ import {
   CODEX_JOURNAL_ADMITTED,
   type CodexJournalTranslationAdmission
 } from './codex-structured-journal-contracts'
+import { isCodexPrematureStreamClose } from '../../../native-chat/agent-session-wire/providers/codex-retry-details'
 import { MAX_CODEX_GENERIC_TURN_BUCKETS } from './codex-structured-journal-limits'
 import type { CodexFrameRow } from './codex-frame-row-write'
 
@@ -34,16 +35,13 @@ type FailureEvidence =
   | { phase: 'retry'; info: ErrorInfo; text: string; serverDetail?: string }
   | { phase: 'terminal'; signature: TerminalSignature }
 
-const STREAM_CLOSED =
-  'stream disconnected before completion: stream closed before response.completed'
-
 function terminalDetail(
   text: string | undefined,
   info: ReturnType<typeof readCodexErrorInfo>,
   previous: FailureEvidence | undefined
 ) {
   const earlier =
-    text === STREAM_CLOSED &&
+    isCodexPrematureStreamClose(text) &&
     previous?.phase === 'retry' &&
     (info?.error === 'other' || info?.error === 'responseStreamDisconnected') &&
     typeof info.status !== 'number'
@@ -248,7 +246,11 @@ export class CodexTurnFailures {
       const details = readCodexErrorAdditionalDetails(payload)
       if (status !== undefined && status >= 500 && status < 600 && details) {
         serverDetail = providerDetailLine(details)
-      } else if (status === undefined && text === STREAM_CLOSED && previous?.phase === 'retry') {
+      } else if (
+        status === undefined &&
+        isCodexPrematureStreamClose(text) &&
+        previous?.phase === 'retry'
+      ) {
         serverDetail = previous.serverDetail
       }
     }

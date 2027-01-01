@@ -4,7 +4,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import type { StructuredAgentSessionHostCapabilityState } from '#shared/agent-session/capabilities/structured-agent-session-host-capability'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type ServerSshProjects = {
+type ServerSshProjects = {
   state: StructuredAgentSessionHostCapabilityState
   environmentId: string
   label: string

@@ -20,7 +20,7 @@ import {
 
 const KEPT_ROW_SIZE_SETS = 1
 type KeptRow = VirtualItem & { measuredWidth?: number }
-export type KeptRowSizes = { width: number | undefined; rows: KeptRow[] }
+type KeptRowSizes = { width: number | undefined; rows: KeptRow[] }
 
 type VirtualizerHandle = Virtualizer<HTMLDivElement, Element>
 

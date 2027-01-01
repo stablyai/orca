@@ -11,7 +11,7 @@ export type CommitCompareReads = {
 }
 
 // The owner RPC gives up after 15s; a read older than that is presumed stuck and is not joined.
-export const COMMIT_COMPARE_JOIN_WINDOW_MS = 15_000
+const COMMIT_COMPARE_JOIN_WINDOW_MS = 15_000
 
 export function commitDiffErrorMessage(error?: unknown): string {
   return (

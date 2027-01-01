@@ -44,7 +44,7 @@ async function raceDeadline<T>(value: Promise<T>, deadline: number | undefined):
 }
 
 /** Distinct worktree ids of a project that still hold a pane or PTY on this host. */
-export function listProjectTerminalWorktreeIds(
+function listProjectTerminalWorktreeIds(
   repoId: string,
   leaves: ReadonlyMap<string, { worktreeId: string; ptyId: string | null }>,
   ptys: ReadonlyMap<string, { worktreeId: string }>
@@ -62,7 +62,7 @@ export function listProjectTerminalWorktreeIds(
   }
   return [...worktreeIds]
 }
-export type ProjectTerminalStopHost = {
+type ProjectTerminalStopHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getLeaves(): ReadonlyMap<string, RuntimeLeafRecord>

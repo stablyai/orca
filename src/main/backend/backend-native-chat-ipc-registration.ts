@@ -7,6 +7,7 @@ import {
   onStructuredAgentSessionsHeldChanged,
   structuredAgentSessionsHeld
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerLazyNativeChatHandlers } from '../ipc/lazy-native-chat-handlers'
 
@@ -28,8 +29,12 @@ export function registerBackendNativeChatIpcHandlers(options: {
   const unsubscribe = onStructuredAgentSessionsHeldChanged(publish)
   // Windows surviving a backend restart may have missed the new host's first change.
   publish(structuredAgentSessionsHeld())
+  const stopUploads = subscribeAgentSessionUploadRemoval((uploadDir) =>
+    broadcastToAllWindows('app:agentSessionUploadRemoved', uploadDir)
+  )
   return () => {
     unsubscribe()
+    stopUploads()
     registrar.removeHandler?.('app:holdsStructuredAgentSessions')
     return disposeTranscripts()
   }

@@ -2,8 +2,9 @@ import {
   LARK_CONNECT_ERRORS,
   larkEndpoints,
   type LarkRegion
-} from '../../shared/connector-bot-lark-contract'
-import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
+} from '#shared/connector-bot-lark-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { startSpan } from '../observability/tracer'
 import { LarkEndpointOverrideError, resolveLarkEndpoints } from './lark-endpoint-overrides'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
@@ -21,9 +22,22 @@ const API_CODE_ERRORS: Record<number, string> = {
   230006: LARK_CONNECT_ERRORS.botFeatureDisabled
 }
 const NETWORK_ERR_RE =
-  /net::ERR_|fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|EAI_|UND_ERR_|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_|AbortError|TimeoutError/i
+  /net::ERR_|fetch failed|\bECONN|ENOTFOUND|ETIMEDOUT|EAI_|UND_ERR_|CERT_|SELF[_ -]SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_|AbortError|TimeoutError/i
+const REDIRECT_ERR_RE = /redirect/i
+const CERTIFICATE_ERR_RE = /CERT_|SELF[_ -]SIGNED|UNABLE_TO_VERIFY/i
 
-export function reportLarkConnectError(region: LarkRegion, error: unknown, appSecret: string) {
+/** Node names the certificate in the error's code, or in that of its cause. */
+const isCertificateError = (error: unknown): boolean =>
+  error instanceof Error &&
+  (CERTIFICATE_ERR_RE.test(`${Reflect.get(error, 'code') ?? ''} ${error.message}`) ||
+    isCertificateError(error.cause))
+
+export function reportLarkConnectError(
+  region: LarkRegion,
+  error: unknown,
+  appSecret: string,
+  ownServer = false
+) {
   const api = error instanceof LarkApiError ? error : null
   const raw = api ? api.apiMessage : error instanceof Error ? `${error.name}: ${error.message}` : ''
   const message = (appSecret ? raw.replaceAll(appSecret, '[redacted]') : raw)
@@ -35,13 +49,16 @@ export function reportLarkConnectError(region: LarkRegion, error: unknown, appSe
     ? api.code === null
       ? LARK_CONNECT_ERRORS.network
       : (API_CODE_ERRORS[api.code] ?? LARK_CONNECT_ERRORS.apiRefused)
-    : NETWORK_ERR_RE.test(message)
-      ? LARK_CONNECT_ERRORS.network
-      : error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
-        ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
-        : error instanceof LarkEndpointOverrideError
-          ? LARK_CONNECT_ERRORS.invalidEndpointSetting
-          : 'connect_failed'
+    : ownServer && isCertificateError(error)
+      ? LARK_CONNECT_ERRORS.certificate
+      : NETWORK_ERR_RE.test(message) || (ownServer && REDIRECT_ERR_RE.test(message))
+        ? LARK_CONNECT_ERRORS.network
+        : error instanceof CredentialDecryptionError ||
+            (error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE)
+          ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+          : error instanceof LarkEndpointOverrideError
+            ? LARK_CONNECT_ERRORS.invalidEndpointSetting
+            : 'connect_failed'
   const detail =
     api && api.code !== null && code === LARK_CONNECT_ERRORS.apiRefused
       ? message

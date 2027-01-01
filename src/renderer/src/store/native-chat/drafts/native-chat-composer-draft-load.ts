@@ -29,6 +29,7 @@ import {
   load,
   nextSavedAt,
   nativeChatDraftPositions,
+  notifyNativeChatComposerDraftInventory,
   notifyScope,
   records,
   resolveNativeChatComposerDraftOwner,
@@ -38,7 +39,8 @@ import {
 } from './native-chat-composer-draft-memory'
 import {
   flushNativeChatComposerDrafts,
-  installNativeChatComposerDraftBroadcast
+  installNativeChatComposerDraftBroadcast,
+  noteLoadedChatDraftMoveReceipts
 } from './native-chat-composer-draft-persistence'
 import {
   replayNativeChatComposerDraftJournal,
@@ -82,6 +84,7 @@ export type LoadBookkeeping = {
 const RETRY_DELAYS_MS = [1_000, 5_000, 30_000]
 
 let hydration: Promise<void> | null = null
+let landed = Promise.withResolvers<void>()
 let failedLoads = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -138,7 +141,7 @@ function applyLoaded(
   loaded: ReadonlyMap<string, unknown>,
   readAtSequence: number,
   journal: NativeChatComposerDraftJournalSnapshot,
-  receipts: ReadonlyMap<string, number>
+  receipts: Map<string, number>
 ): void {
   const drafts = new Map<string, StoredNativeChatComposerDraft | null>()
   for (const [scopeKey, value] of loaded) {
@@ -218,6 +221,7 @@ function applyLoaded(
     }
     installMovedPaneDraft(from, to, draft)
   }
+  noteLoadedChatDraftMoveReceipts(receipts)
   finishLoading()
   restoreSavedNativeChatReplies()
   flushNativeChatComposerDrafts()
@@ -268,6 +272,15 @@ function finishLoading(): void {
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
   paneDraftsLoaded()
+  notifyNativeChatComposerDraftInventory()
+  landed.resolve()
+}
+
+/** False when saved drafts could never be read: then only what was typed since is known. */
+export async function nativeChatComposerDraftsLoaded(): Promise<boolean> {
+  void hydrateNativeChatComposerDrafts()
+  await landed.promise
+  return !load.gaveUp
 }
 
 function retryLater(error: unknown): void {
@@ -333,6 +346,7 @@ export function resetNativeChatComposerDraftLoadForTests(): void {
     retryTimer = null
   }
   hydration = null
+  landed = Promise.withResolvers<void>()
   resetPaneDraftMovesForTests()
   failedLoads = 0
 }

@@ -25,9 +25,9 @@ export function haveSameRepoDisplayNames(
 }
 
 /** Keep incremental merges well below O(N log N); larger batches fall back to a full sort. */
-export const MAX_INCREMENTAL_DELTA = 32
+const MAX_INCREMENTAL_DELTA = 32
 
-export type SortDelta = {
+type SortDelta = {
   updated: { identity: string; worktree: Worktree }[]
   added: { identity: string; worktree: Worktree }[]
   removed: string[]
@@ -36,7 +36,7 @@ export type SortDelta = {
   nextRepoKeyCount: number
 }
 
-export type SortDeltaResult =
+type SortDeltaResult =
   | { kind: 'no-change'; nextRepoKeyCount: number }
   | { kind: 'fallback' }
   | ({ kind: 'delta' } & SortDelta)
@@ -57,7 +57,7 @@ export function countRepoStats(worktreesByRepo: WorktreesByRepo): {
   return { rawCount, repoKeyCount }
 }
 
-export function haveSameStampSortKeys(a: Worktree, b: Worktree, sortBy: SortBy): boolean {
+function haveSameStampSortKeys(a: Worktree, b: Worktree, sortBy: SortBy): boolean {
   if (
     a.isArchived !== b.isArchived ||
     a.id !== b.id ||

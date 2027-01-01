@@ -15,6 +15,7 @@ import { Collapse } from '@/components/ui/collapse'
 
 export function CommitNotices({
   commitError,
+  commitMayBeDone,
   commitFailureFix,
   pushRecovery,
   pushFailureFix,
@@ -51,7 +52,7 @@ export function CommitNotices({
             detailText={commitError}
             hasDetails={hasCommitFailureDetails}
             fix={commitFailureFix}
-            agent={recoveryAgent}
+            agent={commitMayBeDone ? { ...recoveryAgent, enabled: false } : recoveryAgent}
             openAiSettings={openAiSettings}
           />
         ) : null}

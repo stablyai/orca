@@ -1,3 +1,4 @@
+import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { open, type FileHandle } from 'node:fs/promises'
 import type {
   BrowserServerDownloadCopyArgs,
@@ -24,7 +25,7 @@ import {
   cleanupLocalTransferPath,
   createSiblingTransferPath,
   promoteDownloadedFileWithoutOverwrite
-} from '../../ipc/filesystem/downloads/filesystem-download-promotion'
+} from '../../filesystem/downloads/filesystem-download-promotion'
 import { BROWSER_DOWNLOAD_COPY_MAX_BYTES } from '../guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import { withBrowserPaneUiRuntimeRpcSource } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
@@ -57,6 +58,7 @@ export async function copyBrowserServerDownloadHere(
   rendererGone: AbortSignal
 ): Promise<BrowserServerDownloadCopyResult> {
   const { environmentId, copyId, expectedEnvironmentPairingRevision } = args
+  const pairing = { revision: expectedEnvironmentPairingRevision }
   // Why: a relayed WSL host's page is rendered by its paired machine, whose process holds the copy
   // offer; the host itself has none, so the copy and its release never go to the host.
   const machineId =
@@ -92,14 +94,19 @@ export async function copyBrowserServerDownloadHere(
   let saved = false
   try {
     // A copy id names a file only on the pairing that sent it.
-    const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
-    const changed = runtimeEnvironmentRevisionFailure(
-      environment,
-      expectedEnvironmentPairingRevision,
-      'browser.downloadCopyStream'
-    )
-    if (changed && !changed.ok) {
-      throw new Error(changed.error.message)
+    let subscribe = subscribeRuntimeEnvironment
+    if (desktopServerCalls) {
+      subscribe = desktopServerCalls.subscribe.bind(null, pairing)
+    } else {
+      const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
+      const changed = runtimeEnvironmentRevisionFailure(
+        environment,
+        expectedEnvironmentPairingRevision,
+        'browser.downloadCopyStream'
+      )
+      if (changed && !changed.ok) {
+        throw new Error(changed.error.message)
+      }
     }
     const reserved = await browserDownloadDestinationReservations.reserveIncoming(args.filename)
     reservationKey = reserved.reservationKey
@@ -173,7 +180,7 @@ export async function copyBrowserServerDownloadHere(
           fail(error instanceof Error ? error : new Error(String(error)))
         )
       }
-      void subscribeRuntimeEnvironment(
+      void subscribe(
         getRuntimeEnvironmentRegistryRoot(),
         machineId,
         'browser.downloadCopyStream',
@@ -287,14 +294,16 @@ export async function copyBrowserServerDownloadHere(
     await handle?.close().catch(() => {})
     if (!saved) {
       await cleanupLocalTransferPath(tempPath)
+    }
+    if (!saved && (!desktopServerCalls || pairing.revision !== undefined)) {
       // The server need not hold a copy nobody will finish.
-      void callRuntimeEnvironment(
+      void (desktopServerCalls?.call ?? callRuntimeEnvironment)(
         getRuntimeEnvironmentRegistryRoot(),
         machineId,
         'browser.releaseDownloadCopy',
         withBrowserPaneUiRuntimeRpcSource({ copyId }),
         COPY_RELEASE_TIMEOUT_MS,
-        expectedEnvironmentPairingRevision,
+        pairing.revision,
         undefined,
         { background: true }
       ).catch(() => {})

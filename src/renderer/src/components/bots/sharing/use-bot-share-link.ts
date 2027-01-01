@@ -23,7 +23,7 @@ export type BotShareLink = {
 
 export type BotShareStart = 'open' | 'update' | 'stop'
 
-export function botShareLinkOf(status: BotShareStatus): BotShareLink | null {
+function botShareLinkOf(status: BotShareStatus): BotShareLink | null {
   return status.shared
     ? {
         shareId: status.shareId,

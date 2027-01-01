@@ -1,5 +1,5 @@
-import { decodeHtmlEntities } from '../../shared/text/html-entities'
-import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
+import { decodeHtmlEntities } from '#shared/text/html-entities'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { parseHtmlAttributes } from '../network/page-metadata/html-head-tags'
 
 // Attribute text up to the tag's closing bracket. A quote opens a value only right after `=`, and

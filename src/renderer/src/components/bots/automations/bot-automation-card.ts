@@ -1,19 +1,19 @@
 // The Automations card: its rows failed first, then running, then soonest next; paused ones last.
 import { useState } from 'react'
-import { getToneForAutomationRunStatus } from '../../../../../shared/automation-last-run'
-import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
-import { shownNextRunAt } from '../../../../../shared/automations/scheduling/automation-schedule-spread'
-import { botTidyUp, parseTidyUpTime } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import { getToneForAutomationRunStatus } from '#shared/automation-last-run'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import type { Bot } from '#shared/bot-types'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedule-spread'
+import { botTidyUp, parseTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 
 /** Automations shown before "All N automations"; Look around, Tidy memory and waits always show. */
 export const AUTOMATION_CARD_CAP = 5
 
 /** What a row says of its newest run; null says nothing. */
-export type BotRunMark = { kind: 'running' } | { kind: 'failed' } | { kind: 'ran'; at: number }
+type BotRunMark = { kind: 'running' } | { kind: 'failed' } | { kind: 'ran'; at: number }
 
 export type BotAutomationCardRow = BotUpcomingRow & {
   failed: boolean
@@ -153,9 +153,7 @@ function rank(row: BotAutomationCardRow): number {
 }
 
 /** Failed, running, then soonest next; rows with no next keep their fixed order, paused ones last. */
-export function rankAutomationCardRows(
-  rows: readonly BotAutomationCardRow[]
-): BotAutomationCardRow[] {
+function rankAutomationCardRows(rows: readonly BotAutomationCardRow[]): BotAutomationCardRow[] {
   return rows
     .map((row, index) => ({ row, index }))
     .sort(

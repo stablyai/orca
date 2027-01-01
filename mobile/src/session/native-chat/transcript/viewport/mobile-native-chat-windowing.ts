@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import {
   DRAW_AHEAD_SCREENS,
@@ -54,7 +54,7 @@ const FETCH_REACH_SCREENS = 10
 const FETCH_AHEAD_MS = 1_000
 const MOTION_IDLE_MS = 150
 
-export type WindowStepGate = {
+type WindowStepGate = {
   allow: (fromLayout: boolean, resume: () => void, preferYield?: boolean) => boolean
   reset: () => void
 }

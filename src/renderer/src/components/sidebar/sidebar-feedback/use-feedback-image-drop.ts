@@ -9,7 +9,7 @@ type FeedbackImageDragHandlers = {
   onDragLeave: (event: React.DragEvent<HTMLElement>) => void
 }
 
-export type FeedbackImageDrop = {
+type FeedbackImageDrop = {
   isDragActive: boolean
   contentRef: (node: HTMLDivElement | null) => void
   dragHandlers: FeedbackImageDragHandlers

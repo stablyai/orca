@@ -1,7 +1,7 @@
 import type { FeedChange, FeedEntity } from './sidebar-inputs-feed-pages'
 
-export const FEED_LOG_MAX_REVISIONS = 256
-export const FEED_LOG_MAX_BYTES = 2 * 1024 * 1024
+const FEED_LOG_MAX_REVISIONS = 256
+const FEED_LOG_MAX_BYTES = 2 * 1024 * 1024
 
 /** Per domain, each changed key's new entity, or null when it was removed. */
 export type FeedRevisionChanges = Map<string, Map<string, FeedEntity | null>>

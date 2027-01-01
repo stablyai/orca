@@ -29,7 +29,7 @@ export type PartsTreeLeafDelta = {
   readonly removed: Set<string>
 }
 
-export type PartsTreePatchResult = {
+type PartsTreePatchResult = {
   readonly changed: boolean
   /** Present when every mutation is an in-place leaf update, non-emptying leaf remove, or root append. */
   readonly leafDelta?: PartsTreeLeafDelta

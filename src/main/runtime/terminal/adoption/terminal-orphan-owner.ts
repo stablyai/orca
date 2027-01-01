@@ -1,4 +1,4 @@
-export type TerminalOrphanExecutionOwner = {
+type TerminalOrphanExecutionOwner = {
   connectionId: string | null
   wslDistro?: string | null
 }

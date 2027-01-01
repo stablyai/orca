@@ -29,7 +29,7 @@ export function webhookCallView(envelope: WebhookEnvelope): WebhookCallView {
 }
 
 /** The call's file, relative to the bot's folder. */
-export function webhookCallFileName(callId: string): string {
+function webhookCallFileName(callId: string): string {
   return `${CALLS_DIR}/${callId}.untrusted.json`
 }
 

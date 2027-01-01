@@ -1,12 +1,10 @@
+import { aiVaultAgentLabel, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
-  aiVaultAgentLabel,
-  type AiVaultSession
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import {
+  aiVaultChatFolderRequest,
   aiVaultSessionAfterResumePreparation,
   aiVaultSessionNeedsResumePreparation,
   aiVaultTerminalResumeRequest
-} from '../../../src/shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { aiVaultResumePreparationRun } from './mobile-ai-vault-resume-operations'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import { translate } from '../i18n/mobile-i18n'
@@ -52,6 +50,25 @@ export async function prepareMobileAiVaultSessionResume(
     useRealCodexHome: result?.useRealCodexHome === true,
     substituteCodexHome: result?.substituteCodexHome
   })
+}
+
+/** The row may be from before its workspace moved, so its host says where the folder is now. */
+export async function mobileSessionInCurrentFolder(
+  client: UnvalidatedRpcRequestPort,
+  session: AiVaultSession
+): Promise<AiVaultSession> {
+  const request = aiVaultChatFolderRequest(session)
+  if (!request) {
+    return session
+  }
+  const response = await aiVaultResumePreparationRun.request(client, request, {
+    timeoutMs: RESUME_RPC_TIMEOUT_MS
+  })
+  if (!response.ok && response.error?.code === 'invalid_argument') {
+    return session // An older host doesn't know the question.
+  }
+  const answer = aiVaultResumePreparationRun.interpret(response)?.chatFolder
+  return answer ? { ...session, movedTo: answer.movedTo } : session
 }
 
 /** Desktop's wording for the host's resume refusals, which arrive as bare codes from prepare, create or send. */

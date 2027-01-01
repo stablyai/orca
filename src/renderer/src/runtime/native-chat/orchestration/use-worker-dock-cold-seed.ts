@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorkerDockPresence } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkerDockPresence } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
@@ -9,7 +9,7 @@ import {
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 
 const seededSources = new Set<string>()
 const seedingSources = new Set<string>()

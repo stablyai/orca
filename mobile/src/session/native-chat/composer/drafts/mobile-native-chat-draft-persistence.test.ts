@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import {
   loadMobileNativeChatDrafts,
-  persistMobileNativeChatDrafts,
+  flushMobileNativeChatDraftSave,
   setMobileNativeChatDraftSource
 } from './mobile-native-chat-draft-persistence'
 import type { MobileNativeChatSavedDraft } from './mobile-native-chat-saved-drafts'
@@ -37,8 +37,18 @@ it('does not acknowledge a durable handoff when fitting discards the receiving d
   await loadMobileNativeChatDrafts('paired', 'workspace')
   drafts.set('paired\0workspace\0first', row('first draft'))
   drafts.set('paired\0workspace\0reply', row('r'.repeat(1024 * 1024)))
-  expect(await persistMobileNativeChatDrafts('paired', 'workspace')).toBe(false)
+  expect(
+    await flushMobileNativeChatDraftSave(
+      'paired\0workspace\0reply',
+      drafts.get('paired\0workspace\0reply')!.text
+    )
+  ).toBe(false)
   drafts.set('paired\0workspace\0reply', row('recovered reply'))
-  expect(await persistMobileNativeChatDrafts('paired', 'workspace')).toBe(true)
+  expect(
+    await flushMobileNativeChatDraftSave(
+      'paired\0workspace\0reply',
+      drafts.get('paired\0workspace\0reply')!.text
+    )
+  ).toBe(true)
   expect([...disk.values()].join('')).toContain('recovered reply')
 })

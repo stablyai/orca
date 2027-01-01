@@ -1,10 +1,10 @@
 import type { CodexAppServerNotificationMethod } from '../../../codex/app-server/codex-app-server-notification-schema'
 import { CODEX_SUBAGENT_ITEM_TYPE } from '../../../codex/structured/background-work/codex-subagent-activity'
-import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
+import { readCodexAutoReviewDenial } from '#shared/agent-session/requests/approvals/codex-auto-review-denial'
 import type { ClaudeStreamJsonFrameKind } from './claude-stream-json-frame-schema'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type ProviderFrameClassification =
+type ProviderFrameClassification =
   | 'timeline-substantive'
   | 'stream-into-item'
   | 'status-chrome'
@@ -192,7 +192,7 @@ export function isUnmodeledClaudeSystemFrame(kind: string): boolean {
   )
 }
 
-export function isDeltaProviderFrameKind(kind: string): boolean {
+function isDeltaProviderFrameKind(kind: string): boolean {
   return notificationKind(kind).toLowerCase().endsWith('delta')
 }
 

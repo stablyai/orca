@@ -1,7 +1,6 @@
 // @protected-copy: data selection and extension permissions in the import dialog.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { KeyRound, Puzzle } from 'lucide-react'
-import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -15,7 +14,6 @@ import {
 import type {
   BrowserDataImportSelection,
   BrowserImportFile,
-  BrowserImportFolderPreview,
   BrowserImportPreview
 } from '#shared/browser/import/browser-data-import-types'
 import {
@@ -28,7 +26,7 @@ import { folderMessage } from './BrowserDataImportFolder'
 import { BrowserDataImportResultsCard, importResultTitle } from './BrowserDataImportResultsCard'
 import { ImportBody, ImportHeader, ImportNote } from './BrowserImportLayout'
 import type { BrowserCookieImportSiteScopeState } from './browser-cookie-import-site-scope'
-import type { BrowserImportSources } from './use-browser-import-sources'
+import { useBrowserImportPreview, type BrowserImportSources } from './use-browser-import-sources'
 import type { DataImporter, ImportProgress } from './use-browser-data-import'
 
 type ReviewProps = {
@@ -118,66 +116,6 @@ function Approval({ importer, back }: Pick<ReviewProps, 'importer' | 'back'>) {
       </DialogFooter>
     </>
   )
-}
-
-// Drop abandoned selections before they queue more work on the desktop’s shared worker.
-const installedPreviews = new PrioritySemaphore(1)
-const PREVIEW_SLOT_TIMEOUT_MS = 60_000
-
-async function previewInstalledBrowser(
-  signal: AbortSignal,
-  read: () => Promise<BrowserImportPreview>
-) {
-  const release = await installedPreviews.acquire(0, signal)
-  // Bound the wait for the next selection without discarding a late result for the current one.
-  const deadline = setTimeout(release, PREVIEW_SLOT_TIMEOUT_MS)
-  try {
-    signal.throwIfAborted()
-    return await read()
-  } finally {
-    clearTimeout(deadline)
-    release()
-  }
-}
-
-function usePreview(source: BrowserImportSourceOption, api: BrowserImportSources['api']) {
-  const [preview, setPreview] = useState<
-    (BrowserImportPreview & Pick<BrowserImportFolderPreview, 'issue'>) | null
-  >(null)
-  const [version, setVersion] = useState(0)
-  const { browserFamily, profileDirectory } = source
-  const folder = browserFamily === 'folder'
-  const enabled = api && browserFamily !== 'file' && !source.machine
-  useEffect(() => {
-    if (!enabled || !api) {
-      return
-    }
-    const controller = new AbortController()
-    const { signal } = controller
-    const request = folder
-      ? api.previewFolder(profileDirectory)
-      : previewInstalledBrowser(signal, () => api.previewBrowser(browserFamily, profileDirectory))
-    void request
-      .then((result) => {
-        if (!signal.aborted) {
-          setPreview(result)
-        }
-      })
-      .catch(() => {
-        if (!signal.aborted) {
-          setPreview(folder ? { issue: 'unreadable' } : {})
-        }
-      })
-    return () => controller.abort()
-  }, [api, enabled, browserFamily, profileDirectory, folder, version])
-  return {
-    preview: preview ?? {},
-    pending: Boolean(enabled && !preview),
-    retry: () => {
-      setPreview(null)
-      setVersion((v) => v + 1)
-    }
-  }
 }
 
 function availableCategories(
@@ -272,7 +210,7 @@ function AddExport({
   const t = useTranslate()
   const { browserLabel, browserFamily } = source
   const fileKinds = files.kinds.filter((kind) => !source.available[kind] && !enabled[kind])
-  if (browserFamily === 'file' || files.files.passwords || !fileKinds.length) {
+  if (browserFamily === 'file' || (!fileKinds.length && !files.error)) {
     return null
   }
   return (
@@ -292,18 +230,20 @@ function AddExport({
           browser: browserLabel
         })
       )}{' '}
-      <Button
-        type="button"
-        size="inlineText"
-        variant="link-underlined"
-        disabled={disabled}
-        className="whitespace-normal"
-        onClick={() => void files.choose(fileKinds, onSelected)}
-      >
-        {files.error
-          ? t('browser.import.files.another', 'Choose another file')
-          : t('browser.import.files.add', 'Add an exported file')}
-      </Button>
+      {fileKinds.length > 0 && (
+        <Button
+          type="button"
+          size="inlineText"
+          variant="link-underlined"
+          disabled={disabled}
+          className="whitespace-normal"
+          onClick={() => void files.choose(fileKinds, onSelected)}
+        >
+          {files.error
+            ? t('browser.import.files.another', 'Choose another file')
+            : t('browser.import.files.add', 'Add an exported file')}
+        </Button>
+      )}
     </ImportNote>
   )
 }
@@ -325,7 +265,16 @@ export function BrowserDataImportReview(props: ReviewProps) {
   const t = useTranslate()
   const { progress, approval, preparing } = importer
   const { browserFamily, browserLabel } = source
-  const { preview, pending, retry } = usePreview(source, sources.previewApi)
+  const [selection, setSelection] = useState<BrowserDataImportSelection>(() => ({
+    ...DEFAULT_BROWSER_IMPORT_SELECTION,
+    ...initial,
+    ...(browserFamily === 'file' ? source.available : {})
+  }))
+  const { preview, pending, retry } = useBrowserImportPreview(
+    source,
+    sources.previewApi,
+    selection.extensions && sources.policy.extensions
+  )
   const submit = useRef<HTMLButtonElement>(null)
   const focusAfterSelection = useRef(false)
   useLayoutEffect(() => {
@@ -343,11 +292,6 @@ export function BrowserDataImportReview(props: ReviewProps) {
       button.focus({ preventScroll: true })
     }
   }, [pending, files.busy, files.files, preparing])
-  const [selection, setSelection] = useState<BrowserDataImportSelection>(() => ({
-    ...DEFAULT_BROWSER_IMPORT_SELECTION,
-    ...initial,
-    ...(browserFamily === 'file' ? source.available : {})
-  }))
   const [excluded, setExcluded] = useState<string[]>([])
   const [showError, setShowError] = useState(false)
   if (approval) {
@@ -499,7 +443,9 @@ export function BrowserDataImportReview(props: ReviewProps) {
             })
           }}
         >
-          {preparing && <LoadingSpinner className="size-3.5" />}
+          {(preparing || preview.pendingHistory || (pending && selected.extensions)) && (
+            <LoadingSpinner className="size-3.5" />
+          )}
           {t('browser.import.submit', 'Import')}
         </Button>
       </DialogFooter>

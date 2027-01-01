@@ -200,6 +200,8 @@ export type OwnershipReleaseRequest = {
   /** Set for a group transfer: only these groups (or tabs not yet in their own group) of `workspaces` leave. */
   readonly groupIds?: readonly string[]
   readonly tabIds?: readonly string[]
+  /** `workspaces` were removed and the window closes with them: the window that offers its unsaved text instead. */
+  readonly unsavedTextTo?: string
 }
 
 export type HeldPtyInputSegment = {

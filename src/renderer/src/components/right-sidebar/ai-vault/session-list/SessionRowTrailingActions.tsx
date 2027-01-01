@@ -17,13 +17,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { agentLabel } from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import { useTranslate } from '@/i18n/use-translate'
 import { SessionTime } from './ai-vault-session-time'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { aiVaultWorktreeJumpTooltip } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
-import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionWorktreeInfo } from '#shared/ai-vault/session-display/ai-vault-session-worktree'
 
 // Collapse hover actions so the prompt keeps full width until hover/focus; touch actions stay visible.
 const HOVER_ACTION_GROUP_BASE = 'flex items-center gap-1 transition-[max-width,margin,opacity]'

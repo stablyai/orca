@@ -18,10 +18,13 @@ import {
   type Tab,
   type TabContentType,
   type TabGroup
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+} from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { findBotByWorkspace, useWorkspaceAgents } from '@/lib/bots/workspaces/bot-workspace'
+import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
@@ -166,7 +169,23 @@ export default function TabGroupPanel({
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
-  const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const bots = useWorkspaceAgents(reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const hostId = useAppStoreFieldsWhen(
+    bots.some((entry) => entry.paused),
+    [
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    (state) =>
+      getSelectedFolderTwinHostId(state, worktreeId) ??
+      selectActiveTabForWorktree(state, worktreeId)?.executionHostId,
+    undefined
+  )
+  // With no known host, never offer Resume against an arbitrary copy.
+  const bot = hostId || bots.length === 1 ? findBotByWorkspace(bots, worktreeId, hostId) : null
 
   const focusGroup = useCallback(() => {
     useAppStore.getState().focusGroup(worktreeId, groupId)
@@ -263,6 +282,7 @@ export default function TabGroupPanel({
 
       {bot?.paused ? (
         <BotPausedBanner
+          key={bot.hostId}
           bot={bot}
           {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
         />
