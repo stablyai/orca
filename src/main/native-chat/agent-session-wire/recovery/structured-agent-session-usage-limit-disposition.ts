@@ -80,6 +80,7 @@ export function usageLimitContinueReadiness(
 ): ReturnType<UsageLimitAccountHolds['readiness']> {
   const readiness = holds.readiness(id, cut, now, sweep)
   return readiness !== 'queue_or_busy' &&
+    !cut.modelReturn &&
     !cut.signedOut &&
     !cut.switchOnly &&
     cut.chain === 0 &&

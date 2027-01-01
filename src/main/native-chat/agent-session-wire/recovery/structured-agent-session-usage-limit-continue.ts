@@ -26,7 +26,7 @@ import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-a
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import {
   isSignedOutContinueAllowed,
-  rememberModelRefusal
+  modelFallbackBlocked
 } from '../../../providers/accounts/automatic-switch-onward'
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
@@ -181,12 +181,11 @@ export class StructuredAgentSessionUsageLimitContinue {
     void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
 
   private activeCut = (id: string, read: HostUsageLimitCut | null) => {
-    const record = this.deps.host.store.getRecord(id)
-    const auto = this.deps.host.usageLimitAutoContinue
-    if (read?.modelRefused && !rememberModelRefusal(record, read, auto, this.deps.now())) {
+    read = read && timedQuota(this.deps, id, read)
+    if (read && modelFallbackBlocked(read, this.deps.host.usageLimitAutoContinue, this.deps.now)) {
       return null
     }
-    return activeUsageLimitCut(record, read && timedQuota(this.deps, id, read))
+    return activeUsageLimitCut(this.deps.host.store.getRecord(id), read)
   }
 
   private publishScheduled = (): Promise<void> =>
@@ -377,9 +376,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed &&
     usageLimitCutContinuable(this.deps.host, id, cut) &&
-    (!cut.switchOnly ||
-      !!cut.modelRefused ||
-      (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
+    (!cut.switchOnly || (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)
 
   private updateCancel = (

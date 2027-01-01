@@ -91,11 +91,10 @@ it.each([
 
 it.each([
   'again-c',
-  'budget',
   'again-a',
   'denied',
   'model-pick',
-  'peer-move',
+  'lost-model',
   'slow-peer',
   'ten',
   'a-first',
@@ -104,8 +103,7 @@ it.each([
   'worker',
   'mail',
   'twice',
-  'manual',
-  'long-quota'
+  'manual'
 ] as const)('keeps the original reset through a missing model (%s)', async (scenario) => {
   await runModelRefusalFallback(scenario)
 })

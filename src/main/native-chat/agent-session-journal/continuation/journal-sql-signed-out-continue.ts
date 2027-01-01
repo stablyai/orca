@@ -143,8 +143,7 @@ function resolveSwitchedContinueRoot(
   state: JournalSqlStatusContext,
   head: NonNullable<ReturnType<typeof failedContinueOpener>>,
   headPosition: JournalStatusItem['position'],
-  floor: number,
-  afterModelRefusal?: true
+  floor: number
 ): HostUsageLimitCut | null {
   const ptr = head.input.usageLimitContinuation
   if (
@@ -168,29 +167,23 @@ function resolveSwitchedContinueRoot(
   }
   const fence = state.itemFence(ptr.turnItemId)
   const base = {
-    ...(afterModelRefusal && { afterModelRefusal }),
-    ...((head.cause === 'model-unavailable' || afterModelRefusal) && {
-      launchAccount: state.itemLaunchAccount(ptr.turnItemId)
-    }),
     ...(head.cause === 'model-unavailable' && {
-      modelRefused: { at: head.at, fence: head.fence, model: head.input.options?.model }
+      launchAccount: state.itemLaunchAccount(ptr.turnItemId)
     }),
     turnItemId: ptr.turnItemId,
     ...(fence !== undefined && { fence }),
     turnEndedAt: rootItem.recoveredAt ?? rootTurn.completedAt,
-    signedOut:
-      head.cause === 'model-unavailable'
-        ? undefined
-        : {
-            at: head.at,
-            ...(head.fence !== undefined && { fence: head.fence }),
-            ...(head.cause !== 'signed-out' && {
-              cause: head.cause
-            }),
-            ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
-            ...noSubscriptionStop(state, head, ptr.turnItemId),
-            ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
-          }
+    signedOut: {
+      at: head.at,
+      ...(head.fence !== undefined && { fence: head.fence }),
+      ...(head.cause !== 'signed-out' && {
+        cause: head.cause,
+        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model })
+      }),
+      ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
+      ...noSubscriptionStop(state, head, ptr.turnItemId),
+      ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
+    }
   }
   const origLimit = readJournalSqlTurnUsageLimit(state, ptr.turnItemId, floor)
   if (origLimit) {
@@ -254,19 +247,7 @@ export function readJournalSqlSignedOutContinue(
     }
   }
   if (head.input.usageLimitContinuation?.resetFromSwitch === true) {
-    const spent =
-      quota ??
-      (head.turnItemId && isAgyTurn(id) ? readUsageLimitChain(state, id, headItem.position) : null)
-    if (spent && spent.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT) {
-      return null
-    }
-    return resolveSwitchedContinueRoot(
-      state,
-      head,
-      headItem.position,
-      floor,
-      quota?.afterModelRefusal
-    )
+    return resolveSwitchedContinueRoot(state, head, headItem.position, floor)
   }
   if (head.cause !== 'signed-out') {
     return null

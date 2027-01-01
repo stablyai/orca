@@ -1,3 +1,4 @@
+import { isNativeChatUsageLimitCutSchedulable } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseReleasedFrom } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -19,8 +20,7 @@ import {
   switchFreeIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
-import { agyRecordResumeCursor } from '../../antigravity/accounts/agy-quota-group'
-import { readAgyConversationBackend } from '../../antigravity/sessions/agy-conversation-backend'
+import type { UsageLimitContinueDeps } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-deps'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import { cutMarks, renewals } from './automatic-switch-adapter'
@@ -123,6 +123,9 @@ export function isSignedOutContinueBlockedOnHost({
     const manual =
       (provider === 'antigravity' && selectedId.startsWith('auth:')) ||
       automaticAccountSwitchAfter(settings, provider) > signedOutAt
+    if (cause === 'model-unavailable' && (manual || !root.visited.has(failedAccountId))) {
+      return true
+    }
     return root.visited.has(selectedId) || (!manual && (!root.present || root.stopped))
   }
   if (failedAccountId !== undefined) {
@@ -200,21 +203,36 @@ export function onwardAdapterMethods(
   }
 }
 
-export function rememberModelRefusal(
-  record: AgentSessionRecord | null,
+// Recheck consent after account preparation, even when the reset passed in the meantime.
+export function modelFallbackBlocked(
   cut: HostUsageLimitCut,
-  auto:
-    | { automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> }
-    | undefined,
-  now: number
+  auto: UsageLimitContinueDeps['host']['usageLimitAutoContinue'],
+  now: () => number
 ): boolean {
-  const failure = cut.modelRefused
-  const adapter = auto?.automaticSwitchAdapters?.get('antigravity')
-  if (!failure || record?.provider !== 'antigravity' || !adapter?.recordModelRefusal) {
+  if (cut.signedOut?.cause !== 'model-unavailable') {
     return false
   }
-  const model =
-    failure.model ?? readAgyConversationBackend(agyRecordResumeCursor(record) ?? undefined)?.model
+  const at = now()
+  return (
+    !auto?.isEnabled('antigravity') ||
+    !auto.isAutomaticAccountSwitchingOn?.('antigravity') ||
+    cut.turnEndedAt === undefined ||
+    (!isNativeChatUsageLimitCutSchedulable(cut, at) &&
+      codec.effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, at) <= at)
+  )
+}
+
+export function failedContinueFence(
+  record: AgentSessionRecord | null,
+  cut: Pick<HostUsageLimitCut, 'fence' | 'signedOut'>
+): number | undefined {
+  const failure = cut.signedOut
+  if (failure?.cause !== 'model-unavailable') {
+    return failure?.fence
+  }
+  if (record?.provider !== 'antigravity') {
+    return undefined
+  }
   // The host rejects a queued continue at the release fence, after its failed launch has exited.
   const { lease, launchedAccount } = record
   const owner = lease.deathEvidence?.ownerFence
@@ -225,27 +243,23 @@ export function rememberModelRefusal(
     lease.runtimeFence !== failure.fence ||
     !agentSessionLeaseReleasedFrom(lease, owner)
   ) {
-    return false
+    return undefined
   }
-  const id = launchedAccount?.accountId
-  if (
-    !id ||
-    !model ||
-    launchedAccount.fence !== owner ||
-    launchedAccount.route !== 'managed' ||
-    isUnnamedAgyLogin(record.provider, id)
-  ) {
-    return false
-  }
-  const key = `${record.sessionId}:${switchFreeIdentity(cut)}`
-  const revisit = AGY_HOST_SELECTION.target() === id && (cut.resetsAt ?? Infinity) <= now
-  return adapter.recordModelRefusal(id, model, key, failure.at, now, revisit)
+  return launchedAccount?.fence === owner &&
+    launchedAccount.route === 'managed' &&
+    launchedAccount.accountId &&
+    !isUnnamedAgyLogin(record.provider, launchedAccount.accountId)
+    ? owner
+    : undefined
 }
 
 export function signedOutCutFence(
   record: AgentSessionRecord | null,
   limited: Pick<HostUsageLimitCut, 'fence' | 'signedOut'>
 ): number | undefined {
+  if (limited.signedOut?.cause === 'model-unavailable') {
+    return failedContinueFence(record, limited)
+  }
   const launchedFence = record?.launchedAccount?.fence
   return limited.signedOut?.fence !== undefined &&
     launchedFence !== undefined &&
@@ -288,8 +302,14 @@ export function isSignedOutContinueAllowed(
   if (!record) {
     return false
   }
-  const failedId = usageLimitCutLaunch(record, cut.signedOut.fence).accountId
+  const failedId = usageLimitCutLaunch(record, failedContinueFence(record, cut)).accountId
   const adapter = host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
+  if (
+    cut.signedOut.cause === 'model-unavailable' &&
+    (!failedId || !adapter?.isSignedOutContinueBlocked)
+  ) {
+    return false
+  }
   if (adapter?.isSignedOutContinueBlocked) {
     return !adapter.isSignedOutContinueBlocked(
       record,

@@ -159,11 +159,10 @@ export function queuedAgyChanges(
 }
 
 export type AgySwitchCandidateResolution =
-  | { candidate: { accountId: string; label: string } }
+  | { candidate: { accountId: string; label: string; wait?: boolean } }
   | { reason: AutomaticAccountSwitchSkipReason }
 
 export function createAgyCandidatePicker(
-  selected: string,
   backups: readonly { account: StoredAntigravityAccount }[],
   settings: AccountSwitchSettings,
   target: RateLimitRuntimeTarget,
@@ -173,16 +172,15 @@ export function createAgyCandidatePicker(
 ) {
   const marks = codec.indexProviderCooldowns('antigravity', settings.accountCooldowns?.antigravity)
   const cache = new Map<string, AgySwitchCandidateResolution>()
-  return (group: AgyQuotaGroup, visited?: ReadonlySet<string>, model?: string, waitBefore = 0) => {
-    const key = JSON.stringify([group, model, waitBefore, ...(visited ?? [])])
+  return (group: AgyQuotaGroup, visited?: ReadonlySet<string>, model?: string, wait = false) => {
+    const key = JSON.stringify([group, model, wait, ...(visited ?? [])])
     let picked = cache.get(key)
     if (!picked) {
       picked = resolveAgySwitchCandidate(backups, settings, marks, group, target, now, staleMs, {
         isCurrent,
+        visited,
         model,
-        waitBefore,
-        selected,
-        visited
+        wait
       })
       if (picked) {
         cache.set(key, picked)
@@ -200,36 +198,32 @@ function resolveAgySwitchCandidate(
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
-  options?: {
-    model?: string
-    waitBefore?: number
-    selected: string
-    isCurrent?: () => boolean
+  options: {
+    isCurrent: () => boolean
     visited?: ReadonlySet<string>
+    model?: string
+    wait: boolean
   }
 ): AgySwitchCandidateResolution | undefined {
-  const model = options?.model
+  const { model, wait } = options
   const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group, model })
-  const refused = (id?: string) =>
-    !!model &&
-    !!id &&
-    marks.get(`m:${id}`)?.some((m) => m.until > now && m.bucket === codec.modelBucket(model))
-  const waitBefore = refused(options?.selected) ? Infinity : (options?.waitBefore ?? 0)
+  const missing = model && codec.modelBucket(model)
   let earliest: { at: number; resolution: AgySwitchCandidateResolution } | undefined
   const flags = { coolingDown: false }
   const later: { unknown?: AgySwitchCandidateResolution; spent?: AgySwitchCandidateResolution } = {}
   for (const { account } of backups) {
-    if (options?.isCurrent && !options.isCurrent()) {
+    if (!options.isCurrent()) {
       return undefined
     }
-    if (options?.visited?.has(account.id)) {
+    const returning = options.visited?.has(account.id)
+    if (returning && !wait) {
       continue
     }
     const stored = storedAntigravityReading(account, target)
     const payer = codec.hostCooldownPayer('antigravity', account.id)
     const saved = payer && marks.get(codec.cooldownPayerMapKey(payer))
     const usage = evaluatePayerDemand(demand, stored, now, { staleMs })
-    if (refused(account.id)) {
+    if (missing && saved?.some((m) => m.until > now && m.bucket === missing)) {
       flags.coolingDown = true
       continue
     }
@@ -248,11 +242,12 @@ function resolveAgySwitchCandidate(
         label: getOptionalEmailAccountInlineLabel(account, 'Google account')
       }
     }
-    if (until || (usage.status === 'spent' && (waitBefore || usage.freshUntil !== undefined))) {
+    const spent = usage.status === 'spent' && (wait || usage.freshUntil !== undefined)
+    if (returning || until || spent) {
       flags.coolingDown = true
-      const at = Math.max(until, usage.freesAt ?? 0)
-      if (at < waitBefore && usage.freesAt !== null && at && (!earliest || at < earliest.at)) {
-        earliest = { at, resolution }
+      const at = Math.max(until, usage.freesAt ?? 0, returning ? now : 0)
+      if (wait && usage.freesAt !== null && at && (!earliest || at < earliest.at)) {
+        earliest = { at, resolution: { candidate: { ...resolution.candidate, wait: true } } }
       }
       continue
     }

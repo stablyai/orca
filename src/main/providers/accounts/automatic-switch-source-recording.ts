@@ -1,3 +1,4 @@
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { isSameClaudeLogin } from '../../claude-accounts/sign-in/claude-state-login'
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
@@ -294,7 +295,7 @@ export function agyModelRefusalRecorder(
   settings: () => AutomaticAccountSwitchSettings,
   save: (patch: AccountSwitchStatePatch) => void
 ): NonNullable<AutomaticSwitchAdapter['recordModelRefusal']> {
-  return (account, model, cutId, at, now, revisit) => {
+  return (account, model, cutId, at, now) => {
     const s = settings()
     const payer = codec.hostCooldownPayer('antigravity', account)
     const key =
@@ -308,24 +309,15 @@ export function agyModelRefusalRecorder(
     if (floor >= at || until <= now) {
       return Number.isFinite(floor)
     }
-    const handled = readAutomaticAccountSwitchHandledCuts(s, 'antigravity')
-    const walk = readHandledSwitchRoot(handled, cutId)
-    const drop = walk.present && (revisit || !walk.visited.has(account) || walk.stopped)
-    if (drop || (previous?.[key] ?? 0) < until) {
+    if ((previous?.[key] ?? 0) < until) {
       save({
-        accountCooldowns: {
-          ...s.accountCooldowns,
-          antigravity: { ...previous, [key]: Math.max(previous?.[key] ?? 0, until) }
-        },
-        ...(drop && {
-          automaticAccountSwitchHandledCuts: {
-            ...s.automaticAccountSwitchHandledCuts,
-            antigravity: [...handled].filter((e) => e !== cutId && !e.startsWith(`${cutId}:`))
-          }
-        })
+        accountCooldowns: { ...s.accountCooldowns, antigravity: { ...previous, [key]: until } }
       })
     }
-    return true
+    const handled = readAutomaticAccountSwitchHandledCuts(s, 'antigravity')
+    const walk = readHandledSwitchRoot(handled, cutId)
+    const selected = AGY_HOST_SELECTION.target()
+    return walk.stopped || (!!selected && selected !== account && walk.visited.has(selected))
   }
 }
 

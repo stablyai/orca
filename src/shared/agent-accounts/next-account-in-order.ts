@@ -73,12 +73,8 @@ export function deriveAccountQuotaDemand(i: DemandIn): Demand {
     const tp = !g && (ig === 'anthropic' || ig === 'openai' || Boolean(m && TP_RE.test(m)))
     scope = g === 'gemini' || g === '3p' ? g : gem ? 'gemini' : tp ? '3p' : 'unknown'
   }
-  return {
-    provider: p,
-    scope,
-    ...(p === 'antigravity' && m && { model: m }),
-    ...(ig ? { integration: ig } : {})
-  }
+  const model = p === 'antigravity' && m
+  return { provider: p, scope, ...(model && { model }), ...(ig ? { integration: ig } : {}) }
 }
 const dOf = deriveAccountQuotaDemand
 export const combineAccountQuotaDemands = (p: P, ds: readonly Demand[]): Demand => {

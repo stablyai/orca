@@ -50,11 +50,7 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
   const refusedSessions = new Set<string>()
   let refusals = 0
   const cutReset =
-    waiting ||
-    scenario === 'twice' ||
-    scenario === 'long-quota' ||
-    scenario === 'again-c' ||
-    scenario === 'budget'
+    waiting || scenario === 'twice' || scenario === 'again-c'
       ? NOW + (scenario === 'b-first' ? 4 : 2) * HOUR
       : scenario === 'reset-during-prepare'
         ? NOW + 5_000
@@ -141,7 +137,11 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       },
       open: async (input) => {
         const account = launched.get(input.sessionId)
-        if (account === (waiting ? 'c' : 'b') || (scenario === 'twice' && account === 'c')) {
+        if (
+          (scenario === 'lost-model' && now >= cutReset && account === 'a') ||
+          account === (waiting ? 'c' : 'b') ||
+          (scenario === 'twice' && account === 'c')
+        ) {
           if (slow && input.sessionId !== SESSION) {
             await pause.promise
           }
@@ -303,62 +303,22 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       await tick()
       await tick()
     }
-    if (
-      scenario === 'denied' ||
-      scenario === 'long-quota' ||
-      scenario === 'again-c' ||
-      scenario === 'budget'
-    ) {
-      await tick()
-      if (scenario === 'denied') {
-        await tick(16_000)
-      }
+    if (scenario === 'denied' || scenario === 'again-c') {
+      await tick(16_000)
       await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c']))
-
-      if (scenario === 'long-quota') {
-        await limitAgain(107)
-        const state = await host.readUsageLimitContinue(SESSION)
-        expect([selectedId(), state?.continueAt ?? state?.resetsAt]).toEqual(['a', cutReset])
-        await tick(cutReset + 16_000 - now)
-        await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c', 'a']))
-        return
-      }
-      for (let n = 1; n <= 5; n++) {
-        const hours = scenario === 'again-c' && n > 1 ? 5 : 1
-        const due = now + hours * HOUR
-        await limitAgain(hours)
-        if (scenario === 'denied' && n === 1) {
-          await tick(16_000)
-          await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c', 'a']))
-          continue
-        }
-        if (n > (scenario === 'denied' ? 2 : 1)) {
-          expect((await journal.reads.usageLimitSweepCut())?.chain).toBe(n)
-        }
-        if (n === 5) {
-          break
-        }
-        const state = await host.readUsageLimitContinue(SESSION)
-        expect(state?.continueAt ?? state?.resetsAt).toBe(due)
-        await tick(due - now - 1)
-        expect(delivered).toHaveLength(n)
-        await tick(16_001)
-        await eventually(() => expect(delivered).toHaveLength(n + 1))
-        if (scenario === 'again-c' && n === 3) {
-          break
+      if (scenario === 'again-c') {
+        for (const hours of [1, 5, 5]) {
+          const due = now + hours * HOUR
+          const count = delivered.length
+          await limitAgain(hours)
+          const state = await host.readUsageLimitContinue(SESSION)
+          expect(state?.continueAt ?? state?.resetsAt).toBe(due)
+          await tick(due - now - 1)
+          expect(delivered).toHaveLength(count)
+          await tick(16_001)
+          await eventually(() => expect(delivered).toHaveLength(count + 1))
         }
       }
-      if (scenario === 'budget') {
-        host.usageLimitContinue.dispose()
-        await rig.crashRestartHostFromDisk()
-        listVisible = vi.spyOn(rig.store, 'listVisibleSessionIds')
-      }
-      await tick(NOW + 12 * HOUR - now)
-      for (let pass = 0; pass < 5; pass++) {
-        await tick(10_000)
-      }
-      await tick()
-      expect(delivered).toHaveLength(scenario === 'again-c' ? 4 : 5)
       return
     }
     if (waiting || scenario === 'twice') {
@@ -373,11 +333,6 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         host.usageLimitContinue.dispose()
         await rig.crashRestartHostFromDisk()
         listVisible = vi.spyOn(rig.store, 'listVisibleSessionIds')
-      }
-      if (scenario === 'peer-move') {
-        await tick(HOUR)
-        await h.service.selectAccount('c')
-        AGY_HOST_SELECTION.note(h.vault())
       }
       if (scenario === 'model-pick') {
         const option = { key: 'model', value: 'gemini-flash' }
@@ -413,15 +368,10 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         await eventually(() => expect(store.getRecord(SESSION)?.lease.claimStatus).toBe('released'))
         await tick()
         expect(selectedId()).toBe('c')
-        await h.service.selectAccount('a')
-        AGY_HOST_SELECTION.note(h.vault())
+        return
       }
-      const failed = scenario === 'twice' || scenario === 'manual' ? 2 : 1
-      for (
-        let minute = scenario === 'peer-move' ? 61 : 1;
-        minute < 120;
-        minute += scenario === 'a-first' ? 1 : 30
-      ) {
+      const failed = scenario === 'twice' ? 2 : 1
+      for (let minute = 1; minute < 120; minute += scenario === 'a-first' ? 1 : 30) {
         await tick(NOW + minute * 60_000 - now)
       }
       expect([refusals, delivered.length]).toEqual([failed, 0])
@@ -429,6 +379,17 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         expect(await rig.handoff(card)).toBeUndefined()
       }
       await tick(NOW + 2 * HOUR + 16_000 - now)
+      if (scenario === 'lost-model') {
+        await waitForSecondRefusal()
+        await eventually(() => expect(store.getRecord(SESSION)?.lease.claimStatus).toBe('released'))
+        host.usageLimitContinue.dispose()
+        await rig.crashRestartHostFromDisk()
+        listVisible = vi.spyOn(rig.store, 'listVisibleSessionIds')
+        await tick(3 * HOUR)
+        await tick(10_000)
+        expect([refusals, delivered.length]).toEqual([2, 0])
+        return
+      }
       await eventually(() => expect(delivered).toHaveLength(1))
       if (scenario === 'again-a') {
         const due = now + 3 * HOUR

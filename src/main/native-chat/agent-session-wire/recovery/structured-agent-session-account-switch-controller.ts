@@ -9,6 +9,7 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
+import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticAccountSwitchCut,
@@ -102,6 +103,7 @@ export function createAccountSwitchController(
       const current =
         record !== undefined &&
         active() &&
+        !modelFallbackBlocked(cut, auto, context.now) &&
         !verdicts.cancelling(id, cut) &&
         (acquireCommit?.provider !== record.provider || !acquireCommit.signal?.aborted) &&
         live !== null &&
@@ -137,8 +139,8 @@ export function createAccountSwitchController(
       // Let already admitted launches finish on this login, for at most one sweep interval.
       if (
         current === true &&
-        cut.modelRefused &&
-        context.now() - cut.modelRefused.at < 10_000 &&
+        cut.signedOut?.cause === 'model-unavailable' &&
+        context.now() - cut.signedOut.at < 10_000 &&
         [...context.sessions.keys()].some(
           (peer) =>
             peer !== id &&

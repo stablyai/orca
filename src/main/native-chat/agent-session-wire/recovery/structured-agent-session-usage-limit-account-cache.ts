@@ -13,6 +13,9 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { agyRecordResumeCursor } from '../../../antigravity/accounts/agy-quota-group'
+import { readAgyConversationBackend } from '../../../antigravity/sessions/agy-conversation-backend'
+import { failedContinueFence } from '../../../providers/accounts/automatic-switch-onward'
 import {
   isAccountHoldSchedulable,
   withMovedCutReset
@@ -211,6 +214,24 @@ export function timedQuota(
   cut: HostUsageLimitCut
 ): HostUsageLimitCut {
   const failure = cut.signedOut
+  if (failure?.cause === 'model-unavailable') {
+    const record = deps.host.store.getRecord(id)
+    const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get('antigravity')
+    const account = usageLimitCutLaunch(record, failedContinueFence(record, cut)).accountId
+    const model =
+      failure.model ?? readAgyConversationBackend(agyRecordResumeCursor(record) ?? undefined)?.model
+    const key = `${id}:${switchFreeIdentity(cut)}`
+    if (
+      account &&
+      model &&
+      adapter?.recordModelRefusal?.(account, model, key, failure.at, deps.now()) &&
+      cut.resetsAt !== undefined &&
+      !cut.switchOnly
+    ) {
+      return { ...cut, signedOut: undefined, modelReturn: true }
+    }
+    return cut
+  }
   if (failure?.cause !== 'quota' || !failure.turnItemId || failure.resetsAt === undefined) {
     return cut
   }
@@ -225,21 +246,15 @@ export function timedQuota(
   }
   const failed = usageLimitCutLaunch(record, failure.fence).accountId
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
-  const moved = auto.launchAccountId?.(record) !== failed
   if (
     !failed ||
-    (moved && !cut.afterModelRefusal && followMove(deps, id, cut)) ||
-    (cut.chain === 0 &&
-      failed !== cut.launchAccount?.accountId &&
-      deps.accountSwitch?.active() &&
+    (auto.launchAccountId?.(record) !== failed && followMove(deps, id, cut)) ||
+    (deps.accountSwitch?.active() &&
       adapter &&
       (cut.turnEndedAt ?? 0) > adapter.after() &&
       adapter.onwardAccount?.(`${id}:${switchFreeIdentity(cut)}`, record, failed))
   ) {
     return cut
-  }
-  if (moved && cut.afterModelRefusal && cut.launchAccount && cut.resetsAt !== undefined) {
-    return { ...cut, signedOut: undefined }
   }
   return {
     turnItemId: failure.turnItemId,
@@ -268,8 +283,9 @@ export function followMove(
   }
   const source = usageLimitCutLaunch(
     record,
-    cut.signedOut?.fence ?? cut.fence,
-    cut.signedOut ? undefined : cut.launchAccount
+    cut.signedOut?.cause === 'model-unavailable'
+      ? failedContinueFence(record, cut)
+      : (cut.signedOut?.fence ?? cut.fence)
   ).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (

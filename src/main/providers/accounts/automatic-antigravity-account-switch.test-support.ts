@@ -100,7 +100,7 @@ export function expectModelRecoveryTelemetry() {
 export const waitingScenarios = [
   'again-a',
   'model-pick',
-  'peer-move',
+  'lost-model',
   'slow-peer',
   'ten',
   'a-first',
@@ -114,9 +114,7 @@ export type ModelRefusalScenario =
   | (typeof waitingScenarios)[number]
   | 'again-c'
   | 'denied'
-  | 'budget'
   | 'twice'
-  | 'long-quota'
   | 'fallback-to-c'
   | 'unconfirmed-refusal'
   | 'reset-during-prepare'

@@ -31,6 +31,7 @@ import {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
+  failedContinueFence,
   formatHandledSwitchWalkEntry,
   isOnwardSwitchCutEligible,
   onTimedOutSelect
@@ -47,7 +48,7 @@ export function buildOnwardSwitchCut(
     return undefined
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
-  const fence = cut.signedOut.fence
+  const fence = failedContinueFence(record, cut)
   const { accountId: failed, home } = usageLimitCutLaunch(record, fence)
   if (quota && failed === undefined) {
     return undefined

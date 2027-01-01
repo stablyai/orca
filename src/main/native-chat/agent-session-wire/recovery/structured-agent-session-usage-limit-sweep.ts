@@ -175,13 +175,8 @@ export async function runUsageLimitContinueSweep(args: {
     let childWorkActive: boolean | undefined
     if (read) {
       args.noteLimitReached?.(id, read)
+      const candidate = !deps.accountSwitch?.wasSwitched(id, read) && automatic?.collect(id, read)
       childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
-      const revisit =
-        read.modelRefused &&
-        (read.resetsAt ?? Infinity) <= deps.now() &&
-        holds.spentHost(id, read, deps.now())
-      const candidate =
-        (revisit || !deps.accountSwitch?.wasSwitched(id, read)) && automatic?.collect(id, read)
       if (candidate) {
         candidate.childWorkActive = childWorkActive
       }
