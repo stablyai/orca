@@ -3,6 +3,7 @@ import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { getDiffCommentSource } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { joinHostRelativeFilePath } from '@/lib/path'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { listedPathSpelling } from '#shared/git/status/git-path-decoration'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type {
@@ -24,6 +25,31 @@ import {
 type SourceControlNoteOpening = {
   handleOpenComment: (comment: DiffComment) => void
   setSourceControlRoot: (node: HTMLDivElement | null) => void
+}
+
+/** The working-tree row a note opens: its unstaged change first, then untracked, then whatever is left. */
+function pickUncommittedEntry(
+  entries: GitStatusEntry[],
+  gitPath: string
+): GitStatusEntry | undefined {
+  const matches = entries.filter((e) => e.path === gitPath)
+  return (
+    matches.find((e) => e.area === 'unstaged') ??
+    matches.find((e) => e.area === 'untracked') ??
+    matches[0]
+  )
+}
+
+/** Opening can need the host first, so the file id may come later. */
+function whenOpened(
+  opened: ReturnType<AppState['openFile']>,
+  show: (fileId: string | undefined) => void
+): void {
+  if (typeof opened === 'string') {
+    show(opened)
+  } else {
+    void opened.then(show)
+  }
 }
 
 export function useSourceControlNoteOpening({
@@ -87,7 +113,7 @@ export function useSourceControlNoteOpening({
       const noteOpenToken = ++noteOpenTokenRef.current
       cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
       useAppStore.getState().setScrollToDiffCommentId(null)
-      if (getDiffCommentSource(comment) === 'markdown') {
+      const openInEditor = () => {
         const absPath = joinHostRelativeFilePath(worktreePath, filePath)
         const language = detectLanguage(filePath)
         const opened = useAppStore.getState().openFile(
@@ -101,7 +127,16 @@ export function useSourceControlNoteOpening({
           },
           placement
         )
-        const applyMarkdownNoteReveal = (targetFileId: string | undefined): void => {
+        return { absPath, opened }
+      }
+      const scrollToNote = (): void => {
+        if (commentId) {
+          useAppStore.getState().setScrollToDiffCommentId(commentId)
+        }
+      }
+      if (getDiffCommentSource(comment) === 'markdown') {
+        const { absPath, opened } = openInEditor()
+        whenOpened(opened, (targetFileId) => {
           if (!targetFileId || noteOpenTokenRef.current !== noteOpenToken) {
             return
           }
@@ -123,12 +158,7 @@ export function useSourceControlNoteOpening({
               useAppStore.getState().setScrollToDiffCommentId(commentId)
             })
           })
-        }
-        if (typeof opened === 'string') {
-          applyMarkdownNoteReveal(opened)
-        } else {
-          void opened.then(applyMarkdownNoteReveal)
-        }
+        })
         return
       }
       const isBranchReady = branchSummary?.status === 'ready'
@@ -139,53 +169,28 @@ export function useSourceControlNoteOpening({
           (isBranchReady && branchEntries.some((e) => e.path === path)),
         () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
       )
-      const matches = entries.filter((e) => e.path === gitPath)
-      const uncommitted =
-        matches.find((e) => e.area === 'unstaged') ??
-        matches.find((e) => e.area === 'untracked') ??
-        matches[0]
+      const uncommitted = pickUncommittedEntry(entries, gitPath)
       if (uncommitted) {
         handleOpenDiff(uncommitted)
-        if (commentId) {
-          useAppStore.getState().setScrollToDiffCommentId(commentId)
-        }
+        scrollToNote()
         return
       }
       const branchEntry = isBranchReady ? branchEntries.find((e) => e.path === gitPath) : undefined
       if (branchEntry) {
         openCommittedDiff(branchEntry)
-        if (commentId) {
-          useAppStore.getState().setScrollToDiffCommentId(commentId)
-        }
+        scrollToNote()
         return
       }
       // If both diffs lost the file, open changes-mode editor fallback so DiffViewer can consume the reveal request.
-      const absPath = joinHostRelativeFilePath(worktreePath, filePath)
-      const language = detectLanguage(filePath)
-      const opened = useAppStore.getState().openFile(
-        {
-          filePath: absPath,
-          relativePath: filePath,
-          worktreeId: activeWorktreeId,
-          language,
-          mode: 'edit',
-          ...scopedRuntime
-        },
-        placement
-      )
+      const { opened } = openInEditor()
       if (commentId) {
-        const applyChangesFallback = (targetFileId: string | undefined): void => {
+        whenOpened(opened, (targetFileId) => {
           if (!targetFileId || noteOpenTokenRef.current !== noteOpenToken) {
             return
           }
           useAppStore.getState().setEditorViewMode(targetFileId, 'changes')
           useAppStore.getState().setScrollToDiffCommentId(commentId)
-        }
-        if (typeof opened === 'string') {
-          applyChangesFallback(opened)
-        } else {
-          void opened.then(applyChangesFallback)
-        }
+        })
       }
     },
     [
