@@ -5,7 +5,7 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '#shared/bot-types'
-import { onBotDocumentVisibilityChange } from '@/lib/bot-visibility-listener'
+import { onBotDocumentVisibilityChange } from '@/lib/bots/hosts/bot-visibility-listener'
 
 const BOT_ACTIVITY_REREAD_MS = 15 * 60_000
 const CHECK_MS = 60_000

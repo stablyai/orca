@@ -3,7 +3,7 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
+import { selectOrchestrationWorkerWorkspaceLabel } from '@/components/bots/work/orchestration-worker-workspace-label'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
