@@ -135,7 +135,7 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
       await vi.advanceTimersByTimeAsync(SLOW_DIAL_MS)
       expect(service.views()).toEqual([])
       // Closing its links on a stop plans no read.
-      mine = [{ ...share('b'), botId: share(one.id).botId }]
+      mine = [share('b')]
       await service.refresh()
       service.stop()
       expect(vi.getTimerCount()).toBe(0)

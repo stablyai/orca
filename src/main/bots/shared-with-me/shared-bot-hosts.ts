@@ -156,9 +156,8 @@ export class SharedBotHosts {
 
   views(): SharedBotHostsState['hosts'] {
     const shares = this.currentShares()
-    const listed = this.listed()
     return [
-      ...listed.map((entry) => ({
+      ...this.listed().map((entry) => ({
         ...sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this),
         ...this.ownersLeft.leaving(entry.environmentId)
       })),
