@@ -26,9 +26,13 @@ export function autoFocusRichEditor(
       return
     }
     const active = document.activeElement
-    // Only explicit opens may steal focus from unrelated inputs or dialogs.
+    // Only explicit opens may steal focus from unrelated inputs or dialogs, or from a note on this text.
+    const isInNote = active?.closest('.orca-diff-comment-popover') != null
     const canTakeFocus =
-      force || active === null || active === document.body || (rootEl?.contains(active) ?? false)
+      force ||
+      active === null ||
+      active === document.body ||
+      (!isInNote && (rootEl?.contains(active) ?? false))
     if (!canTakeFocus) {
       return
     }
