@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { Badge } from '../../../ui/badge'
-import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
-import { getWindowSections } from '../../../status-bar/usage/provider-usage-labels'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { Badge } from '@/components/ui/badge'
+import { UsageUpdatedAge } from '@/components/status-bar/usage/provider-usage-panel'
+import { getWindowSections } from '@/components/status-bar/usage/provider-usage-labels'
+import { SearchableSetting } from '@/components/settings/section-layout/SearchableSetting'
 import { AccountUsagePercentage } from '../AccountUsagePercentage'
 
 /** One line per limit Grok reported; lines are named only when there is more than one. */
