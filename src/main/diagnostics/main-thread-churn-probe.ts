@@ -1,7 +1,7 @@
 import { writeStartupDiagnosticLine } from './startup-diagnostics'
 import { createLayoutFallbackDeltaReader } from '#shared/workspace-layout/layout-fallback-counters'
 
-export const MAIN_THREAD_DIAGNOSTICS_ENV = 'ORCA_MAIN_THREAD_DIAGNOSTICS'
+const MAIN_THREAD_DIAGNOSTICS_ENV = 'ORCA_MAIN_THREAD_DIAGNOSTICS'
 
 // Match the startup probe's 25ms sampling interval for comparable stall windows.
 const TICK_MS = 25
@@ -23,7 +23,7 @@ function binaryName(command: string): string {
   return leaf.replace(/\.exe$/i, '').toLowerCase()
 }
 
-export function classifySubprocessCommand(command: string, args: readonly string[]): string {
+function classifySubprocessCommand(command: string, args: readonly string[]): string {
   let binary = binaryName(command)
   const rest = [...args]
   if (binary === 'wsl') {
@@ -60,7 +60,7 @@ export function classifySubprocessCommand(command: string, args: readonly string
   return `${binary} ${subcommand.slice(0, 40)}`
 }
 
-export type SubprocessSpawnStats = {
+type SubprocessSpawnStats = {
   count: number
   // Async launches measure spawn initiation; synchronous launches measure the entire run.
   blockMsTotal: number
@@ -88,7 +88,7 @@ export function recordSubprocessSpawn(
   }
 }
 
-export function drainSubprocessSpawnStats(): Record<string, SubprocessSpawnStats> {
+function drainSubprocessSpawnStats(): Record<string, SubprocessSpawnStats> {
   const drained: Record<string, SubprocessSpawnStats> = {}
   for (const [key, stats] of spawnStatsByCommand) {
     drained[key] = {
@@ -111,7 +111,7 @@ export function writeMainThreadDiagnosticMarker(marker: string): void {
   )
 }
 
-export type MainThreadChurnProbeOptions = {
+type MainThreadChurnProbeOptions = {
   /** Extra counters folded into each report line, sampled once per window. */
   extraStats?: () => Record<string, unknown>
 }
