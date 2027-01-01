@@ -238,6 +238,51 @@ function getReviewLabel(
   return linkedPR ? `PR #${linkedPR}` : null
 }
 
+/** The linked GitHub issue as shown, and where its details are stored. */
+function describeLinkedIssue(
+  inputs: WorkspaceDecisionInputs,
+  repo: Repo | undefined,
+  ownerExecutionHostId: ExecutionHostId | null
+): Pick<WorkspaceDecisionDetails, 'issueLabel' | 'issueCacheKey'> {
+  const workspaceRecord = inputs.worktreeRecord
+  const linkedIssue = workspaceRecord?.linkedIssue ?? null
+  const issueCacheKey =
+    linkedIssue && repo && workspaceRecord
+      ? getIssueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: linkedIssue,
+          settings: inputs.settings,
+          connectionId: repo.connectionId,
+          executionHostId: ownerExecutionHostId,
+          hasRepoOwner: true,
+          ownerRepo: getWorktreeGitHubIssueRepository(workspaceRecord)
+        })
+      : null
+  const issue = issueCacheKey ? inputs.issueCache[issueCacheKey]?.data : null
+  const issueLabel = linkedIssue
+    ? issue
+      ? `#${issue.number} ${issue.state}: ${issue.title}`
+      : `#${linkedIssue}`
+    : null
+  return { issueLabel, issueCacheKey }
+}
+
+function getLinearIssueLabel(inputs: WorkspaceDecisionInputs): string | null {
+  const linkedLinearIssue = inputs.worktreeRecord?.linkedLinearIssue ?? null
+  if (!linkedLinearIssue) {
+    return null
+  }
+  const linearIssue =
+    inputs.linearIssueCache[`selected::${linkedLinearIssue}`]?.data ??
+    inputs.linearIssueCache[linkedLinearIssue]?.data
+  if (!linearIssue) {
+    return linkedLinearIssue
+  }
+  const state = linearIssue.state?.name ? ` ${linearIssue.state.name}` : ''
+  return `${linearIssue.identifier}${state}: ${linearIssue.title}`
+}
+
 export function getWorkspaceDecisionDetails(
   worktree: WorkspaceSpaceWorktree,
   inputs: WorkspaceDecisionInputs,
@@ -264,38 +309,8 @@ export function getWorkspaceDecisionDetails(
     gitStatus?.head,
     t
   )
-  const linkedIssue = workspaceRecord?.linkedIssue ?? null
-  const issueCacheKey =
-    linkedIssue && repo && workspaceRecord
-      ? getIssueCacheKey({
-          repoPath: repo.path,
-          repoId: repo.id,
-          issueNumber: linkedIssue,
-          settings: inputs.settings,
-          connectionId: repo.connectionId,
-          executionHostId: ownerExecutionHostId,
-          hasRepoOwner: true,
-          ownerRepo: getWorktreeGitHubIssueRepository(workspaceRecord)
-        })
-      : null
-  const issue = issueCacheKey ? inputs.issueCache[issueCacheKey]?.data : null
-  const issueLabel = linkedIssue
-    ? issue
-      ? `#${issue.number} ${issue.state}: ${issue.title}`
-      : `#${linkedIssue}`
-    : null
-  const linkedLinearIssue = workspaceRecord?.linkedLinearIssue ?? null
-  const linearIssue = linkedLinearIssue
-    ? (inputs.linearIssueCache[`selected::${linkedLinearIssue}`]?.data ??
-      inputs.linearIssueCache[linkedLinearIssue]?.data)
-    : null
-  const linearIssueLabel = linkedLinearIssue
-    ? linearIssue
-      ? `${linearIssue.identifier}${
-          linearIssue.state?.name ? ` ${linearIssue.state.name}` : ''
-        }: ${linearIssue.title}`
-      : linkedLinearIssue
-    : null
+  const { issueLabel, issueCacheKey } = describeLinkedIssue(inputs, repo, ownerExecutionHostId)
+  const linearIssueLabel = getLinearIssueLabel(inputs)
 
   return {
     isActive:
