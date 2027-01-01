@@ -154,6 +154,7 @@ export function createPendingSessionReloads(input: {
 
   const runRetry = async (sessionId: string, entry: PendingReloadEntry): Promise<void> => {
     let keep = false
+    let threw = false
     try {
       if (input.isDisposed() || pending.get(sessionId) !== entry) {
         return
@@ -179,13 +180,18 @@ export function createPendingSessionReloads(input: {
         }
         return (await retireIdleNow(sessionId, session, child)) === 'busy'
       })
+    } catch (error) {
+      threw = true
+      throw error
     } finally {
       if (pending.get(sessionId) === entry) {
-        if (input.isDisposed() || !keep) {
+        if (input.isDisposed() || (!threw && !keep)) {
           pending.delete(sessionId)
         } else {
           entry.scheduled = false
-          if (entry.recheck) {
+          if (threw) {
+            entry.recheck = false
+          } else if (entry.recheck) {
             entry.recheck = false
             scheduleRetry(sessionId, entry)
           }

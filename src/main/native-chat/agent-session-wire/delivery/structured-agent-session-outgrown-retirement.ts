@@ -273,7 +273,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
               const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, () =>
                 structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
               )
-              return kept !== 'pending'
+              return kept === true || kept === undefined
             }
           }
         : {}),

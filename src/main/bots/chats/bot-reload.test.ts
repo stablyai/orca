@@ -486,4 +486,148 @@ describe('bots.reload RPC', () => {
     expect(session.child).toBeNull()
     expect(reloads.isPendingForChild(HOME, child)).toBe(false)
   })
+
+  it('preserves pending deferred reload requests when a retry read rejects, and clears on disposal', async () => {
+    const child = asStub<StructuredAgentSessionProviderChild>({
+      generation: 'gen-retry-err',
+      fence: 1,
+      phase: 'ready'
+    })
+    const cursor = { epoch: 'epoch-1', sequence: 0 }
+    let failQueuedRead = false
+    let failReadStopping = false
+    let failCurrentWork = false
+    let working = true
+    let disposed = false
+    const session = asStub<StructuredAgentSessionHostSession>({
+      child,
+      journal: {
+        cursor: () => cursor,
+        physicalCursor: () => cursor,
+        reads: {
+          input: async () => {
+            if (failQueuedRead) {
+              throw new Error('sql reader worker restarted')
+            }
+            return { submission: null }
+          }
+        }
+      }
+    })
+    const sessions = new Map<string, StructuredAgentSessionHostSession>([[HOME, session]])
+    const warnings: unknown[] = []
+    const reloads = createPendingSessionReloads({
+      sessions,
+      serialize: (_id, task) => task(),
+      delivering: () => false,
+      startingFlight: () => false,
+      readStopping: async () => {
+        if (failReadStopping) {
+          throw new Error('readStopping transient error')
+        }
+        return false
+      },
+      retainedWork: () => ({
+        currentWork: async () => {
+          if (failCurrentWork) {
+            throw new Error('currentWork transient error')
+          }
+          return {
+            kind: 'child-work' as const,
+            working,
+            activeTurn: working,
+            actionablePrompt: false,
+            newestTurnCompletedAt: undefined
+          }
+        },
+        childWorkOpen: () => false,
+        providerHoldsDispatch: () => false,
+        childWork: () => []
+      }),
+      stopReloadAgent: async () => {
+        session.child = null
+      },
+      isDisposed: () => disposed,
+      logger: {
+        warn: (_msg, fields) => warnings.push(fields.error),
+        error: () => {}
+      }
+    })
+
+    // Arm deferred reload while busy.
+    expect(await reloads.reloadSession(HOME)).toBe('deferred')
+    expect(reloads.hasPending(HOME)).toBe(true)
+
+    // Child becomes idle, then each retry read path transiently rejects once.
+    working = false
+    for (const trigger of [
+      () => (failReadStopping = true),
+      () => (failQueuedRead = true),
+      () => (failCurrentWork = true)
+    ]) {
+      const before = warnings.length
+      trigger()
+      reloads.retryIfPending(HOME)
+      await eventually(() => expect(warnings.length).toBe(before + 1))
+      failReadStopping = false
+      failQueuedRead = false
+      failCurrentWork = false
+      expect(session.child).toBe(child)
+      expect(reloads.hasPending(HOME)).toBe(true)
+    }
+
+    // Once reads recover, the next retry retires the idle child and clears pending.
+    reloads.retryIfPending(HOME)
+    await eventually(() => expect(session.child).toBeNull())
+    expect(reloads.hasPending(HOME)).toBe(false)
+
+    // Disposal still clears pending even if a read rejects during retry.
+    const child2 = asStub<StructuredAgentSessionProviderChild>({
+      generation: 'gen-retry-dispose',
+      fence: 2,
+      phase: 'ready'
+    })
+    session.child = child2
+    let throwOnDispose = false
+    const reloadsWithDispose = createPendingSessionReloads({
+      sessions,
+      serialize: (_id, task) => task(),
+      delivering: () => false,
+      startingFlight: () => false,
+      readStopping: async () => false,
+      retainedWork: () => ({
+        currentWork: async () => {
+          if (throwOnDispose) {
+            disposed = true
+            throw new Error('reader closed on dispose')
+          }
+          return {
+            kind: 'child-work' as const,
+            working: true,
+            activeTurn: true,
+            actionablePrompt: false,
+            newestTurnCompletedAt: undefined
+          }
+        },
+        childWorkOpen: () => false,
+        providerHoldsDispatch: () => false,
+        childWork: () => []
+      }),
+      stopReloadAgent: async () => {
+        session.child = null
+      },
+      isDisposed: () => disposed,
+      logger: {
+        warn: (_msg, fields) => warnings.push(fields.error),
+        error: () => {}
+      }
+    })
+    const beforeDisposeWarn = warnings.length
+    expect(await reloadsWithDispose.reloadSession(HOME)).toBe('deferred')
+    expect(reloadsWithDispose.hasPending(HOME)).toBe(true)
+    throwOnDispose = true
+    reloadsWithDispose.retryIfPending(HOME)
+    await eventually(() => expect(warnings.length).toBe(beforeDisposeWarn + 1))
+    expect(reloadsWithDispose.hasPending(HOME)).toBe(false)
+  })
 })

@@ -264,6 +264,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         if (kept === 'pending') {
           return 'pending'
         }
+        if (kept === false) {
+          return 'not-due'
+        }
       }
       return 'due'
     },

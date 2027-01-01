@@ -14,6 +14,7 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { createStructuredAgentSessionOutgrownRetirement } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-outgrown-retirement'
 import {
   createSessionStartupConfigTracker,
   fingerprintBotStartupConfig
@@ -364,5 +365,109 @@ describe('bot startup config fingerprint', () => {
     await readLaunch(identity)
 
     expect(await tracker.changed(HOME, { provider: 'codex', home }, warmChild)).toBe(true)
+  })
+
+  it('does not retire a reattached child for startup-config changes when keptLaunchOutgrown returns false or pending', async () => {
+    let keptVerdict: boolean | 'pending' | undefined = false
+    let configChanged = true
+    rig = await createQueuedMessageTestRig({
+      sessionId: HOME,
+      location: botLoc(),
+      restartable: true,
+      wrapAdapter: (scripted) => ({
+        ...scripted,
+        keptLaunchOutgrown: async () => keptVerdict
+      }),
+      hostDeps: {
+        launchStartupConfig: {
+          bindChildLaunch: () => {
+            configChanged = false
+            keptVerdict = undefined
+          },
+          changed: async () => configChanged,
+          forget: () => {}
+        }
+      }
+    })
+    const host = rig.host
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(HOME)?.child?.phase).toBe('ready')
+    )
+    const firstChild = host.collaboratorsForTests().sessions.get(HOME)?.child
+    expect(firstChild).toBeTruthy()
+    configChanged = true
+
+    // Direct check on outgrown retirement: false and 'pending' must both refuse retirement.
+    const stopped: string[] = []
+    const retire = createStructuredAgentSessionOutgrownRetirement({
+      deps: host.deps,
+      sessions: host.collaboratorsForTests().sessions,
+      retainedWork: () => ({
+        currentWork: async () => ({
+          kind: 'child-work' as const,
+          working: false,
+          activeTurn: false,
+          actionablePrompt: false,
+          newestTurnCompletedAt: undefined
+        }),
+        childWorkOpen: () => false,
+        providerHoldsDispatch: () => false,
+        childWork: () => []
+      }),
+      readStopping: async () => false,
+      stopOutgrownAgent: async (sessionId) => {
+        stopped.push(sessionId)
+      }
+    })
+    keptVerdict = false
+    expect(await retire(HOME, undefined, undefined)).toBe('current')
+    expect(stopped).toEqual([])
+    keptVerdict = 'pending'
+    expect(await retire(HOME, undefined, undefined)).toBe('current')
+    expect(stopped).toEqual([])
+
+    // End-to-end delivery check: keptLaunchOutgrown === false returns 'not-due' and keeps firstChild.
+    keptVerdict = false
+    const send1 = rig.send('deliver while replay unacked', undefined, { sessionId: HOME })
+    await send1.result
+    await eventually(() => {
+      expect(rig?.dispatch.mock.calls.some(([c]) => c.clientMessageId === send1.id)).toBe(true)
+    })
+    expect(host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(firstChild)
+    await rig.settleAccepted(send1.id, 'turn-unacked')
+    await eventually(async () => {
+      const work = await host.currentWork(HOME)
+      expect(work?.working()).toBe(false)
+    })
+
+    // Once keptLaunchOutgrown allows retirement (true), the next idle send retires firstChild.
+    keptVerdict = true
+    const send2 = rig.send('deliver once replay durable', undefined, { sessionId: HOME })
+    await send2.result
+    await eventually(() => {
+      const current = host.collaboratorsForTests().sessions.get(HOME)?.child
+      expect(current).not.toBeNull()
+      expect(current).not.toBe(firstChild)
+      expect(current?.phase).toBe('ready')
+      expect(rig?.dispatch.mock.calls.some(([c]) => c.clientMessageId === send2.id)).toBe(true)
+    })
+
+    // Undefined also allows retirement on a subsequent idle turn when startup config changes again.
+    const secondChild = host.collaboratorsForTests().sessions.get(HOME)?.child
+    await rig.settleAccepted(send2.id, 'turn-after-true')
+    await eventually(async () => {
+      const work = await host.currentWork(HOME)
+      expect(work?.working()).toBe(false)
+    })
+    keptVerdict = undefined
+    configChanged = true
+    const send3 = rig.send('deliver with undefined verdict', undefined, { sessionId: HOME })
+    await send3.result
+    await eventually(() => {
+      const current = host.collaboratorsForTests().sessions.get(HOME)?.child
+      expect(current).not.toBeNull()
+      expect(current).not.toBe(secondChild)
+      expect(current?.phase).toBe('ready')
+    })
   })
 })
