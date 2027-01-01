@@ -34323,6 +34323,7 @@
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
       "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
+      "ownerConnects": "Nur der Eigentümer dieses Bots kann diese App verbinden.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
