@@ -20,6 +20,8 @@ export type PluginHostPanel = {
   /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
    *  hosts, which close a hidden panel as before. */
   retainWhenHidden?: true
+  /** The html panel's manifest set `whenShown: "focus"`. Absent when it did not, and on older hosts. */
+  focusWhenShown?: true
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

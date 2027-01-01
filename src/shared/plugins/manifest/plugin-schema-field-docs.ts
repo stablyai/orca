@@ -29,6 +29,8 @@ export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
 /** Chat apps are still switched off; set this to the release that turns them on. */
 export const PLUGIN_CHAT_APPS_SINCE = '1.4.328'
+/** First release that reads panel `whenShown`, so an html panel the user shows can get the keyboard. */
+export const PLUGIN_PANEL_WHEN_SHOWN_SINCE = '1.4.328'
 
 type PluginFieldDoc = {
   description: string

@@ -1,6 +1,7 @@
 import type { PluginHostPanel } from '#shared/plugins/plugin-list-entry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { requestPluginPanelFocus } from '@/lib/plugins/panels/plugin-panel-focus-request'
 import { Button } from '../../ui/button'
 import { pluginPanelUnavailableReason } from './plugin-contribution-action-availability'
 
@@ -14,6 +15,7 @@ export function openPluginPanelFromSettings(panel: Pick<PluginHostPanel, 'tabKey
   state.closeSettingsPage()
   state.setRightSidebarTab(panel.tabKey)
   state.setRightSidebarOpen(true)
+  requestPluginPanelFocus(panel.tabKey)
 }
 
 export function PluginContributionActionPanel({

@@ -50,19 +50,19 @@ function pluginReplacementFor(actionId: string): ActivePluginCommand | null {
 
 /**
  * Runs the plugin command that replaces `actionId`, or `builtIn` when none does. A worker that
- * fails, or answers after 2 s, gets Orca's own action instead.
+ * fails, or answers after 2 s, gets Orca's own action instead, `late`: the user may have moved on.
  */
-export function runBuiltInOrReplacement(actionId: string, builtIn: () => void): void {
+export function runBuiltInOrReplacement(actionId: string, builtIn: (late: boolean) => void): void {
   const command = pluginReplacementFor(actionId)
   if (!command) {
-    builtIn()
+    builtIn(false)
     return
   }
   let settled = false
   const fallBack = (): void => {
     if (!settled) {
       settled = true
-      builtIn()
+      builtIn(true)
     }
   }
   // Why main decides the 2 s cutoff: it rejects at the deadline and from then refuses the late

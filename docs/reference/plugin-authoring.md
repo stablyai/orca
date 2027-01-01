@@ -130,6 +130,24 @@ A closed page gets no notice, so save as you go. Do not rely on `document.visibi
 them and keep running at full speed. Keep its polling, animation and other background work light. It
 also holds its memory the whole time it is hidden.
 
+#### When the user shows a panel
+
+Showing a panel leaves the keyboard where it was, and a page cannot take it: `focus()` picks a field
+inside the page, but typed keys still go to Orca until the user clicks in the panel. For a panel
+people type in first (a search box, a note), set `"whenShown": "focus"` on it (needs
+`engines.orca` `>=1.4.328`; older releases refuse the manifest, so raise the floor in the same
+release). Orca then gives the page the keyboard when the user picks the panel's tab or opens the
+sidebar on it. The page decides which field gets the keys: `autofocus`, or its own `focus()` call. A
+page kept with `"whenHidden": "keep"` still has the field it had; it also gets a `focus` event on
+`window`, so it can choose again.
+
+A page that is still loading gets the keyboard once it is ready, unless the user clicks, types or
+leaves the panel first, or was in a browser page or a plugin editor, where Orca cannot see them type.
+An open dialog keeps the keyboard. Orca never moves the keyboard for anything the user did not do: app start, a
+reload, a workspace switch, a message from the worker, or `orca plugin open`. It works in the desktop
+app only: browser clients leave the keyboard where it was. A `components` panel ignores `"focus"`,
+with a warning.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,

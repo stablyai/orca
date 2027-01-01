@@ -9,6 +9,7 @@ import {
 } from '../../plugins/frames/plugin-frame-element'
 import { PluginDeclarativePanel } from './declarative/PluginDeclarativePanel'
 import { usePluginFrameHost } from '../../plugins/frames/use-plugin-frame-host'
+import { usePluginPanelFocus } from '@/components/plugins/frames/use-plugin-panel-focus'
 import { usePluginFrameEntry } from '../../plugins/frames/use-plugin-frame-entry'
 import {
   reportPluginPanelFailure,
@@ -18,6 +19,7 @@ import {
   usePluginPanels,
   usePluginPanelsStore
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { endPluginPanelFocus } from '@/lib/plugins/panels/plugin-panel-focus-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
@@ -74,7 +76,7 @@ function PluginPanel({
     !visible && (declarative || panelFrameKey === null || panelFrameKey !== shownFrameKey)
   // Why evict rather than remount: a hidden guest must stay the document the person last saw.
   const onGuestGone = visible ? remountGone : onEvict
-  const { onFrameLoad } = usePluginFrameHost({
+  const { onFrameLoad, frameLoaded } = usePluginFrameHost({
     surface: 'panel',
     frameRef,
     // Why null: a declarative panel's own host wires its hidden guest instead, and a stale
@@ -82,9 +84,14 @@ function PluginPanel({
     frameKey: declarative || staleWhileHidden ? null : panelFrameKey,
     sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
     onUnresponsive: markUnresponsive,
-    onGuestGone,
+    onGuestGone: () => {
+      endPluginPanelFocus(tabKey)
+      onGuestGone?.()
+    },
     visible
   })
+  // Not a browser client's iframe: Chromium ignores `autofocus` there, so typed keys would be lost.
+  usePluginPanelFocus({ tabKey, frameRef, ready: guest !== null && frameLoaded })
 
   useEffect(() => {
     if (staleWhileHidden) {
@@ -101,6 +108,7 @@ function PluginPanel({
       setPanelHealth(tabKey, 'healthy')
     } else if (entry.status !== 'loading') {
       setPanelHealth(tabKey, 'error')
+      endPluginPanelFocus(tabKey)
       reportPluginPanelFailure(
         tabKey,
         entry.status === 'error' ? 'could not be loaded' : 'stopped responding'
