@@ -258,29 +258,35 @@ function ClientAskRequestRow({
       ? t('chat.botCards.request.declined', 'Declined')
       : null
   const waiting = reading.outcome === null
+  const answer = reading.outcome === 'answered' ? view.answer : null
+  const stands = waiting
+    ? t('chat.botCards.request.waiting', 'Waiting for an answer')
+    : reading.outcome === 'dropped'
+      ? t('chat.botCards.request.declined', 'Declined')
+      : t('components.native-chat.steer.notAnswered', 'Not answered')
   const subject = card.subject.trim()
   const text = scaledType(typography.bodySize, fontScale)
   return (
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
       leading={SEND_GLYPH}
-      title={view.answer ? card.toBotName : `${view.heading} ${card.toBotName}`}
+      title={answer ? card.toBotName : `${view.heading} ${card.toBotName}`}
       preview={
-        view.answer
-          ? mobileNativeChatFirstLine(view.answer)
-          : waiting && reading !== UNREAD && !reading.delivered
-            ? t('chat.botCards.request.waitingOn', 'Waiting for approval on {{computer}}', {
-                computer
-              })
-            : computer
+        answer ? mobileNativeChatFirstLine(answer) : [stands, subject].filter(Boolean).join(' · ')
       }
-      subject={subject}
-      dimmed={waiting && !view.answer}
+      subject={answer ? subject : null}
+      dimmed={waiting}
       failure={failure}
       recipient={card.toBotName}
       timestamp={timestamp}
       sheetTitle={`${view.heading} ${card.toBotName}`}
-      sheetSubtitle={computer}
+      sheetSubtitle={
+        waiting && reading !== UNREAD && !reading.delivered
+          ? t('chat.botCards.request.waitingOn', 'Waiting for approval on {{computer}}', {
+              computer
+            })
+          : computer
+      }
       fontScale={fontScale}
       details={
         view.answer || subject || failure ? (
@@ -358,6 +364,11 @@ function HostBotRequestRow({
             : host.openBotHome(bot)
       : null
   const waiting = view.sent && !view.answer && reading.outcome === null
+  const stands = waiting
+    ? t('chat.botCards.request.waiting', 'Waiting for an answer')
+    : view.dot === 'interrupted'
+      ? t('components.native-chat.steer.notAnswered', 'Not answered')
+      : null
   const subject = card.subject.trim()
   return (
     <MobileBotRequestFace
@@ -373,10 +384,10 @@ function HostBotRequestRow({
       preview={
         view.answer
           ? mobileNativeChatFirstLine(view.answer)
-          : subject ||
-            (waiting ? t('chat.botCards.request.waiting', 'Waiting for an answer') : null)
+          : [stands, subject].filter(Boolean).join(' · ') || null
       }
-      subject={subject}
+      subject={view.answer ? subject : null}
+      dimmed={waiting}
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
       recipient={name}
       timestamp={timestamp}

@@ -1,40 +1,34 @@
+import type { Bot } from '#shared/bot-types'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
 import { NativeChatMarkdown } from './markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from './markdown/code/NativeChatCodeBlock'
 
-/** Well past the lines a cut answer shows, and cheap to parse as each card mounts. */
-const ANSWER_PREVIEW_MAX_CHARS = 1_000
+export const answeredBotFace = (bot: Bot) => (
+  <BotAvatar bot={bot} className="size-3.5 rounded-sm border-0 text-3xs" />
+)
 
-function answerPreview(answer: string): string | null {
-  if (answer.length <= ANSWER_PREVIEW_MAX_CHARS) {
-    return null
-  }
-  const lineBreak = answer.lastIndexOf('\n', ANSWER_PREVIEW_MAX_CHARS)
-  // An early break before one long paragraph would leave the cut box nearly empty.
-  return answer.slice(
-    0,
-    lineBreak > ANSWER_PREVIEW_MAX_CHARS / 2 ? lineBreak : ANSWER_PREVIEW_MAX_CHARS
-  )
-}
-
-/** A request card's answer as its row's details, with a short start for long ones. */
-export function botRequestAnswerDetails(
-  answer: string,
-  cardId: string
-): { details: React.JSX.Element; detailsPreview?: React.JSX.Element } {
-  const preview = answerPreview(answer)
-  // A preview may end mid-block, so it draws as text still arriving, with no button to copy cut code.
-  const answerMarkdown = (content: string, streaming = false) => (
+/** What a request card's line opens: the computer it went to, the question and the whole answer. */
+export function botRequestDetails(
+  cardId: string,
+  subject: string,
+  answer: string | null,
+  computer?: string
+): React.JSX.Element | null {
+  const answerMarkdown = (content: string) => (
     <NativeChatMarkdown
       rowKey={cardId}
       content={content}
-      streaming={streaming}
       variant="document"
       className="text-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0"
-      renderCodeBlock={streaming ? undefined : NativeChatCodeBlock}
+      renderCodeBlock={NativeChatCodeBlock}
     />
   )
-  return {
-    details: answerMarkdown(answer),
-    detailsPreview: preview === null ? undefined : answerMarkdown(preview, true)
-  }
+  return subject || answer || computer ? (
+    <>
+      {computer ? <BotMentionHostText label={computer} /> : null}
+      {subject ? <p className="text-chat-foreground-faint">{subject}</p> : null}
+      {answer ? answerMarkdown(answer) : null}
+    </>
+  ) : null
 }

@@ -17,7 +17,8 @@ import {
 } from '#shared/bots/requests/bot-request-card'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { foldBotRequestMail } from './bot-request-folded-mail'
-import { botRequestAnswerDetails } from './bot-request-answer-details'
+import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
+import { answeredBotFace, botRequestDetails } from './bot-request-answer-details'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
@@ -150,20 +151,25 @@ function KnownBotRequestCard({
   const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
-  const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
-  const answer = view.sent && view.answer ? botRequestAnswerDetails(view.answer, cardId) : null
+  const answer = view.dot === 'done' && reading.mailIds?.length ? view.answer : null
+  const answered = answer && translate('components.native-chat.botRequest.answered', 'answered')
+  const line = answer ? agentMessagePreviewLine(answer).line : subject
+  const state =
+    view.dot === 'interrupted'
+      ? translate('components.native-chat.clientAsk.notAnswered', 'Not answered')
+      : null
+  const words = answered ? `${bot.name} ${answered}` : `${view.heading} ${bot.name}`
   return (
     <NativeChatEventRow
-      icon={REQUEST_ICON}
+      icon={answered ? answeredBotFace(bot) : REQUEST_ICON}
       badge={view.badge}
-      label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
+      label={[words, line, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
-      defaultOpen={showAnswer}
-      detailsPreview={answer?.detailsPreview}
+      clampDetails={false}
       details={
         view.sent ? (
-          (answer?.details ?? null)
+          botRequestDetails(cardId, subject, view.answer)
         ) : (
           <>
             <p>{view.line}</p>
@@ -172,7 +178,7 @@ function KnownBotRequestCard({
         )
       }
     >
-      <span className="shrink-0">{view.heading}</span>
+      {answered ? null : <span className="shrink-0">{view.heading}</span>}
       {view.sent ? (
         <button
           type="button"
@@ -190,7 +196,9 @@ function KnownBotRequestCard({
           {bot.name}
         </span>
       )}
-      <NativeChatRequestSubject subject={subject} />
+      {answered ? <span className="shrink-0">{answered}</span> : null}
+      <NativeChatRequestSubject subject={line} />
+      {state ? <span className="shrink-0">· {state}</span> : null}
     </NativeChatEventRow>
   )
 }

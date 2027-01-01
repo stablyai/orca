@@ -25644,7 +25644,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
+        "waitingForApproval": "Wartet auf Genehmigung"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25869,6 +25869,7 @@
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an",
         "paused": "{{bot}} ist pausiert.",
         "botsOff": "Bots sind ausgeschaltet.",

@@ -40,7 +40,7 @@ function setup(): void {
         ? {
             outcome: 'answered',
             answer: 'Keep it plain and short; no exclamation marks.',
-            mailIds: []
+            mailIds: ['mail-asked-reply']
           }
         : { outcome: null, answer: null, mailIds: [] }
   })

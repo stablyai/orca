@@ -8,12 +8,15 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { onPeerMailReturned } from '@/lib/peer-mail-returned-window-event'
 import { usePairedServerHosts } from '@/components/bots/hosts/use-paired-server-client-mentions'
 import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
-import { useBots } from '@/lib/bot-catalog'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useBots, useHostBots } from '@/lib/bot-catalog'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { useHeldPairedServerAskState } from '@/components/bots/hosts/use-paired-server-asks'
-import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
+import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
-import { botRequestAnswerDetails } from './bot-request-answer-details'
+import { answeredBotFace, botRequestDetails } from './bot-request-answer-details'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { clientAskCardTarget } from './client-ask-card-target'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
@@ -98,6 +101,10 @@ export function NativeChatClientAskRequestCard({
     chatHostId: chatTarget ? getRuntimeTargetHostId(chatTarget) : null,
     bots: useBots()
   })
+  // A shared bot's card holds its name where others hold an id.
+  const bot = useHostBots(hostId ?? toRuntimeExecutionHostId(client.installationId)).find(
+    (entry) => entry.id === card.toBotId || entry.name === name
+  )
   const here = hostId !== null
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   // Relative to the computer the asking chat runs on, not to the window showing it.
@@ -129,12 +136,7 @@ export function NativeChatClientAskRequestCard({
               : askState === 'delivered'
                 ? t('components.native-chat.clientAsk.delivered', 'Delivered')
                 : null
-            : t(
-                'components.native-chat.clientAsk.waitingOn',
-                'Waiting for approval on {{computer}}',
-                // The name with its fallback, so a nameless computer never reads "on ".
-                { computer }
-              )
+            : t('components.native-chat.clientAsk.waitingForApproval', 'Waiting for approval')
           : null
   const badge =
     !sent || reading.outcome === 'dropped'
@@ -144,29 +146,28 @@ export function NativeChatClientAskRequestCard({
         : here && askState === 'delivered'
           ? 'done'
           : 'running'
-  const answer = reading.answer ? botRequestAnswerDetails(reading.answer, cardId) : null
+  const answer = reading.outcome === 'answered' ? reading.answer : null
+  const answered = answer && t('components.native-chat.botRequest.answered', 'answered')
+  const line = answer ? agentMessagePreviewLine(answer).line : card.subject
+  const words = answered ? `${name} ${answered}` : `${heading} ${name}`
   return (
     <NativeChatEventRow
-      icon={REQUEST_ICON}
+      icon={answered && bot ? answeredBotFace(bot) : REQUEST_ICON}
       badge={badge}
-      label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
+      label={[words, line, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
-      defaultOpen={answer !== null && reading.outcome === 'answered'}
-      detailsPreview={answer?.detailsPreview}
-      details={
-        answer?.details ??
-        (card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null)
-      }
+      clampDetails={false}
+      details={botRequestDetails(cardId, card.subject, reading.answer, computer)}
     >
-      <span className="shrink-0">{heading}</span>
+      {answered ? null : <span className="shrink-0">{heading}</span>}
       <span className={NATIVE_CHAT_INLINE_NAME} title={name}>
         {name}
       </span>
-      <BotMentionHostText label={computer} />
-      {card.subject ? (
-        <span className={NATIVE_CHAT_ROW_SHARE} title={card.subject}>
-          · {card.subject}
+      {answered ? <span className="shrink-0">{answered}</span> : null}
+      {line ? (
+        <span className={NATIVE_CHAT_ROW_SHARE} title={line}>
+          · {line}
         </span>
       ) : null}
       {state ? <span className="shrink-0 text-chat-foreground-faint">· {state}</span> : null}
