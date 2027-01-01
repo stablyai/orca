@@ -155,9 +155,13 @@ export class AcpStructuredTurns {
   }
 
   /** The running prompt is this command as the person sent it, whatever follows its name. */
-  typed(command: string): boolean {
-    const block = this.activePrompt?.prompt.find(({ type }) => type === 'text')
-    return block?.type === 'text' && startsWithAcpCommand(block.text, command)
+  typedCommandSource(command: string): 'live' | 'restored' | undefined {
+    const prompt = this.activePrompt
+    const block = prompt?.prompt.find(({ type }) => type === 'text')
+    if (block?.type !== 'text' || !startsWithAcpCommand(block.text, command)) {
+      return undefined
+    }
+    return prompt?.adopted ? 'restored' : 'live'
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */

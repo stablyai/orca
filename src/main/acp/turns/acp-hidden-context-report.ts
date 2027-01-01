@@ -50,26 +50,34 @@ export class AcpHiddenContextReport {
     this.finish()?.deliver()
   }
 
-  /** True when the chat must not show the update now. `replayed` is the command unless the person
-   *  typed it: a kept agent replays its reply to an app that never asked, told by its wording. */
+  /** True when the chat must not show the update now. */
   withholds(
     update: SessionUpdate | undefined,
     deliver: () => void,
-    replayed?: AcpContextReportCommand
+    command?: AcpContextReportCommand,
+    typed?: 'live' | 'restored'
   ): boolean {
     if (!OUTPUT_UPDATES.has(update?.sessionUpdate)) {
       return false
     }
-    this.release()
-    if (update?.sessionUpdate !== 'agent_message_chunk' || update.content.type !== 'text') {
-      return false
-    }
-    const { text } = update.content
-    if (this.asking) {
-      this.held = { text, deliver }
+    const text =
+      update?.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text'
+        ? update.content.text
+        : undefined
+    if (!this.asking && text !== undefined && typed !== 'live' && command?.read(text)) {
+      // A kept agent can replay an automatic report just before the typed one.
+      // The manual prompt's answer releases only the last complete report.
+      if (typed === 'restored') {
+        this.held = { text, deliver }
+      }
       return true
     }
-    return replayed !== undefined && replayed.read(text) !== null
+    this.release()
+    if (!this.asking || text === undefined) {
+      return false
+    }
+    this.held = { text, deliver }
+    return true
   }
 
   /** Shows held text that was not the reply: other output, or another prompt's answer, came next. */
