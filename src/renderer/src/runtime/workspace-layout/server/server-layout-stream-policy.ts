@@ -32,6 +32,7 @@ import {
 import { setPureClientServerEnvironment } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces'
 import { diffWindowOwnershipArrivals } from '../frames/workspace-layout-frame-drawn-workspaces'
+import { forgetPendingHandovers } from './stored-texts-known-here'
 import { createServerViewReport, type ServerViewReport } from './server-layout-view-report'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
@@ -192,8 +193,11 @@ export function createServerStreamReconciler(
       const wanted = resolveWantedServerStreams(environments, statuses)
       const uncertain = new Set<string>()
       for (const environment of environments) {
-        const status = lastVerifiedRuntimeStatus(statuses.get(environment.id))
-        if (!status || isRuntimeHostContactRevoked(statuses.get(environment.id))) {
+        const entry = statuses.get(environment.id)
+        if (entry?.snapshot?.retired) {
+          forgetPendingHandovers(environment.id)
+        }
+        if (!lastVerifiedRuntimeStatus(entry) || isRuntimeHostContactRevoked(entry)) {
           uncertain.add(environment.id)
         }
       }

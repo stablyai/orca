@@ -186,7 +186,12 @@ export function createPureClientDesktopOverlaySync(
       const draftsRemove = [...left.keys()].filter((key) => left.get(key) === null)
       if (isLive() && draftsRemove.length) {
         const removal = send({ draftsRemove })
-        draftsRemove.forEach((key) => left.set(key, removal))
+        draftsRemove.forEach((key) => {
+          left.set(key, removal)
+          if (sentDrafts.delete(key)) {
+            flushedDraftFields = null
+          }
+        })
         void removal
           .catch(() => false)
           .then((ok) => {

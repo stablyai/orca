@@ -24,6 +24,7 @@ import {
   createPureClientFreezeController,
   installPureClientOverlaySavers
 } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { createServerStreamReconciler } from '@/runtime/workspace-layout/server/server-layout-stream-policy'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import {
   setPureClientPartitionFrozen,
@@ -535,6 +536,8 @@ it.each([
   'late retry',
   'twice',
   'remove',
+  'retired',
+  'waiting text',
   'failed removal'
 ] as const)('finishes handing off a failed draft after backend loss (%s)', async (action) => {
   const entry = newOverlayEntry()
@@ -593,10 +596,34 @@ it.each([
     first.resolve(false)
     await new Promise<void>((resolve) => setImmediate(resolve))
     failing = false
+    if (action === 'retired') {
+      const statuses = new Map([[ENV, runtimeStatusEntry('r1', true, true)]])
+      const streams = createServerStreamReconciler(() => statuses, vi.fn(), vi.fn())
+      streams.reconcile([runtimeEnvironment(ENV, 'r1', 1)], statuses)
+    }
     listed = action !== 'unlisted'
     backend(true)
     await new Promise<void>((resolve) => setImmediate(resolve))
+    if (action === 'retired') {
+      controller.setLive(true)
+      await flushPureClientDesktopOverlays()
+      expect(Object.values(entry.byWindow).flatMap((bucket) => Object.keys(bucket.drafts))).toEqual(
+        []
+      )
+      return
+    }
     expect(pendingHandovers(ENV).size).toBe(1)
+    if (action === 'waiting text') {
+      store.setState({
+        strandedEditorDrafts: {
+          [WS]: [{ ...file, runtimeEnvironmentId: ENV, dirtyDraftContent: 'waiting' }]
+        }
+      })
+      await flushPureClientDesktopOverlays()
+      controller.setLive(true)
+      expect(entry.byWindow.A?.drafts[key]?.dirtyDraftContent).toBe('waiting')
+      return
+    }
     if (action === 'twice') {
       backend(false)
       backend(true)

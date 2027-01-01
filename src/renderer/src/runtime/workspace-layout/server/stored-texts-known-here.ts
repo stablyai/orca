@@ -16,6 +16,10 @@ export function pendingHandovers(environmentId: string): UnsentLeftTexts {
   return pending
 }
 
+export function forgetPendingHandovers(environmentId: string): void {
+  handovers.get(environmentId)?.clear()
+}
+
 /** Per server, from its last connection of this page: the texts this window had sent, by file. */
 const hadWhenConnectionEnded = new Map<string, ReadonlyMap<string, ReadonlySet<string>>>()
 const closedConnections = new Set<string>()
