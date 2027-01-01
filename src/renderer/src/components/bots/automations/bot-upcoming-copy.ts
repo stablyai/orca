@@ -1,12 +1,14 @@
 // How the Automations card words when things run and ran.
-import { translate } from '@/i18n/i18n'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import {
   LOOK_AROUND_EVERY,
   lookedDay,
-  type BotLookAround
+  type BotLookAround,
+  type LookAroundEvery
 } from '#shared/bots/look-around/bot-look-around'
+import { bareHourReadsAsTime } from '#shared/i18n/bare-hour'
 import { formatWaitTime } from './bot-wait-copy'
 
 const CLOCK = { hour: 'numeric', minute: '2-digit' } as const
@@ -49,15 +51,15 @@ export function upcomingShort(at: number, now = Date.now()): string {
       'minute'
     )
   }
-  const onTheHour = new Date(at).getMinutes() === 0
+  const hourOnly = new Date(at).getMinutes() === 0 && bareHourReadsAsTime(getIntlLocale())
   const days = daysAhead(at, now)
   const options =
     days === 0
-      ? onTheHour
+      ? hourOnly
         ? HOUR
         : CLOCK
       : days === 1
-        ? onTheHour
+        ? hourOnly
           ? WEEKDAY_HOUR
           : WEEKDAY_CLOCK
         : days <= 6
@@ -69,7 +71,7 @@ export function upcomingShort(at: number, now = Date.now()): string {
 function hourText(hour: number): string {
   const at = new Date()
   at.setHours(hour, 0, 0, 0)
-  return uiDateTimeFormat(HOUR).format(at)
+  return uiDateTimeFormat(bareHourReadsAsTime(getIntlLocale()) ? HOUR : CLOCK).format(at)
 }
 
 /** The setting's real schedule: "weekdays, 8 AM to 8 PM, every 4 hours", "each morning at 8 AM". */
@@ -101,6 +103,12 @@ export function everyText(setting: Pick<BotLookAround, 'every' | 'weekdaysOnly'>
   return setting.weekdaysOnly
     ? translate('bots.upcoming.weekdays', 'weekdays, {{schedule}}', { schedule })
     : schedule
+}
+
+/** everyText() on its own line, for any weekday: "8 AM to 8 PM, every 4 hours", "Each morning at 8 AM". */
+export function everyLabel(every: LookAroundEvery): string {
+  const text = everyText({ every, weekdaysOnly: false })
+  return text.charAt(0).toLocaleUpperCase(getIntlLocale()) + text.slice(1)
 }
 
 /** "Ran 6:00 PM" today, "Ran yesterday", then "Ran Nov 11". */

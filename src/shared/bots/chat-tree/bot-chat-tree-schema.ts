@@ -107,6 +107,13 @@ const chatSchema = lazyZodSchema(() =>
     foldableRunOf: salvagedOptional('foldableRunOf', z.string()),
     preview: salvagedOptional('preview', z.string()),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
+    sharedWith: salvagedOptional(
+      'sharedWith',
+      z.looseObject({
+        everyone: z.literal(true).optional(),
+        people: z.array(z.looseObject({ accountId: z.string(), name: z.string() }))
+      })
+    ),
     workPeople: salvagedOptional('workPeople', z.array(whoseSchema())),
     running: salvagingArray(workerSchema),
     runningTotal: z.number(),
@@ -129,7 +136,8 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
       z.string(),
       z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
     )
-  )
+  ),
+  chatsUnread: salvagedOptional('chatsUnread', z.boolean())
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */

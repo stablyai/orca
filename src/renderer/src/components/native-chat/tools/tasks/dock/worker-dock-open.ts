@@ -41,12 +41,19 @@ export function workerDockRowEnding(row: WorkerDockRowView): WorkerDockRowEnding
  *  ended (finished, failed, or stopped unexpectedly) opens its chat when one is left; when its host
  *  has nothing to open (one that never started, a closed terminal) it calls `onEndedNothingToOpen`
  *  so the row can expand in place. */
-export function openWorkerDockRow(
+function openWorkerDockRow(
   row: WorkerDockRowView,
   target: RuntimeClientTarget,
+  opensChats: boolean,
   onEndedNothingToOpen?: (row: WorkerDockRowView, ending: WorkerDockRowEnding) => void
 ): void {
   const ended = workerDockRowEnding(row)
+  if (!opensChats) {
+    if (ended) {
+      onEndedNothingToOpen?.(row, ended)
+    }
+    return
+  }
   void openOrchestrationCrewAgent(
     {
       partyKey: row.id,
@@ -67,10 +74,13 @@ export function openWorkerDockRow(
 export function useWorkerDockExpandedDetail({
   expanded,
   target,
+  opensChats = true,
   resolveRow
 }: {
   expanded: boolean
   target: RuntimeClientTarget
+  /** False for a team Member, whose host opens no worker: an ended row expands, a running one stays. */
+  opensChats?: boolean
   resolveRow: (id: string) => { row: WorkerDockRowView; reasonCurrent: boolean } | undefined
 }) {
   const [detail, setDetail] = useState<StoredDetail | null>(null)
@@ -89,7 +99,7 @@ export function useWorkerDockExpandedDetail({
     const live = resolveRow(pressed.id)
     const row = live?.row ?? pressed
     const openTargetRow = live && !live.reasonCurrent ? { ...row, reason: null } : row
-    openWorkerDockRow(openTargetRow, target, (endedRow, ending) => {
+    openWorkerDockRow(openTargetRow, target, opensChats, (endedRow, ending) => {
       if (seq !== requestSeq.current || !isExpanded()) {
         return
       }

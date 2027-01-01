@@ -77,7 +77,7 @@ export function shrinkHiddenWebglAtlasTextures(webglAddon: unknown): void {
     return
   }
   const uploadedCount = glyphRenderer?._uploadedTextureCount
-  // Only shrink slots that received GPU uploads; unused handles remain at xterm's initial 1x1 allocation.
+  // Bound the shrink loop by the renderer's high-water uploaded slot count; slots at or above it remain at xterm's initial 1x1 allocation.
   const limit =
     typeof uploadedCount === 'number'
       ? Math.min(textures.length, Math.max(0, uploadedCount))
@@ -138,11 +138,13 @@ export function createHiddenWebglReleaseHooks(webglAddon: unknown): {
   onSyncHold: () => void
   onRelease: () => void
   onBeforeRestore: () => void
+  getWebglContext: () => WebGL2RenderingContext | undefined
 } {
   const release = (): void => releaseHiddenWebglResources(webglAddon)
   return {
     onSyncHold: release,
     onRelease: release,
-    onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon)
+    onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon),
+    getWebglContext: () => getWebglRendererForAtlasShrink(webglAddon)?._gl
   }
 }

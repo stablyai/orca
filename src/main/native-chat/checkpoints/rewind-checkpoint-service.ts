@@ -1,5 +1,5 @@
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
+import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import {
@@ -23,6 +23,7 @@ import {
   saveRewindCheckpointRow
 } from './rewind-checkpoint-capture-transaction'
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
+import { withCheckpointGitCause } from './rewind-checkpoint-git-cause'
 import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
 import { resolveRewindWorkspace } from './rewind-checkpoint-workspace-device'
@@ -226,10 +227,15 @@ export class RewindCheckpointService {
       ...(input.signal ? { signal: input.signal } : {}),
       timeoutMs: CLEANUP_TIMEOUT_MS
     }
-    if (!(await hasGitCheckpointRef(gitTarget, row.checkpointRef).catch(() => false))) {
+    const workspace = await withCheckpointGitCause('checkpoint-restore', async () => {
+      if (!(await hasGitCheckpointRef(gitTarget, row.checkpointRef).catch(() => false))) {
+        return null
+      }
+      return resolveRewindWorkspace(row, gitTarget)
+    })
+    if (!workspace) {
       return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
     }
-    const workspace = await resolveRewindWorkspace(row, gitTarget)
     if (!('refusal' in workspace)) {
       return { canRestoreFiles: true }
     }
@@ -299,11 +305,12 @@ export class RewindCheckpointService {
     return this.workspaceLocks.runRestore(
       row.cwd,
       row.wslDistro,
-      async () => {
-        // Windows cannot shorten a file Git is hashing; no capture can start another pass under this lock.
-        await this.indexWarmer.stopInWorkspace(row.cwd, row.wslDistro)
-        return executeRewindCheckpointRestore({ ...input, row, logger: this.logger })
-      },
+      () =>
+        withCheckpointGitCause('checkpoint-restore', async () => {
+          // Windows cannot shorten a file Git is hashing; no capture can start another pass under this lock.
+          await this.indexWarmer.stopInWorkspace(row.cwd, row.wslDistro)
+          return executeRewindCheckpointRestore({ ...input, row, logger: this.logger })
+        }),
       {
         sessionId: input.sessionId,
         ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {})

@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
-export type ActivityRowButtonProps = Omit<ComponentPropsWithRef<'button'>, 'title'> & {
+type ActivityRowButtonProps = Omit<ComponentPropsWithRef<'button'>, 'title'> & {
   icon: ReactNode
   title: ReactNode
   /** Right of the title: time, state. */
@@ -14,7 +14,8 @@ export type ActivityRowButtonProps = Omit<ComponentPropsWithRef<'button'>, 'titl
 }
 
 /** The bot panel's activity row: an icon column, then title (with meta) over line 2. Every row in a list
- *  shares these columns, so workers, PRs and links line up. */
+ *  shares these columns, so workers, PRs and links line up. One that opens nothing is `disabled`, or
+ *  `aria-disabled` to keep focus: no pointer, and the list draws no hover fill behind it. */
 export function ActivityRowButton({
   icon,
   title,
@@ -29,7 +30,7 @@ export function ActivityRowButton({
     <button
       type="button"
       className={cn(
-        'flex min-w-0 flex-1 items-start gap-2 px-2 py-1.5 text-left enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:hover:bg-transparent',
+        'flex min-w-0 flex-1 items-start gap-2 px-2 py-1.5 text-left enabled:cursor-pointer aria-disabled:cursor-default focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:hover:bg-transparent',
         nested && '@max-[240px]:gap-1.5 @max-[240px]:px-1',
         className
       )}

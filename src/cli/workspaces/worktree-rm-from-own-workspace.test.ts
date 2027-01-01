@@ -41,6 +41,8 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
         }
       } else if (method === 'status.get') {
         result = { capabilities }
+      } else if (method === 'git.atRiskLocalFiles') {
+        result = { count: 0, samplePaths: [], paths: [], complete: true }
       } else if (method === 'worktree.rm') {
         // The transport asks for params once the host status arrives; a refusal stops the send.
         const selected = options?.requestSelection?.paramsForStatus({ capabilities }) ?? params

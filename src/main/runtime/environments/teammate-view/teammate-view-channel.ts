@@ -33,7 +33,7 @@ import { RuntimeBinaryMessageRouter } from '../../rpc/server/runtime-binary-mess
 import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pairing/device-principal'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
-export type TeammateViewHost = {
+type TeammateViewHost = {
   runtime: {
     parts: {
       events: { subscriptions: Pick<RuntimeEvents['subscriptions'], 'cleanupForConnection'> }
@@ -118,7 +118,7 @@ export function answersTeammateViewHere(selector: string): boolean {
   return isTeammateViewSelector(selector) && resolveView(selector, true) !== null
 }
 
-/** Refused as a call naming an unknown person is today. */
+/** The same refusal as for a call that names an unknown person. */
 export function refusal(id: string): RuntimeRpcResponse<unknown> {
   return mapRuntimeError(
     id,
@@ -204,6 +204,14 @@ export async function answerTeammateViewCall(
   return toWindow(view, args.method, response)
 }
 
+/** A main-process call on a view this computer answers; null for any other selector. */
+export function teammateViewCall(
+  args: { selector: string; method: string; params?: unknown },
+  fromWindow: boolean
+): Promise<RuntimeRpcResponse<unknown>> | null {
+  return isTeammateViewSelector(args.selector) ? answerTeammateViewCall(args, fromWindow) : null
+}
+
 /** A view's status, as `status.get` answers its device. */
 export async function answerTeammateViewStatus(
   selector: string,
@@ -215,14 +223,14 @@ export async function answerTeammateViewStatus(
 }
 
 /** Where a view's stream sends what it hears: answers as the window keys them, binary, and its end. */
-export type TeammateViewStreamSink = {
+type TeammateViewStreamSink = {
   response: (response: RpcResponse) => void
   binary: (bytes: Uint8Array<ArrayBufferLike>) => void
   /** Once, when the stream ends for any reason but its own `close`. */
   ended: () => void
 }
 
-export type TeammateViewStream = {
+type TeammateViewStream = {
   /** Bytes for the stream's binary channel, as a device's socket sends them. */
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   /** A call on the stream's own connection, as a device sends one on the stream's socket. */

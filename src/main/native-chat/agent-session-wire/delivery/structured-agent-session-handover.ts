@@ -11,17 +11,21 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  liveInputNotDelivered,
+  type HandoverRelease
+} from '../providers/structured-agent-session-dispatch-input'
+import { opensUnwatchedTurn } from './structured-agent-session-unwatched-turn'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
 import { tellPickedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   handOverStructuredAgentSessionCommand,
   structuredAgentSessionHandoverOrigin
@@ -30,9 +34,9 @@ import {
   type StoppedHistoryDelivery,
   isPromptCommand,
   withStoppedHistory
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { noteChatSwitchHandover } from '../../../telemetry/native-chat-switch-outcome'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
   hasConversationHistorySinceClear,
@@ -40,6 +44,7 @@ import {
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
+  markStructuredAgentSessionHandoverPrepared,
   markStructuredAgentSessionInputUnadmitted,
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
@@ -54,7 +59,7 @@ export type StructuredAgentSessionPendingHandover = {
  * Pending before dispatch makes crash delivery uncertain, never provably unwritten. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
-  submission: AgentJournalSubmission & { liveTurnId?: string },
+  submission: AgentJournalSubmission & HandoverRelease,
   stillCurrent: () => boolean,
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
@@ -78,6 +83,7 @@ export async function beginSubmissionHandover(
     )
     return null
   }
+  const unwatched = await opensUnwatchedTurn(ctx.journal, submission, body)
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   // Quit closes only handovers already registered; nothing may await between this check and that.
@@ -161,6 +167,7 @@ export async function beginSubmissionHandover(
   }
   try {
     await prepare(ctx.fence, turnScope)
+    markStructuredAgentSessionHandoverPrepared(ctx.journal, clientMessageId, released)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -227,7 +234,7 @@ export async function beginSubmissionHandover(
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
-                      submission,
+                      { ...submission, ...(unwatched ? { unwatched: true as const } : {}) },
                       outgoing(),
                       body,
                       requestedAt,

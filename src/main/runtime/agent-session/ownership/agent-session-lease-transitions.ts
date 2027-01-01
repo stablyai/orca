@@ -1,6 +1,8 @@
 import {
   agentSessionRunPlacement,
+  deathEvidenceEndsRun,
   deathEvidenceProvesRelayedRootExit,
+  withoutRelayedRunRuntime,
   withRelayedRunRootExited,
   type AgentSessionRunPlacement,
   type AgentSessionRunPlacementLaunch
@@ -87,9 +89,14 @@ export function reserveAgentSessionOwner(args: {
     deathEvidenceProvesRelayedRootExit(record.lease.deathEvidence, placement.fence)
       ? withRelayedRunRootExited(record, placement.fence)
       : record
+  // Clearing the run's own death evidence must not make a later launch recover it.
+  const reservable =
+    placement && deathEvidenceEndsRun(record.lease.deathEvidence, placement.fence)
+      ? withoutRelayedRunRuntime(preserved, placement.fence)
+      : preserved
   return {
     disposition: 'reserved',
-    record: withLease(preserved, {
+    record: withLease(reservable, {
       ...record.lease,
       runtimeKind: 'native',
       runtimeFence: decision.nextFence,

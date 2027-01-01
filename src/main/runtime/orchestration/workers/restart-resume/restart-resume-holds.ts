@@ -213,7 +213,7 @@ export abstract class RestartResumeHolds {
 
   private reopenNow(dispatchId: string, worker: HeldWorker): Promise<boolean> {
     const db = this.deps.getDb()
-    // Stopped, released or dismissed while it waited: nothing starts, and today's outcome settles it.
+    // Stopped, released or dismissed while it waited: nothing starts, and `giveUp` settles it.
     if (this.held.get(dispatchId) !== worker || !db || !isWorkerRestartResumeOpen(db, dispatchId)) {
       this.giveUp(dispatchId)
       return Promise.resolve(false)

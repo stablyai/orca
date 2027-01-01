@@ -1,23 +1,23 @@
 import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'
-import { parseAgentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   claudeProviderHandle,
   codexProviderHandle
-} from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from '../../journal-ingress/structured-agent-session-event-sink'
-import type { AgentSessionProviderHandleLink } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
 import {
@@ -39,6 +39,9 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   recoverRewind?: NonNullable<StructuredAgentSessionAdapter['recoverRewind']>
   /** Resume the saved thread on later children after close/death. */
   restartable?: true
+  /** Whether a start now would run a newer Claude than the live child; yes by default. */
+  newerCliInstalled?: () => Promise<boolean>
+  noteCliUpdated?: () => void
   /** Startup never answers; queued input cannot run. */
   starting?: true
   /** Wait for stopped work to end or grace expiry before closing the child. */
@@ -106,6 +109,12 @@ export function createQueuedRigProvider(
     ...(options.reportsInteractionMode ? { interactionMode: options.reportsInteractionMode } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
+    ...(options.agent === 'claude'
+      ? {
+          newerCliInstalled: options.newerCliInstalled ?? (async () => true),
+          noteCliUpdated: options.noteCliUpdated
+        }
+      : {}),
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     open: (input) => {
       const link = options.linksOnOpen ? openLinks.get(input.sessionId) : undefined
@@ -314,10 +323,12 @@ export type RigSendOptions = {
   /** With internal: a host send of a person's words, as a bot room delivers one. */
   personsMessage?: true
   from?: AgentMessageSource
+  typedBy?: AgentJournalMessageItem['typedBy']
   /** With internal: what Orca writes on a message it delivers, such as a connector's. */
   origin?: AgentJournalMessageItem['origin']
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
+  writtenBehindTurn?: true
   targetSelection?: StructuredAgentSessionTargetSelection
   /** The runtime fence the client last saw; the rig's first one otherwise. */
   fence?: number
@@ -334,6 +345,7 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
       ? { blocks: [...message.blocks, { type: 'image-ref', path: options.imagePath }] }
       : {}),
     ...(options?.from ? { from: options.from } : {}),
+    ...(options?.typedBy ? { typedBy: options.typedBy } : {}),
     ...(options?.origin ? { origin: options.origin } : {})
   }
 }

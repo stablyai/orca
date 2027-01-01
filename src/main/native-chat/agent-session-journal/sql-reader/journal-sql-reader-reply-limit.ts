@@ -64,10 +64,17 @@ export function measureJournalReaderReply<T extends { type: string }>(
 }
 
 const REPLY_LIMIT_FAILURE = 'journal read reply'
+/** Opens the failure of a window whose rows pass the limit before any is decoded. */
+export const WINDOW_LIMIT_FAILURE = 'journal operation window'
 
 /** A chat whose rows can't fit one reply fails the same way at every retry. */
 export function isJournalReaderReplyLimitFailure(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith(`${REPLY_LIMIT_FAILURE} (`)
+  return (
+    error instanceof Error &&
+    [REPLY_LIMIT_FAILURE, WINDOW_LIMIT_FAILURE].some((name) =>
+      error.message.startsWith(`${name} (`)
+    )
+  )
 }
 
 function isRecordSetReply(reply: unknown): boolean {

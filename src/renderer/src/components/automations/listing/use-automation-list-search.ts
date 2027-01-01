@@ -49,7 +49,8 @@ export function useAutomationSearchSelection({
   selectedRowKey,
   selectedExternalKey,
   selectAutomationRow,
-  selectExternalKey
+  selectExternalKey,
+  onAutoSelect
 }: {
   searchActive: boolean
   /** Final display order, after sort and grouping. */
@@ -59,6 +60,8 @@ export function useAutomationSearchSelection({
   selectedExternalKey: string | null
   selectAutomationRow: (rowKey: string | null) => void
   selectExternalKey: (externalKey: string | null) => void
+  /** Called just before search replaces a selection that left the results. */
+  onAutoSelect?: () => void
 }): void {
   useEffect(() => {
     if (!searchActive) {
@@ -71,6 +74,7 @@ export function useAutomationSearchSelection({
     if (!first) {
       return
     }
+    onAutoSelect?.()
     if (first.kind === 'local') {
       if (selectedExternalKey !== null) {
         selectExternalKey(null)
@@ -88,6 +92,7 @@ export function useAutomationSearchSelection({
     visibleItems,
     selectAutomationRow,
     selectExternalKey,
+    onAutoSelect,
     selectedExternalKey,
     selectedRowKey
   ])
@@ -100,7 +105,8 @@ export function useAutomationListSearch({
   rows: catalogRows,
   externalAutomationEntries: hostExternalEntries,
   repoMap,
-  worktreeMap
+  worktreeMap,
+  needsMigration
 }: {
   listSearchQuery: string
   /** Applied before the query; the host counts stay what the host has, so an emptied view names the filter. */
@@ -111,6 +117,7 @@ export function useAutomationListSearch({
   externalAutomationEntries: readonly ExternalAutomationListEntry[]
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
+  needsMigration?: (row: AutomationListRow) => boolean
 }): {
   isListSearchQueryTooLarge: boolean
   filteredRows: readonly AutomationListRow[]
@@ -146,8 +153,8 @@ export function useAutomationListSearch({
   )
 
   const automationSearchSources = useMemo(
-    () => buildAutomationSearchRowSources(rows, { repoMap, worktreeMap }),
-    [rows, repoMap, worktreeMap]
+    () => buildAutomationSearchRowSources(rows, { repoMap, worktreeMap, needsMigration }),
+    [rows, repoMap, worktreeMap, needsMigration]
   )
   const automationSearchRows = useAutomationSearchRows(automationSearchSources)
 

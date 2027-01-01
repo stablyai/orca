@@ -3,7 +3,7 @@ import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-live
 import { IMMEDIATE_KILL_REPLY_BUDGET_MS } from '../../../daemon/sessions/immediate-kill-reply-budget'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { errorMessage } from '#shared/errors/error-message'
-import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import { isSuccessor, type PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 // Include immediate-kill and follow-up inventory budgets; agent exit hooks can delay verification.
@@ -17,15 +17,7 @@ export type OwedPtyIncarnations = ReadonlyMap<string, PtyIncarnationId | null | 
 
 export const NO_STOP: ExplicitCloseStop = { stopped: false }
 
-// Unknown to known is the same process registering its incarnation, as registration treats it.
-export function isSuccessor(
-  expected: PtyIncarnationId | null | undefined,
-  current: PtyIncarnationId | null | undefined
-): boolean {
-  return expected != null && current != null && current !== expected
-}
-
-export type ExplicitClosePtyStopsHost = {
+type ExplicitClosePtyStopsHost = {
   getIncarnationId(ptyId: string): PtyIncarnationId | null | undefined
   getController(): RuntimePtyController | null
   getLivenessVerdict(ptyId: string): PtyLivenessVerdict | null | undefined
@@ -106,22 +98,18 @@ export class ExplicitClosePtyStops {
         } catch (error) {
           this.host.markUnverifiable(ptyId, errorMessage(error))
         }
-        // Preserve an observed exit when a broader inventory check could not finish.
-        if (
-          !stopped &&
-          expectedIncarnationId &&
-          this.host.getIncarnationId(ptyId) === expectedIncarnationId &&
-          this.host.getLivenessVerdict(ptyId)?.status === 'exited'
-        ) {
-          stopped = true
-        }
         if (!stopped) {
           const verdict = this.host.getLivenessVerdict(ptyId)
+          const incarnationId = this.host.getIncarnationId(ptyId)
+          const exited =
+            verdict?.status === 'exited' && !isSuccessor(verdict.incarnationId, incarnationId)
+          // Preserve an observed exit when a broader inventory check could not finish.
+          stopped = exited && (incarnationId ?? null) === (expectedIncarnationId ?? null)
           const providerAlreadyRetiredPty =
             verdict?.status === 'unverifiable' &&
             verdict.reason === SSH_PROVIDER_UNREGISTERED_REASON
-          const replaced = isSuccessor(expectedIncarnationId, this.host.getIncarnationId(ptyId))
-          if (!providerAlreadyRetiredPty && !replaced) {
+          const replaced = isSuccessor(expectedIncarnationId, incarnationId)
+          if (!exited && !providerAlreadyRetiredPty && !replaced) {
             this.host.getController()?.kill(ptyId)
             if (!verdict || verdict.status === 'live') {
               this.host.markUnverifiable(

@@ -145,7 +145,7 @@ export function CombinedDiffSectionList({
                 ref={virtualizer.measureElement}
                 className="absolute left-0 top-0 w-full"
                 // Position with top: transforms create containing blocks that make sticky headers jump.
-                style={{ top: `${virtualItem.start}px` }}
+                style={{ top: `${virtualItem.start - virtualizer.options.scrollMargin}px` }}
               >
                 <DiffSectionItem
                   section={section}
@@ -164,7 +164,7 @@ export function CombinedDiffSectionList({
                   toggleSection={toggleSection}
                   openSection={openSection}
                   openSectionTitle={
-                    isAllMode || isBranchMode || isCommitMode
+                    isAllMode || isBranchMode || isCommitMode || section.status === 'deleted'
                       ? t('auto.components.editor.CombinedDiffViewer.openDiff', 'Open diff')
                       : t(
                           'auto.components.editor.CombinedDiffViewer.openInEditor',

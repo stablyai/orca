@@ -182,7 +182,7 @@ function narrowMapByKeys<T>(
   return narrowed ?? EMPTY_NARROWED_BY_KEY
 }
 
-export function buildMobileLaunchDraftsByPaneKey(args: {
+function buildMobileLaunchDraftsByPaneKey(args: {
   terminalTabs: AppState['tabsByWorktree'][string]
   terminalLayoutByTabId: MobileSessionWorktreeInputs['terminalLayoutByTabId']
   mountedSurfaceCaptureByTabId: MobileSessionWorktreeInputs['mountedSurfaceCaptureByTabId']

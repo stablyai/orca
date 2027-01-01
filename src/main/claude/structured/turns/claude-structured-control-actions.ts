@@ -1,6 +1,6 @@
 import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
-import type { AgentChildWorkStopAcknowledgement } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+import type { AgentChildWorkStopAcknowledgement } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import {
   isClaudeElicitationReply,
   type ClaudePromptClaim,
@@ -11,7 +11,7 @@ import {
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
-import { providerDiagnosticOf } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { providerDiagnosticOf } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
@@ -248,6 +248,12 @@ export function claudeAwaitsScheduleOf(sessions: ReadonlyMap<string, ClaudeSessi
 export function claudeRelayOpenWorkOf(sessions: ReadonlyMap<string, ClaudeSession>) {
   return (sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null => {
     const session = sessions.get(sessionId)
-    return session ? claudeRelayOpenWork(session, rootTurnRunning) : null
+    return session
+      ? claudeRelayOpenWork(
+          session,
+          rootTurnRunning ||
+            session.dispatchWaiters.some((waiter) => waiter.commandLifecycle === 'started')
+        )
+      : null
   }
 }

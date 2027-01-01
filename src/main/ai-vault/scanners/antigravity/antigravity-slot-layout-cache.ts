@@ -14,13 +14,13 @@ const MAX_CACHED_SLOTS = 2_048
 // Bounds layout-cache trust when callers pass no statCache (matches chunk discovery cadence).
 const SLOT_LAYOUT_NO_STAT_CACHE_TTL_MS = 5 * 60_000
 
-export type DirIdentity = {
+type DirIdentity = {
   dev: number
   ino: number
   mtimeMs: number
 }
 
-export type CachedSlotConversation = {
+type CachedSlotConversation = {
   convDev: number
   convIno: number
   convMtimeMs: number
@@ -29,7 +29,7 @@ export type CachedSlotConversation = {
   hasSystemDir: boolean
 }
 
-export type CachedSlotLogs = {
+type CachedSlotLogs = {
   systemDev: number
   systemIno: number
   logsDev: number
@@ -40,7 +40,7 @@ export type CachedSlotLogs = {
   hasChunksOnly: boolean
 }
 
-export type CachedSlotBrain = {
+type CachedSlotBrain = {
   brainDev: number
   brainIno: number
   brainMtimeMs: number

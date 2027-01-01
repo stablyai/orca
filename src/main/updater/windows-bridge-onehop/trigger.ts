@@ -93,7 +93,7 @@ export type OneHopRunResult =
       reason: OneHopSkipReason | WindowsBridgeOneHopOutcome | 'state-write-failed'
     }
 
-export type OneHopSkipReason =
+type OneHopSkipReason =
   | 'non-desktop'
   | 'invalid-current-version'
   | 'dev-channel-build'
@@ -105,7 +105,7 @@ export type OneHopSkipReason =
   | 'updates-disabled'
   | 'loop-guard'
 
-export type OneHopEligibilityDecision =
+type OneHopEligibilityDecision =
   | { eligible: true; fromVersion: string; priorAttempts: number }
   | { eligible: false; reason: OneHopSkipReason }
 

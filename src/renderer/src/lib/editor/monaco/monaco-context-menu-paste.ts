@@ -1,5 +1,8 @@
 import type { editor } from 'monaco-editor'
-import type { ReadClipboardTextOptions } from '#shared/clipboard/clipboard-text'
+import {
+  isClipboardTextTooLargeError,
+  type ReadClipboardTextOptions
+} from '#shared/clipboard/clipboard-text'
 import { measureTextControlPasteByteLength } from '@/lib/text-input/paste/text-control-paste'
 import {
   MONACO_PASTE_DIRECT_MAX_BYTES,
@@ -25,7 +28,7 @@ type ClipboardPasteMetadata = {
   mode?: string | null
 } | null
 
-export type OrcaContextMenuPasteDeps = {
+type OrcaContextMenuPasteDeps = {
   getFocusedEditor: () => PasteCapableEditor | null
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   getClipboardMetadata: (text: string) => ClipboardPasteMetadata
@@ -35,7 +38,7 @@ export type OrcaContextMenuPasteDeps = {
   onReadError?: (error: unknown) => void
 }
 
-export type OrcaContextMenuPasteOutcome =
+type OrcaContextMenuPasteOutcome =
   | { status: 'pasted'; mode: 'native' | 'chunked' }
   | { status: 'noop'; reason: 'empty' | 'read-failed' | 'too-large' | 'target-lost' }
 
@@ -84,7 +87,10 @@ async function performOrcaContextMenuPaste(
   try {
     text = await deps.readClipboardText({ maxBytes: MONACO_PASTE_MAX_BYTES })
   } catch (error) {
-    // Report oversized/rejected IPC reads like DOM paste instead of inserting truncated text.
+    if (isClipboardTextTooLargeError(error)) {
+      deps.onTooLarge?.()
+      return { status: 'noop', reason: 'too-large' }
+    }
     deps.onReadError?.(error)
     return { status: 'noop', reason: 'read-failed' }
   }

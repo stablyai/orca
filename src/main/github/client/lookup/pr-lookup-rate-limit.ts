@@ -10,7 +10,7 @@ import { repositoryRateLimitGuard, spendsSharedGitHubComQuota } from '../../api/
 import type { RateLimitBucketKind } from '../../api/rate-limit-windows'
 import type { GhExecOptions } from './../github-exec-scope'
 // REST branch lookup can fall back to GraphQL-backed gh commands; guard and debit both buckets.
-export const PR_BRANCH_LOOKUP_BUCKETS = ['core', 'graphql'] as const
+const PR_BRANCH_LOOKUP_BUCKETS = ['core', 'graphql'] as const
 
 /** Guard direct renderer lookups as well as coordinator work; return the latest blocked reset or null. */
 export async function getGitHubPRLookupRateLimitBlock(

@@ -1,11 +1,11 @@
 import { sha256 } from '@noble/hashes/sha256'
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { redactSocketEndpoint } from '../diagnostics/connection/socket-event-debug'
 import { decodeCanonicalBase64Bytes } from '../transport/encryption/base64-byte-codec'
 
 const FINGERPRINT_BYTES = 8
 
-export type PairingPeerIdentity = {
+type PairingPeerIdentity = {
   endpointHost: string | null
   fingerprint: string | null
   usesRelay: boolean

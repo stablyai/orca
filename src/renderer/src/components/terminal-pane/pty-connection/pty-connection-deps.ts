@@ -1,16 +1,16 @@
 import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
-import type { isGeminiTerminalTitle } from '../../../../../shared/agent-status/title/agent-title-core'
-import type { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
+import type { isGeminiTerminalTitle } from '#shared/agent-status/title/agent-title-core'
+import type { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
 import type { TerminalLaunchInputAttemptOwner } from './startup/terminal-launch-input-attempt'
 import type { WorkspaceAttentionSlice } from '../../../store/slices/workspace-attention/workspace-attention-contract'
-import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 import type { ReplayingPanesRef } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import type { AgentCompletionStatusSnapshot } from '../agent-completion/agent-completion-coordinator-types'
-import type { TerminalColorSchemeMode } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
-import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import type { TerminalColorSchemeMode } from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyPreconnectInputEntry } from '../pty-transport/input/pty-preconnect-input-buffer'
 import type { PtyPaneStartup } from './startup/pty-pane-startup'
 import type { PaneProcessExit } from '../process-exit/pane-process-exit'
@@ -29,7 +29,7 @@ export type PtyConnectionDeps = {
   /** Input handed off from a predecessor mount of the same deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Captures newly retained input for a remount-safe deferred split handoff. */
-  onPreconnectInput?: (input: PtyPreconnectInputEntry) => void
+  onPreconnectInput?: (input: PtyPreconnectInputEntry) => boolean
   onDiscardPreconnectInput?: () => void
   /** Releases a deferred split's detach fence when its initial spawn yields no PTY. */
   onDeferredCwdSpawnFailed?: () => void
@@ -60,6 +60,7 @@ export type PtyConnectionDeps = {
     (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
+  onPaneStartedRef?: React.RefObject<(paneId: number) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
   /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
   clearPaneProcessExit?: (paneId: number, ptyId?: string) => void

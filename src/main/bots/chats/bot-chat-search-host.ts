@@ -34,6 +34,7 @@ import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured
 import { SESSION_SEARCH_LIMIT_MAX } from '../../../shared/ai-vault/search/ai-vault-search-limit'
 import {
   readBotChatTreeParts,
+  readSharedBotChatTreeParts,
   runtimeBotChatTreeHost,
   type BotChatTreeHost,
   type BotChatTreeParts
@@ -284,7 +285,11 @@ const treePartsByRuntime = new WeakMap<
   (botId: string) => Promise<BotChatTreeParts>
 >()
 
-export function runtimeBotChatSearchHost(runtime: OrcaRuntimeService): BotChatSearchHost {
+export function runtimeBotChatSearchHost(
+  runtime: OrcaRuntimeService,
+  /** A team Member, who searches their own tree. */
+  member?: { accountId: string }
+): BotChatSearchHost {
   let treeParts = treePartsByRuntime.get(runtime)
   if (!treeParts) {
     treeParts = recentBotChatTreeParts((botId) =>
@@ -292,9 +297,12 @@ export function runtimeBotChatSearchHost(runtime: OrcaRuntimeService): BotChatSe
     )
     treePartsByRuntime.set(runtime, treeParts)
   }
+  let own: Promise<BotChatTreeParts> | undefined
   return {
     ...runtimeBotChatTreeHost(runtime),
-    treeParts,
+    treeParts: member
+      ? (botId) => (own ??= readSharedBotChatTreeParts(runtime, { botId }, member))
+      : treeParts,
     contentMatches: (bot, query) => indexedChatMatches(runtime, bot, query)
   }
 }

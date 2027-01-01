@@ -1,9 +1,9 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '#shared/rpc-contract/github/github-repo-target-params'
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { GitHubPRReviewChannel } from '../../../shared/github/github-ipc-channels'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GitHubPRReviewChannel } from '#shared/github/github-ipc-channels'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   addPRReviewComment,
   addPRReviewCommentReply
@@ -102,7 +102,7 @@ export function registerGitHubPRReviewHandlers(
         repoPath: repo.path,
         prNumber: args.prNumber,
         commentId: args.commentId,
-        body: args.body.trim(),
+        body: args.body,
         threadId: args.threadId,
         path: args.path,
         line: args.line,
@@ -168,7 +168,7 @@ export function registerGitHubPRReviewHandlers(
         path: args.path,
         line: args.line,
         startLine: args.startLine,
-        body: args.body.trim(),
+        body: args.body,
         connectionId: getGitHubRepoConnectionId(repo),
         localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
       })

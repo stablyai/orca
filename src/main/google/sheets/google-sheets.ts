@@ -25,7 +25,7 @@ export type Cell = string | number | boolean | null
 const SpreadsheetSchema = z.object({
   spreadsheetId: z.string(),
   spreadsheetUrl: z.string().optional(),
-  properties: z.object({ title: z.string() }),
+  properties: z.object({ title: z.string(), locale: z.string().optional() }),
   sheets: z
     .array(
       z.object({
@@ -54,7 +54,7 @@ export async function getSpreadsheet(api: GoogleApi, ref: string): Promise<Sprea
   const url = new URL(`${SHEETS}/${encodeURIComponent(id)}`)
   url.searchParams.set(
     'fields',
-    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))'
+    'spreadsheetId,spreadsheetUrl,properties(title,locale),sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))'
   )
   const sheet = await api.find('sheets', url.toString(), parseGoogleJson(SpreadsheetSchema))
   if (!sheet) {
@@ -170,10 +170,44 @@ function needsFormulaEscape(cell: Cell | undefined, formulas: boolean): boolean 
   return !formulas && typeof cell === 'string' && /^[=+\-@]/.test(cell) && !SHEETS_NUMBER.test(cell)
 }
 
+/** Signed amounts a sheet in `locale` reads as numbers (`-$1,234.56`, `-12.5%`), or undefined if unsure. */
+function signedAmounts(locale: string | undefined): RegExp | undefined {
+  const tag = locale?.replace('_', '-')
+  let format: Intl.NumberFormat
+  try {
+    format = new Intl.NumberFormat(tag)
+  } catch {
+    return undefined
+  }
+  // Intl silently substitutes another locale for one it does not know.
+  if (format.resolvedOptions().locale !== tag) {
+    return undefined
+  }
+  const parts = format.formatToParts(1234567.5)
+  const separator = (type: 'group' | 'decimal') =>
+    parts.find((part) => part.type === type)?.value ?? ''
+  const group = separator('group')
+  const decimal = separator('decimal')
+  if (!/^[.,]$/.test(decimal)) {
+    return undefined
+  }
+  // Space and apostrophe grouping has several spellings, so only ungrouped amounts are sure there.
+  const grouped = /^[.,]$/.test(group) ? `[1-9]\\d{0,2}(?:[${group}]\\d{3})+` : undefined
+  const fraction = `[${decimal}]\\d+`
+  const amount = `(?:${grouped ? `${grouped}|` : ''}\\d+)(?:${fraction})?`
+  // en_US is the one locale whose currency Google documents as `$`.
+  const dollars = locale === 'en_US' ? `|-\\$${amount}` : ''
+  // A grouped `+49.301.234.567` is more likely a phone number, so it stays text without a fraction.
+  const plus = `\\+(?:${amount}%|\\d+(?:${fraction})?${grouped ? `|${grouped}${fraction}` : ''})`
+  return new RegExp(`^(?:-${amount}%?|${plus}${dollars})$`)
+}
+
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
-export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
+export function cellsForInput(values: Cell[][], formulas: boolean, amounts?: RegExp): Cell[][] {
   return values.map((row) =>
-    row.map((cell) => (needsFormulaEscape(cell, formulas) ? `'${cell}` : cell))
+    row.map((cell) =>
+      needsFormulaEscape(cell, formulas) && !amounts?.test(String(cell)) ? `'${cell}` : cell
+    )
   )
 }
 
@@ -189,7 +223,8 @@ export async function writeSheet(
   const range = `${quotedTab(pickTab(sheet, args))}!${args.range}`
   const url = valuesUrl(sheet.spreadsheetId, range)
   url.searchParams.set('valueInputOption', 'USER_ENTERED')
-  const values = cellsForInput(args.values, args.formulas === true)
+  const amounts = signedAmounts(sheet.properties.locale)
+  const values = cellsForInput(args.values, args.formulas === true, amounts)
   const answer = await api.send(
     'sheets',
     { method: 'PUT', url: url.toString(), json: { range, majorDimension: 'ROWS', values } },
@@ -235,7 +270,8 @@ async function updateRanges(api: GoogleApi, sheet: Spreadsheet, data: RangeUpdat
 
 export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const values = cellsForInput(args.values, args.formulas === true)
+  const amounts = signedAmounts(sheet.properties.locale)
+  const values = cellsForInput(args.values, args.formulas === true, amounts)
   const tab = pickTab(sheet, args)
   const range = (await appendRows(api, sheet, tab, values)) ?? quotedTab(tab)
   return written(api, sheet, `Added ${values.length} row${values.length === 1 ? '' : 's'}`, [range])
@@ -261,6 +297,7 @@ export async function upsertSheet(
   const keyIndex = keyColumn(header, args.key, origin.column)
   // Keys match the stored text; the formula escape applies only to what gets written.
   const formulas = args.formulas === true
+  const amounts = signedAmounts(sheet.properties.locale)
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
@@ -277,6 +314,11 @@ export async function upsertSheet(
       )
     }
     existing.set(key, i)
+  }
+  // A key given by letter may mean a sheet without a header, so row 1 can hold a record.
+  const firstKey = header[keyIndex] ?? ''
+  if (firstKey.toLowerCase() !== args.key.trim().toLowerCase() && existing.get(firstKey) === -1) {
+    existing.set(firstKey, 0)
   }
   const updates: RangeUpdate[] = []
   const additions: Cell[][] = []
@@ -297,7 +339,7 @@ export async function upsertSheet(
     // Sheets skips null: writing the matched key again could turn a stored text ID into a number.
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
-      values: cellsForInput([row.with(keyIndex, null)], formulas)
+      values: cellsForInput([row.with(keyIndex, null)], formulas, amounts)
     })
   }
   const ranges: string[] = []
@@ -306,7 +348,7 @@ export async function upsertSheet(
     ranges.push(...(await updateRanges(api, sheet, updates)))
   }
   if (additions.length > 0) {
-    const newRows = cellsForInput(additions, formulas)
+    const newRows = cellsForInput(additions, formulas, amounts)
     // RAW keeps the keys as text in every column format; an apostrophe could show in a Plain text one.
     const added = keepsKeyText
       ? await appendRows(api, sheet, tab, newKeyRows, 'RAW')

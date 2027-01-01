@@ -1,4 +1,6 @@
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import {
   githubPrAutoMergeSet,
   githubPrBodySet,
@@ -35,6 +37,7 @@ export function fetchMergePR(
     method?: GitHubPRMergeMethod
     prRepo?: GitHubPrRepoSlug | null
     expectedHeadSha?: string | null
+    expectedBaseRefName?: string | null
   }
 ): Promise<GitHubPrMutationOutcome> {
   const params: Record<string, unknown> = { prNumber: args.prNumber }
@@ -44,12 +47,16 @@ export function fetchMergePR(
   if (args.expectedHeadSha) {
     params.expectedHeadSha = args.expectedHeadSha
   }
+  if (args.expectedBaseRefName) {
+    params.expectedBaseRefName = args.expectedBaseRefName
+  }
   return settleGithubPrMutation(githubPrMergeRun, () =>
     githubPrMergeRun.request(
       client,
       githubPrRequestParams(githubPrMergeRun.operation.method, worktreeId, params, {
         prRepo: args.prRepo
-      })
+      }),
+      { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
     )
   )
 }
@@ -76,9 +83,13 @@ export function fetchUpdatePRTitle(
 export function fetchUpdatePRBody(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  args: { prNumber: number; body: string; prRepo?: GitHubPrRepoSlug | null }
+  args: {
+    prNumber: number
+    updates: { body: string } & GitHubDescriptionEdit
+    prRepo?: GitHubPrRepoSlug | null
+  }
 ): Promise<GitHubPrMutationOutcome> {
-  const params = { prNumber: args.prNumber, updates: { body: args.body } }
+  const params = { prNumber: args.prNumber, updates: args.updates }
   const method = githubPrBodySet.operation.method
   return settleGithubPrMutation(githubPrBodySet, () =>
     githubPrBodySet.request(

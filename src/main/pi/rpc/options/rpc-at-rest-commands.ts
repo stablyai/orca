@@ -1,13 +1,13 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   isLegacyAgentSessionAccountHome,
   requireLegacyAgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
-import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
@@ -15,6 +15,7 @@ import {
   AtRestCommandCatalog,
   type AtRestCommandScan
 } from '../../../native-chat/agent-session-wire/options/at-rest-command-catalog'
+import { awaitProviderSpawn } from '../../../provider-process/provider-child'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
 import { supportsSupervisedProviderChildLocation } from '../../../provider-process/supervised-provider-child-location'
 import {
@@ -29,7 +30,7 @@ import {
 } from './rpc-model-catalog-probe'
 import { readPiRpcCommands } from './rpc-options'
 
-export type PiAtRestCommandDeps = {
+type PiAtRestCommandDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
@@ -131,12 +132,18 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               skillDirs: [...(ownSkills ?? []), ...(linkedRoot ? [linkedRoot.skillsRoot] : [])]
             })
             const result = await runAgentModelCatalogSession(
-              () =>
-                (deps.connect ?? connectPiSessionlessProbe)({
+              () => {
+                const connection = (deps.connect ?? connectPiSessionlessProbe)({
                   ...launch,
                   args: [...launch.args, '--no-session']
-                }),
-              (connection) => readPiRpcCommands(connection),
+                })
+                demand.holdTimeout(connection)
+                return connection
+              },
+              async (connection) => {
+                await awaitProviderSpawn(connection, signal)
+                return readPiRpcCommands(connection)
+              },
               { label: 'pi-commands', signal, timeoutMs: PROBE_TIMEOUT_MS }
             )
             // --no-mcp also turns off Pi's built-in /mcp command, which the chat itself still has.

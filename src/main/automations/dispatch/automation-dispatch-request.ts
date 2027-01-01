@@ -5,13 +5,13 @@ import {
 } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationPrecheckResult
-} from '../../../shared/automations/history/automation-run'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/automations/history/automation-run'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
@@ -27,17 +27,28 @@ import type {
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
 import { withAutomationRerunContext } from '../automation-rerun'
-import { canDispatchTo, describeScheduledRefusal, describeWslRefusal } from './dispatch-refusal'
+import {
+  canDispatchTo,
+  describeScheduledRefusal,
+  describeWslRefusal,
+  missedBeyondGrace,
+  SCHEDULER_TICK_MS
+} from './dispatch-refusal'
+import {
+  describeIndexLockRefusal,
+  existingWorkspaceLockPlace
+} from './existing-workspace-index-lock'
 import {
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   isOrcadFencedAutomation,
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { earlierRunWaitsInChat } from './earlier-run-waits'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
+import { START_RETRY_DELAYS_MS } from '#shared/automations/scheduling/automation-start-retry'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -73,6 +84,40 @@ function destination(target: RunTarget) {
     host: getRepoExecutionHostId(target.repo),
     setupId: target.setup?.id
   }
+}
+
+/** Whether an occurrence's first lock refusal would lose it: no retry comes within Grace and before the next occurrence. */
+function refusalLosesRun(store: Store, automation: Automation, run: AutomationRun): boolean {
+  if (run.trigger === 'manual') {
+    return false
+  }
+  // An event never comes again, and a one-time run is removed once its retries end.
+  if (run.trigger !== 'scheduled' || automation.once) {
+    return true
+  }
+  const { scheduledFor } = run
+  const attempts = store
+    .listAutomationRuns(automation.id)
+    .filter((entry) => entry.trigger === 'scheduled' && entry.scheduledFor === scheduledFor)
+  if (attempts.some((entry) => entry.errorCode === 'gitIndexLocked')) {
+    return false
+  }
+  const retryDelayMs = START_RETRY_DELAYS_MS[attempts.length - 1]
+  if (retryDelayMs === undefined) {
+    return true
+  }
+  const retryBy = Date.now() + retryDelayMs + SCHEDULER_TICK_MS
+  const { automations } = store.parts
+  return (
+    automations.getLatestAutomationOccurrence(automation, retryBy) !== scheduledFor ||
+    missedBeyondGrace({
+      automation,
+      scheduledFor,
+      now: retryBy,
+      wakeGateDelayMs: 0,
+      spreadMs: automations.getAutomationScheduleSpreadMs(automation, scheduledFor)
+    })
+  )
 }
 
 /** Claim durably, then recheck everything that an acknowledgement wait can invalidate. */
@@ -117,12 +162,13 @@ export async function requestAutomationDispatch(
     }
     return target
   }
-  const refuse = (failure: AutomationRunFailure) => {
+  const refuse = (failure: AutomationRunFailure, retryable = false) => {
     ctx.onRunRefused?.(automation, failure.error)
     return ctx.runs.updateRun({
       runId: run.id,
       status: 'skipped_unavailable',
-      workspaceId: automation.workspaceId,
+      workspaceId: run.workspaceId,
+      ...(retryable ? { retryableStartFailure: true as const } : {}),
       ...failure
     })
   }
@@ -134,6 +180,10 @@ export async function requestAutomationDispatch(
   run = readRun()
   if (run.status !== 'pending') {
     return returnDurable(run)
+  }
+  // Restart reconstructs both the definition and target from the edited automation.
+  if (run.trigger === 'scheduled' && run.workspaceId !== automation.workspaceId) {
+    return refuse(automationRunFailure('destinationChanged'))
   }
   let target = resolveCurrentTarget()
   const refusal = describeScheduledRefusal({
@@ -161,6 +211,13 @@ export async function requestAutomationDispatch(
     error: null
   })
 
+  // Checked before the precheck: a one-shot precheck would not pass again on the retry.
+  const lockPlace = existingWorkspaceLockPlace(ctx.store, automation, target)
+  const lockRefusal =
+    lockPlace && !refusalLosesRun(ctx.store, automation, run)
+      ? await describeIndexLockRefusal(lockPlace)
+      : null
+
   run = readRun()
   if (run.status !== 'dispatching') {
     return returnDurable(run)
@@ -170,6 +227,9 @@ export async function requestAutomationDispatch(
   const lateRefusal = describeScheduledRefusal({ target, canDispatch: true })
   if (lateRefusal || !target.ok) {
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
+  }
+  if (lockRefusal) {
+    return refuse(lockRefusal, run.trigger === 'scheduled')
   }
   // Launch in main, rechecking what a long precheck can invalidate.
   const launchInMain = <Target extends RunTarget>(

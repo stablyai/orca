@@ -12,6 +12,41 @@ const OPENED_PR = [
 ]
 
 describe('pullRequestsOpenedBy', () => {
+  const oldUrl = 'https://github.com/stablyai/orca/pull/12'
+  const duplicate = `a pull request for branch "feature" into branch "main" already exists:\r\n${oldUrl}`
+
+  it('distinguishes a lookup before a duplicate from a successful create before a retry', () => {
+    const output = `${oldUrl}\n${duplicate}`
+    expect(
+      pullRequestsOpenedBy('gh pr view --json url --jq .url; gh pr create --fill', output)
+    ).toEqual([])
+    expect(
+      pullRequestsOpenedBy(
+        'gh pr view --json url --jq .url; gh pr create; gh pr create',
+        `${output}\n${duplicate}`
+      )
+    ).toEqual([])
+    expect(
+      pullRequestsOpenedBy('gh pr create; gh pr create', output).map((pr) => pr.number)
+    ).toEqual([12])
+  })
+
+  it('ignores a saved diagnostic printed by a different command', () => {
+    const script = `gh pr create --fill\ncat <<'EOF'\n${duplicate}\nEOF`
+    expect(pullRequestsOpenedBy(script, `${PR_URL}\n${duplicate}`)).toEqual(OPENED_PR)
+  })
+
+  it('keeps a new PR when gh reports a different one already exists and prints its URL twice', () => {
+    const output = [duplicate, oldUrl, PR_URL].join('\r\n')
+    expect(
+      pullRequestsOpenedBy(
+        'gh pr create --fill || gh pr view --json url --jq .url; gh pr create --head other --fill',
+        output
+      )
+    ).toEqual(OPENED_PR)
+    expect(pullRequestsOpenedBy('gh pr create --fill; cat previous-links', output)).toEqual([])
+  })
+
   it.each([
     ['a repository before pr', 'gh -R stablyai/orca pr create --fill'],
     ['a quoted repository before create', 'gh pr --repo="$(cat .repo)" create --fill'],

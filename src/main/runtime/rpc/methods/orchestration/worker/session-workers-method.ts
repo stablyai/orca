@@ -1,13 +1,13 @@
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
-} from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorker,
   type OrchestrationSessionWorkersResult
-} from '../../../../../../shared/orchestration-session-workers'
-import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
+} from '#shared/orchestration-session-workers'
+import { SessionWorkersParams } from '#shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
@@ -29,7 +29,7 @@ import {
   inspectSessionWorker
 } from './observation/session-worker-observation'
 import { createSessionWorkerLivenessReader } from '../../../../orchestration/workers/lifecycle/session-worker-liveness'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { projectWorkerFleet } from './fleet/worker-list-projection'
 import { confirmRestingAgents } from './fleet/resting-agent-confirmation'
 import { readCachedFederatedFleetSnapshots } from '../../../../orchestration/legacy-remote-home/federated-fleet-observation-cache'
@@ -37,7 +37,7 @@ import {
   applyFederatedFleetObservations,
   type FederatedFleetRuntime
 } from '../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
-import { latestLiveAgentStatusRowsByPaneKey } from '../../../../../../shared/agent-status/live-agent-status-rows'
+import { latestLiveAgentStatusRowsByPaneKey } from '#shared/agent-status/live-agent-status-rows'
 import {
   projectTerminalPresence,
   type TerminalPresenceCandidate,
@@ -126,7 +126,7 @@ async function readSelectedWorkers(
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
-  const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
+  const { rows, attentionFacts, federatedDispatches, chatParties, paired } = await reader.read(
     db,
     'dispatchWorkerListing',
     { ...selector, now },
@@ -134,7 +134,7 @@ async function readSelectedWorkers(
   )
   signal?.throwIfAborted()
   if (rows.length === 0) {
-    return []
+    return paired?.workers ?? []
   }
   const rowIds = rows.map((row) => row.dispatchId)
   const parties = chatParties.length > 0 ? prefetchedSessionParties(db, chatParties) : undefined
@@ -201,9 +201,14 @@ async function readSelectedWorkers(
     }
   }
   signal?.throwIfAborted()
-  return options.lostTerminalsEnded
-    ? projectTerminalPresence(runtime, reads)
+  const local = options.lostTerminalsEnded
+    ? await projectTerminalPresence(runtime, reads)
     : reads.map(({ read }) => read)
+  if (!paired) {
+    return local
+  }
+  const byId = new Map([...paired.workers, ...local].map((worker) => [worker.dispatchId, worker]))
+  return paired.order.flatMap((id) => byId.get(id) ?? [])
 }
 
 /** The fleet projection of these rows: this machine's statuses, session records and paired hosts' verdicts. */

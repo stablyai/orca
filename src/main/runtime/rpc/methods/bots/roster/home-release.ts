@@ -8,7 +8,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod } from '../../../core'
 
 /** Best-effort: an unreachable or older server keeps its link until the bot's next delete reaches it. */
-export async function releaseBotHomeOnServers(
+async function releaseBotHomeOnServers(
   runtime: OrcaRuntimeService,
   botHomeKey: string,
   environmentIds?: readonly string[],
@@ -37,10 +37,10 @@ export async function releaseBotHomeOnServers(
 export function releaseDeletedBotLinks(
   runtime: OrcaRuntimeService,
   bot: { id?: string; folderWorkspaceId: string }
-): void {
+): Promise<void> {
   const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
   runtime.parts.workspaces.metadataUpdates.releaseBotHome(homeKey, undefined, bot.id)
-  void releaseBotHomeOnServers(runtime, homeKey, undefined, bot.id)
+  return releaseBotHomeOnServers(runtime, homeKey, undefined, bot.id)
 }
 
 export const WORKTREE_RELEASE_BOT_HOME_METHOD = defineMethod({

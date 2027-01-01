@@ -6,7 +6,8 @@ type MonarchRule = Monaco.languages.IMonarchLanguageRule
 // Monaco colors only a heredoc's opener, so an apostrophe in its body opens a string that runs on past the end.
 // After an opener that may be a bit shift or quoted text, Monaco's own rules apply until its delimiter.
 function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
-  const { root, heredoc, parameterBodyParen } = language.tokenizer
+  const { root, heredoc, parameterBodyParen, parameterBodyQuote, parameterBodyDoubleQuote } =
+    language.tokenizer
   const text = 'string.heredoc'
   const delimiter = 'string.heredoc.delimiter'
   const uncertainOpener = /(?=<<-?\s*["'\\]?([\w-]+))/
@@ -25,6 +26,9 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/\((?=\()/, '@brackets', '@arithmeticGroup'],
         [/\$(?=\[)/, 'delimiter', '@arithmeticStart'],
         [/\$\((?=\()/, 'variable', '@arithmeticExpansion'],
+        // An escaped quote doesn't open a string.
+        [/\\(?:[\\'"]|\$(?='))/, ''],
+        [/\$\(#.*/, 'variable', '@parameterBodyParen'],
         ...root
       ],
       arithmetic: [
@@ -51,10 +55,57 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/\)(?!\))/, { token: 'variable', switchTo: '@arithmetic' }],
         ...parameterBodyParen
       ],
+      // Monaco ends `$(` at the first `)`, even one in quotes or in a nested `(`.
       parameterBodyParen: [
-        [/[^#:%*@\-!_)<]+/, 'variable'],
+        [/^#.*/, 'variable'],
+        [/\\./, 'variable'],
+        [/\$'/, 'variable', '@parameterBodyQuote'],
+        [/'/, 'variable', '@parenQuote'],
+        [/"/, 'variable', '@parenDoubleQuote'],
+        [/`/, 'variable', '@parenBacktick'],
+        [/\$\{/, 'variable', '@parenCurlyBrace'],
+        [/\$\((?:#.*)?/, 'variable', '@parameterBodyParen'],
+        // In zsh, `(#i)` is a glob flag, not a comment.
+        [/\((?:#\s.*)?/, 'variable', '@parameterBodyParen'],
         [uncertainOpener, { token: '', switchTo: '@parenHeredoc.$1' }],
+        [/(?:[^#:%*@\-!_()<'"`\\\s$;&|]|[^\S\n]+(?![\s#]))+|\$\$?|<+/, 'variable'],
+        [/[\s;&|]+(?:#.*)?/, 'variable'],
         ...parameterBodyParen
+      ],
+      parenQuote: [
+        [/[^']+/, 'variable'],
+        [/'/, 'variable', '@pop']
+      ],
+      parenDoubleQuote: [
+        [/`/, 'variable', '@parenBacktick'],
+        [/\$\{/, 'variable', '@parenQuotedCurlyBrace'],
+        [/\$\((?:#.*)?/, 'variable', '@parameterBodyParen'],
+        [/[^"`\\$]+|\\.?|\$/, 'variable'],
+        [/"/, 'variable', '@pop']
+      ],
+      // In double quotes, an apostrophe inside `${...}` is literal.
+      parenQuotedCurlyBrace: [
+        [/\}/, 'variable', '@pop'],
+        [/"/, 'variable', '@parenDoubleQuote'],
+        [/`/, 'variable', '@parenBacktick'],
+        [/\$\{/, 'variable', '@parenQuotedCurlyBrace'],
+        [/\$\(/, 'variable', '@parameterBodyParen'],
+        [/[^"`\\$}]+|\\.?|\$/, 'variable']
+      ],
+      parenCurlyBrace: [
+        [/\}/, 'variable', '@pop'],
+        [/\\./, 'variable'],
+        [/\$'/, 'variable', '@parameterBodyQuote'],
+        [/'/, 'variable', '@parenQuote'],
+        [/"/, 'variable', '@parenDoubleQuote'],
+        [/`/, 'variable', '@parenBacktick'],
+        [/\$\{/, 'variable', '@parenCurlyBrace'],
+        [/\$\(/, 'variable', '@parameterBodyParen'],
+        [/[^'"`\\$}]+|\$\$?|\\/, 'variable']
+      ],
+      parenBacktick: [
+        [/[^`\\]+|\\.?/, 'variable'],
+        [/`/, 'variable', '@pop']
       ],
       // Monaco ends `$(` at the first `)`, which may be in the heredoc's body.
       parenHeredoc: [
@@ -69,13 +120,24 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
       ],
       dblStringBody: [
         [/"/, 'string', '@pop'],
-        [/[^"]+/, 'string']
+        [/\$\{/, 'string', '@stringCurlyBrace'],
+        [/[^"\\$]+|\\.?|\$/, 'string']
       ],
+      stringCurlyBrace: [
+        [/\}/, 'string', '@pop'],
+        [/"/, 'string', '@dblStringBody'],
+        [/\$\{/, 'string', '@stringCurlyBrace'],
+        [/[^"\\$}]+|\\.?|\$/, 'string']
+      ],
+      parameterBodyQuote: [[/[^#:%*@\-!_'\\]*\\./, 'variable'], ...parameterBodyQuote],
+      parameterBodyDoubleQuote: [[/[^#:%*@\-!_"\\]*\\./, 'variable'], ...parameterBodyDoubleQuote],
       stockHeredoc: heredoc,
       // In another language's Justfile recipe, `<<` is a shift or an append. An unindented line ends the recipe.
       otherLanguageRecipe: [[/^(?=\S)/, { token: '', next: '@pop' }], ...stockRoot],
       unsupportedHeredoc: [[looseEnd, text, '@pop'], ...stockRoot],
       heredoc: [
+        // The word after a here-string's `<<<` is ordinary code, not a delimiter.
+        [/<<</, 'constants'],
         [
           /(<<-?)(\s*)(['"]?)([a-zA-Z_][\w-]*)(\3)(?=$|[\s;&|>](?:[^"'`\\()<\]]|(?<=[\s=>])(?:"[^"\\]*"|'[^']*'))*$)/,
           ['constants', 'white', delimiter, { token: text, next: '@heredocline.$4' }, delimiter]
@@ -94,7 +156,9 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
   }
 }
 
-export function registerShellLanguage(monaco: Pick<typeof Monaco, 'languages'>): void {
+export function registerShellLanguage(monaco: {
+  languages: Pick<typeof Monaco.languages, 'registerTokensProviderFactory'>
+}): void {
   // A later factory replaces the one Monaco's own shell contribution registered.
   monaco.languages.registerTokensProviderFactory('shell', {
     create: async () => {

@@ -1,6 +1,7 @@
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { replaceTextareaText } from '@/lib/text-input/replace-textarea-text'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
@@ -156,12 +157,22 @@ export function MentionTextarea({
         }}
         onClick={(event) => syncMentionQuery(event.currentTarget)}
         onKeyUp={(event) => {
-          if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)) {
+          // Releasing the submit shortcut must not reopen the list it closed.
+          const releasesModifier = event.key === 'Meta' || event.key === 'Control'
+          if (
+            !['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key) &&
+            !(releasesModifier && mentionQuery === null)
+          ) {
             syncMentionQuery(event.currentTarget)
           }
         }}
         onBlur={() => setMentionQuery(null)}
         onKeyDown={(event) => {
+          if (isScreenSubmitShortcut(event)) {
+            setMentionQuery(null)
+            onKeyDown?.(event)
+            return
+          }
           if (showSuggestions && (suggestions.length > 0 || event.key === 'Escape')) {
             if (event.key === 'ArrowDown') {
               event.preventDefault()

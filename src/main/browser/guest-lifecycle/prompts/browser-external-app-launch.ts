@@ -21,7 +21,7 @@ import {
   type BrowserPagePromptTarget
 } from './browser-page-prompts'
 
-// Deny web/internal schemes and Chrome's kDeniedSchemes (scripts, shell folders, shares).
+// Deny web/internal schemes, Chrome's kDeniedSchemes, and Windows handlers that run code or leak NTLM credentials.
 const NEVER_EXTERNAL_APP_PROTOCOLS: ReadonlySet<string> = new Set([
   'about:',
   'afp:',
@@ -30,6 +30,7 @@ const NEVER_EXTERNAL_APP_PROTOCOLS: ReadonlySet<string> = new Set([
   // Why: extension pages and Orca's extension API are browser-internal, as in Chrome.
   'chrome-extension:',
   `${BROWSER_EXTENSION_API_SCHEME}:`,
+  'cifs:',
   'data:',
   'devtools:',
   'disk:',
@@ -40,11 +41,23 @@ const NEVER_EXTERNAL_APP_PROTOCOLS: ReadonlySet<string> = new Set([
   'http:',
   'https:',
   'ie.http:',
+  'its:',
+  'jar:',
   'javascript:',
+  'jnlp:',
+  'mhtml:',
+  'mk:',
+  'ms-appinstaller:',
+  'ms-cxh:',
   'ms-help:',
+  'ms-msdt:',
+  'ms-officecmd:',
+  'nfs:',
   'nntp:',
   'res:',
+  'search-ms:',
   'shell:',
+  'smb:',
   'vbscript:',
   'view-source:',
   'vnd.ms.radio:',

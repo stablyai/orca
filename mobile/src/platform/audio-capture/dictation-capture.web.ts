@@ -7,7 +7,8 @@ import {
 import {
   MAX_DICTATION_AUDIO_CHUNK_BYTES as BRIDGE_AUDIO_RING_MAX_BYTES,
   DICTATION_SAMPLE_RATE as MOBILE_DICTATION_PCM_SAMPLE_RATE
-} from '../../../../src/shared/rpc-contract/speech/speech-params'
+} from '#shared/rpc-contract/speech/speech-params'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import {
   useNativeVerbs,
   type NativeVerbs
@@ -24,16 +25,6 @@ import {
 
 // Drain the bounded ring whole; smaller reads leave audio behind and larger ones violate the verb schema.
 const READ_MAX_BYTES = BRIDGE_AUDIO_RING_MAX_BYTES
-
-// Decode into the shared raw-PCM chunk so both hosts reserve the same budget before wire re-encoding.
-function decodeBase64(base64: string): Uint8Array {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return bytes
-}
 
 type Handlers<Handler> = Set<Handler>
 
@@ -77,7 +68,8 @@ export function createPageDictationCapture(
     if (base64.length === 0 && droppedBytes === 0) {
       return
     }
-    const chunk: DictationCaptureChunk = { data: decodeBase64(base64), droppedBytes }
+    // Decode into the shared raw-PCM chunk so both hosts reserve the same budget before wire re-encoding.
+    const chunk: DictationCaptureChunk = { data: decodeBase64Bytes(base64), droppedBytes }
     for (const handler of chunkHandlers) {
       handler(chunk)
     }

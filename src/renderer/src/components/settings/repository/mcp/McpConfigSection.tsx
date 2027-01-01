@@ -27,6 +27,7 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
     handleOpen,
     handleCreateStarter
   } = useRepoMcpConfigs(repo)
+  const isFirstRead = loading && configs.length === 0
   return (
     <SettingsGroup
       title={t('auto.components.settings.McpConfigSection.283bebb198', 'MCP configs')}
@@ -83,10 +84,12 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
         data-settings-row=""
         className="flex items-center justify-between py-3 text-xs text-muted-foreground"
       >
-        <span>{formatMcpConfigSummary(configs, t)}</span>
+        <span role="status">
+          {isFirstRead ? t('common.loading', 'Loading…') : formatMcpConfigSummary(configs, t)}
+        </span>
         {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
       </div>
-      {visibleConfigs.length === 0 ? (
+      {visibleConfigs.length === 0 && !isFirstRead ? (
         <div
           data-settings-row=""
           className="flex items-start gap-2 py-3 text-xs text-muted-foreground"

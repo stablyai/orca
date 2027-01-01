@@ -42,7 +42,7 @@ export function withRepoSectionDisplayLabels<
 /** Visible activity always beats placeholder addedAt; within each tier, newest timestamps rank first. */
 export type RecentRank = { hasActivity: boolean; ts: number }
 
-function recentRankForEntry(
+export function recentRankForEntry(
   entry: readonly [string, ProjectSectionEntry<ActivityItem, ProjectSectionRepo>]
 ): RecentRank {
   let max = Number.NEGATIVE_INFINITY
@@ -130,7 +130,7 @@ function getManualOrderAnchorRepo<R extends ProjectSectionRepo>(
 }
 
 /** Order headers by canonical repo order or newest visible workspace activity; inactive projects trail, then manual rank and label break ties. */
-function sortProjectEntries<
+export function sortProjectEntries<
   T extends readonly [string, ProjectSectionEntry<ActivityItem, ProjectSectionRepo>]
 >(
   entries: T[],

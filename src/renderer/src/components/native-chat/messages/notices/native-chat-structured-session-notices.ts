@@ -31,7 +31,7 @@ import type {
 } from '../../composer/controls/native-chat-composer-notice'
 
 /** The project moved to a WSL host, so neither Retry nor another move can start this chat. */
-export type MovedProjectChatNotice = {
+type MovedProjectChatNotice = {
   chat: MovedProjectChat
   action: NativeChatComposerNotice['action']
 }
@@ -118,7 +118,7 @@ function nativeChatLaunchNotice(
         setup
       ),
       signIn,
-      ...(signInDetails ? { signInDetails } : {})
+      ...(signInDetails ? { details: signInDetails } : {})
     }
   }
   const cause = failure

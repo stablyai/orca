@@ -10,12 +10,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { ProviderPanel } from './provider-usage-panel'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { ProviderUsageHeader } from '../accounts/ProviderUsageHeader'
+import { keepPressOnItem } from '../accounts/keep-press-on-item'
 import { InlineUsageSkeleton } from './InlineProviderUsage'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -160,6 +161,7 @@ export function ProviderDetailsMenu({
           {triggerContent}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent
+          ref={keepPressOnItem}
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
@@ -198,6 +200,7 @@ export function ProviderDetailsMenu({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        ref={keepPressOnItem}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
         side="top"
         align="start"
