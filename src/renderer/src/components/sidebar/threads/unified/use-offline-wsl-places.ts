@@ -5,7 +5,7 @@ import {
   selectWslBridgeOfflineWorkspaceDistro,
   wslBridgeOfflineMappedDistro,
   type WslBridgeOfflineOwner
-} from '@/components/wsl-move/wsl-bridge-offline'
+} from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 import {
   useWslMappedDriveShares,
   wslMappedDriveLetterOf

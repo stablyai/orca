@@ -17,7 +17,11 @@ import {
   latestStructuredAgentSessionAssistantMessage,
   latestStructuredAgentSessionFailure
 } from '#shared/agent-session/requests/structured-agent-session-latest-request'
-import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import {
+  questionAskedWithoutWaiting,
+  structuredAgentSessionTurnReply
+} from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { plainReplyText } from '#shared/native-chat/transcript/folding/native-chat-repeated-bot-answer'
 import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import type { AgentJournalTurnOpenerRows } from '#shared/agent-session/journal/agent-session-journal-turn-opener'
 import type { ConversationChat } from './external-conversation-chat'
@@ -75,6 +79,9 @@ export type EndedChatTurn = {
   /** True once a shown async question's text was omitted from this turn's reply. */
   promptShown?: true
 }
+
+const openingText = ({ body }: AgentJournalRenderItem): string | undefined =>
+  body.kind === 'message' ? plainReplyText(body.blocks.slice(0, 1))?.trim() : undefined
 
 function isTurnAsyncQuestion(item: AgentJournalRenderItem, turnItemId: string): boolean {
   return (
@@ -325,12 +332,23 @@ function outboxTurn(
     ...(hasAsync
       ? {
           withoutAsyncQuestions: (shownIds: ReadonlySet<string>) => {
-            const filtered = items.filter(
-              (item) => !(shownIds.has(item.itemId) && isTurnAsyncQuestion(item, turnItemId))
+            const shown = items.filter(
+              (item) => shownIds.has(item.itemId) && isTurnAsyncQuestion(item, turnItemId)
             )
-            if (filtered.length === items.length) {
+            if (shown.length === 0) {
               return null
             }
+            // The card holds word-for-word copies of its question too, with or without its choices.
+            const asked = shown.flatMap((row) => [
+              openingText(row),
+              questionAskedWithoutWaiting(row.body)
+            ])
+            const isCopy = ({ body }: AgentJournalRenderItem) => {
+              const said =
+                body.kind === 'message' && body.role === 'assistant' && plainReplyText(body.blocks)
+              return said && asked.includes(said.trim())
+            }
+            const filtered = items.filter((item) => !shown.includes(item) && !isCopy(item))
             const stripped = structuredAgentSessionTurnReply(filtered, turnItemId)
             return {
               lastAssistantMessage: stripped.prose || undefined,

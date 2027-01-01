@@ -1,6 +1,7 @@
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useCallback, useId, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Virtualizer } from '@pierre/diffs/react'
+import { Virtualizer as DiffVirtualizer } from '@pierre/diffs'
+import { VirtualizerContext } from '@pierre/diffs/react'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +14,7 @@ import {
   type ChangedFilesTarget,
   openChangedFile
 } from '../review-actions/open-changed-file'
+import { useChangesInlineDiffs } from '../review-actions/use-changes-inline-diffs'
 import { ChangesPaneFile, PANE_FILE_ROW } from './changes-pane-file'
 import { ChangesPaneToolbar, PANE_TOOLBAR } from './changes-pane-toolbar'
 
@@ -23,12 +25,11 @@ type ChangesPaneProps = {
   files: readonly ChangedFile[] | null
   error?: string | null
   onRetry: () => void
-  /** Left out where a file's diff can't be opened in the editor. */
+  /** Left out where a file's diff can't be read, here or in the editor. */
   target?: ChangedFilesTarget
   /** GitHub only; other providers have no Viewed box. Shows the change at once and undoes it on failure. */
   onViewedChange?: (path: string, viewed: boolean) => Promise<boolean>
   pendingViewedPaths?: ReadonlySet<string>
-  renderFileBody?: (file: ChangedFile) => ReactNode
 }
 
 // Holding Enter or Space must not fold a file, or open its diff, again and again.
@@ -90,13 +91,39 @@ function ChangesPaneLoading(): React.JSX.Element {
   )
 }
 
+function ChangesScroller({ children }: { children: ReactNode }): React.JSX.Element {
+  const [diffScroller] = useState(() =>
+    typeof window !== 'undefined' ? new DiffVirtualizer() : undefined
+  )
+  const setScroller = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node) {
+        diffScroller?.setup(node)
+      } else {
+        diffScroller?.cleanUp()
+      }
+    },
+    [diffScroller]
+  )
+  return (
+    <VirtualizerContext value={diffScroller}>
+      <div
+        ref={setScroller}
+        data-slot="changes-scroller"
+        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-sleek [overflow-anchor:auto]"
+      >
+        <div>{children}</div>
+      </div>
+    </VirtualizerContext>
+  )
+}
+
 function ChangedFiles({
   files,
   boundary,
   target,
   onViewedChange,
-  pendingViewedPaths,
-  renderFileBody
+  pendingViewedPaths
 }: Omit<ChangesPaneProps, 'files'> & {
   files: readonly ChangedFile[]
   boundary: HTMLElement | null
@@ -104,6 +131,7 @@ function ChangedFiles({
   const listId = useId()
   // Only what the user folded or opened; every other file follows its Viewed box.
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const diffs = useChangesInlineDiffs(target)
   const openPath = useFileOpenInEditor(target)
   const isFolded = (file: ChangedFile): boolean => {
     const githubFile = asGitHubFile(file)
@@ -149,7 +177,10 @@ function ChangedFiles({
     const section = sectionOf(path)
     const scroller = scrollerOf(section)
     if (section && scroller) {
-      scroller.scrollTop = section.offsetTop
+      // Rounded up: a sliver of the file above would hold the scroll position while that file still loads.
+      scroller.scrollTop += Math.ceil(
+        section.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      )
     }
   }
   const focusFile = (path: string): void => {
@@ -169,7 +200,7 @@ function ChangedFiles({
         onJump={jumpTo}
         onFocusFile={focusFile}
       />
-      <Virtualizer className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-sleek [overflow-anchor:auto]">
+      <ChangesScroller>
         {files.map((file) => (
           <ChangesPaneFile
             key={file.path}
@@ -181,10 +212,10 @@ function ChangedFiles({
             onFold={fold}
             onOpen={open}
             onViewed={onViewedChange ? markViewed : undefined}
-            renderBody={renderFileBody}
+            diffs={diffs}
           />
         ))}
-      </Virtualizer>
+      </ChangesScroller>
     </>
   )
 }
