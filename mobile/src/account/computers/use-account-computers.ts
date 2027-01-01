@@ -98,24 +98,25 @@ export function useReadOnFocus(read: (signInKey: string | null | undefined) => (
   useAppScreenFocus(useCallback(() => read(signInKey), [read, signInKey]))
 }
 
-/** Whether the phone is connecting to the account's computers by itself; meanwhile reads the stored ones again as they come. */
+/** Whether the phone is connecting to the account's computers by itself. Home reads the stored ones again as they come, also later. */
 export function useConnectedByItself(
   shown: boolean,
   setStored: Dispatch<SetStateAction<HostCatalogEntry[] | null>>
 ): boolean {
   const { connecting } = usePhoneComputersState()
-  const reads = shown && connecting
+  const reads = shown && computersServiceUrl !== null
   useEffect(() => {
     if (!reads) {
       return undefined
     }
-    return subscribeHostListLoadRevision(
-      () =>
-        void loadHostCatalog().then(
-          (stored) => setStored((before) => replaceEqualDeep(before, stored)),
-          () => {}
-        )
-    )
+    let newest = 0
+    return subscribeHostListLoadRevision(() => {
+      const read = ++newest
+      void loadHostCatalog().then(
+        (stored) => read === newest && setStored((before) => replaceEqualDeep(before, stored)),
+        () => {}
+      )
+    })
   }, [reads, setStored])
   return connecting
 }

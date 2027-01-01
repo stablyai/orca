@@ -48,13 +48,16 @@ export function createConnectByItself(computers: Computers) {
     } catch {
       // The host list could not be read; the next refresh tries again.
     }
-    running = null
-    hasLooked = computers.getState().list !== null
-    computers.show({ connecting: false })
-    // The app came back meanwhile.
-    if (stop.signal.aborted && isWanted()) {
-      void computers.refresh()
+    if (running === stop) {
+      running = null
+      hasLooked = computers.getState().list !== null
+      computers.show({ connecting: false })
     }
+  }
+
+  function end(): void {
+    running?.abort()
+    running = null
   }
 
   /** Whether to go on. A tap or a scan goes first, and the next refresh takes it from there. */
@@ -69,16 +72,16 @@ export function createConnectByItself(computers: Computers) {
     const triedBefore = tried
     triedBefore.add(next.publicKey)
     const stop = new AbortController()
-    const end = () => stop.abort()
-    stopped.addEventListener('abort', end)
+    const abort = () => stop.abort()
+    stopped.addEventListener('abort', abort)
     let isLate = false
     const timer = setTimeout(() => {
       isLate = true
-      end()
+      abort()
     }, CONNECT_MS)
     const result = await computers.open(next, stop.signal)
     clearTimeout(timer)
-    stopped.removeEventListener('abort', end)
+    stopped.removeEventListener('abort', abort)
     if (result.status === 'opened') {
       onConnected?.(result.hostId)
     } else if (result.status === 'cancelled' && !isLate) {
@@ -92,6 +95,7 @@ export function createConnectByItself(computers: Computers) {
     connectAll,
     /** Somebody else signed in, or nobody. */
     startOver: () => {
+      end()
       tried = new Set()
       hasLooked = false
       look()
@@ -101,7 +105,7 @@ export function createConnectByItself(computers: Computers) {
       look()
       return () => {
         onConnected = null
-        running?.abort()
+        end()
       }
     }
   }
