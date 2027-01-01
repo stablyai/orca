@@ -1,4 +1,5 @@
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useRequiredField } from '@/components/ui/field-error'
 import { useCallback, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
@@ -105,6 +106,7 @@ export function SetupScriptAction({
   const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
   const updateRepo = appStoreActions.updateRepo
   const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
+  const mountedRef = useMountedRef()
   const [saving, setSaving] = useState(false)
   const [savingRepo, setSavingRepo] = useState<Repo | null>(null)
   const pickedRepo = getSetupGuideGitRepo(
@@ -176,11 +178,16 @@ export function SetupScriptAction({
           'Failed to save setup script'
         ),
         {
-          description: t(
-            'setupGuide.setupScript.textKept',
-            '{{project}} on {{host}}. Your text is still here.',
-            { project: repo.displayName, host: hostLabel }
-          )
+          description: mountedRef.current
+            ? t(
+                'setupGuide.setupScript.textKept',
+                '{{project}} on {{host}}. Your text is still here.',
+                { project: repo.displayName, host: hostLabel }
+              )
+            : t('setupGuide.setupScript.project', 'For {{project}} on {{host}}', {
+                project: repo.displayName,
+                host: hostLabel
+              })
         }
       )
     }

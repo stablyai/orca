@@ -39,14 +39,23 @@ export function useSetupScriptProject(
 } {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
-  const [typed, setTyped] = useState<{ repo: Repo; text: string } | null>(null)
+  /** `text` is null while the field, still held, shows the stored script again. */
+  const [typed, setTyped] = useState<{ repo: Repo; text: string | null } | null>(null)
 
   const heldRepo = typed?.repo ?? savingRepo
   const listedRepo = heldRepo && repos.find((entry) => isSameRepoTarget(entry, heldRepo))
-  const repo = heldRepo ? (listedRepo ?? heldRepo) : pickedRepo
-  const isGone = heldRepo !== null && !listedRepo
+  const repo = listedRepo ?? typed?.repo ?? pickedRepo
+  const isGone = typed !== null && !listedRepo
   const isHeld = Boolean(typed && repo && !(pickedRepo && isSameRepoTarget(pickedRepo, repo)))
   const storedScript = repo?.hookSettings?.scripts?.setup?.trim() ?? ''
+  const typedText = typed && (isGone || typed.text !== storedScript) ? typed.text : null
+  if (typed && typedText === null) {
+    // While another project is picked, letting go here would put the next key into that one.
+    const keepsField = isHeld && !isGone
+    if (!keepsField || typed.text !== null) {
+      setTyped(keepsField ? { ...typed, text: null } : null)
+    }
+  }
 
   const hostLabel = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
     repo ? selectExecutionHostDisplayLabel(state, getRepoExecutionHostId(repo), { t }) : ''
@@ -82,14 +91,13 @@ export function useSetupScriptProject(
     repo,
     isGone,
     isHeld,
-    setupScript: typed?.text ?? storedScript,
+    setupScript: typedText ?? storedScript,
     hostLabel,
     pickedHostLabel,
     projectLine,
     type: (text) => {
       if (repo) {
-        // While held, letting go here would put the next key into the other project.
-        setTyped(text === storedScript && !isHeld ? null : { repo, text })
+        setTyped({ repo, text })
       }
     },
     dropTyped: () => setTyped(null)
