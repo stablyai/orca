@@ -48,6 +48,7 @@ import {
   publishOrcadRuntimeGraph,
   registerOrcadRuntimeShutdownSteps,
   repairOrcadDuplicatePtyPanes,
+  startEarlyRepoWorktreeLists,
   startOrcadHostSearchAndModels,
   startOrcadManagedRuntimeReleases,
   sweepOrcadWorktreeTrash
@@ -340,6 +341,7 @@ export async function activateBackendRuntime(
     chatJournal.maintenanceAfter,
     chatJournal.open
   )
+  startEarlyRepoWorktreeLists(profileStore, runtime, isDesktop && !host.windowRestoresTerminals)
   const { relay, orcaAccount } = await attachOrcadRuntimeServices({
     host,
     runtime,

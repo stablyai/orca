@@ -1,3 +1,4 @@
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -26,6 +27,22 @@ export function installOrcadDaemonProviderRelayRoute(
     bots: () => store.getBots(),
     admitSpawn: admitOrcadProviderRelaySpawn
   })
+}
+
+/** Starts each Git repo's raw worktree scan early so later startup reads share the same flight. */
+export function startEarlyRepoWorktreeLists(
+  store: Pick<Store, 'getRepos'>,
+  runtime: Pick<OrcaRuntimeService, 'parts'>,
+  enabled: boolean
+): void {
+  if (!enabled) {
+    return
+  }
+  for (const repo of store.getRepos()) {
+    if (!isFolderRepo(repo)) {
+      void runtime.parts.catalog.repoScans.list(repo).catch(() => {})
+    }
+  }
 }
 
 /** Wires store-backed runtime services that orcad owns once the runtime is constructed. */
