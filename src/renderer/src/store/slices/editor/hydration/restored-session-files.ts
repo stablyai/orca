@@ -6,6 +6,7 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { isMarkdownPreviewTab } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { ownedEditorSshExecutionHostId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
@@ -75,6 +76,9 @@ export function restoreSavedEditorFiles(
   restored: RestoredFiles
 ): void {
   const legacyFileIndex = new LegacyHydratedEditorFileIndex()
+  const allSavedTabEntityIds = new Set(
+    Object.values(session.unifiedTabs ?? {}).flatMap((tabs) => tabs.map((tab) => tab.entityId))
+  )
   for (const [worktreeId, files] of Object.entries(session.openFilesByWorktree ?? {})) {
     if (replaceKeys && !replaceKeys.has(worktreeId)) {
       continue
@@ -92,16 +96,20 @@ export function restoreSavedEditorFiles(
     if (drafts.length > 0) {
       restored.strandedEditorDrafts[worktreeId] = drafts
     }
-    const savedTabEntityIds = new Set((savedTabs ?? []).map((tab) => tab.entityId))
     for (const file of restoredFiles) {
       const legacyId = legacyFileIndex.resolve(file, worktreeId)
       // Floating/runtime IDs must survive peers disappearing; collision-derived IDs drift when other paths close.
-      const ownedId = buildOwnedEditorFileId(file.filePath, worktreeId, file.runtimeEnvironmentId)
+      const ownedId = buildOwnedEditorFileId(
+        file.filePath,
+        worktreeId,
+        file.runtimeEnvironmentId,
+        file.executionHostId
+      )
       const id =
         shouldHydrateWithOwnedEditorFileId(worktreeId, file.runtimeEnvironmentId) ||
         restored.fileIds.has(file.filePath) ||
-        // Why: a tab Orca moved to the workspace owning its file names it by its owned id.
-        savedTabEntityIds.has(ownedId)
+        // Why: a tab Orca moved or placed under an owned id (including SSH-qualified or cross-workspace) names it by its owned id.
+        allSavedTabEntityIds.has(ownedId)
           ? ownedId
           : file.filePath
       // Schema permits duplicate owner/path tuples; restore only one or owned IDs collide.
@@ -115,7 +123,8 @@ export function restoreSavedEditorFiles(
         id: legacyId,
         filePath: file.filePath,
         worktreeId,
-        runtimeEnvironmentId: file.runtimeEnvironmentId
+        runtimeEnvironmentId: file.runtimeEnvironmentId,
+        executionHostId: file.executionHostId
       })
       // Restore logs clean, ignoring persisted dirty/draft/baseline so read-only tabs cannot become writable.
       if (file.readOnly !== true && file.dirtyDraftContent !== undefined) {
@@ -128,6 +137,10 @@ export function restoreSavedEditorFiles(
 
 function toOpenFile(file: PersistedOpenFile, id: string, worktreeId: string): OpenFile {
   const isReadOnly = file.readOnly === true
+  const executionHostId =
+    !file.externalSshTargetId?.trim() && !file.runtimeEnvironmentId?.trim()
+      ? ownedEditorSshExecutionHostId(file.executionHostId)
+      : undefined
   return {
     id,
     filePath: file.filePath,
@@ -140,6 +153,7 @@ function toOpenFile(file: PersistedOpenFile, id: string, worktreeId: string): Op
     runtimeEnvironmentId: file.runtimeEnvironmentId,
     mirroredFromRuntimeSession: file.mirroredFromRuntimeSession,
     externalSshTargetId: file.externalSshTargetId,
+    ...(executionHostId ? { executionHostId } : {}),
     ...(file.fromProjectMove ? { fromProjectMove: true } : {}),
     ...(isReadOnly ? { readOnly: true } : {}),
     ...(isReadOnly && file.liveTail === true ? { liveTail: true } : {}),

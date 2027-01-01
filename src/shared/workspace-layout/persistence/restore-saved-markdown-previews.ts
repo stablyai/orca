@@ -122,7 +122,12 @@ function restoredView(
     savedHost.runtimeEnvironmentId && parseExecutionHostId(hostId)?.kind !== 'runtime'
       ? {}
       : savedHost
-  const ownedSourceId = ownedEditorFileId(filePath, worktreeId, host.runtimeEnvironmentId)
+  const ownedSourceId = ownedEditorFileId(
+    filePath,
+    worktreeId,
+    host.runtimeEnvironmentId,
+    saved.executionHostId
+  )
   const source = workspace.fileOf(ownedSourceId)
   return {
     view: {

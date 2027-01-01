@@ -5,7 +5,11 @@ import {
   type EditorFileOperationProvenance
 } from './editor-file-operation-provenance'
 
-import { parseExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -53,6 +57,7 @@ export function getEditorFileReadContext(
     filePath?: string
     runtimeEnvironmentId?: string | null
     externalSshTargetId?: string
+    executionHostId?: ExecutionHostId
     operationProvenance?: EditorFileOperationProvenance
   },
   worktreePath: string | null
@@ -72,7 +77,9 @@ export function getEditorFileReadContext(
         file.worktreeId,
         file.runtimeEnvironmentId,
         file.runtimeEnvironmentId !== undefined,
-        file.externalSshTargetId ? toSshExecutionHostId(file.externalSshTargetId) : undefined
+        file.externalSshTargetId
+          ? toSshExecutionHostId(file.externalSshTargetId)
+          : file.executionHostId
       )
   const route = provenance.generation.route
   const workspaceScope = parseWorkspaceKey(file.worktreeId)
@@ -126,6 +133,7 @@ export function isSameEditorFileOperationIdentity(file: OpenFile, live: OpenFile
     file.mode === live.mode &&
     file.runtimeEnvironmentId === live.runtimeEnvironmentId &&
     file.externalSshTargetId === live.externalSshTargetId &&
+    file.executionHostId === live.executionHostId &&
     (!file.operationProvenance || file.operationProvenance === live.operationProvenance)
   )
 }

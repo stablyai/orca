@@ -24,6 +24,14 @@ import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open
 import { selectWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
+import { buildEditorSessionData } from '@/lib/workspace/persistence/workspace-session'
+import { buildHydratedEditorSessionState } from '@/store/slices/editor/hydration/hydrated-editor-session-state'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { loadWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -588,5 +596,154 @@ describe('scoped host handling for bot group file explorer', () => {
         newlyCreated: true
       })
     )
+  })
+
+  it('persists and restores twin SSH edit tabs with matching IDs and re-acquires SSH provenance while keeping local/runtime/external-SSH records unchanged', () => {
+    const localPg = makeProjectGroup({ id: 'pg-local', executionHostId: 'local' })
+    const sshPgA = makeProjectGroup({ id: 'pg-ssh-a', executionHostId: 'ssh:ssh-a' })
+    const sshPgB = makeProjectGroup({ id: 'pg-ssh-b', executionHostId: 'ssh:ssh-b' })
+    const groupHome = makeFolder({
+      id: 'group-home',
+      projectGroupId: 'pg-local',
+      folderPath: '/Users/yao/.orca/bots/group-home',
+      executionHostId: 'local'
+    })
+    const sshFolderA = makeFolder({
+      id: TWIN_FOLDER_ID,
+      projectGroupId: 'pg-ssh-a',
+      folderPath: '/srv/shared/project',
+      executionHostId: 'ssh:ssh-a',
+      connectionId: 'ssh-a'
+    })
+    const sshFolderB = makeFolder({
+      id: TWIN_FOLDER_ID,
+      projectGroupId: 'pg-ssh-b',
+      folderPath: '/srv/shared/project',
+      executionHostId: 'ssh:ssh-b',
+      connectionId: 'ssh-b'
+    })
+    const localFolder = makeFolder({
+      id: 'local-folder',
+      projectGroupId: 'pg-local',
+      folderPath: '/Users/yao/local-project',
+      executionHostId: 'local'
+    })
+    const filePath = '/srv/shared/project/README.md'
+
+    useAppStore.setState({
+      activeWorktreeId: GROUP_HOME_KEY,
+      activeWorkspaceExecutionHostId: 'local',
+      projectGroups: [localPg, sshPgA, sshPgB],
+      folderWorkspaces: [groupHome, sshFolderA, sshFolderB, localFolder]
+    })
+
+    const idA = useAppStore.getState().openFile(
+      {
+        filePath,
+        relativePath: 'README.md',
+        worktreeId: TWIN_FOLDER_KEY,
+        runtimeEnvironmentId: null,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { placementWorkspaceId: GROUP_HOME_KEY, executionHostId: 'ssh:ssh-a' }
+    )
+    const idB = useAppStore.getState().openFile(
+      {
+        filePath,
+        relativePath: 'README.md',
+        worktreeId: TWIN_FOLDER_KEY,
+        runtimeEnvironmentId: null,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { placementWorkspaceId: GROUP_HOME_KEY, executionHostId: 'ssh:ssh-b' }
+    )
+    const localId = useAppStore.getState().openFile(
+      {
+        filePath: '/Users/yao/local-project/notes.md',
+        relativePath: 'notes.md',
+        worktreeId: 'folder:local-folder',
+        runtimeEnvironmentId: null,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { placementWorkspaceId: 'folder:local-folder', executionHostId: 'local' }
+    )
+    expect(typeof idA).toBe('string')
+    expect(typeof idB).toBe('string')
+    expect(typeof localId).toBe('string')
+    if (typeof idA !== 'string' || typeof idB !== 'string') {
+      throw new Error('Expected synchronous edit file ids')
+    }
+    expect(idA).not.toBe(idB)
+
+    const savedEditor = buildEditorSessionData(
+      useAppStore.getState().openFiles,
+      useAppStore.getState().editorDrafts,
+      {},
+      {},
+      {}
+    )
+    // Local file omits executionHostId; workspace SSH files persist their canonical SSH executionHostId.
+    expect(
+      savedEditor.openFilesByWorktree?.['folder:local-folder']?.[0]?.executionHostId
+    ).toBeUndefined()
+    expect(
+      savedEditor.openFilesByWorktree?.[TWIN_FOLDER_KEY]?.map((f) => f.executionHostId)
+    ).toEqual(['ssh:ssh-a', 'ssh:ssh-b'])
+
+    // Cross-workspace Bot group tabs still restore the exact SSH-qualified OpenFile ID and re-acquire ssh:ssh-b provenance.
+    const groupTabB: Tab = {
+      id: 'tab-group-b',
+      entityId: idB,
+      groupId: 'g-group',
+      worktreeId: GROUP_HOME_KEY,
+      contentType: 'editor',
+      label: 'README.md',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    }
+    const rawSession = {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [TWIN_FOLDER_KEY]: [savedEditor.openFilesByWorktree![TWIN_FOLDER_KEY]![1]!]
+      },
+      unifiedTabs: { [GROUP_HOME_KEY]: [groupTabB] },
+      tabGroups: {
+        [GROUP_HOME_KEY]: [
+          {
+            id: 'g-group',
+            worktreeId: GROUP_HOME_KEY,
+            activeTabId: groupTabB.id,
+            tabOrder: [groupTabB.id]
+          }
+        ]
+      },
+      activeGroupIdByWorktree: { [GROUP_HOME_KEY]: 'g-group' }
+    }
+    const roundTripped = saveWorkspaceLayout(
+      loadWorkspaceLayout('local', rawSession, nameBasedLoadContext())
+    )
+    const parsed = parseWorkspaceSessionSalvaging(JSON.parse(JSON.stringify(roundTripped)))
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) {
+      throw new Error(parsed.error)
+    }
+    const hydrated = buildHydratedEditorSessionState(
+      parsed.value,
+      new Set([TWIN_FOLDER_KEY, GROUP_HOME_KEY]),
+      GROUP_HOME_KEY
+    ).state
+    expect(hydrated.openFiles).toHaveLength(1)
+    const restoredB = hydrated.openFiles[0]!
+    expect(restoredB.id).toBe(idB)
+    expect(restoredB.executionHostId).toBe('ssh:ssh-b')
+
+    useAppStore.setState({ openFiles: hydrated.openFiles })
+    const proven = useAppStore.getState().acquireEditorFileOperationProvenance(restoredB)
+    expect(proven.operationProvenance.generation.route.executionHostId).toBe('ssh:ssh-b')
   })
 })

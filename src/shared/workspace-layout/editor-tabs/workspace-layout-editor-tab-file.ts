@@ -3,19 +3,25 @@
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
 import type { LayoutEditorFile } from '../workspace-layout-model'
 
-type FileOwner = Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId'>
+type FileOwner = Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId' | 'executionHostId'>
 
 export function editorTabShowsFile(entityId: string, file: FileOwner, worktreeId: string): boolean {
   return (
     entityId === file.filePath ||
     (entityId.startsWith('editor:') &&
-      entityId === ownedEditorFileId(file.filePath, worktreeId, file.runtimeEnvironmentId))
+      entityId ===
+        ownedEditorFileId(
+          file.filePath,
+          worktreeId,
+          file.runtimeEnvironmentId,
+          file.executionHostId
+        ))
   )
 }
 
 export function editorFileKey(file: FileOwner): string {
   // These maps are workspace-scoped, including during cross-workspace moves; omit worktree from their internal keys.
-  return ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId)
+  return ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId, file.executionHostId)
 }
 
 export function sameEditorFile(a: FileOwner, b: FileOwner): boolean {
@@ -98,7 +104,12 @@ function ensureOwnedIndex(
   const ownedIds: string[] = []
   for (let i = 0; i < files.length; i++) {
     const file = files[i]!
-    const owned = ownedEditorFileId(file.filePath, index.worktreeId, file.runtimeEnvironmentId)
+    const owned = ownedEditorFileId(
+      file.filePath,
+      index.worktreeId,
+      file.runtimeEnvironmentId,
+      file.executionHostId
+    )
     ownedIds.push(owned)
     pushIndex(byOwnedId, owned, i)
   }
@@ -155,7 +166,12 @@ export function createEditorTabFileResolver<F extends FileOwner>(
   }
   for (const file of files) {
     add(file.filePath, file)
-    const owned = ownedEditorFileId(file.filePath, workspace.worktreeId, file.runtimeEnvironmentId)
+    const owned = ownedEditorFileId(
+      file.filePath,
+      workspace.worktreeId,
+      file.runtimeEnvironmentId,
+      file.executionHostId
+    )
     ownedIdByFile.set(file, owned)
     if (owned !== file.filePath) {
       add(owned, file)

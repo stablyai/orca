@@ -32,7 +32,8 @@ export function foldRepeatedEditorFile(
     held.dirtyDraftContent === undefined &&
     repeat.readOnly !== true &&
     repeat.dirtyDraftContent !== undefined &&
-    held.externalSshTargetId === repeat.externalSshTargetId
+    held.externalSshTargetId === repeat.externalSshTargetId &&
+    held.executionHostId === repeat.executionHostId
   const { strandedDrafts: _stranded, ...kept } = repeatWins ? repeat : held
   const texts = new Set([kept.readOnly === true ? undefined : kept.dirtyDraftContent])
   const strandedDrafts = unsavedDraftFiles([held, repeat]).filter(({ dirtyDraftContent }) => {

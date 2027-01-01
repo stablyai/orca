@@ -18,6 +18,7 @@ export function executionHostKey(
   file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance'> & {
     id?: string
     mode?: OpenFile['mode']
+    executionHostId?: OpenFile['executionHostId']
   },
   fallbackExecutionHostId?: string
 ): string | undefined {
@@ -35,7 +36,7 @@ export function executionHostKey(
     file.operationProvenance?.generation.route.executionHostId ??
     (sshTargetId
       ? toSshExecutionHostId(sshTargetId)
-      : (parsedPreviewHost ?? ownedSshHost ?? fallbackExecutionHostId))
+      : (file.executionHostId ?? parsedPreviewHost ?? ownedSshHost ?? fallbackExecutionHostId))
   return resolved ? (canonicalExecutionHostId(resolved) ?? resolved) : undefined
 }
 

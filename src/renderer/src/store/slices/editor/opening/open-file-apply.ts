@@ -13,9 +13,11 @@ import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file
 import {
   findReusableEditorFile,
   getReusableOpenFileModes,
-  resolveEditorFileIdForOwner
+  resolveEditorFileIdForOwner,
+  runtimeOwnerKey
 } from '../file-ids/editor-file-ids'
 import { executionHostKey } from '../file-ids/windows-editor-path-aliases'
+import { ownedEditorSshExecutionHostId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement,
@@ -78,6 +80,28 @@ function recentlyClosedPreviewPatch(
   }
 }
 
+function resolveOpenFileHostScope(
+  file: Omit<OpenFile, 'id' | 'isDirty'>,
+  runtimeEnvironmentId: OpenFile['runtimeEnvironmentId'],
+  fileWithProvenance: Omit<OpenFile, 'id' | 'isDirty'>,
+  explicitExecutionHostId: OpenFileOptions['executionHostId']
+): {
+  fileWithHost: Omit<OpenFile, 'id' | 'isDirty'>
+  ownerExecutionHostId: string | undefined
+} {
+  if (file.externalSshTargetId?.trim()) {
+    return { fileWithHost: file, ownerExecutionHostId: undefined }
+  }
+  const ownerExecutionHostId = executionHostKey(fileWithProvenance, explicitExecutionHostId)
+  const workspaceSshHostId = !runtimeOwnerKey(runtimeEnvironmentId)
+    ? ownedEditorSshExecutionHostId(ownerExecutionHostId)
+    : undefined
+  return {
+    fileWithHost: workspaceSshHostId ? { ...file, executionHostId: workspaceSshHostId } : file,
+    ownerExecutionHostId
+  }
+}
+
 export function applyOpenFileToState(
   s: AppState,
   requested: Omit<OpenFile, 'id' | 'isDirty'>,
@@ -130,6 +154,12 @@ export function applyOpenFileToState(
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
   const fileWithProvenance = operationProvenance ? { ...file, operationProvenance } : file
+  const { fileWithHost, ownerExecutionHostId } = resolveOpenFileHostScope(
+    file,
+    runtimeEnvironmentId,
+    fileWithProvenance,
+    options?.executionHostId
+  )
   let aliasInState: OpenFile | undefined
   const matched = findReusableEditorFile(
     s,
@@ -165,7 +195,7 @@ export function applyOpenFileToState(
           worktreeId,
           runtimeEnvironmentId,
           reusableOpenFileModes,
-          executionHostKey(fileWithProvenance, options?.executionHostId)
+          ownerExecutionHostId
         )
   const linkPlacement =
     linkIntent && resolveEditorLinkOpenPlacement(s, worktreeId, linkIntent, id, file.mode)
@@ -202,7 +232,7 @@ export function applyOpenFileToState(
     const refreshed = refreshExistingOpenFile({
       existing,
       file: {
-        ...file,
+        ...fileWithHost,
         relativePath: scratch.editorItemRelativePath ?? file.relativePath,
         // Why: a mounted plugin frame still has to hand over its edits; the next status adds the conflict.
         conflict: hasEditorFrameFlush(s, existing.id) ? existing.conflict : file.conflict
@@ -242,7 +272,7 @@ export function applyOpenFileToState(
       newFiles = s.openFiles.map((f, i) =>
         i === existingPreviewIdx
           ? {
-              ...file,
+              ...fileWithHost,
               id,
               isDirty: false,
               isPreview: true,
@@ -302,7 +332,7 @@ export function applyOpenFileToState(
     openFiles: [
       ...newFiles,
       {
-        ...file,
+        ...fileWithHost,
         id,
         isDirty: false,
         isPreview: isPreview || undefined,

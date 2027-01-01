@@ -32,7 +32,7 @@ const tabRowProps = (tab: LayoutContentTab, scope: EditorRowScope) => ({
 
 function hasDraft(
   scope: EditorRowScope,
-  file: Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId'>,
+  file: Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId' | 'executionHostId'>,
   entityId: string
 ): boolean {
   if (scope.reportedEditorFiles) {

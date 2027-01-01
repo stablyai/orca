@@ -13,7 +13,10 @@ import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { markdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { diffEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import {
+  diffEditorFileId,
+  ownedEditorFileId
+} from '#shared/workspace-session/workspace-session-pane-ownership'
 import {
   canReuseLocalWslAlias,
   canReuseWindowsPathSpellingAlias,
@@ -82,6 +85,7 @@ export function findReusableEditorFile(
     | 'worktreeId'
     | 'runtimeEnvironmentId'
     | 'externalSshTargetId'
+    | 'executionHostId'
     | 'terminalArtifactGrantId'
     | 'operationProvenance'
   >,
@@ -142,12 +146,7 @@ export function buildOwnedEditorFileId(
   runtimeEnvironmentId: string | null | undefined,
   executionHostId?: string
 ): string {
-  const sshHost =
-    executionHostId && parseExecutionHostId(executionHostId)?.kind === 'ssh'
-      ? (canonicalExecutionHostId(executionHostId) ?? executionHostId)
-      : undefined
-  const runtimeKey = runtimeOwnerKey(runtimeEnvironmentId) ?? sshHost ?? 'local'
-  return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
+  return ownedEditorFileId(filePath, worktreeId, runtimeEnvironmentId, executionHostId)
 }
 
 /** A submodule's own staged edit and its parent's staged pointer are separate diffs of one path. */
@@ -201,6 +200,7 @@ export function isEditorFileIdOccupiedByOtherOwner(
     | 'runtimeEnvironmentId'
     | 'markdownPreviewSourceFileId'
     | 'externalSshTargetId'
+    | 'executionHostId'
     | 'operationProvenance'
   > & { mode?: OpenFile['mode'] },
   filePath: string,
@@ -242,6 +242,7 @@ export function resolveMarkdownPreviewTarget(
     | 'worktreeId'
     | 'runtimeEnvironmentId'
     | 'externalSshTargetId'
+    | 'executionHostId'
     | 'terminalArtifactGrantId'
     | 'operationProvenance'
     | 'readOnly'

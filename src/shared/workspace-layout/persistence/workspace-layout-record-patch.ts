@@ -1,6 +1,7 @@
 // Isolate command edits by diffing saves before/after the command; patch only those fields onto stored data so unrelated Loader normalizations remain unwritten.
 
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
+import { ownedEditorSshExecutionHostId } from '../../workspace-session/workspace-session-pane-ownership'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
 import { sameJson } from './workspace-layout-load-report'
@@ -13,13 +14,17 @@ const LIST_FIELDS: Record<string, (record: Json) => unknown> = {
   tabsByWorktree: (record) => record.id,
   unifiedTabs: (record) => record.id,
   tabGroups: (record) => record.id,
-  // A local and a runtime-environment file can share a path, so key by runtime owner too.
+  // A local, runtime-environment, and workspace SSH file can share a path, so key by host owner too.
   openFilesByWorktree: (record) =>
     typeof record.filePath === 'string'
       ? editorFileKey({
           filePath: record.filePath,
           runtimeEnvironmentId:
-            typeof record.runtimeEnvironmentId === 'string' ? record.runtimeEnvironmentId : null
+            typeof record.runtimeEnvironmentId === 'string' ? record.runtimeEnvironmentId : null,
+          executionHostId:
+            typeof record.executionHostId === 'string'
+              ? ownedEditorSshExecutionHostId(record.executionHostId)
+              : undefined
         })
       : record.filePath,
   browserTabsByWorktree: (record) => record.id

@@ -72,7 +72,12 @@ export function buildWorktreeIdByFileId(
   for (const files of Object.values(state.openFilesByWorktree ?? {})) {
     for (const file of files) {
       byFile.set(
-        ownedEditorFileId(file.filePath, file.worktreeId, file.runtimeEnvironmentId),
+        ownedEditorFileId(
+          file.filePath,
+          file.worktreeId,
+          file.runtimeEnvironmentId,
+          file.executionHostId
+        ),
         file.worktreeId
       )
       // Runtime-hosted files use owned IDs; a person workspace never displaces an owner's bare path.

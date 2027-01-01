@@ -4,6 +4,7 @@ import type { EditorTabView } from '#shared/editor/views/editor-tab-view-types'
 import type { LayoutEditorView } from '#shared/workspace-layout/editor-tabs/layout-editor-view'
 import { parseMarkdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { ownedEditorSshExecutionHostId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import type { OpenFile } from '../types/open-file'
 
@@ -56,6 +57,12 @@ export function layoutEditorViewOfOpenFile(
   if (!view) {
     return null
   }
+  const executionHostId =
+    !file.externalSshTargetId?.trim() && !file.runtimeEnvironmentId?.trim()
+      ? ownedEditorSshExecutionHostId(
+          file.executionHostId ?? file.operationProvenance?.generation.route.executionHostId
+        )
+      : undefined
   return {
     view,
     file: {
@@ -68,7 +75,8 @@ export function layoutEditorViewOfOpenFile(
         'externalSshTargetId',
         'readOnly',
         'sourceControlOwnerHostId'
-      ])
+      ]),
+      ...(executionHostId ? { executionHostId } : {})
     }
   }
 }

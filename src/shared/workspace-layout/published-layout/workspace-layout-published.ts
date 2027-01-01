@@ -112,6 +112,7 @@ export type PublishedEditorFile = Pick<
   | 'deleteUntouchedOnClose'
   | 'runtimeEnvironmentId'
   | 'externalSshTargetId'
+  | 'executionHostId'
 >
 
 /** `createdAt` is optional on the wire: a host from before it was published omits it. */
@@ -153,6 +154,7 @@ export function publishEditorView(editorView: LayoutEditorView): LayoutEditorVie
         'worktreeId',
         'runtimeEnvironmentId',
         'externalSshTargetId',
+        'executionHostId',
         'sourceControlOwnerHostId',
         'readOnly'
       ])
@@ -171,7 +173,8 @@ export function publishEditorFile(file: LayoutEditorFile): PublishedEditorFile {
       'isUntitled',
       'deleteUntouchedOnClose',
       'runtimeEnvironmentId',
-      'externalSshTargetId'
+      'externalSshTargetId',
+      'executionHostId'
     ])
   }
 }

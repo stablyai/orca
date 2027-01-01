@@ -88,7 +88,12 @@ export function hasUniquePublishedRecordKeys(layout: PublishedWorkspaceLayout): 
   if (layout.editorFiles.length > 1) {
     const fileKeys = new Set<string>()
     for (const file of layout.editorFiles) {
-      const key = ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId)
+      const key = ownedEditorFileId(
+        file.filePath,
+        '',
+        file.runtimeEnvironmentId,
+        file.executionHostId
+      )
       if (fileKeys.has(key)) {
         return false
       }
