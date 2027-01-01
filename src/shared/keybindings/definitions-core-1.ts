@@ -63,6 +63,30 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     runsInChatPrompt: true
   },
   {
+    id: 'bot.navigateUp',
+    title: 'Previous bot',
+    group: 'Bots',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'global', 'bot', 'bots', 'previous', 'up', 'sidebar'],
+    // Why: the vim-style Mod+K is Search everything (worktree.palette), which main intercepts before renderer chords.
+    defaultBindings: platformBindings(['Mod+Shift+K']),
+    // Why: a focused text field or the chat prompt keeps its own typing of this chord.
+    allowInTextField: 'non-default-chords',
+    runsInChatPrompt: true
+  },
+  {
+    id: 'bot.navigateDown',
+    title: 'Next bot',
+    group: 'Bots',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'global', 'bot', 'bots', 'next', 'down', 'sidebar'],
+    defaultBindings: platformBindings(['Mod+J']),
+    // Why: pre-rollout macOS profiles still inherit the legacy Mod+J Search everything default, so keep it working.
+    implicitDefaultYields: true,
+    allowInTextField: 'non-default-chords',
+    runsInChatPrompt: true
+  },
+  {
     id: 'workspace.create',
     title: 'Create worktree',
     group: 'Global',

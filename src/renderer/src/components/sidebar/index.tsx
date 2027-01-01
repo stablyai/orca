@@ -42,6 +42,7 @@ import { useSidebarBotsSectionShown } from '@/components/bots/sidebar-bots-secti
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
+import { useBotSidebarNavigationBridge } from '@/components/bots/use-bot-sidebar-navigation-bridge'
 import {
   selectRailPageHidesWorkspaceList,
   selectWorkspaceListOpen,
@@ -165,6 +166,7 @@ function Sidebar({
     solidifyWorkspaceBoardFromDrag,
     cancelWorkspaceBoardDragPreview
   } = useWorkspaceBoardPanel()
+  useBotSidebarNavigationBridge(closeWorkspaceBoard)
 
   const repoCount = repos.length
   const previousRepoCountRef = React.useRef(repoCount)
