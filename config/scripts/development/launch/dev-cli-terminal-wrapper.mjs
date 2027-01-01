@@ -130,6 +130,42 @@ export function ensurePosixDevCliReplayShim({ repoRoot, userDataPath, electronEx
   return shimPath
 }
 
+// cmd.exe decodes UTF-8 batch files in the active OEM code page and requires CRLF after chcp 65001.
+const NON_ASCII_PATTERN = /[\u0080-\uffff]/
+
+function buildWindowsDevCliWrapper({ userDataPath, electronExecutable, cliPath }) {
+  const escapedUserData = escapeWindowsBatchValue(userDataPath)
+  const escapedElectron = escapeWindowsBatchValue(electronExecutable)
+  const escapedCli = escapeWindowsBatchValue(cliPath)
+  if (!NON_ASCII_PATTERN.test(`${userDataPath}\0${electronExecutable}\0${cliPath}`)) {
+    return `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapedUserData}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapedElectron}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\nif not exist "${escapedCli}" (\r\n  >&2 echo ${DEV_CLI_NOT_BUILT_HINT}\r\n  exit /b 1\r\n)\r\nnode "${escapedCli}" %*\r\n`
+  }
+  const restore =
+    'if defined ORCA_CODE_PAGE if not "%ORCA_CODE_PAGE%"=="65001" chcp %ORCA_CODE_PAGE% >nul 2>nul'
+  return [
+    '@echo off',
+    'setlocal DisableDelayedExpansion',
+    `if not defined ORCA_RESTORE_CODE_PAGE for /f "tokens=2 delims=:." %%c in ('chcp 2^>nul') do set /a ORCA_RESTORE_CODE_PAGE=%%c`,
+    'if defined ORCA_RESTORE_CODE_PAGE if not "%ORCA_RESTORE_CODE_PAGE%"=="65001" chcp 65001 >nul 2>nul',
+    'set "ORCA_CODE_PAGE=%ORCA_RESTORE_CODE_PAGE%"',
+    'set "ORCA_RESTORE_CODE_PAGE="',
+    `set "ORCA_USER_DATA_PATH=${escapedUserData}"`,
+    'set "ORCA_DEV_CLI_INVOCATION=1"',
+    `set "ORCA_APP_EXECUTABLE=${escapedElectron}"`,
+    'set "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"',
+    `if not exist "${escapedCli}" (`,
+    `  >&2 echo ${DEV_CLI_NOT_BUILT_HINT}`,
+    `  ${restore}`,
+    '  exit /b 1',
+    ')',
+    `node "${escapedCli}" %*`,
+    'set "ORCA_EXIT=%errorlevel%"',
+    restore,
+    'exit /b %ORCA_EXIT%',
+    ''
+  ].join('\r\n')
+}
+
 export function prepareDevCliTerminalWrappers({
   repoRoot,
   userDataPath,
@@ -146,8 +182,7 @@ export function prepareDevCliTerminalWrappers({
   }
 
   if (platform === 'win32') {
-    const cmdCliPath = escapeWindowsBatchValue(cliPath)
-    const cmdContent = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\nif not exist "${cmdCliPath}" (\r\n  >&2 echo ${DEV_CLI_NOT_BUILT_HINT}\r\n  exit /b 1\r\n)\r\nnode "${cmdCliPath}" %*\r\n`
+    const cmdContent = buildWindowsDevCliWrapper({ userDataPath, electronExecutable, cliPath })
     // Git Bash skips .cmd files, so without extensionless shims it reaches an installed orca.exe.
     const toForwardSlashes = (value) => value.replaceAll('\\', '/')
     const gitBashContent = buildPosixDevCliWrapper({

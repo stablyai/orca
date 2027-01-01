@@ -123,16 +123,35 @@ ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"
 `
 }
 
+// cmd.exe decodes UTF-8 batch files in the active OEM code page and requires CRLF after chcp 65001.
+const NON_ASCII_PATTERN = /[\u0080-\uffff]/
+const WINDOWS_UTF8_ENTER_LINES = [
+  `if not defined ORCA_RESTORE_CODE_PAGE for /f "tokens=2 delims=:." %%c in ('chcp 2^>nul') do set /a ORCA_RESTORE_CODE_PAGE=%%c`,
+  'if defined ORCA_RESTORE_CODE_PAGE if not "%ORCA_RESTORE_CODE_PAGE%"=="65001" chcp 65001 >nul 2>nul'
+] as const
+
+function windowsUtf8ExitLines(codePageVar: 'ORCA_CODE_PAGE' | 'ORCA_RESTORE_CODE_PAGE'): string[] {
+  return [
+    'set "ORCA_EXIT=%errorlevel%"',
+    `if defined ${codePageVar} if not "%${codePageVar}%"=="65001" chcp %${codePageVar}% >nul 2>nul`,
+    'exit /b %ORCA_EXIT%'
+  ]
+}
+
 export function buildWindowsDevLauncher(
   execPathValue: string,
   cliEntryPath: string,
   userDataPath: string
 ): string {
-  return `@echo off
+  const escapedElectron = escapeWindowsBatchValue(execPathValue)
+  const escapedCli = escapeWindowsBatchValue(cliEntryPath)
+  const escapedUserData = escapeWindowsBatchValue(userDataPath)
+  if (!NON_ASCII_PATTERN.test(`${execPathValue}\0${cliEntryPath}\0${userDataPath}`)) {
+    return `@echo off
 setlocal DisableDelayedExpansion
-set "ELECTRON=${escapeWindowsBatchValue(execPathValue)}"
-set "CLI=${escapeWindowsBatchValue(cliEntryPath)}"
-set "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"
+set "ELECTRON=${escapedElectron}"
+set "CLI=${escapedCli}"
+set "ORCA_USER_DATA_PATH=${escapedUserData}"
 setlocal EnableDelayedExpansion
 if not defined ORCA_APP_EXECUTABLE (
   set "ORCA_APP_EXECUTABLE=!ELECTRON!"
@@ -146,14 +165,51 @@ set NODE_REPL_EXTERNAL_MODULE=
 set ELECTRON_RUN_AS_NODE=1
 "%ELECTRON%" "%CLI%" %*
 `
+  }
+  return [
+    '@echo off',
+    'setlocal DisableDelayedExpansion',
+    ...WINDOWS_UTF8_ENTER_LINES,
+    'set "ORCA_CODE_PAGE=%ORCA_RESTORE_CODE_PAGE%"',
+    'set "ORCA_RESTORE_CODE_PAGE="',
+    `set "ELECTRON=${escapedElectron}"`,
+    `set "CLI=${escapedCli}"`,
+    `set "ORCA_USER_DATA_PATH=${escapedUserData}"`,
+    'setlocal EnableDelayedExpansion',
+    'if not defined ORCA_APP_EXECUTABLE (',
+    '  set "ORCA_APP_EXECUTABLE=!ELECTRON!"',
+    '  set "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"',
+    ')',
+    'set "ORCA_NODE_OPTIONS=!NODE_OPTIONS!"',
+    'set "ORCA_NODE_REPL_EXTERNAL_MODULE=!NODE_REPL_EXTERNAL_MODULE!"',
+    'setlocal DisableDelayedExpansion',
+    'set NODE_OPTIONS=',
+    'set NODE_REPL_EXTERNAL_MODULE=',
+    'set ELECTRON_RUN_AS_NODE=1',
+    '"%ELECTRON%" "%CLI%" %*',
+    ...windowsUtf8ExitLines('ORCA_CODE_PAGE'),
+    ''
+  ].join('\r\n')
 }
 
 export function buildWindowsForwarder(launcherPath: string): string {
-  return `@echo off
+  const escapedLauncher = escapeWindowsBatchValue(launcherPath)
+  if (!NON_ASCII_PATTERN.test(launcherPath)) {
+    return `@echo off
 setlocal DisableDelayedExpansion
-set "ORCA_LAUNCHER=${escapeWindowsBatchValue(launcherPath)}"
+set "ORCA_LAUNCHER=${escapedLauncher}"
 "%ORCA_LAUNCHER%" %*
 `
+  }
+  return [
+    '@echo off',
+    'setlocal DisableDelayedExpansion',
+    ...WINDOWS_UTF8_ENTER_LINES,
+    `set "ORCA_LAUNCHER=${escapedLauncher}"`,
+    '"%ORCA_LAUNCHER%" %*',
+    ...windowsUtf8ExitLines('ORCA_RESTORE_CODE_PAGE'),
+    ''
+  ].join('\r\n')
 }
 
 export function extractManagedUnixLauncherTarget(content: string): string | null {

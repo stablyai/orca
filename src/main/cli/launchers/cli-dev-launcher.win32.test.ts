@@ -88,4 +88,61 @@ process.exit(exitCode)
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  it('switches to UTF-8 and restores the caller code page for non-ASCII paths', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-win-utf8-'))
+    try {
+      const targetDir = join(root, '开源贡献 Jörg 100% !USER! (a&b)')
+      await mkdir(targetDir, { recursive: true })
+      const entry = join(targetDir, 'entry.cjs')
+      await writeFile(
+        entry,
+        `process.stdout.write(JSON.stringify({
+  userData: process.env.ORCA_USER_DATA_PATH,
+  leaked: process.env.ORCA_RESTORE_CODE_PAGE ?? null,
+  argv: process.argv.slice(2)
+}))
+process.exit(42)
+`,
+        'utf8'
+      )
+
+      const devLauncher = join(targetDir, 'orca-dev.cmd')
+      await writeFile(
+        devLauncher,
+        buildWindowsDevLauncher(process.execPath, entry, targetDir),
+        'utf8'
+      )
+      const forwarder = join(root, 'orca.cmd')
+      await writeFile(forwarder, buildWindowsForwarder(devLauncher), 'utf8')
+
+      const result = spawnSync(
+        'cmd.exe',
+        [
+          '/d',
+          '/v:on',
+          '/c',
+          `chcp 437 >nul & call "${forwarder}" "arg!USER!" "100%" & set "E=!errorlevel!" & echo. & echo AFTER_EXIT=!E! & chcp`
+        ],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, USER: 'EXPANDED' },
+          windowsHide: true,
+          windowsVerbatimArguments: true
+        }
+      )
+      expect(result.stderr).toBe('')
+      const [payloadLine, ...rest] = result.stdout.split(/\r?\n/)
+      expect(JSON.parse(payloadLine!)).toEqual({
+        userData: targetDir,
+        leaked: null,
+        argv: ['argEXPANDED', '100%']
+      })
+      const trailer = rest.join('\n')
+      expect(trailer).toMatch(/AFTER_EXIT=42\b/)
+      expect(trailer).toMatch(/:\s*437\b/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })
