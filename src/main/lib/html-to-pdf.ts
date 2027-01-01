@@ -44,8 +44,11 @@ const FIT_WIDE_TABLES_SCRIPT = `
   document.body.style.width = '${A4_WIDTH_IN - 2 * PAGE_MARGIN_IN}in'
   const wide = tables
     .map((table) => {
-      const { paddingLeft, paddingRight } = getComputedStyle(table.parentElement)
-      const room = table.parentElement.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+      let container = table.parentElement
+      // An inline parent such as <sub> has no width of its own.
+      while (getComputedStyle(container).display === 'inline') container = container.parentElement
+      const { paddingLeft, paddingRight } = getComputedStyle(container)
+      const room = container.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
       const borders = (table.rows[0]?.cells.length ?? 0) + 1
       return { table, room, borders, width: table.getBoundingClientRect().width, zoom: 1 }
     })
