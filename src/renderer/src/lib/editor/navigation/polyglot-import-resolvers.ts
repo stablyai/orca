@@ -172,8 +172,8 @@ export function findJavaTypeImport({
   }
   const parts = imported.split('.')
   const typePaths = [parts]
-  // `import b.Outer.B;` is declared in `b/Outer.java`.
-  for (let end = parts.length - 1; end >= 1 && /^\p{Lu}/u.test(parts[end - 1]); end -= 1) {
+  // `import b.Outer.B;` is declared in `b/Outer.java`; caseless scripts lack uppercase, so only a lowercase initial stops peeling.
+  for (let end = parts.length - 1; end >= 1 && /^(?!\p{Ll})\p{L}/u.test(parts[end - 1]); end -= 1) {
     typePaths.push(parts.slice(0, end))
   }
   const packageNames = typePaths.map((path) => path.slice(0, -1).join('.'))

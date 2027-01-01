@@ -97,5 +97,25 @@ describe('non-ASCII import aliases', () => {
     expect(typeImport?.isNamedLike('src/main/java/示例/工具/计算器.java')).toBe(true)
     expect(typeImport?.isDeclaredIn('package 示例.工具;\nclass 计算器 {}')).toBe(true)
     expect(typeImport?.isDeclaredIn('package 其他.工具;\nclass 计算器 {}')).toBe(false)
+
+    const nestedImport = findJavaTypeImport({
+      sourceText: 'package app;\nimport 示例.外部.内部;\nclass Main {}',
+      lineText: '  内部 c;',
+      lineNumber: 3,
+      column: 3,
+      symbolName: '内部'
+    })
+    expect(nestedImport?.isNamedLike('src/main/java/示例/外部.java')).toBe(true)
+    expect(nestedImport?.isDeclaredIn('package 示例;\nclass 外部 { class 内部 {} }')).toBe(true)
+
+    const asciiImport = findJavaTypeImport({
+      sourceText: 'package app;\nimport com.acme.Widget;\nclass Main {}',
+      lineText: '  Widget w;',
+      lineNumber: 3,
+      column: 3,
+      symbolName: 'Widget'
+    })
+    expect(asciiImport?.isNamedLike('src/main/java/com/acme/Widget.java')).toBe(true)
+    expect(asciiImport?.isNamedLike('src/main/java/com/acme.java')).toBe(false)
   })
 })
