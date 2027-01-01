@@ -35767,7 +35767,10 @@
         "connected": "Работает как @{{name}}.",
         "stoppedStatus": "Вход больше не действует",
         "stopped": "Вход @{{name}} больше не действует. {{bot}} не работает в GitHub, пока он не будет подключён снова.",
-        "stoppedConnect": "Вход @{{name}} больше не действует. {{bot}} не работает в GitHub, пока он не будет подключён снова. <action>Подключить снова</action>"
+        "stoppedConnect": "Вход @{{name}} больше не действует. {{bot}} не работает в GitHub, пока он не будет подключён снова. <action>Подключить снова</action>",
+        "appTeam": "Работает как orca-bots.",
+        "appConnect": "Работает как orca-bots. <action>Подключить аккаунт</action>",
+        "none": "{{bot}} пока не может работать на GitHub ({{host}})."
       },
       "connectAccount": {
         "title": "Подключить аккаунт GitHub",

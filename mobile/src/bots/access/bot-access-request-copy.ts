@@ -91,7 +91,7 @@ export type PhoneAccessGrant = {
   service?: string
   connector: BotAccessConnector
   /** The account the bot works as on GitHub, where its host says. */
-  gitHubAs?: string
+  gitHubAs?: string | null
   workspace: string | null
   /** A person already on the list, or a teammate, can approve too. */
   invited?: boolean
@@ -143,7 +143,7 @@ export function accessDecisionCopy(
   const scope = botAccessScope(grant.people)
   const { tone, rows } = botAccessConfirm({
     permission: botStartingPermission(bot, null),
-    connector: grant.connector,
+    connector: grant.gitHubAs === null ? null : grant.connector,
     // Unknown counts, as on the desktop: the phone can't read which Google areas are on.
     google: bot.google === true
   })

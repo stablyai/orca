@@ -214,7 +214,7 @@ export function stub(options: StubOptions): void {
         ],
         ...(options.ghSignedOut ? { gh: 'signed-out' } : {}),
         ...(options.gitHubWorksAs
-          ? { worksAs: [{ botId: base.id, as: options.gitHubWorksAs }] }
+          ? { worksAs: [{ botId: base.id, as: options.gitHubWorksAs, mayConnect: true }] }
           : {})
       }
     }),

@@ -36063,7 +36063,10 @@
         "connected": "Travaille en tant que @{{name}}.",
         "stoppedStatus": "La connexion ne fonctionne plus",
         "stopped": "La connexion de @{{name}} ne fonctionne plus. {{bot}} ne travaille pas dans GitHub tant qu’elle n’est pas rétablie.",
-        "stoppedConnect": "La connexion de @{{name}} ne fonctionne plus. {{bot}} ne travaille pas dans GitHub tant qu’elle n’est pas rétablie. <action>Reconnecter</action>"
+        "stoppedConnect": "La connexion de @{{name}} ne fonctionne plus. {{bot}} ne travaille pas dans GitHub tant qu’elle n’est pas rétablie. <action>Reconnecter</action>",
+        "appTeam": "Travaille en tant que orca-bots.",
+        "appConnect": "Travaille en tant que orca-bots. <action>Connecter un compte</action>",
+        "none": "{{bot}} ne peut pas encore travailler sur GitHub sur {{host}}."
       },
       "connectAccount": {
         "title": "Connecter un compte GitHub",

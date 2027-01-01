@@ -32676,7 +32676,10 @@
         "connected": "@{{name}} として作業します。",
         "stoppedStatus": "サインインが機能しなくなりました",
         "stopped": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。",
-        "stoppedConnect": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。<action>再接続</action>"
+        "stoppedConnect": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。<action>再接続</action>",
+        "appTeam": "orca-bots として作業します。",
+        "appConnect": "orca-bots として作業します。<action>アカウントを接続</action>",
+        "none": "{{bot}} は {{host}} ではまだ GitHub で作業できません。"
       },
       "connectAccount": {
         "title": "GitHub アカウントを接続",
