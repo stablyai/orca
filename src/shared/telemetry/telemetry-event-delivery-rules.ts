@@ -48,7 +48,8 @@ export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliver
   slow_process_start: { mode: 'single', maxPerDay: 4 },
   appimage_copy_missing: { mode: 'single', maxPerDay: 1 },
   model_catalog_relist: { mode: 'single', maxPerDay: 20 },
-  agy_account_result: { mode: 'single', maxPerDay: 1 }
+  agy_account_result: { mode: 'single', maxPerDay: 1 },
+  agy_login_way: { mode: 'single', maxPerDay: 3 }
 }
 
 export function getEventDeliveryRule(

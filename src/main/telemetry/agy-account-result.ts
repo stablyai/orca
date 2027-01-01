@@ -50,3 +50,19 @@ export function bindAgyAccountResults(
 }
 
 export const flushAgyAccountResults = () => observe?.()
+
+type LoginWay = EventProps<'agy_login_way'>
+let reportWay: ((props: LoginWay) => void) | undefined
+
+export function bindAgyLoginWay(report: (props: LoginWay) => void) {
+  reportWay = report
+}
+
+/** Once per run: which way this computer keeps saved accounts, and the agy it was first seen with. */
+export function recordAgyLoginWay(way: LoginWay['way'], version: string) {
+  const agy_version = /^\d{1,4}\.\d{1,4}\.\d{1,6}/.exec(version)?.[0]
+  if (agy_version) {
+    reportWay?.({ way, agy_version })
+    reportWay = undefined
+  }
+}

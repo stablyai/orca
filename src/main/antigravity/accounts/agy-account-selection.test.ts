@@ -1,4 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { AgyAccountSelection } from './agy-account-selection'
 
 const vault = (selectedAccountId: string | null) => ({
@@ -135,3 +138,54 @@ it('tracks drifting old-account processes, prunes after observation, and ignores
   cold.track('a')
   expect(d(cold, 'a', 'b')).toEqual([false, false])
 })
+
+async function computer(platform: NodeJS.Platform) {
+  const userData = await mkdtemp(join(tmpdir(), 'agy-ready-'))
+  onTestFinished(() => rm(userData, { recursive: true, force: true }))
+  const start = async () => {
+    vi.resetModules()
+    const environment = await import('#shared/app-lifecycle/app-environment')
+    environment.setAppEnvironment({
+      getPath: () => userData,
+      getAppPath: () => userData,
+      getVersion: () => '0',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+    const { agyWasReady, noteReadyAgy, readAgyReadiness } =
+      await import('./agy-private-login-readiness')
+    readAgyReadiness()
+    return { ready: agyWasReady, saw: (version: string | null) => noteReadyAgy(version, platform) }
+  }
+  return { userData, start }
+}
+
+// Changing sides mid-run would let a private launch and a shared-login restore overwrite each other.
+it.each([
+  ['darwin', '1.6.4', '1.6.5'],
+  ['linux', '1.5.15', '1.5.16']
+] as const)(
+  'moves %s to private logins only at the start after a new enough agy, and never back',
+  async (platform, old, enough) => {
+    const { userData, start } = await computer(platform)
+    let orca = await start()
+    await orca.saw(old)
+    await orca.saw(null)
+    expect(orca.ready()).toBe(false)
+
+    orca = await start()
+    await orca.saw(enough)
+    expect(orca.ready()).toBe(false)
+
+    orca = await start()
+    expect(orca.ready()).toBe(true)
+    await orca.saw(null)
+    await orca.saw(old)
+
+    orca = await start()
+    expect(orca.ready()).toBe(true)
+    expect(await readdir(userData)).toHaveLength(1)
+  }
+)
