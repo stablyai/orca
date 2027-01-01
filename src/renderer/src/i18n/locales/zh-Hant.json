@@ -38154,6 +38154,16 @@
     "statusRefreshFailed": "無法重新整理狀態",
     "writePermissionDenied": "你沒有權限變更此 {{review}}。",
     "writeUnreachable": "無法連線至 {{host}}。",
-    "writeFailureDetails": "詳細資訊"
+    "writeFailureDetails": "詳細資訊",
+    "branchNotCheckedOut": "此分支未在這裡簽出。",
+    "convertToDraft": "轉為草稿",
+    "fixChecks": "修復檢查",
+    "inMergeQueue": "在合併佇列中",
+    "leaveQueue": "離開佇列",
+    "moreConflictingFiles": "另有 {{count}} 個",
+    "queued": "已加入佇列",
+    "readyForReview": "標記為可供審查",
+    "resolveComments": "解決留言",
+    "resolveConflicts": "解決衝突"
   }
 }

@@ -38146,6 +38146,16 @@
     "statusRefreshFailed": "상태를 새로고침하지 못했습니다",
     "writePermissionDenied": "이 {{review}}을 변경할 권한이 없습니다.",
     "writeUnreachable": "{{host}}에 연결할 수 없습니다.",
-    "writeFailureDetails": "세부 정보"
+    "writeFailureDetails": "세부 정보",
+    "branchNotCheckedOut": "이 브랜치는 여기에 체크아웃되어 있지 않습니다.",
+    "convertToDraft": "초안으로 전환",
+    "fixChecks": "체크 수정",
+    "inMergeQueue": "병합 대기열에 있음",
+    "leaveQueue": "대기열에서 나가기",
+    "moreConflictingFiles": "외 {{count}}개",
+    "queued": "대기 중",
+    "readyForReview": "리뷰 준비 완료로 표시",
+    "resolveComments": "댓글 해결",
+    "resolveConflicts": "충돌 해결"
   }
 }
