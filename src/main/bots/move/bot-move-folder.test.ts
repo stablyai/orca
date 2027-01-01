@@ -352,4 +352,14 @@ describe('a second copy of the folder', () => {
     writeFileSync(join(first, 'SOUL.md'), 'I am Robin')
     await expect(land()).rejects.toThrow('changed')
   })
+
+  it('takes no other file for one that is the same but for its bytes', async () => {
+    const at = (path: string) => utimesSync(path, 1_700_000_000, 1_700_000_000)
+    at(write('files/a', 'four'))
+    const { first, land } = await twice(() => {})
+    // As where two names are one: the other file's words, of the same length and date.
+    writeFileSync(join(first, 'files', 'a'), 'FOUR')
+    at(join(first, 'files', 'a'))
+    await expect(land()).rejects.toMatchObject({ reason: 'changed', path: 'files/a' })
+  })
 })
