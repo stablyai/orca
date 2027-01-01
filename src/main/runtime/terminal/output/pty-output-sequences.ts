@@ -14,6 +14,8 @@ type SynchronizedOutputSequence = {
   wasReconciled: boolean
   /** Output may have crossed the attach unseen, so only a full snapshot is safe. */
   snapshotMayCoverMissingState: boolean
+  /** Where the stream before this attach broke. */
+  lossSequence: number | undefined
 }
 
 /** The process a provider reset replaced: whether main had one, and output printed since the spawn. */
@@ -193,7 +195,8 @@ export class PtyOutputSequences {
     return {
       sequence: synchronizedSequence,
       wasReconciled: wasInitialized,
-      snapshotMayCoverMissingState
+      snapshotMayCoverMissingState,
+      lossSequence: lossBeforeSnapshot?.sequence
     }
   }
 

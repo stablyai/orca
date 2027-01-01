@@ -1,13 +1,21 @@
 import { expect, it } from 'vitest'
 import {
   csvInspectionRows,
+  csvRowChange,
   keepCsvRows,
   keepCsvSortOrder,
   remapCsvInspectionSelection,
   undoneCsvRowChange,
-  type CsvInspectionSort
+  type CsvInspectionSort,
+  type CsvKeptRows,
+  type CsvRowChange
 } from './csv-inspection'
-import { parseCsvTextDocument, type CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import {
+  mutateCsvTextDocument,
+  parseCsvTextDocument,
+  type CsvTableMutation,
+  type CsvTextDocument
+} from '@/lib/editor/csv/csv-text-document'
 
 it('sorts adjacent negative int64 values by their exact value', () => {
   const rows = [['amount'], ['-9223372036854775807'], ['-9223372036854775808'], ['0'], ['2']]
@@ -50,25 +58,75 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
 })
 
-it('keeps edited and added rows under a filter through undo while other rows come and go', () => {
-  const file = [['task'], ['todo A'], ['done B'], ['closed C'], ['todo D']]
-  const edited = { kind: 'edit', rows: [2] } as const
-  const added = { kind: 'insert', rows: [4] } as const
-  const deleted = { kind: 'delete', rows: [1] } as const
-  const shown = (kept: readonly boolean[], rows: string[][]) =>
-    csvInspectionRows(rows, 'todo', null, undefined, undefined, kept)
+function filteredRows(
+  { rows, source, delimiter }: CsvTextDocument,
+  filter: string,
+  kept: CsvKeptRows
+) {
+  return csvInspectionRows(rows, filter, null, undefined, delimiter, kept, source)
+}
 
-  const afterEdit = keepCsvRows([], 5, edited)
-  const afterAdd = keepCsvRows(afterEdit, 5, added)
-  const afterDelete = keepCsvRows(afterAdd, 6, deleted)
-  const withAdded = file.toSpliced(4, 0, [''])
-  expect(shown(afterAdd, withAdded)).toEqual([1, 2, 4, 5])
-  expect(shown(afterDelete, withAdded.toSpliced(1, 1))).toEqual([1, 3, 4])
+it('keeps edited and added rows under a filter through undo and redo', () => {
+  const parse = (source: string) => parseCsvTextDocument(source, ',')
+  const before = parse('task\ntodo A\ntodo B\nclosed C\ntodo D\n')
+  const file = parse('task\ntodo A\ndone B\nclosed C\ntodo D\n')
+  const withAdded = parse('task\ntodo A\ndone B\nclosed C\nnew E\ntodo D\n')
+  const withDeleted = parse('task\ndone B\nclosed C\nnew E\ntodo D\n')
+  const added: CsvRowChange = { kind: 'insert', rows: [4] }
+  const deleted: CsvRowChange = { kind: 'delete', rows: [1] }
 
-  const undoneDelete = keepCsvRows(afterDelete, 5, undoneCsvRowChange(deleted))
-  const undoneAdd = keepCsvRows(undoneDelete, 6, undoneCsvRowChange(added))
-  expect(shown(undoneDelete, withAdded)).toEqual([1, 2, 4, 5])
-  expect(shown(undoneAdd, file)).toEqual([1, 2, 4])
+  const afterEdit = keepCsvRows(undefined, before, { kind: 'edit', rows: [2] }, file.source)
+  const afterAdd = keepCsvRows(afterEdit, file, added, withAdded.source)
+  const afterDelete = keepCsvRows(afterAdd, withAdded, deleted, withDeleted.source)
+  expect(filteredRows(withAdded, 'todo', afterAdd)).toEqual([1, 2, 4, 5])
+  expect(filteredRows(withDeleted, 'todo', afterDelete)).toEqual([1, 3, 4])
+
+  const undoneDelete = keepCsvRows(
+    afterDelete,
+    withDeleted,
+    undoneCsvRowChange(deleted),
+    withAdded.source
+  )
+  const undoneAdd = keepCsvRows(undoneDelete, withAdded, undoneCsvRowChange(added), file.source)
+  const redoneAdd = keepCsvRows(undoneAdd, file, added, withAdded.source)
+  expect(filteredRows(withAdded, 'todo', undoneDelete)).toEqual([1, 2, 4, 5])
+  expect(filteredRows(file, 'todo', undoneAdd)).toEqual([1, 2, 4])
+  expect(filteredRows(withAdded, 'todo', redoneAdd)).toEqual([1, 2, 4, 5])
+})
+
+it('keeps a filtered edit visible after moving a column', () => {
+  const before = parseCsvTextDocument('color,count\nred,12\nblue,34\n', ',')
+  const edited = parseCsvTextDocument('color,count\npink,12\nblue,34\n', ',')
+  const kept = keepCsvRows(undefined, before, { kind: 'edit', rows: [1] }, edited.source)
+  const move: CsvTableMutation = { kind: 'move-column', from: 0, to: 1 }
+  const moved = parseCsvTextDocument(mutateCsvTextDocument(edited, move), ',')
+  const afterMove = keepCsvRows(kept, edited, csvRowChange(move), moved.source)
+  expect(filteredRows(moved, 'red', afterMove)).toEqual([1])
+})
+
+it('deletes only matching rows after another view reorders a filtered file', () => {
+  const before = parseCsvTextDocument('color,count\nred,11\nblue,34\n', ',')
+  const kept = keepCsvRows(
+    undefined,
+    before,
+    { kind: 'edit', rows: [1] },
+    'color,count\nred,12\nblue,34\n'
+  )
+  const reordered = parseCsvTextDocument('color,count\nblue,34\nred,12\n', ',')
+  const visible = filteredRows(reordered, 'red', kept)
+  const remaining = mutateCsvTextDocument(reordered, { kind: 'delete-rows', rows: visible ?? [] })
+  expect({ visible, remaining }).toEqual({ visible: [2], remaining: 'color,count\nblue,34\n' })
+
+  const edited = parseCsvTextDocument('color,count\nblue,34\npink,12\n', ',')
+  const next = keepCsvRows(kept, reordered, { kind: 'edit', rows: [2] }, edited.source)
+  expect(filteredRows(edited, 'red', next)).toEqual([2])
+})
+
+it('drops a retained edit when the same text is parsed with a different delimiter', () => {
+  const before = parseCsvTextDocument('color,count\nred,12\nblue,34\n', ',')
+  const source = 'color,count\npink,12\nblue,34\n'
+  const kept = keepCsvRows(undefined, before, { kind: 'edit', rows: [1] }, source)
+  expect(filteredRows(parseCsvTextDocument(source, ';'), 'red', kept)).toEqual([])
 })
 
 it('keeps an edited row in its place under a sort until another program changes the file', () => {
@@ -78,7 +136,7 @@ it('keeps an edited row in its place under a sort until another program changes 
   const file = parse('priority\n5\n1\n2\n3\n')
   const edited = keepCsvSortOrder(sort, before, { kind: 'edit', rows: [1] }, file.source)
   const shown = (kept: CsvInspectionSort, { rows, source, delimiter }: CsvTextDocument) =>
-    csvInspectionRows(rows, '', kept, undefined, delimiter, [], source)
+    csvInspectionRows(rows, '', kept, undefined, delimiter, undefined, source)
   expect(shown(edited, file)).toEqual([1, 2, 3, 4])
 
   const shorter = parse('priority\n5\n2\n3\n')

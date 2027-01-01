@@ -8,7 +8,7 @@ import {
 // A status-triggered reload targets one index oid. A staged section whose row lost it (commit,
 // unstage) would refetch HEAD-vs-index as an empty diff over the review; an unstaged section is
 // retired only when its own row no longer carries the pin. A section taken over from a closed tab
-// is retired once its row is gone. Unknown status cannot prove any of these.
+// or given a new status is retired once its row is gone. Unknown status cannot prove any of these.
 export function isRetiredReload(
   section: Pick<DiffSection, 'diffResult' | 'error' | 'unreadSinceReopen'> | undefined,
   readLiveStatus: () => readonly GitStatusEntry[] | undefined,

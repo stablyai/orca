@@ -33,7 +33,8 @@ const STATE_KEY = 'firing'
 type Minute = { ago: number; counts: Counts }
 // Per firing rule: when it started and when it was last posted (epoch ms of the run's schedule;
 // 0 while its FIRING post has not been accepted yet).
-type Firing = Record<string, { since: number; notified: number }>
+type FiringEntry = { since: number; notified: number }
+type Firing = Record<string, FiringEntry>
 
 async function minutes(env: WakeAlertsEnv, fromMin: number, atSec: number): Promise<Minute[]> {
   const response = await fetch(
@@ -186,6 +187,48 @@ async function withCloudflare(
   }
 }
 
+type RulePost = {
+  text: string | null
+  // The entry to keep if the post is accepted, or there is none, and if it is rejected.
+  accepted: FiringEntry | undefined
+  rejected: FiringEntry | undefined
+}
+
+// What one rule posts this run, given its entry from the run before.
+function rulePost(
+  rule: (typeof RULES)[number],
+  was: FiringEntry | undefined,
+  now: Counts,
+  before: Counts,
+  limits: ReturnType<typeof thresholds>,
+  atMs: number
+): RulePost {
+  const breaching = was && rule.holds ? rule.holds(now, limits) : rule.breach(now, limits, before)
+  if (!breaching) {
+    // A start that was never announced has nothing to resolve.
+    return was?.notified
+      ? { text: `RESOLVED ${rule.id}`, accepted: undefined, rejected: was }
+      : { text: null, accepted: undefined, rejected: undefined }
+  }
+  if (!was?.notified) {
+    const since = was?.since ?? atMs
+    return {
+      text: `FIRING ${rule.id}: ${rule.describe(now, limits)}`,
+      accepted: { since, notified: atMs },
+      // Pending: firing but unannounced, so holds() decides and the next run posts it again.
+      rejected: { since, notified: 0 }
+    }
+  }
+  if (atMs - was.notified >= REPEAT_MS) {
+    return {
+      text: `STILL FIRING ${rule.id}: ${rule.describe(now, limits)}`,
+      accepted: { since: was.since, notified: atMs },
+      rejected: was
+    }
+  }
+  return { text: null, accepted: was, rejected: was }
+}
+
 // wait: tests pass one that returns at once.
 export async function evaluate(
   env: WakeAlertsEnv,
@@ -233,30 +276,7 @@ export async function evaluate(
       }
       continue
     }
-    const breaching = was && rule.holds ? rule.holds(now, limits) : rule.breach(now, limits, before)
-    // The entry to keep if the post is accepted, and if it is rejected.
-    let text: string | null = null
-    let accepted = was
-    let rejected = was
-    if (!breaching) {
-      // A start that was never announced has nothing to resolve.
-      if (was?.notified) {
-        text = `RESOLVED ${rule.id}`
-      }
-      accepted = undefined
-      if (!was?.notified) {
-        rejected = undefined
-      }
-    } else if (!was?.notified) {
-      text = `FIRING ${rule.id}: ${rule.describe(now, limits)}`
-      const since = was?.since ?? scheduledTime
-      accepted = { since, notified: scheduledTime }
-      // Pending: firing but unannounced, so holds() decides and the next run posts it again.
-      rejected = { since, notified: 0 }
-    } else if (scheduledTime - was.notified >= REPEAT_MS) {
-      text = `STILL FIRING ${rule.id}: ${rule.describe(now, limits)}`
-      accepted = { since: was.since, notified: scheduledTime }
-    }
+    const { text, accepted, rejected } = rulePost(rule, was, now, before, limits, scheduledTime)
     let entry = accepted
     if (text) {
       fired.push(text)

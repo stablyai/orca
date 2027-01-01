@@ -30,6 +30,7 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { SheetTopFade } from './sheet-top-fade'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
 import { useShrinkingSheet } from './second-tap-guard'
 import { HoldTapsContext, useTapHold } from './tap-hold'
@@ -129,6 +130,9 @@ export function MountedBottomDrawer({
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
   const [overflows, setOverflows] = useState(false)
+  // Counted: one page's bar can still be leaving as the next comes.
+  const [bars, setBars] = useState(0)
+  const fadesTop = !overflows && bars === 0
   const pagerScroll = useMemo<PagerScroll>(
     () => ({
       offset: scrollOffsetY,
@@ -139,7 +143,11 @@ export function MountedBottomDrawer({
           scrollOffsetY.value = 0
         }
       },
-      setOverflows
+      setOverflows,
+      holdTop: () => {
+        setBars((count) => count + 1)
+        return () => setBars((count) => count - 1)
+      }
     }),
     [scrollOffsetY]
   )
@@ -254,13 +262,10 @@ export function MountedBottomDrawer({
       onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
     })
 
+  const answersDismiss = dismissible || onDismissBlocked !== undefined
   useSheetContentPullDown(
     scrollRef,
-    contentScrollable &&
-      dragContentToDismiss &&
-      contentDrags &&
-      interactive &&
-      (dismissible || onDismissBlocked !== undefined)
+    contentScrollable && dragContentToDismiss && contentDrags && interactive && answersDismiss
   )
 
   const drawerStyle = useAnimatedStyle(() => {
@@ -293,7 +298,14 @@ export function MountedBottomDrawer({
     </GestureDetector>
   )
 
+  // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
+  const belowContent = footer ? footerHeight : spaceUnderSheet(insets.bottom, floats)
+  const keysInFill = fillAvailable ? keyboardMove.inset : 0
+  const foot = keysInFill > 0 && !footer ? spacing.sm : belowContent
+  // Inside the scroller, so its rows run on to the sheet's lower edge; a footer floats there instead.
+  const scrolledFoot = contentScrollable && !footer ? foot : 0
   const contentInset = !edgeToEdge && styles.contentInset
+  const scrolledInset = [contentInset, { paddingBottom: scrolledFoot }]
   // Page: without enableContextMenu the detectors cancel contextmenu, and Android shows no Copy menu for selected text.
   const content = !contentScrollable ? (
     <View
@@ -305,11 +317,12 @@ export function MountedBottomDrawer({
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture} enableContextMenu>
       <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
+        <SheetTopFade list={scrollRef} enabled={fadesTop} />
         <GestureDetector gesture={scrollGesture} enableContextMenu>
           <Animated.ScrollView
             ref={scrollRef}
             style={overflows && styles.overflows}
-            contentContainerStyle={contentInset}
+            contentContainerStyle={scrolledInset}
             scrollEnabled={contentDrags}
             bounces={false}
             keyboardShouldPersistTaps="handled"
@@ -324,22 +337,23 @@ export function MountedBottomDrawer({
       </Animated.View>
     </GestureDetector>
   ) : (
-    <ScrollView
-      ref={scrollRef}
-      style={overflows && styles.overflows}
-      contentContainerStyle={contentInset}
-      bounces={false}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      pointerEvents={contentTouches}
-    >
-      {children}
-    </ScrollView>
+    <>
+      <SheetTopFade list={scrollRef} enabled={fadesTop} />
+      <ScrollView
+        ref={scrollRef}
+        style={overflows && styles.overflows}
+        contentContainerStyle={scrolledInset}
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        pointerEvents={contentTouches}
+      >
+        {children}
+      </ScrollView>
+    </>
   )
 
   const sheetMaxHeight = Math.max(0, stageHeight - insets.top - spacing.lg)
-  // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
-  const belowContent = footer ? footerHeight : spaceUnderSheet(insets.bottom, floats)
   const chrome = belowContent + (edgeToEdge ? 0 : HANDLE_AREA_HEIGHT)
   // A content-sized sheet rides the keyboard by translation, so its content gives that lift back; fill sheets keep theirs.
   const roomOver = (inset: number) =>
@@ -381,8 +395,8 @@ export function MountedBottomDrawer({
             content
           ) : (
             <AutoHeight
-              maxHeight={contentCap}
-              keyboard={{ room: roomOver(keyboardMove.inset), move: keyboardMove }}
+              maxHeight={contentCap + scrolledFoot}
+              keyboard={{ room: roomOver(keyboardMove.inset) + scrolledFoot, move: keyboardMove }}
             >
               {content}
             </AutoHeight>
@@ -410,6 +424,7 @@ export function MountedBottomDrawer({
           {interactive ? (
             <Pressable
               style={styles.backdropPressable}
+              disabled={!answersDismiss}
               onPress={({ nativeEvent }) => {
                 const foot = fillAvailable ? 0 : keyboardOffset.value + SHEET_FLOAT_GAP
                 const { pageX, pageY } = nativeEvent
@@ -457,10 +472,7 @@ export function MountedBottomDrawer({
                     maxHeight: sheetMaxHeight,
                     // Fill keeps its height behind the keys, so nothing shows there while they rise; content-sized mode retains translateY shift.
                     height: fillAvailable ? sheetMaxHeight : undefined,
-                    paddingBottom:
-                      fillAvailable && keyboardMove.inset > 0
-                        ? keyboardMove.inset + (footer ? footerHeight : spacing.sm)
-                        : belowContent
+                    paddingBottom: keysInFill + foot - scrolledFoot
                   },
                   drawerStyle
                 ]}

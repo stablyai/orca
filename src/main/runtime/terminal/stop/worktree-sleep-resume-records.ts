@@ -49,7 +49,7 @@ export function paneSleepResumeTarget(identity: ReturnType<typeof paneAgentIdent
     return null
   }
   const row = identity.status
-  const agent = resumableAgentOf(row.agentType)
+  const agent = resumableAgentOf(row.agentType, row.harness)
   const providerSession = normalizeAgentProviderSession(row.providerSession)
   return agent && providerSession ? { row, agent, providerSession } : null
 }
@@ -114,7 +114,8 @@ export async function captureWorktreeSleepResumeRecords(args: {
         savedLaunchConfigOf(
           row.agentType,
           // Without its id, a custom agent would resume as plain Claude on another login.
-          statement ?? (customAgentIdOfLaunch(recorded) ? recorded : undefined)
+          statement ?? (customAgentIdOfLaunch(recorded) ? recorded : undefined),
+          row.harness
         ) ?? (statement === null ? savedConversationAccount(savedRecord, row) : undefined)
       records.push({
         paneKey,

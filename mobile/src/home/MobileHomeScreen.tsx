@@ -90,7 +90,10 @@ export function MobileHomeScreen() {
   const [automationTarget, setAutomationTarget] = useState<HomeAutomationTarget | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
-  const { openBot, openingBot, cancelBot, focused } = useHomeBotOpening(data.router)
+  const { openBot, openingBot, cancelBot, focused } = useHomeBotOpening(
+    data.router,
+    data.botsList.onDemandHosts
+  )
   const cancelOpening = openingBot ? cancelBot : null
   const selectTab = useCallback(
     (next: HomeTabId) => {

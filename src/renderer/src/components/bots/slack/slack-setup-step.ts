@@ -1,7 +1,7 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
 import { BOT_MAX_CONNECTOR_WORKSPACES, botSlackApps, type Bot } from '#shared/bot-types'
 import { readHostBots } from '@/lib/bot-catalog'
-import { readBotSlack } from '@/lib/bot-slack-state'
+import { readBotSlack } from '@/lib/bots/connectors/bot-slack-state'
 import {
   slackOffersOnly,
   slackOrcaStart,
