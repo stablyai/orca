@@ -34610,6 +34610,7 @@
       "reconnecting": "再接続中…",
       "credentialsUnreadable": "認証情報を読み取れませんでした",
       "credentialsUnreadableOwner": "{{host}} に保存された認証情報を読み取れませんでした。オーナーがそのコンピュータで再設定する必要があります。",
+      "ownerConnects": "このアプリを接続できるのはこのボットのオーナーだけです。",
       "failedToStart": "起動に失敗しました"
     },
     "webhooks": {

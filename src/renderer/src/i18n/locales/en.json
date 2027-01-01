@@ -33241,6 +33241,7 @@
       "reconnecting": "Reconnecting…",
       "credentialsUnreadable": "Couldn’t read credentials",
       "credentialsUnreadableOwner": "Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.",
+      "ownerConnects": "Only the owner of this bot can connect this app.",
       "failedToStart": "Failed to start"
     },
     "webhooks": {
