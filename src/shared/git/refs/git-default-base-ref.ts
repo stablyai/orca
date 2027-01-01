@@ -46,9 +46,9 @@ export async function readRecordedDefaultBaseRefViaExec(exec: GitExec): Promise<
  */
 export async function readUnrecordedDefaultBranchViaExec(exec: GitExec): Promise<string | null> {
   const config = await readGitConfigSnapshot(exec)
-  const hasRemote = [...config.keys()].some((key) => /^remote\..+\.url$/.test(key))
+  const remoteUrlKeys = [...config.keys()].filter((key) => /^remote\..+\.url$/.test(key))
   // A repo that only knows another remote may have its default branch there.
-  if (hasRemote && !config.has('remote.origin.url')) {
+  if (remoteUrlKeys.length > 0 && !remoteUrlKeys.includes('remote.origin.url')) {
     return null
   }
   const initDefaultBranch = config.get('init.defaultbranch')?.at(-1)
@@ -66,7 +66,7 @@ export async function readUnrecordedDefaultBranchViaExec(exec: GitExec): Promise
     ref.replace(/[*?[\]\\]/g, '\\$&').replace(/^(refs\/\w+)s\//, '$1[s]/')
   )
   const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...patterns])
-  const present = new Set(Array.from(iterateProcessOutputLines(stdout), (line) => line.trim()))
+  const present = new Set(iterateProcessOutputLines(stdout))
   const found = candidates.find((ref) => present.has(ref))
   return found?.replace(/^refs\/remotes\//, '') ?? null
 }
