@@ -38,6 +38,7 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { structuredAgentSessionHandingOver } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handing-over'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { subscribeTurnContextFeeds } from '../../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
 import { deliver, type BotChatSender } from '../chats/bot-chat-delivery'
@@ -243,6 +244,9 @@ async function setupWiredBotChat(options?: {
   ): Promise<void> => {
     turnSeq += 1
     const turnId = `turn-${turnSeq}`
+    // The scripted dispatch starts before the host offers the message and records its context.
+    const handover = structuredAgentSessionHandingOver(rig!.journal()).get(sendId)
+    await handover?.input?.finalization.completion
     await rig!.settleAccepted(sendId, turnId)
     rig!
       .providerEvents()
