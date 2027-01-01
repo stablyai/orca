@@ -27420,7 +27420,10 @@
       "modeLatestStatus": "Последнее состояние (рекомендуется)",
       "modeFullTranscript": "Полная история",
       "modeFullCost": "Медленнее и расходует больше лимита тарифа или кредитов API.",
-      "startSessionSentence": "Начать сеанс"
+      "startSessionSentence": "Начать сеанс",
+      "sentShort": "Контекст отправлен агенту {{agent}}",
+      "openWorkspaceNamed": "Открыть {{workspace}}",
+      "openWorkspace": "Открыть"
     },
     "status": {
       "bar": {
@@ -29441,6 +29444,11 @@
       "loading": "Загрузка изменений подмодуля…",
       "empty": "В подмодуле нет изменений",
       "loadFailed": "Не удалось загрузить изменения подмодуля"
+    },
+    "detachedHead": {
+      "sidebarLabel": "Отсоединённый HEAD @ {{head}}",
+      "label": "Отсоединённый HEAD · {{head}}",
+      "tooltip": "Отсоединённый HEAD на {{head}}"
     },
     "branchPicker": {
       "switch": "Сменить ветку: {{branch}}",
@@ -37792,6 +37800,42 @@
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
       "agentCopies_few": "{{agents}} хранят свои копии чатов.",
       "copiesLeft": "Некоторые чаты, возможно, остались в {{agents}}."
+    },
+    "wish": {
+      "you": "вы",
+      "working": "{{name}} работает над этим",
+      "saving": "Orca пока не может определить, сохранено ли это",
+      "approvedBy": "Одобрено: {{name}}",
+      "declinedBy": "Отклонено: {{name}}",
+      "both": "Оба варианта, {{bot}} их объединит",
+      "unchangedLines": "Показать строки без изменений: {{count}}",
+      "soul": "Личность",
+      "memory": "Память",
+      "listConflict": "Конфликт ({{file}}): {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Внести это изменение?",
+      "askChange": "Изменить эту строку?",
+      "askRemember": "Запомнить это?",
+      "askForget": "Забыть это?",
+      "askAdd": "Добавить эту строку?",
+      "askRemove": "Удалить эту строку?",
+      "somebody": "кто-то",
+      "approve": "Одобрить",
+      "decline": "Отклонить",
+      "wantedBy": "По запросу: {{name}}",
+      "there": "Это уже сохранено.",
+      "close": "Закрыть",
+      "unread": "Сейчас не удаётся прочитать {{file}}.",
+      "lineGone": "С тех пор эта строка была изменена или удалена.",
+      "askGone": "Что нужно сделать?",
+      "todayFor": "{{file}} сегодня, одобрено для {{name}}",
+      "conflict": "Предложение {{name}} конфликтует с более новым изменением {{other}}.",
+      "original": "Исходная строка",
+      "askConflict": "Какую версию оставить?",
+      "theirs": "Версия {{name}}",
+      "wordsGo": "Текст «{{words}}» от {{name}} исчезнет.",
+      "today": "Сегодняшняя строка",
+      "declines": "Пожелание {{name}} будет отклонено."
     }
   },
   "plugins": {
@@ -38181,6 +38225,15 @@
     "loading": "Загрузка…",
     "choose": "Выбрать…",
     "automaticHelp": "Обновлять поддерживаемые CLI между сеансами",
+    "automaticDefaultHelp": "Обновляет Claude Code. Выберите ещё раз, чтобы добавить другие.",
+    "autoHelpLabel": "Об автообновлении CLI агентов",
+    "autoHelpTitle": "Что охватывает «Автообновление»",
+    "autoHelpScope": "Выполняется между сессиями в macOS и Linux, в том числе на сопряжённых серверах.",
+    "autoHelpDefaultLabel": "По умолчанию",
+    "autoHelpDefaultBody": "Нативные установки Claude Code.",
+    "autoHelpExplicitLabel": "После выбора «Автообновление»",
+    "autoHelpExplicitBody": "Также включает проверенные установки OpenCode 2, пакеты приложения Claude Code для macOS и Codex, установленный через npm в ~/.local на Mac с чипом Apple.",
+    "autoHelpManualNote": "Другие CLI, другие установки через менеджеры пакетов и установки в Windows обновляются вручную.",
     "automaticOnceChosen": "Чтобы обновлять автоматически, снова выберите «{{mode}}» в настройках: {{clis}}",
     "veto": "Автообновление недоступно: {{host}}",
     "saved": "Сохранено",

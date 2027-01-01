@@ -425,7 +425,6 @@ function BotItemGroup({
                 backUid={backItem?.uid ?? null}
                 onBackFocused={backFocused}
                 disabled={offline}
-                recoverFocus={searching}
                 searchArrows={searching}
               />
               {!searching ? (
