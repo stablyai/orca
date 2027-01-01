@@ -28,6 +28,20 @@ type CodexPendingRequest = {
   onReply?: (result?: unknown) => void
 }
 
+function codexReplyError(method: string, error: Record<string, unknown>): Error {
+  const message = typeof error.message === 'string' ? error.message : undefined
+  const detail = message ?? 'unknown error'
+  return isCodexMethodNotFoundError(error)
+    ? new CodexAppServerUnsupportedError(`codex app-server does not support ${method}: ${detail}`)
+    : new CodexAppServerRequestError(
+        method,
+        typeof error.code === 'number' ? error.code : null,
+        `codex app-server ${method} failed: ${detail}`,
+        message,
+        error.data
+      )
+}
+
 export function createCodexAppServerRecordDispatcher(input: {
   handlers: CodexAppServerConnectionHandlers
   writeResponse: (payload: Record<string, unknown>) => void
@@ -69,6 +83,44 @@ export function createCodexAppServerRecordDispatcher(input: {
     pending.clear()
   }
 
+  const settleWithReply = (waiter: CodexPendingRequest, message: Record<string, unknown>): void => {
+    const { error } = message
+    if (!isPlainRecord(error)) {
+      waiter.onReply?.(message.result)
+      waiter.resolve(message.result)
+      return
+    }
+    waiter.onReply?.(undefined)
+    // The daemon relay dropped this reply for size: the same failure as an unrelayed one.
+    const oversized = readOversizedResponse(error)
+    if (oversized) {
+      input.handlers.onUnhandledFrame?.('frame:oversized-response', {
+        reason: 'record-too-large',
+        ...oversized,
+        id: message.id,
+        method: waiter.method
+      })
+      waiter.reject(
+        new CodexAppServerFrameSizeError(waiter.method, oversized.observedBytes, oversized.maxBytes)
+      )
+      return
+    }
+    waiter.reject(codexReplyError(waiter.method, error))
+  }
+
+  /** Late/unmatched replies belong in diagnostics; no waiting call can interpret them. */
+  const warnOfUnawaitedReply = (id: number, error: unknown): void => {
+    const timedOutMethod = timedOutMethods.get(id)
+    timedOutMethods.delete(id)
+    const detail = isPlainRecord(error) ? error.message : undefined
+    console.warn(
+      timedOutMethod
+        ? `[codex-app-server] late reply to ${timedOutMethod} after timeout (id ${id})`
+        : `[codex-app-server] reply with no waiting request (id ${id})`,
+      ...(typeof detail === 'string' ? [detail] : [])
+    )
+  }
+
   const dispatch = (message: Record<string, unknown>): void => {
     const hasMethod = typeof message.method === 'string'
     const hasId = typeof message.id === 'number' || typeof message.id === 'string'
@@ -89,60 +141,34 @@ export function createCodexAppServerRecordDispatcher(input: {
       return
     }
     const waiter = pending.get(message.id)
-    if (!waiter && answersPreviousApp(message.id)) {
-      return
+    if (waiter) {
+      pending.delete(message.id)
+      clearTimeout(waiter.timer)
+      settleWithReply(waiter, message)
+    } else if (!answersPreviousApp(message.id)) {
+      warnOfUnawaitedReply(message.id, message.error)
     }
-    if (!waiter) {
-      // Late/unmatched replies belong in diagnostics; no waiting call can interpret them.
-      const timedOutMethod = timedOutMethods.get(message.id)
-      timedOutMethods.delete(message.id)
-      const error = isPlainRecord(message.error) ? message.error.message : undefined
-      console.warn(
-        timedOutMethod
-          ? `[codex-app-server] late reply to ${timedOutMethod} after timeout (id ${message.id})`
-          : `[codex-app-server] reply with no waiting request (id ${message.id})`,
-        ...(typeof error === 'string' ? [error] : [])
-      )
-      return
+  }
+
+  /** False when no request ever had this id, so nothing can take the blame alone. */
+  const settleOversizedReply = (
+    id: number,
+    { observedBytes, maxLineBytes }: NdjsonRejectedRecord & { kind: 'line-too-long' }
+  ): boolean => {
+    const waiter = pending.get(id)
+    if (waiter) {
+      pending.delete(id)
+      clearTimeout(waiter.timer)
+      waiter.onReply?.()
+      waiter.reject(new CodexAppServerFrameSizeError(waiter.method, observedBytes, maxLineBytes))
+      return true
     }
-    pending.delete(message.id)
-    clearTimeout(waiter.timer)
-    const error = message.error
-    waiter.onReply?.(isPlainRecord(error) ? undefined : message.result)
-    if (isPlainRecord(error)) {
-      const detail = typeof error.message === 'string' ? error.message : 'unknown error'
-      // The daemon relay dropped this reply for size: the same failure as an unrelayed one.
-      const oversized = readOversizedResponse(error)
-      if (oversized) {
-        input.handlers.onUnhandledFrame?.('frame:oversized-response', {
-          reason: 'record-too-large',
-          ...oversized,
-          id: message.id,
-          method: waiter.method
-        })
-      }
-      waiter.reject(
-        oversized
-          ? new CodexAppServerFrameSizeError(
-              waiter.method,
-              oversized.observedBytes,
-              oversized.maxBytes
-            )
-          : isCodexMethodNotFoundError(error)
-            ? new CodexAppServerUnsupportedError(
-                `codex app-server does not support ${waiter.method}: ${detail}`
-              )
-            : new CodexAppServerRequestError(
-                waiter.method,
-                typeof error.code === 'number' ? error.code : null,
-                `codex app-server ${waiter.method} failed: ${detail}`,
-                typeof error.message === 'string' ? error.message : undefined,
-                error.data
-              )
-      )
-      return
+    if (id <= highestIssued || answersPreviousApp(id)) {
+      // Ids only grow, so this answers a timed-out or previous app's request; dropped like any late reply.
+      timedOutMethods.delete(id)
+      return true
     }
-    waiter.resolve(message.result)
+    return false
   }
 
   const rejectOversized = (rejected: NdjsonRejectedRecord & { kind: 'line-too-long' }): void => {
@@ -159,28 +185,11 @@ export function createCodexAppServerRecordDispatcher(input: {
       ...('method' in classification ? { method: classification.method } : {})
     }
     if (classification.kind === 'response') {
-      const waiter = pending.get(classification.id)
-      if (waiter) {
-        pending.delete(classification.id)
-        clearTimeout(waiter.timer)
-        waiter.onReply?.()
-        waiter.reject(
-          new CodexAppServerFrameSizeError(
-            waiter.method,
-            rejected.observedBytes,
-            rejected.maxLineBytes
-          )
-        )
-      } else if (classification.id <= highestIssued || answersPreviousApp(classification.id)) {
-        // Ids only grow, so this answers a timed-out or previous app's request; dropped like any late reply.
-        timedOutMethods.delete(classification.id)
-      } else {
-        // No request ever had this id, so nothing can take the blame alone.
-        input.handlers.onUnhandledFrame?.('frame:oversized-response', payload)
-        input.onProtocolFailure(oversizedLineError(rejected))
-        return
-      }
+      const expected = settleOversizedReply(classification.id, rejected)
       input.handlers.onUnhandledFrame?.('frame:oversized-response', payload)
+      if (!expected) {
+        input.onProtocolFailure(oversizedLineError(rejected))
+      }
       return
     }
     if (classification.kind === 'server-request') {
