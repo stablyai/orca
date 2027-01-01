@@ -45,6 +45,8 @@ export function RowHoverControls({
           className={cn(
             'pointer-events-none flex items-center [grid-area:1/1] transition-opacity duration-150',
             'group-hover/compact-agent-row:opacity-0 group-data-[state=open]/thread-hover:opacity-0 group-has-focus-visible/thread-done:opacity-0',
+            // Narrow compact agent rows keep the time and offer Done in the context menu.
+            '@max-[12rem]/compact-agent:opacity-100!',
             hoverOnly ? 'max-w-full min-w-0' : '[@media(hover:none)]:opacity-0',
             held && 'opacity-0'
           )}
@@ -56,6 +58,7 @@ export function RowHoverControls({
         className={cn(
           // Its row lets clicks through everywhere else.
           '-me-[3px] inline-flex items-center gap-1.5 [grid-area:1/1] transition-opacity duration-150',
+          '@max-[12rem]/compact-agent:hidden',
           // Unseen, it must not take a tap.
           hoverOnly
             ? 'pointer-events-none opacity-0 group-hover/compact-agent-row:pointer-events-auto'
