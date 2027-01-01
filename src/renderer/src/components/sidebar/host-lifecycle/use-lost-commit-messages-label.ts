@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 import { countCommitMessagesOfRemovedHost } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
@@ -36,7 +37,7 @@ function listedWorkspaceIds(
     // Removal also clears workspaces known only from a saved session or open tabs.
     ...[
       ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey),
-      ...Object.keys(state.tabsByWorktree)
+      ...ownWorkspaceKeys(state.tabsByWorktree)
     ].map((key) => {
       const scope = parseWorkspaceKey(key)
       return scope?.type === 'worktree' ? scope.worktreeId : key
