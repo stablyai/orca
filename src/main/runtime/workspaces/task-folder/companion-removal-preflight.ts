@@ -1,4 +1,4 @@
-import { lstat, stat } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
@@ -7,6 +7,9 @@ import {
   SUBMODULE_REMOVAL_REFUSAL
 } from '#shared/worktree/removal/removal'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
+import { canonicalizeLocalPath } from '../../../git/worktrees/catalog/created-worktree-disk-probe'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { isWorktreePathDescendant } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import {
@@ -73,6 +76,37 @@ export async function assertCompanionSubmodulesSafe(
   }
 }
 
+/** Git deletes a worktree inside an ignored folder of this checkout without a word, forced or not. */
+export async function assertNoWorktreeInsideCompanion({
+  checkoutPath,
+  displayName,
+  sourcePath
+}: TaskFolderMemberCheckout): Promise<void> {
+  const wslDistro = parseWslUncPath(sourcePath)?.distro
+  const root = await realpath(checkoutPath)
+  const worktrees = await listWorktreesStrict(sourcePath, {
+    ...(wslDistro ? { wslDistro } : {}),
+    includeCreatePreparations: true
+  })
+  for (const { path: nested } of worktrees) {
+    // Through a link the worktree can lie elsewhere, and then this delete does not touch it.
+    const location = await realpath(nested).catch(async (error: unknown) => {
+      const code = getErrorCode(error)
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return undefined
+      }
+      // One that cannot be read still counts by the folder it is in.
+      const parent = await canonicalizeLocalPath(path.dirname(nested))
+      return path.join(parent, path.basename(nested))
+    })
+    if (location && isWorktreePathDescendant(location, root)) {
+      throw new CheckoutIdentityRefusal(
+        `${displayName} contains another worktree at ${nested}. Move or remove it with Git, then delete the workspace again.`
+      )
+    }
+  }
+}
+
 export async function assertCompanionMembersCleanForRemoval(request: {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
@@ -107,10 +141,14 @@ export async function assertCompanionMembersCleanForRemoval(request: {
       }
       throw error
     }
+    const present = await pathExists(member.checkoutPath)
+    if (present) {
+      await assertNoWorktreeInsideCompanion(member)
+    }
     if (args.force && !args.checkForcedChanges) {
       continue
     }
-    if (!(await pathExists(member.checkoutPath))) {
+    if (!present) {
       // A forced delete of a missing checkout loses nothing.
       if (!args.force && !(await isTaskFolderMemberDeleted(member, args))) {
         unreadableMembers.push(member.displayName)
