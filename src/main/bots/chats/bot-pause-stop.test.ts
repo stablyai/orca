@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -46,7 +47,7 @@ async function pausableChat() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pausing reads only the bots, the workers and the mail redrive.
   const runtime = {
     parts: {
-      bots: { records: { enabled: () => true, list: () => [bot] } },
+      bots: { records: { departures: NO_MOVING_BOTS, enabled: () => true, list: () => [bot] } },
       orchestration: { getOrchestrationDb: () => db },
       mail: { structuredSessionMail: { redrive: () => {} } }
     }
@@ -140,7 +141,9 @@ async function pausableSeat() {
   const seat = group.members[0].sessionId
   const redrive = vi.fn()
   const { groups, store } = setup({
-    bots: { records: { enabled: () => true, list: () => [bot, other] } },
+    bots: {
+      records: { departures: NO_MOVING_BOTS, enabled: () => true, list: () => [bot, other] }
+    },
     parts: { mail: { structuredSessionMail: { redrive } } }
   })
   store.put(group)

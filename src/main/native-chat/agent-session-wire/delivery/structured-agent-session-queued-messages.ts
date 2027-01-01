@@ -33,7 +33,7 @@ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session
 
 type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
-  chatPaused?: (sessionId: string) => boolean
+  chatPaused?: (sessionId: string) => boolean | 'leaving'
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
@@ -120,7 +120,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
   /** One that can't be read now goes on to the claim, which asks again and retries. */
   private knownPaused(sessionId: string): boolean {
     try {
-      return this.deps.chatPaused?.(sessionId) === true
+      return Boolean(this.deps.chatPaused?.(sessionId))
     } catch {
       return false
     }

@@ -105,7 +105,7 @@ export class ConnectorDeliveryAcks {
     const held = (delivery: { deliveryId: string; conversation: ConnectorConversation }) =>
       this.active.has(delivery.deliveryId) ||
       seam.receipts.known(delivery.conversation, delivery.deliveryId)
-    for (const unit of connectorDeliveryUnits(raws, held)) {
+    for (const unit of connectorDeliveryUnits(this.ready(raws, msLeft, outbox), held)) {
       if ('raw' in unit) {
         this.deliver(unit.raw, msLeft, outbox)
         continue
@@ -118,6 +118,28 @@ export class ConnectorDeliveryAcks {
         this.track(dispatched)
       }
     }
+  }
+
+  /** Those for no bot that is being moved. The others are delivered once their bot surely stays, and are not
+   *  confirmed where it went: the cloud hands them out there. */
+  private ready(...[raws, ...rest]: Parameters<ConnectorDeliveryAcks['deliverAll']>): unknown[] {
+    const held = new Map<Promise<'here' | 'gone'>, unknown[]>()
+    const ready = raws.filter((raw) => {
+      const id = ConnectorDeliveryId.safeParse(raw).data?.deliveryId
+      const decided = id && !this.active.has(id) ? this.deps.machine.botDecided?.(raw) : undefined
+      if (decided) {
+        held.set(decided, [...(held.get(decided) ?? []), raw])
+      }
+      return !decided
+    })
+    for (const [decided, waited] of held) {
+      void decided.then((where) => {
+        if (where === 'here' && !this.deps.signal.aborted) {
+          this.deliverAll(waited, ...rest)
+        }
+      })
+    }
+    return ready
   }
 
   deliver(

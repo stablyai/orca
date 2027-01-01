@@ -1,4 +1,5 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
+import { larkToast } from './lark-card-tap-responses'
 import { join } from 'node:path'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
@@ -125,7 +126,10 @@ export class LarkHostService {
       onStopRequested: (...args) => this.bridge.cancelConversation(...args),
       now: deps.now
     })
+    const isMoving = (appId: string) =>
+      Boolean(deps.movingAway?.(this.appsCache.get(appId)?.botId ?? ''))
     this.wsManager = new LarkWsManager({
+      isMoving,
       stateStore: this.stateStore,
       isEnabled: this.isEnabled,
       now: deps.now,
@@ -141,7 +145,10 @@ export class LarkHostService {
           this.deps.onStateChanged?.()
         },
         onMessage: (event) => this.router.handleMessage(event),
-        onCardAction: (event) => this.router.handleCardAction(event),
+        onCardAction: (event) =>
+          isMoving(event.appId)
+            ? larkToast('warning', 'This bot is moving to another computer. Try again in a moment.')
+            : this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }
     })
@@ -271,6 +278,15 @@ export class LarkHostService {
       }
     })
     this.deps.onStateChanged?.()
+  }
+
+  /** The bot went to another computer: nothing is read from its chats here any more. */
+  leaveBot(botId: string): void {
+    for (const app of this.appsCache.values()) {
+      if (app.botId === botId) {
+        this.teardownAppMemory(app.appId)
+      }
+    }
   }
 
   async forgetBot(botId: string): Promise<string[]> {

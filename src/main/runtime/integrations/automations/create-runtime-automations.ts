@@ -22,6 +22,13 @@ export function createRuntimeAutomations(deps: AutomationDeps): {
     store,
     notifyAutomationsChanged: (payload) =>
       deps.events.workspaceChanges.notifyAutomationsChanged(payload),
+    untilBotStays: async (automationId) => {
+      const botId = store?.listAutomations().find(({ id }) => id === automationId)?.bot?.botId
+      const { records } = deps.host.service.parts.bots
+      if (botId && (await records.departures.decided(botId)) === 'gone') {
+        throw new Error('bot_not_found')
+      }
+    },
     servesWithoutWindow: () => deps.window.graphAuthority.servesHeadless
   })
   return { automationController, automations }

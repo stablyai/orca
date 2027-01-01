@@ -34,11 +34,14 @@ import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import type { UpdateBotFn } from './telegram-setup-service'
 import { defaultTelegramStatePath, TelegramStateStore } from './telegram-state-store'
+import type { MovingAway } from '../bots/move/bot-move-intake'
+import { abortableDelay } from './telegram-abortable-delay'
 import { telegramConnectorOn } from './telegram-switch'
 
 export type TelegramHostServiceDeps = {
   userDataPath: string
   getBots: () => readonly Bot[]
+  movingAway?: MovingAway
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
@@ -120,6 +123,16 @@ export class TelegramHostService {
       },
       onUpdate: async ({ telegramBotId }, received, signal) => {
         const cred = this.botsCache.get(telegramBotId)
+        // Not confirmed while its bot is being moved: where that went, the other computer reads it.
+        while (cred && !signal.aborted && this.deps.movingAway?.(cred.botId) === 'leaving') {
+          await abortableDelay(500, signal)
+        }
+        if (cred && this.deps.movingAway?.(cred.botId) === 'gone') {
+          this.leaveBot(cred.botId)
+        }
+        if (signal.aborted) {
+          return
+        }
         const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
         if (!cred || !update) {
           return
@@ -342,6 +355,16 @@ export class TelegramHostService {
       await this.stateStore.purgeBot(telegramBotId).catch(() => {})
     })
     this.deps.onStateChanged?.()
+  }
+
+  /** The bot went to another computer: nothing is read from its chats here any more. */
+  leaveBot(botId: string): void {
+    for (const { telegramBotId, botId: owner } of this.botsCache.values()) {
+      if (owner === botId) {
+        void this.poller.stopBot(telegramBotId)
+        ;[this.clients, this.retries, this.botsCache].forEach((m) => m.delete(telegramBotId))
+      }
+    }
   }
 
   async forgetBot(botId: string): Promise<void> {

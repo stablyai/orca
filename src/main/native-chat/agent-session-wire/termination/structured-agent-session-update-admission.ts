@@ -40,7 +40,16 @@ export function assertChatNotPaused(
   sessionId: string,
   founding?: AgentSessionConversationView
 ): void {
-  if (context.deps.chatPaused?.(sessionId, founding)) {
+  const paused = context.deps.chatPaused?.(sessionId, founding)
+  if (paused === 'leaving') {
+    throw new AgentSessionRefusalError(
+      refuseUnclassified(
+        'execution_owner_reconciling',
+        'This bot is moving to another computer. Try again in a moment.'
+      )
+    )
+  }
+  if (paused) {
     throw agentSessionRefusalError(
       'agent_session_operation_invalid',
       { reason: 'botPaused' },

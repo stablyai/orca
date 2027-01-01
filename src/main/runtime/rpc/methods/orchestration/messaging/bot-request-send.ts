@@ -7,6 +7,8 @@ import type {
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import type { Bot } from '#shared/bot-types'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import {
   failureHeldChat,
@@ -79,6 +81,7 @@ export async function sendToBot(
   if (!found) {
     return null
   }
+  await untilBotStays(runtime, found.bot)
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   await loadGroupMember(runtime, receiving.chat)
@@ -106,6 +109,31 @@ export async function sendToBot(
     ...(mail.holdNudge ? { held } : {})
   })
   return { receipt, nudge: () => held.splice(0).forEach((nudge) => nudge()) }
+}
+
+/** Within the time a command waits for its answer. A move takes seconds, unless a computer went away. */
+const MOVE_WAIT_MS = 60_000
+
+/** Mail for a bot that is being moved waits until that is decided, and calls nothing off. */
+export async function untilBotStays(
+  runtime: RpcContext['runtime'],
+  { id, name }: Pick<Bot, 'id' | 'name'>
+): Promise<void> {
+  const decided = runtime.parts.bots.records.departures.decided(id)
+  const where =
+    decided && (await Promise.race([decided, delay(MOVE_WAIT_MS, 'moving', { ref: false })]))
+  if (where === 'gone') {
+    throw new OrchestrationError(
+      'bot_not_found',
+      `${name} has moved to another computer. Nothing was sent.`
+    )
+  }
+  if (where === 'moving') {
+    throw new OrchestrationError(
+      'runtime_unavailable',
+      `${name} is moving to another computer. Nothing was sent. Send it again in a minute.`
+    )
+  }
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */

@@ -54,6 +54,8 @@ describe('connect Telegram with a pasted token', () => {
   let logged: string[]
   let nextUpdate = 1
   let failRecordWrites = 0
+  let move: 'leaving' | 'gone' | undefined
+  let askedForMove = 0
   let pendingSettings: Promise<unknown>[]
   let trackedFetch: typeof fetch
 
@@ -109,6 +111,8 @@ describe('connect Telegram with a pasted token', () => {
     logged = []
     nextUpdate = 1
     failRecordWrites = 0
+    move = undefined
+    askedForMove = 0
     pendingSettings = []
     trackedFetch = (input, init) => {
       const p = fetch(input, init)
@@ -145,6 +149,10 @@ describe('connect Telegram with a pasted token', () => {
     host = new TelegramHostService({
       userDataPath: dir,
       getBots: () => bots,
+      movingAway: () => {
+        askedForMove += 1
+        return move
+      },
       seam: () => seam,
       host: () => ({}),
       replyJournal: () => null,
@@ -167,6 +175,38 @@ describe('connect Telegram with a pasted token', () => {
     await rm(dir, { recursive: true, force: true })
     vi.restoreAllMocks()
   })
+
+  // A message that Telegram holds for confirmed is never read by the other computer.
+  it.each(['gone', undefined] as const)(
+    'does not confirm what comes while its bot is being moved (then: %s)',
+    async (ends) => {
+      fake.registerBot(TOKEN, WREN_INFO)
+      const res = await connect()
+      if (!res.ok || res.value.status !== 'pending') {
+        throw new Error('expected the bot to wait for its pair code')
+      }
+      await handled(dm(7001, 'Ada', res.value.code))
+      const confirmed = (id: number) =>
+        fake.recordedCalls.some((c) => c.method === 'getUpdates' && Number(c.body.offset) > id)
+      move = 'leaving'
+      const id = dm(7001, 'Ada', 'Check the build')
+      const before = askedForMove
+      // It has the message, and still waits with it when it asks again.
+      await vi.waitFor(() => expect(askedForMove).toBeGreaterThan(before + 1), { timeout: 5_000 })
+      expect([confirmed(id), turns]).toEqual([false, []])
+      move = ends
+      if (ends === 'gone') {
+        await vi.waitFor(() => expect(host.listBotStatuses()).toEqual([]))
+        await host.poller.stopAll()
+        expect([confirmed(id), turns]).toEqual([false, []])
+        // Its login stays saved here.
+        expect(await host.credentialStore.listBots()).toHaveLength(1)
+      } else {
+        await handled(id)
+        expect(turns).toMatchObject([{ asker: '7001' }])
+      }
+    }
+  )
 
   it('polls at once, answers no one, and makes the sender of the code the only one who can ask', async () => {
     fake.registerBot(TOKEN, WREN_INFO)

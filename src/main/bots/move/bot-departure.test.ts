@@ -239,7 +239,9 @@ describe('a bot that moves away', () => {
     await departures.open(id)
     await isKept()
     cloud.state = 'taken'
+    const outside = departures.decided(id)
     expect(await departures.hear(id)).toBe('gone')
+    expect([await outside, departures.decided(id)]).toEqual(['gone', undefined])
     await isKept()
   })
 
@@ -480,6 +482,7 @@ describe('a bot that moves away', () => {
   it('stays at rest until the cloud itself says that the move is off', async () => {
     const { departures, id, cloud, ended, here, again, bots } = await locked()
     await departures.open(id)
+    const outside = departures.decided(id)
     const off = departures.callOff(id)
     const asked = async () => {
       await vi.waitFor(() => expect(again).toHaveLength(1))
@@ -499,6 +502,7 @@ describe('a bot that moves away', () => {
     cloud.refusal = undefined
     again.shift()!()
     expect(await off).toBe('here')
+    expect(await outside).toBe('here')
     expect([here(), ended, cloud.state]).toEqual([[id], ['cancelled'], 'cancelled'])
     // One that can't open it at all never will: the bot isn't away for good.
     cloud.state = 'none'

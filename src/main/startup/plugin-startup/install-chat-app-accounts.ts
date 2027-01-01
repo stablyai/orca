@@ -1,3 +1,4 @@
+import { movingAwayIn } from '../../bots/move/bot-move-intake'
 import { isDeepStrictEqual } from 'node:util'
 import { isBotHandoverSuppressed } from '../../bots/runs/bot-side-chat-handover'
 import { botPluginAccounts } from '#shared/bot-types'
@@ -41,6 +42,7 @@ export function installChatAppAccounts(
         await persistBotStore(store)
       },
       bot: (botId) => store.getBots().find((bot) => bot.id === botId),
+      movingAway: movingAwayIn(store),
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       journal: async () => {

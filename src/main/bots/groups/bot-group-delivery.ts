@@ -143,6 +143,10 @@ export async function deliverTurn(
     return undefined
   }
   async function submit(context: string, isCurrent: () => boolean): Promise<string | undefined> {
+    const { departures } = groups.runtime.parts.bots.records
+    if ((await departures.decided(turn.botId)) === 'gone') {
+      throw new Error(`${turn.botName} moved to another computer.`)
+    }
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
     const journal = isCurrent() && (await host.journalReads(turn.sessionId))
     if (!journal || (await journal.operationSent(turn.operationId))) {

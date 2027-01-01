@@ -9,6 +9,8 @@ import { packChat } from '../../native-chat/agent-session-journal/forks/chat-mov
 import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { chatPaused } from '../chats/bot-paused-mail'
+import { untilBotStays } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-send'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import {
@@ -107,13 +109,22 @@ it('a move that is called off in the app unlocks the chats of the bot', async ()
     setStructuredAgentSessionHost({
       serialize: async (_id: string, run: () => Promise<unknown>) => run(),
       hasSession: () => false,
+      subscribeTurnCompletions: () => () => {},
       publishConversationName: () => {},
       continueAfterMove: goesOn,
-      reads: { sessionAgent: () => 'claude' },
+      reads: { sessionAgent: () => 'claude', subscribeBackgroundWork: () => () => {} },
       deps: { store: chats, journalDatabase: database }
     } as unknown as StructuredAgentSessionHost)
 
+    // Nothing starts in its chats, and mail for it waits: stored here, it would stay behind.
+    expect(chatPaused(runtime, 'chat-one')).toBe('leaving')
+    let isSent = false
+    const mail = untilBotStays(runtime, bot).then(() => (isSent = true))
+    await new Promise((done) => setImmediate(done))
+    expect(isSent).toBe(false)
     expect(await records.departures.callOff(bot.id)).toBe('here')
+    await mail
+    expect(chatPaused(runtime, 'chat-one')).toBe(false)
     expect(chats.getRecord('chat-one')).not.toBeNull()
     expect(chats.chatMove('chat-one')).toBeUndefined()
     expect(goesOn).toHaveBeenCalledWith('chat-one', null, 'here')

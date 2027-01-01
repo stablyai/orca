@@ -10,7 +10,7 @@ import { stepBotMove } from './bot-move-server'
 
 const ASK_AGAIN_MS = 3_000
 
-type Ended = 'here' | 'gone'
+export type Ended = 'here' | 'gone'
 
 export function botDepartures(
   deps: () => BotControllerDependencies,
@@ -20,6 +20,8 @@ export function botDepartures(
 ) {
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
+  /** What came in for a bot from outside waits here until the move is decided. */
+  const waiting = new Map<string, PromiseWithResolvers<Ended>>()
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
   /** The steps of one bot's move, one at a time. */
@@ -58,14 +60,20 @@ export function botDepartures(
         }
         throw error
       }
+      // Its chat apps stop first, so what waited for it is never confirmed to them.
       if (bot) {
         deps().notifyBotsWritten(true)
+      }
+      if (!row || row.state === 'gone') {
+        waiting.get(botId)?.resolve(row ? 'gone' : 'here')
+        waiting.delete(botId)
       }
     })
 
   const stay = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
     await deps().unlockDepartedChats?.(move)
     await save(botId, undefined)
+    deps().releaseHeldMail?.(botId)
     return 'here'
   }
   /** Tried again at every start until it worked. */
@@ -148,6 +156,15 @@ export function botDepartures(
   return {
     /** The bots that are being moved and are not decided. */
     leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    /** Where the bot is once its move is decided. Undefined for a bot that isn't being moved. */
+    decided: (botId: string): Promise<Ended> | undefined => {
+      if (!deps().getStore()?.parts.bots.getLeavingBots().has(botId)) {
+        return undefined
+      }
+      const wait = waiting.get(botId) ?? Promise.withResolvers<Ended>()
+      waiting.set(botId, wait)
+      return wait.promise
+    },
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
         if (rowOf(move.botId)) {
