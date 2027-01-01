@@ -46,24 +46,38 @@ function destinationVersionOf(entry: BigIntStats, file: BigIntStats): DownloadDe
 export async function inspectDownloadDestination(
   destinationPath: string
 ): Promise<DownloadDestinationVersion | null> {
+  let entry: BigIntStats
   try {
-    const entry = await lstat(destinationPath, { bigint: true })
-    const file = entry.isSymbolicLink() ? await stat(destinationPath, { bigint: true }) : entry
-    if (file.isDirectory()) {
-      throw new Error('Cannot download to a directory')
-    }
-    return destinationVersionOf(entry, file)
+    entry = await lstat(destinationPath, { bigint: true })
   } catch (error) {
     if (isENOENT(error)) {
       return null
     }
     throw error
   }
+  let file: BigIntStats
+  if (entry.isSymbolicLink()) {
+    try {
+      file = await stat(destinationPath, { bigint: true })
+    } catch (error) {
+      if (isENOENT(error)) {
+        throw new Error('Cannot download to a dangling symlink')
+      }
+      throw error
+    }
+  } else {
+    file = entry
+  }
+  if (file.isDirectory()) {
+    throw new Error('Cannot download to a directory')
+  }
+  return destinationVersionOf(entry, file)
 }
 
 export async function assertDestinationStillUnclaimed(destinationPath: string): Promise<void> {
   try {
-    await stat(destinationPath)
+    // lstat catches dangling symlinks that stat reports as ENOENT.
+    await lstat(destinationPath)
   } catch (error) {
     if (isENOENT(error)) {
       return
@@ -73,14 +87,34 @@ export async function assertDestinationStillUnclaimed(destinationPath: string): 
   throw new Error('Destination file appeared before download completed')
 }
 
-/** Refuses when another save took the name; a volume without hard links can only check first. */
+async function copyWithoutReplacing(
+  from: string,
+  to: string,
+  onExists: () => Error
+): Promise<void> {
+  try {
+    // O_CREAT|O_EXCL copy avoids the check-then-rename overwrite race on volumes without hard links.
+    await copyIntoNewFile(from, to)
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'EEXIST') {
+      throw onExists()
+    }
+    throw error
+  }
+  await cleanupLocalTransferPath(from)
+}
+
+/** Refuses when another save (or dangling symlink) took the name; falls back to exclusive copy without hard links. */
 async function moveWithoutReplacing(from: string, to: string): Promise<void> {
   let linked: boolean
   try {
     linked = await linkWithoutReplacing(from, to)
-  } catch {
-    await assertDestinationStillUnclaimed(to)
-    await rename(from, to)
+  } catch (error) {
+    const code = errnoCodeOrUnknown(error)
+    if (!NO_HARD_LINK_CODES.has(code) || (await lstat(from)).isSymbolicLink()) {
+      throw error
+    }
+    await copyWithoutReplacing(from, to, () => new FileWriteRefusedError())
     return
   }
   if (!linked) {
@@ -96,13 +130,20 @@ export async function promoteDownloadedFile(
 ): Promise<void> {
   if (destinationVersion === null) {
     try {
-      // Unlike rename, link fails when another save took the name first.
+      // Unlike rename, link fails when another save (or dangling symlink) took the name first.
       await link(tempPath, destinationPath)
       await cleanupLocalTransferPath(tempPath)
-    } catch {
-      // The name is taken, or the volume has no hard links.
-      await assertDestinationStillUnclaimed(destinationPath)
-      await rename(tempPath, destinationPath)
+    } catch (error) {
+      const code = errnoCodeOrUnknown(error)
+      const existsError = () =>
+        new Error('Destination file appeared before download completed', { cause: error })
+      if (code === 'EEXIST') {
+        throw existsError()
+      }
+      if (!NO_HARD_LINK_CODES.has(code)) {
+        throw error
+      }
+      await copyWithoutReplacing(tempPath, destinationPath, existsError)
     }
     await showSavedFileInFinder(destinationPath)
     return
