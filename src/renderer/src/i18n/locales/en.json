@@ -536,6 +536,7 @@
       "certificateNameMismatch": "The certificate doesn't match {{value0}}.",
       "certificateDateInvalid": "The certificate for {{value0}} isn't valid at the current date and time.",
       "certificateAuthorityInvalid": "Orca doesn't trust the authority that issued the certificate for {{value0}}.",
+      "certificatePairedServerHint": "This page loads through {{value0}}. A proxy on its network may have replaced the certificate. To load it over this computer's network, open it in a workspace on this computer.",
       "certificateVerificationFailed": "Orca couldn't verify the certificate for {{value0}}.",
       "retry": "Retry",
       "openExternally": "Open Externally",

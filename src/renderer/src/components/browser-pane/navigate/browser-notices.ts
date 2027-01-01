@@ -11,6 +11,7 @@ import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-p
 import {
   BROWSER_LOAD_FAILURE_COPY as COPY,
   formatBrowserLoadFailureText,
+  isDevHostUrl,
   type BrowserLoadFailureCopyId,
   type BrowserLoadFailureDescription
 } from '#shared/browser/navigation/browser-load-failure'
@@ -209,6 +210,25 @@ export function formatLoadFailureDescription(
     )
   }
   return formatLoadFailureNetworkText(loadError, failure).description
+}
+
+/** For a public page that came through the user's own paired server: why the certificate may be unknown here. */
+export function formatPairedServerCertificateHint(
+  loadError: BrowserLoadError,
+  serverLabel: string,
+  t: Translate = translate
+): string | null {
+  if (
+    browserCertificateFailureReason(loadError.code) !== 'authority-invalid' ||
+    isDevHostUrl(loadError.validatedUrl)
+  ) {
+    return null
+  }
+  return t(
+    'browser.loadFailure.certificatePairedServerHint',
+    "This page loads through {{value0}}. A proxy on its network may have replaced the certificate. To load it over this computer's network, open it in a workspace on this computer.",
+    { value0: serverLabel }
+  )
 }
 
 // Each piece whole, with its English as the fallback, so the catalog extractor sees every key.

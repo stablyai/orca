@@ -26591,6 +26591,7 @@
       "certificateNameMismatch": "証明書が {{value0}} と一致しません。",
       "certificateDateInvalid": "{{value0}} の証明書は現在の日時では有効ではありません。",
       "certificateAuthorityInvalid": "Orca は {{value0}} の証明書を発行した認証局を信頼していません。",
+      "certificatePairedServerHint": "このページは {{value0}} を経由して読み込まれます。そのネットワークのプロキシが証明書を置き換えた可能性があります。このコンピュータのネットワークで読み込むには、このコンピュータ上のワークスペースで開いてください。",
       "certificateVerificationFailed": "Orca は {{value0}} の証明書を検証できませんでした。",
       "retry": "再試行",
       "openExternally": "外部で開く",

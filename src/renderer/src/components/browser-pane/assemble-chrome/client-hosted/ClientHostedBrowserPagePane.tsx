@@ -406,6 +406,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
             {initialization.showFailureOverlay ? (
               <ClientHostedBrowserLoadFailure
                 browserTab={browserTab}
+                runtimeEnvironmentId={runtimeEnvironmentId}
                 isActive={isActive}
                 onRetry={() => reload.runReloadTrigger('reload')}
               />

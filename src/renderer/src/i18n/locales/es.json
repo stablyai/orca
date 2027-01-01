@@ -27066,6 +27066,7 @@
       "certificateNameMismatch": "El certificado no coincide con {{value0}}.",
       "certificateDateInvalid": "El certificado de {{value0}} no es válido en la fecha y hora actuales.",
       "certificateAuthorityInvalid": "Orca no confía en la autoridad que emitió el certificado de {{value0}}.",
+      "certificatePairedServerHint": "Esta página se carga a través de {{value0}}. Es posible que un proxy de su red haya reemplazado el certificado. Para cargarla por la red de este equipo, ábrela en un espacio de trabajo de este equipo.",
       "certificateVerificationFailed": "Orca no pudo verificar el certificado de {{value0}}.",
       "retry": "Reintentar",
       "openExternally": "Abrir externamente",

@@ -519,6 +519,7 @@
       "certificateNameMismatch": "憑證與 {{value0}} 不相符。",
       "certificateDateInvalid": "{{value0}} 的憑證在目前日期和時間無效。",
       "certificateAuthorityInvalid": "Orca 不信任簽發 {{value0}} 憑證的機構。",
+      "certificatePairedServerHint": "此頁面透過 {{value0}} 載入。其網路中的代理可能替換了憑證。若要透過這台電腦的網路載入，請在這台電腦上的工作區中開啟。",
       "certificateVerificationFailed": "Orca 無法驗證 {{value0}} 的憑證。",
       "retry": "重試",
       "openExternally": "在外部開啟",

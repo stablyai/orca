@@ -78,6 +78,7 @@
       "certificateNameMismatch": "Le certificat ne correspond pas à {{value0}}.",
       "certificateDateInvalid": "Le certificat de {{value0}} n'est pas valide à la date et à l'heure actuelles.",
       "certificateAuthorityInvalid": "Orca ne fait pas confiance à l'autorité qui a émis le certificat de {{value0}}.",
+      "certificatePairedServerHint": "Cette page se charge via {{value0}}. Un proxy de son réseau a peut-être remplacé le certificat. Pour la charger via le réseau de cet ordinateur, ouvrez-la dans un espace de travail sur cet ordinateur.",
       "certificateVerificationFailed": "Orca n'a pas pu vérifier le certificat de {{value0}}.",
       "retry": "Réessayer",
       "openExternally": "Ouvrir en externe",

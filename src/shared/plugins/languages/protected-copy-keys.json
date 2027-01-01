@@ -1956,6 +1956,7 @@
     "browser.loadFailure.certificateChallengeUnavailable",
     "browser.loadFailure.certificateDateInvalid",
     "browser.loadFailure.certificateNameMismatch",
+    "browser.loadFailure.certificatePairedServerHint",
     "browser.loadFailure.certificateProceedFailed",
     "browser.loadFailure.certificateVerificationFailed",
     "browser.loadFailure.connecting",

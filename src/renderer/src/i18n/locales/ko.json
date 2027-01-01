@@ -26593,6 +26593,7 @@
       "certificateNameMismatch": "인증서가 {{value0}}과(와) 일치하지 않습니다.",
       "certificateDateInvalid": "{{value0}}의 인증서가 현재 날짜와 시간에는 유효하지 않습니다.",
       "certificateAuthorityInvalid": "Orca는 {{value0}}의 인증서를 발급한 인증 기관을 신뢰하지 않습니다.",
+      "certificatePairedServerHint": "이 페이지는 {{value0}}을(를) 거쳐 로드됩니다. 해당 네트워크의 프록시가 인증서를 바꿨을 수 있습니다. 이 컴퓨터의 네트워크로 로드하려면 이 컴퓨터에 있는 워크스페이스에서 여세요.",
       "certificateVerificationFailed": "Orca가 {{value0}}의 인증서를 확인하지 못했습니다.",
       "retry": "다시 시도",
       "openExternally": "외부에서 열기",

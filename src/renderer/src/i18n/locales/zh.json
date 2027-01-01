@@ -26644,6 +26644,7 @@
       "certificateNameMismatch": "证书与 {{value0}} 不匹配",
       "certificateDateInvalid": "{{value0}} 的证书在当前日期和时间无效",
       "certificateAuthorityInvalid": "Orca 不信任签发 {{value0}} 证书的机构",
+      "certificatePairedServerHint": "此页面通过 {{value0}} 加载。其网络中的代理可能替换了证书。要通过此计算机的网络加载，请在此计算机上的工作区中打开",
       "certificateVerificationFailed": "Orca 无法验证 {{value0}} 的证书",
       "retry": "重试",
       "openExternally": "在外部打开",

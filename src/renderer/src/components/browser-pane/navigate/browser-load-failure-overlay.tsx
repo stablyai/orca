@@ -23,6 +23,7 @@ import {
 import {
   formatLoadFailureDescription,
   formatLoadFailureTitle,
+  formatPairedServerCertificateHint,
   isCertificateLoadError
 } from './browser-notices'
 import {
@@ -41,6 +42,8 @@ type BrowserLoadFailureOverlayProps = {
   onProceedCertificate?: (challengeId: string) => Promise<BrowserCertificateProceedResult>
   /** Set for SSH-routed pages: connection failures usually mean the SSH host cannot reach the site. */
   sshRoutedHint?: boolean
+  /** The user's own paired server the page loads through. */
+  pairedServerLabel?: string | null
   /** Set when the page's SSH host carries a persisted "Try anyway": undoes it so the connection check runs again. */
   onRecheckSshRoute?: (() => void) | null
   /** How the page reaches the network; omit when this pane can't tell. */
@@ -94,6 +97,7 @@ export function BrowserLoadFailureOverlay({
   expectedBrowserPageId,
   onProceedCertificate,
   sshRoutedHint,
+  pairedServerLabel,
   onRecheckSshRoute,
   route = null,
   autoRetry
@@ -117,6 +121,9 @@ export function BrowserLoadFailureOverlay({
   const certificateError = isCertificateLoadError(presentationLoadError)
   const failure = describeBrowserLoadFailure(presentationLoadError, route)
   const description = formatLoadFailureDescription(presentationLoadError, failure, sshRoutedHint, t)
+  const pairedServerHint = pairedServerLabel
+    ? formatPairedServerCertificateHint(presentationLoadError, pairedServerLabel, t)
+    : null
   const activeProceedAttempt =
     proceedAttempt?.challengeId === matchingCertificateFailure?.challengeId ? proceedAttempt : null
   const actionsDisabled = activeProceedAttempt?.state === 'submitting'
@@ -230,6 +237,9 @@ export function BrowserLoadFailureOverlay({
             </h2>
             {description ? (
               <p className="mt-2 text-sm text-pretty text-muted-foreground">{description}</p>
+            ) : null}
+            {pairedServerHint ? (
+              <p className="mt-2 text-sm text-pretty text-muted-foreground">{pairedServerHint}</p>
             ) : null}
             {failure.errorName ? (
               <p className="mt-3 font-mono text-xs text-muted-foreground">{failure.errorName}</p>

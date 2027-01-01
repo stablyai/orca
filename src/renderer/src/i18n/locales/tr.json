@@ -522,6 +522,7 @@
       "certificateNameMismatch": "Sertifika {{value0}} ile eşleşmiyor.",
       "certificateDateInvalid": "{{value0}} için sertifika, geçerli tarih ve saatte geçerli değil.",
       "certificateAuthorityInvalid": "Orca, {{value0}} için sertifikayı veren yetkiliye güvenmiyor.",
+      "certificatePairedServerHint": "Bu sayfa {{value0}} üzerinden yükleniyor. Oradaki ağda bulunan bir proxy sertifikayı değiştirmiş olabilir. Sayfayı bu bilgisayarın ağı üzerinden yüklemek için bu bilgisayardaki bir çalışma alanında açın.",
       "certificateVerificationFailed": "Orca, {{value0}} için sertifikayı doğrulayamadı.",
       "retry": "Yeniden dene",
       "openExternally": "Dışarıda Aç",

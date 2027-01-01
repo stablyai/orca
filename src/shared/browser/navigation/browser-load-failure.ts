@@ -140,6 +140,11 @@ function readHost(url: string): { host: string | null; isDevHost: boolean } {
   }
 }
 
+/** Whether the page is on a host a developer runs, where a public site's advice does not apply. */
+export function isDevHostUrl(url: string): boolean {
+  return readHost(url).isDevHost
+}
+
 function classifyKind(
   code: number,
   isDevHost: boolean,

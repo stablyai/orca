@@ -1,9 +1,8 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { Globe, Monitor, Server } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { recomputeOn } from '@/lib/recompute-on'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -12,40 +11,17 @@ import {
   BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID,
   BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
 } from '@/components/settings/navigation/settings-navigation-types'
-import {
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
-import {
-  relayedWslHostOf,
-  subscribeRelayedWslHosts
-} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
-import {
-  EXECUTION_HOST_LABEL_FIELDS,
-  selectExecutionHostDisplayLabel
-} from '@/runtime/hosts/display/execution-host-display-label'
 import {
   useClientHostViewer,
   type ClientHostViewerAnswer
 } from '@/runtime/browser/client-hosting/use-client-host-viewer'
 import type { Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-
-function useRuntimeHostLabel(environmentId: string | null): string | null {
-  const t = useTranslate()
-  const hostId = environmentId === null ? null : toRuntimeExecutionHostId(environmentId)
-  const relayedHost = useSyncExternalStore(subscribeRelayedWslHosts, () => relayedWslHostOf(hostId))
-  return useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
-    // The label reads the relayed hosts' list outside the store.
-    recomputeOn([relayedHost], () =>
-      hostId === null ? null : selectExecutionHostDisplayLabel(state, hostId, { t })
-    )
-  )
-}
+import { useRuntimeHostLabel } from '@/runtime/hosts/display/use-runtime-host-label'
 
 /** Use the shared globe slot to expose egress location because local and remotely routed pages otherwise look identical. */
 function EgressIndicatorButton({

@@ -522,6 +522,7 @@
       "certificateNameMismatch": "Das Zertifikat stimmt nicht mit {{value0}} überein.",
       "certificateDateInvalid": "Das Zertifikat für {{value0}} ist zum aktuellen Datum und zur aktuellen Uhrzeit nicht gültig.",
       "certificateAuthorityInvalid": "Orca vertraut der Zertifizierungsstelle nicht, die das Zertifikat für {{value0}} ausgestellt hat.",
+      "certificatePairedServerHint": "Diese Seite wird über {{value0}} geladen. Ein Proxy im dortigen Netzwerk hat möglicherweise das Zertifikat ersetzt. Um sie über das Netzwerk dieses Computers zu laden, öffne sie in einem Arbeitsbereich auf diesem Computer.",
       "certificateVerificationFailed": "Orca konnte das Zertifikat für {{value0}} nicht überprüfen.",
       "retry": "Erneut versuchen",
       "openExternally": "Extern öffnen",
