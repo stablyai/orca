@@ -21,6 +21,7 @@ describe('masking attachment-store paths', () => {
     expect(mask(`截图在 ${store}/shot.png，请核对合计。`)).toBe('截图在 [image]，请核对合计。')
     expect(mask(`[図](${store}/shot.png)を確認`)).toBe('[図]([image])を確認')
     expect(mask(`见 ${store}/合同，终稿.png。谢谢`)).toBe('见 [image]。谢谢')
+    expect(mask(`见 ${store}/Report（final）`)).toBe('见 [image]')
     expect(mask(`见 ${store}/a.png，/Users/ada/notes.txt`)).toBe('见 [image]')
     expect(mask(`见 ${store}/a.png，%2FUsers%5cada，谢谢`)).toBe('见 [image]')
     expect(mask(`见 ${store}/a.png，ada lee/orca/${STORE}/b.png`)).toBe('见 [image] [image]')

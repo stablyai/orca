@@ -115,7 +115,7 @@ function keptAfterPath(run: string, ahead: string, isQuoted: boolean, mask: stri
       continue
     }
     const name = index === 0 && isQuoted ? undefined : FILE_NAME.exec(line)?.[1]
-    kept += name ? wordsAfterFileName(name, isLast ? ahead : '') : ''
+    kept += name ? wordsAfterFileName(name) : ''
   }
   return kept
 }
@@ -127,27 +127,27 @@ function startsFolderName(ahead: string): boolean {
   return slash > 0 && !BEFORE_ROOT.test(ahead[slash - 1])
 }
 
-/** `text` without the file name it starts with, or '' when it may all be the name: CJK after its last
- *  extension ends it or, without one, a CJK mark, if `restOfLine` has no sign of a longer name. */
-function wordsAfterFileName(text: string, restOfLine: string): string {
+/** `text` without the file name it starts with, which ends where CJK follows its last extension, or ''
+ *  when it may all be the name. */
+function wordsAfterFileName(text: string): string {
   const longest = Buffer.from(text.slice(0, AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES))
     .subarray(0, AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES)
     .toString()
   const extension = [...longest.split(NOT_IN_FILE_NAME, 1)[0].matchAll(EXTENSION)].at(-1)
-  const nameEnd = extension ? extension.index + extension[0].length : 0
-  const cjk = text.slice(nameEnd).search(CJK)
-  let end = nameEnd + cjk
-  if (
-    cjk === -1 ||
-    (!extension && (!PUNCTUATION.test(text[end]) || /\/|\.\d*[a-z]/i.test(restOfLine)))
-  ) {
+  if (!extension) {
     return ''
   }
+  const nameEnd = extension.index + extension[0].length
+  const cjk = text.slice(nameEnd).search(CJK)
+  if (cjk === -1) {
+    return ''
+  }
+  let end = nameEnd + cjk
   const between = Array.from(text.slice(nameEnd, end))
   while (PUNCTUATION.test(between.at(-1) ?? '')) {
     end -= between.pop()?.length ?? 0
   }
-  return end === 0 ? '' : text.slice(end)
+  return text.slice(end)
 }
 
 /** Where the path holding the store folder at `at` begins, no earlier than `floor`: its leftmost
