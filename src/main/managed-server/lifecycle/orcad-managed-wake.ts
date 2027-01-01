@@ -239,7 +239,9 @@ async function startRepairingOnce(
   }
   try {
     return await start()
-  } catch (failure) {
+  } catch (error) {
+    const { nameUnusableNode } = await import('./orcad-unusable-node')
+    const failure = await nameUnusableNode(options, version, error)
     const { repairAlteredOrcadSlot } = await import('./orcad-altered-slot-repair')
     if (!(await repairAlteredOrcadSlot(options, version, failure))) {
       throw failure

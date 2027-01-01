@@ -79,6 +79,7 @@ export async function installOrcadBundle(
       bundledNodeExecutablePath: options.bundledNodeExecutablePath,
       expectedNodeSha256: options.expectedNodeSha256,
       expectedNodeVersion: options.expectedNodeVersion,
+      keepPresentNode: options.keepPresentNode,
       signal: operationSignal,
       ...(options.recordedNodeRuntimeProbe && !options.expectedNodeSha256
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
