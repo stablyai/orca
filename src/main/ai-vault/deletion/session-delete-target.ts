@@ -206,7 +206,7 @@ function sessionDeleteRemovals(args: {
     return [{ path: sessionDir, kind: 'directory', roots: [matchedRoot] }]
   }
 
-  if (agent === 'claude') {
+  if (agent === 'claude' || agent === 'qoder') {
     const sessionId = basename(resolvedPath, extname(resolvedPath))
     // Empty or dot stems would resolve to a project directory containing other sessions.
     if (!sessionId || sessionId === '.' || sessionId === '..') {

@@ -13,6 +13,7 @@ import {
 import { isReadyMobileTerminalSurface } from '../view/mobile-terminal-surface-readiness'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { isClientDisconnectedError } from '../../client/runtime-client-disconnect'
+import { isQoderLaunchAgent } from './qoder-terminal-command-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { ResolveTerminalLaunchScope } from './terminal-workspace-launch-target'
@@ -106,7 +107,11 @@ export class MobileTerminalCreateRuns {
     if (opts.signal?.aborted) {
       throw new Error('client_disconnected')
     }
-    if (opts.clientMutationId && startupCommand.command && startupCommand.launchAgent === 'qoder') {
+    if (
+      opts.clientMutationId &&
+      startupCommand.command &&
+      isQoderLaunchAgent(startupCommand.launchAgent)
+    ) {
       const clientIdentity = opts.clientNavigationId ?? 'local'
       const seed = `${clientIdentity}\0${worktreeId}\0${opts.clientMutationId}`
       // A command-bearing retry must reconcile the owning PTY before delivering the resume again.

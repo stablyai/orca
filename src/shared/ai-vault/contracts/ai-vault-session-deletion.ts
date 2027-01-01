@@ -31,6 +31,7 @@ const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'omp',
   'muse',
   'claude',
+  'qoder',
   'codebuddy',
   'rovo',
   'grok',

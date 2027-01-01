@@ -74,6 +74,15 @@ describe('isQoderComposerReady', () => {
     const rows = [...qoderScreen(SUGGESTION), " 2. No, don't trust and exit"]
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
+
+  it('recognizes the Chinese composer placeholder and vetoes the Chinese trust menu', async () => {
+    expect(isQoderComposerReady(['  输入消息或 @path/to/file'])).toBe(true)
+    const chineseTrustRows = [
+      ...qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键'),
+      ' 2. 不信任并退出'
+    ]
+    expect(await readiness(chineseTrustRows, [7, 4])).toBe(false)
+  })
 })
 
 describe('qoder-composer-prompt paste signal', () => {
