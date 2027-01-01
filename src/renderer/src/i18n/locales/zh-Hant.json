@@ -36593,11 +36593,10 @@
   "agentPicker": {
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
-    "catalogLoadFailed": "無法載入 {{agent}} 模型。",
+    "catalogLoadFailed": "無法載入模型",
     "catalogLoading": "正在載入模型…",
     "catalogSignInToLoad": "請登入 {{agent}} 以載入其模型。",
     "catalogInstallToLoad": "請在此主機上安裝 {{agent}} 以載入其模型。",
-    "catalogNotLoaded": "{{agent}} 模型尚未載入。",
     "retryModels": "重試",
     "catalogEmpty": "{{agent}} 沒有可用模型。",
     "setByArguments": "由引數設定",

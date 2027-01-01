@@ -30918,11 +30918,10 @@
   "agentPicker": {
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",
-    "catalogLoadFailed": "无法加载 {{agent}} 模型",
+    "catalogLoadFailed": "无法加载模型",
     "catalogLoading": "正在加载模型…",
     "catalogSignInToLoad": "登录 {{agent}} 以加载其模型",
     "catalogInstallToLoad": "在此主机上安装 {{agent}} 以加载其模型",
-    "catalogNotLoaded": "{{agent}} 模型尚未加载",
     "retryModels": "重试",
     "catalogEmpty": "{{agent}} 没有可用模型",
     "search": "搜索，例如 Opus 5.5…",

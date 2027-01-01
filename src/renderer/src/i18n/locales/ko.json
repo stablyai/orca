@@ -31020,11 +31020,10 @@
   "agentPicker": {
     "refreshModels": "모델 새로고침",
     "catalogUnsupportedLaunch": "이 호스트에서는 {{agent}} 모델을 사용할 수 없습니다. 현재 선택은 그대로 적용됩니다.",
-    "catalogLoadFailed": "{{agent}} 모델을 불러올 수 없습니다.",
+    "catalogLoadFailed": "모델을 불러올 수 없습니다",
     "catalogLoading": "모델을 불러오는 중…",
     "catalogSignInToLoad": "모델을 불러오려면 {{agent}}에 로그인하세요.",
     "catalogInstallToLoad": "모델을 불러오려면 이 호스트에 {{agent}}을(를) 설치하세요.",
-    "catalogNotLoaded": "{{agent}} 모델이 아직 불러와지지 않았습니다.",
     "retryModels": "다시 시도",
     "catalogEmpty": "{{agent}}에 사용 가능한 모델이 없습니다.",
     "search": "검색, 예: Opus 5.5…",

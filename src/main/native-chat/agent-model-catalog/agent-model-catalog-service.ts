@@ -134,14 +134,15 @@ export function createAgentModelCatalogService(
         params.operation?.deadline ??
         Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
       const initialFp = waits && params.relist ? memoryBinding(params)?.fingerprint : undefined
-      const trackRelist = Boolean(initialFp && deps.store.hasActiveFailure(initialFp))
+      const heldFailure =
+        initialFp && deps.store.hasActiveFailure(initialFp) ? deps.store.failure(initialFp) : null
       const prior =
-        initialFp && trackRelist ? deps.store.observation(initialFp)?.discovered : undefined
+        initialFp && heldFailure ? deps.store.observation(initialFp)?.discovered : undefined
       const startedAt = Date.now()
       let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
       let aborted = false
       const done = (answer: AgentSessionModelCatalogResult) => {
-        if (trackRelist) {
+        if (heldFailure) {
           const fp = memoryBinding(params)?.fingerprint
           const entry = fp ? deps.store.observation(fp) : null
           const failed = !!fp && deps.store.hasActiveFailure(fp)
@@ -160,7 +161,11 @@ export function createAgentModelCatalogService(
                   : answer.unavailable
                     ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
                     : 'failed'
-          track('model_catalog_relist', { agent_kind: tuiAgentToAgentKind(params.agent), outcome })
+          track('model_catalog_relist', {
+            agent_kind: tuiAgentToAgentKind(params.agent),
+            outcome,
+            after_timeout: Boolean(heldFailure.timedOut)
+          })
         }
         return answer
       }

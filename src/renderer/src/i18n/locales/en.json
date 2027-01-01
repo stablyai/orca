@@ -31504,11 +31504,10 @@
   "agentPicker": {
     "refreshModels": "Refresh models",
     "catalogUnsupportedLaunch": "{{agent}} models are unavailable on this host. Your current choices still apply.",
-    "catalogLoadFailed": "Could not load {{agent}} models.",
+    "catalogLoadFailed": "Could not load models",
     "catalogLoading": "Loading models…",
     "catalogSignInToLoad": "Sign in to {{agent}} to load its models.",
     "catalogInstallToLoad": "Install {{agent}} on this host to load its models.",
-    "catalogNotLoaded": "{{agent}} models have not loaded.",
     "retryModels": "Retry",
     "catalogEmpty": "{{agent}} has no available models.",
     "workspaceStartupFailed": "Could not start {{agent}}. Check Arguments in this setup and try again.",

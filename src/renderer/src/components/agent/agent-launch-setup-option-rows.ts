@@ -255,9 +255,7 @@ export function agentLaunchSetupCatalogState(
     !settled || unsupported
       ? null
       : entry.catalogRead === 'failed'
-        ? t('agentPicker.catalogLoadFailed', 'Could not load {{agent}} models.', {
-            agent: entry.label
-          })
+        ? t('agentPicker.catalogLoadFailed', 'Could not load models')
         : entry.catalog.unavailable?.reason === 'notSignedIn'
           ? t('agentPicker.catalogSignInToLoad', 'Sign in to {{agent}} to load its models.', {
               agent: entry.label
@@ -271,9 +269,7 @@ export function agentLaunchSetupCatalogState(
             : entry.catalog.unavailable ||
                 ((entry.catalog.origin === 'unknown' || entry.catalog.listingInProgress) &&
                   !hasModels)
-              ? t('agentPicker.catalogNotLoaded', '{{agent}} models have not loaded.', {
-                  agent: entry.label
-                })
+              ? t('agentPicker.catalogLoadFailed', 'Could not load models')
               : null
   const commandRefused =
     surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'

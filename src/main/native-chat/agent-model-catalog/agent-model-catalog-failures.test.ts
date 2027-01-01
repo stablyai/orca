@@ -60,6 +60,7 @@ function runListing(
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   setActiveSink(null)
 })
@@ -217,9 +218,9 @@ describe('model_catalog_relist regressions', () => {
 
       expect(runs).toBe(5)
       expect(events).toEqual([
-        { agent_kind: 'antigravity', outcome: 'not_signed_in' },
-        { agent_kind: 'antigravity', outcome: 'cli_missing' },
-        { agent_kind: 'antigravity', outcome: 'succeeded' }
+        { agent_kind: 'antigravity', outcome: 'not_signed_in', after_timeout: false },
+        { agent_kind: 'antigravity', outcome: 'cli_missing', after_timeout: false },
+        { agent_kind: 'antigravity', outcome: 'succeeded', after_timeout: false }
       ])
     } finally {
       await service.stop()
@@ -300,13 +301,60 @@ describe('model_catalog_relist regressions', () => {
       })
 
       expect(events).toEqual([
-        { agent_kind: 'codex', outcome: 'failed' },
-        { agent_kind: 'codex', outcome: 'unfinished' },
-        { agent_kind: 'opencode', outcome: 'succeeded' },
-        { agent_kind: 'claude-code', outcome: 'unfinished' }
+        { agent_kind: 'codex', outcome: 'failed', after_timeout: false },
+        { agent_kind: 'codex', outcome: 'unfinished', after_timeout: false },
+        { agent_kind: 'opencode', outcome: 'succeeded', after_timeout: false },
+        { agent_kind: 'claude-code', outcome: 'unfinished', after_timeout: false }
       ])
     } finally {
       lateFinish.resolve()
+      await service.stop()
+    }
+  })
+
+  it('ends a hung listing at 60 s, aborts its signal, and lets Retry start a new listing with after_timeout telemetry', async () => {
+    vi.useFakeTimers()
+    const hung = Promise.withResolvers<AgentModelCatalogSuccess>()
+    let firstSignal: AbortSignal | undefined
+    let runs = 0
+    const { events, service } = createRelistHarness({
+      antigravity: async (_home, options) => {
+        if (++runs === 1) {
+          firstSignal = options?.signal
+          return hung.promise
+        }
+        return testModels(['gemini-flash'])
+      }
+    })
+    try {
+      const read = { agent: 'antigravity', waitForListing: true } as const
+      const first = service.read(read)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(await first).toEqual({
+        origin: 'unknown',
+        listingInProgress: true,
+        waitExpired: true
+      })
+      expect(firstSignal?.aborted).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      const second = service.read(read)
+      await vi.advanceTimersByTimeAsync(29_998)
+      expect(firstSignal?.aborted).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await second).toEqual({ origin: 'unknown' })
+      expect(firstSignal?.aborted).toBe(true)
+      expect(await service.read(read)).toEqual({ origin: 'unknown' })
+      expect(runs).toBe(1)
+
+      expect(await service.read({ ...read, relist: true })).toMatchObject({ origin: 'probe' })
+      expect(runs).toBe(2)
+      expect(events).toEqual([
+        { agent_kind: 'antigravity', outcome: 'succeeded', after_timeout: true }
+      ])
+    } finally {
+      hung.reject(new Error('late error after timeout'))
       await service.stop()
     }
   })

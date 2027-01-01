@@ -1,6 +1,7 @@
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
 import type { AgentModelCatalogListingAdmission } from './agent-model-catalog-admission'
 import { startSpan } from '../../observability/tracer'
+import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
 import {
   agentModelCatalogProbeUnavailability,
   AgentModelCatalogListingStoppedError
@@ -30,6 +31,7 @@ export type AgentModelCatalogListModels = (
 
 /** Covers the gap between one waiting read and the next, so a following reader keeps its place. */
 const AGENT_MODEL_CATALOG_RELEASE_GRACE_MS = 5_000
+const AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS = 60_000
 
 /** Queued listings need a holder; admitted probes run until completion or retirement. */
 export type AgentModelCatalogListingBudget = {
@@ -120,6 +122,7 @@ export function refreshAgentModelCatalogListing(input: {
   const result = Promise.withResolvers<AgentModelCatalogEntry | null>()
   const stopped = new AbortController()
   let expiry: ReturnType<typeof setTimeout> | undefined
+  let limitTimer: ReturnType<typeof setTimeout> | undefined
   const holders = new Map<AbortSignal, () => void>()
   // A listing started without a signal is held until it settles.
   let admitted = false
@@ -162,6 +165,7 @@ export function refreshAgentModelCatalogListing(input: {
     finish: result.resolve,
     cleanup: () => {
       clearTimeout(expiry)
+      clearTimeout(limitTimer)
       lifetime?.removeEventListener('abort', retire)
       for (const [holder, abandon] of holders) {
         holder.removeEventListener('abort', abandon)
@@ -182,6 +186,7 @@ export function refreshAgentModelCatalogListing(input: {
   const span = startSpan('agentModelCatalog.discovery', { attributes: { agent, lister: 'probe' } })
   void Promise.resolve().then(async () => {
     let release: (() => void) | undefined
+    let pending: Promise<unknown> | undefined
     let entry: AgentModelCatalogEntry | null = null
     let lastSuccess: AgentModelCatalogSuccess | undefined
     let lastAccountKnown = false
@@ -246,6 +251,19 @@ export function refreshAgentModelCatalogListing(input: {
       span.setAttribute('queuedMs', Date.now() - queuedAt)
       held = true
       setDeadline(undefined)
+      const timedOut = new Promise<never>((_resolve, reject) => {
+        limitTimer = setTimeout(
+          () =>
+            reject(
+              new AgentModelCatalogProbeError(
+                `${agent} did not list models within ${AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS}ms`,
+                'timeout'
+              )
+            ),
+          AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS
+        )
+      })
+      void timedOut.catch(() => {})
       const owner: StructuredAgentResolutionOperation = {
         current: () => current() && !stopped.signal.aborted,
         signal: stopped.signal
@@ -256,7 +274,11 @@ export function refreshAgentModelCatalogListing(input: {
         for (const target of targets ?? []) {
           tried.add(target)
         }
-        const success = await listModels(targets, owner, progress)
+        const call = listModels(targets, owner, progress)
+        pending = call
+        void call.catch(() => {})
+        const success = await Promise.race([call, timedOut])
+        pending = undefined
         if (!current()) {
           span.end()
           return
@@ -310,7 +332,9 @@ export function refreshAgentModelCatalogListing(input: {
       }
       input.failed(error)
     } finally {
+      clearTimeout(limitTimer)
       retire()
+      await pending?.catch(() => {})
       release?.()
     }
   })
