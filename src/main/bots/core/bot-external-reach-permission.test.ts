@@ -626,4 +626,152 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
     expect(finalBot?.permissionMode).toBe('ask')
     expect(finalBot?.externalReachAutoDowngradeNotice?.reason).toBe('automation')
   })
+
+  it('records last-source loss before pending delete and updateMany flushes so concurrent replacement clears opt-in and downgrades', async () => {
+    const { RuntimeAutomationController } =
+      await import('../../runtime/integrations/automations/runtime-automation-controller')
+    const { createAutomation, deleteAutomation } =
+      await import('../../persistence/scheduling-automations/automation-definition-operations')
+    const { updateAutomations } =
+      await import('../../persistence/scheduling-automations/automation-definition-update')
+    const { getDefaultPersistedState } = await import('#shared/orca-profiles/constants')
+
+    for (const removalKind of ['delete', 'updateMany'] as const) {
+      const botId = `bot-flush-race-${removalKind}`
+      const state: PersistedState = {
+        ...getDefaultPersistedState('/tmp'),
+        settings: {
+          ...getDefaultPersistedState('/tmp').settings,
+          agentPermissionDefault: 'full-access'
+        },
+        bots: [
+          makeTestBot({
+            id: botId,
+            agent: 'claude',
+            permissionMode: 'full-access',
+            allowExternalFullAccess: true
+          })
+        ],
+        automations: []
+      }
+      const ops = {
+        state,
+        storageAuthority: 'desktop' as const,
+        flush: () => {},
+        recordCreated: () => {}
+      }
+      const initialAuto = createAutomation(ops, {
+        name: 'Initial watch',
+        prompt: 'Watch hook',
+        agentId: 'claude',
+        bot: { botId, runsIn: 'new', resultsTo: 'chat' },
+        on: [{ id: 'wh-wh_0000000000000101', source: 'webhook', event: 'call', rev: 1 }],
+        projectId: '',
+        workspaceMode: 'existing',
+        workspaceId: 'folder:bot-ws-1',
+        timezone: 'UTC',
+        rrule: 'FREQ=DAILY',
+        dtstart: 1
+      })
+      const removalFlushGate = Promise.withResolvers<void>()
+      const removalFlushStarted = Promise.withResolvers<void>()
+      let holdNextFlush = false
+      const store = partialRuntimeStore({
+        getSettings: () => state.settings,
+        getBots: () => state.bots ?? [],
+        getBotsIncludingPending: () => state.bots ?? [],
+        saveBot: (...bots: Bot[]) => {
+          for (const next of bots) {
+            state.bots = (state.bots ?? []).map((entry) => (entry.id === next.id ? next : entry))
+          }
+        },
+        removeBot: () => false,
+        getProjectGroups: () => [],
+        createProjectGroup: () => {
+          throw new Error('unused')
+        },
+        getFolderWorkspaces: () => [],
+        updateFolderWorkspace: () => null,
+        listAutomations: () => state.automations ?? [],
+        listAutomationRuns: () => [],
+        createAutomation: (input, options) => createAutomation(ops, input, options),
+        updateAutomations: (entries) => updateAutomations(ops, entries),
+        deleteAutomation: (id, options) => deleteAutomation(ops, id, options),
+        flushPendingOrThrowAsync: async () => {
+          if (holdNextFlush) {
+            holdNextFlush = false
+            removalFlushStarted.resolve()
+            await removalFlushGate.promise
+          }
+        }
+      })
+      const botController = new BotController({
+        getStore: () => store,
+        notifyBotsWritten: vi.fn(),
+        createFolderWorkspace: vi.fn(),
+        deleteFolderWorkspace: vi.fn(),
+        deleteBotAutomations: vi.fn(),
+        externalReachContext: (id) => ({
+          hasExternalAutomations: (state.automations ?? []).some(
+            (entry) => entry.enabled && entry.bot?.botId === id && (entry.on?.length ?? 0) > 0
+          ),
+          imessageConnected: false
+        }),
+        botsRoot: () => '/nonexistent-bots-root',
+        slackIconsRoot: () => '/nonexistent-slack-icons',
+        shareRolesFile: () => '/nonexistent-share-roles.json',
+        filesystem: { ...localBotHomeFilesystem, readText: async () => null }
+      })
+      const automationController = new RuntimeAutomationController(store, {
+        showRepo: async () => {
+          throw new Error('unused')
+        },
+        showManagedWorktree: async () => {
+          throw new Error('unused')
+        }
+      })
+      automationController.webhooks.set({
+        advertised: () => true,
+        signedOut: () => false,
+        settle: async ({ next }) => ({ on: [...next], operationId: undefined }),
+        saved: () => {},
+        abandoned: () => {}
+      })
+      automationController.onBotExternalAutomationPending = (id, pending) => {
+        botController.setPendingExternalReach(id, 'automation', pending)
+      }
+      automationController.onBotExternalAutomationChanged = async (id, transition) => {
+        await botController.syncExternalReach(
+          id,
+          transition === 'gained' ? { gained: 'automation' } : { lost: 'automation' }
+        )
+        return true
+      }
+
+      holdNextFlush = true
+      const removing =
+        removalKind === 'delete'
+          ? automationController.delete(initialAuto.id)
+          : automationController.updateMany([{ id: initialAuto.id, updates: { enabled: false } }])
+      await removalFlushStarted.promise
+
+      // Replacement external automation is created and flushed while the removal flush is still pending.
+      await automationController.create({
+        name: 'Replacement watch',
+        prompt: 'Watch replacement',
+        agentId: 'claude',
+        bot: { botId, runsIn: 'new', resultsTo: 'chat' },
+        on: [{ id: 'wh-wh_0000000000000102', source: 'webhook', event: 'call', rev: 1 }],
+        rrule: 'FREQ=DAILY',
+        dtstart: 2
+      })
+      removalFlushGate.resolve()
+      await removing
+
+      const updatedBot = (state.bots ?? []).find((entry) => entry.id === botId)
+      expect(updatedBot?.allowExternalFullAccess).toBeUndefined()
+      expect(updatedBot?.permissionMode).toBe('ask')
+      expect(updatedBot?.externalReachAutoDowngradeNotice?.reason).toBe('automation')
+    }
+  })
 })

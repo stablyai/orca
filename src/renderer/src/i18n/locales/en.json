@@ -32209,7 +32209,11 @@
       "externalFullAccessPill": "External · Full access",
       "externalFullAccessTitle": "External input with Full access",
       "openSettings": "Permissions",
-      "switchToAsk": "Switch to Ask for approval"
+      "switchToAsk": "Switch to Ask for approval",
+      "pendingSyncPill": "Permission sync pending",
+      "pendingSyncTitle": "Some chats may still have Full access",
+      "pendingSyncBody": "Orca switched {{name}} to Ask for approval, but has not finished updating all of its Home chats and group seats yet. Retry to finish narrowing them.",
+      "retrySync": "Retry permission sync"
     },
     "workIntro": {
       "eyebrow": "New in Bots",

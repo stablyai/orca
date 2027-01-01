@@ -146,14 +146,67 @@ describe('bot external reach renderer risk and top-banner helpers', () => {
         bot: pendingSyncBot,
         defaultPermission: { status: 'ready', choice: 'ask' },
         sessionPermissionMode: 'ask'
-      }).isRisky
-    ).toBe(true)
+      })
+    ).toMatchObject({
+      isRisky: true,
+      isExternalFullAccess: false,
+      pendingPermissionSync: true
+    })
     expect(
       resolveBotExternalReachRiskState({
         bot: pendingSyncBot,
         defaultPermission: { status: 'ready', choice: 'ask' }
-      }).isRisky
-    ).toBe(true)
+      })
+    ).toMatchObject({
+      isRisky: true,
+      isExternalFullAccess: false,
+      pendingPermissionSync: true
+    })
+
+    // Even after the last external-reach source is removed (clearing the downgrade notice),
+    // the sync-specific pending warning stays visible until pendingAutoDowngradePermissionSync clears.
+    const disconnectedPendingBot = makeTestBot({
+      agent: 'claude',
+      permissionMode: 'ask',
+      google: false,
+      pendingAutoDowngradePermissionSync: true
+    })
+    const disconnectedHeader = resolveBotExternalReachRiskState({
+      bot: disconnectedPendingBot,
+      defaultPermission: { status: 'ready', choice: 'ask' },
+      sessionPermissionMode: 'ask'
+    })
+    expect(disconnectedHeader.reach.hasExternalReach).toBe(false)
+    expect(disconnectedHeader.isExternalFullAccess).toBe(false)
+    expect(disconnectedHeader.pendingPermissionSync).toBe(true)
+    expect(disconnectedHeader.isRisky).toBe(true)
+    expect(
+      resolveBotExternalReachRiskState({
+        bot: disconnectedPendingBot,
+        defaultPermission: { status: 'ready', choice: 'ask' }
+      })
+    ).toMatchObject({
+      isRisky: true,
+      isExternalFullAccess: false,
+      pendingPermissionSync: true
+    })
+
+    // Once pending sync finishes on a bot with no external reach, all warnings clear.
+    const disconnectedSyncedBot = makeTestBot({
+      agent: 'claude',
+      permissionMode: 'ask',
+      google: false
+    })
+    expect(
+      resolveBotExternalReachRiskState({
+        bot: disconnectedSyncedBot,
+        defaultPermission: { status: 'ready', choice: 'ask' }
+      })
+    ).toMatchObject({
+      isRisky: false,
+      isExternalFullAccess: false,
+      pendingPermissionSync: false
+    })
   })
 
   it('flags unpinned custom ACP bots inheriting Full access when host declared modes are provided', () => {

@@ -32097,7 +32097,11 @@
       "externalFullAccessPill": "外部 · 完整存取權",
       "externalFullAccessTitle": "完整存取權下的外部輸入",
       "openSettings": "權限",
-      "switchToAsk": "切換為請求核准"
+      "switchToAsk": "切換為請求核准",
+      "pendingSyncPill": "權限同步待完成",
+      "pendingSyncTitle": "部分對話可能仍保留完整存取權",
+      "pendingSyncBody": "Orca 已將 {{name}} 切換為要求核准，但尚未完成所有主對話與群組席位的更新。請重試以完成權限收緊。",
+      "retrySync": "重試權限同步"
     },
     "workIntro": {
       "eyebrow": "Bots 新功能",

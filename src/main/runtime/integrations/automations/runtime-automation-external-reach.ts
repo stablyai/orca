@@ -200,11 +200,14 @@ export class RuntimeAutomationExternalReachTracker {
     hadExternal: boolean,
     swallowNotifyError: boolean
   ): Promise<void> {
-    if (!botId || !store || botHasExternalAutomations(botId, store.listAutomations())) {
+    if (!botId || !store) {
       return
     }
-    this.clearGain(botId)
-    if (!hadExternal && !this.unreconciledLosses.has(botId)) {
+    const hasAfter = botHasExternalAutomations(botId, store.listAutomations())
+    if (!hasAfter) {
+      this.clearGain(botId)
+    }
+    if (!this.unreconciledLosses.has(botId) && (hasAfter || !hadExternal)) {
       return
     }
     try {

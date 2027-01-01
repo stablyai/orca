@@ -377,7 +377,9 @@ export class RuntimeAutomationController {
     }
     let results: Awaited<ReturnType<typeof BatchUpdate.updateRuntimeAutomations>>
     try {
-      results = await BatchUpdate.updateRuntimeAutomations(store, entries)
+      results = await BatchUpdate.updateRuntimeAutomations(store, entries, () =>
+        this.externalReach.noteInMemoryLosses(store, hadExternalByBot)
+      )
     } catch (error) {
       this.externalReach.recordFailedMutations(store, hadExternalByBot)
       throw error
@@ -405,13 +407,19 @@ export class RuntimeAutomationController {
       botId && this.store
         ? this.externalReach.hadReconciled(botId, this.store.listAutomations())
         : false
+    const noteLoss = () => {
+      if (botId) {
+        this.externalReach.noteInMemoryLosses(this.store, new Map([[botId, hadExternal]]))
+      }
+    }
     let result: Awaited<ReturnType<typeof AutomationDelete.deleteRuntimeAutomation>>
     try {
       result = await AutomationDelete.deleteRuntimeAutomation(
         this.store,
         existing,
         this.promptsWithdrawn,
-        expectedOwner
+        expectedOwner,
+        noteLoss
       )
     } catch (error) {
       await this.externalReach.reconcileRemoved(this.store, botId, hadExternal, true)
@@ -428,9 +436,19 @@ export class RuntimeAutomationController {
       botId && this.store
         ? this.externalReach.hadReconciled(botId, this.store.listAutomations())
         : false
+    const noteLoss = () => {
+      if (botId) {
+        this.externalReach.noteInMemoryLosses(this.store, new Map([[botId, hadExternal]]))
+      }
+    }
     let result: Awaited<ReturnType<typeof AutomationDelete.removeRuntimeAutomation>>
     try {
-      result = await AutomationDelete.removeRuntimeAutomation(this.store, existing)
+      result = await AutomationDelete.removeRuntimeAutomation(
+        this.store,
+        existing,
+        undefined,
+        noteLoss
+      )
     } catch (error) {
       await this.externalReach.reconcileRemoved(this.store, botId, hadExternal, true)
       throw error

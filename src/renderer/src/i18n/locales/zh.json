@@ -32143,7 +32143,11 @@
       "externalFullAccessPill": "外部 · 完全访问",
       "externalFullAccessTitle": "完全访问下的外部输入",
       "openSettings": "权限",
-      "switchToAsk": "切换为请求批准"
+      "switchToAsk": "切换为请求批准",
+      "pendingSyncPill": "权限同步待完成",
+      "pendingSyncTitle": "部分对话可能仍保留完全访问权限",
+      "pendingSyncBody": "Orca 已将 {{name}} 切换为请求批准，但尚未完成所有主对话和群组席位的更新。请重试以完成权限收紧。",
+      "retrySync": "重试权限同步"
     },
     "workIntro": {
       "eyebrow": "Bots 新功能",

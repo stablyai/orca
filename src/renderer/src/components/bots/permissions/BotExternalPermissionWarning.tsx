@@ -72,7 +72,9 @@ export function BotExternalFullAccessPill({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const sessionPermissionMode = sessionPermissionModeFromSnapshot(sessionOptions?.snapshot)
-  const { isRisky, asksNoApprovals, safeMode } = useBotExternalReachRisk(bot, sessionPermissionMode)
+  const { isRisky, isExternalFullAccess, pendingPermissionSync, asksNoApprovals, safeMode } =
+    useBotExternalReachRisk(bot, sessionPermissionMode)
+  const pendingSyncOnly = pendingPermissionSync && !isExternalFullAccess
   const sessionSafeMode = sessionOptions?.surface
     ? sessionSafeApprovalModeFromSnapshot(sessionOptions.snapshot, safeMode)
     : safeMode
@@ -89,7 +91,10 @@ export function BotExternalFullAccessPill({
     setSaving(true)
     const run = async (): Promise<boolean> => {
       if (safeMode && (bot.permissionMode !== safeMode || bot.pendingAutoDowngradePermissionSync)) {
-        await updateBot(bot, { permissionMode: safeMode })
+        const updated = await updateBot(bot, { permissionMode: safeMode })
+        if (updated?.pendingAutoDowngradePermissionSync) {
+          return false
+        }
       }
       if (sessionOptions?.surface && sessionSafeMode) {
         const result = await sessionOptions.surface.setOption('permissionMode', sessionSafeMode)
@@ -122,7 +127,11 @@ export function BotExternalFullAccessPill({
           className="pointer-events-auto ml-1.5 inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-status-warning-border bg-status-warning-background px-2 text-2xs font-medium text-status-warning-text transition-colors hover:bg-status-warning-border/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ShieldAlert className="size-3 shrink-0" aria-hidden />
-          <span>{t('bots.permissions.externalFullAccessPill', 'External · Full access')}</span>
+          <span>
+            {pendingSyncOnly
+              ? t('bots.permissions.pendingSyncPill', 'Permission sync pending')
+              : t('bots.permissions.externalFullAccessPill', 'External · Full access')}
+          </span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" side="bottom" sideOffset={6} className="w-72">
@@ -131,20 +140,31 @@ export function BotExternalFullAccessPill({
             <ShieldAlert className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden />
             <div className="min-w-0 flex-1 space-y-1">
               <p className="font-medium text-foreground">
-                {t('bots.permissions.externalFullAccessTitle', 'External input with Full access')}
+                {pendingSyncOnly
+                  ? t('bots.permissions.pendingSyncTitle', 'Some chats may still have Full access')
+                  : t(
+                      'bots.permissions.externalFullAccessTitle',
+                      'External input with Full access'
+                    )}
               </p>
               <p className="leading-relaxed text-muted-foreground">
-                {asksNoApprovals || !canSwitch
+                {pendingSyncOnly
                   ? t(
-                      'bots.permissions.externalFullAccessNoApprovalsBody',
-                      '{{name}} handles external input and its agent has no approval modes, so it always runs in Full access.',
+                      'bots.permissions.pendingSyncBody',
+                      'Orca switched {{name}} to Ask for approval, but has not finished updating all of its Home chats and group seats yet. Retry to finish narrowing them.',
                       { name: bot.name }
                     )
-                  : t(
-                      'bots.permissions.externalFullAccessBody',
-                      '{{name}} handles external input while running in Full access. Untrusted content could run commands or edit files without asking.',
-                      { name: bot.name }
-                    )}
+                  : asksNoApprovals || !canSwitch
+                    ? t(
+                        'bots.permissions.externalFullAccessNoApprovalsBody',
+                        '{{name}} handles external input and its agent has no approval modes, so it always runs in Full access.',
+                        { name: bot.name }
+                      )
+                    : t(
+                        'bots.permissions.externalFullAccessBody',
+                        '{{name}} handles external input while running in Full access. Untrusted content could run commands or edit files without asking.',
+                        { name: bot.name }
+                      )}
               </p>
             </div>
           </div>
@@ -157,7 +177,9 @@ export function BotExternalFullAccessPill({
                 disabled={saving}
                 onClick={switchToSafeMode}
               >
-                {t('bots.permissions.switchToAsk', 'Switch to Ask for approval')}
+                {pendingSyncOnly
+                  ? t('bots.permissions.retrySync', 'Retry permission sync')
+                  : t('bots.permissions.switchToAsk', 'Switch to Ask for approval')}
               </Button>
             ) : null}
             <Button type="button" variant="ghost" size="xs" onClick={openSettings}>
@@ -224,7 +246,9 @@ export function BotSettingsExternalPermissionNotices({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
-  const { isRisky, asksNoApprovals, safeMode } = useBotExternalReachRisk(bot)
+  const { isRisky, isExternalFullAccess, pendingPermissionSync, asksNoApprovals, safeMode } =
+    useBotExternalReachRisk(bot)
+  const pendingSyncOnly = pendingPermissionSync && !isExternalFullAccess
   const [busy, setBusy] = useState(false)
   const notice = bot.externalReachAutoDowngradeNotice
   if (!notice && !isRisky) {
@@ -274,20 +298,31 @@ export function BotSettingsExternalPermissionNotices({
             <ShieldAlert className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden />
             <div className="min-w-0 flex-1 space-y-0.5">
               <p className="font-medium text-foreground">
-                {t('bots.permissions.externalFullAccessTitle', 'External input with Full access')}
+                {pendingSyncOnly
+                  ? t('bots.permissions.pendingSyncTitle', 'Some chats may still have Full access')
+                  : t(
+                      'bots.permissions.externalFullAccessTitle',
+                      'External input with Full access'
+                    )}
               </p>
               <p className="leading-relaxed text-muted-foreground">
-                {asksNoApprovals
+                {pendingSyncOnly
                   ? t(
-                      'bots.permissions.externalFullAccessNoApprovalsBody',
-                      '{{name}} handles external input and its agent has no approval modes, so it always runs in Full access.',
+                      'bots.permissions.pendingSyncBody',
+                      'Orca switched {{name}} to Ask for approval, but has not finished updating all of its Home chats and group seats yet. Retry to finish narrowing them.',
                       { name: bot.name }
                     )
-                  : t(
-                      'bots.permissions.externalFullAccessBody',
-                      '{{name}} handles external input while running in Full access. Untrusted content could run commands or edit files without asking.',
-                      { name: bot.name }
-                    )}
+                  : asksNoApprovals
+                    ? t(
+                        'bots.permissions.externalFullAccessNoApprovalsBody',
+                        '{{name}} handles external input and its agent has no approval modes, so it always runs in Full access.',
+                        { name: bot.name }
+                      )
+                    : t(
+                        'bots.permissions.externalFullAccessBody',
+                        '{{name}} handles external input while running in Full access. Untrusted content could run commands or edit files without asking.',
+                        { name: bot.name }
+                      )}
               </p>
             </div>
           </div>
@@ -300,7 +335,9 @@ export function BotSettingsExternalPermissionNotices({
                 disabled={controlsOff || busy}
                 onClick={switchToSafeMode}
               >
-                {t('bots.permissions.switchToAsk', 'Switch to Ask for approval')}
+                {pendingSyncOnly
+                  ? t('bots.permissions.retrySync', 'Retry permission sync')
+                  : t('bots.permissions.switchToAsk', 'Switch to Ask for approval')}
               </Button>
             </div>
           ) : null}

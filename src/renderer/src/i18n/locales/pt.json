@@ -33014,7 +33014,11 @@
       "externalFullAccessPill": "Externo · Acesso total",
       "externalFullAccessTitle": "Entradas externas com Acesso total",
       "openSettings": "Permissões",
-      "switchToAsk": "Mudar para Pedir aprovação"
+      "switchToAsk": "Mudar para Pedir aprovação",
+      "pendingSyncPill": "Sincronização de permissões pendente",
+      "pendingSyncTitle": "Alguns chats ainda podem ter Acesso total",
+      "pendingSyncBody": "O Orca mudou {{name}} para Pedir aprovação, mas ainda não concluiu a atualização de todos os chats principais e assentos em grupo. Tente novamente para concluir a restrição.",
+      "retrySync": "Tentar sincronizar permissões novamente"
     },
     "upcoming": {
       "dueNow": "Previsto para agora",

@@ -32050,7 +32050,11 @@
       "externalFullAccessPill": "Harici · Tam erişim",
       "externalFullAccessTitle": "Tam erişimle harici girdi",
       "openSettings": "İzinler",
-      "switchToAsk": "Onay iste moduna geç"
+      "switchToAsk": "Onay iste moduna geç",
+      "pendingSyncPill": "İzin senkronizasyonu bekliyor",
+      "pendingSyncTitle": "Bazı sohbetler hâlâ Tam erişime sahip olabilir",
+      "pendingSyncBody": "Orca, {{name}} botunu Onay iste moduna geçirdi ancak tüm Ana sohbetlerini ve grup koltuklarını henüz güncelleyemedi. Kısıtlamayı tamamlamak için yeniden deneyin.",
+      "retrySync": "İzin senkronizasyonunu yeniden dene"
     },
     "upcoming": {
       "dueNow": "Zamanı geldi",

@@ -32905,7 +32905,11 @@
       "externalFullAccessPill": "Externo · Acceso total",
       "externalFullAccessTitle": "Entradas externas con Acceso total",
       "openSettings": "Permisos",
-      "switchToAsk": "Cambiar a Pedir aprobación"
+      "switchToAsk": "Cambiar a Pedir aprobación",
+      "pendingSyncPill": "Sincronización de permisos pendiente",
+      "pendingSyncTitle": "Algunos chats aún pueden tener Acceso total",
+      "pendingSyncBody": "Orca cambió {{name}} a Pedir aprobación, pero aún no ha terminado de actualizar todos sus chats principales y espacios de grupo. Reintenta para completar el cambio.",
+      "retrySync": "Reintentar sincronización de permisos"
     },
     "workspaces": {
       "showMore": "Mostrar {{count}} más",

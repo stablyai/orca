@@ -32318,7 +32318,11 @@
       "externalFullAccessPill": "外部 · フルアクセス",
       "externalFullAccessTitle": "外部入力とフルアクセス",
       "openSettings": "権限",
-      "switchToAsk": "承認を求めるに切り替え"
+      "switchToAsk": "承認を求めるに切り替え",
+      "pendingSyncPill": "権限の同期が保留中",
+      "pendingSyncTitle": "一部のチャットがフルアクセスのままの可能性があります",
+      "pendingSyncBody": "Orca は {{name}} を「承認を求める」に切り替えましたが、すべてのホームチャットとグループ席の更新がまだ完了していません。再試行して制限を完了してください。",
+      "retrySync": "権限の同期を再試行"
     },
     "workspaces": {
       "showMore": "さらに {{count}} 件を表示",

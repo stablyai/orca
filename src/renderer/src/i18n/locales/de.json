@@ -32124,7 +32124,11 @@
       "externalFullAccessPill": "Extern · Vollzugriff",
       "externalFullAccessTitle": "Externe Eingaben mit Vollzugriff",
       "openSettings": "Berechtigungen",
-      "switchToAsk": "Auf „Genehmigung anfordern“ umstellen"
+      "switchToAsk": "Auf „Genehmigung anfordern“ umstellen",
+      "pendingSyncPill": "Berechtigungssync ausstehend",
+      "pendingSyncTitle": "Einige Chats haben möglicherweise noch Vollzugriff",
+      "pendingSyncBody": "Orca hat {{name}} auf Um Genehmigung bitten umgestellt, aber noch nicht alle Home-Chats und Gruppenplätze aktualisiert. Versuche es erneut, um sie einzuschränken.",
+      "retrySync": "Berechtigungssync wiederholen"
     },
     "workspaces": {
       "showMore": "{{count}} weitere anzeigen",

@@ -32905,7 +32905,11 @@
       "externalFullAccessPill": "Externe · Accès complet",
       "externalFullAccessTitle": "Entrées externes en Accès complet",
       "openSettings": "Autorisations",
-      "switchToAsk": "Passer à Demander l’approbation"
+      "switchToAsk": "Passer à Demander l’approbation",
+      "pendingSyncPill": "Synchronisation des autorisations en attente",
+      "pendingSyncTitle": "Certaines discussions peuvent encore avoir un Accès complet",
+      "pendingSyncBody": "Orca a basculé {{name}} sur Demander l'approbation, mais n'a pas encore mis à jour toutes ses discussions principales et places de groupe. Réessayez pour terminer la restriction.",
+      "retrySync": "Réessayer la synchronisation des autorisations"
     },
     "workspaces": {
       "showMore": "Afficher {{count}} de plus",

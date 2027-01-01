@@ -32277,7 +32277,11 @@
       "externalFullAccessPill": "외부 · 전체 액세스",
       "externalFullAccessTitle": "외부 입력과 전체 액세스",
       "openSettings": "권한",
-      "switchToAsk": "승인 요청으로 전환"
+      "switchToAsk": "승인 요청으로 전환",
+      "pendingSyncPill": "권한 동기화 대기 중",
+      "pendingSyncTitle": "일부 채팅이 여전히 전체 액세스 상태일 수 있습니다",
+      "pendingSyncBody": "Orca가 {{name}}을(를) 승인 요청으로 전환했지만 아직 모든 홈 채팅과 그룹 좌석을 업데이트하지 못했습니다. 다시 시도하여 권한 제한을 완료하세요.",
+      "retrySync": "권한 동기화 다시 시도"
     },
     "workspaces": {
       "showMore": "{{count}}개 더 보기",

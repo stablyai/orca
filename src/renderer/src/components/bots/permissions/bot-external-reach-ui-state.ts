@@ -20,6 +20,10 @@ export type BotExternalReachRiskState = {
   reach: BotExternalReachDescription
   effectiveMode: AgentChatPermissionChoice | null
   isRisky: boolean
+  /** True when external reach is actively paired with effective Full access. */
+  isExternalFullAccess: boolean
+  /** True while an auto-downgrade has not yet verified narrowing every Home chat and group seat. */
+  pendingPermissionSync: boolean
   asksNoApprovals: boolean
   safeMode: AgentChatPermissionMode | null
 }
@@ -94,14 +98,16 @@ export function resolveBotExternalReachRiskState(input: {
       ? defaultPermission.choice
       : null
   const effectiveMode = sessionPermissionMode ?? botEffectiveMode
-  const isRisky =
-    isExternalFullAccessRisk(bot, { effectiveMode }) ||
-    (reach.hasExternalReach && bot.pendingAutoDowngradePermissionSync === true)
+  const isExternalFullAccess = isExternalFullAccessRisk(bot, { effectiveMode })
+  const pendingPermissionSync = bot.pendingAutoDowngradePermissionSync === true
+  const isRisky = isExternalFullAccess || pendingPermissionSync
   const safeMode = resolveSafeApprovalPermissionMode(bot.agent, declaredModes)
   return {
     reach,
     effectiveMode,
     isRisky,
+    isExternalFullAccess,
+    pendingPermissionSync,
     asksNoApprovals,
     safeMode
   }
