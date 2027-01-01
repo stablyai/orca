@@ -54,7 +54,7 @@ export function readAgentCliUpdateCardMemory(): AgentCliUpdateCardMemory {
   return NO_MEMORY
 }
 
-export function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory): void {
+function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory))
   } catch {

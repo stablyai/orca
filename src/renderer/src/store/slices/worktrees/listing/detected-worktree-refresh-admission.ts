@@ -12,7 +12,7 @@ import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-st
 import { repoHasExactlyOneExecutionHostOwner } from './worktree-host-ownership'
 
 /** not-current: connection/owner changed; superseded: newer create/remove catalog already applied. */
-export type WorktreeListingRefusal = 'not-current' | 'superseded'
+type WorktreeListingRefusal = 'not-current' | 'superseded'
 export type WorktreeListingMergeOutcome = 'applied' | WorktreeListingRefusal
 
 export function isCurrentDetectedWorktreeRefresh(

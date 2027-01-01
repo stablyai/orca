@@ -2792,6 +2792,9 @@
     "waitForSettings": "설정 검색 다시 기다리기",
     "waitAgain": "다시 기다리기",
     "taskSearchLoading": "작업 검색 중…",
+    "taskAndChatSearchLoading": "작업 및 채팅 검색 중…",
+    "chatSearchLoading": "채팅 검색 중…",
+    "messageSearchSlow": "메시지 검색 중…",
     "taskSearchFailed": "일부 작업 소스를 검색할 수 없습니다",
     "taskSearchRetry": "다시 시도",
     "goToWebsite": "{{value0}}(으)로 이동",
@@ -36760,6 +36763,13 @@
       "wordsGo": "{{name}}의 “{{words}}” 문구가 사라집니다.",
       "today": "현재 문구",
       "declines": "{{name}}의 요청이 거절됩니다."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}}을(를) 사용하는 모든 사람과 공유됨",
+      "everyone": "{{name}}을(를) 사용하는 모든 사람",
+      "note": "채팅 전체를 읽고 메시지를 쓸 수 있습니다.",
+      "share": "채팅 공유",
+      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다"
     }
   },
   "plugins": {

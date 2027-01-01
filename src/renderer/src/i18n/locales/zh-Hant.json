@@ -4118,6 +4118,9 @@
     "waitForSettings": "繼續等待設定搜尋結果",
     "waitAgain": "繼續等待",
     "taskSearchLoading": "正在搜尋任務…",
+    "taskAndChatSearchLoading": "正在搜尋任務和聊天…",
+    "chatSearchLoading": "正在搜尋聊天…",
+    "messageSearchSlow": "正在搜尋訊息…",
     "taskSearchFailed": "部分任務來源無法搜尋",
     "taskSearchRetry": "重試",
     "noMatches": "沒有相符結果",
@@ -36613,6 +36616,13 @@
       "wordsGo": "{{name}} 的「{{words}}」會被移除。",
       "today": "目前這一行",
       "declines": "{{name}} 的請求會被拒絕。"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "已與所有擁有 {{name}} 的人分享",
+      "everyone": "所有擁有 {{name}} 的人",
+      "note": "他們可以閱讀全部內容並在其中發言。",
+      "share": "分享聊天",
+      "failed": "無法變更此聊天的分享對象"
     }
   },
   "plugins": {

@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import { isSubmittableCommentBody } from './pr-comment-actions'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
@@ -70,7 +71,7 @@ export function PRCommentComposer({
     setTypedSince('')
     setLeftBox(clearsOnSend)
     try {
-      if (await onSubmit(body.trim())) {
+      if (await onSubmit(commentBodyKeepingBlockIndent(body))) {
         const { since, whole } = draftRef.current
         // A reopened composer shares the draft; text typed there since stays.
         setBody((current) => (current === whole ? since : current))
