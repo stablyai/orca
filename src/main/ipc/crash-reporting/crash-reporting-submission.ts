@@ -46,15 +46,14 @@ export function buildUncapturedCrashReportText(
 
 type CrashDiagnosticUpload = Awaited<ReturnType<typeof prepareCrashDiagnosticBundle>>
 
-/** Sends the report with its logs, and a text without them for when the logs cannot be sent. */
-async function sendCrashFeedback(
-  submitFeedback: typeof SendFeedback,
+/** The report with its logs, and a text without them for when the logs cannot be sent. */
+function crashFeedback(
   args: CrashReportSubmitArgs,
   upload: CrashDiagnosticUpload,
   describe: (diagnosticBundle?: CrashReportDiagnosticBundle) => string
-): Promise<{ result: FeedbackSubmitResult; diagnosticBundle: CrashReportDiagnosticBundle }> {
+): Parameters<typeof SendFeedback>[0] {
   const reportOnlyDiagnosticBundle = diagnosticBundleForReportOnlyRetry(upload)
-  const result = await submitFeedback({
+  return {
     feedback: describe(upload.diagnosticBundle),
     submissionType: 'crash',
     submitAnonymously: args.submitAnonymously,
@@ -66,8 +65,7 @@ async function sendCrashFeedback(
           feedbackWithoutDiagnosticBundle: describe(reportOnlyDiagnosticBundle)
         }
       : {})
-  })
-  return { result, diagnosticBundle: resolveSubmittedDiagnosticBundle(upload, result) }
+  }
 }
 
 function crashSubmitResult(
@@ -87,27 +85,6 @@ function crashSubmitResult(
       }
 }
 
-/** The upload already succeeded, so a failed save must not invite a second send. */
-async function markCrashReportSent(
-  store: CrashReportStore,
-  report: CrashReportRecord
-): Promise<CrashReportRecord> {
-  // Startup prompts dismiss before sending; successful uploads must update dismissed storage.
-  const wasDismissed = report.status === 'dismissed'
-  try {
-    const sent = await (wasDismissed
-      ? store.markDismissedSent(report.id)
-      : store.markSent(report.id))
-    return sent ?? { ...report, status: 'sent' }
-  } catch (error) {
-    console.error(
-      `[crash-reporting] Failed to mark ${wasDismissed ? 'dismissed ' : ''}crash report sent:`,
-      error
-    )
-    return { ...report, status: 'sent' }
-  }
-}
-
 export async function submitCrashReport(
   store: CrashReportStore,
   args: CrashReportSubmitArgs
@@ -117,12 +94,10 @@ export async function submitCrashReport(
   const report = await getRequestedCrashReport(store, args)
   if (!report) {
     const upload = await prepareCrashDiagnosticBundle(args.includeDiagnosticLogs !== false)
-    const { result, diagnosticBundle } = await sendCrashFeedback(
-      submitFeedback,
-      args,
-      upload,
-      (bundle) => buildUncapturedCrashReportText(args, bundle)
+    const result = await submitFeedback(
+      crashFeedback(args, upload, (bundle) => buildUncapturedCrashReportText(args, bundle))
     )
+    const diagnosticBundle = resolveSubmittedDiagnosticBundle(upload, result)
     return crashSubmitResult(result, null, diagnosticBundle)
   }
   const canSubmitDismissedReport = Boolean(args.reportId && report.status === 'dismissed')
@@ -155,17 +130,27 @@ export async function submitCrashReport(
         ? report.details.captureId
         : undefined
     )
-    const { result, diagnosticBundle } = await sendCrashFeedback(
-      submitFeedback,
-      args,
-      upload,
-      (bundle) => formatCrashReportText(report, args.notes, bundle)
+    const result = await submitFeedback(
+      crashFeedback(args, upload, (bundle) => formatCrashReportText(report, args.notes, bundle))
     )
+    const diagnosticBundle = resolveSubmittedDiagnosticBundle(upload, result)
     if (!result.ok) {
       return crashSubmitResult(result, report, diagnosticBundle)
     }
     rememberSubmittedReportId(report.id)
-    return crashSubmitResult(result, await markCrashReportSent(store, report), diagnosticBundle)
+    // Startup prompts dismiss before sending; successful uploads must update dismissed storage.
+    const wasDismissed = report.status === 'dismissed'
+    let sent: CrashReportRecord | null = null
+    try {
+      sent = await (wasDismissed ? store.markDismissedSent(report.id) : store.markSent(report.id))
+    } catch (error) {
+      // Upload already succeeded; local persistence failure must not invite duplicate sends.
+      console.error(
+        `[crash-reporting] Failed to mark ${wasDismissed ? 'dismissed ' : ''}crash report sent:`,
+        error
+      )
+    }
+    return crashSubmitResult(result, sent ?? { ...report, status: 'sent' }, diagnosticBundle)
   } finally {
     inFlightSubmissions.delete(report.id)
   }

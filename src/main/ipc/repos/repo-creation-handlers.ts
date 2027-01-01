@@ -71,48 +71,8 @@ const isUncodedEnoent = (error: unknown): boolean =>
   (!('code' in error) || error.code === undefined) &&
   /ENOENT/.test(error.message)
 
-/** Makes the project's folder, or accepts an empty one that is there, without overwriting user files. */
-async function takeProjectFolder(
-  parentPath: string,
-  targetPath: string,
-  name: string,
-  findRegistered: () => Repo | undefined
-): Promise<{ created: boolean } | { repo: Repo } | RepoCreateFailure> {
-  let targetExists = false
-  try {
-    // Fresh installs may lack the default project parent.
-    await ensureDirectory(parentPath)
-    await access(targetPath)
-    targetExists = true
-  } catch (err) {
-    // Only ENOENT proves the target is free; uncoded errors retain message-based compatibility.
-    if (!isFileMissing(err) && !isUncodedEnoent(err)) {
-      return repoCreateFailure('targetInaccessible', { detail: errorMessage(err) })
-    }
-  }
-
-  if (targetExists) {
-    try {
-      const entries = await readdir(targetPath)
-      return entries.length > 0 ? repoCreateFailure('targetNotEmpty', { name }) : { created: false }
-    } catch (err) {
-      return repoCreateFailure('readDirectoryFailed', { detail: errorMessage(err) })
-    }
-  }
-
-  try {
-    await mkdir(targetPath, { recursive: false })
-    return { created: true }
-  } catch (err) {
-    // A concurrent create may win mkdir; reuse its registration on EEXIST.
-    const isEexist =
-      hasErrorCode(err, 'EEXIST') || (err instanceof Error && /EEXIST/.test(err.message))
-    const raceWinner = isEexist ? findRegistered() : undefined
-    return raceWinner
-      ? { repo: raceWinner }
-      : repoCreateFailure('createDirectoryFailed', { detail: errorMessage(err) })
-  }
-}
+const isEexist = (error: unknown): boolean =>
+  hasErrorCode(error, 'EEXIST') || (error instanceof Error && /EEXIST/.test(error.message))
 
 export function registerRepoCreationHandlers(
   mainWindow: BrowserWindow | null,
@@ -184,15 +144,45 @@ export function registerRepoCreationHandlers(
         return { repo: existing }
       }
 
-      const folder = await takeProjectFolder(parentPath, targetPath, name, () =>
-        store.getRepos().find(isTargetRepo)
-      )
-      if ('error' in folder || 'repo' in folder) {
-        return folder
+      // Accept empty preexisting folders without overwriting user files.
+      let createdDir = false
+      let targetExists = false
+      try {
+        // Fresh installs may lack the default project parent.
+        await ensureDirectory(parentPath)
+        await access(targetPath)
+        targetExists = true
+      } catch (err) {
+        // Only ENOENT proves the target is free; uncoded errors retain message-based compatibility.
+        if (!isFileMissing(err) && !isUncodedEnoent(err)) {
+          return repoCreateFailure('targetInaccessible', { detail: errorMessage(err) })
+        }
+      }
+
+      if (targetExists) {
+        try {
+          const entries = await readdir(targetPath)
+          if (entries.length > 0) {
+            return repoCreateFailure('targetNotEmpty', { name })
+          }
+        } catch (err) {
+          return repoCreateFailure('readDirectoryFailed', { detail: errorMessage(err) })
+        }
+      } else {
+        try {
+          await mkdir(targetPath, { recursive: false })
+          createdDir = true
+        } catch (err) {
+          // A concurrent create may win mkdir; reuse its registration on EEXIST.
+          const raceWinner = isEexist(err) ? store.getRepos().find(isTargetRepo) : undefined
+          return raceWinner
+            ? { repo: raceWinner }
+            : repoCreateFailure('createDirectoryFailed', { detail: errorMessage(err) })
+        }
       }
 
       if (repoKind === 'git') {
-        const failure = await initializeCreatedGitRepo(targetPath, folder.created)
+        const failure = await initializeCreatedGitRepo(targetPath, createdDir)
         if (failure) {
           return failure
         }
