@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join, win32 } from 'node:path'
 import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
-import { isUninstallerStagingDirectory } from '../../updater/lifecycle/windows-update-install-directory'
+import { isUninstallerStagingDirectory } from '../../windows/windows-uninstaller-staging'
 import {
   isWindowsPackagedBundledCommand,
   type CliInstallEnvironment
