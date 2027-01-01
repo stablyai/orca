@@ -77,42 +77,37 @@ function MenuToolRow({
   )
 }
 
-/** Grab and Draw rows, shared by the annotate icon's right-click menu and each surface's ⋯ menu. */
+/** Annotate, Grab and Draw rows, shared by the annotate icon's right-click menu and each surface's ⋯ menu. */
 export function BrowserAnnotateToolMenuItems({
   tools,
   markup,
   notes,
   includeAnnotate = false,
-  onDraw,
-  afterGrab
+  onDraw
 }: {
   /** Null where the page can't run the element picker; only Draw is offered. */
   tools: BrowserChromeElementTools | null
   markup: BrowserChromeMarkupTool
   /** Included when the annotate toolbar button itself is folded into ⋯. */
   notes?: BrowserChromeNoteActions | null
-  /** Show the Annotate row too when the annotate button is folded out of the toolbar. */
+  /** Off in the ⋯ menu while the annotate button, which opens Annotate, is still in the toolbar. */
   includeAnnotate?: boolean
   onDraw?: () => void
-  /** A row between Grab and Draw, so menus keep the palette's Grab, Annotate, Draw order. */
-  afterGrab?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const annotateRow =
-    afterGrab ??
-    (includeAnnotate && tools ? (
-      <MenuToolRow
-        icon={SquareMousePointer}
-        label={t('auto.components.browser.pane.BrowserPane.fc9be38f6f', 'Annotate page element')}
-        shortcut={tools.annotateShortcutLabel}
-        checked={tools.activeIntent === 'annotate'}
-        disabled={tools.disabled}
-        onSelect={() => tools.onStartIntent('annotate')}
-      />
-    ) : null)
   const showNotes = Boolean(includeAnnotate && notes && tools && tools.annotationCount > 0)
   return (
     <>
+      {includeAnnotate && tools ? (
+        <MenuToolRow
+          icon={SquareMousePointer}
+          label={t('auto.components.browser.pane.BrowserPane.fc9be38f6f', 'Annotate page element')}
+          shortcut={tools.annotateShortcutLabel}
+          checked={tools.activeIntent === 'annotate'}
+          disabled={tools.disabled}
+          onSelect={() => tools.onStartIntent('annotate')}
+        />
+      ) : null}
       {tools ? (
         <MenuToolRow
           icon={Crosshair}
@@ -123,7 +118,6 @@ export function BrowserAnnotateToolMenuItems({
           onSelect={() => tools.onStartIntent('copy')}
         />
       ) : null}
-      {annotateRow}
       <MenuToolRow
         icon={PenTool}
         label={t('auto.components.browser-pane.markup.drawButton', 'Draw on screenshot')}
@@ -150,7 +144,7 @@ export function BrowserAnnotateToolMenuItems({
   )
 }
 
-/** Grab, Annotate and Draw are one mode with three flavours: click grabs, right-click offers the rest. */
+/** Annotate, Grab and Draw are one mode with three flavours: click annotates, right-click offers the rest. */
 export function BrowserAnnotateToolButton({
   tools,
   markup,
@@ -168,10 +162,6 @@ export function BrowserAnnotateToolButton({
     markup.canShowDiscoveryHint,
     !markup.disabled && !markup.active
   )
-  const annotateLabel = t(
-    'auto.components.browser.pane.BrowserPane.fc9be38f6f',
-    'Annotate page element'
-  )
 
   // The entry icon stays put (pressed while on); the palette over the page shows which tool is active.
   const mode = { icon: SquareMousePointer, label: t('browser.toolbar.annotate', 'Annotate') }
@@ -185,8 +175,8 @@ export function BrowserAnnotateToolButton({
     } else if (tools.activeIntent) {
       tools.onStartIntent(tools.activeIntent)
     } else {
-      // Grab is the palette's first and default tool.
-      tools.onStartIntent('copy')
+      // Annotate is the palette's first and default tool.
+      tools.onStartIntent('annotate')
     }
   }
   const startDraw = (): void => {
@@ -194,15 +184,14 @@ export function BrowserAnnotateToolButton({
     markup.onToggle()
   }
   const hasNotes = Boolean(notes) && tools.annotationCount > 0
-  // A click opens Grab, so the button is named for the whole mode, not for Annotate.
   const modeLabel = t('browser.toolbar.annotateMode', 'Annotate, grab or draw')
   // The palette over the page now carries the per-tool detail, so the button names the whole mode.
-  // The chord shown is Grab's: it does what a click does.
+  // The chord shown is Annotate's: it does what a click does.
   const primaryTooltip = active
     ? t('browser.annotatePalette.doneTitle', 'Done (Esc)')
-    : tools.grabShortcutLabel
+    : tools.annotateShortcutLabel
       ? t('browser.toolbar.annotateModeWithShortcut', 'Annotate, grab or draw ({{value0}})', {
-          value0: tools.grabShortcutLabel
+          value0: tools.annotateShortcutLabel
         })
       : modeLabel
 
@@ -265,17 +254,8 @@ export function BrowserAnnotateToolButton({
             <BrowserAnnotateToolMenuItems
               tools={tools}
               markup={markup}
+              includeAnnotate
               onDraw={startDraw}
-              afterGrab={
-                <MenuToolRow
-                  icon={SquareMousePointer}
-                  label={annotateLabel}
-                  shortcut={tools.annotateShortcutLabel}
-                  checked={tools.activeIntent === 'annotate'}
-                  disabled={tools.disabled}
-                  onSelect={() => tools.onStartIntent('annotate')}
-                />
-              }
             />
             {notes && hasNotes ? (
               <>

@@ -46,7 +46,8 @@ export function isValidEventDeliveryRule(value: unknown): value is EventDelivery
 // Existing keys on main are grandfathered; every newly added eventSchemas key must declare a rule here.
 export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> = {
   slow_process_start: { mode: 'single', maxPerDay: 4 },
-  appimage_copy_missing: { mode: 'single', maxPerDay: 1 }
+  appimage_copy_missing: { mode: 'single', maxPerDay: 1 },
+  model_catalog_relist: { mode: 'single', maxPerDay: 20 }
 }
 
 export function getEventDeliveryRule(
