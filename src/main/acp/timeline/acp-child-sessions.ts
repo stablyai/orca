@@ -252,6 +252,7 @@ export class AcpChildSessions {
     // A child that notifies on its own session supplies only its outcome.
     const state = this.dialect.subagentSessionEnd?.(method, params)
     if (state) {
+      this.latestText.delete(id)
       this.openChildTools.delete(id)
       this.suppressedNativeToolKeys.delete(id)
       this.activeCalls.clearChild(id)
