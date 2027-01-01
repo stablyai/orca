@@ -1,8 +1,13 @@
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
-import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
+import {
+  isSecretUnavailableError,
+  SecretUnavailableError
+} from '../credentials/protected-secret-async-cache'
 import { ApiKeyFileUnreadableError } from '../credentials/api-key-file-unreadable-error'
 import { z } from 'zod'
-import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
+import {
+  isElectronSyncEncryptionAvailable,
+  liveElectronSyncEncryptionAvailable
+} from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
@@ -39,16 +44,19 @@ const providerSchema = lazyZodSchema(
 export async function readOpenAiCompatibleSpeechProvider(
   liveAvailable?: boolean
 ): Promise<OpenAiCompatibleSpeechProvider | null> {
-  const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
-  if (!isDesktopCoreOwnerBackend() && !(await store.has())) {
-    return null
+  let available: boolean
+  try {
+    available =
+      liveAvailable ??
+      (await liveElectronSyncEncryptionAvailable()) ??
+      isElectronSyncEncryptionAvailable()
+  } catch (cause) {
+    throw new SecretUnavailableError('The key store is unavailable', { cause })
   }
   const raw = await store.read(available).catch((error: unknown) => {
-    if (error instanceof Error && error.message.startsWith('secrets_unavailable:')) {
+    if (isSecretUnavailableError(error)) {
       throw new Error(
-        isDesktopCoreOwnerBackend()
-          ? 'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable'
-          : 'OpenAI-compatible speech provider API key could not be decrypted',
+        'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable',
         { cause: error }
       )
     }
@@ -99,10 +107,7 @@ async function savedKeyFor(baseUrl: string, liveAvailable?: boolean): Promise<st
       ? saved.apiKey
       : ''
   } catch (error) {
-    if (
-      isDesktopCoreOwnerBackend() &&
-      (isSecretUnavailableError(error) || error instanceof ApiKeyFileUnreadableError)
-    ) {
+    if (isSecretUnavailableError(error) || error instanceof ApiKeyFileUnreadableError) {
       throw error
     }
     return ''

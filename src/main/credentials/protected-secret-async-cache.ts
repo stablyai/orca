@@ -1,4 +1,3 @@
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getSecretStore } from '#shared/secure-storage/secret-store'
 
 /** One protected value the next save will write. */
@@ -199,12 +198,15 @@ async function unsealString(ciphertext: string): Promise<string> {
     : store.decryptString(cipher)
 }
 
+export class SecretUnavailableError extends Error {}
+
 export function isSecretUnavailableError(error: unknown): boolean {
   const seen = new Set<Error>()
   let current: unknown = error
   while (current instanceof Error && !seen.has(current)) {
     seen.add(current)
     if (
+      current instanceof SecretUnavailableError ||
       current.name === 'AbortError' ||
       current.message.startsWith('secrets_unavailable:') ||
       current.message.includes('Orca disconnected') ||
@@ -212,15 +214,9 @@ export function isSecretUnavailableError(error: unknown): boolean {
     ) {
       return true
     }
-    current = isDesktopCoreOwnerBackend() ? current.cause : undefined
+    current = current.cause
   }
   return false
-}
-
-export function secretUnavailableError(message: string): Error {
-  return new Error(`${message} because the key store is unavailable`, {
-    cause: new Error('secrets_unavailable: encryption is unavailable')
-  })
 }
 
 async function runBoundedConcurrency(

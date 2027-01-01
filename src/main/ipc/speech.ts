@@ -1,5 +1,6 @@
-import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
+import { ApiKeyFileUnreadableError } from '../credentials/api-key-file-unreadable-error'
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { IpcMainEvent, IpcMainInvokeEvent, MessagePortMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -111,7 +112,7 @@ export function registerSpeechHandlers(
     try {
       return await summarizeOpenAiCompatibleSpeechProvider()
     } catch (error) {
-      if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
+      if (isSecretUnavailableError(error) || error instanceof ApiKeyFileUnreadableError) {
         throw error
       }
       return null

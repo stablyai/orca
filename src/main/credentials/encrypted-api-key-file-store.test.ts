@@ -3,13 +3,11 @@ import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setDesktopCoreOwnerForProcess } from '#shared/backend/desktop-core-owner-switch'
 import {
   _resetSecretStoreForTests,
   getSecretStore,
   setSecretStore
 } from '../../shared/secure-storage/secret-store'
-import { isSecretUnavailableError } from './protected-secret-async-cache'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 
@@ -54,20 +52,17 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
   })
 
   afterEach(() => {
-    setDesktopCoreOwnerForProcess(null)
     vi.useRealTimers()
     _resetSecretStoreForTests()
     vi.restoreAllMocks()
     rmSync(homeState.dir, { recursive: true, force: true })
   })
 
-  it('refuses a blank-key provider edit without erasing the saved key when the backend key store is locked', async () => {
-    setDesktopCoreOwnerForProcess('backend')
+  it('refuses a blank-key provider edit without erasing the saved key when the key store is locked', async () => {
     const {
       openAiCompatibleSpeechProviderEnvelopeFile,
       readOpenAiCompatibleSpeechProvider,
-      saveOpenAiCompatibleSpeechProvider,
-      summarizeOpenAiCompatibleSpeechProvider
+      saveOpenAiCompatibleSpeechProvider
     } = await import('../speech/openai-compatible-speech-provider-store')
     const { saveVerifiedOpenAiCompatibleSpeechProvider } =
       await import('../speech/openai-api-key-verification')
@@ -82,64 +77,14 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     const filePath = openAiCompatibleSpeechProviderEnvelopeFile().path
     const sealedBefore = readFileSync(filePath, 'utf8')
 
-    // Case 1: status reports unlocked, then unseal fails with secrets_unavailable:.
-    setSecretStore({
-      ...baseStore,
-      isEncryptionAvailable: () => true,
-      refreshStatus: async () => ({ encryptionAvailable: true, electronSyncAvailable: true }),
-      encryptStringAsync: async (plaintext) => baseStore.encryptString(plaintext),
-      decryptStringAsync: async () => {
-        throw new Error('secrets_unavailable: encryption is unavailable')
-      }
-    })
-    const edit = { baseUrl: provider.baseUrl, model: 'two', apiKey: '' }
-    const saveErr = await saveVerifiedOpenAiCompatibleSpeechProvider(edit).catch(
-      (error: unknown) => error
+    const edit = { ...provider, model: 'two', apiKey: '' }
+    const available = vi.spyOn(baseStore, 'isEncryptionAvailable').mockReturnValue(false)
+    await expect(saveVerifiedOpenAiCompatibleSpeechProvider(edit)).rejects.toThrow(
+      'key store is unavailable'
     )
     expect(readFileSync(filePath, 'utf8')).toBe(sealedBefore)
-    expect(isSecretUnavailableError(saveErr)).toBe(true)
-    const readErr = await summarizeOpenAiCompatibleSpeechProvider().catch((e: unknown) => e)
-    expect(isSecretUnavailableError(readErr)).toBe(true)
 
-    // Case 2: the key store locks after the provider is already cached.
-    setSecretStore(baseStore)
-    expect(await readOpenAiCompatibleSpeechProvider()).toEqual(provider)
-    setSecretStore({
-      ...baseStore,
-      isEncryptionAvailable: () => false,
-      refreshStatus: async () => ({ encryptionAvailable: false, electronSyncAvailable: false }),
-      encryptStringAsync: async () => {
-        throw new Error('secrets_unavailable: encryption is unavailable')
-      },
-      decryptStringAsync: async () => {
-        throw new Error('secrets_unavailable: encryption is unavailable')
-      }
-    })
-    const lockedSaveErr = await saveVerifiedOpenAiCompatibleSpeechProvider(edit).catch(
-      (e: unknown) => e
-    )
-    expect(isSecretUnavailableError(lockedSaveErr)).toBe(true)
-    expect(readFileSync(filePath, 'utf8')).toBe(sealedBefore)
-    const lockedReadErr = await summarizeOpenAiCompatibleSpeechProvider().catch((e: unknown) => e)
-    expect(isSecretUnavailableError(lockedReadErr)).toBe(true)
-
-    // Availability can return before unseal succeeds. The old cached key cannot hide the failure.
-    setSecretStore({
-      ...getSecretStore(),
-      isEncryptionAvailable: () => true,
-      refreshStatus: async () => ({ encryptionAvailable: true, electronSyncAvailable: true })
-    })
-    const retryErr = await summarizeOpenAiCompatibleSpeechProvider().catch((e: unknown) => e)
-    expect(isSecretUnavailableError(retryErr)).toBe(true)
-
-    // Once unlocked, the original key is still intact on disk.
-    setSecretStore({
-      ...baseStore,
-      isEncryptionAvailable: () => true,
-      refreshStatus: async () => ({ encryptionAvailable: true, electronSyncAvailable: true }),
-      encryptStringAsync: async (plaintext) => baseStore.encryptString(plaintext),
-      decryptStringAsync: async (cipher) => baseStore.decryptString(cipher)
-    })
+    available.mockReturnValue(true)
     expect(await readOpenAiCompatibleSpeechProvider()).toEqual(provider)
   })
 

@@ -1,3 +1,4 @@
+import { isUnreadableError } from '#shared/secure-storage/secure-file'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../../credentials/api-key-file-unreadable-error'
 import type { OpenCodeGoApiKeyResolution } from '../../providers/opencode-go/opencode-go-api-key-source'
@@ -41,7 +42,7 @@ export class OpenCodeGoUsage {
       }
     } catch (error) {
       // Transient key-file failure supplies no verdict; skip this cycle without blaming credentials.
-      if (error instanceof ApiKeyFileUnreadableError) {
+      if (error instanceof ApiKeyFileUnreadableError && isUnreadableError(error.cause)) {
         return { ...config, apiKey: '', apiKeyError: null, apiKeyReadSkipped: true }
       }
       // Cookie/store fallback remains usable when the saved key cannot decrypt.

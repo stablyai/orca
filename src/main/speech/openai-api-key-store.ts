@@ -1,8 +1,7 @@
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
   isSecretUnavailableError,
-  secretUnavailableError
+  SecretUnavailableError
 } from '../credentials/protected-secret-async-cache'
 import {
   inCredentialFileOrder,
@@ -129,17 +128,11 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
           : plaintextOnly(raw)
       return cachedOpenAiSpeechApiKey
     } catch (error) {
-      if (isDesktopCoreOwnerBackend()) {
-        if (isSecretUnavailableError(error)) {
-          throw new Error('OpenAI API key could not be decrypted', { cause: error })
-        }
-        if (
-          available === false &&
-          error instanceof Error &&
-          error.message === 'sealed by another secret store'
-        ) {
-          throw secretUnavailableError('OpenAI API key could not be decrypted')
-        }
+      if (isSecretUnavailableError(error)) {
+        throw new Error(
+          'OpenAI API key could not be decrypted because the key store is unavailable',
+          { cause: error }
+        )
       }
       throw new Error('OpenAI API key could not be decrypted')
     }
@@ -149,7 +142,7 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
 // Without sealing, another store's ciphertext cannot be a usable key.
 function plaintextOnly(raw: Buffer): string {
   if (classifyUnenvelopedCredential(raw) !== 'plaintext') {
-    throw new Error('sealed by another secret store')
+    throw new SecretUnavailableError('OpenAI API key could not be decrypted')
   }
   return raw.toString('utf8')
 }

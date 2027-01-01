@@ -7,14 +7,13 @@ import {
   stageCredentialFile
 } from './credential-file-io'
 import {
-  isElectronSyncEncryptionAvailable,
+  canUnsealElectronSyncSecret,
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from './electron-sync-secret-sealing'
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
-import { isSecretUnavailableError, secretUnavailableError } from './protected-secret-async-cache'
+import { isSecretUnavailableError, SecretUnavailableError } from './protected-secret-async-cache'
 import { join } from 'node:path'
-import { isUnreadableError } from '#shared/secure-storage/secure-file'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
@@ -75,17 +74,19 @@ export function createEncryptedApiKeyFileStore({
       const stats = await stat(keyPath, { bigint: true })
       return { exists: true, signature: keyFileSignature(stats) }
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      if (code === 'ENOENT' || code === 'ENOTDIR') {
+      if (isDefinitiveAbsence(error)) {
         return { exists: false }
       }
       cachedApiKey = null
-      if (isDesktopCoreOwnerBackend() || isUnreadableError(error)) {
-        console.warn(`[${logScope}] failed to read API key file`, error)
-        throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
-      }
-      throw error
+      throw unreadableFile(error)
     }
+  }
+
+  function unreadableFile(cause: unknown): Error {
+    console.warn(`[${logScope}] failed to read API key file`, cause)
+    return new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`, {
+      cause
+    })
   }
 
   function encodeApiKeyEnvelope(kind: ApiKeyEnvelope['kind'], payload: Buffer): string {
@@ -116,10 +117,8 @@ export function createEncryptedApiKeyFileStore({
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
     }
-    if (!(liveAvailable ?? isElectronSyncEncryptionAvailable())) {
-      throw isDesktopCoreOwnerBackend()
-        ? secretUnavailableError(`${providerLabel} API key could not be decrypted`)
-        : new Error(`${providerLabel} API key could not be decrypted`)
+    if (!(liveAvailable ?? (await canUnsealElectronSyncSecret()))) {
+      throw new SecretUnavailableError(`${providerLabel} API key could not be decrypted`)
     }
     return unsealElectronSyncSecret(envelope.payload)
   }
@@ -191,13 +190,9 @@ export function createEncryptedApiKeyFileStore({
       cachedApiKey.path === keyPath &&
       cachedApiKey.signature === current.signature
     ) {
-      if (
-        cachedApiKey.kind === 'encrypted' &&
-        liveAvailable === false &&
-        isDesktopCoreOwnerBackend()
-      ) {
+      if (cachedApiKey.kind === 'encrypted' && liveAvailable === false) {
         cachedApiKey = null
-        throw secretUnavailableError(`${providerLabel} API key could not be decrypted`)
+        throw new SecretUnavailableError(`${providerLabel} API key could not be decrypted`)
       }
       return cachedApiKey.value
     }
@@ -226,13 +221,11 @@ export function createEncryptedApiKeyFileStore({
         envelope = decodeApiKeyEnvelope(raw)
         value = await readEnvelope(envelope, liveAvailable)
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code
-        if (raw === null && (code === 'ENOENT' || code === 'ENOTDIR')) {
-          return null
-        }
-        if (raw === null && (isDesktopCoreOwnerBackend() || isUnreadableError(error))) {
-          console.warn(`[${logScope}] failed to read API key file`, error)
-          throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
+        if (raw === null) {
+          if (isDefinitiveAbsence(error)) {
+            return null
+          }
+          throw unreadableFile(error)
         }
         if (isSecretUnavailableError(error)) {
           throw error
