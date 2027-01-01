@@ -13,7 +13,7 @@ import type { AgentModelCatalogPersistence } from './agent-model-catalog-persist
 
 /** These recheck on the host without adding a manual relist to the picker. */
 function expiresOnHostOnly(agent: string): boolean {
-  return agent === 'hermes' || agent === 'kilo' || agent === 'mimo-code'
+  return agent === 'hermes' || agent === 'kilo'
 }
 
 export function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
@@ -106,10 +106,11 @@ export function recordAgentModelCatalogListingFailure(
   const hermes = agent === 'hermes' ? state.entries.get(fingerprint) : undefined
   const holdHermesRetry =
     hermes && (onlyExpired() || (hermes.hermesRetention && !state.dueEntries.has(fingerprint)))
+  const kiloExpired = agent === 'kilo' && onlyExpired()
   state.partialAttempts.delete(fingerprint)
   recordAgentModelCatalogProbeFailure(state, fingerprint, agent, error)
+  const failure = state.failures.get(fingerprint)
   if (holdHermesRetry) {
-    const failure = state.failures.get(fingerprint)
     if (failure) {
       failure.holdMs = EXPIRING_AGENT_MODEL_LISTING_TTL_MS
       if (failure.unavailable) {
@@ -127,6 +128,8 @@ export function recordAgentModelCatalogListingFailure(
     }
   } else if (state.entries.has(fingerprint) && !onlyExpired()) {
     state.dueEntries.add(fingerprint)
+  } else if (kiloExpired && failure) {
+    failure.holdMs = EXPIRING_AGENT_MODEL_LISTING_TTL_MS
   }
 }
 
