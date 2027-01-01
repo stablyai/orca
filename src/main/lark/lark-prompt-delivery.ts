@@ -42,7 +42,8 @@ export async function postLarkPromptCard(
   externalId: string,
   prompt: ConnectorPrompt,
   replyInThreadDisabled: Set<string>,
-  note?: LarkCardText
+  note?: LarkCardText,
+  topicMentionName?: string | null
 ): Promise<LarkPendingPrompt | null> {
   // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
   if (prompt.raisedBy === 'orca' && target.isGroup) {
@@ -63,6 +64,7 @@ export async function postLarkPromptCard(
       '$1\\'
     )
     const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
+    const mentionName = target.isGroup && inTopic ? topicMentionName?.trim() : undefined
     const note = larkCardText((words) =>
       !question.trim()
         ? `${words.needsAttention}\n\n${words.answerInOrca}`
@@ -70,7 +72,9 @@ export async function postLarkPromptCard(
           ? words.answerInOrca
           : target.isGroup && !inTopic
             ? words.answerByReply
-            : words.answerByWords
+            : mentionName
+              ? fillLarkWords(words.answerByMentionInTopic, { name: larkPlainWords(mentionName) })
+              : words.answerByWords
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
@@ -153,8 +157,11 @@ export async function putLarkItemCard(
   externalId: string,
   { key, title, body, options, closed }: BotItemChatCard,
   ref: string | undefined,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  topicMentionName?: string | null
 ): Promise<string> {
+  const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
+  const mentionName = target.isGroup && inTopic ? topicMentionName?.trim() : undefined
   const card = closed
     ? buildResolvedPromptCard({
         title,
@@ -175,7 +182,15 @@ export async function putLarkItemCard(
         title,
         body,
         ...(options.length === 0
-          ? { note: larkCardText((words) => words.answerHereOrInOrca) }
+          ? {
+              note: larkCardText((words) =>
+                mentionName
+                  ? fillLarkWords(words.answerByMentionOrInOrca, {
+                      name: larkPlainWords(mentionName)
+                    })
+                  : words.answerHereOrInOrca
+              )
+            }
           : {}),
         options: options.map(({ label, recommended }, index) => ({
           id: String(index),
@@ -284,6 +299,7 @@ export function handleLarkPromptSeamEvent(input: {
   stateStore: LarkStateStore
   seam?: () => ExternalConversationSeam | null
   getBotNameForApp: (appId: string) => string
+  topicMentionNameForApp?: (appId: string) => string | null
   replyInThreadDisabled: Set<string>
   appId: string
   activeTarget: LarkDeliveryTarget | undefined
@@ -307,7 +323,15 @@ export function handleLarkPromptSeamEvent(input: {
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
-      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
+      return postLarkPromptCard(
+        client,
+        target,
+        externalId,
+        prompt,
+        input.replyInThreadDisabled,
+        undefined,
+        input.topicMentionNameForApp?.(appId)
+      )
     },
     retire: (cards, why) => retireLarkPrompts(client, cards, why),
     onShown: (promptId) => input.seam?.()?.promptShown?.(event.conversation, promptId)

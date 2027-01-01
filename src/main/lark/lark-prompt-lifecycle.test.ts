@@ -498,7 +498,7 @@ describe('Lark prompt lifecycle', () => {
   })
 
   it('requires structured @mention before answering a group-topic question by typing when requireMentionInGroupTopics is on', async () => {
-    const { server, stateStore, fake, bots } = await createHarness()
+    const { server, service, stateStore, fake, bots } = await createHarness()
     bots[0]!.larkApps = [
       {
         appId: APP_SCOUT,
@@ -515,14 +515,40 @@ describe('Lark prompt lifecycle', () => {
       botId: 'bot-scout',
       now: 1_700_000_000_000
     })
+    stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'om_stream_gated',
+      rootMessageId: 'om_stream_gated',
+      chatId: 'oc_gated',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+    stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'omt_dm_gated',
+      rootMessageId: 'om_dm_root',
+      chatId: 'oc_dm_gated',
+      botId: 'bot-scout',
+      direct: true,
+      now: 1_700_000_000_000
+    })
     const externalId = larkConversationExternalId(APP_SCOUT, 'omt_gated')
+    const streamExternalId = larkConversationExternalId(APP_SCOUT, 'om_stream_gated')
+    const dmExternalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_gated')
+    const dmTopicExternalId = larkConversationExternalId(APP_SCOUT, 'omt_dm_gated')
     const answer = vi.spyOn(fake.seam, 'answer')
+
+    // 1) Open typed-answer prompt in a gated group topic tells the user to @mention the bot.
     askWords(fake, externalId, 'prompt_gated', 'Pick a target?')
     await vi.waitFor(() =>
       expect(server.ops.some((op) => op.content?.includes('Pick a target?'))).toBe(true)
     )
+    const gatedCard = server.ops.find((op) => op.content?.includes('Pick a target?'))!
+    expect(gatedCard.content).toContain('Mention @Scout here to answer.')
+    expect(gatedCard.content).toContain('请在此 @Scout 输入你的回答。')
+    expect(gatedCard.content).not.toContain('Type your answer here.')
 
-    // Unmentioned reply in the group topic is ignored (neither answers the prompt nor starts a turn).
+    // Unmentioned reply, plain-text pseudo-@, and unauthorized @mention are all blocked.
     await sayInLark(server, {
       message_id: 'om_unmentioned_ans',
       chat_id: 'oc_gated',
@@ -535,6 +561,34 @@ describe('Lark prompt lifecycle', () => {
       content: JSON.stringify({ text: 'staging' }),
       mentions: []
     })
+    await sayInLark(server, {
+      message_id: 'om_plaintext_pseudo_mention_ans',
+      chat_id: 'oc_gated',
+      chat_type: 'group',
+      thread_id: 'omt_gated',
+      root_id: 'om_root_gated',
+      parent_id: 'om_root_gated',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: '@Scout staging' }),
+      mentions: []
+    })
+    await sayInLark(
+      server,
+      {
+        message_id: 'om_stranger_mentioned_ans',
+        chat_id: 'oc_gated',
+        chat_type: 'group',
+        thread_id: 'omt_gated',
+        root_id: 'om_root_gated',
+        parent_id: 'om_root_gated',
+        message_type: 'text',
+        create_time: String(LATER),
+        content: JSON.stringify({ text: '@_user_1 hijacked' }),
+        mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+      },
+      'ou_stranger'
+    )
     expect(answer).not.toHaveBeenCalled()
     expect(fake.delivered).toEqual([])
 
@@ -559,5 +613,117 @@ describe('Lark prompt lifecycle', () => {
     )
     expect(answer.mock.calls[0]?.slice(2, 4)).toEqual(['prompt_gated', { text: 'prod' }])
     expect(fake.delivered).toEqual([])
+
+    // 2) Stale card tap after restart while question is still open tells the user to @mention in the topic,
+    // while still refusing unauthorized operators before exposing the question.
+    fake.setOpenAsync({ itemId: 'item_gated', text: 'Still open?' })
+    const tapStale = (
+      extId: string,
+      openMessageId: string,
+      openChatId: string,
+      operatorOpenId = 'ou_owner_ada'
+    ) =>
+      server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+        operator: { open_id: operatorOpenId },
+        action: {
+          tag: 'button',
+          value: {
+            action: 'answer',
+            promptId: 'prompt_before_restart',
+            optionId: 'a',
+            externalId: extId
+          }
+        },
+        context: { open_message_id: openMessageId, open_chat_id: openChatId }
+      })
+    const unauthorizedTap = await tapStale(externalId, 'om_stale_unauth', 'oc_gated', 'ou_stranger')
+    expect(unauthorizedTap.ackData).toMatchObject({ toast: { type: 'warning' } })
+    expect(JSON.stringify(unauthorizedTap.ackData)).not.toContain('Still open?')
+
+    const gatedStaleTap = await tapStale(externalId, 'om_stale_gated', 'oc_gated')
+    expect(gatedStaleTap.ackData).toMatchObject({
+      toast: { type: 'info', content: 'Mention @Scout in this topic to answer.' }
+    })
+    expect(JSON.stringify(gatedStaleTap.ackData)).toContain('在此话题中 @Scout 即可回答。')
+
+    // 3) Free-text item card (options: []) in a gated group topic also instructs @mention or Orca.
+    const gatedItemMsgId = await service.bridge.putItemCard(externalId, {
+      key: '11111111-1111-1111-1111-111111111111~1',
+      title: 'Need details',
+      body: 'Which region?',
+      options: []
+    })
+    expect(gatedItemMsgId).toBeTruthy()
+    const gatedItemOp = server.ops.find((op) => op.messageId === gatedItemMsgId)!
+    expect(gatedItemOp.content).toContain('Mention @Scout here or answer in Orca.')
+    expect(gatedItemOp.content).toContain('请在此 @Scout 或在 Orca 中回答。')
+
+    // 4) Main group chat, DM, and DM topic keep their existing prompts even while the switch is ON.
+    askWords(fake, streamExternalId, 'prompt_stream', 'Main chat question?')
+    askWords(fake, dmExternalId, 'prompt_dm', 'DM question?')
+    askWords(fake, dmTopicExternalId, 'prompt_dm_topic', 'DM topic question?')
+    await vi.waitFor(() => {
+      expect(server.ops.some((op) => op.content?.includes('Main chat question?'))).toBe(true)
+      expect(server.ops.some((op) => op.content?.includes('DM question?'))).toBe(true)
+      expect(server.ops.some((op) => op.content?.includes('DM topic question?'))).toBe(true)
+    })
+    expect(server.ops.find((op) => op.content?.includes('Main chat question?'))!.content).toContain(
+      'Reply to this message to answer.'
+    )
+    expect(server.ops.find((op) => op.content?.includes('DM question?'))!.content).toContain(
+      'Type your answer here.'
+    )
+    expect(server.ops.find((op) => op.content?.includes('DM topic question?'))!.content).toContain(
+      'Type your answer here.'
+    )
+    expect((await tapStale(streamExternalId, 'om_stale_stream', 'oc_gated')).ackData).toMatchObject(
+      { toast: { content: 'Reply to this message to answer.' } }
+    )
+    expect((await tapStale(dmExternalId, 'om_stale_dm', 'oc_dm_gated')).ackData).toMatchObject({
+      toast: { content: 'Reply in this chat to answer.' }
+    })
+    expect(
+      (await tapStale(dmTopicExternalId, 'om_stale_dm_topic', 'oc_dm_gated')).ackData
+    ).toMatchObject({ toast: { content: 'Reply in this topic to answer.' } })
+    const streamItemMsgId = await service.bridge.putItemCard(streamExternalId, {
+      key: '11111111-1111-1111-1111-111111111111~4',
+      title: 'Need details',
+      body: 'Main chat item?',
+      options: []
+    })
+    expect(server.ops.find((op) => op.messageId === streamItemMsgId)!.content).toContain(
+      'Answer here or in Orca.'
+    )
+    const dmItemMsgId = await service.bridge.putItemCard(dmExternalId, {
+      key: '11111111-1111-1111-1111-111111111111~2',
+      title: 'Need details',
+      body: 'DM item?',
+      options: []
+    })
+    expect(server.ops.find((op) => op.messageId === dmItemMsgId)!.content).toContain(
+      'Answer here or in Orca.'
+    )
+
+    // 5) Turning the switch OFF immediately restores default group-topic card prompts.
+    bots[0]!.larkApps = [{ appId: APP_SCOUT, region: 'lark', botName: 'Scout' }]
+    askWords(fake, externalId, 'prompt_off_again', 'Back to default?')
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Back to default?'))).toBe(true)
+    )
+    expect(server.ops.find((op) => op.content?.includes('Back to default?'))!.content).toContain(
+      'Type your answer here.'
+    )
+    expect((await tapStale(externalId, 'om_stale_off_again', 'oc_gated')).ackData).toMatchObject({
+      toast: { content: 'Reply in this topic to answer.' }
+    })
+    const offItemMsgId = await service.bridge.putItemCard(externalId, {
+      key: '11111111-1111-1111-1111-111111111111~3',
+      title: 'Need details',
+      body: 'Default item?',
+      options: []
+    })
+    expect(server.ops.find((op) => op.messageId === offItemMsgId)!.content).toContain(
+      'Answer here or in Orca.'
+    )
   })
 })

@@ -1,6 +1,6 @@
 // What a tap on a Feishu/Lark card answers: a toast, and a grey card in place of one no longer open.
 import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
-import { larkCardText, type LarkCardText } from './lark-card-words'
+import { fillLarkWords, larkCardText, type LarkCardText } from './lark-card-words'
 import { buildResolvedPromptCard, larkPlainWords } from './lark-cards'
 import { isLarkStreamConversation } from './lark-group-stream'
 import { parseLarkConversationExternalId } from './lark-message-text'
@@ -25,10 +25,16 @@ export const staleLarkCard = (
 export function openLarkQuestionCard(
   stateStore: LarkStateStore,
   externalId: string,
-  question: { header?: string; text: string }
+  question: { header?: string; text: string },
+  topicMentionName?: string | null
 ): LarkCardActionResponse {
   // A reply outside the topic reaches another chat of the assistant.
-  const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
+  const parsed = parseLarkConversationExternalId(externalId)
+  const inTopic = parsed?.containerId.startsWith('omt_')
+  const thread = parsed
+    ? stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
+    : null
+  const mentionName = inTopic && !thread?.direct ? topicMentionName?.trim() : undefined
   const way = inTopic
     ? 'replyInTopic'
     : isLarkStreamConversation(stateStore, externalId)
@@ -36,7 +42,11 @@ export function openLarkQuestionCard(
       : 'replyInChat'
   return staleLarkCard(
     question.header ?? larkCardText((words) => words.question),
-    larkCardText((words) => words[way]),
+    larkCardText((words) =>
+      mentionName
+        ? fillLarkWords(words.replyByMentionInTopic, { name: larkPlainWords(mentionName) })
+        : words[way]
+    ),
     larkPlainWords(unwrapLocalLinks(question.text))
   )
 }

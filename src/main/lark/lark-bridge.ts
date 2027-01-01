@@ -298,7 +298,15 @@ export class LarkBridge {
     const client = this.deps.getClient(appId)
     const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
     return client && target
-      ? putLarkItemCard(client, target, externalId, card, ref, this.replyInThreadDisabled)
+      ? putLarkItemCard(
+          client,
+          target,
+          externalId,
+          card,
+          ref,
+          this.replyInThreadDisabled,
+          this.deps.topicMentionNameForApp?.(appId)
+        )
       : null
   }
 

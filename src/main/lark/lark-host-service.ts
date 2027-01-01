@@ -27,7 +27,7 @@ import { larkReplyAccount, resolveLarkOwnerPlace } from './lark-message-text'
 import { startLarkMessageRuns, type LarkUnaskedMessage } from './lark-message-triggers'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
-import { LarkRouter } from './lark-router'
+import { LarkRouter, larkTopicMentionName } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 import { larkConnectorOn } from './lark-switch'
 import { LarkWsManager } from './lark-ws-manager'
@@ -76,6 +76,11 @@ export class LarkHostService {
       getBotNameForApp: (appId) => localBotName(appId) ?? 'Orca',
       getBotIdForApp: (appId) => this.appsCache.get(appId)?.botId,
       resolveLocalBotName: localBotName,
+      topicMentionNameForApp: (appId) => {
+        const app = this.appsCache.get(appId)
+        const bot = app && this.deps.getBots().find((b) => b.id === app.botId)
+        return app && bot ? larkTopicMentionName(bot, app) : null
+      },
       resolveActorName: (appId, openId) =>
         findLarkPersonName(appId, openId, {
           app: this.appsCache.get(appId),

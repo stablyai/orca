@@ -44,6 +44,19 @@ const requiresGroupTopicMention = (
   isGroup: boolean
 ): boolean => isGroup && Boolean(event.threadId) && larkAppRequiresTopicMention(bot, appId)
 
+export const larkTopicMentionName = (
+  bot: Bot,
+  app: Pick<LarkAppCredential, 'appId' | 'botName'>
+): string | null =>
+  larkAppRequiresTopicMention(bot, app.appId)
+    ? app.botName?.trim() ||
+      botLarkApps(bot)
+        .find((entry) => entry.appId === app.appId)
+        ?.botName?.trim() ||
+      bot.name.trim() ||
+      null
+    : null
+
 const threadIdForAdmission = (
   thread: LarkThreadRecord | null,
   requireTopicMention: boolean,
@@ -402,7 +415,12 @@ export class LarkRouter {
         : null
       this.promptCards.markSettled(mapKey)
       return open
-        ? openLarkQuestionCard(this.deps.stateStore, externalId, open)
+        ? openLarkQuestionCard(
+            this.deps.stateStore,
+            externalId,
+            open,
+            larkTopicMentionName(bot, app)
+          )
         : staleLarkCard(prompt?.title ?? bot.name)
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, {

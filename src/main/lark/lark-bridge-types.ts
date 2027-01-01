@@ -16,6 +16,8 @@ export type LarkBridgeDeps = {
   getBotNameForApp: (appId: string) => string
   getBotIdForApp?: (appId: string) => string | undefined
   resolveLocalBotName?: (appId: string) => string | undefined
+  /** Non-null when the app requires a structured `@mention` for group-topic replies. */
+  topicMentionNameForApp?: (appId: string) => string | null
   /** Null for somebody whose name isn't known. */
   resolveActorName?: (appId: string, openId: string) => string | null
   getRouter: () => LarkRouter
