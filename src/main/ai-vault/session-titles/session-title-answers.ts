@@ -8,27 +8,30 @@ import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { createTimedMemo, TIMED_MEMO_STAT_CONCURRENCY } from '#shared/concurrency/timed-memo'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { normalizeWindowsTranscriptPath } from '#shared/file-access/wsl-paths'
-import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import {
   needsWslHostTranslation,
   toHostReadableTranscriptPath
 } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
-import { wslTranscriptFsRefusal } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import {
   wslGatedLstat,
   wslGatedStat
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { codexHomeFromSessionFilePath } from '../scanners/codex/session-scanner-codex-title-index'
+import { wslTranscriptFsRefusal } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import {
   antigravityMetadataCachePathFromTranscriptPath,
   antigravitySummariesDbPathFromTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { codexHomeFromSessionFilePath } from '../scanners/codex/session-scanner-codex-title-index'
 import { lruSet, statAntigravitySummaryDb } from './session-title-antigravity-summary-titles'
 import type { AiVaultSessionTitleReadResult } from './session-title-file-reader'
 
 const MAX_ANSWERS = 512
 const RECENT_CHANGE_MS = 60_000
 const STAT_TIMED_OUT = Symbol('stat-timed-out')
+const MISSING: StatPart = { signature: 'missing', mtimeMs: null }
+const UNREADABLE: StatPart = { signature: 'unreadable', mtimeMs: null }
+const EMPTY_ANSWER: CachedAnswer = { title: null, hostPath: null, signature: '', settled: false }
 
 type StatPart = { signature: string; mtimeMs: number | null }
 type CachedAnswer = {
@@ -66,35 +69,28 @@ async function boundedStat(p: string, useLstat: boolean, signal?: AbortSignal): 
   return res
 }
 
-async function statEntry(
-  load: () => Promise<StatPart | null>,
-  signal?: AbortSignal
-): Promise<StatPart> {
-  try {
-    return (await load()) ?? { signature: 'missing', mtimeMs: null }
-  } catch (error) {
-    throwIfAiVaultScanCancelled(signal)
-    if (error === STAT_TIMED_OUT) {
-      throw error
-    }
-    return { signature: isDefinitiveAbsence(error) ? 'missing' : 'unreadable', mtimeMs: null }
+function onStatError(error: unknown, signal?: AbortSignal): StatPart {
+  throwIfAiVaultScanCancelled(signal)
+  if (error === STAT_TIMED_OUT) {
+    throw error
   }
+  return isDefinitiveAbsence(error) ? MISSING : UNREADABLE
 }
 
-const statOne = (p: string, useLstat: boolean, signal?: AbortSignal) =>
-  statEntry(async () => {
-    const s = await boundedStat(p, useLstat, signal)
-    return s.isFile()
-      ? { signature: `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`, mtimeMs: s.mtimeMs }
-      : { signature: 'not-file', mtimeMs: null }
-  }, signal)
+const statFile = (p: string, useLstat: boolean, signal?: AbortSignal): Promise<StatPart> =>
+  boundedStat(p, useLstat, signal).then(
+    (s) =>
+      s.isFile()
+        ? { signature: `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`, mtimeMs: s.mtimeMs }
+        : { signature: 'not-file', mtimeMs: null },
+    (e) => onStatError(e, signal)
+  )
 
-const resolveWsl = (p: string, signal?: AbortSignal) =>
-  toHostReadableTranscriptPath(p, { signal }).catch((e: unknown) => {
-    throwIfAiVaultScanCancelled(signal)
-    void wslTranscriptFsRefusal(e)
-    return null
-  })
+const statDb = (db: string, signal?: AbortSignal): Promise<StatPart> =>
+  statAntigravitySummaryDb(db, signal, (p, s) => boundedStat(p, false, s)).then(
+    (r) => r ?? MISSING,
+    (e) => onStatError(e, signal)
+  )
 
 export function clearAiVaultSessionTitleAnswers(resetStalls = false): void {
   generation++
@@ -115,7 +111,12 @@ export async function checkAiVaultSessionTitleAnswers(
   const statCache = new Map<string, Promise<StatPart>>()
   const shared = (k: string, load: () => Promise<StatPart>) =>
     statCache.get(k) ?? statCache.set(k, load()).get(k)!
-  const statFile = (p: string, s?: AbortSignal) => boundedStat(p, false, s)
+  const resolveWsl = (p: string) =>
+    toHostReadableTranscriptPath(p, { signal }).catch((e: unknown) => {
+      throwIfAiVaultScanCancelled(signal)
+      void wslTranscriptFsRefusal(e)
+      return null
+    })
 
   const checkOne = async (request: AiVaultSessionTitleRequest): Promise<CheckedTitleRequest> => {
     const rawPath = request.transcriptPath?.trim() ?? ''
@@ -126,41 +127,38 @@ export async function checkAiVaultSessionTitleAnswers(
     let settled = true
     try {
       if (rawPath) {
-        const lstat = (p: string) => shared(`l:${p}`, () => statOne(p, true, signal))
+        const lstat = (p: string) => shared(`l:${p}`, () => statFile(p, true, signal))
         const norm = normalizeWindowsTranscriptPath(rawPath)
         const isWsl = needsWslHostTranslation(norm)
-        hostPath = priorHost ?? (isWsl ? await resolveWsl(norm, signal) : norm || null)
+        hostPath = priorHost ?? (isWsl ? await resolveWsl(norm) : norm || null)
         let filePart = hostPath ? await lstat(hostPath) : null
         // Re-resolve a remembered WSL path when its file disappears (e.g. retargeted symlink).
         if (filePart?.signature === 'missing' && priorHost && isWsl) {
-          hostPath = await resolveWsl(norm, signal)
+          hostPath = await resolveWsl(norm)
           filePart = hostPath ? await lstat(hostPath) : null
         }
         if (!hostPath || !filePart) {
           signature = 'unreadable'
         } else {
           const parts: StatPart[] = []
-          const db =
-            request.agent === 'antigravity'
-              ? antigravitySummariesDbPathFromTranscriptPath(hostPath)
-              : null
-          if (db) {
-            parts.push(
-              await shared(`db:${db}`, () =>
-                statEntry(() => statAntigravitySummaryDb(db, signal, statFile), signal)
-              )
-            )
-          }
-          const aux =
-            request.agent === 'codex'
-              ? ((h) => (h ? join(h, 'session_index.jsonl') : null))(
-                  codexHomeFromSessionFilePath(hostPath)
+          if (request.agent === 'antigravity') {
+            const db = antigravitySummariesDbPathFromTranscriptPath(hostPath)
+            const meta = antigravityMetadataCachePathFromTranscriptPath(hostPath)
+            if (db) {
+              parts.push(await shared(`db:${db}`, () => statDb(db, signal)))
+            }
+            if (meta) {
+              parts.push(await shared(`s:${meta}`, () => statFile(meta, false, signal)))
+            }
+          } else if (request.agent === 'codex') {
+            const home = codexHomeFromSessionFilePath(hostPath)
+            if (home) {
+              parts.push(
+                await shared(`s:${home}`, () =>
+                  statFile(join(home, 'session_index.jsonl'), false, signal)
                 )
-              : request.agent === 'antigravity'
-                ? antigravityMetadataCachePathFromTranscriptPath(hostPath)
-                : null
-          if (aux) {
-            parts.push(await shared(`s:${aux}`, () => statOne(aux, false, signal)))
+              )
+            }
           }
           parts.push(filePart)
           signature = parts.map((p) => p.signature).join('|')
@@ -174,16 +172,7 @@ export async function checkAiVaultSessionTitleAnswers(
       if (error !== STAT_TIMED_OUT) {
         throw error
       }
-      const prev = answers.get(key)
-      return {
-        title: prev?.title ?? null,
-        hostPath: prev?.hostPath ?? null,
-        signature: prev?.signature ?? '',
-        key,
-        request,
-        settled: false,
-        hit: true
-      }
+      return { ...EMPTY_ANSWER, ...answers.get(key), key, request, settled: false, hit: true }
     }
     throwIfAiVaultScanCancelled(signal)
     const cached = answers.get(key)
@@ -213,8 +202,12 @@ export function storeAiVaultSessionTitleAnswers(
     item.title = byId.get(id) ?? null
     if (snapshotGeneration === generation) {
       const { title, hostPath, signature } = item
-      const settled = item.settled && !unsettled.has(id)
-      lruSet(answers, item.key, { title, hostPath, signature, settled }, MAX_ANSWERS)
+      lruSet(
+        answers,
+        item.key,
+        { title, hostPath, signature, settled: item.settled && !unsettled.has(id) },
+        MAX_ANSWERS
+      )
     }
   }
 }

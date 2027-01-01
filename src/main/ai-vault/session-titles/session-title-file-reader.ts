@@ -90,6 +90,16 @@ async function readOneTitle(
       onUnsettled?.()
     }
   }
+  const named = (title: string): AiVaultSessionTitle => {
+    const resolved: AiVaultSessionTitle = {
+      agent: request.agent,
+      sessionId: request.sessionId,
+      title,
+      kind: 'named'
+    }
+    cache?.set(resolved)
+    return resolved
+  }
   try {
     const home = request.agent === 'codex' ? codexHomeFromSessionFilePath(transcriptPath) : null
     if (home) {
@@ -98,57 +108,36 @@ async function readOneTitle(
         return null
       }
       if (title) {
-        const resolved: AiVaultSessionTitle = {
-          agent: request.agent,
-          sessionId: request.sessionId,
-          title,
-          kind: 'named'
-        }
-        cache?.set(resolved)
-        return resolved
+        return named(title)
       }
     }
-    const antigravitySummariesDbPath =
+    const dbPath =
       request.agent === 'antigravity' && summaryTitles
         ? antigravitySummariesDbPathFromTranscriptPath(transcriptPath)
         : null
-    if (antigravitySummariesDbPath && summaryTitles) {
+    if (dbPath && summaryTitles) {
       // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks `conversation_metadata.json`.
-      const title = await summaryTitles(antigravitySummariesDbPath, request.sessionId)
+      const title = await summaryTitles(dbPath, request.sessionId)
       if (signal?.aborted) {
         return null
       }
       if (title) {
-        const resolved: AiVaultSessionTitle = {
-          agent: request.agent,
-          sessionId: request.sessionId,
-          title,
-          kind: 'named'
-        }
-        cache?.set(resolved)
-        return resolved
+        return named(title)
       }
     }
-    const antigravityMetadataPath =
+    const metadataPath =
       request.agent === 'antigravity'
         ? antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
         : null
-    if (antigravityMetadataPath) {
-      const title = (
-        await readAntigravityMetadataTitles(antigravityMetadataPath, signal, onUnsettled)
-      ).get(request.sessionId)
+    if (metadataPath) {
+      const title = (await readAntigravityMetadataTitles(metadataPath, signal, onUnsettled)).get(
+        request.sessionId
+      )
       if (signal?.aborted) {
         return null
       }
       if (title) {
-        const resolved: AiVaultSessionTitle = {
-          agent: request.agent,
-          sessionId: request.sessionId,
-          title,
-          kind: 'named'
-        }
-        cache?.set(resolved)
-        return resolved
+        return named(title)
       }
     }
     const stats = await wslGatedLstat(transcriptPath, 'scan', signal)

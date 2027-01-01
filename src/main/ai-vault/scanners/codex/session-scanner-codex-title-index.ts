@@ -29,11 +29,6 @@ export function withCodexSessionIndexTitles<T>(read: () => Promise<T>): Promise<
 
 const codexSessionIndexTitleCache = new Map<string, Promise<CodexSessionIndexTitleCacheEntry>>()
 const failedTitleMaps = new WeakSet<Map<string, string>>()
-const failedEmptyMap = () => {
-  const empty = new Map<string, string>()
-  failedTitleMaps.add(empty)
-  return empty
-}
 const inFlightTitleReads = new InFlightPromiseDedupe<Map<string, string>>(
   0,
   CODEX_SESSION_INDEX_TITLE_CACHE_MAX
@@ -85,7 +80,11 @@ async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<Ma
     indexStat = await wslGatedStat(indexPath, 'scan')
     signature = `${indexStat.dev}:${indexStat.ino}:${indexStat.size}:${indexStat.mtimeMs}:${indexStat.ctimeMs}`
   } catch (error) {
-    return isDeterministicTranscriptReadMiss(error) ? new Map() : failedEmptyMap()
+    const empty = new Map<string, string>()
+    if (!isDeterministicTranscriptReadMiss(error)) {
+      failedTitleMaps.add(empty)
+    }
+    return empty
   }
 
   const cachedTitles = await readCachedCodexSessionIndexTitles(codexHome, signature)
@@ -118,7 +117,9 @@ async function loadCodexSessionIndexTitles(
       if (codexSessionIndexTitleCache.get(codexHome) === pending) {
         codexSessionIndexTitleCache.delete(codexHome)
       }
-      return { signature, titles: failedEmptyMap() }
+      const empty = new Map<string, string>()
+      failedTitleMaps.add(empty)
+      return { signature, titles: empty }
     }
   )
   storeCodexSessionIndexTitleCacheEntry(codexHome, pending)

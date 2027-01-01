@@ -9,11 +9,7 @@ type Remembered<T> = { until: number; pending: boolean; value: Promise<T> }
 
 export function createTimedMemo<T>(now: () => number = Date.now, reuseMs = (_ms: number) => 0) {
   const entries = new Map<string, Remembered<T>>()
-  return (
-    key: string,
-    caller: AbortSignal | undefined,
-    read: (signal: AbortSignal) => Promise<T>
-  ) => {
+  return (key: string, caller: AbortSignal | undefined, read: (s: AbortSignal) => Promise<T>) => {
     const at = now()
     let entry = entries.get(key)
     if (!entry || (!entry.pending && at >= entry.until)) {
@@ -25,19 +21,14 @@ export function createTimedMemo<T>(now: () => number = Date.now, reuseMs = (_ms:
       const limit = AbortSignal.timeout(TIMED_MEMO_TIMEOUT_MS)
       const raw = read(limit)
       const value = waitForPromiseWithSignal(raw, limit)
-      const created: Remembered<T> = { until: Number.POSITIVE_INFINITY, pending: true, value }
-      const settle = (): void => {
+      const created: Remembered<T> = { until: Infinity, pending: true, value }
+      const done = (): void => {
         created.pending = false
       }
-      raw.then(settle, settle)
+      raw.then(done, done)
       value.then(
-        () => {
-          const end = now()
-          created.until = end + reuseMs(end - at)
-        },
-        () => {
-          created.until = now() + TIMED_MEMO_RETRY_MS
-        }
+        () => (created.until = now() + reuseMs(now() - at)),
+        () => (created.until = now() + TIMED_MEMO_RETRY_MS)
       )
       entries.set(key, (entry = created))
     }

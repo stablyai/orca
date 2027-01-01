@@ -10,8 +10,8 @@ const SUMMARY_TITLE_CACHE_MAX_DBS = 32
 const SUMMARY_TITLE_CACHE_MAX_IDS_PER_DB = 1_024
 
 type CachedSummaryDbTitles = { signature: string; titles: Map<string, string | null> }
+type SummaryRead = { titles: Map<string, string | null>; failed: boolean }
 const summaryTitleCache = new Map<string, CachedSummaryDbTitles>()
-const failedSummaryMaps = new WeakSet<Map<string, string | null>>()
 
 /** `(databasePath, conversationId) => picker title`, or `null` when the store cannot name it. */
 export type AntigravitySummaryTitleLookup = (
@@ -73,14 +73,7 @@ async function readCachedSummaryTitles(
   dbPath: string,
   ids: readonly string[],
   signal?: AbortSignal
-): Promise<Map<string, string | null>> {
-  const fail = (base?: Map<string, string | null>) => {
-    const map = new Map(base)
-    if (!signal?.aborted) {
-      failedSummaryMaps.add(map)
-    }
-    return map
-  }
+): Promise<SummaryRead> {
   let statError: unknown = null
   const signature = await statAntigravitySummaryDb(dbPath, signal).then(
     (s) => s?.signature ?? null,
@@ -90,7 +83,10 @@ async function readCachedSummaryTitles(
     if (!signal?.aborted) {
       summaryTitleCache.delete(dbPath)
     }
-    return statError && !isDeterministicTranscriptReadMiss(statError) ? fail() : new Map()
+    const failed = Boolean(
+      !signal?.aborted && statError && !isDeterministicTranscriptReadMiss(statError)
+    )
+    return { titles: new Map(), failed }
   }
   const existing = summaryTitleCache.get(dbPath)
   const sameSig = existing?.signature === signature
@@ -98,7 +94,7 @@ async function readCachedSummaryTitles(
   if (sameSig) {
     lruSet(summaryTitleCache, dbPath, existing, SUMMARY_TITLE_CACHE_MAX_DBS)
     if (queryIds.length === 0) {
-      return existing.titles
+      return { titles: existing.titles, failed: false }
     }
   }
   const read = await readLocalAntigravitySummaryTitles(dbPath, queryIds, signal).catch(() => null)
@@ -106,20 +102,20 @@ async function readCachedSummaryTitles(
     if (!sameSig && existing && summaryTitleCache.get(dbPath) === existing) {
       summaryTitleCache.delete(dbPath)
     }
-    return fail(sameSig ? existing.titles : undefined)
+    return { titles: sameSig ? existing.titles : new Map(), failed: !signal?.aborted }
   }
   const base = sameSig ? existing.titles : undefined
   const after = (await statAntigravitySummaryDb(dbPath, signal).catch(() => null))?.signature
   if (after !== signature) {
-    return mergeTitles(new Map(base), queryIds, read)
+    return { titles: mergeTitles(new Map(base), queryIds, read), failed: false }
   }
   const current = summaryTitleCache.get(dbPath)
   if (current?.signature === signature) {
-    return mergeTitles(current.titles, queryIds, read)
+    return { titles: mergeTitles(current.titles, queryIds, read), failed: false }
   }
   const titles = mergeTitles(new Map(base), queryIds, read)
   lruSet(summaryTitleCache, dbPath, { signature, titles }, SUMMARY_TITLE_CACHE_MAX_DBS)
-  return titles
+  return { titles, failed: false }
 }
 
 /** A `/resume` rename lands in `conversation_summaries.title`, batched once per database and stat-cached across polls. */
@@ -141,21 +137,21 @@ export function createAntigravitySummaryTitleLookup(
       idsByDbPath.set(dbPath, ids)
     }
   }
-  const pending = new Map<string, Promise<Map<string, string | null>>>()
+  const pending = new Map<string, Promise<SummaryRead>>()
   return async (dbPath, sessionId) => {
     const ids = idsByDbPath.get(dbPath)
     if (!ids) {
       return null
     }
-    let titles = pending.get(dbPath)
-    if (!titles) {
-      titles = readCachedSummaryTitles(dbPath, [...ids], signal)
-      pending.set(dbPath, titles)
+    let result = pending.get(dbPath)
+    if (!result) {
+      result = readCachedSummaryTitles(dbPath, [...ids], signal)
+      pending.set(dbPath, result)
     }
-    const map = await titles
-    if (failedSummaryMaps.has(map) && !map.has(sessionId)) {
+    const { titles, failed } = await result
+    if (failed && !titles.has(sessionId)) {
       onFailedRead?.(sessionId)
     }
-    return map.get(sessionId) ?? null
+    return titles.get(sessionId) ?? null
   }
 }
