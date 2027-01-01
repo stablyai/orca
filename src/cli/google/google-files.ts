@@ -83,7 +83,7 @@ function exactInteger(_key: string, value: unknown, context?: { source?: string 
   }
   // JSON would send infinity as null, which Sheets skips.
   if (!Number.isFinite(value)) {
-    invalid('A number in --values is out of range. Quote it to send it as text.')
+    throw new RangeError('non-finite number')
   }
   return wholeNumberDigits(source) ?? value
 }
@@ -93,10 +93,7 @@ async function values(flags: Flags, cwd: string): Promise<unknown[][]> {
   const parsed: unknown = (() => {
     try {
       return JSON.parse(text, exactInteger)
-    } catch (error) {
-      if (error instanceof RuntimeClientError) {
-        throw error
-      }
+    } catch {
       return invalid('--values must be JSON: an array of rows, e.g. [["Ada",42]].')
     }
   })()
