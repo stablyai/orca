@@ -1,5 +1,11 @@
 import React from 'react'
-import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuShortcut
+} from '@/components/ui/dropdown-menu'
+import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
@@ -34,6 +40,8 @@ export function BotNewChatMenuItems({
   runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
+  const keybindings = useAppStoreKey('keybindings')
+  const newSideChatShortcut = formatOptionalPrimaryShortcutLabel('bot.newSideChat', keybindings)
   const { startSideChat } = botNewChatLaunch(bot, workspaceId, groupId)
 
   const entries = offers.agents
@@ -100,6 +108,9 @@ export function BotNewChatMenuItems({
               >
                 {icon}
                 <span className="min-w-0 flex-1 truncate">{label}</span>
+                {agent === bot.agent && newSideChatShortcut ? (
+                  <DropdownMenuShortcut>{newSideChatShortcut}</DropdownMenuShortcut>
+                ) : null}
               </DropdownMenuItem>
             )
           })}

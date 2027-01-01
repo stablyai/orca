@@ -179,7 +179,8 @@ const TAB_ACTIONS_BEFORE_EDITOR_TOGGLES = new Set<KeybindingActionId>([
   'tab.newTerminal',
   'tab.newBrowser',
   'tab.newBrowserSplitRight',
-  'tab.reopenClosed'
+  'tab.reopenClosed',
+  'bot.newSideChat'
 ])
 // These can leave the chord to the editor, e.g. with the mobile emulator off.
 const TAB_ACTIONS_SHARING_EDITOR_CHORDS = new Set<KeybindingActionId>([
