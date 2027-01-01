@@ -1,5 +1,6 @@
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentStatusObservationSequencer } from '#shared/agent-status/contracts/agent-status-observation'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPresenceChecks } from '../exits/agent-presence-checks'
 import type { LaunchAuthority } from '../panes/launch-authority'
@@ -28,11 +29,22 @@ export class LocalHookIngest {
   ) {}
 
   /** Normalizes and applies one local hook; returns the row that owns its tool call, if any. */
-  ingest(source: AgentHookSource, aliasedBody: unknown): NormalizedLocalHook['event'] {
+  ingest(
+    source: AgentHookSource,
+    aliasedBody: unknown,
+    agentTypeOverride?: string,
+    harness?: AgentStatusHarness
+  ): NormalizedLocalHook['event'] {
     if (!this.parts.localHooks.accepts(source, aliasedBody)) {
       return null
     }
-    const normalized = this.parts.normalizer.normalize(source, aliasedBody)
+    const normalized = this.parts.normalizer.normalize(
+      source,
+      aliasedBody,
+      false,
+      agentTypeOverride,
+      harness
+    )
     if (source === 'muse' && !normalized.event) {
       this.parts.transcriptPolls.rearmIgnoredMuseHook(aliasedBody)
     }

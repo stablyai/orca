@@ -53,6 +53,7 @@ export class BrowserClientPageInitializations {
     private readonly deferredHooks?: {
       assertAvailable(): void
       admitDeferredPage(browserPageId: string, entry: FreedPage): void
+      settleDeferredPage?(browserPageId: string): void
     }
   ) {}
 
@@ -144,6 +145,7 @@ export class BrowserClientPageInitializations {
             this.deferredPages.get(browserPageId) === initializer.deferredInventory
           ) {
             this.deferredPages.delete(browserPageId)
+            this.deferredHooks?.settleDeferredPage?.(browserPageId)
           }
           this.operations.delete(browserPageId)
         }
@@ -262,6 +264,7 @@ export class BrowserClientPageInitializations {
       this.deferredPages.get(initializer.identity.browserPageId) === initializer.deferredInventory
     ) {
       this.deferredPages.delete(initializer.identity.browserPageId)
+      this.deferredHooks?.settleDeferredPage?.(initializer.identity.browserPageId)
     }
     const page = initializer.page
     if (page) {

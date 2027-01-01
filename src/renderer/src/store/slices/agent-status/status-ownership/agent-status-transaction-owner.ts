@@ -46,7 +46,7 @@ export function createAgentStatusTransactionOwner() {
   }
 }
 
-export function captureAgentStatusView(state: AppState): AppState {
+function captureAgentStatusView(state: AppState): AppState {
   const captured = { ...state, agentStatusByPaneKey: state.agentStatusByPaneKey.capture() }
   return captured
 }

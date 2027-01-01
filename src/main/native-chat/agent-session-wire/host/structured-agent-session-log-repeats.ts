@@ -1,11 +1,11 @@
 // Suppress recurring failures so rotated traces retain surrounding history.
 
-export const STRUCTURED_AGENT_SESSION_LOG_REPEAT_WINDOW_MS = 5 * 60_000
+const STRUCTURED_AGENT_SESSION_LOG_REPEAT_WINDOW_MS = 5 * 60_000
 const MAX_TRACKED_REPEATS = 256
 
 type TrackedRepeat = { writtenAt: number; suppressed: number }
 
-export type StructuredAgentSessionLogRepeats = {
+type StructuredAgentSessionLogRepeats = {
   /** null suppresses; otherwise return suppressed count since the previous write. */
   admit: (key: string) => number | null
 }

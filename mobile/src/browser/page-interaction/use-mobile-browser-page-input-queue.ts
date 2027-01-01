@@ -18,6 +18,7 @@ export type MobileBrowserPageInput = {
 type PageInputSenders = {
   sendText: (text: string) => Promise<boolean>
   sendKeypress: (key: string) => Promise<boolean>
+  refusesInput: () => boolean
   mountedRef: { current: boolean }
 }
 
@@ -28,6 +29,12 @@ function subscribe(listeners: Set<() => void>, listener: () => void): () => void
   }
 }
 
+function notify(listeners: Set<() => void>): void {
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
 /**
  * Typing and taps go to the page one at a time and in order: a tap on the next field must not land
  * before the text still being typed into this one.
@@ -35,6 +42,7 @@ function subscribe(listeners: Set<() => void>, listener: () => void): () => void
 export function useMobileBrowserPageInputQueue({
   sendText,
   sendKeypress,
+  refusesInput,
   mountedRef
 }: PageInputSenders): MobileBrowserPageInput {
   const inputQueueRef = useRef<{ steps: QueuedPageInput[]; pumping: boolean }>({
@@ -79,9 +87,7 @@ export function useMobileBrowserPageInputQueue({
         }
         // A tap or navigation still queued decides whether later typing has a field to go to.
         if (typingLost && queue.steps.length === 0) {
-          for (const listener of typingLostListenersRef.current) {
-            listener()
-          }
+          notify(typingLostListenersRef.current)
         }
       }
     } finally {
@@ -91,12 +97,17 @@ export function useMobileBrowserPageInputQueue({
 
   const queuePageInput = useCallback(
     (steps: readonly PageInputStep[]): Promise<boolean> => {
+      if (refusesInput()) {
+        // Queued behind a slow tap, it would reach the page after the reconnect.
+        if (steps.some((step) => !('run' in step))) {
+          notify(typingLostListenersRef.current)
+        }
+        return Promise.resolve(false)
+      }
       const queue = inputQueueRef.current
       const settled = steps.map((step) => {
         if ('run' in step) {
-          for (const listener of focusListenersRef.current) {
-            listener()
-          }
+          notify(focusListenersRef.current)
         }
         const last = queue.steps.at(-1)
         // Text typed while a send is in flight joins the next send.
@@ -117,7 +128,7 @@ export function useMobileBrowserPageInputQueue({
       void pumpPageInput()
       return Promise.all(settled).then((results) => results.every(Boolean))
     },
-    [pumpPageInput]
+    [pumpPageInput, refusesInput]
   )
 
   return useMemo(

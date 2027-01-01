@@ -12,7 +12,7 @@ export type ShutdownReconnectFacts = Pick<
   'activeWorktreeIdsOnShutdown' | 'remoteSessionIdsByTabId' | 'activeConnectionIdsAtShutdown'
 >
 
-export type ReconnectFactSources = {
+type ReconnectFactSources = {
   /** A terminal of this machine main's records show running. */
   isLiveLocalPty: (ptyId: string) => boolean
   /** Proven exited (a recorded exit); a lost relay is unverifiable, not exited. */

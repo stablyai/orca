@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
-import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
+import type { WorkspaceViewChoice } from '#shared/workspace-view/workspace-view-options'
 
 export function CheckRow(props: {
   label: string
@@ -12,10 +12,13 @@ export function CheckRow(props: {
   leading?: ReactNode
   radio?: boolean
   disabled?: boolean
+  /** Wraps a long label instead of cutting it, e.g. a model's provider-qualified name. */
+  wrapTitle?: boolean
 }) {
   return (
     <ListRow
       title={props.label}
+      wrapTitle={props.wrapTitle}
       subtitle={props.detail}
       leading={props.leading}
       selected={props.checked}
@@ -57,12 +60,14 @@ export function SwitchRow(props: {
   indent?: boolean
   detail?: string
   disabled?: boolean
+  wrapTitle?: boolean
   /** When the label alone does not say what the switch does. */
   accessibilityLabel?: string
 }) {
   return (
     <ListRow
       title={props.label}
+      wrapTitle={props.wrapTitle}
       subtitle={props.detail}
       // An empty leading slot indents the row under the option it qualifies.
       leading={props.indent ? <View /> : undefined}
@@ -84,6 +89,8 @@ export function DrillRow(props: {
   value: string
   onPress: () => void
   detail?: boolean
+  /** Lines the value may take beside the label before it cuts; one by default. */
+  valueLines?: number
   disabled?: boolean
   /** Opens a picker over this page instead of pushing one. */
   picker?: boolean
@@ -92,6 +99,7 @@ export function DrillRow(props: {
     <ListRow
       title={props.label}
       value={(!props.detail && props.value) || undefined}
+      valueLines={props.valueLines}
       subtitle={(props.detail && props.value) || undefined}
       accessibilityLabel={props.detail ? `${props.label}, ${props.value}` : undefined}
       navigates={!props.picker}

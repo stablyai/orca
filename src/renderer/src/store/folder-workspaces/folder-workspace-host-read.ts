@@ -1,5 +1,5 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 

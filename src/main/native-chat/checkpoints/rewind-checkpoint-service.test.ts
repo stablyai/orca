@@ -18,7 +18,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import {
   RewindCheckpointService,
   checkpointScopeRefPrefix,
@@ -29,8 +29,8 @@ import {
   readRewindCheckpointStorage
 } from './rewind-checkpoint-sqlite'
 import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
-import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
-import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
+import { captureIndexStoreRoot } from './git/git-checkpoint-capture-index'
+import { resolveLocalGitIndexPath } from './git/git-checkpoint-repo-probe'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 installRealWorkerThreadChildProcesses()

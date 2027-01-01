@@ -4,19 +4,18 @@ import {
   diffForToolCallRow,
   diffFromText,
   type NativeChatDiffLine
-} from '../../../../../../src/shared/native-chat/tools/native-chat-diff'
-import type { NativeChatWebSearchResult } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-identity'
+} from '#shared/native-chat/tools/native-chat-diff'
+import type { NativeChatWebSearchResult } from '#shared/native-chat/tools/native-chat-tool-identity'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { highlightMobileCode } from '../../../../files/session-documents/mobile-file-syntax'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
@@ -112,9 +111,8 @@ export function ToolLineDetail({
     [diff, fullCommand, commandLanguage]
   )
   const type = toolType(fontScale).code
-  const onLayout = useMobileNativeChatOpenedDetail()
   return (
-    <View style={[styles.detail, inSheet && styles.detailInSheet]} onLayout={onLayout}>
+    <View style={[styles.detail, inSheet && styles.detailInSheet]}>
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {inSheet && !diff && fullCommand ? (

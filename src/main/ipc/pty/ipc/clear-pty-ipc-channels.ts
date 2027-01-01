@@ -14,6 +14,7 @@ const PTY_IPC_HANDLE_CHANNELS = [
   'pty:inspectProcess',
   'pty:confirmForegroundProcess',
   'pty:confirmMouseTrackingStale',
+  'pty:isPromptEditorOpen',
   'pty:isCodexOnSharedServer',
   'pty:disableCodexSharedServerAutoStart',
   'pty:stopCodexSharedServer',

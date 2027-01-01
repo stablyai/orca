@@ -1,7 +1,7 @@
 // Slack-specific CLI arguments (cards, search, scheduling, pin, canvas, lists); core verbs delegate to chat-app-cli.
 import { randomUUID } from 'node:crypto'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlagAllowingEmpty,
@@ -79,6 +79,28 @@ export type SlackVerb =
   | 'delete'
   | SlackExtraVerb
 
+/** A new post that is a card; its optional text becomes the card's first block. */
+export async function cardPostArgs(
+  flags: HandlerContext['flags'],
+  cwd: string
+): Promise<ConnectorActionArgs> {
+  const path = getRequiredStringFlag(flags, 'card-file')
+  if (path === '-' && flags.get('text-file') === '-') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Only one of --card-file and --text-file can read from stdin.'
+    )
+  }
+  const { readSlackCardFile, readSlackCardTextFile, withSlackCardText } =
+    await import('./slack-card-file.js')
+  const card = await readSlackCardFile(path, cwd)
+  const text = await readMessageText(flags, cwd, false, readSlackCardTextFile)
+  return {
+    card: text === undefined ? card : withSlackCardText(card, text),
+    postId: randomUUID()
+  }
+}
+
 export async function actionArgs(
   verb: SlackVerb,
   flags: HandlerContext['flags'],
@@ -109,21 +131,7 @@ export async function actionArgs(
         if (flags.has('at')) {
           throw new RuntimeClientError('invalid_argument', '--card-file cannot be used with --at.')
         }
-        const path = getRequiredStringFlag(flags, 'card-file')
-        if (path === '-' && flags.get('text-file') === '-') {
-          throw new RuntimeClientError(
-            'invalid_argument',
-            'Only one of --card-file and --text-file can read from stdin.'
-          )
-        }
-        const { readSlackCardFile, readSlackCardTextFile, withSlackCardText } =
-          await import('./slack-card-file.js')
-        const card = await readSlackCardFile(path, cwd)
-        const text = await readMessageText(flags, cwd, false, readSlackCardTextFile)
-        return {
-          card: text === undefined ? card : withSlackCardText(card, text),
-          postId: randomUUID()
-        }
+        return await cardPostArgs(flags, cwd)
       }
       return {
         ...(await coreChatActionArgs('post', flags, cwd)),

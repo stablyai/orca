@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { grantDirAclAsync } from '../../../windows/windows-directory-acl'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 import { renameOverLockedTargetAsync } from './locked-executable-rename'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 type ExistingScript = { exists: false } | { exists: true; content: Buffer | null }
 

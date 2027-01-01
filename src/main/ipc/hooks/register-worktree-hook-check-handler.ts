@@ -3,12 +3,12 @@ import {
   getRepoDialableSshTargetId,
   isRepoOnCatalogHost,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
 import { resolveRepoForExecutionHost } from '../../workspaces/removal/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
-import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import { readCreateSourceSetupHooks } from '../../workspace-hooks/create-source-setup-hooks'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
@@ -66,7 +66,8 @@ export function registerWorktreeHookCheckHandler(
             status: 'ok',
             hasHooks: created.hooks !== null,
             hooks: created.hooks,
-            mayNeedUpdate: false
+            mayNeedUpdate: false,
+            ...(created.unreadable ? { unreadable: true } : {})
           }
         }
       }

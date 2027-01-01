@@ -14,6 +14,7 @@ import {
   itemRecordOf,
   linkRecordOf,
   optionalInteger,
+  optionalText,
   statusOf,
   text
 } from './bot-items-rows'
@@ -24,6 +25,7 @@ import { openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
+  botItemDescriptionSnippets,
   readBotItemViewRows,
   readOwnerShowRows,
   type BotItemOwnerShowQuery,
@@ -36,14 +38,15 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
+import {
+  type BotStoppedItemsQuery,
+  type BotStoppedItemsScope,
+  readChatsWithWork,
+  readStoppedItems
+} from './bot-items-stopped-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
-import {
-  peopleScope,
-  readPlainUrlsOfPr,
-  readStatusEvents,
-  type BotItemListQuery
-} from './bot-items-list-read'
+import { peopleScope, readUrlsNaming, type BotItemListQuery } from './bot-items-list-read'
 
 export { peopleScope, type BotItemListQuery }
 
@@ -114,6 +117,16 @@ export class BotItemsReads {
   /** Immutable Slack binding from the item's `made` event; null for legacy URL-only or non-Slack items. */
   itemSlackOrigin = (uid: string) => readItemSlackOrigin(this.db, uid)
 
+  /** The title the item had at an event: what the first rename after it replaced (empty if that wasn't
+   *  saved), else today's. */
+  titleWhen(uid: string, eventId: number): string | null {
+    const sql = `SELECT COALESCE((SELECT COALESCE(json_extract(data, '$.fields.title.from'), '')
+      FROM item_events WHERE item_uid = i.uid AND id > ? AND kind = 'edited'
+      AND json_type(data, '$.fields.title') IS NOT NULL ORDER BY id LIMIT 1), title) AS title
+      FROM items i WHERE uid = ?`
+    return optionalText(this.db.prepare(sql).get(eventId, uid) ?? {}, 'title')
+  }
+
   /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
   madeActsFor(uid: string): BotRequestAsker[] | null {
     const raw = this.madeField(uid, '$.actsFor')
@@ -148,26 +161,30 @@ export class BotItemsReads {
   list(query: BotItemListQuery): {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
-    statusEvents?: Record<string, number>
   } {
     const chat = !query.chatIds
       ? ''
       : query.viaHandoff
         ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
-    const prUrls = query.link?.kind === 'pr' ? readPlainUrlsOfPr(this.db, query.link.ref) : []
+    const urls = query.link ? readUrlsNaming(this.db, query.link) : []
     const link = query.link
-      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${prUrls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
+      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref IN (SELECT value FROM json_each(?)))${urls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const awake =
+      query.awakeAt === undefined ? '' : ' AND (snoozed_until IS NULL OR snoozed_until <= ?)'
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${awake}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
-      ...(query.link ? [query.link.kind, query.link.ref] : []),
-      ...(prUrls.length > 0 ? [JSON.stringify(prUrls)] : [])
+      ...(query.link
+        ? [query.link.kind, JSON.stringify([query.link.ref, ...(query.link.legacyPaths ?? [])])]
+        : []),
+      ...(urls.length > 0 ? [JSON.stringify(urls)] : []),
+      ...(query.awakeAt === undefined ? [] : [query.awakeAt])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {
@@ -211,13 +228,7 @@ export class BotItemsReads {
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
         .map(itemRecordOf)
-      const statusEvents = query.withStatusEvents
-        ? readStatusEvents(
-            this.db,
-            items.map(({ uid }) => uid)
-          )
-        : undefined
-      return { items, counts, ...(statusEvents ? { statusEvents } : {}) }
+      return { items, counts }
     }
     // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
     const sameAt =
@@ -246,6 +257,11 @@ export class BotItemsReads {
   /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
   chatsHoldingItems = (botId: string, chatIds: readonly string[]) =>
     readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
+
+  chatsWithWork = (scope: BotStoppedItemsScope) => readChatsWithWork(this.db, scope)
+
+  stopped = (query: BotStoppedItemsQuery) =>
+    readStoppedItems(this.db, this.tables.columns.items, query)
 
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
   openInChats = (botId: string, chatIds: readonly string[], limit: number) =>
@@ -314,10 +330,11 @@ export class BotItemsReads {
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER,
     includeLinks = true,
+    includeDescriptionSnippets = false,
     waitingAsk: (item: BotItemRecord) => number | null = (item) =>
       this.transactions.waitingAsk(item)
   ): BotItemViewRows {
-    return readBotItemViewRows(
+    const rows = readBotItemViewRows(
       this.db,
       uids,
       waitingAsk,
@@ -326,6 +343,9 @@ export class BotItemsReads {
       this.canMutateSchema,
       includeLinks
     )
+    return includeDescriptionSnippets
+      ? { ...rows, descriptionSnippets: botItemDescriptionSnippets(rows.items) }
+      : rows
   }
 
   /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */

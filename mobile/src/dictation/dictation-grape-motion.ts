@@ -1,4 +1,4 @@
-import type { DICTATION_GRAPES } from '../../../src/shared/speech/dictation/dictation-audio-meter'
+import type { DICTATION_GRAPES } from '#shared/speech/dictation/dictation-audio-meter'
 
 export type DictationGrape = (typeof DICTATION_GRAPES)[number]
 

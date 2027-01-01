@@ -14,17 +14,17 @@ import {
 } from '@/components/terminal-pane/links/files/terminal-host-file-link-existence'
 import { getTerminalFileContext } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
+import { isWindowsFileLinkHost } from '#shared/file-links/file-uri-path'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
-} from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
+} from '#shared/native-chat/file-access/native-chat-file-link-existence'
 import {
   isWslMovedChatPathKnown,
   wslMovedChatPathText,
   type WslMovedChatFolder
 } from './wsl-moved-chat-folder'
-import { nativeChatRootName } from '../../../../../../shared/native-chat/file-access/native-chat-root-name'
+import { nativeChatRootName } from '#shared/native-chat/file-access/native-chat-root-name'
 
 export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLinkExistence | null>(
   null

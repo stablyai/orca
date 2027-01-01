@@ -1,14 +1,14 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { normalizeAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import { STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { isRuntimeCompatBlockError } from '../../rpc/compatibility/runtime-protocol-compat'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { StructuredAgentSessionHostCapabilityState } from '#shared/agent-session/capabilities/structured-agent-session-host-capability'
 import {
   structuredAgentSessionHostCapabilityState,
   supportsStructuredAgentSessionRename
@@ -255,6 +255,81 @@ export async function uploadLegacyStructuredChatRename(
     executionHostIdForStructuredTarget(target),
     legacyStructuredChatRenameOwner
   )
+}
+
+/** Clears a stale window-local chat alias when the user explicitly regenerates the host title. */
+export function clearLegacyStructuredChatCustomLabel(
+  get: () => AppState,
+  worktreeId: string,
+  tabId: string,
+  alias: string,
+  target: RuntimeClientTarget
+): Promise<boolean> {
+  const tab = get().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  if (!tab || tab.contentType !== 'agent-session' || tab.customLabel !== alias) {
+    return Promise.resolve(true)
+  }
+  return dropLegacyAlias(get, tab, alias, executionHostIdForStructuredTarget(target))
+}
+
+/** Restores a legacy alias cleared before a refused regeneration, unless the tab changed since. */
+export function restoreLegacyStructuredChatCustomLabel(
+  get: () => AppState,
+  worktreeId: string,
+  tabId: string,
+  alias: string,
+  target: RuntimeClientTarget
+): Promise<boolean> {
+  const tab = get().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  if (!tab || tab.contentType !== 'agent-session' || tab.customLabel !== null) {
+    return Promise.resolve(false)
+  }
+  const owner = executionHostIdForStructuredTarget(target)
+  const matches = () => {
+    const latest = get()
+    const current = latest.unifiedTabsByWorktree[tab.worktreeId]?.find(
+      (entry) => entry.id === tab.id
+    )
+    return (
+      current?.contentType === 'agent-session' &&
+      current.entityId === tab.entityId &&
+      current.customLabel === null &&
+      sameStructuredRenameHost(structuredAgentSessionOwnerForTab(latest, current), owner)
+    )
+  }
+  const restore = () => {
+    if (matches()) {
+      get().setTabCustomLabel(tab.id, alias, { recordInteraction: false })
+    }
+  }
+  return new Promise((resolve) => {
+    if (
+      !sendTabChangeToLayoutOwner(
+        get(),
+        tab,
+        (id) => ({
+          type: 'renameTab',
+          tabId: id,
+          kind: 'custom',
+          title: alias
+        }),
+        () => {
+          restore()
+          resolve(true)
+        },
+        {
+          shown: () => {
+            restore()
+            resolve(true)
+          },
+          refused: () => resolve(false)
+        }
+      )
+    ) {
+      restore()
+      resolve(true)
+    }
+  })
 }
 
 /** Clears the tab's own name only if it is still the one the host just answered for. */

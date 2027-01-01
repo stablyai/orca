@@ -9,4 +9,4 @@ export type {
   RpcFailure,
   RpcResponse,
   RpcSuccess
-} from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
+} from '#shared/remote-runtime/rpc/rpc-response-shape'

@@ -3,12 +3,9 @@ import type { MacOptionAsAlt } from '@/components/terminal-pane/input/keyboard/t
 import type { TerminalShortcutAction } from '@/components/terminal-pane/input/keyboard/terminal-shortcut-policy'
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
 import type { OptionKeyLocationState } from '@/lib/keyboard-layout/option-key-location-state'
-import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import { normalizeTerminalShortcutPolicy } from '../../../../../shared/keybindings/effective'
-import type {
-  KeybindingOverrides,
-  TerminalShortcutPolicy
-} from '../../../../../shared/keybindings/types'
+import type { DashboardCardTerminalInput } from '#shared/agent-status/presentation/dashboard-snapshot'
+import { normalizeTerminalShortcutPolicy } from '#shared/keybindings/effective'
+import type { KeybindingOverrides, TerminalShortcutPolicy } from '#shared/keybindings/types'
 
 export type PreviewShortcutContext = {
   clientPlatform: NodeJS.Platform

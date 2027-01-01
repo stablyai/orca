@@ -14,6 +14,7 @@ import {
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../../../bots/items/bot-item-waiting-check-back'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
+import { readStoppedItem } from '../../../../../bots/items/bot-stopped-item'
 import { createTrackedJournalOpener } from '../../../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { structuredAgentStartJournal } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -106,6 +107,8 @@ async function createRig() {
   // What each chat's async-question Skip saved.
   const skippedThrough = new Map<string, string>()
   let skipFails = false
+  /** The bot's unread mail as each hold on an answered chat's workers ended. */
+  const mailAtRelease: number[] = []
 
   const mountHost = async () => {
     const records = buildRecords()
@@ -197,9 +200,16 @@ async function createRig() {
     ({
       parts: {
         bots: {
+          holdQuestionSession: () => () => {
+            mailAtRelease.push(
+              [HOME, SIBLING].flatMap((id) => mail.inbox.getUnreadMessages(`orca_session_id:${id}`))
+                .length
+            )
+          },
           lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
           botItems: {
             openedStore: () => items,
+            store: () => items,
             chatRootOf: (sessionId: string) => sessionId,
             chatSource: (
               target: { chatSessionId: string | null },
@@ -228,13 +238,17 @@ async function createRig() {
             }),
             views: async (records: { uid: string }[]) =>
               records.map((record) => ({
-                uid: record.uid,
+                ...record,
                 links: items
                   .links(record.uid)
                   .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
               }))
           },
-          records: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS }
+          records: {
+            list: () => [bot, otherBot],
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+            shareRoles: { accessOf: () => 'member' }
+          }
         },
         orchestration: { getOrchestrationDb: () => mail },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
@@ -288,6 +302,7 @@ async function createRig() {
     },
     wakes,
     skippedThrough,
+    mailAtRelease,
     deletedChats,
     failSkips: () => {
       skipFails = true
@@ -353,6 +368,53 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     rig.items.set(uid, { status: 'waiting', note: 'upstream review' }, HOME_ACTOR, 4_000)
     rig.items.waitingCheckBacks(4_000 + BOT_ITEM_WAITING_CHECK_BACK_MS, [BOT_ID], [])
     expect((await deliverLatest()).label).toBe('another agent')
+  })
+
+  it('names none of the items a close woke as stopped in that turn, however many', async () => {
+    const rig = await createRig()
+    const add = (chatId: string, title: string) =>
+      rig.items.add(
+        {
+          ownerBotId: BOT_ID,
+          chatId,
+          source: { kind: 'chat', title: null },
+          title,
+          status: 'working',
+          links: []
+        },
+        { kind: 'bot', botId: BOT_ID, chatId }
+      ).uid
+    const target = add(SIBLING, 'Price list')
+    for (let n = 1; n <= 7; n++) {
+      const uid = add(HOME, `Waiter ${n}`)
+      rig.items.set(uid, { status: 'waiting', note: 'the price list' }, HOME_ACTOR)
+      rig.items.link(uid, [{ kind: 'item', ref: '1' }], HOME_ACTOR)
+    }
+    rig.items.close(target, 'done', undefined, SIBLING_ACTOR)
+    const [owed] = rig.items.owedMail(0).mails
+    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
+    const stoppedIn = async (messageId: string) => {
+      const turn: Parameters<typeof readStoppedItem>[1] = {
+        botId: BOT_ID,
+        sessionId: HOME,
+        access: { kind: 'people', accounts: null },
+        agent: undefined,
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'mail-notice',
+            mailbox: HOME,
+            dispatchId: null,
+            messages: [{ messageId, runId: '', from: '' }]
+          }
+        }
+      }
+      return (await readStoppedItem(rig.runtime, turn, () => (chatId) => chatId)([])).next?.title
+    }
+    expect(await stoppedIn(botItemMailId(owed!.id))).toBeUndefined()
+    // Left for a later turn.
+    expect(await stoppedIn('msg_other')).toBe('"Waiter 1"')
   })
 
   it('stays idempotent across retries and host restarts without duplicating passive ask notes', async () => {
@@ -538,5 +600,7 @@ describe('sendBotItemMail settles the chat questions an owner answer names', () 
     expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
     expect(rig.skippedThrough.get(HOME)).toBe('question-row')
     expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeTruthy()
+    // A failed send ends its hold, as its retry has no deadline; the retry holds until its mail is in.
+    expect(rig.mailAtRelease).toEqual([0, 1])
   })
 })

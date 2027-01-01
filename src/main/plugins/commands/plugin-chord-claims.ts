@@ -18,7 +18,7 @@ import { isPluginErrored } from '../activation/plugin-activation-policy'
 import type { PluginService } from '../plugin-service'
 import type { PluginCommandRegistration } from './plugin-command-registry'
 
-export type PluginChordSource = {
+type PluginChordSource = {
   commands: () => readonly PluginCommandRegistration[]
   /** Read per match: the command list trails a disable, removal or crash until the next reconcile. */
   isRunnable: (pluginKey: string) => boolean

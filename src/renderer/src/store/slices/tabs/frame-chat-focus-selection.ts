@@ -1,7 +1,7 @@
 // Consume pending local chat focus intents when a main-owned layout frame lists the target tab.
 
-import { isStructuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
 import {
   clearWebSessionFocusIntent,

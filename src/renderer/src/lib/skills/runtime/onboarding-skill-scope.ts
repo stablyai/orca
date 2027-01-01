@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { skillInstallProviderForAgent } from '../agent-skill-coverage'
 import type { BundledSkillTarget } from './bundled-skill-target'
 
@@ -20,10 +20,11 @@ export function resolveOnboardingSkillScope(input: {
   const { selectedAgent, chat, waitingForChatCatalog, projectTarget } = input
   const provider = selectedAgent ? skillInstallProviderForAgent(selectedAgent) : undefined
   if (chat) {
-    return {
-      agent: selectedAgent,
-      target: waitingForChatCatalog || !provider ? null : { kind: 'local', agent: provider }
+    // Orca cannot install for a chosen agent without a provider; its own folders are still checked.
+    if (waitingForChatCatalog || (selectedAgent && !provider)) {
+      return { agent: selectedAgent, target: null }
     }
+    return { agent: selectedAgent, target: { kind: 'local', agent: provider } }
   }
   if (provider && projectTarget?.kind === 'local') {
     return { agent: selectedAgent, target: { kind: 'local', includeAgent: provider } }

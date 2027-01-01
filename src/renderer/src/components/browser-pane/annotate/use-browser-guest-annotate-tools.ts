@@ -10,7 +10,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
@@ -30,7 +30,7 @@ import {
   type BrowserOverlayViewport,
   type OverlayRectSource
 } from '../describe-page/browser-annotation-geometry'
-import type { BrowserGuestDocumentEvent } from '../../../../../shared/browser/annotations/browser-guest-document-event'
+import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type {
   BrowserChromeElementTools,

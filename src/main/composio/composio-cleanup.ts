@@ -34,7 +34,7 @@ export const composioProjectOf = (key: string): string =>
   createHash('sha256').update(key).digest('hex').slice(0, 16)
 
 /** Signs the user out of every app and deletes every trigger it had. */
-export async function removeComposioUser(api: ComposioApi, userId: string): Promise<void> {
+async function removeComposioUser(api: ComposioApi, userId: string): Promise<void> {
   for (const trigger of await api.triggers(userId)) {
     await api.deleteTrigger(trigger.id)
   }

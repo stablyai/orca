@@ -2,9 +2,9 @@ import type {
   AntigravityChatAuth,
   AntigravityChatSignInState,
   AntigravityChatSignInStatus
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
-export type SettledAntigravityAuth = {
+type SettledAntigravityAuth = {
   runtimeId: string | undefined
   revision: number
   auth: AntigravityChatAuth
@@ -20,7 +20,7 @@ const flowSignature = (flow: AntigravityChatSignInState | null | undefined): str
 /** Evaluates a host sign-in snapshot against the last settled one; separates verified/positive
  *  auth changes (`changed`) from broader catalog invalidations (`catalogChanged`, including
  *  `signedOut -> unknown` re-probes and credential removals). */
-export function advanceSettledAntigravityAuth(
+function advanceSettledAntigravityAuth(
   prev: SettledAntigravityAuth | null,
   state: HostAuthStatus | null
 ): { next: SettledAntigravityAuth | null; changed: boolean; catalogChanged: boolean } {

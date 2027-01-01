@@ -5,7 +5,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
-export type ImportSourceRejection =
+type ImportSourceRejection =
   | { sourcePath: string; status: 'skipped'; reason: ImportSkipReason }
   | { sourcePath: string; status: 'failed'; reason: string }
 

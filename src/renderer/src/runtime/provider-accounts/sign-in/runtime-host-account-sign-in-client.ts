@@ -1,30 +1,31 @@
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type {
   HostAccountSignInProvider,
   HostAccountSignInStatus
-} from '../../../../../shared/agent-accounts/host-account-sign-in-types'
+} from '#shared/agent-accounts/host-account-sign-in-types'
 import {
   HostAccountSignInRun,
   type HostAccountSignInTransport
-} from '../../../../../shared/agent-accounts/host-account-sign-in-run'
+} from '#shared/agent-accounts/host-account-sign-in-run'
 import { hostAccountSignInFailureText } from './host-account-sign-in-failure-text'
 import { isLostHostAnswer } from './host-sign-in-lost-answers'
 import {
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { translate } from '@/i18n/i18n'
 
 type HostSignInMethod = Extract<TypedReplyMethod, `accounts.hostSignIn${string}`>
 
@@ -96,8 +97,14 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   if (!proof.supported) {
     throw new Error(
       attempt.accountId
-        ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
-        : 'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
+        ? translate(
+            'accounts.hostSignIn.errors.reauthUnsupported',
+            'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
+          )
+        : translate(
+            'accounts.hostSignIn.errors.addUnsupported',
+            'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
+          )
     )
   }
   if (attempt.cancelRequested) {
@@ -168,7 +175,7 @@ function runHostAccountSignIn(
 }
 
 /** The one server this client is signing `provider` in on, wherever Settings now points. */
-export function runningHostAccountSignInOwner(
+function runningHostAccountSignInOwner(
   provider: HostAccountSignInProvider
 ): EnvironmentTarget | null {
   for (const attempt of attempts.values()) {

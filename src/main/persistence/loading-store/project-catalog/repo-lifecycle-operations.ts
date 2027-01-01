@@ -18,6 +18,7 @@ import {
   collectRemovedRepoWorktreeMetaIds,
   scheduleScopedRepoRemovalSaves
 } from './repo-removal-save-scope'
+import { ownedByPairedHost } from '../../restoring-sessions/persisted-repo-workspace-keys'
 import { pruneWorktreeStateForRepo } from '../../tracking-repos/repo-worktree-pruning'
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
 import type { ProjectRemovalCaller } from '../../tracking-repos/project-removal-caller'
@@ -44,6 +45,8 @@ import {
 } from '../../../wsl/filesystem/wsl-drive-project-new-default'
 import { trackNewDriveProjectPin } from '../../../wsl/filesystem/wsl-drive-project-pending-pin'
 import { assertNewProjectNotInOfflineWsl } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { assertNotInLeavingBotHome } from '../../../bots/workspaces/bot-home'
+import { bindProjectMembersToRepoPath } from './removed-repo-project-members'
 import type { RepoCatalog } from './repo-catalog'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
@@ -61,6 +64,18 @@ function removeLocalRepoSession(
     ? session
     : removeRepoFromWorkspaceSession(session, repoId)
 }
+// A paired server's repos are not in `state.repos`, so a removal here says nothing about its partition.
+function removeRepoFromOwnedHostSessions(
+  sessions: StoreRuntimeState['state']['workspaceSessionsByHostId'],
+  repoId: string
+): NonNullable<StoreRuntimeState['state']['workspaceSessionsByHostId']> {
+  const paired = Object.entries(sessions ?? {}).filter(([hostId]) => ownedByPairedHost(hostId))
+  return {
+    ...removeRepoFromHostWorkspaceSessions(sessions, repoId),
+    ...Object.fromEntries(paired)
+  }
+}
+
 function countSessionTerminalTabs(session: WorkspaceSessionState): number {
   let count = 0
   for (const tabs of Object.values(session.tabsByWorktree)) {
@@ -78,6 +93,7 @@ export class RepoLifecycleOperations {
 
   addRepo(repo: Repo): void {
     assertNewProjectNotInOfflineWsl(repo)
+    assertNotInLeavingBotHome(this.runtime.state.bots, repo.path)
     bumpLocalWorktreeScanGeneration(repo.id)
     this.catalog.addRepo(repo)
     const host = parseExecutionHostId(getRepoExecutionHostId(repo))
@@ -124,11 +140,11 @@ export class RepoLifecycleOperations {
     const prevByHost = state.workspaceSessionsByHostId
       ? { ...state.workspaceSessionsByHostId }
       : undefined
-    const repoRemoved = state.repos.some(
+    const removedRepo = state.repos.find(
       (repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId
     )
     state.repos = state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
-    if (repoRemoved) {
+    if (removedRepo) {
       startSpan('project.removed', {
         attributes: { caller, projectsLeft: state.repos.length }
       }).end()
@@ -149,6 +165,9 @@ export class RepoLifecycleOperations {
     this.catalog.syncProjectHostSetups()
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
+    if (removedRepo && !idStillPresent && !pairedHost) {
+      bindProjectMembersToRepoPath(state.projects, removedRepo)
+    }
     const pruneHostId = idStillPresent || pairedHost ? hostId : null
     const removedWorktreeMetaIds = collectRemovedRepoWorktreeMetaIds(
       state.worktreeMeta,
@@ -158,7 +177,7 @@ export class RepoLifecycleOperations {
     this.pruneWorktreeState(id, pruneHostId)
     if (!idStillPresent && !pairedHost) {
       state.workspaceSession = removeLocalRepoSession(state.workspaceSession, id)
-      state.workspaceSessionsByHostId = removeRepoFromHostWorkspaceSessions(
+      state.workspaceSessionsByHostId = removeRepoFromOwnedHostSessions(
         state.workspaceSessionsByHostId,
         id
       )
@@ -206,7 +225,7 @@ export class RepoLifecycleOperations {
       this.dropRestoreHints(repoId)
       this.pruneWorktreeState(repoId, null)
       state.workspaceSession = removeLocalRepoSession(state.workspaceSession, repoId)
-      state.workspaceSessionsByHostId = removeRepoFromHostWorkspaceSessions(
+      state.workspaceSessionsByHostId = removeRepoFromOwnedHostSessions(
         state.workspaceSessionsByHostId,
         repoId
       )

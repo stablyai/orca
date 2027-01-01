@@ -4,8 +4,8 @@ import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktr
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import type { WorkspaceDecisionInputs } from './workspace-space-decision-details'
 import { getPaneKeyTabId } from '../manager/workspace-space-presentation'
 

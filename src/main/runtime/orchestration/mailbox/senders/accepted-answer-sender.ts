@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { partyReadsRoleMailbox } from '../../addressing/role-mailbox-reader'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 /** Capture only the actor whose exact binding was validated for this answer. */
@@ -92,7 +92,8 @@ export function acceptedAnswerSender(
         sender: {
           party: { ...party, terminalHandle: null },
           name: snapshot.name,
-          ...(snapshot.agent ? { agent: snapshot.agent } : {})
+          ...(snapshot.agent ? { agent: snapshot.agent } : {}),
+          ...(snapshot.botWorker ? { botWorker: true } : {})
         }
       })
     } catch {

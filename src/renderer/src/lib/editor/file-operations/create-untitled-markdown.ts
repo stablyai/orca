@@ -1,11 +1,12 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   createRuntimePath,
   deleteRuntimePath,
   writeRuntimeFile
 } from '../../../runtime/files/mutations/runtime-file-mutation-client'
 import { runtimePathExists } from '../../../runtime/files/metadata/runtime-file-metadata-client'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import {
   applyMarkdownTemplatePlaceholders,
   getMarkdownTemplateTitleForFileName,
@@ -14,10 +15,10 @@ import {
   type MarkdownDocumentTemplate
 } from '../markdown/documents/markdown-document-templates'
 import { requestMarkdownTemplateSelection } from '../markdown/documents/markdown-template-picker-request'
-import { clampUtf8TextPrefix, getUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { clampUtf8TextPrefix, getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { basename, joinPath } from '../../path'
 import type { EditorFileOperationProvenance } from './editor-file-operation-provenance'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 
 export type UntitledMarkdownFileInfo = {
   filePath: string
@@ -26,6 +27,7 @@ export type UntitledMarkdownFileInfo = {
   language: string
   isUntitled: true
   deleteUntouchedOnClose?: boolean
+  newlyCreatedUntitled?: true
   mode: 'edit'
   operationProvenance?: EditorFileOperationProvenance
 }
@@ -123,7 +125,10 @@ export async function createUntitledMarkdownFile(
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
           if (!recovered && !options.isCurrentRequest) {
-            await deleteRuntimePath(context, filePath).catch(() => undefined)
+            // Nobody asked for this delete: a mapped drive's refusal leaves the file.
+            await deleteRuntimePath(context, filePath, false, {
+              permanent: isWslUncPath(filePath)
+            }).catch(() => undefined)
           }
           throw error
         }
@@ -133,16 +138,16 @@ export async function createUntitledMarkdownFile(
         }
       }
 
+      const hasInitialContent =
+        recovered?.content !== undefined || templateContent !== null || Boolean(newFile?.content)
       return {
         filePath,
         relativePath: fileName,
         worktreeId,
         language: detectLanguage(fileName),
         isUntitled: true,
-        deleteUntouchedOnClose:
-          recovered?.content !== undefined || templateContent !== null || newFile?.content
-            ? false
-            : undefined,
+        deleteUntouchedOnClose: hasInitialContent ? false : undefined,
+        ...(recovered || hasInitialContent ? {} : { newlyCreatedUntitled: true as const }),
         operationProvenance: options.operationProvenance,
         mode: 'edit'
       }
@@ -205,6 +210,13 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     assertOperationCurrent,
     isCurrentRequest
   })
+}
+
+const GENERATED_UNTITLED_MARKDOWN_NAME = /^untitled(?:-\d+)?\.md$/i
+
+/** Whether `filePath` has a generated `untitled.md` / `untitled-N.md` basename (excluding recovered or named files). */
+export function isGeneratedUntitledMarkdownPath(filePath: string): boolean {
+  return GENERATED_UNTITLED_MARKDOWN_NAME.test(basename(filePath))
 }
 
 function untitledFileNameWith(extension: string): (attempt: number) => string {

@@ -4,6 +4,7 @@ import type { TerminalRecordsPart } from '../../runtime/terminal/records/termina
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationChatAgentLaunch } from './automation-chat-agent-launch'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { readAutomationRunReceipt } from './automation-run-receipt'
 import { AutomationRunLaunchError } from './automation-launch'
@@ -71,10 +72,11 @@ export async function automationRunAcceptedTarget(
   error: unknown,
   agent: string
 ): Promise<AutomationChatAgentLaunch> {
-  const receipt = await runtime.parts.host
+  const recovery = await runtime.parts.host
     .openAgentSessionRecordStore()
-    .then((store) => readAutomationRunReceipt(store, run))
+    .then((store) => ({ store, receipt: readAutomationRunReceipt(store, run) }))
     .catch(() => null)
+  const receipt = recovery?.receipt
   if (receipt?.accepted) {
     return receipt.kind === 'terminal'
       ? publishedLaunchTarget(runtime, receipt.launch)
@@ -88,6 +90,13 @@ export async function automationRunAcceptedTarget(
           terminalPaneKey: null,
           terminalPtyId: null
         }
+  }
+  if (
+    !receipt &&
+    target?.chatSessionId &&
+    recovery?.store.chatMove(target.chatSessionId)?.state === 'locked'
+  ) {
+    throw new AutomationRunLaunchError(automationRunFailure('chatMoveInProgress'))
   }
   if (target) {
     throw new AutomationRunLaunchError(

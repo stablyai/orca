@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { isRuntimePathAbsolute } from '../../../../src/shared/file-access/cross-platform-path'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '../../i18n/mobile-i18n'
 import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
@@ -97,7 +97,9 @@ export function useMobileMarkdownFileLinkOpener({
       return
     }
     if (!capturedClient) {
-      current.onOpenFailed(translate('common.waitingForHost', 'Waiting for host…'))
+      current.onOpenFailed(
+        translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
+      )
       return
     }
     const seq = ++requestSeqRef.current

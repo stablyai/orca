@@ -1,16 +1,16 @@
 // The desktop's words for a hook (webhook-copy.ts, webhook-call-copy.ts, webhook-filter-text.tsx), under the phone's keys.
-import { botResultsPlace } from '../../../../src/shared/automation-bot-target'
-import type { AutomationBotResultsTo } from '../../../../src/shared/automation-bot-target'
+import { botResultsPlace } from '#shared/automation-bot-target'
+import type { AutomationBotResultsTo } from '#shared/automation-bot-target'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName
-} from '../../../../src/shared/bots/connectors/webhook-card-view'
+} from '#shared/bots/connectors/webhook-card-view'
 import type {
   WebhookAdapterId,
   WebhookFilters,
   WebhookWhere
-} from '../../../../src/shared/connector-webhook-contract'
-import { WEBHOOK_ERROR_CODES } from '../../../../src/shared/rpc-contract/webhooks-params'
+} from '#shared/connector-webhook-contract'
+import { WEBHOOK_ERROR_CODES } from '#shared/rpc-contract/webhooks-params'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { formatList } from '../../i18n/list-format'
 import { commentRelativeTime } from '../../source-control/review/pull-request/comments/pr-comment-relative-time'

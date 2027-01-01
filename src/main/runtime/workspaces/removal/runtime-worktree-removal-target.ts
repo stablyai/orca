@@ -9,10 +9,10 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { isRuntimePathAbsolute } from '../../../../shared/file-access/cross-platform-path'
-import { differentCheckoutAtPathError } from '../../../../shared/worktree/removal/removal'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,

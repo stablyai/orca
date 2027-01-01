@@ -6,7 +6,7 @@ import { readTerminalSpawnAdmissionArg } from '../admission/terminal-spawn-admis
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { defaultHostTerminalLedgerDir } from '../admission/host-terminal-ledger'
 
-export type DaemonStartOptions = {
+type DaemonStartOptions = {
   socketPath: string
   tokenPath: string
   pidPath?: string

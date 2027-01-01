@@ -20,6 +20,7 @@ import {
   workspaceTabCanLeave
 } from '@/lib/workspace/tab-moves/move-tab-to-workspace'
 import {
+  beginTabSpot,
   clearTabSpot,
   endTabSpot,
   followTabSpot
@@ -29,7 +30,7 @@ import type {
   TabWorkspaceSpot,
   WindowDropTab
 } from '#shared/window-ownership/window-ownership-contracts'
-import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { holdTerminalPaneMount } from '../split/terminal-pane-split-request-routing'
 import { moveTerminalPaneToTab } from './move-terminal-pane-to-tab'
 import { terminalPaneDropPlacement } from './terminal-pane-drop-placement'
@@ -63,6 +64,7 @@ export function beginTerminalPaneTabDrag(args: {
   detachToOwnTab: (groupId: string) => Promise<string | null>
 }): PaneExternalDrag {
   const { worktreeId, tabId, leafId, ptyId } = args
+  beginTabSpot()
   const release = holdTerminalPaneMount(tabId, worktreeId)
   const preview = createPaneTabPreview(worktreeId, leafId, args.refresh)
   const environmentId = runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId)

@@ -5,7 +5,7 @@ import {
   type AiVaultGroup,
   type AiVaultSearchSort,
   type AiVaultSort
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   DEFAULT_AI_VAULT_SESSION_LIMIT,
   type AiVaultSessionLimit
@@ -21,13 +21,15 @@ export const DEFAULT_AI_VAULT_GROUP: AiVaultGroup = 'project'
 // Sorts are uncounted: the bar shows them, so neither is a hidden adjustment.
 export function countAiVaultViewAdjustments(options: {
   agents: readonly AiVaultAgent[]
+  availableAgents?: readonly AiVaultAgent[]
   sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
 }): number {
+  const catalog = options.availableAgents ?? AI_VAULT_AGENTS
   // Agent swaps preserve length but still deviate from the all-enabled default.
-  const allAgentsEnabled = AI_VAULT_AGENTS.every((agent) => options.agents.includes(agent))
+  const allAgentsEnabled = catalog.every((agent) => options.agents.includes(agent))
   return (
     (allAgentsEnabled ? 0 : 1) +
     (options.sessionKind === DEFAULT_AI_VAULT_SESSION_KIND ? 0 : 1) +

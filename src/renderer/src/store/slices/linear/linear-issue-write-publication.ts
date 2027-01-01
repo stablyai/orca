@@ -1,5 +1,5 @@
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearWorkspace } from '../../../../../shared/linear/workspace-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import type { LinearReadScope } from './linear-slice-scope'
 import { reads, scopedReads, notifyPublication } from './linear-issue-read-lifecycle'
 
@@ -22,7 +22,7 @@ export type IssueOwner = {
   fields: Map<Field, FieldGroup>
 }
 export const pendingLinearIssueWrites = new Map<string, Map<string, IssueOwner>>()
-export type LinearIssuePublication = {
+type LinearIssuePublication = {
   <T extends Delta>(previous: T): T
   fields: readonly Field[]
   patch: Delta

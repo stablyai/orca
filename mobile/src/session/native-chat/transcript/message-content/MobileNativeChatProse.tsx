@@ -5,17 +5,17 @@ import { Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
-import { classifyRemoteChatImageUrl } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import {
   isImageRefBlock,
   isTextBlock,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
-import { withoutPendingCodexAutomationCard } from '../../../../../../src/shared/agent-session/view/messages/codex-automation-cards'
-import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+} from '#shared/native-chat/native-chat-types'
+import { isAgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
+import { withoutPendingCodexAutomationCard } from '#shared/agent-session/view/messages/codex-automation-cards'
+import { withoutPendingNativeChatVisualDirectiveTail } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import { stripNativeChatAttachmentTokens } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { ImageAttachment } from './MobileNativeChatImageAttachment'
 import { scaledType, stylesSheet } from '../messages/mobile-native-chat-message-styles'

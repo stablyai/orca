@@ -23,7 +23,7 @@ export function resolveMobileSessionHostTabId(
   return tab.type === 'terminal' ? tab.parentTabId : tab.id
 }
 
-export type RuntimeMobileSessionTabOrderHost = {
+type RuntimeMobileSessionTabOrderHost = {
   isRendererOwnedMobileBrowserTab: MobileBrowserTabOwnership['isRendererOwned']
   getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo>
 }

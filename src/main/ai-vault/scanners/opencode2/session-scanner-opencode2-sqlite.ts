@@ -6,7 +6,7 @@ import { openOpenCodeDatabaseReadonly } from '../opencode/sqlite/session-scanner
 import type {
   AiVaultSession,
   AiVaultSessionPreviewMessage
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
   finalizeSession,
@@ -29,7 +29,7 @@ import {
   parseOpenCode2MessageRow
 } from './session-scanner-opencode2-message'
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../sqlite/sqlite-schema-probes'
 import {
   sessionTokenTotal,
   type OpenCodeSessionTokens
@@ -208,14 +208,28 @@ function buildPreviewQuery(db: SyncDatabase): string | null {
   if (!canReadOpenCode2Messages(db)) {
     return null
   }
-  return `SELECT id, type, data, time_created
-          FROM (SELECT id, type, data, time_created, seq FROM ${OPENCODE2_MESSAGE_TABLE}
-                WHERE session_id = ?
-                  AND type IN ('user','assistant')
-                ORDER BY time_created DESC, seq DESC
-                LIMIT ${OPENCODE2_PREVIEW_MESSAGE_WINDOW})
+  return `SELECT id, type, data, time_created FROM ${OPENCODE2_MESSAGE_TABLE}
+          WHERE session_id = ?
+            AND type IN ('user','assistant')
           ORDER BY time_created DESC, seq DESC
-          LIMIT ?`
+          LIMIT ${OPENCODE2_PREVIEW_MESSAGE_WINDOW}`
+}
+
+/** Newest messages with text, up to one past the preview limit. A step that only calls tools is its own message. */
+function readPreviewRows(db: SyncDatabase, sessionId: string, previewSql: string): PreviewRow[] {
+  const previewRows: PreviewRow[] = []
+  for (const value of db.prepare(previewSql).iterate(sessionId)) {
+    const message = parseOpenCode2MessageRow(value)
+    for (const row of withOpenCode2SessionParts(db, sessionId, [message])) {
+      if (extractOpenCode2MessageText(row.data)?.trim()) {
+        previewRows.push(row)
+      }
+    }
+    if (previewRows.length > OPENCODE2_PREVIEW_LIMIT) {
+      break
+    }
+  }
+  return previewRows
 }
 
 function canReadOpenCode2Messages(db: SyncDatabase): boolean {
@@ -311,17 +325,11 @@ export async function parseOpenCode2SqliteSession(args: {
     let openingUserPrompt: string | null = null
     if (args.messages?.active || previewSql) {
       const probedRows =
-        previewSql && !args.messages?.active
-          ? withOpenCode2SessionParts(
-              db,
-              sessionId,
-              db
-                .prepare(previewSql)
-                .all(sessionId, OPENCODE2_PREVIEW_LIMIT + 1)
-                .map(parseOpenCode2MessageRow)
-            )
-          : []
-      if (probedRows.length > OPENCODE2_PREVIEW_LIMIT) {
+        previewSql && !args.messages?.active ? readPreviewRows(db, sessionId, previewSql) : []
+      if (
+        probedRows.length > OPENCODE2_PREVIEW_LIMIT ||
+        (!args.messages?.active && accumulator.messageCount > OPENCODE2_PREVIEW_MESSAGE_WINDOW)
+      ) {
         accumulator.previewMessagesTruncated = true
       }
       const previewRows = args.messages?.active

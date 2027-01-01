@@ -1,13 +1,13 @@
 import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isSavedHostCatalogRow } from './saved-host-catalog-rows'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** The host's projects its server lists too, by their path on the host, each with its id there. */
 export function sshRepoIdsOnServer(

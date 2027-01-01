@@ -1,8 +1,5 @@
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -11,20 +8,21 @@ import {
   getWorkspaceAttachmentObservedOrigin,
   resolveWorkspaceReferenceObservationOwner
 } from '@/lib/workspace/attachments/workspace-attachment-observed-origin'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { matchesWorkspaceReferenceUrl } from '@/lib/workspace/references/workspace-reference-details'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   getWorkspaceAttachmentOriginKey,
   mergeWorkspaceAttachmentOrigins
-} from '../../../../../../shared/workspace-attachments/workspace-attachment-origins'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/workspace-attachments/workspace-attachment-origins'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { readHostedReviewForRepo } from '@/lib/source-control/review/hosted-review-repo-read'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
-import { buildTaskSourceContextFromRepo } from '../../../../../../shared/work-items/task-source-context'
-import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { AppStoreGet } from '../../../types'
 
 function terminalReviewSourceKey(repo: Repo | null | undefined): string {
@@ -106,7 +104,7 @@ export function createObserveTerminalGitHubPullRequestLink(
         item.provider === 'github' &&
         item.type === 'pr' &&
         item.number === link.number &&
-        (!item.url || item.url === link.url)
+        matchesWorkspaceReferenceUrl(item, link.url)
     )
     const wasLinked = Boolean(linked)
     const requestKey = JSON.stringify([
@@ -153,7 +151,7 @@ export function createObserveTerminalGitHubPullRequestLink(
           item.provider === 'github' &&
           item.type === 'pr' &&
           item.number === link.number &&
-          (!item.url || item.url === link.url)
+          matchesWorkspaceReferenceUrl(item, link.url)
       )
       if (wasLinked && !prior) {
         return
@@ -164,7 +162,10 @@ export function createObserveTerminalGitHubPullRequestLink(
       const attachment: WorkspaceAttachment = {
         ...(prior ?? { provider: 'github', type: 'pr', number: link.number }),
         ...(origin
-          ? { url: link.url, origins: mergeWorkspaceAttachmentOrigins(prior?.origins, [origin]) }
+          ? {
+              url: prior?.url ?? link.url,
+              origins: mergeWorkspaceAttachmentOrigins(prior?.origins, [origin])
+            }
           : {})
       }
       if (prior && JSON.stringify(prior) === JSON.stringify(attachment)) {
@@ -181,7 +182,7 @@ export function createObserveTerminalGitHubPullRequestLink(
         { executionHostId: hostId, shouldApply: stillEligible }
       )
     }
-    if (linked?.url === link.url && origin) {
+    if (linked?.url && origin) {
       pending.add(requestKey)
       void persist()
         .catch((error) => console.warn('Could not record reference terminal', error))

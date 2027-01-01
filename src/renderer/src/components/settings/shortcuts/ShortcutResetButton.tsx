@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'

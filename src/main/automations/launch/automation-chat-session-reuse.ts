@@ -1,22 +1,23 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRunCompletionObservation } from '../observation/run-completion-watcher'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
   AutomationChatLaunchRequest,
   AutomationChatAgentLaunch
 } from './automation-chat-agent-launch'
-import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
-import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { automationRunRecency } from '#shared/automations/history/automation-session-reuse'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AUTOMATION_AGENT_CALLER, automationRunOperationId } from './automation-run-operation'
 import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
-} from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AutomationRunLaunchError } from './automation-launch'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
 import {
   publishChatTabInBackground,
@@ -63,7 +64,11 @@ export async function reuseAutomationChat(
         throw preparationError?.error
       }
       const selected = store.selectWritableRecord(id)
-      if (selected.kind === 'missing' && !store.readOnly) {
+      const move = selected.kind === 'unreadable' ? store.chatMove(id) : undefined
+      if (move?.state === 'locked') {
+        throw new AutomationRunLaunchError(automationRunFailure('chatMoveInProgress'))
+      }
+      if ((selected.kind === 'missing' || move?.state === 'moved') && !store.readOnly) {
         continue
       }
       if (selected.kind !== 'writable' || store.isSessionUnreadable(id)) {
@@ -123,6 +128,9 @@ export async function reuseAutomationChat(
       throw new Error('send refused')
     } catch (error) {
       gate.check()
+      if (error instanceof AutomationRunLaunchError) {
+        throw error
+      }
       const accepted = await automationRunAcceptedTarget(
         runtime,
         run,

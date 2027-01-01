@@ -1,8 +1,11 @@
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh as isExplicitAgentStatusFresh
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import {
+  statusHarnessOf,
+  type AgentStatusEntry
+} from '#shared/agent-status/contracts/agent-status-types'
 import {
   isAskUserQuestionTool,
   isClaudePermissionApprovalInput,
@@ -10,11 +13,11 @@ import {
   isPotentialQuestionAnsweredSubmitInput,
   isQuestionAnsweredSubmitInput,
   type AgentQuestionAnsweredInferenceRequest
-} from '../../../../../../shared/agent-status/lifecycle/agent-question-answered-intent'
+} from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import {
   CODEX_ASYNC_QUESTION_TOOL,
   isCodexSkipQuestionInput
-} from '../../../../../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/native-chat/input/questions/codex-async-question-input'
 
 export type AgentQuestionAnsweredInference = {
   observeSentTerminalInput(data: string): void
@@ -63,10 +66,10 @@ function answersWait(entry: AgentStatusEntry, wait: AnsweredWait): boolean {
     case 'codex-skip':
       return entry.agentType === 'codex' && entry.toolName === CODEX_ASYNC_QUESTION_TOOL
     case 'question':
-      return entry.agentType === 'claude' && isAskUserQuestionTool(entry.toolName)
+      return statusHarnessOf(entry) === 'claude' && isAskUserQuestionTool(entry.toolName)
     case 'claude-permission':
       // Main narrows this to PermissionRequest waits; the entry does not carry the hook name.
-      return entry.agentType === 'claude' && !isAskUserQuestionTool(entry.toolName)
+      return statusHarnessOf(entry) === 'claude' && !isAskUserQuestionTool(entry.toolName)
   }
 }
 
@@ -90,7 +93,7 @@ export function createAgentQuestionAnsweredInference({
   // Enter or 1 may be No or feedback text, so only a dialog's first key can be read as Yes.
   let touchedWaitStartedAt: number | null = null
   const touch = (entry: AgentStatusEntry | undefined): void => {
-    if (entry?.state === 'waiting' && entry.agentType === 'claude') {
+    if (entry?.state === 'waiting' && statusHarnessOf(entry) === 'claude') {
       touchedWaitStartedAt = entry.stateStartedAt
     }
   }
@@ -113,7 +116,7 @@ export function createAgentQuestionAnsweredInference({
       if (!entry) {
         return
       }
-      if (entry.agentType === 'claude' && !isAskUserQuestionTool(entry.toolName)) {
+      if (statusHarnessOf(entry) === 'claude' && !isAskUserQuestionTool(entry.toolName)) {
         if (
           touchedWaitStartedAt !== entry.stateStartedAt &&
           isClaudePermissionApprovalInput(data)
