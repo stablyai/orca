@@ -209,7 +209,8 @@ export async function answerClaudePrompt(
     throw new Error(`claude is no longer waiting on ${claim.itemId}`)
   }
   const { agentId, toolName, toolUseId } = claim.found.prompt
-  if (!agentId && isClaudeCommandTool({ name: toolName })) {
+  const allowed = !isClaudeElicitationReply(reply) && reply.behavior === 'allow'
+  if (allowed && !agentId && isClaudeCommandTool({ name: toolName })) {
     session.childWork.startingCommands.begin(toolUseId)
   }
   session.prompts.forget(claim.found.prompt)

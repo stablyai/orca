@@ -154,22 +154,25 @@ it.each([
   expect(chat.claude.moved).toEqual([])
 })
 
-it('waits for the command an approval has only just started', async () => {
-  const chat = await working()
-  chat.begin('one')
-  void chat.claude.askToRun('one')
-  await eventually(async () => expect(await chat.openPrompt()).toBeDefined())
-  await chat.rig.send('first').result
-  // The command was called longer ago than the limit, but starts only with the answer.
-  chat.end('one')
-  await chat.stillWaiting(1)
+it.each(['allow', 'deny'])(
+  'waits after an approval only for a command it starts: %s',
+  async (answer) => {
+    const chat = await working()
+    chat.begin('one')
+    void chat.claude.askToRun('one')
+    await eventually(async () => expect(await chat.openPrompt()).toBeDefined())
+    await chat.rig.send('first').result
+    // The command was called longer ago than the limit, but starts only with the answer.
+    chat.end('one')
+    await chat.stillWaiting(1)
 
-  const prompt = await chat.openPrompt()
-  expect(await chat.approve(prompt!.itemId, prompt!.revision, 'allow')).toMatchObject({ ok: true })
-  await chat.stillWaiting(1)
-  chat.report('one')
-  await eventually(() => expect(chat.got()).toEqual(['first']))
-})
+    const prompt = await chat.openPrompt()
+    expect(await chat.approve(prompt!.itemId, prompt!.revision, answer)).toMatchObject({ ok: true })
+    await chat.stillWaiting(answer === 'allow' ? 1 : 0)
+    chat.report('one')
+    await eventually(() => expect(chat.got()).toEqual(['first']))
+  }
+)
 
 it('never writes a message stopped while it waits, and keeps it as a card', async () => {
   const chat = await working()
