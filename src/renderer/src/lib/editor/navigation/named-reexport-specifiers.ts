@@ -2,7 +2,12 @@ import type { LocalSymbolImport } from './import-path-resolver'
 
 export const NAMED_REEXPORT_PATTERN =
   /^[^\S\r\n]*export(?:\s+type)?\s*\{([^};]{0,2048})\}\s*from\s*['"]([^'"\n]{1,512})['"]/gm
-const ALIAS_EXPORT_PATTERN = /^([$\w]+)\s+as\s+([$\w]+)$/
+// ECMAScript identifiers are not ASCII-only: `计数`, `café`, and `变量2` are all valid binding names.
+export const ES_IDENTIFIER_PATTERN = String.raw`[$_\p{XID_Start}][$\p{XID_Continue}\u200C\u200D]*`
+const ALIAS_EXPORT_PATTERN = new RegExp(
+  `^(${ES_IDENTIFIER_PATTERN})\\s+as\\s+(${ES_IDENTIFIER_PATTERN})$`,
+  'u'
+)
 // Same-length blanking keeps specifier offsets aligned with the cursor.
 const SCRIPT_COMMENT_PATTERN = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g
 // Covers realistic re-exports (body capped at 2048, specifier at 512); a longer one is missed and falls back.
@@ -10,7 +15,9 @@ const MAX_REEXPORT_STATEMENT_CHARS = 4096
 
 /** Strips an inline TypeScript `type` modifier without consuming an identifier literally named `type`. */
 export function stripInlineTypeModifier(rawItem: string): string {
-  return rawItem.trim().replace(/^type\s(?!\s*as\s+[$\w]+$)\s*/, '')
+  return rawItem
+    .trim()
+    .replace(new RegExp(`^type\\s(?!\\s*as\\s+${ES_IDENTIFIER_PATTERN}$)\\s*`, 'u'), '')
 }
 
 /** Parses one comment-free `export { ... } from` item: `name`, `type name`, or `source as exported`. */

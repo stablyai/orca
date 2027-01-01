@@ -11,7 +11,7 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
-import { stripInlineTypeModifier } from './named-reexport-specifiers'
+import { ES_IDENTIFIER_PATTERN, stripInlineTypeModifier } from './named-reexport-specifiers'
 import { resolveTsconfigAliasTarget } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
@@ -43,8 +43,10 @@ export const MAX_PASSIVE_PROBES = 16
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
 const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
 // Spaces may disappear next to braces, stars and quotes, but two names still need a separator.
-const ES_NAMED_IMPORT_STATEMENT =
-  /^[^\S\r\n]*import(?:\s+|(?=[{*]))(?:type(?:\s+|(?=[{*])))?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s*as\s+[$\w]+)|[$\w]+)(?:\s+|(?<=\}))from\s*['"]([^'"\n]{1,512})['"]/gm
+const ES_NAMED_IMPORT_STATEMENT = new RegExp(
+  String.raw`^[^\S\r\n]*import(?:\s+|(?=[{*]))(?:type(?:\s+|(?=[{*])))?((?:${ES_IDENTIFIER_PATTERN}\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s*as\s+${ES_IDENTIFIER_PATTERN})|${ES_IDENTIFIER_PATTERN})(?:\s+|(?<=\}))from\s*['"]([^'"\n]{1,512})['"]`,
+  'gmu'
+)
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
@@ -238,7 +240,9 @@ function matchEsImportClause(
   clause: string,
   symbolName: string
 ): Omit<LocalSymbolImport, 'specifier'> | null {
-  const namespaceMatch = /(?:^|,)\s*\*\s*as\s+([$\w]+)\s*$/.exec(clause)
+  const namespaceMatch = new RegExp(`(?:^|,)\\s*\\*\\s*as\\s+(${ES_IDENTIFIER_PATTERN})\\s*$`, 'u').exec(
+    clause
+  )
   if (namespaceMatch?.[1] === symbolName) {
     return { importedName: symbolName, isNamespace: true }
   }
@@ -252,7 +256,10 @@ function matchEsImportClause(
       if (!item) {
         continue
       }
-      const aliasMatch = /^([$\w]+)\s+as\s+([$\w]+)$/.exec(item)
+      const aliasMatch = new RegExp(
+        `^(${ES_IDENTIFIER_PATTERN})\\s+as\\s+(${ES_IDENTIFIER_PATTERN})$`,
+        'u'
+      ).exec(item)
       if (aliasMatch) {
         if (aliasMatch[2] === symbolName) {
           return { importedName: aliasMatch[1] }

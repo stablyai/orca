@@ -2,7 +2,11 @@ import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 import { stripScriptComments } from '#shared/text/script-comment-stripping'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import { isHoistedProgramVar } from './lexical-name-scope'
-import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
+import {
+  ES_IDENTIFIER_PATTERN,
+  NAMED_REEXPORT_PATTERN,
+  parseNamedReexportItem
+} from './named-reexport-specifiers'
 import {
   collectSymbolCaptures,
   isModuleLevelDefinition,
@@ -21,8 +25,10 @@ type BarrelReexportLink = {
 
 const MAX_STAR_REEXPORTS_PER_FILE = 8
 const MAY_CONTAIN_STAR_REEXPORT = /\bexport(?:\s+type)?\s*\*/
-const NAMESPACE_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export(?:\s+type)?\s*\*\s*as\s+([$\w]+)\s+from\s*['"]([^'"\n]{1,512})['"]/gm
+const NAMESPACE_REEXPORT_PATTERN = new RegExp(
+  String.raw`^[^\S\r\n]*export(?:\s+type)?\s*\*\s*as\s+(${ES_IDENTIFIER_PATTERN})\s+from\s*['"]([^'"\n]{1,512})['"]`,
+  'gmu'
+)
 const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s*\*\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const TYPE_WILDCARD_REEXPORT_PATTERN =
   /^[^\S\r\n]*export\s+type\s*\*\s*from\s*['"]([^'"\n]{1,512})['"]/gm
