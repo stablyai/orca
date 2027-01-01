@@ -35857,7 +35857,11 @@
       "viewing": "Viewing {{name}}’s workspace",
       "back": "Back",
       "backTip": "Back (Esc)",
-      "title": "People"
+      "title": "People",
+      "workspaceFailed": "Couldn’t load {{name}}’s workspace. Go back and open it again.",
+      "workspaceLoading": "Loading {{name}}’s workspace…",
+      "workspaceNoHome": "{{name}} has no Home Chat yet. It starts when they open {{bot}}.",
+      "workspaceNoTabs": "{{name}} has no open tabs."
     },
     "offline": "Offline",
     "windowMenu": {
