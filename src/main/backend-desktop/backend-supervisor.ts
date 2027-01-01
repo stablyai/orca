@@ -1,6 +1,7 @@
 import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
+import { createHostedBrowserAdapters } from './backend-hosted-browser'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
@@ -22,10 +23,11 @@ import {
   terminateBackendChild
 } from './backend-desktop-capabilities'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
+import { BackendHeldCalls, type BackendControlCallOptions } from './backend-held-calls'
 import {
   backendRoleMessages,
   createConnectionStateTracker,
-  isBackendUnavailable,
+  withoutWslWake,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import { onAppWindowsChanged } from '../window/app-window-registry'
@@ -46,8 +48,12 @@ export class BackendSupervisor {
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
   private firstStart = true
-  private startsWithoutReady = 0
-  private readonly waitingReads = new Set<(retry: boolean) => void>()
+  private coreReadyAt?: number
+  private readonly heldCalls = new BackendHeldCalls({
+    isRunning: () => this.desiredRunning,
+    isReady: () => this.incarnation !== undefined,
+    control: () => this.control
+  })
   private stopChild:
     | ((deadlineMs: number, reason: AgentSessionResumeTrigger) => Promise<void>)
     | null = null
@@ -106,6 +112,7 @@ export class BackendSupervisor {
         this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
       },
+      untilBack: (signal) => this.heldCalls.admit(false, signal),
       acquireReady: (admittedPurpose) => ({
         ready: this.readyForRequest(admittedPurpose === 'demand'),
         child: this.child
@@ -140,6 +147,12 @@ export class BackendSupervisor {
     if (this.role === 'runtime') {
       void this.ensureReady(false).catch(() => {})
     }
+  }
+
+  /** An outage was waited out or cannot end, so nothing more can be saved. */
+  hasGivenUp = (): boolean => !this.desiredRunning || this.heldCalls.gaveUp
+  get hostedBrowser() {
+    return createHostedBrowserAdapters(this)
   }
 
   getConnectionState = (): BackendConnectionState => this.connectionTracker.current
@@ -179,66 +192,43 @@ export class BackendSupervisor {
     }
   }
 
-  readRuntimeControl = async (
+  readRuntimeControl = (
     method: string,
     params: unknown,
     signal: AbortSignal,
     options?: BackendPortRpcCallOptions
-  ): Promise<unknown> => {
-    let attempts = 0
-    for (;;) {
-      signal.throwIfAborted()
-      const control = this.control
-      try {
-        if (this.ready && !this.incarnation) {
-          await waitForPromiseWithSignal(this.ready, signal)
-          continue
-        }
-        // A read can take down every healthy replacement without ever failing startup.
-        if (this.incarnation) {
-          attempts++
-        }
-        return await this.callRuntimeControl(method, params, signal, options)
-      } catch (error) {
-        // Error replies carry a code, even if their text matches a transport failure.
-        if (
-          !isBackendUnavailable(error) ||
-          'code' in error ||
-          !this.desiredRunning ||
-          attempts >= 3 ||
-          this.startsWithoutReady >= 3 ||
-          signal.aborted
-        ) {
-          throw error
-        }
-        // A stalled port closes before the child exits and its connection state changes.
-        if (!this.control || this.control === control) {
-          await new Promise<void>((resolve, reject) => {
-            const abort = (): void => finish(false)
-            const finish = (retry: boolean): void => {
-              this.waitingReads.delete(finish)
-              signal.removeEventListener('abort', abort)
-              if (retry) {
-                resolve()
-              } else {
-                reject(error)
-              }
-            }
-            this.waitingReads.add(finish)
-            signal.addEventListener('abort', abort, { once: true })
-          })
-        }
+  ): Promise<unknown> =>
+    this.heldCalls.run(true, options, signal, async (attempt, again) => {
+      if (this.ready && !this.incarnation) {
+        await waitForPromiseWithSignal(this.ready, signal)
       }
-    }
-  }
+      return this.sendRuntimeControl(
+        method,
+        again ? withoutWslWake(params) : params,
+        signal,
+        attempt
+      )
+    })
 
   /** Forwards a runtime call without starting the backend. */
   callRuntimeControl = async (
     method: string,
     params: unknown,
     signal?: AbortSignal,
+    options?: BackendControlCallOptions
+  ): Promise<unknown> =>
+    options?.holdUntilBack
+      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt, again) =>
+          this.sendRuntimeControl(method, again ? withoutWslWake(params) : params, signal, attempt)
+        )
+      : this.sendRuntimeControl(method, params, signal, options)
+
+  private async sendRuntimeControl(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
-  ): Promise<unknown> => {
+  ): Promise<unknown> {
     if (
       params &&
       typeof params === 'object' &&
@@ -263,6 +253,7 @@ export class BackendSupervisor {
     }
     return this.invokeControl(method, params, signal, false, options)
   }
+
   callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
     this.invokeControl(method, params, signal, true)
   private async invokeControl(
@@ -324,7 +315,7 @@ export class BackendSupervisor {
   stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
-      this.waitingReads.forEach((finish) => finish(false))
+      this.heldCalls.refuse(true)
       this.idleStop.clear()
       app.off('render-process-gone', this.retireRenderer)
       this.unsubscribeWindowRegistry?.()
@@ -370,6 +361,7 @@ export class BackendSupervisor {
 
   private async ensureReady(explicit: boolean): Promise<void> {
     if (!this.desiredRunning || (!this.ready && this.options?.deferRestart?.())) {
+      this.heldCalls.refuse(false)
       throw new Error('Orca is shutting down.')
     }
     if (explicit && this.disposeFailedStartup && !this.disposeFailedStartup()) {
@@ -404,7 +396,6 @@ export class BackendSupervisor {
     this.control = spawned.control
     this.ready = spawned.ready
     this.stopChild = spawned.stop
-    this.waitingReads.forEach((finish) => finish(true))
     if (
       this.role === 'usage' &&
       ['stopped', 'unavailable'].includes(this.connectionTracker.current.phase)
@@ -422,6 +413,7 @@ export class BackendSupervisor {
     this.firstStart = false
     return spawnBackendChild({
       windowRestoresTerminals,
+      coreReadyAt: this.coreReadyAt,
       role: this.role,
       store: this.store,
       options: this.options,
@@ -438,8 +430,11 @@ export class BackendSupervisor {
       },
       onReady: (candidate, incarnation) => {
         if (this.child === candidate) {
-          this.startsWithoutReady = 0
+          if (this.role === 'runtime') {
+            this.coreReadyAt ??= Date.now()
+          }
           this.incarnation = incarnation
+          this.heldCalls.onReady()
           this.connectionTracker.update(
             { connected: true, unavailable: false, phase: 'ready', incarnation },
             true
@@ -464,8 +459,8 @@ export class BackendSupervisor {
     if (!this.desiredRunning) {
       return
     }
-    if (this.role === 'runtime' && !wasReady && ++this.startsWithoutReady === 3) {
-      this.waitingReads.forEach((finish) => finish(false))
+    if (this.role === 'runtime') {
+      this.heldCalls.onLost(wasReady)
     }
     this.failures.record('backend')
     const count = this.failures.recent('backend').length

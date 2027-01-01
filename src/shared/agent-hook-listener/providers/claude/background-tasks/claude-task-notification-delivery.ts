@@ -7,7 +7,10 @@ import {
   recordClaudeUnconfirmedAgentNotification,
   settleClaudeTaskNotification
 } from './claude-owed-task-notifications'
-import { readClaudeTaskNotification } from './claude-task-notification-text'
+import {
+  readClaudeSubagentHandback,
+  readClaudeTaskNotification
+} from './claude-task-notification-text'
 import type { HookListenerState } from '../../../listener-state'
 import { readString } from '../../../tool-input-preview'
 
@@ -37,7 +40,8 @@ export function trackClaudeTaskNotificationDelivery(
     return false
   }
   if (eventName === 'UserPromptSubmit') {
-    const notification = readClaudeTaskNotification(readString(hookPayload, 'prompt') ?? '')
+    const prompt = readString(hookPayload, 'prompt') ?? ''
+    const notification = readClaudeTaskNotification(prompt) ?? readClaudeSubagentHandback(prompt)
     const child = notification
       ? state.claudeSubagentRosterByPaneKey.get(paneKey)?.get(notification.taskId)
       : undefined

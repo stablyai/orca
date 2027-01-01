@@ -19,6 +19,7 @@ import { BotDraftBackContext } from '../bots/settings/use-bot-draft-back'
 import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
 import {
   botItemsPageKey,
+  isBotItemsPageInFront,
   leaveBotItemsPage,
   usePublishBotItemsPage,
   type BotItemsPageHost
@@ -131,6 +132,13 @@ export function MobileSessionBotItemsHost({
     pageKey
   }
   const actionsRef = useRef(latest)
+  const livePage = useRef<string | null>(pageKey)
+  useEffect(() => {
+    livePage.current = pageKey
+    return () => {
+      livePage.current = null
+    }
+  }, [pageKey])
   useLayoutEffect(() => {
     actionsRef.current = latest
   })
@@ -225,12 +233,15 @@ export function MobileSessionBotItemsHost({
   }, [])
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
   const leaveDeletedBot = useCallback(() => {
-    const cur = actionsRef.current
-    leaveBotItemsPage(cur.pageKey)
-    if (cur.hostId) {
-      cur.hostRouter.replace(hostStackHostRoute(cur.hostId))
+    // A pushed Settings page can outlive the session that published it.
+    const current = livePage.current === pageKey
+    if (current || isBotItemsPageInFront(pageKey)) {
+      leaveBotItemsPage(pageKey)
     }
-  }, [])
+    if (current && hostId) {
+      actionsRef.current.hostRouter.replace(hostStackHostRoute(hostId))
+    }
+  }, [hostId, pageKey])
   const home = useMemo(
     () => ({ folderPath: worktreePath, onDeleted: leaveDeletedBot }),
     [worktreePath, leaveDeletedBot]
@@ -291,7 +302,9 @@ export function MobileSessionBotItemsHost({
     },
     []
   )
-  const online = connState === 'connected'
+  const connected = connState === 'connected'
+  // A drop the link heals by itself dims nothing and takes no field away.
+  const online = connected || presentedConnState === 'connected'
   const hostName =
     (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
@@ -314,6 +327,7 @@ export function MobileSessionBotItemsHost({
             shown={shown}
             routeBot={routeBot}
             client={client}
+            connected={connected}
             online={online}
             hostName={hostName}
             hostId={hostId}
@@ -355,6 +369,7 @@ export function MobileSessionBotItemsHost({
     botDraftBack,
     closePanel,
     client,
+    connected,
     online,
     hostName,
     worktreeId,

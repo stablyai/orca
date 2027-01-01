@@ -12,7 +12,10 @@ import {
   useNativeChatHostOutage,
   type NativeChatHostOutage
 } from './use-native-chat-host-outage'
-import { useNativeChatHostOutageNotice } from './use-native-chat-host-outage-notice'
+import {
+  sharedBotEndedText,
+  useNativeChatHostOutageNotice
+} from './use-native-chat-host-outage-notice'
 
 /** Why Send waits on the chat's host: a stopped WSL distro only Start may boot, or a host that is reconnecting or offline. */
 function nativeChatHostOutageSendBlockedReason(
@@ -26,6 +29,9 @@ function nativeChatHostOutageSendBlockedReason(
     return t('components.native-chat.hostOutage.startToSend', 'Start {{distro}} to send.', {
       distro: outage.hostLabel
     })
+  }
+  if (outage.kind === 'ended') {
+    return sharedBotEndedText(t)
   }
   return outage.kind === 'offline'
     ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {
@@ -53,11 +59,12 @@ export function useNativeChatHostOutageTexts(target: RuntimeClientTarget | null)
   }
 }
 
-/** What holds Send on the chat's host: its permission check, or a host outage. */
+/** What holds Send on the chat's host: its permission check, a host outage, or its bot's pause. */
 export function useNativeChatHostSendGate(
   target: RuntimeClientTarget,
   agent: AgentType,
-  outage: NativeChatHostOutage | null
+  outage: NativeChatHostOutage | null,
+  pausedReason: string | null
 ): NativeChatHostPermissionGate {
   const t = useTranslate()
   const permission = useNativeChatHostPermissionGate(
@@ -67,12 +74,10 @@ export function useNativeChatHostSendGate(
     outage !== null && outage.kind !== 'reconnecting'
   )
   const orcaAway = useOrcaAway()
-  const outageReason = nativeChatHostOutageSendBlockedReason(
-    orcaAway ? ORCA_AWAY_OUTAGE : outage,
-    t
-  )
-  if (permission.sendBlockedReason !== null || outageReason === null) {
+  const reason =
+    nativeChatHostOutageSendBlockedReason(orcaAway ? ORCA_AWAY_OUTAGE : outage, t) ?? pausedReason
+  if (permission.sendBlockedReason !== null || reason === null) {
     return permission
   }
-  return { ...permission, sendBlockedReason: outageReason }
+  return { ...permission, sendBlockedReason: reason }
 }

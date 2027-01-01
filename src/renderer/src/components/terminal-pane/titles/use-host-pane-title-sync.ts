@@ -4,7 +4,7 @@ import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-t
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 /** Sync owner-published pane titles while retaining pending local renames until host echo. */
-function hostPaneTitleUpdates(args: {
+export function hostPaneTitleUpdates(args: {
   layout: TerminalLayoutSnapshot
   panes: readonly { id: number; leafId: string }[]
   shownTitles: Readonly<Record<number, string>>

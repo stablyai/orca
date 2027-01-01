@@ -118,7 +118,7 @@ export function answersTeammateViewHere(selector: string): boolean {
   return isTeammateViewSelector(selector) && resolveView(selector, true) !== null
 }
 
-/** Refused as a call naming an unknown person is today. */
+/** The same refusal as for a call that names an unknown person. */
 export function refusal(id: string): RuntimeRpcResponse<unknown> {
   return mapRuntimeError(
     id,
@@ -202,6 +202,14 @@ export async function answerTeammateViewCall(
     callOptions(view, args.method, view.caller.pairedDeviceId)
   )
   return toWindow(view, args.method, response)
+}
+
+/** A main-process call on a view this computer answers; null for any other selector. */
+export function teammateViewCall(
+  args: { selector: string; method: string; params?: unknown },
+  fromWindow: boolean
+): Promise<RuntimeRpcResponse<unknown>> | null {
+  return isTeammateViewSelector(args.selector) ? answerTeammateViewCall(args, fromWindow) : null
 }
 
 /** A view's status, as `status.get` answers its device. */

@@ -80,7 +80,7 @@ function toolPartText(partData: string): { text: string; textTruncated: boolean 
   return text.trim() ? { text, textTruncated: call.textTruncated } : null
 }
 
-export type OpenCodeSqliteCapture = {
+type OpenCodeSqliteCapture = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
 }
@@ -108,7 +108,7 @@ function buildCaptureQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
 }
 
 /** Join each turn’s text/reasoning into one searchable message, followed by separate tool messages. */
-export function readOpenCodeSessionMessages(
+function readOpenCodeSessionMessages(
   db: SyncDatabase,
   sessionId: string,
   agent: 'opencode' | 'zcode' = 'opencode'

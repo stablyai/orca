@@ -2,7 +2,7 @@
 // plus pure wire helpers: ClientConfig patch (102639-102642, 102931-102937), DataCache fragments (102241-102291), and v1/v2 event dispatch/ACK (100910-100916, 102942-102992).
 import { asLarkNumber, asLarkRecord, asLarkString } from './lark-http-transport'
 
-export type Pbbp2Header = { key: string; value: string }
+type Pbbp2Header = { key: string; value: string }
 export type Pbbp2Frame = {
   seqId: bigint
   logId: bigint
@@ -14,7 +14,7 @@ export type Pbbp2Frame = {
   payload?: Buffer
   logIdNew?: string
 }
-export type LarkWsTimingConfig = {
+type LarkWsTimingConfig = {
   pingMs: number
   reconnectCount: number
   intervalMs: number

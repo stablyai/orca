@@ -38,6 +38,8 @@ export class AcpToolBackgroundHandoff {
   private readonly settled = new BoundedMap<string, SettledBackgroundedCall>({ maxEntries: 128 })
   private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
+  private awaitingCommandReport = false
+  private awaitingScheduleReport = false
   private readonly reports = new Set<string>()
 
   reportCallIds = (): string[] => [...this.reports]
@@ -139,10 +141,16 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn']) {
-    let command = false
+  usageLimitWork(
+    now: number,
+    hold: AcpDialect['canOutliveFailedTurn'],
+    scheduleHoldUntil?: number
+  ) {
+    const withinScheduleHold = now < (scheduleHoldUntil ?? Infinity)
+    let command = this.awaitingCommandReport
+    let schedule = withinScheduleHold && this.awaitingScheduleReport
     for (const entry of this.active.values()) {
-      if (entry.holdUntil !== undefined && now >= entry.holdUntil) {
+      if (entry.state === 'unverifiable' && now >= entry.holdUntil) {
         continue
       }
       if (
@@ -152,12 +160,11 @@ export class AcpToolBackgroundHandoff {
         command = true
         continue
       }
-      const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
-      if (name && hold?.({ name })) {
-        return 'schedule-or-workflow'
+      if (withinScheduleHold && holdsSchedule(entry, hold)) {
+        schedule = true
       }
     }
-    return command ? 'command' : undefined
+    return command || schedule ? { command, schedule } : undefined
   }
 
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
@@ -206,6 +213,8 @@ export class AcpToolBackgroundHandoff {
 
   endTurn(): void {
     this.agentKills.reset()
+    this.awaitingCommandReport = false
+    this.awaitingScheduleReport = false
     this.reports.clear()
   }
 
@@ -225,6 +234,7 @@ export class AcpToolBackgroundHandoff {
     if (!held && !latched) {
       return undefined
     }
+    const running = held?.state === 'running'
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
     const rawRunning = dialect.toolReceiptRunning?.(normalized)
     const rawRunningId = rawRunning ? rawRunning.taskId : false
@@ -245,11 +255,11 @@ export class AcpToolBackgroundHandoff {
       }
       if (runningId) {
         this.aliases.link(runningId, normalized.toolCallId)
-        if (held?.state === 'running' && !held.liveInTurn) {
+        if (running && !held.liveInTurn) {
           const { holdUntil: _expired, ...rest } = held
           this.active.set(normalized.toolCallId, { ...rest, liveInTurn: true })
         }
-      } else if (held?.state === 'running' && !held.liveInTurn) {
+      } else if (running && !held.liveInTurn) {
         held.holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       }
       if (held?.state === 'unverifiable') {
@@ -280,10 +290,31 @@ export class AcpToolBackgroundHandoff {
       terminated = dialect.agentTaskKill?.isTermination(normalized, exitCode, output) === true
       return this.agentKills.take(terminated)
     })
+    if (held) {
+      this.holdReport(held, dialect, settled.state, terminated)
+    }
     this.noteReport(held ?? latched, dialect, normalized.toolCallId, settled.state, terminated)
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
-    this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
+    this.settleTask(normalized.toolCallId, settled, running && held.liveInTurn)
     return settled
+  }
+
+  // Only active work can hold a switch. Late reports still need their origin.
+  private holdReport(
+    held: ActiveBackgroundedCall,
+    dialect: AcpDialect,
+    state: AcpBackgroundTaskUpdate['state'],
+    terminated: boolean
+  ) {
+    const command =
+      held.state === 'running'
+        ? held.command
+        : held.liveInTurn || held.update.fallbackKind === 'command'
+    if (command) {
+      this.awaitingCommandReport ||= !terminated
+    } else if (state === 'done' && holdsSchedule(held, dialect.canOutliveFailedTurn)) {
+      this.awaitingScheduleReport = true
+    }
   }
 
   private noteReport(
@@ -378,4 +409,9 @@ export class AcpToolBackgroundHandoff {
     this.aliases.clear()
     this.endTurn()
   }
+}
+
+function holdsSchedule(entry: ActiveBackgroundedCall, hold: AcpDialect['canOutliveFailedTurn']) {
+  const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
+  return name && hold?.({ name })
 }

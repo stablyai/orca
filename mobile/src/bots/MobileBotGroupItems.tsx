@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, type ScrollViewInstance, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '#shared/bots/bot-item-groups'
 import type { BotItem } from '#shared/bots/items/bot-items'
@@ -19,6 +19,7 @@ import {
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { MovingRows, TouchedList } from '../components/list/moving-rows'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -123,6 +124,7 @@ export function MobileBotGroupItems({
   dictation?: GroupItemsDictation
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const list = useRef<ScrollViewInstance>(null)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const pager = useOptionPager<Page>()
@@ -393,7 +395,9 @@ export function MobileBotGroupItems({
           hostOutage={outage}
         />
       ) : null}
+      <SheetTopFade list={list} />
       <ScrollView
+        ref={list}
         style={styles.root}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -418,7 +422,7 @@ export function MobileBotGroupItems({
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
-        online={online}
+        online={steady}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}
@@ -458,7 +462,7 @@ export function MobileBotGroupItems({
         <MobileBotItemSheets
           sheet={sheet}
           setSheet={setSheet}
-          online={online}
+          online={steady}
           hostName={hostName}
           onSelect={null}
           onOpenChat={openChat}

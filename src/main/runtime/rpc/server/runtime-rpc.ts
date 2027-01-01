@@ -281,7 +281,11 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
   /** Each bot's teammates with a share device on it: who already accepted its share. */
   reachedAccounts(): ReadonlyMap<string, ReadonlySet<string>> {
     const reached = new Map<string, Set<string>>()
-    for (const device of this.getBotShareDevices()?.list() ?? []) {
+    const store = this.getBotShareDevices()
+    for (const device of store?.list() ?? []) {
+      if (store?.lookupDeviceKey(device.deviceId).kind !== 'found') {
+        continue
+      }
       const accounts = reached.get(device.botId) ?? new Set<string>()
       reached.set(device.botId, accounts.add(device.accountId))
     }

@@ -1,4 +1,5 @@
 import type { AppState } from '../../types'
+import type { TabContentType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { findTabAndWorktree } from './tab-group-state'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -20,13 +21,21 @@ export function patchTerminalTabRow(
   return { tabsByWorktree: replaceTabBuckets(tabsByWorktree, [[location.worktreeId, nextTabs]]) }
 }
 
-// Mirror terminal pins so reconnect/peers retain them; dynamic import avoids a static store-to-runtime dependency.
+// Tab kinds backed by a host session.tabs row (virtual views like room/git-graph have none and return tab_not_found).
+const HOST_MIRRORED_PIN_CONTENT_TYPES: ReadonlySet<TabContentType> = new Set([
+  'terminal',
+  'agent-session',
+  'browser',
+  'editor',
+  'diff'
+])
+
+// Mirror pins so reconnect/peers retain them; dynamic import avoids a static store-to-runtime dependency.
 export function mirrorTabPinnedToHost(state: AppState, tabId: string, isPinned: boolean): void {
   const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-  // Why: only terminal tab pins are persisted host-side today (browser/editor in #5729); skip the RPC for other types.
   if (
     !found ||
-    found.tab.contentType !== 'terminal' ||
+    !HOST_MIRRORED_PIN_CONTENT_TYPES.has(found.tab.contentType) ||
     !runtimeEnvironmentIdOrLocalUnlessTwin(state, found.worktreeId)
   ) {
     return

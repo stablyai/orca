@@ -74,7 +74,7 @@ export const quotedAuthorAccess = (
   return mayAsk ? {} : { noAccess: true }
 }
 
-// Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
+// The owner, or a member invited under "Who can ask", may answer prompts or stop turns.
 export const canActOnLocalConversation = (
   bot: Pick<Bot, 'members'>,
   source: ConnectorSource,

@@ -184,7 +184,7 @@ async function readIssueListWorkspace(
         ? LINEAR_ISSUE_API_PAGE_SIZE_MAX
         : Math.min(limit - issues.length, LINEAR_ISSUE_API_PAGE_SIZE_MAX)
     // Each page takes its own concurrency slot so a long walk cannot starve other reads.
-    const connection = await withLinearRead(entry, async () => {
+    const connection = await withLinearRead(async () => {
       const raw = await entry.client.client.rawRequest<
         RawListIssuesResponse,
         Record<string, unknown>

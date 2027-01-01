@@ -51,7 +51,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       worktreeMap: new Map(args.worktrees.map((row) => [row.id, row])),
       nestLineage: true,
       projectGroups: args.projectGroups,
-      placeholderRepoIds: new Set(),
+      placeholderRepos: new Map(),
       importedWorktreesByRepo: new Map(),
       newExternalWorktreesInboxByRepo: new Map(),
       pendingCreations: [],

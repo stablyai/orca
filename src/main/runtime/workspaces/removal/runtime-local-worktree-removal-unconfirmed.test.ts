@@ -149,6 +149,53 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
   expect(await readFile(file, 'utf8')).toBe('new work\n')
 })
 
+// Real Git starts many processes here, which is slow on Windows runners.
+it(
+  'finishes an interrupted unforced removal on startup, but keeps an edit made since',
+  { timeout: 60_000 },
+  async () => {
+    const repoPath = join(scratchDir, 'repo')
+    await initRepo(repoPath)
+    await writeFile(join(repoPath, 'other.txt'), 'other\n')
+    await git(['add', '-A'], repoPath)
+    await git(['commit', '-qm', 'other'], repoPath)
+    const resumeHalfDeleted = async (name: string, edit?: string) => {
+      const worktreePath = join(scratchDir, name)
+      await git(['worktree', 'add', '-q', '-b', name, worktreePath], repoPath)
+      const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+      await unlink(join(worktreePath, 'other.txt'))
+      if (edit) {
+        await writeFile(join(worktreePath, 'seed.txt'), edit)
+      }
+      const job = interruptedLocalWorktreeRemovalJob(
+        {
+          worktreeId: `repo::${name}`,
+          repoId: 'repo',
+          repoPath,
+          worktreePath,
+          gitdir: await readCheckoutMarkerIdentity(worktreePath),
+          branch: name,
+          head: stdout.trim(),
+          force: false,
+          deleteBranch: false,
+          requestedAt: FIXED_TIMESTAMP
+        },
+        removalHost(repoPath).host,
+        'startup'
+      )
+      return { worktreePath, run: job.run(new AbortController().signal) }
+    }
+
+    const clean = await resumeHalfDeleted('clean')
+    await clean.run
+    expect(existsSync(clean.worktreePath)).toBe(false)
+
+    const edited = await resumeHalfDeleted('edited', 'new work\n')
+    await expect(edited.run).rejects.toThrow()
+    expect(await readFile(join(edited.worktreePath, 'seed.txt'), 'utf8')).toBe('new work\n')
+  }
+)
+
 it('finishes an interrupted forced removal on startup, but keeps an edit made since the request', async () => {
   const repoPath = join(scratchDir, 'repo')
   await initRepo(repoPath)

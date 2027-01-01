@@ -128,7 +128,7 @@ async function scanSessionStores(
               onSessionFound
             })
           }
-          // Rows reload from the cache database, so paging needs it open; without it, keep today's whole list.
+          // Rows reload from the cache database, so paging needs it open; without it, return the whole list at once.
           const unlimitedIndex =
             paged &&
             options.unlimited &&

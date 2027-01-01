@@ -52,10 +52,7 @@ function classifyKeyboardInteractivePrompt(
   return labelled || PLAIN_LOGIN_QUESTION.test(finalSentence) ? 'login-password' : 'password-change'
 }
 
-export function formatKeyboardInteractivePromptDetail(
-  instructions: string,
-  promptText: string
-): string {
+function formatKeyboardInteractivePromptDetail(instructions: string, promptText: string): string {
   const trimmedInstructions = instructions.trim()
   const trimmedPrompt = promptText.trim()
   const detail =

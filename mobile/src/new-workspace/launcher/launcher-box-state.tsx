@@ -87,7 +87,7 @@ function launcherNotice({
       ? t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')
       : ''
   }
-  return !bots.recipient && placement.missing
+  return !bots.recipient && placement.missing && !placement.loading
     ? t(
         'newWorkspace.launcher.placeGoneNotice',
         'That workspace is no longer there. Choose where to start.'
