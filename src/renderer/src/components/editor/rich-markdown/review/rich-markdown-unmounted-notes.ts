@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
-import { takesTyping } from '@/lib/text-input/focus/takes-typing'
+import { useNoteBoxInUseRef } from '../../../diff-comments/use-note-box-in-use'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import {
   getRichMarkdownAnnotationTargetForAnchor,
@@ -42,7 +42,7 @@ export function useUnmountedRichMarkdownNote(args: {
   const bodyRef = useRef('')
   // A note being saved is on its way; a view that leaves meanwhile does not keep it.
   const savingRef = useRef(false)
-  const inUseRef = useRef(false)
+  const inUseRef = useNoteBoxInUseRef(rootRef)
   const unmountedRef = useRef(false)
   useEffect(() => {
     unmountedRef.current = false
@@ -50,18 +50,6 @@ export function useUnmountedRichMarkdownNote(args: {
       unmountedRef.current = true
     }
   }, [])
-
-  // Pressing a tab takes the focus before the view leaves, so what was used last here is noted as it happens.
-  useEffect(() => {
-    const root = rootRef.current
-    const onFocusIn = ({ target }: FocusEvent): void => {
-      if (target instanceof HTMLElement && takesTyping(target)) {
-        inUseRef.current = target.closest('.orca-diff-comment-popover') !== null
-      }
-    }
-    root?.addEventListener('focusin', onFocusIn)
-    return () => root?.removeEventListener('focusin', onFocusIn)
-  }, [rootRef])
 
   // Like the selection, an open note leaves with its view; a new key on a mounted editor moves nothing.
   useEffect(
@@ -80,7 +68,7 @@ export function useUnmountedRichMarkdownNote(args: {
         })
       }
     },
-    [ownerRef, popoverRef, viewKey]
+    [inUseRef, ownerRef, popoverRef, viewKey]
   )
 
   // The kept note reopens on its text if that is still there; the copy it was typed for stays its owner.
