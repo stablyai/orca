@@ -2220,7 +2220,7 @@
       "defaultSurfaceServerDescription": "Von {{host}} gestartete Agenten verwenden diesen Standard, einschließlich CLI und Orchestrierungs-Workern. Agenten, die du von diesem Computer aus öffnest, verwenden dessen Einstellung.",
       "cliUpdateCheck": {
         "title": "Agenten-CLI-Updates",
-        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
+        "description": "Update-Erinnerungen für unterstützte CLIs anzeigen oder sie automatisch aktualisieren (macOS, Linux); andere manuell aktualisieren.",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -36163,7 +36163,6 @@
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
       "unshared": "Dieser Agent wird nicht mehr geteilt.",
-      "ownerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum ist {{bot}} nicht mehr geteilt.",
       "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {
@@ -36958,7 +36957,7 @@
     "unconfirmed": "Unbestätigt",
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
-    "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticHelp": "Aktualisiert unterstützte CLIs. Andere manuell aktualisieren.",
     "automaticDefaultHelp": "Aktualisiert Claude Code. Erneut auswählen, um weitere hinzuzufügen.",
     "autoHelpLabel": "Über automatische Aktualisierungen der Agenten-CLIs",
     "autoHelpTitle": "Was „Auto-Update“ umfasst",
@@ -38139,9 +38138,7 @@
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
     "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
-    "menuItem": "In Arbeitsbereich verschieben…",
-    "title": "Tab in Arbeitsbereich verschieben",
-    "description": "Wähle einen Arbeitsbereich auf demselben Host."
+    "menuItem": "In Arbeitsbereich verschieben"
   },
   "pullRequestSidebar": {
     "changes": "Änderungen",
