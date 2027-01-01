@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
+  closeSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -13,7 +15,8 @@ import {
   symlinkSync,
   truncateSync,
   utimesSync,
-  writeFileSync
+  writeFileSync,
+  writeSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -231,6 +234,13 @@ describe("a bot's folder on its way to another computer", () => {
         writeFileSync(join(root, 'other'), 'not of it')
         renameSync(join(root, 'other'), join(home, 'z.md'))
       }
+    ],
+    [
+      'made a folder',
+      () => {
+        rmSync(join(home, 'z.md'))
+        mkdirSync(join(home, 'z.md'))
+      }
     ]
   ])('can be tried again when a file is %s while it is packed', async (_name, change) => {
     write('z.md', 'all of it')
@@ -243,6 +253,18 @@ describe("a bot's folder on its way to another computer", () => {
     change()
     await expect(packing).rejects.toMatchObject({ reason: 'changed', path: 'z.md' })
     expect(lstatSync(large).size).toBe(20_000_000)
+  })
+
+  it('can be tried again when a file is written while it is read', async () => {
+    const large = write('a.bin', Buffer.alloc(40_000_000))
+    const packing = pack()
+    while (!existsSync(packedAt()) || lstatSync(packedAt()).size < 1_000_000) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    const file = openSync(large, 'r+')
+    writeSync(file, 'x', 39_999_999)
+    closeSync(file)
+    await expect(packing).rejects.toMatchObject({ reason: 'changed', path: 'a.bin' })
   })
 
   it('is refused before anything is sent when it is too large, with its largest folder', async () => {
