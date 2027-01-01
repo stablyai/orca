@@ -16,6 +16,23 @@ import { main } from '../../index'
 type Frame = { id: string; method: string; params?: unknown }
 type Reply = { result: unknown } | { error: { code: string; message: string; data?: unknown } }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function parseFrame(input: string): Frame | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(input)
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed) || typeof parsed.id !== 'string' || typeof parsed.method !== 'string') {
+    return null
+  }
+  return { id: parsed.id, method: parsed.method, params: parsed.params }
+}
+
 const RUNTIME_ID = 'worker-start-kind-test-runtime'
 const CLEARED_ENV = [
   ...INHERITED_ORCA_IDENTITY_ENV_KEYS,
@@ -60,10 +77,8 @@ beforeAll(async () => {
       if (!input.endsWith('\n')) {
         return
       }
-      let frame: Frame
-      try {
-        frame = JSON.parse(input) as Frame
-      } catch {
+      const frame = parseFrame(input)
+      if (!frame) {
         socket.destroy()
         return
       }
