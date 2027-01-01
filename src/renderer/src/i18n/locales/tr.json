@@ -35521,7 +35521,7 @@
       "noMatch": "{{query}} için eşleşme yok",
       "owner": "Sahip",
       "peopleWithAccess": "Erişimi olan kişiler",
-      "accessWarningTeam": "Paylaştığınız kişiler, sizinle aynı erişim düzeyine sahip olarak {{host}} ana makinesini ve hesaplarınızı kullanabilir.",
+      "accessWarningTeam": "Paylaştığınız kişiler, sizinle aynı erişim düzeyine sahip olarak ana makineyi ({{host}}) ve hesaplarınızı kullanabilir.",
       "fullAccess": "Tam erişim",
       "remove": "Kaldır",
       "removePerson": "{{name}} kişisini kaldır",
@@ -35570,7 +35570,7 @@
         "unreadable": "Orca şu anda {{agent}} ajanına ekip üzerinden kimlerin sahip olduğunu okuyamıyor.",
         "leftOutOne": "{{team}} ekibinden 1 kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
-        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve {{host}} da kullanabilir."
+        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve ana makineyi ({{host}}) de kullanabilir."
       },
       "member": "Üye"
     },
