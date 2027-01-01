@@ -23,6 +23,7 @@ import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_CHAT_APPS_ENABLED } from '../contributions/plugin-chat-app-contribution'
 import { PLUGIN_FONTS_SINCE } from '../contributions/plugin-font-contribution'
 import { PLUGIN_MCP_SERVERS_SINCE } from '../contributions/plugin-mcp-server-contribution'
+import { PLUGIN_WORKTREE_BADGES_SINCE } from '../contributions/plugin-worktree-badge-contribution'
 import { PLUGIN_EDITOR_TYPOGRAPHY_SINCE } from '../workers/plugin-host-api-editor-typography'
 import { PLUGIN_HOST_API_1_7_SINCE } from '../workers/plugin-host-api-workspace-methods'
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
@@ -49,6 +50,7 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_COMMAND_REPLACES_SINCE,
   PLUGIN_APPEARANCE_SINCE,
   PLUGIN_FONTS_SINCE,
+  PLUGIN_WORKTREE_BADGES_SINCE,
   PLUGIN_THEME_VIDEO_BACKGROUND_SINCE,
   PLUGIN_EDITOR_TYPOGRAPHY_SINCE,
   PLUGIN_HOST_API_1_7_SINCE,

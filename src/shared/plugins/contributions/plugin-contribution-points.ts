@@ -65,6 +65,11 @@ import {
   PLUGIN_SETTING_LIMIT,
   pluginSettingContributionSchema
 } from './plugin-settings-contribution'
+import {
+  PLUGIN_WORKTREE_BADGE_LIMIT,
+  PLUGIN_WORKTREE_BADGES_SINCE,
+  pluginWorktreeBadgeContributionSchema
+} from './plugin-worktree-badge-contribution'
 
 /** Every `contributes` key, in manifest order. Adding a point starts here. */
 export const PLUGIN_CONTRIBUTION_POINTS = [
@@ -85,6 +90,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'settings',
   'statusBarItems',
   'mcpServers',
+  'worktreeBadges',
   'chatApps'
 ] as const
 
@@ -256,6 +262,12 @@ export const pluginContributesFields = {
     PLUGIN_MCP_SERVER_LIMIT,
     'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
     PLUGIN_MCP_SERVERS_SINCE
+  ),
+  worktreeBadges: contributionList(
+    pluginWorktreeBadgeContributionSchema,
+    PLUGIN_WORKTREE_BADGE_LIMIT,
+    "Icons beside each workspace whose folder holds a marker path; each opens the plugin's workspace commands for that workspace.",
+    PLUGIN_WORKTREE_BADGES_SINCE
   )
 } satisfies Record<Exclude<PluginContributionPoint, 'chatApps'>, z.ZodType>
 
@@ -329,6 +341,8 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
   mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
+  // Why declarative: a badge only names the plugin's own workspace commands, which need a worker.
+  worktreeBadges: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why no catalog type: a chat app needs a worker, which `main` already declares.
   chatApps: { execution: 'trusted-worker', catalogType: null, bindsContent: false }
 }

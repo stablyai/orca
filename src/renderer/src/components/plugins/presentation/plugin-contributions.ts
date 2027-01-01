@@ -15,8 +15,8 @@ import { fileList } from './plugin-contribution-file-list'
 import {
   chatAppContributionRows,
   fontContributionRows,
+  chromeContributionRows,
   mcpServerContributionRows,
-  statusBarContributionRows,
   vmRecipeContributionRows,
   statusBarItemTitles,
   withMode
@@ -67,6 +67,7 @@ export type PluginContributionSource = {
   statusBarItems: readonly string[]
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
+  worktreeBadges: readonly string[]
   chatApps: readonly string[]
 }
 
@@ -83,6 +84,7 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   newFiles: [],
   statusBarItems: [],
   mcpServers: [],
+  worktreeBadges: [],
   chatApps: []
 }
 
@@ -96,6 +98,7 @@ export function nameFromContributionPath(path: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : path
 }
 
+/** What an installed plugin's manifest contributes, in the shape of Orca's live registrations. */
 export function manifestContributionSource(manifest: PluginManifest): PluginContributionSource {
   const { contributes } = manifest
   // Why label: the source shares the shape of Orca's live registrations, which name it so.
@@ -120,6 +123,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     newFiles: contributes.newFiles,
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
     mcpServers: contributes.mcpServers.map(pluginMcpServerListing),
+    worktreeBadges: contributes.worktreeBadges.map((badge) => badge.title),
     chatApps: contributes.chatApps?.map((chatApp) => chatApp.name) ?? []
   }
 }
@@ -164,6 +168,7 @@ export function summaryContributionSource(
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
     mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
+    worktreeBadges: of('worktreeBadges').map((item) => item.name),
     chatApps: of('chatApps').map((item) => item.name)
   }
 }
@@ -306,7 +311,7 @@ export function describePluginContributions(
       tone: 'default'
     })
   }
-  rows.push(...statusBarContributionRows(source.statusBarItems, t))
+  rows.push(...chromeContributionRows(source, t))
   rows.push(...mcpServerContributionRows(source.mcpServers, t))
   rows.push(...chatAppContributionRows(source.chatApps, t))
   rows.push(...vmRecipeContributionRows(source.vmRecipes, t))

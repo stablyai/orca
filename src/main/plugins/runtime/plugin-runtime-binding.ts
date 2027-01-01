@@ -17,6 +17,10 @@ import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/p
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { CrewActivityPart } from '../../runtime/orchestration/crew/crew-activity-part'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
+import {
+  pluginCommandWorkspaceResolver,
+  type PluginCommandWorkspaceSource
+} from '../commands/plugin-command-workspace'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { AgentWorkersPart } from '../../runtime/orchestration/workers/agent-workers-part'
@@ -41,6 +45,7 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = {
   parts: {
+    commands?: PluginCommandWorkspaceSource
     events: { mobileNotifications: Pick<RuntimeMobileNotificationController, 'dispatchPlugin'> }
     host: { requireStore(): { getSettings(): { notifications?: NotificationSettings } } }
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
@@ -94,6 +99,9 @@ export function pluginRuntimeDelegate(
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
+    ...(runtime.parts.commands
+      ? { resolveCommandWorkspace: pluginCommandWorkspaceResolver(runtime.parts.commands) }
+      : {}),
     resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.parts.queries.listTerminals(...args),
     sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),

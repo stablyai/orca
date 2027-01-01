@@ -15,6 +15,10 @@ import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contribution
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
+  isPluginWorktreeBadgeSvgIcon,
+  PLUGIN_WORKTREE_BADGE_SVG_MAX_BYTES
+} from '../../../shared/plugins/contributions/plugin-worktree-badge-contribution'
+import {
   PLUGIN_WORKER_ENTRY_MAX_BYTES,
   readContainedPluginArtifactBytes,
   readContainedPluginArtifactText,
@@ -39,6 +43,7 @@ function declaredFile(label: string, path: string | undefined, maxBytes: number)
   return path === undefined ? [] : [{ label, path, kind: 'file' as const, maxBytes }]
 }
 
+/** Every file the manifest points at, labelled for errors and capped at its kind's size limit. */
 function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
   const c = manifest.contributes
   return [
@@ -110,7 +115,16 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
         syntax.configuration,
         PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES
       )
-    ])
+    ]),
+    ...c.worktreeBadges
+      .filter((badge) => isPluginWorktreeBadgeSvgIcon(badge.icon))
+      .flatMap((badge) =>
+        declaredFile(
+          `worktree badge "${badge.id}" icon`,
+          badge.icon,
+          PLUGIN_WORKTREE_BADGE_SVG_MAX_BYTES
+        )
+      )
   ]
 }
 
