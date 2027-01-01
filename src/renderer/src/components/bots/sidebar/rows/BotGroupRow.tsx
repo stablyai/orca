@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -75,6 +75,7 @@ export function BotGroupRow({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const showMessagePreview = useAppStoreKey('botSidebarView', (view) => view.showMessagePreview)
   const down = useBotHostDown(group.hostId)
   const offline = down !== null
   const workspaceId = folderWorkspaceKey(home.id)
@@ -148,13 +149,18 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={offline || windowMarkerKey || needsYou ? null : botRowLineAge(line, now, intlLocale)}
+      age={
+        !showMessagePreview || offline || windowMarkerKey || needsYou
+          ? null
+          : botRowLineAge(line, now, intlLocale)
+      }
       needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
       line={
-        windowMarkerKey ? null : (
+        !showMessagePreview || windowMarkerKey ? null : (
           <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />
         )
       }
+      compact={!showMessagePreview}
       hoverDetails={() => (
         <BotGroupHoverDetails
           group={group}

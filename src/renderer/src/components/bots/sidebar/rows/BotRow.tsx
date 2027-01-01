@@ -16,6 +16,7 @@ import {
   isPersonWorkspaceKey
 } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
@@ -99,6 +100,7 @@ export function BotRow({
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const showMessagePreview = useAppStoreKey('botSidebarView', (view) => view.showMessagePreview)
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
   const {
     workspaceId,
@@ -181,7 +183,7 @@ export function BotRow({
             throw new Error(botErrorMessage(error))
           }
         }}
-        age={needsYou ? null : age}
+        age={needsYou || !showMessagePreview ? null : age}
         needsYou={
           needsYou ? (
             onReview ? (
@@ -201,11 +203,10 @@ export function BotRow({
             <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
               {t('bots.row.noLongerShared', 'No longer shared')}
             </span>
-          ) : (
-              isMarker
-                ? bot.paused && !offline
-                : line || description || fold || upNextNew > 0 || hostPill || offline
-            ) ? (
+          ) : showMessagePreview &&
+            (isMarker
+              ? bot.paused && !offline
+              : line || description || fold || upNextNew > 0 || hostPill || offline) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
@@ -216,7 +217,8 @@ export function BotRow({
             />
           ) : null
         }
-        lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
+        lineEnd={showMessagePreview && showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
+        compact={!showMessagePreview}
         foldedStatus={
           offline
             ? null

@@ -30,6 +30,8 @@ export type BotSidebarView = {
   hideSleepingWorkers: boolean
   /** What worker lines show; a display choice, not a filter. */
   workerDisplay: WorkerRowDisplay
+  /** Whether bot and group rows show the second-line message/activity preview; a display choice, not a filter. */
+  showMessagePreview: boolean
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -45,7 +47,8 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
     agentIcon: true,
     timestamp: true,
     status: true
-  }
+  },
+  showMessagePreview: true
 }
 
 function normalizeWorkerDisplay(value: unknown): WorkerRowDisplay {
@@ -72,7 +75,8 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSharedBots: saved.hideSharedBots === true,
     hidePoppedOutBots: saved.hidePoppedOutBots === true,
     hideSleepingWorkers: saved.hideSleepingWorkers === true,
-    workerDisplay: normalizeWorkerDisplay(saved.workerDisplay)
+    workerDisplay: normalizeWorkerDisplay(saved.workerDisplay),
+    showMessagePreview: saved.showMessagePreview !== false
   }
 }
 
