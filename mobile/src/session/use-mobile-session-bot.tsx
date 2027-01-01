@@ -296,7 +296,7 @@ export function useMobileSessionBot(
     // The Allow/Deny card above the composer is the one approval surface; the header keeps its connection line.
     return status === 'permission' && !routeBot.bot.paused
       ? null
-      : { status, line: botStatusLine(status, routeBot.bot.paused, t) }
+      : { status, line: botStatusLine(status, routeBot.bot, t) }
   }, [routeBot, visibleTabs, now, t])
 
   // The agents enabled on the host, as its + menu lists them, read as + opens; only the bot's own

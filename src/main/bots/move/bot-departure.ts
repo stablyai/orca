@@ -64,8 +64,8 @@ export function botDepartures(
         }
         throw error
       }
-      if (bot || !row) {
-        // The connection to the cloud may have stayed only for this move.
+      if (bot || !row || !before) {
+        // Lists say that it moves. The connection to the cloud may have stayed only for this move.
         deps().notifyBotsWritten(bot !== undefined)
       }
     })
@@ -179,6 +179,11 @@ export function botDepartures(
   return {
     /** The bots that are being moved and are not decided. */
     leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    /** What the computer is called that each of them goes to. */
+    labels: (): [string, string][] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([id, { state, label }]) =>
+        state === 'gone' || !label ? [] : [[id, label]]
+      ),
     /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
      *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */
     turnsAway: (botId: string): boolean => {
@@ -189,7 +194,7 @@ export function botDepartures(
       }
       return row !== undefined
     },
-    lock: (move: BotMoveIdentity) =>
+    lock: (move: BotMoveIdentity, label: string) =>
       inLane(move.botId, async () => {
         if (rowOf(move.botId)) {
           throw new Error('bot_move_changed')
@@ -204,7 +209,7 @@ export function botDepartures(
         if (!known || !('refused' in known) || known.refused !== 'unknown_move') {
           throw new Error('bot_move_unreachable')
         }
-        await save(move.botId, { move, state: 'locked' })
+        await save(move.botId, { move, state: 'locked', label })
       }),
     /** Runs `save`, which locks a chat, while the move still holds its bot: calling it off waits for that, and
      *  then finds the lock. Null once the move holds it no more. */

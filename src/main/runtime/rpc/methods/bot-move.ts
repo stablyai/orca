@@ -104,7 +104,7 @@ async function runBotStep(
       return look(ctx, findBot(), signal)
     case 'lock': {
       const bot = findBot()
-      await departures.lock(step.move)
+      await departures.lock(step.move, step.label)
       let isLocked = false
       try {
         // Nothing starts any more, so what it says now holds.

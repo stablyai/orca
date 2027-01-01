@@ -226,7 +226,9 @@ export function createBotHostRead<T>(
       }
       // A failed read of only more fails just that ask (its caller says so); the list stands.
       const onlyMore = (!ask.whole && ask.parts.length === 0) || error instanceof BotReadMoreFailed
-      if (!onlyMore && live() && entry.failure !== 'failed') {
+      // A bot that was deleted or moved away leaves the list in a moment.
+      const isGone = error instanceof RuntimeRpcCallError && error.code === 'bot_not_found'
+      if (!onlyMore && !isGone && live() && entry.failure !== 'failed') {
         entry.failure = 'failed'
         changed = true
       }

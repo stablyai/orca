@@ -196,7 +196,7 @@ async function driveBotMove(
           let close: (() => void) | undefined
           const locked = await call(
             from,
-            { action: 'lock', move },
+            { action: 'lock', move, label: params.targetLabel },
             active,
             (stop) => (close = stop)
           )

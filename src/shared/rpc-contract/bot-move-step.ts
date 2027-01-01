@@ -41,10 +41,16 @@ export const BotMoveStep = lazyZodSchema(() =>
       programs: z.array(z.string().min(1).max(1024)).max(256)
     }),
     z.strictObject({ action: z.literal('look'), installationId: z.uuid(), botId: z.uuid() }),
-    /** On the old computer. 'lock' refuses while the bot works; 'compare' says what changed since the last
-     *  copy; 'hear' only asks how the move stands. */
+    /** On the old computer. Refuses while the bot works. `label`: what the new one is called. */
     z.strictObject({
-      action: z.enum(['lock', 'compare', 'open', 'hear', 'call-off']),
+      action: z.literal('lock'),
+      move: BotMoveIdentity,
+      label: z.string().max(256)
+    }),
+    /** On the old one too. 'compare' says what changed since the last copy; 'hear' only asks how the move
+     *  stands. */
+    z.strictObject({
+      action: z.enum(['compare', 'open', 'hear', 'call-off']),
       move: BotMoveIdentity
     }),
     z.strictObject({ action: z.literal('arrive'), move: BotMoveIdentity, bot: ArrivingBot }),

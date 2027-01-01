@@ -3,17 +3,19 @@ import { botChatsRead } from '../../bots/core/host-bots-operations'
 import type { RouteBot } from '../../bots/panel/use-route-bot'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 
-/** Whether the open chat is a paused bot's own, so its Send waits. */
-export const MobileBotPausedContext = createContext(false)
+/** The paused or moving bot whose own chat is open, so its Send waits. */
+export const MobileHeldBotContext = createContext<RouteBot['bot'] | null>(null)
 
-/** The paused bot the open chat is one of the own chats of; null for a worker's, which goes on, and
+/** The paused or moving bot the open chat is one of the own chats of; null for a worker's, which goes on, and
  *  while the computer is not connected. Its host is asked once per chat. */
-export function useMobilePausedBot({
+export function useMobileHeldBot({
   connection: { client, connState },
   selection: { activeSessionTab: tab },
   bot: { routeBot }
 }: Pick<MobileSessionGroups, 'connection' | 'selection' | 'bot'>): RouteBot | null {
-  const botId = connState === 'connected' && routeBot?.bot.paused ? routeBot.bot.id : null
+  const bot = routeBot?.bot
+  const isHeld = bot?.paused || bot?.movingTo
+  const botId = connState === 'connected' && bot && isHeld ? bot.id : null
   const sessionId = tab?.type === 'agent-session' ? tab.sessionId : null
   const [own, setOwn] = useState<{ client: unknown; botId: string; sessionId: string } | null>(null)
   useEffect(() => {

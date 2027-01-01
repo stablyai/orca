@@ -75,10 +75,10 @@ it('lets a bot go again that began to work before it was locked', async () => {
   mocks.chats.mockReturnValue([{ records: [{ sessionId: 'one' }] }])
   mocks.works.mockReturnValue({ working: true, asks: false })
   const { ask, done, departures } = start()
-  expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
   expect(done).toEqual(['lock', 'call-off'])
   mocks.works.mockReturnValue({ working: false, asks: false })
-  expect(await ask({ action: 'lock', move })).toEqual({ state: 'locked' })
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ state: 'locked' })
   // The desktop that drives the move went away: nobody else would let the bot go again.
   const lost = mocks.held.mock.calls[0]?.[0]
   expect([mocks.held.mock.calls.length, done.pop()]).toEqual([1, 'lock'])
@@ -88,7 +88,7 @@ it('lets a bot go again that began to work before it was locked', async () => {
   departures.lock = async () => {
     throw new Error('bot_move_busy')
   }
-  expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
 })
 
 // A desktop that went away meanwhile never hears of the lock, and would not end it.
@@ -97,7 +97,7 @@ it('ends the lock when it cannot look at the bot any more', async () => {
   mocks.chats.mockImplementationOnce(() => {
     throw new Error('no chats')
   })
-  await expect(ask({ action: 'lock', move })).rejects.toThrow('no chats')
+  await expect(ask({ action: 'lock', move, label: 'Mac mini' })).rejects.toThrow('no chats')
   expect(done).toEqual(['lock', 'call-off'])
 })
 
@@ -136,7 +136,9 @@ it('does nothing for another computer, and never takes a fault for an answer', a
     installationId: move.targetInstallationId,
     targetInstallationId: installationId
   }
-  expect(await ask({ action: 'lock', move: other })).toEqual({ reason: 'wrong-host' })
+  expect(await ask({ action: 'lock', move: other, label: 'Mac mini' })).toEqual({
+    reason: 'wrong-host'
+  })
   expect(await ask({ action: 'take', move })).toEqual({ reason: 'wrong-host' })
   expect(done).toEqual([])
   expect(await ask({ action: 'take', move: other })).toEqual({ refused: 'bot_move_changed' })

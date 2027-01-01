@@ -1,4 +1,4 @@
-import { MobileBotPausedContext } from '../../use-mobile-paused-bot'
+import { MobileHeldBotContext } from '../../use-mobile-held-bot'
 import { MobileNativeChatQueueFrame } from './MobileNativeChatQueueFrame'
 import { DragReorderList } from '../../../../components/reorder/DragReorderList'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
@@ -128,8 +128,8 @@ export function MobileNativeChatQueuedMessages({
   agentWorking = false,
   steerInterrupts = false
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
-  const botPaused = useContext(MobileBotPausedContext)
-  const steerHeld = hostHolds || botPaused
+  const botHeld = useContext(MobileHeldBotContext) !== null
+  const steerHeld = hostHolds || botHeld
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const type = chatMetaType(useNativeChatFontScale())
   const colors = useMobileColors()
@@ -262,7 +262,7 @@ export function MobileNativeChatQueuedMessages({
         labelStyle={[styles.actionLabel, type, { fontWeight: '600' }]}
         spinnerColor={colors.textPrimary}
         pending={busyIds.get(QUEUE_KEY) === 'resume'}
-        disabled={queueBusy || botPaused}
+        disabled={queueBusy || botHeld}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
       {deleteAll}

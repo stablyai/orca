@@ -155,8 +155,18 @@ export function mobileBotGroupFaces(
   })
 }
 
+export const botMovingText = (computer: string, t: Translate) =>
+  t('bots.move.row.moving', 'Moving to {{computer}}…', { computer })
+
 // The desktop's words for a bot's state (its row's details card).
-export function botStatusLine(status: BotRowStatus, paused: boolean, t: Translate): string {
+export function botStatusLine(
+  status: BotRowStatus,
+  { paused, movingTo }: { paused: boolean; movingTo?: string },
+  t: Translate
+): string {
+  if (movingTo) {
+    return botMovingText(movingTo, t)
+  }
   if (paused) {
     return t('bots.row.paused', 'Paused')
   }

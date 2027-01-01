@@ -161,7 +161,7 @@ async function locked(cloud = fakeCloud()) {
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     dtstart: 1_700_000_000_000
   })
-  await here.departures.lock(moveOf(id))
+  await here.departures.lock(moveOf(id), 'Mac mini')
   const held = (on = here) => on.store.parts.automations.leavesWithBot(automation)
   return { ...here, id, cloud, held }
 }
@@ -546,10 +546,10 @@ describe('a bot that moves away', () => {
     await vi.waitFor(() => expect(bots.restingHere()).toHaveLength(1))
     expect([here(), departures.turnsAway(id)]).toEqual([[id], false])
     const next = { ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
-    await expect(departures.lock(next)).rejects.toThrow('bot_move_busy')
+    await expect(departures.lock(next, 'Mac mini')).rejects.toThrow('bot_move_busy')
     const later = Date.now() + 61_000
     vi.spyOn(Date, 'now').mockReturnValue(later)
-    await expect(departures.lock(next)).rejects.not.toThrow('bot_move_busy')
+    await expect(departures.lock(next, 'Mac mini')).rejects.not.toThrow('bot_move_busy')
   })
 
   // The stream of the earlier lock may close only now.
@@ -557,7 +557,7 @@ describe('a bot that moves away', () => {
     const { departures, id, held, cloud } = await locked()
     const next = { ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
     expect(await departures.callOff(moveOf(id))).toBe('here')
-    await departures.lock(next)
+    await departures.lock(next, 'Mac mini')
     expect(await departures.callOff(moveOf(id))).toBe('here')
     expect(await departures.open(moveOf(id))).toBe('here')
     expect([held(), cloud.state]).toEqual([true, 'none'])
@@ -572,7 +572,7 @@ describe('a bot that moves away', () => {
     expect(told).toEqual([0])
     cloud.state = 'none'
     const next = { ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
-    await departures.lock(next)
+    await departures.lock(next, 'Mac mini')
     await bots.delete({ botId: id, deleteFolder: true })
     await expect(departures.open(next)).rejects.toThrow('bot_move_changed')
     expect(told.at(-1)).toBe(0)
@@ -617,7 +617,7 @@ describe('a bot that moves away', () => {
     // One that can't open it at all never will: the bot isn't away for good.
     cloud.state = 'none'
     const next = { ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
-    await departures.lock(next)
+    await departures.lock(next, 'Mac mini')
     cloud.refusal = { status: 404, error: 'unknown_move' }
     expect(await departures.open(next)).toEqual({ refused: 'unknown_move' })
     expect(await departures.callOff(next)).toBe('here')
@@ -629,14 +629,18 @@ describe('a bot that moves away', () => {
     const { id } = await here.bots.create({ name: 'Scout', agent: 'claude' })
     const { cloud } = here
     cloud.refusal = { status: 404, error: null }
-    await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
+    await expect(here.departures.lock(moveOf(id), 'Mac mini')).rejects.toThrow(
+      'bot_move_unreachable'
+    )
     cloud.refusal = undefined
     for (const account of [null, 'grace']) {
       cloud.account = account
-      await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
+      await expect(here.departures.lock(moveOf(id), 'Mac mini')).rejects.toThrow(
+        'bot_move_unreachable'
+      )
     }
     cloud.account = 'ada'
-    await here.departures.lock(moveOf(id))
+    await here.departures.lock(moveOf(id), 'Mac mini')
     cloud.account = null
     // Signed out since: not opened, so calling it off needs no cloud.
     expect(await here.departures.open(moveOf(id))).toBeNull()

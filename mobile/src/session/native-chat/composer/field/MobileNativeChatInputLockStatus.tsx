@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
-import { CloudOff } from 'lucide-react-native'
+import { CloudOff, MonitorUp } from 'lucide-react-native'
 import { Presence } from '../../../../components/motion/AutoHeight'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -14,11 +14,14 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 export function MobileNativeChatInputLockStatus({
   lockReason,
   waitingText,
-  hostOutage
+  hostOutage,
+  movingBot = null
 }: {
   lockReason: MobileNativeChatInputLockReason | null
   waitingText: string
   hostOutage: MobileNativeChatHostOutage | null
+  /** The chat's bot, which says so while it is on its way to another computer. */
+  movingBot?: { name: string; movingTo?: string } | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -28,13 +31,23 @@ export function MobileNativeChatInputLockStatus({
     lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
       ? hostOutage
       : null
-  const text = lockReason === 'waiting' ? waitingText : (outage?.text ?? null)
+  const moving = !outage && movingBot?.movingTo
+  const text = moving
+    ? t(
+        'bots.move.phone.moving',
+        '{{name}} is moving to {{computer}}. You can write to it there in a moment.',
+        { name: movingBot.name, computer: moving }
+      )
+    : lockReason === 'waiting'
+      ? waitingText
+      : (outage?.text ?? null)
   // Why always mounted: the polite live region must exist before its text changes.
   return (
     <View accessibilityLiveRegion="polite">
       <Presence>
         {text ? (
           <View style={styles.inputLockStatusRow}>
+            {moving ? <MonitorUp size={type.fontSize} color={colors.textMuted} /> : null}
             {outage?.holdsSends ? <CloudOff size={type.fontSize} color={colors.textMuted} /> : null}
             <Text style={[styles.inputLockStatus, type]}>{text}</Text>
             {outage?.onReconnect ? (
