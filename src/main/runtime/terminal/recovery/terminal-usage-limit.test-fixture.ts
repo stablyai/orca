@@ -464,7 +464,8 @@ export const workerStopCases = [
 export async function observeLimitAlerts(
   trigger: TerminalUsageLimit,
   row: AgentStatusIpcPayload,
-  pane: string
+  pane: string,
+  awaitLimitSwitch?: (paneKey: string, row: AgentStatusIpcPayload) => Promise<boolean> | null
 ) {
   const alerts: number[] = []
   let current = makeRow({ state: 'working', mainAgent: undefined })
@@ -472,7 +473,8 @@ export async function observeLimitAlerts(
     readHookRow: () => trigger.withLimitSwitch(current),
     prepare: () => null,
     deliver: () => alerts.push(Date.now() - NOW),
-    setTimer: startUnrefTimeout
+    setTimer: startUnrefTimeout,
+    awaitLimitSwitch
   })
   try {
     news.observe({ ...heldEnd, heldFailure: undefined })

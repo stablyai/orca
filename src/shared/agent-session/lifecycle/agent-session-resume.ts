@@ -69,6 +69,7 @@ export type SleepingAgentSessionRecord = {
   state: AgentStatusState
   capturedAt: number
   updatedAt: number
+  stateStartedAt?: number
   terminalTitle?: string
   lastAssistantMessage?: string
   interrupted?: boolean

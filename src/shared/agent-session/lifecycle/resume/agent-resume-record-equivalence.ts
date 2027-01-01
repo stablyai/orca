@@ -38,6 +38,7 @@ export function sleepingRecordsEquivalentIgnoringCaptureTime(
     existing.prompt === next.prompt &&
     existing.state === next.state &&
     existing.updatedAt === next.updatedAt &&
+    existing.stateStartedAt === next.stateStartedAt &&
     existing.terminalTitle === next.terminalTitle &&
     existing.terminalHandle === next.terminalHandle &&
     existing.lastAssistantMessage === next.lastAssistantMessage &&
@@ -61,6 +62,7 @@ export function recoveryRecordMatches(
     existing.worktreeId === next.worktreeId &&
     existing.tabId === next.tabId &&
     existing.state === next.state &&
+    existing.stateStartedAt === next.stateStartedAt &&
     agentMainAgentVerdict(existing) === agentMainAgentVerdict(next) &&
     agentProviderSessionsEqual(existing.agent, existing.providerSession, next.providerSession) &&
     // Why: model, effort, and permission mode are not session identity, but a stale value would resume wrong.

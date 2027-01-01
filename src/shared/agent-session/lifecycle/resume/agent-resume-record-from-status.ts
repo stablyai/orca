@@ -42,7 +42,7 @@ export type ResumeRecordStatus = Pick<
   | 'worktreeId'
   | 'sessionBoundary'
   | 'resumeRetired'
->
+> & { stateStartedAt?: number }
 
 export type ResumeRecordTab = { id: string; title?: string }
 
@@ -95,6 +95,7 @@ export function resumeRecordFromStatus(args: {
     state: args.entry.state,
     capturedAt: args.capturedAt,
     updatedAt: args.entry.updatedAt,
+    ...(args.entry.stateStartedAt !== undefined && { stateStartedAt: args.entry.stateStartedAt }),
     ...((args.entry.terminalTitle ?? tab?.title)
       ? { terminalTitle: (args.entry.terminalTitle ?? tab?.title)! }
       : {}),

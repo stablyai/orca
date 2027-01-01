@@ -93,6 +93,7 @@ export class TerminalAgentPhonePush {
   private readonly turnNews: TerminalAgentTurnNews<TurnNews>
   private readonly hooklessNews: TerminalHooklessNews
   isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
+  awaitLimitSwitch?: (paneKey: string, row: AgentStatusIpcPayload) => Promise<boolean> | null
 
   constructor(private readonly deps: TerminalAgentPhonePushDeps) {
     this.isHostListPane = deps.isHostListPane
@@ -123,7 +124,8 @@ export class TerminalAgentPhonePush {
         this.send(replied ? { ...news, row } : news)
       },
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs),
-      onHostStop: (deliverNow) => deps.onHostStop(deliverNow)
+      onHostStop: (deliverNow) => deps.onHostStop(deliverNow),
+      awaitLimitSwitch: (paneKey, row) => this.awaitLimitSwitch?.(paneKey, row) ?? null
     })
     this.hooklessNews = new TerminalHooklessNews({
       hasHookRow: (paneKey) => deps.readHookRow(paneKey) !== null,

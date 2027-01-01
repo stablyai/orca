@@ -34,6 +34,7 @@ type TerminalAgentTurnNewsDeps<Prepared> = {
   allClearOnly?: true
   /** Opt-in: every turn the lead agent ends is news, even one the host holds back from notifications while children run. */
   everyLeadTurn?: true
+  awaitLimitSwitch?: (paneKey: string, row: AgentStatusIpcPayload) => Promise<boolean> | null
 }
 
 type PendingFinish = {
@@ -184,7 +185,7 @@ export class TerminalAgentTurnNews<Prepared> {
     this.workingSeen.delete(paneKey)
     this.cancelPending(paneKey)
     const finish = { ...row, state: 'done' as const, stateStartedAt: turnCompletedAt }
-    this.announce(paneKey, worktreeId, finish, false)
+    this.announce(paneKey, worktreeId, finish, false, undefined, row)
   }
 
   // Seed restored rows like the window: working counts as seen, stamped completion as announced.
@@ -216,7 +217,8 @@ export class TerminalAgentTurnNews<Prepared> {
     worktreeId: string,
     row: AgentStatusIpcPayload,
     waitOutQuiet: boolean,
-    preparedAtHold?: Prepared
+    preparedAtHold?: Prepared,
+    switchRow: AgentStatusIpcPayload = row
   ): void {
     // A structured chat's projected row is announced by the structured lane.
     if (row.structuredHost) {
@@ -230,14 +232,30 @@ export class TerminalAgentTurnNews<Prepared> {
     const heldTurn = row.mainAgent?.limitSwitchRegistered ? row.turnCompletedAt : undefined
     const pending: PendingFinish = { quiet: null, heldTurn }
     this.pendingByPane.set(paneKey, pending)
-    pending.quiet = this.deps.setTimer(() => {
+    const settle = (deliver: boolean): void => {
+      if (this.pendingByPane.get(paneKey) !== pending) {
+        return
+      }
       this.pendingByPane.delete(paneKey)
       if (pending.heldTurn !== undefined) {
         this.finishedTurnByPane.set(paneKey, pending.heldTurn)
       }
+      if (!deliver) {
+        return
+      }
       const latest = this.deps.readHookRow(paneKey)
       const sameTurn = latest?.state === row.state && latest.stateStartedAt === row.stateStartedAt
       this.deps.deliver(prepared, sameTurn ? latest : row)
+    }
+    pending.quiet = this.deps.setTimer(() => {
+      pending.quiet = null
+      const decision =
+        this.pendingByPane.get(paneKey) === pending &&
+        row.state === 'done' &&
+        row.mainAgent?.limitSwitchRegistered
+          ? this.deps.awaitLimitSwitch?.(paneKey, switchRow)
+          : null
+      void (decision ? decision.then(settle, () => settle(true)) : settle(true))
     }, agentDoneQuietMs(row))
   }
 
