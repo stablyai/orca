@@ -438,6 +438,7 @@ export async function appendRequests(
     endIndex: base + Math.max(part.end, part.start + 1)
   })
   // Inserted text takes the style around it; clear that first, then apply the Markdown's own.
+  // Font size is kept so the text still matches a body someone resized by hand.
   const requests: unknown[] = [
     { insertText: { location: { index }, text: `${newParagraph ? '\n' : ''}${converted.text}` } },
     { deleteParagraphBullets: { range: all } },
@@ -449,7 +450,12 @@ export async function appendRequests(
       }
     },
     {
-      updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
+      updateTextStyle: {
+        range: all,
+        textStyle: {},
+        fields:
+          'bold,italic,underline,strikethrough,smallCaps,baselineOffset,foregroundColor,backgroundColor,link,weightedFontFamily'
+      }
     }
   ]
   for (const paragraph of converted.paragraphs) {

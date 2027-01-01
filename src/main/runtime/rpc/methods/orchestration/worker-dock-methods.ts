@@ -29,6 +29,8 @@ import { stopWorkerAndHelpers } from './worker/worker-stop'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonCaller } from './access/worker-approval-access'
 import type { RpcContext } from '../../core'
+import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
+import { botShareScopeOf, botShareSeesChat } from '../../../../bots/team-share/bot-share-chats'
 import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 /** Clear and Stop are the person's: this computer's Orca window, or a paired window or phone that
@@ -42,6 +44,15 @@ function requireOwner({ ctx }: { ctx: RpcContext }): void {
   }
 }
 
+/** As the host sends it: a Member's names no chat they can't open. */
+function snapshotFor(context: RpcContext, snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
+  const scope = botShareScopeOf(context)
+  const elsewhere = scope?.member
+    ? snapshot.elsewhere?.filter((row) => botShareSeesChat(context.runtime, scope, row.sessionId))
+    : snapshot.elsewhere
+  return { ...snapshot, ...(elsewhere ? { elsewhere } : {}), hostNow: Date.now() }
+}
+
 let sequence = 0
 export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
@@ -52,7 +63,8 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockRead,
-    handler: (request, { runtime }) => {
+    handler: (request, context) => {
+      const { runtime } = context
       const db = runtime.parts.orchestration.getOrchestrationDb()
       const source = workerDockSession(request.party)
       if (request.seed && !db.workerDockSources.needsSeed(source)) {
@@ -69,7 +81,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
             refreshWorkerDockElsewhereActivity(db, source, ready, runtime)
           }
         })
-        return { ...snapshot, hostNow: Date.now() }
+        return snapshotFor(context, snapshot)
       } finally {
         releaseWorkerDockElsewhereActivity(db, source)
       }
@@ -137,12 +149,9 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockSubscribe,
-    handler: (
-      { party, includeRows, currentOnly },
-      { runtime, signal, connectionId, requestId },
-      emit
-    ) =>
+    handler: ({ party, includeRows, currentOnly }, context, emit) =>
       new Promise<void>((resolve) => {
+        const { runtime, signal, connectionId, requestId } = context
         if (signal?.aborted) {
           resolve()
           return
@@ -153,7 +162,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
         const stop = subscribeWorkerDock(
           db,
           party,
-          (snapshot) => emit({ ...snapshot, hostNow: Date.now() }),
+          (snapshot) => emit(snapshotFor(context, snapshot)),
           workerDockActivitySource(db, party, runtime),
           includeRows !== false,
           currentOnly,

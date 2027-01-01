@@ -82,6 +82,8 @@ export type BrowserTabPageState = {
   faviconUrl?: string | null
   canGoBack?: boolean
   canGoForward?: boolean
+  /** Only in-page commits report whether the active history index stayed put. */
+  replacedEntry?: boolean
   loadError?: BrowserLoadError | null
 }
 
