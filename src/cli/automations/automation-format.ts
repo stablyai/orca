@@ -263,7 +263,10 @@ function formatAutomationRunFollowUp(
     target.environment &&
     !target.environment.startsWith('--') &&
     (process.platform !== 'win32' || /^[a-zA-Z0-9._:/@ -]+$/.test(target.environment))
-  if (target.environment && safeEnvironment) {
+  // A standalone -h requests help even when quoted.
+  if (target.environment === '-h') {
+    command.push(quoteCliCommandArgument('--environment=-h'))
+  } else if (target.environment && safeEnvironment) {
     command.push('--environment', quoteCliCommandArgument(target.environment))
   }
   const prefix =
