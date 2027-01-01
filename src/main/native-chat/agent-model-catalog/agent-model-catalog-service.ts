@@ -2,7 +2,10 @@ import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-hos
 import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import { track } from '../../telemetry/client'
 import { readAccountList } from './agent-model-catalog-account-list'
 import {
   captureAgentModelCatalogRead,
@@ -130,7 +133,37 @@ export function createAgentModelCatalogService(
         params.deadline ??
         params.operation?.deadline ??
         Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      const initialFp = waits && params.relist ? memoryBinding(params)?.fingerprint : undefined
+      const trackRelist = Boolean(initialFp && deps.store.hasActiveFailure(initialFp))
+      const prior =
+        initialFp && trackRelist ? deps.store.observation(initialFp)?.discovered : undefined
+      const startedAt = Date.now()
       let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
+      let aborted = false
+      const done = (answer: AgentSessionModelCatalogResult) => {
+        if (trackRelist) {
+          const fp = memoryBinding(params)?.fingerprint
+          const entry = fp ? deps.store.observation(fp) : null
+          const failed = !!fp && deps.store.hasActiveFailure(fp)
+          const outcome =
+            answer.origin !== 'unknown' &&
+            !failed &&
+            !!entry?.discovered &&
+            entry.discovered !== prior &&
+            entry.discovered.at >= startedAt &&
+            !entry.startupFallback
+              ? 'succeeded'
+              : answer.waitExpired
+                ? 'wait_expired'
+                : interrupted || aborted || !failed
+                  ? 'unfinished'
+                  : answer.unavailable
+                    ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
+                    : 'failed'
+          track('model_catalog_relist', { agent_kind: tuiAgentToAgentKind(params.agent), outcome })
+        }
+        return answer
+      }
       if (waits) {
         const operation = params.operation ?? captureRead({ ...params, deadline })
         const refresh = await waitForAgentModelCatalogRead({
@@ -140,9 +173,10 @@ export function createAgentModelCatalogService(
           refresh: () => lookup.request(params, operation),
           binding: () => bindings.get(requestKey(params))
         })
+        aborted = operation.signal.aborted
         interrupted = interruptedAgentModelCatalogRead(operation, refresh?.invalidated, deadline)
         if (interrupted && !operation.current({ ignoreDeadline: true })) {
-          return interrupted
+          return done(interrupted)
         }
       }
       const expired = waits && Date.now() >= deadline
@@ -163,13 +197,13 @@ export function createAgentModelCatalogService(
           )
       // A saved list still answers an interrupted read; only an empty answer must be asked again.
       if (interrupted && answer.origin === 'unknown') {
-        return { ...answer, ...interrupted }
+        return done({ ...answer, ...interrupted })
       }
       if (!expired || !answer.listingInProgress) {
-        return answer
+        return done(answer)
       }
       // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
-      return { ...answer, waitExpired: true }
+      return done({ ...answer, waitExpired: true })
     },
     async demandAndRead(params) {
       const operation = params.operation ?? captureRead(params)
@@ -240,3 +274,9 @@ function expireAgentModelCatalogBoundFailure(
     deps.store.expireFailure(bound.fingerprint)
   }
 }
+
+const UNAVAILABLE_OUTCOME = {
+  notSignedIn: 'not_signed_in',
+  cliMissing: 'cli_missing',
+  agentCommandNotRunnable: 'command_not_runnable'
+} as const
