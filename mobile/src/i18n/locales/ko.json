@@ -3764,12 +3764,12 @@
     "workspaceOptionsSheet": {
       "backToOptions": "워크스페이스 옵션으로 돌아가기",
       "cardDisplay": "카드 표시",
-      "showSleeping": "절전 중",
-      "showDefaultBranch": "기본 브랜치",
-      "showAutomationWorkspaces": "자동화",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "다른 기기",
-      "showNoBranch": "브랜치 없음",
+      "hideSleeping": "절전 중인 항목 숨기기",
+      "hideDefaultBranch": "기본 브랜치 숨기기",
+      "hideAutomationWorkspaces": "자동화로 생성된 워크스페이스 숨기기",
+      "hideCliWorkspaces": "CLI로 생성된 워크스페이스 숨기기",
+      "hideOtherDevicesWorkspaces": "다른 기기가 생성한 워크스페이스 숨기기",
+      "hideNoBranch": "분리된 HEAD 숨기기",
       "cardLayout": "카드 레이아웃",
       "exceptDefaultBranch": "기본 브랜치는 제외",
       "groupBy": "그룹화 기준",
@@ -3778,7 +3778,7 @@
       "localWindows": "로컬 Windows",
       "projectOrder": "프로젝트 순서",
       "projects": "프로젝트",
-      "show": "표시",
+      "filters": "필터",
       "showProperties": "속성 표시",
       "sortBy": "정렬 기준",
       "done": "완료",
@@ -5673,9 +5673,13 @@
         "tidied_other": "{{count}}줄 정리",
         "tidied_one": "{{count}}줄 정리",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
+        "approved": "{{asker}}이(가) 요청하고 {{name}}이(가) 승인함",
+        "theOwner": "소유자",
+        "somebody": "누군가",
         "undo": "실행 취소"
       },
       "githubStatus": {
+        "ipAllowList": "IP 허용 목록에 의해 차단됨",
         "notInstalled": "Orca가 설치되지 않음",
         "unlinked": "연결되지 않음"
       },
@@ -7280,7 +7284,9 @@
       "letBotReactHelp": "결과마다 턴을 시작해 {{name}}이(가) 결과에 따라 행동할 수 있게 합니다.",
       "time": "시간",
       "minute": "분",
-      "runs": "실행"
+      "runs": "실행",
+      "changedSinceTyped": "입력한 이후 저장된 텍스트가 변경되었습니다. 저장하면 대체됩니다.",
+      "useStoredText": "저장된 텍스트 사용"
     },
     "botEvents": {
       "label": "이벤트",
@@ -9292,11 +9298,9 @@
       "actionFor": "{{action}}: {{title}}",
       "open": "열기",
       "access": "{{person}}님이 접근 권한을 요청함",
-      "fixConnector": "{{name}} 열기",
+      "appsNeedYou": "앱 {{count}}개 확인 필요",
       "pairedAsk": "{{from}}이(가) {{name}}에게 메시지를 보내려고 합니다",
-      "connectorFix": "로그인하거나 문제를 해결하세요",
       "questions": "질문 {{count}}개",
-      "signInApps": "앱 {{count}}개에 로그인",
       "listSeparator": ", ",
       "sent": "“{{answer}}” 보냄",
       "answer": "답하기…",
@@ -10106,7 +10110,7 @@
       "deleteWorkerRunning": "이 봇이 시작하지 않은 워커가 아직 폴더에서 실행 중입니다. 중지한 다음 봇을 삭제하세요.",
       "deleteSharedWorkspace": "다른 봇이 이 봇의 워크스페이스를 사용하고 있어 삭제할 수 없습니다.",
       "deleteTrashFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
-      "deleteRecycleBinFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteRecycleBinFailed": "다른 프로그램에서 파일을 아직 열어 둔 것일 수 있어 아무것도 삭제되지 않았습니다. 프로그램을 닫은 후 다시 시도하세요.",
       "deleteUnfinished": "이 봇의 채팅 하나를 삭제하지 못했습니다. 봇을 다시 삭제하면 마무리됩니다."
     },
     "automations": {

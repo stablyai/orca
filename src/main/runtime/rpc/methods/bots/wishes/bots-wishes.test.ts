@@ -27,6 +27,27 @@ vi.mock('../chats/chat-reach', () => ({
   })
 }))
 
+const writers = vi.hoisted((): { wrote: unknown[] } => ({ wrote: [] }))
+vi.mock('../access/write-turn', () => ({
+  readBotWriteTurn: async () => ({
+    bot: BOT,
+    turn: { wrote: writers.wrote, askers: writers.wrote, onlyPeopleWrote: true, turnItemId: 't1' },
+    inConversation: false
+  })
+}))
+vi.mock('../../../../../bots/chats/bot-chat-session', async (original) => ({
+  ...(await original<object>()),
+  requireStructuredHost: async () => ({
+    currentWork: async () => ({ activeTurn: () => ({ item: { itemId: 't1' } }) })
+  })
+}))
+
+const owner = vi.hoisted((): { name: string | null } => ({ name: null }))
+vi.mock('../../../../../bots/team-share/bot-share-scoped-view', async (original) => ({
+  ...(await original<object>()),
+  hostOwnerName: () => owner.name
+}))
+
 const NOW = Date.UTC(2026, 11, 30)
 const [BEN, LEA, ROSA] = ['ben', 'lea', 'rosa']
 const share = (accountId: string, name: string, byHand = false) => ({
@@ -72,6 +93,7 @@ const runtime = (): RpcContext['runtime'] => {
     mail: { notifyMessageArrived: () => {} },
     orchestration: {
       getOrchestrationDb: () => ({
+        dispatchBriefs: { workerChatStamp: () => null },
         inbox: { getMessageById: () => null },
         messages: { insertMessage: (mail: (typeof sent)[number]) => sent.push(mail) }
       })
@@ -84,7 +106,11 @@ const runtime = (): RpcContext['runtime'] => {
 /** Orca as it starts: nothing in memory, only its files. */
 function start(): void {
   store = new BotWishStore(() => file())
-  wishes = new BotWishes({
+  wishes = opened()
+}
+
+function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}): BotWishes {
+  return new BotWishes({
     store,
     bots: () => bots,
     fs: {
@@ -96,11 +122,14 @@ function start(): void {
     },
     memory,
     changed: () => {},
-    tell: (wish, bot) => tellBotWish(runtime(), wish, bot)
+    ownerName: () => 'Maya Lind',
+    reaches: async () => reach.kind === 'reachable',
+    tell: (wish, bot) => tellBotWish(runtime(), wish, bot),
+    ...more
   })
 }
 
-const saveTeam = (readAt = NOW) =>
+const saveTeam = (readAt = NOW, names: Record<string, string> = {}) =>
   shareRoles.saveTeams(
     new Map([
       [
@@ -111,7 +140,11 @@ const saveTeam = (readAt = NOW) =>
           teamName: 'Crew',
           ownerId: 'maya',
           readAt,
-          people: Object.entries(roles).map(([accountId, role]) => ({ accountId, role }))
+          people: Object.entries(roles).map(([accountId, role]) => ({
+            accountId,
+            role,
+            name: names[accountId]
+          }))
         }
       ]
     ])
@@ -128,6 +161,7 @@ beforeEach(async () => {
   file = () => join(root, 'bot-wishes.json')
   writeFileSync(soul(), SOUL)
   BOT.shares = shares
+  owner.name = null
   sent = []
   reach.kind = 'reachable'
   unreadable = false
@@ -185,10 +219,15 @@ async function ask(wish: Partial<StoredWish> = {}): Promise<string> {
 }
 
 /** One call as the owner (null), or as somebody the bot is shared with. */
-async function call(who: string | null, name: string, params: Record<string, unknown> = {}) {
+async function call(
+  who: string | null,
+  name: string,
+  { chat, ...params }: Record<string, unknown> = {}
+) {
   const method = BOT_WISH_METHODS.find((entry) => entry.name === `bots.wishes.${name}`)!
   const context = {
     ...(who ? { callerScope: { kind: 'bot-share', botId: BOT.id, accountId: who } } : {}),
+    ...(chat ? { orchestrationCaller: { sessionId: chat } } : {}),
     runtime: runtime()
   }
   return method.handler(
@@ -234,6 +273,7 @@ describe('a wish for the soul or memory', () => {
     const { mark } = await show(id)
     for (const [name, params] of [
       ['list', {}],
+      ['soulHistory', {}],
       ['show', { id }],
       ['decide', { id, mark, yes: true }],
       ['decide', { id, mark, yes: false }]
@@ -256,9 +296,37 @@ describe('a wish for the soul or memory', () => {
       edits: [{ old: '', next: '\n## Deploys\n\nSay who merged.' }]
     })
     const shown = await show(add)
+    vi.setSystemTime(NOW + 1)
     await press(add)
     expect(text()).toBe(`${changed}\r\n\r\n## Deploys\r\n\r\nSay who merged.\r\n`)
     expect(shown.text).toEqual({ before: changed, after: text() })
+    await press(await ask({ id: 'w3' }), false)
+    expect(await call(BEN, 'soulHistory')).toMatchObject({
+      rows: [
+        { id: 'w2', by: { approved: { by: 'Maya Lind', askedBy: 'Lea Novak' } } },
+        {
+          id: 'w1',
+          by: { approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } },
+          change: { added: [{ line: FRIDAY.next }], removed: [{ line: FRIDAY.old }] }
+        }
+      ]
+    })
+    vi.setSystemTime(NOW + 91 * 86_400_000)
+    expect(await call(null, 'soulHistory')).toEqual({ rows: [] })
+  })
+
+  it('names the lines of a request whose change is too long to compare', async () => {
+    const block = (word: string) => [
+      'Kept.',
+      ...Array.from({ length: 200 }, (_, at) => `${word} ${at}.`)
+    ]
+    const [old, next] = [block('Old'), block('New')]
+    writeFileSync(soul(), old.join('\n'))
+    await press(await ask({ edits: [{ old: old.join('\n'), next: next.join('\n') }] }))
+    const lines = (all: string[]) => all.map((line) => ({ line }))
+    expect(await call(null, 'soulHistory')).toMatchObject({
+      rows: [{ change: { removed: lines(old), added: lines(next) } }]
+    })
   })
 
   it('saves nothing once the text or the wish is not what the person saw', async () => {
@@ -333,6 +401,105 @@ describe('a wish for the soul or memory', () => {
     await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
   })
 
+  it('puts an approved conflict in the place of the newer line alone, never of one nobody approved', async () => {
+    const newer = { old: FRIDAY.old, next: 'Never deploy at night.' }
+    const first = await ask({ id: 'w2', edits: [newer], askedBy: 'Rosa Klein' })
+    const id = await ask()
+    const { mark } = await show(id)
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    // Seen before the newer line was there.
+    await expect(call(null, 'decide', { id, yes: true, mark })).rejects.toMatchObject({
+      code: 'item_changed'
+    })
+    const { fit, today } = await show(id)
+    expect({ fit, today }).toEqual({
+      fit: 'changed',
+      today: { line: newer.next, askedBy: 'Rosa Klein' }
+    })
+    const now = text()
+    writeFileSync(soul(), now.replace(newer.next, 'Deploy when you like.'))
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    // The named line is back twice, or the newer one stands twice: no telling which is meant.
+    for (const line of [`${FRIDAY.old}\n${FRIDAY.old}`, newer.next]) {
+      writeFileSync(soul(), `${now}${line}\n`)
+      expect(await show(id)).not.toHaveProperty('today')
+      await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    }
+    writeFileSync(soul(), now)
+    const later = await ask({ id: 'w3', createdAt: Date.now() + 1 })
+    expect(await show(later)).not.toHaveProperty('today')
+    await press(id)
+    expect(text()).toBe(SOUL.replace(FRIDAY.old, FRIDAY.next))
+  })
+
+  it('names no newer memory line while a yes would take out a second one', async () => {
+    writeFileSync(memoryFile(), '- Keep red\n')
+    const [first, id] = [
+      await ask({ id: 'w2', file: 'memory', edits: [{ old: 'Keep red', next: 'Keep blue' }] }),
+      await ask({ file: 'memory', edits: [{ old: 'Keep red', next: 'Keep green' }] })
+    ]
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    expect(await show(id)).toHaveProperty('today')
+    writeFileSync(memoryFile(), `${text(memoryFile())}- Keep   blue\n`)
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+  })
+
+  it.each([
+    ['a longer change', 'A\nX', [{ old: 'A\nX', next: 'B\nX' }]],
+    [
+      'one of several',
+      'A\nX',
+      [
+        { old: 'A', next: 'B' },
+        { old: 'X', next: 'Y' }
+      ]
+    ],
+    ['a line made two', 'A\nX', [{ old: 'A', next: 'B\nB2' }]]
+  ])('offers no yes over %s approved since', async (_name, was, edits) => {
+    writeFileSync(soul(), `${was}\n`)
+    const first = await ask({ id: 'w2', edits })
+    const id = await ask({ edits: [{ old: 'A', next: 'C' }] })
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    const now = text()
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    expect(text()).toBe(now)
+  })
+
+  it.each([
+    ['soul', soul, (line: string) => line],
+    ['memory', memoryFile, (line: string) => `- 2026-12-01 ${line}`]
+  ] as const)('changes nothing in the %s but the line a conflict shows', async (file, path, as) => {
+    const old = 'Keep red'
+    let offered = 0
+    for (const lines of [[old], ['One', old], [old, '', 'Two'], ['One', '', old, 'Two', 'Two']]) {
+      for (const next of ['Keep green', '', 'One', 'Two']) {
+        await wishes.forget(BOT.id)
+        vi.setSystemTime(NOW)
+        writeFileSync(path(), lines.map((line) => `${line && as(line)}\r\n`).join(''))
+        const first = await ask({ id: 'w2', file, edits: [{ old, next: 'Keep blue' }] })
+        const id = await ask({ file, edits: [{ old, next }] })
+        vi.setSystemTime(NOW + 1)
+        await press(first)
+        const before = text(path()).split('\n')
+        const at = before.findIndex((line) => line.includes('Keep blue'))
+        const { today } = await show(id)
+        offered += today ? 1 : 0
+        await press(id).catch(() => {})
+        const after = text(path()).split('\n')
+        const kept = before.toSpliced(at, 1)
+        expect(today ? after.toSpliced(at, next ? 1 : 0) : after).toEqual(today ? kept : before)
+        expect(!today || !next || after[at]!.includes(next)).toBe(true)
+      }
+    }
+    expect(offered).toBeGreaterThan(6)
+  })
+
   it('has no requests of a deleted bot, and follows the profile', async () => {
     const id = await ask()
     bots = []
@@ -380,7 +547,7 @@ describe('a wish for the soul or memory', () => {
     await press(await ask({ id: 'w2', file: 'memory', edits: [{ old: '', next: 'Lea pays.' }] }))
     expect(text(memoryFile())).toBe('# Memory\n- 2026-12-30 Lea pays.\n\n- Old note.\n')
     expect((await memory.history(BOT.id)).map(({ by }) => by)).toEqual([
-      { kind: 'owner', approved: { by: null, askedBy: 'Lea Novak' } },
+      { kind: 'owner', approved: { by: 'Maya Lind', askedBy: 'Lea Novak' } },
       { kind: 'owner', approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } }
     ])
   })
@@ -407,5 +574,146 @@ describe('a wish for the soul or memory', () => {
     reach.kind = 'reachable'
     await wishes.tellOwed()
     expect(sent).toHaveLength(1)
+  })
+
+  describe('asked for by the bot itself', () => {
+    const person = (userId: string, more = {}) => ({
+      kind: 'person',
+      source: 'orca',
+      userId,
+      name: userId,
+      workspaceId: null,
+      role: 'member',
+      asked: true,
+      ...more
+    })
+    const change = (wrote: unknown[], more = {}) => {
+      writers.wrote = wrote
+      const [title, why] = ['No weekend deploys', 'Lea wants quiet weekends.']
+      const params = { chat: 'lea-chat', file: 'soul', old: FRIDAY.old, title, why }
+      return call(null, 'ask', { ...params, next: FRIDAY.next, ...more })
+    }
+
+    it('makes one request of a chat’s same change, and one for each chat that waits for its answer', async () => {
+      const first = await change([person(LEA)])
+      expect(await change([person(LEA)])).toEqual({ ...Object(first), again: true })
+      expect(await change([person(LEA)], { chat: 'lea-other-chat' })).toMatchObject({
+        again: false
+      })
+      expect(await change([person('tom')])).toMatchObject({ again: false })
+      expect(await call(null, 'list')).toHaveLength(3)
+    })
+
+    it('shows the mail of somebody without a name to who decides, never to the bot or its memory', async () => {
+      const mail = 'lea@example.com'
+      const unnamed = { ...share(LEA, ''), email: mail }
+      BOT.shares = [share(BEN, 'Ben Cole'), unnamed]
+      writeFileSync(memoryFile(), '- Keep red\n')
+      const words = { file: 'memory', old: '', next: 'Ben pays.' }
+      const { id } = Object(await change([person(LEA, { name: mail })], words))
+      expect(await show(id)).toMatchObject({ askedBy: mail })
+      expect(await call(null, 'list')).toMatchObject([{ askedBy: mail }])
+      await press(id)
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      const kept = [sent, await memory.history(BOT.id), store.all(), text(memoryFile())]
+      expect(JSON.stringify(kept)).not.toContain(mail)
+    })
+
+    it('tells the bot no mail address of who may decide, or did', async () => {
+      owner.name = 'maya@example.com'
+      BOT.shares = [share(BEN, 'ben@example.com'), share(LEA, 'Lea Novak')]
+      await saveTeam(NOW + 1, { [BEN]: 'ben@example.com' })
+      const asked = Object(await change([person(LEA)]))
+      expect(asked.approvers).toEqual(['your owner', 'an Admin'])
+      const { id } = asked
+      const { mark } = await show(id)
+      await call(BEN, 'say', { id, mark, words: 'Only in summer.' })
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      await press(id, false, BEN)
+      await vi.waitFor(() => expect(sent).toHaveLength(2))
+      const late = await Promise.resolve(change([person(LEA)], { requestId: id })).catch(String)
+      expect(late).toContain('An Admin already said no')
+      expect(sent[1]).toMatchObject({ subject: expect.stringContaining('An Admin declined') })
+      expect(JSON.stringify([asked, sent])).not.toContain('@')
+    })
+
+    it('needs a new yes for a new version, whatever was pressed or said before', async () => {
+      const id = await ask()
+      const { mark } = await show(id)
+      await expect(call(LEA, 'say', { id, mark, words: null })).rejects.toMatchObject({
+        code: 'not_found'
+      })
+      await call(BEN, 'say', { id, mark, words: 'Only in summer.' })
+      expect(await show(id)).toMatchObject({ status: 'told', told: { by: 'Ben Cole' } })
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      // The thread it was asked in hears nothing before it is decided.
+      expect(sent[0]).toMatchObject({ payload: expect.not.stringContaining('askedInConversation') })
+      const told = await show(id)
+      const answered = `${id}.${told.told!.at}`
+      await call(BEN, 'say', { id, mark: told.mark, words: 'Or only in August.' })
+      // Written before the bot heard the newer answer.
+      await expect(change([person(LEA)], { requestId: answered })).rejects.toMatchObject({
+        code: 'item_changed'
+      })
+      const newer = `${id}.${(await show(id)).told!.at}`
+      await change([person(LEA)], { requestId: newer, title: 'Same words, new title' })
+      const renamed = await show(id)
+      // The older answer's version comes last, when the newer one's already waits.
+      await expect(change([person(LEA)], { requestId: answered })).rejects.toMatchObject({
+        code: 'item_changed'
+      })
+      expect(await show(id)).toEqual(renamed)
+      await change([person(LEA)], { requestId: id, next: 'Never deploy in summer.' })
+      for (const seen of [mark, told.mark, renamed.mark]) {
+        await expect(call(null, 'decide', { id, mark: seen, yes: true })).rejects.toMatchObject({
+          code: 'item_changed'
+        })
+      }
+      expect(text()).toBe(SOUL)
+      await press(id)
+      expect(text()).toContain('Never deploy in summer.')
+      await expect(change([person(LEA)], { requestId: id })).rejects.toMatchObject({
+        code: 'item_closed'
+      })
+    })
+
+    it.each(['closed', 'unavailable'])('keeps no words for a chat that is %s', async (kind) => {
+      const id = await ask()
+      const { mark } = await show(id)
+      reach.kind = kind
+      await expect(call(BEN, 'say', { id, mark, words: null })).rejects.toThrow('was not sent')
+      expect(await show(id)).toMatchObject({ status: 'open', mark })
+    })
+
+    it('tells nobody who may not decide anything of a request they answer', async () => {
+      const id = await ask()
+      const { mark } = await show(id)
+      reach.kind = 'closed'
+      const say = () => call(LEA, 'say', { id, mark, words: null })
+      await expect(say()).rejects.toMatchObject({ code: 'not_found' })
+      await press(id, false)
+      await expect(say()).rejects.toMatchObject({ code: 'not_found' })
+    })
+
+    it('puts a request back in sight when its chat closed before it heard the words', async () => {
+      const id = await ask()
+      const { mark } = await show(id)
+      reach.kind = 'unavailable'
+      onRead = async () => {}
+      wishes = opened({ reaches: async () => true })
+      await call(BEN, 'say', { id, mark, words: null })
+      expect(await show(id)).toMatchObject({ status: 'told' })
+      reach.kind = 'closed'
+      await wishes.tellOwed()
+      expect(await show(id)).toMatchObject({ status: 'open' })
+      expect(sent).toEqual([])
+    })
+
+    it('takes a new version from the chat it was asked in alone', async () => {
+      const id = await ask()
+      await expect(
+        change([person(LEA)], { requestId: id, chat: 'tom-chat' })
+      ).rejects.toMatchObject({ code: 'not_found' })
+    })
   })
 })
