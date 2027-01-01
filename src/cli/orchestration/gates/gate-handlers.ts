@@ -3,7 +3,7 @@ import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
 import {
   getOptionalJsonFlag,
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -48,7 +48,9 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration gate-list': async ({ flags, client, json }) => {
-    const run = getOptionalStringFlag(flags, 'run')
+    const run = getPresentNonBlankStringFlag(flags, 'run')
+    const task = getPresentNonBlankStringFlag(flags, 'task')
+    const status = getPresentNonBlankStringFlag(flags, 'status')
     // Named runs can be inspected without resolving a pane identity.
     const from = run
       ? runScopedSessionCaller(flags)
@@ -56,8 +58,8 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<RpcResultByMethod['orchestration.gateList']>(
       'orchestration.gateList',
       {
-        task: getOptionalStringFlag(flags, 'task'),
-        status: getOptionalStringFlag(flags, 'status'),
+        task,
+        status,
         run,
         from
       }
