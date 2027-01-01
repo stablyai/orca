@@ -86,6 +86,7 @@ export function NewWorktreeModalDrawers(props: {
         visible={props.visible && props.drawerView === 'trust' && props.setupTrustPrompt != null}
         prompt={props.setupTrustPrompt}
         busy={props.creating}
+        holdWhileBusy
         onRunOnce={() => props.onApproveSetupTrust(false)}
         onAlwaysTrust={() => props.onApproveSetupTrust(true)}
         onDontRun={props.onSkipSetupTrust}

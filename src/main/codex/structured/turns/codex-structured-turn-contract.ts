@@ -11,6 +11,7 @@ import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 export type CodexTurnHost = {
   account?: AgentSessionAccountKind
   modelProvider?: string
+  modelProviderDefaultEndpoint?: boolean
   launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'>
   /** The last SOUL.md and rules entries this thread was sent. */
   sentStanding?: {
@@ -20,6 +21,7 @@ export type CodexTurnHost = {
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string
+  selectedModelProvider?: string
   permissions?: CodexSession['permissions']
   options: Map<string, string>
   appliedTurnOptions?: Readonly<Record<string, string>>

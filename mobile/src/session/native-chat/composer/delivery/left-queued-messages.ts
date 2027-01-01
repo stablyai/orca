@@ -6,7 +6,7 @@ import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '#shared/agent-sess
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { decodeDeviceStoreValue } from '../../../../device-store/device-store-value-codec'
-import { deviceStoreDraftBackend, durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
+import { deviceStoreDraftBackend, draftStoreKey } from '../../../../drafts/durable-draft-rows'
 import type { PageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import { decodeHostStatusReply, readHostStatusReply } from '../../../../query/host-status-query'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -175,11 +175,11 @@ export async function sendLeftQueuedMessages(args: {
   workspaces: readonly LeftChatWorkspace[]
   /** Ids already sent, kept by the caller for as long as it lives. */
   sent: Set<string>
-  /** No chat page is open, so the rows may be written here. */
-  mayTidy: () => boolean
+  /** Nothing holds that workspace's chats open, so its row may be written here. */
+  mayTidy: (worktreeId: string) => boolean
 }): Promise<void> {
   const { sent, store, workspaces } = args
-  const keys = workspaces.map(({ worktreeId }) => durableDraftRowKey('chat', worktreeId, ''))
+  const keys = workspaces.map(({ worktreeId }) => draftStoreKey('chat', worktreeId, ''))
   const read = await store.read('draft', keys)
   if (read.status !== 'ok') {
     return
@@ -201,9 +201,10 @@ export async function sendLeftQueuedMessages(args: {
         (error: unknown) => console.warn('[home] a queued message is still waiting', error)
       )
       const gone = drafts.some((draft) => draft.queued?.some((message) => isSent(message, sent)))
-      const latest = gone && args.mayTidy() ? await row.read() : null
+      const { worktreeId } = workspaces[at]!
+      const latest = gone && args.mayTidy(worktreeId) ? await row.read() : null
       // Asked again: a chat opened during the read may have saved since. One opened later reads after this write.
-      if (latest?.ok && args.mayTidy()) {
+      if (latest?.ok && args.mayTidy(worktreeId)) {
         await row.write(withoutSent(latest.value, sent))
       }
     }
