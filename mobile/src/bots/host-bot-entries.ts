@@ -12,6 +12,7 @@ import {
   countLiveBotWorkspaces
 } from '../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
@@ -22,7 +23,8 @@ import { matchBotSearchText } from '../../../src/shared/bots/sidebar/bot-sidebar
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { botTemplateText } from '../../../src/shared/bots/create/bot-template-text'
-import type { ListedHostBots } from './host-bot-listing'
+import type { HostBotListing, ListedHostBots } from './host-bot-listing'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   drawHostBotGroupEntry,
   hostAgentsByPaneKey,
@@ -48,6 +50,30 @@ import {
 } from './host-bot-entries-shared'
 
 export type { HostBotSectionInputs, DrawnBotEntry, BotHostNames }
+
+type HostQualifiedBot = ListedHostBots['bots'][number] & { hostId: ListedHostBots['hostId'] }
+type HostQualifiedGroup = Omit<BotGroup, 'hostId'> & { hostId: ListedHostBots['hostId'] }
+
+export type CombinedHostBotCatalog = {
+  bots: HostQualifiedBot[]
+  groups: HostQualifiedGroup[]
+}
+
+/** The host-qualified bot and group roster used by the phone's one cross-host Bots section. */
+export function combinedHostBotCatalog(
+  listings: readonly HostBotListing[]
+): CombinedHostBotCatalog {
+  const bots: HostQualifiedBot[] = []
+  const groups: HostQualifiedGroup[] = []
+  for (const listing of listings) {
+    if (listing.kind !== 'listed') {
+      continue
+    }
+    bots.push(...listing.bots.map((bot) => ({ ...bot, hostId: listing.hostId })))
+    groups.push(...(listing.groups ?? []).map((group) => ({ ...group, hostId: listing.hostId })))
+  }
+  return { bots, groups }
+}
 
 /** The host rows that are its groups' homes, which list as rooms, never as folders. */
 export function hostGroupHomeIdentities(
@@ -93,11 +119,14 @@ export function drawHostBotEntries(
       : []
   })
   const groupEntries = listedHostBotGroups(listing.groups, hostId)
-  const bots = listing.bots.map((bot) => ({ ...bot, hostId }))
-  const listedBots = botsWithoutGroupMembers(
-    bots,
-    groupEntries.map(({ group, hostId }) => ({ ...group, hostId }))
+  const catalog = combinedHostBotCatalog(inputs.listings)
+  const listedKeys = new Set(
+    botsWithoutGroupMembers(catalog.bots, catalog.groups).map((bot) =>
+      botHostKey(bot.hostId, bot.id)
+    )
   )
+  const bots = listing.bots.map((bot) => ({ ...bot, hostId }))
+  const listedBots = bots.filter((bot) => listedKeys.has(botHostKey(bot.hostId, bot.id)))
   const entries = getBotSidebarEntries(listedBots, groupEntries, folderHomes)
   let agentByPaneKey: ReturnType<typeof hostAgentsByPaneKey> | undefined
   const query = inputs.search.trim().toLowerCase()

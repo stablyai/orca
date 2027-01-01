@@ -28,14 +28,18 @@ describe('botsWithoutGroupMembers', () => {
     const groups = [
       {
         hostId: 'local',
-        members: [{ botId: 'local-member', sessionId: 'chat-local-member' }],
+        members: [
+          { botId: 'local-member', sessionId: 'chat-local-member' },
+          { botId: 'same-id-on-another-host', sessionId: 'chat-same-id-local' }
+        ],
         remoteMembers: [remoteMember()]
       }
     ]
 
-    expect(botsWithoutGroupMembers(bots, groups)).toEqual([bots[2], bots[3]])
+    expect(botsWithoutGroupMembers(bots, groups)).toEqual([bots[3]])
     expect(botGroupMemberBots(groups[0], bots).map((bot) => bot.id)).toEqual([
       'local-member',
+      'same-id-on-another-host',
       'remote-member'
     ])
   })
