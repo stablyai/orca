@@ -1,7 +1,7 @@
 import { mintDeviceCredential } from './device-credential'
 import { devicePrincipalOf } from './device-principal'
 import { hashPairingToken } from './device-token-hash'
-import type { DelegatedPhone } from '../../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import type { DelegatedPhone } from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import type { DeviceEntry } from './device-entry'
 
 export type DelegatedMobileDeviceEntry = DeviceEntry & {

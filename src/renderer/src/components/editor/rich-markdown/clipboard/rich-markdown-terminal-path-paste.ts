@@ -32,7 +32,7 @@ function getHttpHostname(href: string): string | null {
   }
 }
 
-export function shouldPasteTerminalWindowsPathAsPlainText({
+function shouldPasteTerminalWindowsPathAsPlainText({
   plainText,
   htmlText
 }: {

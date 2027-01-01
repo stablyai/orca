@@ -4,8 +4,8 @@ import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComputerSnapshotResult } from '../../shared/computer/computer-use-runtime-types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { ComputerSnapshotResult } from '#shared/computer/computer-use-runtime-types'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
 import { formatGetAppState } from './computer-format'
 

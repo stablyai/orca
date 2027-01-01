@@ -1,4 +1,4 @@
-import { AUTOMATION_RUN_FAILURE_COPY as EN } from '../../../src/shared/automations/history/automation-run-failure-copy'
+import { AUTOMATION_RUN_FAILURE_COPY as EN } from '#shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
 
 // Why: the prompt is an internal detector id; people need to know what the agent is waiting for.

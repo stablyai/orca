@@ -1,9 +1,10 @@
+import { startAgentHookBirthProof, advanceAgentHookAdmission } from './agent-hook-birth-proof'
 import type * as NodeOs from 'node:os'
 import { mkdtempDisposableSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { kimiHookService } from '../../kimi/hook-service'
 import {
   closeTestStores,
@@ -28,6 +29,10 @@ beforeEach(() => {
   const dir = mkdtempDisposableSync(join(tmpdir(), 'orca-hook-edits-'))
   testState.dir = dir.path
   home.path = testState.dir
+  vi.stubEnv('PI_CODING_AGENT_DIR', join(home.path, '.pi', 'agent'))
+  vi.stubEnv('PI_CONFIG_DIR', '.omp')
+  vi.stubEnv('PRIME_AGENT_CODING_AGENT_DIR', join(home.path, '.prime', 'agent'))
+  vi.stubEnv('XDG_CONFIG_HOME', join(home.path, '.config'))
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(home.path, '.claude'))
   vi.stubEnv('KIMI_CODE_HOME', join(home.path, '.kimi-code'))
   vi.stubEnv('ORCA_USER_DATA_PATH', join(home.path, 'orca'))
@@ -108,5 +113,36 @@ it('Try again never turns hooks back on after the user turned them off', async (
   } finally {
     install.mockRestore()
   }
+  expect(kimiHookService.getStatus().state).toBe('not_installed')
+})
+
+it('rechecks a clean waiting profile before finishing Terminal setup', async () => {
+  const store = createStore()
+  store.updateSettings({
+    agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true },
+    agentStatusHooksEnabled: false,
+    agentDefaultSurface: 'terminal'
+  })
+  await startAgentHookBirthProof(store, {
+    rootTrace: 'present',
+    readFootprint: async () => 'absent'
+  })
+  store.parts.preferences.updateOnboarding({ closedAt: 1_700_000_000_000 })
+  await advanceAgentHookAdmission(store)
+  expect(store.getSettings().agentHookAdmission).toMatchObject({ phase: 'awaiting_launch' })
+})
+it('holds setup when hooks are found and removes them after choosing Chat', async () => {
+  const store = createStore()
+  store.updateSettings({ agentDefaultSurface: 'chat' })
+  expect(kimiHookService.install().state).toBe('installed')
+  await startAgentHookBirthProof(store, {
+    rootTrace: 'absent',
+    readFootprint: async () => 'present'
+  })
+  expect(store.getSettings().agentHookAdmission).toMatchObject({ phase: 'waiting' })
+  expect(kimiHookService.getStatus().state).toBe('installed')
+  store.parts.preferences.updateOnboarding({ closedAt: 1_700_000_000_000 })
+  await advanceAgentHookAdmission(store)
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
   expect(kimiHookService.getStatus().state).toBe('not_installed')
 })

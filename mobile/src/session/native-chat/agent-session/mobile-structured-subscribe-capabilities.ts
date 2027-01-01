@@ -4,16 +4,16 @@ import {
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   type AgentSessionTextAppendCapabilities,
   agentSessionTextAppendRequest
-} from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
+} from '#shared/agent-session/view/live-read/agent-session-text-append'
 import type {
   AgentSessionPromptSuggestion,
   AgentSessionSubscribeEvent
-} from '../../../../../src/shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import {
   decodeHostStatusReply,

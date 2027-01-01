@@ -2,8 +2,8 @@ import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
 import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
-import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { TERMINAL_SPAWN_ISSUE_REQUEST } from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
@@ -22,7 +22,12 @@ function toUnpackedAsarPath(candidate: string): string {
     .replace(/node_modules\.asar([/\\])/, 'node_modules.asar.unpacked$1')
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export function getNodePtySpawnHelperCandidates(): string[] {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty is not part of Bun AOT builds')
+  }
   const unixTerminalPath = require.resolve('node-pty/lib/unixTerminal.js')
   const packageRoot =
     basename(unixTerminalPath) === 'unixTerminal.js'

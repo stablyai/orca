@@ -13,7 +13,7 @@ import {
   UpdatePr,
   UpdatePrState,
   UpdatePrTitle
-} from '../../../../../../shared/rpc-contract/github/github-pull-request-update-params'
+} from '#shared/rpc-contract/github/github-pull-request-update-params'
 
 export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
@@ -51,7 +51,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
         params.prNumber,
         params.method,
         params.prRepo ?? null,
-        params.expectedHeadSha
+        params.expectedHeadSha,
+        params.expectedBaseRefName
       )
   }),
   defineMethod({

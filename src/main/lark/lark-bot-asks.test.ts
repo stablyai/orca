@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BotMember } from '../../shared/bot-types'
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { BotMember } from '#shared/bot-types'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { MAX_BOT_ASKS_IN_A_ROW } from '../local-connectors/bot-asks'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { larkRequests, noteLarkReport, noteLarkWork } from './lark-own-answers'
 import { larkReplyAccount } from './lark-message-text'
 import {
   APP_PIP,
@@ -92,6 +94,25 @@ describe('another bot asking on Feishu/Lark', () => {
     expect(asker?.note).toBeUndefined()
     expect(connectorAskerPrompt('lark', asker!).text).toContain(
       `from <@${PIP.seenByOther}|Pip>, another app your owner lets ask you (not a person, not your owner)`
+    )
+  })
+
+  it('includes the receiving bot among the reviewers an allowed app tagged', async () => {
+    const h = await start()
+    await ask(h, {
+      id: 'om_review',
+      words: '@_user_2 @_user_3 please review',
+      mentions: [
+        { key: '@_user_1', id: { open_id: SCOUT.self }, name: 'Scout' },
+        { key: '@_user_2', id: { open_id: 'ou_alex' }, name: 'Alex' },
+        { key: '@_user_3', id: { open_id: 'ou_sam' }, name: 'Sam' }
+      ]
+    })
+    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(1))
+    const { asker } = h.fake.turns[0]!
+    expect(asker).toMatchObject({ app: true, role: 'member', userId: PIP.seenByOther })
+    expect(connectorAskerPrompt('lark', asker!).text).toContain(
+      '[Orca: tagged in their message: you, <@ou_alex|Alex>, <@ou_sam|Sam>]'
     )
   })
 
@@ -217,11 +238,32 @@ describe('another bot asking on Feishu/Lark', () => {
     await ask(untagged.h, { ...untagged.card, mentions: [] })
     for (const { h } of [stranger, two, untagged]) {
       const replies = h.server.ops.filter((op) => op.kind === 'reply')
-      expect(replies.map((op) => op.targetId)).toEqual(['om_ask', 'om_ask'])
+      expect(replies.map((op) => op.targetId)).toEqual([h === two.h ? 'om_more' : 'om_ask'])
       await h.push(APP_SCOUT, { id: 'om_marker', text: '@_user_1 still there?' })
       await vi.waitFor(() => expect(h.fake.turns.at(-1)?.asker?.text).toBe('still there?'))
       expect(h.fake.turns).toHaveLength(2)
     }
+  })
+
+  it('credits nobody when the request was reworded in Orca', async () => {
+    const connectorDelivery = { account: 'a', conversation: {}, deliveryId: 'om_ask' }
+    const body = { connectorDelivery, typedBy: { by: 'device', deviceId: 'phone' } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drainer reads only the request's message.
+    setStructuredAgentSessionHost({
+      journalReads: async () => ({ submissionBody: async () => body })
+    } as never)
+    onTestFinished(() => setStructuredAgentSessionHost(null))
+    const { h, card } = await pipAnswersFor({ om_ask: 'ou_owner_ada' })
+    await ask(h, card)
+    await personAsks(h, 2)
+  })
+
+  it('credits nobody with a report others wrote into after its first words', () => {
+    const conversation = { source: 'lark' as const, externalId: 'app:chat' }
+    noteLarkWork(conversation.externalId, 7, 'om_ada')
+    noteLarkReport({ conversation, turnId: 7 })
+    const fill = { answerDeliveryId: 'report:7', turnStartedAt: 7 }
+    expect(larkRequests({ conversation, fill }, ['report:7'])).toEqual([])
   })
 
   it('credits nobody when an answer to two people falls across two pages of unsent replies', async () => {

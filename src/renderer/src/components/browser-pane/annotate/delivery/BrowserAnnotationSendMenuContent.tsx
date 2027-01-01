@@ -10,7 +10,7 @@ const ReviewNotesSendMenuContent = lazy(() =>
   }))
 )
 
-export type BrowserAnnotationSendMenuContentProps = {
+type BrowserAnnotationSendMenuContentProps = {
   worktreeId: string
   groupId: string
   prompt: string

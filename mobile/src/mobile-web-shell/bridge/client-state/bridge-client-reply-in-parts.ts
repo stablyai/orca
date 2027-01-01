@@ -1,7 +1,7 @@
 import {
   RUNTIME_RPC_CALL_IN_PARTS_METHOD,
   RUNTIME_RPC_REPLY_IN_PARTS_CODE
-} from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import { projectMobileRpcRequestParams } from '../../../transport/rpc/mobile-rpc-request-projection'

@@ -1,4 +1,4 @@
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { ORCAD_LAUNCH_REUSED_MARKER, ORCAD_LAUNCH_SPAWNED_MARKER } from './orcad-remote-pid-marker'
 import {
   parseLaunchMarkerPid,
@@ -30,7 +30,7 @@ import { orcadLaunchBlockTracker } from '../activation/orcad-launch-blocked'
 import { readinessMatchesReusedIncumbent } from './orcad-reused-incumbent-readiness'
 import { isRemoteTransportRefusal } from './remote-install-transport'
 import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   execCommand,
   isSshCommandExitError,
@@ -65,13 +65,15 @@ export async function execOrcadRemote(
   target: OrcadRemoteExecTarget,
   command: string,
   signal = target.signal,
-  beforeDispatch?: () => void
+  beforeDispatch?: () => void,
+  readOnly = false
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
     execCommand(target.conn, line, {
       wrapCommand: target.host.commandDialect !== 'powershell',
-      signal
+      signal,
+      ...(readOnly ? { readOnly } : {})
     })
   try {
     if (!fence) {
@@ -94,6 +96,11 @@ export async function execOrcadRemote(
     }
     throw isOrcadFenceLost(error) ? new OrcadFenceLostError() : error
   }
+}
+
+/** For a command that changes nothing on the host (see `readOnly`). */
+export function readOrcadRemote(target: OrcadRemoteExecTarget, command: string): Promise<string> {
+  return execOrcadRemote(target, command, target.signal, undefined, true)
 }
 
 /** Only confirmed failures use fallback; unconfirmed failures and lost fences propagate. */

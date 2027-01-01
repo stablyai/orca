@@ -1,13 +1,16 @@
 import { defineMethod } from '../../../core'
 import { linearError } from '../../../../../linear/issues/context/linear-access-errors'
 import type { LinearAgentWriteTarget } from '../../../../integrations/linear/linear-agent-write-target'
-import { isLinearUuid } from '../../../../../../shared/linear/uuid'
+import { isLinearUuid } from '#shared/linear/uuid'
 import {
   isSameLinearIssue,
   WAKING_PLACE_REFUSAL,
   wakingLinearIssue,
   withAskedBy
 } from '../../../../../bots/access/bot-owner-writes'
+import { underLinearOwnName } from '../../../../../bots/connectors/bot-linear-own-name'
+import { namedIn } from './linear-own-name-methods'
+import { issueUnderOwnName, searchUnderOwnName, teamsUnderOwnName } from './linear-own-name-reads'
 import { readBotWriteTurn } from '../../bots/access/write-turn'
 import {
   AgentIssueContext,
@@ -26,7 +29,7 @@ import {
   LinearSaveIssue,
   LinearTeamLookup,
   LinearWorkspaceRead
-} from '../../../../../../shared/rpc-contract/linear/linear-agent-access-params'
+} from '#shared/rpc-contract/linear/linear-agent-access-params'
 
 function parseLinearWriteId(writeId: string | undefined): string | undefined {
   if (writeId === undefined) {
@@ -54,12 +57,18 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: AgentSearchIssues,
-    handler: async (params, { runtime }) =>
-      runtime.linearSearchForAgents({
-        query: params.query,
-        limit: params.limit,
-        workspaceId: params.workspaceId
-      })
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => params,
+        (own) => searchUnderOwnName(own, params),
+        () =>
+          context.runtime.linearSearchForAgents({
+            query: params.query,
+            limit: params.limit,
+            workspaceId: params.workspaceId
+          })
+      )
   }),
   defineMethod({
     name: 'linear.issueContext',
@@ -67,7 +76,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: AgentIssueContext,
-    handler: async (params, { runtime }) => runtime.linearIssueContext(params)
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => namedIn(params, context.runtime),
+        (own) => issueUnderOwnName(own, params, context.runtime),
+        () => context.runtime.linearIssueContext(params)
+      )
   }),
   defineMethod({
     name: 'linear.agentTeamList',
@@ -75,7 +90,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearWorkspaceRead,
-    handler: async (params, { runtime }) => runtime.linearTeamListForAgents(params)
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => params,
+        teamsUnderOwnName,
+        () => context.runtime.linearTeamListForAgents(params)
+      )
   }),
   defineMethod({
     name: 'linear.agentTeamMembers',

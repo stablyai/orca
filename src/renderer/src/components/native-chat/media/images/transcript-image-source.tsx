@@ -1,5 +1,5 @@
 import { Image as ImageIcon } from 'lucide-react'
-import type { NativeChatViewedImage } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import type { NativeChatViewedImage } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   getLocalImageCacheKey,
   getLocalImageSrcCacheKey,
@@ -11,7 +11,7 @@ import { chatImageAccess } from '../../../../lib/files/access/local-file-access'
 import {
   classifyRemoteImageRefBlock,
   isApprovedRemoteChatImageUrl
-} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+} from '#shared/native-chat/media/remote-chat-image-url'
 import { isNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 
 export type ImageRef = NativeChatViewedImage & {

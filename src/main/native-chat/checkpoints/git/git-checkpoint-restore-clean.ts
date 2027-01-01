@@ -75,7 +75,7 @@ export async function preflightCleanAndSeedLiveLfs(input: {
 }
 
 /** Discover exact non-LFS untracked paths and atomically move them into `backup` (never deleting unbacked saves). Returns whether Git should look again. */
-export async function cleanByAtomicMove(input: {
+async function cleanByAtomicMove(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
   env: NodeJS.ProcessEnv
@@ -129,7 +129,7 @@ export async function cleanByAtomicMove(input: {
 }
 
 /** Clean untracked non-LFS paths when restoring without a rollback backup. */
-export async function cleanWithoutBackup(input: {
+async function cleanWithoutBackup(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
   env: NodeJS.ProcessEnv

@@ -1,12 +1,12 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { getCodexSelectionTargetForAccount } from '../../../codex-accounts/account-management/runtime-selection'
 import {
   comparableCodexLane,
   getCodexSelectionLaneKey,
   type CodexAccountSelectionTarget
-} from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type {
   CodexPaneAccountRecord,
   CodexPaneHomeRoute

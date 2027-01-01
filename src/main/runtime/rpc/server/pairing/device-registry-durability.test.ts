@@ -50,7 +50,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-import { __resetSecureFileHardenedPathsForTests } from '../../../../../shared/secure-storage/secure-file'
+import { __resetSecureFileHardenedPathsForTests } from '#shared/secure-storage/secure-file'
 import { DeviceRegistry } from './device-registry'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 

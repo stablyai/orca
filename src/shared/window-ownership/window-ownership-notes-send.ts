@@ -13,7 +13,7 @@ export const OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL = 'ownership:sendNote
 export const OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL = 'ownership:sendNotesToAgentReply'
 export const OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL = 'ownership:sendNotesToAgentSettled'
 
-export type CrossWindowNotesMessageTarget =
+type CrossWindowNotesMessageTarget =
   | { readonly kind: 'terminal'; readonly tabId: string; readonly leafId: string }
   | { readonly kind: 'structured-session'; readonly sessionId: string }
 
@@ -29,6 +29,8 @@ export type CrossWindowNotesSendTarget = {
   readonly timestampMs: number | null
   readonly status: 'eligible' | 'disabled'
   readonly disabledReason?: string
+  /** The workspace a moved agent still works in; null when its window cannot name it. */
+  readonly worksIn?: string | null
 }
 
 export type WindowLocalNotesSendTarget = Omit<CrossWindowNotesSendTarget, 'windowKey'>
@@ -56,7 +58,7 @@ export type OwnershipSendNotesToAgentRequest = OwnershipSendNotesToAgentInput & 
   readonly requestId: string
 }
 
-export type OwnershipSendNotesToAgentStatus =
+type OwnershipSendNotesToAgentStatus =
   | 'sent'
   | 'empty'
   | 'no-active-terminal'
@@ -150,7 +152,8 @@ function parseWindowLocalNotesSendTarget(raw: unknown): WindowLocalNotesSendTarg
     (raw.timestampMs !== null &&
       (typeof raw.timestampMs !== 'number' || !Number.isFinite(raw.timestampMs))) ||
     (raw.agentType !== null && raw.agentType !== undefined && typeof raw.agentType !== 'string') ||
-    (raw.disabledReason !== undefined && typeof raw.disabledReason !== 'string')
+    (raw.disabledReason !== undefined && typeof raw.disabledReason !== 'string') ||
+    (raw.worksIn !== undefined && raw.worksIn !== null && typeof raw.worksIn !== 'string')
   ) {
     return null
   }
@@ -166,7 +169,8 @@ function parseWindowLocalNotesSendTarget(raw: unknown): WindowLocalNotesSendTarg
     dotState: raw.dotState as AgentDotState,
     timestampMs: raw.timestampMs,
     status: raw.status,
-    ...(raw.disabledReason ? { disabledReason: raw.disabledReason } : {})
+    ...(raw.disabledReason ? { disabledReason: raw.disabledReason } : {}),
+    ...(raw.worksIn !== undefined ? { worksIn: raw.worksIn } : {})
   }
 }
 

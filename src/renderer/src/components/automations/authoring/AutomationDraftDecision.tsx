@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { describeAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedules'
+import { describeAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
 import { formatUiAutomationScheduleDescriptor } from '../details/automation-schedule-label'
 import { buildDraftSchedule, parseDraftTime } from './automation-draft-model'
 import type { AutomationDraft } from './AutomationEditorDialog'

@@ -1,6 +1,7 @@
 import { getCellHeight, getTotalScale } from '../viewport/cell-metrics'
 import { notify } from '../host-bridge/host-notify'
 import { routeScrollLines, shouldRouteScrollToTerminalInput } from './mouse-input-encoding'
+import { panDesktopRows } from '../viewport/desktop-grid-pan'
 import {
   enqueueNormalBufferScrollDelta,
   resetSmoothScrollOffset
@@ -9,7 +10,7 @@ import type { TerminalDocumentScope } from '../document-scope'
 
 const WHEEL_SEQUENCE_IDLE_MS = 150
 
-export function wheelEventPixelDeltaY(scope: TerminalDocumentScope, e: WheelEvent) {
+function wheelEventPixelDeltaY(scope: TerminalDocumentScope, e: WheelEvent) {
   const delta = e.deltaY
   if (typeof delta !== 'number' || !Number.isFinite(delta) || delta === 0) {
     return 0
@@ -48,8 +49,8 @@ export function attachSurfaceWheelHandler(
         return
       }
 
-      const deltaY = wheelEventPixelDeltaY(scope, e)
-      if (deltaY === 0) {
+      const moved = wheelEventPixelDeltaY(scope, e)
+      if (moved === 0) {
         return
       }
 
@@ -57,13 +58,17 @@ export function attachSurfaceWheelHandler(
       if (
         lastWheelAt === null ||
         now - lastWheelAt > WHEEL_SEQUENCE_IDLE_MS ||
-        lastInputLines * deltaY < 0
+        lastInputLines * moved < 0
       ) {
         lastInputLines = 0
         scope.wheelAccumDeltaY = 0
         notify(scope, { type: 'terminal-interaction' })
       }
       lastWheelAt = now
+      const deltaY = panDesktopRows(scope, moved)
+      if (deltaY === 0) {
+        return
+      }
       if (shouldRouteScrollToTerminalInput(scope)) {
         resetSmoothScrollOffset(scope)
         const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)

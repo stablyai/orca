@@ -4,7 +4,7 @@ import { translate } from '../../../i18n/mobile-i18n'
 import {
   buildSetupAgentStartupHookSettings,
   getRepoSetupAgentStartupPolicy
-} from '../../../../../src/shared/workspace-setup/repo-hook-settings-defaults'
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { newWorkspaceRepoHookSettingsWrite } from './new-workspace-operations'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { listHostRepos } from '../../../worktree/repositories/server-repos'
@@ -20,7 +20,7 @@ export async function saveStartupPolicy(
   client: RpcClient,
   repo: MobileWorkspaceRepo,
   waitForSetup: boolean | null,
-  setError: (message: string) => void
+  setError: (message: string) => void | Promise<void>
 ): Promise<boolean> {
   if (waitForSetup === null) {
     return true
@@ -61,7 +61,7 @@ export async function saveStartupPolicy(
     newWorkspaceRepoHookSettingsWrite.interpret(reply)
     return true
   } catch {
-    setError(
+    await setError(
       translate(
         'components.newWorkspaceSetupScriptField.waitForSetupSaveFailed',
         'Failed to save setup startup behavior.'

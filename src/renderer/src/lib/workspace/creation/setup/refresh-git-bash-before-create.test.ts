@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { resolveCreatedTabShellOverride } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { makeVisiblePendingWorktreeCreation } from '../pending-worktree-creation.test-fixture'
 import { refreshGitBashBeforeCreate } from './refresh-git-bash-before-create'
 
