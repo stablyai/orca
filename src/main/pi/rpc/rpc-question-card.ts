@@ -4,6 +4,7 @@ import {
   agentSessionAttachedFilesText,
   type AgentSessionPromptResponse
 } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { askOptionPreview } from '#shared/native-chat/input/questions/native-chat-ask-option-preview'
 import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Set on chat launches: an extension may put a question card in an input dialog's placeholder. */
@@ -17,10 +18,17 @@ const questionCardSchema = lazyZodSchema(() =>
         z
           .object({
             question: z.string().min(1),
+            header: z.string().optional(),
             multiSelect: z.boolean().default(false),
             allowOther: z.boolean().default(true),
             options: z
-              .array(z.object({ label: z.string().min(1), description: z.string().optional() }))
+              .array(
+                z.object({
+                  label: z.string().min(1),
+                  description: z.string().optional(),
+                  preview: z.string().optional()
+                })
+              )
               .max(64)
               .default([])
           })
@@ -44,10 +52,16 @@ export function piRpcQuestionCard(placeholder: string | undefined): AgentJournal
   }
   const parsed = questionCardSchema.safeParse(value)
   return parsed.success
-    ? parsed.data.questions.map(({ allowOther, options, ...question }, index) => ({
+    ? parsed.data.questions.map(({ allowOther, header, options, ...question }, index) => ({
         ...question,
+        ...(header?.trim() ? { header } : {}),
         id: `q${index + 1}`,
-        options: options.map((option, position) => ({ id: `option-${position}`, ...option })),
+        options: options.map(({ preview, ...option }, position) => ({
+          id: `option-${position}`,
+          ...option,
+          // Like Claude, previews only go with single-select questions.
+          ...(!question.multiSelect && askOptionPreview({ preview }) ? { preview } : {})
+        })),
         ...(allowOther ? { freeTextQuestionId: `q${index + 1}` } : {})
       }))
     : null
