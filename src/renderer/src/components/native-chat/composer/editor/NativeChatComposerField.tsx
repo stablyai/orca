@@ -24,6 +24,7 @@ import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
 import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-placeholder'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { runSessionOptionSurfaceCall } from '../../session/options/controls/native-chat-session-option-surface-call'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import {
   acceptNativeChatPromptSuggestion,
@@ -44,6 +45,32 @@ export function pressedEffortStep(event: KeyboardEvent): 1 | -1 | null {
     return 1
   }
   return keybindingMatchesAction('chat.decreaseEffort', event, platform, keybindings) ? -1 : null
+}
+
+/** False when the chat has no plan mode, so the key keeps its usual meaning. */
+function togglePlanMode(
+  event: KeyboardEvent,
+  surface: NativeChatComposerFieldProps['sessionOptionsSurface'],
+  snapshot: NativeChatComposerFieldProps['sessionOptionsSnapshot']
+): boolean {
+  const mode = snapshot.find((entry) => entry.id === 'interactionMode')
+  const { keybindings } = useAppStore.getState()
+  if (
+    !surface ||
+    mode?.kind.type !== 'select' ||
+    !keybindingMatchesAction('chat.togglePlanMode', event, getShortcutPlatform(), keybindings)
+  ) {
+    return false
+  }
+  const next = mode.kind.currentValue === 'plan' ? 'default' : 'plan'
+  if (!event.repeat && surface.admits?.('interactionMode', next)) {
+    runSessionOptionSurfaceCall(
+      next,
+      () => undefined,
+      () => surface.setOption('interactionMode', next)
+    )
+  }
+  return true
 }
 
 function ComposerAttachmentRow({
@@ -212,6 +239,16 @@ export function NativeChatComposerField({
       !imeEnterGesture.isComposing() &&
       autocomplete.mode === 'none' &&
       (launchPrompt?.toolbar?.stepEffortRef ?? stepEffort).current?.(effortStep)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    if (
+      !disabled &&
+      !isImeOwnedKeyboardEvent(event) &&
+      autocomplete.mode === 'none' &&
+      togglePlanMode(event.nativeEvent, sessionOptionsSurface, sessionOptionsSnapshot)
     ) {
       event.preventDefault()
       event.stopPropagation()

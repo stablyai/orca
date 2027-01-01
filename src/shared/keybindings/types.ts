@@ -93,6 +93,7 @@ export type KeybindingActionId =
   | 'chat.find'
   | 'chat.increaseEffort'
   | 'chat.decreaseEffort'
+  | 'chat.togglePlanMode'
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'

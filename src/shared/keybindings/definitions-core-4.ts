@@ -97,6 +97,16 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     allowShiftOnlyKeybindings: true
   },
   {
+    id: 'chat.togglePlanMode',
+    title: 'Toggle plan mode',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'chat'],
+    searchKeywords: ['shortcut', 'chat', 'plan', 'mode', 'toggle'],
+    defaultBindings: platformBindings(['Shift+Tab']),
+    allowShiftOnlyKeybindings: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

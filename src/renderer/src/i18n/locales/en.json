@@ -30976,6 +30976,7 @@
       "chatFind": "Find in chat",
       "chatIncreaseEffort": "Increase reasoning effort",
       "chatDecreaseEffort": "Decrease reasoning effort",
+      "chatTogglePlanMode": "Toggle plan mode",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
