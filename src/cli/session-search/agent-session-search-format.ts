@@ -103,8 +103,9 @@ type SessionSearchInvocation = {
 }
 
 function formatQueryArgument(query: string): string {
-  // Why: PowerShell splits a bare `--query=package.json` at the `.`, so `=` joins only `--` queries, quoted whole.
-  return query.startsWith('--')
+  // The parser treats a separate `-h` as help. Quote joined arguments whole because
+  // PowerShell can split a bare `--query=package.json` at the dot.
+  return query === '-h' || query.startsWith('--')
     ? quoteCliCommandArgument(`--query=${query}`)
     : `--query ${quoteCliCommandArgument(query)}`
 }
