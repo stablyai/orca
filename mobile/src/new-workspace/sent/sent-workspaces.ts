@@ -50,9 +50,10 @@ export type SentWorkspace = SentPlace & {
 /** As many as an app page is told of; each update sends them all again. */
 export const MAX_SENT_ON_PAGE = 20
 
-export type WorkspaceSendResult =
+export type WorkspaceSendResult = (
   | { created: CreatedWorkspace; restore?: 'prompt' }
   | { failed: string; uncertain: boolean }
+) & { spentStartId?: string }
 
 export type WorkspaceSend = {
   /** Resolves once a relaunch would know that the computer was asked. */
@@ -137,8 +138,10 @@ export function draftResult(
   result: WorkspaceSendResult,
   { workspace }: SentPlace
 ): Parameters<LauncherSend['finish']>[0] {
+  const { spentStartId } = result
   if ('failed' in result) {
     return {
+      spentStartId,
       restore: 'all',
       // A line per send, though Git says it in several.
       notice: result.failed.replace(/\s*\n\s*/g, ' '),
@@ -148,8 +151,8 @@ export function draftResult(
   }
   const { created, restore } = result
   return restore
-    ? { restore, notice: created.warning && `${created.name}: ${created.warning}` }
-    : {}
+    ? { spentStartId, restore, notice: created.warning && `${created.name}: ${created.warning}` }
+    : { spentStartId }
 }
 
 function dismiss(gone: (entry: SentWorkspace) => boolean): void {
