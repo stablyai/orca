@@ -7,7 +7,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { useTranslate } from '@/i18n/use-translate'
 import { useChatOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { sessionWorkerNeverStarted } from '#shared/orchestration-session-workers'
-import { useNativeChatWorkers } from '../native-chat-workers-context'
+import { useChatWorker } from '../workers/use-chat-worker'
 import { useOpenChatWorker } from '../workers/use-open-chat-worker'
 
 /** A worker's name in its coordinator's message; hover says how it stands now, a click opens it. */
@@ -23,7 +23,7 @@ export function NativeChatWorkerLink({
   const opensAt = useChatOpensAgentAt()
   // Raw HTML can wrap a title in its own link, which wins.
   const insideLink = useContext(InsideMarkdownAnchorContext)
-  const worker = useNativeChatWorkers().find((each) => each.dispatchId === dispatchId)
+  const worker = useChatWorker(dispatchId)
   if (
     insideLink ||
     !worker ||

@@ -38,11 +38,11 @@ type RemoteSessionRow = Pick<
   pending_question: number
 }
 
-const eligibleSessionDispatchRows = (extraColumn = ''): string => `ranked AS (
+const ELIGIBLE_SESSION_DISPATCH_ROWS = `ranked AS (
     SELECT id, remote, row_number() OVER (ORDER BY created_at DESC, seq DESC, id DESC) - 1 AS position
     FROM eligible WHERE ?3 = 0 OR creator_turn_source = 'connector'
   )
-  SELECT ids.id, ids.position, ${extraColumn} rd.dispatch_id, rd.task_id, rd.run_id, rd.environment_id,
+  SELECT ids.id, ids.position, rd.dispatch_id, rd.task_id, rd.run_id, rd.environment_id,
   rd.status, rd.worker_state, rd.last_failure, rd.agent, rd.progress_note, rd.progress_updated_at,
   rd.task_settled_here, rd.created_at, rd.updated_at, rd.worktree_id, rd.last_report,
   link.state AS link_state, t.task_title, t.display_name,
@@ -82,20 +82,31 @@ export const SESSION_DISPATCHES = `WITH local_recent AS (
     UNION SELECT dispatch_id, created_at, rowid, creator_turn_source, 1
       FROM remote_dispatches rd INDEXED BY idx_remote_dispatches_active_creator_session
       WHERE creator_orca_session_id = ?1 AND ${remoteWorkerPendingSql('rd')}
-  ), ${eligibleSessionDispatchRows()}`
+  ), ${ELIGIBLE_SESSION_DISPATCH_ROWS}`
 
-/** The same rows for the session's Dispatches of any age, newest first, each with the title a search matches. */
-export const ALL_SESSION_DISPATCHES = `WITH eligible AS (
-    SELECT id, created_at, rowid AS seq, creator_turn_source, 0 AS remote
+const allSessionDispatches = (onlyLocal = '', onlyRemote = ''): string => `WITH eligible AS (
+    SELECT id, created_at, rowid AS seq, creator_turn_source, 0 AS remote, task_id, run_id
       FROM dispatch_contexts INDEXED BY idx_dispatch_creator_orca_session_id
-      WHERE creator_orca_session_id = ?1
-    UNION ALL SELECT dispatch_id, created_at, rowid, creator_turn_source, 1
+      WHERE creator_orca_session_id = ?1 ${onlyLocal}
+    UNION ALL SELECT dispatch_id, created_at, rowid, creator_turn_source, 1, task_id, run_id
       FROM remote_dispatches rd INDEXED BY idx_remote_dispatches_creator_session
-      WHERE creator_orca_session_id = ?1
+      WHERE creator_orca_session_id = ?1 ${onlyRemote}
         AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d WHERE d.id = rd.dispatch_id)
-  ), ${eligibleSessionDispatchRows(`(SELECT COALESCE(named.task_title, named.display_name) FROM tasks named
-    WHERE named.id = COALESCE(rd.task_id, (SELECT d.task_id FROM dispatch_contexts d WHERE d.id = ids.id))) AS title,`)}
-  ORDER BY ids.position`
+  )`
+
+/** What a search matches: the session's Dispatches of any age, newest first, without their reports. */
+export const SESSION_DISPATCH_NAMES = `${allSessionDispatches()}
+  SELECT e.id, t.task_title, t.display_name,
+  CASE WHEN COALESCE(trim(t.task_title), '') = '' THEN t.spec END AS spec
+  FROM eligible e LEFT JOIN tasks t ON t.id = e.task_id AND t.run_id = e.run_id
+  WHERE ?2 = 0 OR e.creator_turn_source = 'connector'
+  ORDER BY e.created_at DESC, e.seq DESC, e.id DESC`
+
+/** The same rows as SESSION_DISPATCHES, for the ids in ?2. */
+export const SESSION_DISPATCHES_BY_ID = `${allSessionDispatches(
+  'AND id IN (SELECT value FROM json_each(?2))',
+  'AND dispatch_id IN (SELECT value FROM json_each(?2))'
+)}, ${ELIGIBLE_SESSION_DISPATCH_ROWS}`
 
 export type SessionDispatches = {
   dispatchIds: string[]

@@ -1,4 +1,5 @@
 // Electron-free read-only creator query shared by the orchestration reader thread and OrchestrationDb.
+import { buildOrchestrationTaskDisplayMetadata } from '#shared/orchestration/orchestration-task-display'
 import { workerTitleMatcher } from '#shared/orchestration/workers/worker-title-search'
 import type {
   SqliteStatement,
@@ -6,8 +7,9 @@ import type {
   SqliteRow
 } from '../../../../sqlite/sqlite-statement'
 import {
-  ALL_SESSION_DISPATCHES,
+  SESSION_DISPATCH_NAMES,
   SESSION_DISPATCHES,
+  SESSION_DISPATCHES_BY_ID,
   projectSessionDispatches,
   type SessionDispatches
 } from '../remote-owned/remote-session-workers'
@@ -51,24 +53,26 @@ export const DISPATCHES_CREATED_BY_ANY_SQL = `
   )
   ORDER BY rowid DESC`
 
-/** The newest `limit` rows whose title matches, or the one with that id. */
-function* searchedRows(
-  rows: Iterable<SqliteRow>,
-  query: string,
-  limit: number
-): Generator<SqliteRow> {
+/** The newest `limit` ids whose listed title matches, or the one that is the query. */
+function searchedIds(rows: Iterable<SqliteRow>, query: string, limit: number): string[] {
   // Matched here, not in SQL, whose lower() folds only ASCII.
   const matches = workerTitleMatcher(query)
-  let found = 0
+  const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+  const ids: string[] = []
   for (const row of rows) {
-    if (row.id === query || (typeof row.title === 'string' && matches?.(row.title))) {
-      yield row
-      found += 1
-      if (found >= limit) {
-        return
+    const { taskTitle, displayName } = buildOrchestrationTaskDisplayMetadata({
+      spec: text(row.spec),
+      taskTitle: text(row.task_title),
+      displayName: text(row.display_name)
+    })
+    if (row.id === query || matches?.(taskTitle || displayName)) {
+      ids.push(text(row.id))
+      if (ids.length >= limit) {
+        break
       }
     }
   }
+  return ids
 }
 
 export type DispatchCreators =
@@ -112,7 +116,7 @@ export function listDispatchesCreatedByAny(
   const query =
     'session' in creators
       ? {
-          sql: creators.query ? ALL_SESSION_DISPATCHES : SESSION_DISPATCHES,
+          sql: SESSION_DISPATCHES,
           args: [creators.session, recentLimit, Number(creators.connectorOnly)]
         }
       : 'remoteDockSessions' in creators
@@ -128,15 +132,23 @@ export function listDispatchesCreatedByAny(
               recentLimit
             ]
           }
-  const statement = connection.db.prepare(query.sql)
-  const rows =
-    'session' in creators && creators.stream
-      ? creators.stream(statement, ...query.args)
-      : statement.all(...query.args)
-  if ('session' in creators) {
+  const read = (sql: string, args: SqliteBindings): Iterable<SqliteRow> => {
+    const statement = connection.db.prepare(sql)
+    return 'session' in creators && creators.stream
+      ? creators.stream(statement, ...args)
+      : statement.all(...args)
+  }
+  if ('session' in creators && creators.query) {
+    const { session, connectorOnly } = creators
+    const names = read(SESSION_DISPATCH_NAMES, [session, Number(connectorOnly)])
+    const ids = searchedIds(names, creators.query, recentLimit)
     return projectSessionDispatches(
-      creators.query ? searchedRows(rows, creators.query, recentLimit) : rows
+      read(SESSION_DISPATCHES_BY_ID, [session, JSON.stringify(ids), Number(connectorOnly)])
     )
+  }
+  const rows = read(query.sql, query.args)
+  if ('session' in creators) {
+    return projectSessionDispatches(rows)
   }
   const dispatches: CreatedDispatch[] = []
   for (const row of rows) {

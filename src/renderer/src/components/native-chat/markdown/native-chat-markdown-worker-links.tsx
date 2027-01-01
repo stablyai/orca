@@ -1,5 +1,5 @@
 // In an agent's message, a worker its chat started opens from its name: an exact title, or the
-// `[words](dispatch:<id>)` the orchestration guide asks for. A worker the chat doesn't list stays words.
+// `[words](dispatch:<id>)` the orchestration guide asks for. A worker the chat didn't start stays words.
 import type { ComponentPropsWithoutRef, ElementType } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
