@@ -85,14 +85,14 @@ function pendingReplies(
     .slice(0, PULL_PAGE_SIZE)
     .flatMap((id) => db.relayAcks.listPendingFederationRelay(id, relayDirectionOf(db, id), share))
     .slice(0, PULL_PAGE_SIZE)
-  // The payload is itself a JSON string in the reply. Leave space for worker reports and
-  // the envelope. Return a prefix so no acknowledgment can jump over a deferred item.
+  // A prefix, so no acknowledgment jumps a deferred item; 1 MiB stays free for reports and the envelope.
   let remaining = REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - 1024 * 1024
   for (const [index, row] of rows.entries()) {
     remaining -= Buffer.byteLength(JSON.stringify(row.payload))
     if (remaining < 0 && index > 0) {
-      // Start the next page with the deferred conversation, even when fewer than 50 are active.
-      pullRotation.set(peerFingerprint, pending.indexOf(row.dispatch_id))
+      // Past the last conversation sent, so one the paired Orca cannot import never fills every page.
+      const lastSent = pending.indexOf(rows[index - 1].dispatch_id)
+      pullRotation.set(peerFingerprint, (lastSent + 1) % pending.length)
       return rows.slice(0, index)
     }
   }

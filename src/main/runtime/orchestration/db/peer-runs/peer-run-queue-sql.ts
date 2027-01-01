@@ -39,6 +39,19 @@ CREATE TABLE IF NOT EXISTS message_dispatch_provenance (
 );
 `
 
+const MAX_LAST_FAILURE_CHARS = 16 * 1024
+
+const cappedLastFailure = (value: string) =>
+  `CASE WHEN length(${value}) > ${MAX_LAST_FAILURE_CHARS}
+    THEN substr(${value}, 1, ${MAX_LAST_FAILURE_CHARS}) || '… (truncated)' ELSE ${value} END`
+
+/** A relay row's payload, with the failure text capped in a `worker_state` an older version queued whole. */
+export const RELAY_PAYLOAD_SQL = `CASE
+  WHEN kind = 'worker_state' AND length(payload) > ${MAX_LAST_FAILURE_CHARS}
+  THEN json_replace(payload, '$.dispatch.lastFailure',
+    ${cappedLastFailure("json_extract(payload, '$.dispatch.lastFailure')")})
+  ELSE payload END`
+
 /** A peer-Run Dispatch as a `worker_state` item carries it, with its Task and Run. */
 const PEER_RUN_DISPATCH_STATE_VIEW_SQL = `
 DROP VIEW IF EXISTS peer_run_dispatch_state;
@@ -47,7 +60,7 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
   json_object(
     'id', d.id, 'taskId', d.task_id, 'status', d.status, 'workerState', w.state,
     'dispatchedAt', d.dispatched_at, 'completedAt', d.completed_at,
-    'lastFailure', d.last_failure, 'agent', json_extract(w.start_options, '$.agent'),
+    'lastFailure', ${cappedLastFailure('d.last_failure')}, 'agent', json_extract(w.start_options, '$.agent'),
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
     'followUpOf', d.follow_up_of_dispatch_id
   ) AS dispatch_json,
@@ -57,22 +70,6 @@ JOIN peer_runs pr ON pr.run_id = d.run_id
 JOIN tasks t ON t.id = d.task_id
 LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id;
 `
-
-export const WORKER_STATE_MAX_BYTES = 64 * 1024
-
-// Only shorten oversized snapshots. Keep the original Task and Dispatch intact, including
-// structured identifiers. Even a control character takes at most six bytes in JSON.
-const boundedFields = ['dispatch.lastFailure', 'task.result', 'removed.reason', 'dispatch.agent']
-  .map((path) => {
-    const value = `json_extract(payload, '$.${path}')`
-    return `'$.${path}', CASE WHEN length(CAST(json_quote(${value}) AS BLOB)) > 12000
-      THEN substr(${value}, 1, 1900) || ' [truncated]' ELSE ${value} END`
-  })
-  .join(', ')
-
-// json_replace leaves absent paths (notably removed.reason on normal updates) absent.
-export const COMPACT_WORKER_STATE_SQL = `json_replace(
-  json_set(payload, '$.textTruncated', json('true')), ${boundedFields})`
 
 const SEQUENCE = `(SELECT last_sequence FROM federation_relay_sequences
   WHERE dispatch_id = conversation_id AND direction = 'to_home')`
@@ -85,21 +82,14 @@ export const PEER_RUN_PROGRESS_ID_GLOB = `${PROGRESS_ID_PREFIX}*`
  * row with `conversation_id` and the item's `message_id` and `payload`; both statements read it.
  */
 function queueItemStatements(rows: string, kind: string, replace = false): [string, string] {
-  const bytes = kind === 'worker_state' ? 'length(CAST(payload AS BLOB))' : 'length(payload)'
-  const queued =
-    kind === 'worker_state'
-      ? `SELECT conversation_id, message_id,
-         CASE WHEN length(CAST(payload AS BLOB)) > ${WORKER_STATE_MAX_BYTES}
-           THEN ${COMPACT_WORKER_STATE_SQL} ELSE payload END AS payload FROM (${rows})`
-      : rows
   return [
     `INSERT INTO federation_relay_sequences (dispatch_id, direction, last_sequence)
      SELECT conversation_id, 'to_home', 1 FROM (${rows}) WHERE true
      ON CONFLICT(dispatch_id, direction) DO UPDATE SET last_sequence = last_sequence + 1`,
     `INSERT INTO federation_relay_items
        (dispatch_id, direction, sequence, message_id, kind, payload, byte_count)
-     SELECT conversation_id, 'to_home', ${SEQUENCE}, message_id, '${kind}', payload, ${bytes}
-     FROM (${queued})${
+     SELECT conversation_id, 'to_home', ${SEQUENCE}, message_id, '${kind}', payload, length(payload)
+     FROM (${rows})${
        replace
          ? ` WHERE true
              ON CONFLICT (dispatch_id, direction, message_id) DO UPDATE SET
