@@ -39,6 +39,7 @@ let fake: FakeRpcClient
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
 let replaceClient: () => void
+let returnToClient: () => void
 let drawElsewhere: () => void
 
 beforeEach(() => {
@@ -78,6 +79,7 @@ beforeEach(() => {
     })
     replaceClient = () =>
       renderer?.update(createElement(Screen, { ...props, client: { ...client } }))
+    returnToClient = () => renderer?.update(createElement(Screen, props))
   }
   mount({ client, listElsewhere: false })
   drawElsewhere = () => {
@@ -320,6 +322,17 @@ it.each([
   expect(sent()).toHaveLength(7)
   expect(deleted()).toMatchObject([{ worktree: 'id:repo-1::/w/feature' }])
   expect(withoutDeletedRows([second], rowDeletes().get('mac'))).toEqual([second])
+})
+
+it('keeps a waiting delete dropped when the computer comes back during its read', async () => {
+  await pressAll(row, second)
+  await settle(() => deletes.cancelArchiveTrust())
+  await settle(() => replaceClient())
+  await settle(() => returnToClient())
+  await reply(4, SCRIPT)
+  await reply(5, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+  expect(sent()).toHaveLength(6)
+  expect(deletes.archiveTrustRequest).toBeNull()
 })
 
 // Race: a whole delete can take minutes, and the ones in line must not be held or forgotten meanwhile.

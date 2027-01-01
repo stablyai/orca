@@ -120,8 +120,8 @@ type PressedDelete = RowClients & {
   approvedArchiveHash?: string
   /** Made at the press, so it also tells one press from another. */
   sameConnection: () => boolean
-  /** It has waited behind another question, its row back in the list. */
-  waited?: true
+  /** The line it has waited in, its row back in the list. */
+  waitedIn?: object
 }
 
 export type ArchiveHookTrustRequest = PressedDelete & {
@@ -160,22 +160,21 @@ export function useHostWorktreeDelete(args: {
     [client]
   )
 
-  const [line] = useState(() => createDeleteLine<PressedDelete>())
   const isAsking = useCallback(
     () => archiveTrustRequestRef.current?.desktopClient === clientRef.current,
     [clientRef]
   )
 
-  // Leaving, or another computer, takes the prompt and the deletes in line along; their rows are listed already.
-  const screenGoneRef = useRef(false)
+  // Leaving, or another computer, ends the prompt and the line for good; their rows are listed already. Coming back
+  // starts a new line, so a delete still being read for the old one stays dropped. Null once the screen is left.
+  const lineRef = useRef<ReturnType<typeof createDeleteLine<PressedDelete>> | null>(null)
   useEffect(() => {
-    screenGoneRef.current = false
+    lineRef.current = createDeleteLine()
     return () => {
-      screenGoneRef.current = true
-      line.clear()
+      lineRef.current = null
       setArchiveTrustRequest(null)
     }
-  }, [client, line, setArchiveTrustRequest])
+  }, [client, setArchiveTrustRequest])
 
   const removeWorktree = useCallback(
     async (
@@ -216,12 +215,13 @@ export function useHostWorktreeDelete(args: {
   // Every attempt, Delete Anyway included, re-reads the script: it may have changed since approval.
   const decideDelete = useCallback(
     async (pressed: PressedDelete) => {
-      const { item, desktopClient, sameConnection, waiver, approvedArchiveHash, waited } = pressed
-      const isHere = () => !screenGoneRef.current && desktopClient === clientRef.current
+      const { item, desktopClient, sameConnection, waiver, approvedArchiveHash, waitedIn } = pressed
+      const isHere = () => desktopClient === clientRef.current
       // A delete that waited is listed already.
-      const relist = () => !waited && restoreRow(pressed)
+      const relist = () => !waitedIn && restoreRow(pressed)
       // Only one that waited is dropped: a fresh press with nothing to ask goes on after the screen is left.
-      const mayGoOn = () => !waited || (isHere() && sameConnection())
+      const mayGoOn = () =>
+        !waitedIn || (waitedIn === lineRef.current && isHere() && sameConnection())
       if (!mayGoOn()) {
         return
       }
@@ -265,23 +265,23 @@ export function useHostWorktreeDelete(args: {
       }
       // It stays listed while it asks or waits.
       relist()
-      if (!isHere()) {
+      const line = lineRef.current
+      if (!line || !isHere()) {
         return
       }
       if (!isAsking()) {
         const { prompt, trust, repos } = decision
         setArchiveTrustRequest({ ...pressed, prompt, trust, repos })
-      } else if (waited) {
+      } else if (waitedIn) {
         line.putBack(pressed)
       } else {
-        line.add({ ...pressed, waited: true })
+        line.add({ ...pressed, waitedIn: line })
       }
     },
     [
       clientRef,
       desktopRepos,
       isAsking,
-      line,
       listElsewhere,
       removeWorktree,
       reportUnreachable,
@@ -290,8 +290,8 @@ export function useHostWorktreeDelete(args: {
     ]
   )
   const startNext = useCallback(
-    () => void line.startNext(isAsking, decideDelete),
-    [decideDelete, isAsking, line]
+    () => void lineRef.current?.startNext(isAsking, decideDelete),
+    [decideDelete, isAsking]
   )
 
   const pressDelete = useCallback(
