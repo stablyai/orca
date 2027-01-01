@@ -132,15 +132,16 @@ it('an edit left in a released chat is handed back on reload, and kept when its 
 })
 
 it.each([
-  ['goes once the chat box has its changed text stored', true],
-  ['stays queued when that text could not be stored', false]
-])('the message of an unsaved edit %s', (_, storable) => {
+  ['goes once the chat box has its changed text stored', 'Do NOT touch the old tests', true, 1],
+  ['stays queued when that text could not be stored', 'Do NOT touch the old tests', false, 0],
+  ['stays queued when only blank text is left', ' \n', true, 0]
+])('the message of an unsaved edit %s', (name, typed, storable, removals) => {
   const body = {
     kind: 'message' as const,
     role: 'user' as const,
     blocks: [{ type: 'text' as const, text: 'Delete the old tests' }]
   }
-  const destination = `chat-draft-${storable}`
+  const destination = `chat-draft ${name}`
   const remove = vi.fn(async () => {})
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: winding an edit up reads only these fields.
   const edit = {
@@ -156,7 +157,7 @@ it.each([
     },
     remove
   } as unknown as NativeChatQueuedEditSession
-  updateNativeChatComposerDraft(edit.scopeKey, { text: 'Do NOT touch the old tests' }, 'immediate')
+  updateNativeChatComposerDraft(edit.scopeKey, { text: typed }, 'immediate')
   const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
     if (!storable) {
       throw new DOMException('full', 'QuotaExceededError')
@@ -175,10 +176,10 @@ it.each([
   )
   unmount()
   full.mockRestore()
-  expect(readNativeChatComposerDraft(destination).text).toBe('Do NOT touch the old tests')
-  expect(remove).toHaveBeenCalledTimes(storable ? 1 : 0)
+  expect(readNativeChatComposerDraft(destination).text).toBe(typed.trim())
+  expect(remove).toHaveBeenCalledTimes(removals)
   // The queue may have the message again only after its removal has settled.
-  expect(close).toHaveBeenCalledWith(edit, storable ? expect.any(Promise) : undefined)
+  expect(close).toHaveBeenCalledWith(edit, removals ? expect.any(Promise) : undefined)
 })
 
 it.each([

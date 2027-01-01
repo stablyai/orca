@@ -210,7 +210,9 @@ export function handBackNativeChatQueuedEdit(
 
 /** Whether the chat box could hold all there is: the changed text, its own pictures and the message's. */
 export function nativeChatQueuedEditReplacesMessage(edit: NativeChatQueuedEditDraft): boolean {
+  const { text, images } = readNativeChatComposerDraft(edit.scopeKey)
   return (
+    (text.trim() !== '' || images.length > 0) &&
     nativeChatQueuedEditDirty(edit) &&
     !nativeChatQueuedEditHeld(edit, true) &&
     edit.kept.every(({ block }) => block.path !== undefined)
