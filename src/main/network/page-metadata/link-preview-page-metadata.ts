@@ -90,13 +90,20 @@ export function readLinkPreviewMetadata(
   const title = pick('og:title', 'twitter:title') ?? tags.title
   const description = pick('og:description', 'twitter:description', 'description')
   const siteName = pick('og:site_name')
-  const image = pick('og:image', 'og:image:secure_url', 'twitter:image')
+  let imageUrl: string | null = null
+  for (const name of ['og:image', 'og:image:secure_url', 'twitter:image']) {
+    const raw = meta.get(name)
+    imageUrl = raw ? absoluteUrl(raw, pageUrl) : null
+    if (imageUrl) {
+      break
+    }
+  }
   return {
     headClosed: tags.closed,
     title: title && clamp(title, MAX_TITLE_CHARS),
     description: description && clamp(description, MAX_DESCRIPTION_CHARS),
     siteName: siteName && clamp(siteName, MAX_TITLE_CHARS),
-    imageUrl: image && absoluteUrl(image, pageUrl),
+    imageUrl,
     iconHref: tags.iconHref ?? '/favicon.ico'
   }
 }

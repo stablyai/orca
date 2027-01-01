@@ -42,7 +42,6 @@ export function useMobileSessionAccessorySelection(
     | 'streams'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
     | 'feedback'
     | 'subscriptions'
     | 'terminalSend'
@@ -56,15 +55,10 @@ export function useMobileSessionAccessorySelection(
   const { setTerminalKeyboardMetrics, setSelectModeActive, setCanPaste } = scope.terminalState
   const { ptyModesRef, initialModesSeenRef, terminalRefs } = scope.streams
   const { liveInputFocusTimerRef, clearPendingLiveInputCommit } = scope.liveInput
-  const { sessionTabActionSheetRequestSeqRef } = scope.deferredActions
-  const {
-    clearDelayedActionTimers,
-    clearToastHideTimer,
-    showToast,
-    refusesInputWhileReconnecting
-  } = scope.feedback
+  const { clearDelayedActionTimers, clearToastHideTimer, showToast, refusesTerminalInput } =
+    scope.feedback
   const { clearTerminalCache } = scope.subscriptions
-  const { handleAccessoryKey, clearSessionTabActionSheetKeyboardListener } = scope.terminalSend
+  const { handleAccessoryKey } = scope.terminalSend
   const clipboard = useClipboardWriter()
   const clipboardContents = useClipboardReader().contents
   const trimsGutterRef = useTerminalCopyTrimsGutter(client, connState)
@@ -125,17 +119,16 @@ export function useMobileSessionAccessorySelection(
       )
       let holdStarted = false
       return {
-        tap: () =>
-          holdStarted || refusesInputWhileReconnecting() ? Promise.resolve(false) : sender(input),
+        tap: () => (holdStarted || refusesTerminalInput() ? Promise.resolve(false) : sender(input)),
         hold: (firstRepeatDelayMs?: number) => {
           holdStarted = true
-          if (!refusesInputWhileReconnecting()) {
+          if (!refusesTerminalInput()) {
             accessoryRepeat.start(input, sender, firstRepeatDelayMs)
           }
         }
       }
     },
-    [accessoryRepeat, refusesInputWhileReconnecting]
+    [accessoryRepeat, refusesTerminalInput]
   )
   const setMobileSessionRootRef = useCallback(
     (node: HostInstance | null): void => {
@@ -148,14 +141,11 @@ export function useMobileSessionAccessorySelection(
       clearDelayedActionTimers()
       clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
       clearPendingLiveInputCommit()
-      sessionTabActionSheetRequestSeqRef.current += 1
-      clearSessionTabActionSheetKeyboardListener()
       cancelAccessoryRepeat()
     },
     [
       clearPendingLiveInputCommit,
       clearDelayedActionTimers,
-      clearSessionTabActionSheetKeyboardListener,
       clearTerminalCache,
       clearToastHideTimer,
       cancelAccessoryRepeat

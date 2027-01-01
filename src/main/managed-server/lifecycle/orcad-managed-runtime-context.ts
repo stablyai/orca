@@ -55,7 +55,7 @@ export function requireManagedOrcadTargetStore() {
   return targetStore
 }
 
-export const WSL_HOST_SERVER_ACTION_MESSAGE =
+const WSL_HOST_SERVER_ACTION_MESSAGE =
   'Orca runs this server in a WSL distro for you. To stop it, remove the WSL host in Orca; to remove the host without contacting its distro, run `orca environment forget --environment <name> --yes`.'
 
 export async function requireManagedOrcadEnvironment(

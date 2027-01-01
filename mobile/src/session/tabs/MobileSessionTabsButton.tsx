@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import { Text, View } from 'react-native'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { NavBarButton, asNavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -78,6 +78,8 @@ export function MobileSessionTabsButton({
     </CountContext.Provider>
   )
 }
+
+asNavBarButton(MobileSessionTabsButton)
 
 // Fills NavBarButton's icon grid: a 22 pt square with a 2 pt line.
 const stylesSheet = themedStyleSheet(() => ({

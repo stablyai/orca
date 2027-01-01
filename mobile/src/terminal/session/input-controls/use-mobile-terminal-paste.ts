@@ -8,7 +8,9 @@ import {
   isTerminalInputTooLargeWithYield,
   splitTerminalInputChunks
 } from '#shared/terminal/input/terminal-input'
+import { pressLandedAt } from '../../../platform/repeat-tap'
 import { epoch } from '../../input-delivery/mobile-terminal-input-owner'
+import { terminalQuestionSeen } from '../../input-delivery/terminal-question'
 import { useCallback, useRef, type RefObject } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import { terminalInputSend } from '../../host-operations/mobile-terminal-operations'
@@ -101,6 +103,7 @@ export function useMobileTerminalPaste({
         return
       }
       pasteRunningRef.current = true
+      const pressedAt = pressLandedAt()
       const targetHandle = activeHandle
       try {
         const text = typeof given === 'string' ? given : await clipboard.readText()
@@ -174,7 +177,8 @@ export function useMobileTerminalPaste({
           )
           return
         }
-        if (!flushedPendingInput) {
+        // A picture takes a while to get there, and the agent can ask something meanwhile.
+        if (!flushedPendingInput || !terminalQuestionSeen(targetHandle, { pressedAt })) {
           onError()
           showToast(translate('session.useTerminalPaste.pasteFailed', 'Paste failed'), 1500)
           return

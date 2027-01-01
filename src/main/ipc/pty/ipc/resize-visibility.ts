@@ -9,7 +9,7 @@ import {
   setRendererPtyDeliveryInterest,
   shouldDropHiddenRendererPtyData,
   shouldVisibleViewRevealHiddenRendererPty
-} from '../delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   tryGetProviderForPty,
   closeStartupQueryAuthorityForPty
@@ -22,9 +22,9 @@ import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
   visibleRendererPtySince
-} from '../delivery/visibility-state'
+} from '../../../pty/delivery/visibility-state'
 import { prioritizeRestore } from '../../../providers/pty/restore-priority'
-import { mainDeliveryBreadcrumbs } from '../delivery/debug'
+import { mainDeliveryBreadcrumbs } from '../../../pty/delivery/debug'
 import {
   invalidateHiddenRendererPtyTail,
   revealHiddenRendererPty,

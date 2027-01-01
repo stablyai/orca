@@ -11,6 +11,8 @@ import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-
 
 import { sameNativeChatComposerDraftDocument } from './native-chat-composer-draft-comparison'
 import type { NativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
+import { markOrcaOpenedChatUsed } from '../orca-opened-chats'
+import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
 import { reconcileNativeChatStagedDraft } from './native-chat-draft-attachment-staging'
 // Memory owns drafts; storage keeps a copy shared by the API and persistence modules.
 
@@ -170,6 +172,10 @@ export function installNativeChatDraftRecord(
     retireNativeChatDraftPosition(previous)
   }
   if (draft) {
+    const sessionId = structuredAgentSessionIdOfDraftScope(scope)
+    if (sessionId) {
+      markOrcaOpenedChatUsed(sessionId)
+    }
     if (position) {
       nativeChatDraftPositions.set(draft, position)
     }
@@ -186,6 +192,8 @@ export const dirtyScopes = new Set<string>()
 export const unconfirmed = new Map<string, UnconfirmedDraftChange>()
 /** Source deletions wait for a write containing the moved draft, including later retries. */
 export const deferredRemovals = new Map<string, DeferredDraftRemoval>()
+/** The revision each draft had when it moved away: its old place is removed only while it holds that. */
+export const movedRevisions = new Map<string, DraftRecord>()
 // Drafts whose last write storage refused; shown so the user knows they are held in memory only.
 export const refusedScopes = new Set<string>()
 export type DraftImageCheck = {
@@ -333,6 +341,7 @@ export function clearDraftMemoryForTests(): void {
   dirtyScopes.clear()
   unconfirmed.clear()
   deferredRemovals.clear()
+  movedRevisions.clear()
   refusedScopes.clear()
   restoredImageChecks.clear()
   lastSavedAt = 0

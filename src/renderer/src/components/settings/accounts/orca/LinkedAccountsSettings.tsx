@@ -16,7 +16,7 @@ import {
   cancelConnectorConnect,
   startConnectorConnect,
   useConnectorConnect
-} from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/connector-connect-state'
 import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
 import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
 import { BOT_SLACK_SIGN_IN_OFF } from '#shared/connector-bot-slack-contract'

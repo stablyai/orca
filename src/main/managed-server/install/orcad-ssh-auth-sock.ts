@@ -2,6 +2,7 @@
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { execCommand, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { OrcadFenceLostError } from '../activation/orcad-activation-fence-scope'
 import { isSshOrcadHostTarget, type OrcadHostTransport } from './orcad-host-transport'
 import {
   ORCAD_LAUNCH_BLOCKED_MARKER,
@@ -211,7 +212,8 @@ async function refreshManagedOrcadSshAuthSockInternal(
 /** Prepares the stable SSH_AUTH_SOCK symlink out-of-band so orcadLaunchCommand stays well within Windows' 32 KB limit. */
 export async function prepareOrcadLaunchSshAuth(
   target: { conn: OrcadHostTransport; host: RemoteHostPlatform; signal?: AbortSignal },
-  userDataDir: string
+  userDataDir: string,
+  runCommand: (execTarget: typeof target, command: string, timeoutMs: number) => Promise<string>
 ): Promise<{
   options: { preparedSshAuthSock?: PreparedLaunchSshAuthSock | null }
   handleLaunchError: (
@@ -239,13 +241,12 @@ export async function prepareOrcadLaunchSshAuth(
     })
     if (command) {
       try {
-        const output = await execCommand(target.conn, command, {
-          wrapCommand: target.host.commandDialect !== 'powershell',
-          timeoutMs: REFRESH_TIMEOUT_MS,
-          signal: target.signal
-        })
+        const output = await runCommand(target, command, REFRESH_TIMEOUT_MS)
         preparedSshAuthSock = parsePreparedLaunchSshAuthSock(output, userDataDir)
       } catch (error) {
+        if (error instanceof OrcadFenceLostError) {
+          throw error
+        }
         console.warn('[ssh] Could not prepare stable remote SSH_AUTH_SOCK symlink:', error)
       }
     }
@@ -265,12 +266,11 @@ export async function prepareOrcadLaunchSshAuth(
         ? `rm -f ${sockQ} ${sockQ}.owner ${sockQ}.gen ${scriptQ} 2>/dev/null || :`
         : `rm -f ${scriptQ} 2>/dev/null || :`
     try {
-      await execCommand(execTarget.conn, rmCmd, {
-        wrapCommand: execTarget.host.commandDialect !== 'powershell',
-        timeoutMs: REFRESH_TIMEOUT_MS,
-        signal: execTarget.signal
-      })
-    } catch {
+      await runCommand(execTarget, rmCmd, REFRESH_TIMEOUT_MS)
+    } catch (error) {
+      if (error instanceof OrcadFenceLostError) {
+        throw error
+      }
       // Best-effort cleanup of an unpublished candidate and sync script.
     }
   }

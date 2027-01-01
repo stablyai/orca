@@ -19,6 +19,21 @@ import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
+// A bot switch changes the next run, but the saved home still identifies the person it serves.
+export function reattachedBotTarget(
+  savedBot: Automation['bot'],
+  run: Pick<AutomationRun, 'deliveryBotId' | 'resultsTo'>
+): Automation['bot'] {
+  return run.deliveryBotId && run.deliveryBotId !== savedBot?.botId
+    ? {
+        botId: run.deliveryBotId,
+        ...(savedBot?.home ? { home: savedBot.home } : {}),
+        runsIn: 'new',
+        resultsTo: run.resultsTo ?? 'chat'
+      }
+    : savedBot
+}
+
 export type ReattachedBotRunDeliveryTarget = {
   runsIn: 'new' | 'chat'
   resultsTo: AutomationBotResultsTo
@@ -118,15 +133,7 @@ export async function observeBotAutomationRun(
   automation: Automation,
   signal: AbortSignal
 ): Promise<AutomationRunCompletionObservation | null> {
-  const savedBot = automation.bot
-  const botTarget =
-    run.deliveryBotId && run.deliveryBotId !== savedBot?.botId
-      ? {
-          botId: run.deliveryBotId,
-          runsIn: 'new' as const,
-          resultsTo: run.resultsTo ?? ('chat' as const)
-        }
-      : savedBot
+  const botTarget = reattachedBotTarget(automation.bot, run)
   const sessionId = run.chatSessionId
   if (!botTarget || !sessionId) {
     return null

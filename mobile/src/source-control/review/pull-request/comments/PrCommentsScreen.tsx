@@ -17,6 +17,7 @@ import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNotice'
 import { useNow } from '../../../../hooks/use-now'
+import { ListOverKeyboard } from '../../../../components/motion/ListOverKeyboard'
 import { MotionView } from '../../../../components/motion/css-transition'
 import { useCommentBarDock } from './use-comment-bar-dock'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
@@ -60,7 +61,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     data?.pr.prRepo,
     provider
   )
-  const resolving = useResolveInList(rowActions, commentActions.ready)
+  const resolving = useResolveInList(rowActions, commentActions.ready, groups)
   const drawn = groups.map(resolving.drawn)
   const isFolded = useIsFoldedComment(drawn)
   const unresolved = groups.filter(isUnresolvedThread)
@@ -90,7 +91,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
-  const { barRef, barStyle, listEnd } = useCommentBarDock(bottomInset)
+  const { barRef, barStyle, onBarLayout, listEnd, listOver } = useCommentBarDock(bottomInset)
   const [pages, setPages] = useState(1)
   const threadShown = threadPager.page !== null && openThreadId !== null
   // A failed refresh leaves no details: drop the thread before paint so the list's error and Retry show.
@@ -237,7 +238,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       footer={
         (canComment && data) || commentActions.error ? (
           // Outside the scroll view, so it lifts over the keyboard and a failed write shows even on an empty list.
-          <MotionView ref={barRef} style={[styles.composerBar, barStyle]}>
+          <MotionView ref={barRef} onLayout={onBarLayout} style={[styles.composerBar, barStyle]}>
             {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
             {canComment && data ? (
               <PRCommentComposer
@@ -295,53 +296,55 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           }
         />
       ) : (
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={listEnd}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-        >
-          <PrCommentRows
-            groups={open}
-            row={row}
-            pages={pages}
-            onMore={() => setPages((value) => value + 1)}
-            keep={justPosted}
-          />
-          <PrSendingComments posts={sending} now={now} rowRef={pendingRowRef} />
-          {resolved.length > 0 ? (
-            <View>
-              <SectionHeader
-                title={t('pullRequest.screens.resolved', 'Resolved')}
-                count={resolved.length}
-                expanded={showResolved}
-                onToggle={() => setShowResolved((value) => !value)}
-              />
-              {showResolved ? (
-                <PrCommentRows
-                  groups={resolved}
-                  row={row}
-                  pages={resolvedPages}
-                  onMore={() => setResolvedPages((value) => value + 1)}
+        <ListOverKeyboard {...listOver}>
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={listEnd}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
+            <PrCommentRows
+              groups={open}
+              row={row}
+              pages={pages}
+              onMore={() => setPages((value) => value + 1)}
+              keep={justPosted}
+            />
+            <PrSendingComments posts={sending} now={now} rowRef={pendingRowRef} />
+            {resolved.length > 0 ? (
+              <View>
+                <SectionHeader
+                  title={t('pullRequest.screens.resolved', 'Resolved')}
+                  count={resolved.length}
+                  expanded={showResolved}
+                  onToggle={() => setShowResolved((value) => !value)}
                 />
-              ) : null}
-            </View>
-          ) : null}
-          {hasBotFindings ? (
-            <View style={styles.notice}>
-              <AgentLaunchNotice
-                availability={tab.triage.availability}
-                success={askNotice.success}
-                error={askNotice.error}
-                warning={askNotice.warning}
-                hostUpdate={askNotice.hostUpdate}
-                undeliveredPrompt={askNotice.undeliveredPrompt}
-                opens={askNotice.opens}
-                errorStyle={canAsk ? styles.error : styles.footnote}
-              />
-            </View>
-          ) : null}
-        </ScrollView>
+                {showResolved ? (
+                  <PrCommentRows
+                    groups={resolved}
+                    row={row}
+                    pages={resolvedPages}
+                    onMore={() => setResolvedPages((value) => value + 1)}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+            {hasBotFindings ? (
+              <View style={styles.notice}>
+                <AgentLaunchNotice
+                  availability={tab.triage.availability}
+                  success={askNotice.success}
+                  error={askNotice.error}
+                  warning={askNotice.warning}
+                  hostUpdate={askNotice.hostUpdate}
+                  undeliveredPrompt={askNotice.undeliveredPrompt}
+                  opens={askNotice.opens}
+                  errorStyle={canAsk ? styles.error : styles.footnote}
+                />
+              </View>
+            ) : null}
+          </ScrollView>
+        </ListOverKeyboard>
       )}
       {/* Zero tall at the list's foot, so the toast stays clear of the comment box and the keyboard. */}
       <View>{resolving.toast}</View>

@@ -4,6 +4,8 @@ import type { MobileTextInputHandle } from '../../../../platform/text-input/text
 
 // Of the card's height, the most a long question may hold while its reply is typed: its end stays.
 const QUESTION_SHARE = 0.4
+// Over the keyboard of a phone on its side, the reply's own lines need all there is.
+const REPLY_ONLY_BELOW = 100
 
 // Dictation can start with the keyboard closed and expand the inline mic into a status row.
 export function useMobileNativeChatReplyScroll(dictatingHere: boolean) {
@@ -11,6 +13,7 @@ export function useMobileNativeChatReplyScroll(dictatingHere: boolean) {
   const inputRef = useRef<MobileTextInputHandle>(null)
   const viewportHeight = useRef(0)
   const [heights, setHeights] = useState({ viewport: 0, question: 0 })
+  const questionShare = heights.viewport < REPLY_ONLY_BELOW ? 0 : QUESTION_SHARE
   const revealReply = (): void => {
     if (dictatingHere || inputRef.current?.isFocused()) {
       scrollRef.current?.scrollToEnd({ animated: false })
@@ -39,7 +42,7 @@ export function useMobileNativeChatReplyScroll(dictatingHere: boolean) {
     },
     /** The question stays at the top of the card over the options scrolling under it. */
     questionPin: {
-      top: Math.min(0, Math.round(heights.viewport * QUESTION_SHARE) - heights.question),
+      top: Math.min(0, Math.round(heights.viewport * questionShare) - heights.question),
       onLayout: (event: LayoutChangeEvent): void => {
         const { height } = event.nativeEvent.layout
         setHeights((now) => (now.question === height ? now : { ...now, question: height }))

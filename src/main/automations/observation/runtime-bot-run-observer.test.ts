@@ -9,7 +9,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { observeRuntimeAutomationChatRun } from '../launch/automation-chat-session-reuse'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
-import { resolveReattachedBotRunDeliveryTarget } from './runtime-bot-run-observer'
+import {
+  reattachedBotTarget,
+  resolveReattachedBotRunDeliveryTarget
+} from './runtime-bot-run-observer'
 
 const BOT = makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' })
 
@@ -26,6 +29,14 @@ function testJournal(snapshot: Record<string, unknown>): AgentJournalSnapshot {
 describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
   afterEach(() => {
     setStructuredAgentSessionHost(null)
+  })
+
+  it('keeps the teammate home when the bot changes before restart', () => {
+    const target = reattachedBotTarget(
+      { botId: 'bot-2', runsIn: 'new', resultsTo: 'chat', home: 'teammate-1' },
+      { deliveryBotId: BOT.id, resultsTo: 'chat' }
+    )
+    expect(target).toEqual({ botId: BOT.id, runsIn: 'new', resultsTo: 'chat', home: 'teammate-1' })
   })
 
   it('keeps a dispatched report passive after the automation is edited and the host restarts', () => {
@@ -134,6 +145,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     }
 
     const host = {
+      usageLimitContinue: { onDispositionChange: () => () => {} },
       deps: {
         store: {
           getConversation: () => ({ currentFence: 1 }),

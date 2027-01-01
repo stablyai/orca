@@ -140,6 +140,8 @@ export type JournalItemAppendOptions = AgentJournalRowAttribution & {
   onlyBetweenTurns?: true
   stoppedTurnId?: string
   echoOf?: JournalItemEcho['echoOf']
+  /** A new row goes where this message was handed over, ahead of everything the agent did with it. */
+  atHandoverOf?: string
   fence: number
   /** Provider execution provenance; host bookkeeping omits it to retain the item's owner. */
   ownerFence?: number
@@ -182,6 +184,7 @@ export type JournalSubmissionInput = {
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string
   origin?: 'client' | 'host'
+  continuesTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>

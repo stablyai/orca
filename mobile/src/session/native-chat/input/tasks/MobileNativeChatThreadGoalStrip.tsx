@@ -248,7 +248,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.composerControl
   },
   actionLabel: {
