@@ -39,6 +39,7 @@ import { DeliveryProgress } from './structured-agent-session-delivery-progress'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
 
 type Prepared =
+  | 'retry-cli'
   | 'stop'
   | 'continue'
   | { start: StructuredAgentSessionStartClaim }
@@ -110,11 +111,20 @@ export class StructuredAgentSessionDeliveryLoop {
       this.deps.serialize(sessionId, async () =>
         this.running.get(sessionId) === progress ? task() : ('stop' as const)
       )
+    const retryAfterIngress = async () => {
+      await this.deps.waitForIngress(sessionId)
+      // Even an ingress batch with no journal change releases the eviction veto.
+      progress.woke()
+    }
     try {
       for (;;) {
         const prepared = await this.deps.trackStart(owned(() => this.prepare(sessionId, progress)))
         if (prepared === 'stop') {
           return
+        }
+        if (prepared === 'retry-cli') {
+          await retryAfterIngress()
+          continue
         }
         if (prepared === 'continue') {
           continue
@@ -148,6 +158,10 @@ export class StructuredAgentSessionDeliveryLoop {
         )
         if (handed === 'stop') {
           return
+        }
+        if (handed === 'retry-cli') {
+          await retryAfterIngress()
+          continue
         }
         if (handed !== 'continue') {
           await this.deps.trackStart(
@@ -225,6 +239,12 @@ export class StructuredAgentSessionDeliveryLoop {
     const retired = liveBatch
       ? undefined
       : await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
+    if (retired === 'hold-cli') {
+      return this.stop(sessionId)
+    }
+    if (retired === 'retry-cli') {
+      return retired
+    }
     if (retired === 'retired' && retiringForPermission) {
       progress.notePermissionRestart()
     }
@@ -250,7 +270,7 @@ export class StructuredAgentSessionDeliveryLoop {
     clientMessageId: string,
     waited: boolean,
     progress: DeliveryProgress
-  ): Promise<'continue' | 'stop' | StructuredAgentSessionPendingHandover> {
+  ): Promise<'continue' | 'stop' | 'retry-cli' | StructuredAgentSessionPendingHandover> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.disposed) {
       return this.stop(sessionId)
@@ -297,9 +317,20 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     followRestartSelection(session, next)
     const liveBatch = hasLiveBatchTurn(session.journal, next.clientMessageId)
-    if (!liveBatch && (waited || (await this.deps.childOnOtherAccount?.(sessionId, next)))) {
+    if (
+      !liveBatch &&
+      (waited ||
+        next.clientMessageId !== clientMessageId ||
+        (await this.deps.childOnOtherAccount?.(sessionId, next)))
+    ) {
       const retiringForPermission = this.permissionReplacementRequired(sessionId, awaitedChild)
       const retired = await this.deps.retireOutgrownChild(sessionId, undefined, next)
+      if (retired === 'hold-cli') {
+        return this.stop(sessionId)
+      }
+      if (retired === 'retry-cli') {
+        return retired
+      }
       if (retired === 'retired' && retiringForPermission) {
         progress.notePermissionRestart()
       }

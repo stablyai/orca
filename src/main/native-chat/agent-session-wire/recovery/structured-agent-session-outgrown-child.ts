@@ -167,7 +167,12 @@ function canReuseLimitAgent(
   )
 }
 
-export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred'
+export type OutgrownAccountSwitchOutcome =
+  | 'current'
+  | 'retired'
+  | 'deferred'
+  | 'retry-cli'
+  | 'hold-cli'
 
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
@@ -265,7 +270,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   noteRefusedModels(child, facts)
   const refusedCli = running ? await deps.refusedCliRefresh?.() : 'not-due'
   if (refusedCli === 'pending') {
-    return 'deferred'
+    return (await structuredAgentSessionChildOwesWork(deps.work)) ? 'hold-cli' : 'deferred'
   }
   const reason =
     refusedCli === 'due'
@@ -338,20 +343,31 @@ export async function retireOutgrownStructuredAgentSessionChild(
     (!spentAccount &&
       structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
+    return refusedCli === 'due' ? 'hold-cli' : 'deferred'
+  }
+  // A wake-up or provider write after the work read is new work the stop must not cut.
+  const onlyIf = () => unchanged() && !owes()
+  if (refusedCli === 'due') {
+    // A veto leaves the submission pending. A failed stop must not spin retrying it.
+    await deps.stopAgent(sessionId, onlyIf)
+    if (session.child === child && !child.close) {
+      return 'retry-cli'
+    }
+  } else {
+    await stopOutgrown(
+      sessionId,
+      deps,
+      onlyIf,
+      reason === 'account' || switchedSpentAccount
+        ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
+        : undefined
+    )
+  }
+  if (session.child === child) {
     return 'deferred'
   }
-  // Says why, so an agent replaced instead of changed live can be traced.
-  deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
-  // A wake-up or provider write after the work read is new work the stop must not cut.
-  await stopOutgrown(
-    sessionId,
-    deps,
-    () => unchanged() && !owes(),
-    reason === 'account' || switchedSpentAccount
-      ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
-      : undefined
-  )
-  return session.child === child ? 'deferred' : 'retired'
+  deps.logger.warn('replaced an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
+  return 'retired'
 }
 
 function stopOutgrown(

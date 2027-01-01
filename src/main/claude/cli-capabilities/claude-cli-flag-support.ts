@@ -105,7 +105,7 @@ export function claudeManagedSettingsRefuse(error: unknown, option: string): boo
 const MAX_REMEMBERED = 32
 
 // A script or version manager's shim stays the same file when the Claude behind it changes.
-const INSTALLED_VERSION_TTL_MS = 10_000
+export const INSTALLED_VERSION_TTL_MS = 10_000
 const UNREAD_VERSION_RETRY_MS = 10 * 60_000
 
 export type ClaudeCliLaunch = {

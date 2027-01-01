@@ -343,3 +343,42 @@ it('never answers with an expired version while a slow read runs', async () => {
   )
   expect(probe).toHaveBeenCalledTimes(2)
 })
+
+it.each(['command', 'key', 'probe'])(
+  'bounds failed cwd lookups after a %s failure until expiry or update',
+  async (failure) => {
+    let now = 100
+    using _clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const resolveCommand = vi.fn(() => {
+      if (failure === 'command') {
+        throw new Error('unreadable')
+      }
+      return { command: '/nowhere/claude', prefixArgs: [] }
+    })
+    const keyOf = vi.fn(async () => (failure === 'key' ? null : 'binary'))
+    const probe = vi.fn(async () => null)
+    const newer = createNewerClaudeCheck({
+      resolveCommand,
+      cliFlags: createClaudeCliFlagSupport({ probe, keyOf, budgetMs: 1000, now: () => now })
+    })
+    const ask = () =>
+      newer.check({ sessionId: SESSION, cwd: tmpdir(), generation: 'one', version: '2.1.278' })
+    try {
+      expect(await ask()).toBe('unknown')
+      now += 9_999
+      expect(await ask()).toBe('unknown')
+      expect(resolveCommand).toHaveBeenCalledTimes(1)
+      expect(keyOf).toHaveBeenCalledTimes(failure === 'command' ? 0 : 1)
+      now += 1
+      await ask()
+      expect(resolveCommand).toHaveBeenCalledTimes(2)
+      notifyAgentCliUpdateFinished('claude')
+      await ask()
+      expect(resolveCommand).toHaveBeenCalledTimes(3)
+      expect(keyOf).toHaveBeenCalledTimes(failure === 'command' ? 0 : 3)
+      expect(probe).toHaveBeenCalledTimes(failure === 'probe' ? 2 : 0)
+    } finally {
+      newer.dispose()
+    }
+  }
+)

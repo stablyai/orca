@@ -6,7 +6,7 @@ import {
   resolveClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from '../structured/launch/claude-structured-child-env'
-import type { ClaudeCliFlagSupport } from './claude-cli-flag-support'
+import { INSTALLED_VERSION_TTL_MS, type ClaudeCliFlagSupport } from './claude-cli-flag-support'
 
 export type RunningClaude = {
   sessionId: string
@@ -33,11 +33,12 @@ export function createNewerClaudeCheck(
   }
 ): NewerClaudeCheck {
   const unread = new BoundedMap<string, { program: string; generation: string }>({ maxEntries: 64 })
-  const reads = new BoundedMap<string, Awaited<ReturnType<typeof deps.cliFlags.installed>>>({
+  const reads = new BoundedMap<string, ReturnType<typeof deps.cliFlags.installed>>({
     maxEntries: 64
   })
   const noteUpdated = () => {
     unread.clear()
+    reads.clear()
     deps.cliFlags.noteCliUpdateFinished()
   }
   const dispose = onAgentCliUpdateFinished((agent) => {
@@ -45,24 +46,41 @@ export function createNewerClaudeCheck(
       noteUpdated()
     }
   })
-  // Every message of every chat in a folder asks; only a read that no longer counts costs anything.
-  const installed = async (cwd: string) => {
-    const last = reads.get(cwd)
-    if (last?.current()) {
-      return last
-    }
+  const lookup = async (cwd: string) => {
     const sources = await resolveClaudeChildEnvSources({
       ...deps,
       resolveWorkingDirectory: () => cwd
     })
     const { command, prefixArgs } = sources
     const env = await claudeProbeEnvAsync(sources)
-    const read = await deps.cliFlags.installed({ command, prefixArgs, cwd, env })
+    return deps.cliFlags.installed({ command, prefixArgs, cwd, env })
+  }
+  const installed = async (cwd: string): ReturnType<typeof deps.cliFlags.installed> => {
+    const previous = reads.get(cwd)
+    if (previous) {
+      const last = await previous
+      if (reads.get(cwd) !== previous) {
+        return installed(cwd)
+      }
+      if (last.current()) {
+        return last
+      }
+    }
+    const read = lookup(cwd)
+      .catch(() => ({ program: '', version: null }))
+      .then((result) => {
+        if (result.version !== null) {
+          return result
+        }
+        // Retry discovery before the longer failed-probe cache expires: the binary may change.
+        const until = Date.now() + INSTALLED_VERSION_TTL_MS
+        return { ...result, current: () => Date.now() < until }
+      })
     reads.set(cwd, read)
     return read
   }
   const check = async ({ sessionId, generation, version, cwd }: RunningClaude) => {
-    const next = await installed(cwd).catch(() => ({ program: '', version: null }))
+    const next = await installed(cwd)
     if (version && isValidAppVersion(version) && next.version) {
       return compareAppVersions(next.version, version) > 0
     }
