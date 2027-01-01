@@ -25,6 +25,7 @@ type LaunchCrashWatch = {
   onIncumbentReplaced: OnIncumbentReplacedCallback
   /** True when a runtime chosen earlier in this launch must be chosen again. */
   beforeSpawn: (lastOwner: DaemonPidOwner | null) => Promise<boolean>
+  howEnded: (owner: DaemonPidOwner | null) => { leftBunRun: boolean; killedByApp: boolean }
 }
 
 /** Notices a crash from before this launch, one during it, and a hung daemon that it had to kill. */
@@ -33,7 +34,9 @@ export async function watchBunDaemonCrashes(
   isPlannedRestart: boolean,
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 ): Promise<LaunchCrashWatch> {
-  await settleCrashes(runtimeDir)
+  const crashed = new Set<string>()
+  const killed = new Set<string>()
+  await settleCrashes(runtimeDir, crashed)
   const running = new Map(
     (await readBunDaemonRuns(runtimeDir)).map((run) => [run.launchNonce, run])
   )
@@ -41,6 +44,9 @@ export async function watchBunDaemonCrashes(
   return {
     onIncumbentReplaced: (owner, how) => {
       // Only a kill passes an owner without saying how it ended.
+      if (how === undefined) {
+        killed.add(owner?.launchNonce ?? '')
+      }
       if (!isPlannedRestart && how === undefined) {
         hung ??= running.get(owner?.launchNonce ?? '')
       }
@@ -51,8 +57,12 @@ export async function watchBunDaemonCrashes(
         await waitForTargetProcessExit(lastOwner.pid, lastOwner, EXIT_WAIT_MS)
       }
       const afterHang = hung && (await getBunDaemonFailureHandler()?.('hung', hung.appVersion))
-      return (await settleCrashes(runtimeDir)) || afterHang?.isThisVersion === true
-    }
+      return (await settleCrashes(runtimeDir, crashed)) || afterHang?.isThisVersion === true
+    },
+    howEnded: (owner) => ({
+      leftBunRun: crashed.has(owner?.launchNonce ?? ''),
+      killedByApp: isPlannedRestart || killed.has(owner?.launchNonce ?? '')
+    })
   }
 }
 
@@ -102,7 +112,7 @@ export async function findHungBunDaemon(
 }
 
 /** True when this app version must stop using Bun for its daemon. */
-async function settleCrashes(runtimeDir: string): Promise<boolean> {
+async function settleCrashes(runtimeDir: string, found: Set<string>): Promise<boolean> {
   const onFailure = getBunDaemonFailureHandler()
   const runs = onFailure ? await readBunDaemonRuns(runtimeDir) : []
   const states = await Promise.all(runs.map(hasExited))
@@ -115,6 +125,7 @@ async function settleCrashes(runtimeDir: string): Promise<boolean> {
   let isThisVersionOff = false
   const unsaved = new Set<BunDaemonRun>()
   for (const run of crashed) {
+    found.add(run.launchNonce)
     const { saved, isThisVersion } = await onFailure('crashed', run.appVersion)
     console.warn(
       `[daemon] The Bun terminal daemon crashed (pid ${run.pid}); Orca ${run.appVersion ?? ''} uses Node for it from now on`
