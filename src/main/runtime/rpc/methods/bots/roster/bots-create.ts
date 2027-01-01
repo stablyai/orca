@@ -40,7 +40,7 @@ async function createOwnerBot(
   context: RpcContext
 ): Promise<{ bot: Bot }> {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca.
   ownerOnly(
     context,
@@ -50,14 +50,14 @@ async function createOwnerBot(
   if (fromShare) {
     bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
   } else if (fromOffer) {
-    if (!runtime.bots.list().some((entry) => entry.id === fromOffer.botId)) {
+    if (!runtime.parts.bots.records.list().some((entry) => entry.id === fromOffer.botId)) {
       throw new InvalidArgumentError('The bot that proposed this bot is gone.')
     }
     // A template offer is still made once per card, its package installed in that same step.
     const template = fromTemplate
       ? botTemplateCreation(botShareCreateDeps(runtime), { ...params, fromTemplate })
       : null
-    const made = await runtime.bots.createFromOffer(
+    const made = await runtime.parts.bots.records.createFromOffer(
       { ...(template?.params ?? params), fromOffer },
       template?.origin,
       template?.finish
@@ -74,7 +74,7 @@ async function createOwnerBot(
   } else if (fromTemplate) {
     bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
   } else {
-    bot = await runtime.bots.create(params)
+    bot = await runtime.parts.bots.records.create(params)
   }
   if (bot.projectId) {
     runtime.parts.events.notifyMcpServersChanged()

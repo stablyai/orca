@@ -1,3 +1,6 @@
+import { bearerValueAfterEscape } from '#shared/observability/redactor'
+import { replaceSecretKeys } from '#shared/observability/secret-key-shapes'
+
 const WORD = String.raw`\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}`
 const BOUNDARY = `(?<![${WORD}])`
 const END_BOUNDARY = `(?![${WORD}])`
@@ -5,19 +8,29 @@ const BEARER = new RegExp(
   `${BOUNDARY}[Bb][Ee][Aa][Rr][Ee][Rr][ \\t]+[A-Za-z0-9._~+/-]{16,}=*`,
   'gu'
 )
+const BEARER_VALUE_AFTER_ESCAPE = bearerValueAfterEscape(String.raw`[ \t]`, 16)
 const SK_KEY =
   /(?<![A-Za-z0-9-])sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}/g
-const AWS_ID = new RegExp(`${BOUNDARY}AKIA[0-9A-Z]{16}${END_BOUNDARY}`, 'gu')
+// Looser than the shared key list, which runs first.
+const GITHUB_TOKEN = new RegExp(
+  `${BOUNDARY}(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})${END_BOUNDARY}`,
+  'gu'
+)
 const ASSIGNMENT = new RegExp(
   `${BOUNDARY}(api[_-]?key|token|secret|password)${END_BOUNDARY}(\\p{White_Space}*[:=]\\p{White_Space}*)(["']?)[^\\p{White_Space}"']{8,}`,
   'giu'
 )
 
 export function redactCodexCommand(text: string): string {
-  return text
-    .replace(BEARER, 'Bearer [REDACTED_SECRET]')
+  // Bearer first: a marker inside its value would cut it short.
+  return replaceSecretKeys(
+    text
+      .replace(BEARER, 'Bearer [REDACTED_SECRET]')
+      .replace(BEARER_VALUE_AFTER_ESCAPE, '$1[REDACTED_SECRET]'),
+    () => '[REDACTED_SECRET]'
+  )
     .replace(SK_KEY, '[REDACTED_SECRET]')
-    .replace(AWS_ID, '[REDACTED_SECRET]')
+    .replace(GITHUB_TOKEN, '[REDACTED_SECRET]')
     .replace(ASSIGNMENT, '$1$2$3[REDACTED_SECRET]')
 }
 

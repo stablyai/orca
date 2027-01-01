@@ -1,5 +1,6 @@
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { LOOK_FAILURES_TO_TURN_OFF } from '../look-around/bot-look-around-failures'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
@@ -17,6 +18,8 @@ const unused = async (): Promise<never> => {
   throw new Error('not used here')
 }
 
+const memoryPath = (botId: string): string => join(`/homes/${botId}`, 'MEMORY.md')
+
 /** A bot home with no pilot marker, its MEMORY.md read by `readText`. */
 function files(readText: TidyUpFiles['readText']): TidyUpFiles {
   return {
@@ -24,7 +27,8 @@ function files(readText: TidyUpFiles['readText']): TidyUpFiles {
     statFile: async () => null,
     writeText: unused,
     replaceText: unused,
-    makeDirectory: unused
+    makeDirectory: unused,
+    fileMissing: unused
   }
 }
 
@@ -117,7 +121,7 @@ it('ends runs whose reads hang past the limit before their slots go, and they ne
     let holds = 0
     deps.power = { ...deps.power, awakeNow: () => awake, holdAwake: () => (holds++, () => {}) }
     const late: (() => void)[] = []
-    const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
+    const hung = new Set([memoryPath('bot-0'), memoryPath('bot-1')])
     deps.fs = files((path) =>
       hung.has(path) ? new Promise((resolve) => late.push(() => resolve(''))) : Promise.resolve('')
     )
@@ -193,10 +197,7 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
     let readPhase = true
     const fs: TidyUpFiles = {
       readText: async (path) => {
-        if (
-          !readPhase &&
-          (path === '/homes/bot-0/MEMORY.md' || path === '/homes/bot-1/MEMORY.md')
-        ) {
+        if (!readPhase && (path === memoryPath('bot-0') || path === memoryPath('bot-1'))) {
           return new Promise<string | null>((resolve) => lateReads.push(() => resolve('')))
         }
         return memoryText.get(path) ?? ''
@@ -212,7 +213,8 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
         memoryText.set(path, after)
         return true
       },
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -249,14 +251,14 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
     // Bot-2 completes and writes its own MEMORY.md cleanly.
     ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([memoryPath('bot-2')])
 
     // Late callbacks for bot-0 and bot-1 now resolve: fenced, so neither writes MEMORY.md,
     // and once settled bot-0 is unblocked and peak concurrency never exceeded TIDY_UP_CONCURRENCY.
     readPhase = true
     lateReads.forEach((resolve) => resolve())
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([memoryPath('bot-2')])
     expect(runner.slots.holds('bot-0')).toBe(false)
     expect(runner.tidyNow('bot-0')).toEqual({ started: true })
     await vi.advanceTimersByTimeAsync(0)
@@ -283,7 +285,7 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
       error: 'failed'
     }))
     states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
-    const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', '']])
+    const memoryText = new Map<string, string>([[memoryPath('bot-0'), '']])
     let finishReplace: (() => void) | undefined
     const fs: TidyUpFiles = {
       readText: async (path) => memoryText.get(path) ?? '',
@@ -296,7 +298,8 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
             resolve(true)
           }
         }),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -339,7 +342,7 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
   }
 })
 
-it('reads the same chats again after a draft over the nightly limit, so facts it cut are not lost', async () => {
+it('reads the same chats again after a refused draft or one over the nightly limit, so no fact is lost', async () => {
   vi.useFakeTimers()
   try {
     const { ends, deps } = rig(1)
@@ -352,28 +355,32 @@ it('reads the same chats again after a draft over the nightly limit, so facts it
     const fs: TidyUpFiles = {
       ...files(async (path) => (path.endsWith('MEMORY.md') ? memory : null)),
       replaceText: async (_path, _before, after) => ((memory = after), true),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => true
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
     const runner = new BotTidyUpRunner(deps)
     const facts = Array.from({ length: 10 }, (_, n) => `- 2026-11-29 new fact ${n}`)
     const all = `${[...facts, '- 2026-11-01 old fact'].join('\n')}\n`
-    const night = async () => {
+    const night = async (index = all) => {
       await runner.tick()
       await vi.advanceTimersByTimeAsync(0)
       const [sessionId, end] = [...ends][0]
       ends.delete(sessionId)
-      end({ outcome: 'success', message: `BEGIN MEMORY.md\n${all}END MEMORY.md` })
+      end({ outcome: 'success', message: `BEGIN MEMORY.md\n${index}END MEMORY.md` })
       await vi.advanceTimersByTimeAsync(0)
       clock += 86_400_000
     }
+    await night('- 2026-11-29 new fact 0: memory/gone.md\n- 2026-11-01 old fact\n')
+    expect(memory).toBe('- 2026-11-01 old fact\n')
     await night()
     expect(memory).toBe(`${[...facts.slice(0, 6), '- 2026-11-01 old fact'].join('\n')}\n`)
     await night()
     expect(memory).toBe(all)
     await night()
-    expect(readFrom).toEqual([NIGHT - 86_400_000, NIGHT - 86_400_000, NIGHT + 86_400_000])
+    const first = NIGHT - 86_400_000
+    expect(readFrom).toEqual([first, first, first, NIGHT + 2 * 86_400_000])
   } finally {
     vi.useRealTimers()
   }

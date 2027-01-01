@@ -39,7 +39,7 @@ function removeAll(headers: Record<string, unknown>, lowerName: string): boolean
   return removed
 }
 
-export type DnrHeaderModificationResult<T> = {
+type DnrHeaderModificationResult<T> = {
   headers: T
   /** Actions that changed at least one header; Chrome reports only these as matched. */
   appliedActions: DnrRequestAction[]

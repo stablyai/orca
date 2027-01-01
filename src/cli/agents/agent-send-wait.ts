@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -90,7 +91,8 @@ function agentMethodMissing(
 ): unknown {
   // An older host also refuses a replay-only retry's contract before looking the method up.
   return error instanceof RuntimeClientError &&
-    (error.code === 'method_not_found' || error.code === 'orchestration_migration_required')
+    (isMethodMissing(error, HOSTS_BEFORE.v1_4_287) ||
+      error.code === 'orchestration_migration_required')
     ? new RuntimeClientError(
         'incompatible_runtime',
         `This Orca host doesn't have \`orca agent ${verb}\` yet. Update Orca on ${hostName(client)}.${tail}`
@@ -139,7 +141,7 @@ function formatAgentSend(
     receipt.delivery === 'admitted_queued'
       ? now
         ? 'queued to steer its current turn'
-        : 'queued behind its current turn'
+        : 'queued'
       : 'handed to the agent'
   const environment = environmentFlag(flags, client)
   const pairingNote = pairingCodeNote(flags)
@@ -180,7 +182,10 @@ function formatAgentWait(result: AgentWaitResult, environment: string, pairingNo
     case 'done':
       return `done: the turn that took the message ended (${result.outcome}${result.turn === 'shared' ? ', shared with another message' : ''}).${result.outcome === 'success' && read ? ` Read the reply with ${read}.` : ''}`
     case 'timed_out':
-      return `timed_out: ${result.stage === 'queued' ? 'the message is still queued' : result.stage === 'submitted' ? "the agent hasn't started a turn for it yet" : 'its turn is still running'}${result.blockedOn ? `, waiting for a person to answer a ${result.blockedOn === 'permission' ? 'permission request' : 'question'}` : ''}. Run the same wait again to keep waiting.`
+      if (result.stage === 'queued') {
+        return 'timed_out: the message is still queued. If the queue is paused, open the chat in Orca and choose Resume when available. Run the same wait again to check progress.'
+      }
+      return `timed_out: ${result.stage === 'submitted' ? "the agent hasn't started a turn for it yet" : 'its turn is still running'}${result.blockedOn ? `, waiting for a person to answer a ${result.blockedOn === 'permission' ? 'permission request' : 'question'}` : ''}. Run the same wait again to keep waiting.`
     case 'unproven':
       if (result.reason === 'receipt_unavailable') {
         return `unproven (${result.reason}): Orca found no \`agent send\` receipt for ${result.requestId} on this host. Pass the request ID printed by \`orca agent send\` (not an agent's session ID), and the same \`--environment\` if it ran on another host.`

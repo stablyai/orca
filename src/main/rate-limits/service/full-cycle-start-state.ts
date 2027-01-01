@@ -1,5 +1,5 @@
-import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { ZCODE_PLAN_SITE_BASE_URLS } from '#shared/agent-accounts/usage-credentials/zcode-plan-sites'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type {
   ActiveRateLimitProvider,

@@ -51,6 +51,8 @@ export type MobileDictationRun = {
   readonly onAudioLimitReached: RefObject<(() => void) | undefined>
   readonly worktreeId: RefObject<string | undefined>
   readonly keptTranscript: MobileDictationTranscriptSoFar
+  // Date.now() when this recording last measured as speech; 0 until then.
+  readonly lastSpeechAt: () => number
   // keepText: leave the words so far on screen (recording, finishing, or a failure kept for Retry).
   readonly applyStatus: (next: DictationStatus, keepText?: boolean) => void
   readonly showEngine: ShowMobileDictationEngine
@@ -97,11 +99,23 @@ export function settleMobileDictation(
   }
 }
 
-// The phone's recognizer failed: replay the recording to the computer, as a start's held audio (seq from 0), and carry on there.
-export async function fallBackMobileDictationToHost(
+// The computer that can hear the whole recording again: Automatic only, and never while offline.
+function replayClient(
+  run: MobileDictationRun,
+  engine: Extract<MobileDictationEngine, { kind: 'device' }>
+): RpcClient | null {
+  const client = run.client.current
+  return engine.fallback && client?.getState() === 'connected' && run.recording.current.complete
+    ? client
+    : null
+}
+
+// The phone's recognizer failed or heard nothing: replay the recording to the computer, as a start's held audio (seq from 0), and carry on there.
+async function fallBackMobileDictationToHost(
   run: MobileDictationRun,
   dictationId: string,
-  finishing: boolean
+  finishing: boolean,
+  onStartFailed?: () => void
 ): Promise<void> {
   const engine = run.engine.current
   if (engine.kind !== 'device' || run.activeId.current !== dictationId) {
@@ -109,26 +123,24 @@ export async function fallBackMobileDictationToHost(
   }
   engine.stopReading()
   run.speech.current?.cancel()
-  const client = run.client.current
+  const client = replayClient(run, engine)
   // Offline there is no computer to replay to; fail now with the phone's text rather than wait out the reconnect grace.
-  if (
-    !engine.fallback ||
-    !client ||
-    client.getState() !== 'connected' ||
-    !run.recording.current.complete
-  ) {
+  if (!client) {
     run.failActiveDictation(dictationId, new Error(phoneDictationFailedMessage(translate)))
     return
   }
-  run.showEngine('computer', true)
+  // A start allowed to fail quietly shows the computer only once it accepts.
+  if (!onStartFailed) {
+    run.showEngine('computer')
+  }
   // A stop that began while the phone was still live is already processing; the computer must finish it too.
   run.stopWhenStarted.current = finishing || run.status.current === 'processing'
-  await replayMobileDictationToHost(run, client, dictationId, run.generation.current)
+  await replayMobileDictationToHost(run, client, dictationId, run.generation.current, onStartFailed)
 }
 
 // Pick the engine before the mic opens, and arm the phone's recognizer so it hears the first word.
 // Null: stale, or the phone failed with no fallback allowed (thrown). Device: armed. Host: use the computer.
-export async function armMobileDictationEngine(
+async function armMobileDictationEngine(
   run: MobileDictationRun,
   isCurrent: () => boolean,
   setupIfHost: boolean
@@ -162,11 +174,14 @@ export async function armMobileDictationEngine(
       refused === 'busy' ? phoneDictationBusyMessage() : phoneDictationFailedMessage(translate)
     )
   }
+  if (setupIfHost) {
+    throw new Error('voice_model_not_selected')
+  }
   return { kind: 'host' }
 }
 
 // Recording started on the phone: no computer round trip, text read on the drain tick, audio held for a replay.
-export function commitMobileDictationOnDevice(
+function commitMobileDictationOnDevice(
   run: MobileDictationRun,
   dictationId: string,
   fallback: boolean
@@ -217,7 +232,15 @@ export async function finishMobileDictationOnDevice(
     await fallBackMobileDictationToHost(run, dictationId, true)
     return
   }
-  settleMobileDictation(run, finished.text.trim(), emptyTranscriptMessage)
+  const text = finished.text.trim()
+  const settle = () => settleMobileDictation(run, text, emptyTranscriptMessage)
+  // A recognizer set to another language hears speech as nothing; if the computer can't start, the phone's answer stands.
+  const heardSpeech = run.lastSpeechAt() > 0 && run.recording.current.bytes > 0
+  if (finished.heardNothing && heardSpeech && replayClient(run, engine)) {
+    await fallBackMobileDictationToHost(run, dictationId, true, settle)
+    return
+  }
+  settle()
 }
 
 const HOST_ENGINE = { kind: 'host' } as const

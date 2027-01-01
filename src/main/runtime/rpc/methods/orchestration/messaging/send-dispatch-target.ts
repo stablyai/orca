@@ -2,7 +2,7 @@ import type { WorkerFollowUpReceipt } from '#shared/orchestration/workers/orches
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import {
   assertDispatchMailboxDeliverable,
   resolveRunBoundDispatchRecipient,

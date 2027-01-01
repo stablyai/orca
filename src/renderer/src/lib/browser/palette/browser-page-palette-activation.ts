@@ -3,7 +3,7 @@ import {
   activateBrowserWorkspaceTab,
   getActivatableBrowserWorkspaceTab
 } from '@/lib/browser/workspace/browser-workspace-tab-activation'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { isBlankBrowserUrl } from './browser-palette-search'
 import { activateAndRevealWorkspace } from '../../workspace/activation/worktree-activation'
 
@@ -12,9 +12,9 @@ export type BrowserPagePaletteActivationFailure =
   | 'missing-tab'
   | 'missing-worktree'
 
-export type BrowserPageFocusTarget = 'address-bar' | 'webview'
+type BrowserPageFocusTarget = 'address-bar' | 'webview'
 
-export type BrowserPagePaletteActivationResult =
+type BrowserPagePaletteActivationResult =
   | { status: 'activated'; pageId: string; focusTarget: BrowserPageFocusTarget }
   | { status: 'blocked' }
   | { status: 'failed'; reason: BrowserPagePaletteActivationFailure }

@@ -1,6 +1,4 @@
-export type TerminalPasteOperationTimeoutResult<T> =
-  | { timedOut: false; value: T }
-  | { timedOut: true }
+type TerminalPasteOperationTimeoutResult<T> = { timedOut: false; value: T } | { timedOut: true }
 
 /** `signal` aborts at the timeout, so a write still held for an outage is withdrawn, not sent late. */
 export async function runTerminalPasteOperationWithTimeout<T>(

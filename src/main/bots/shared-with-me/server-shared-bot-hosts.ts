@@ -19,14 +19,13 @@ export function keepServerSharedBotHosts(
   retireEnded?: () => Promise<void>
 ): ServerSharedBotHosts {
   let runtime: OrcaRuntimeService | null = null
-  const cloud = () => runtime?.getConnectorCloud() ?? null
+  const cloud = () => runtime?.parts.bots.getConnectorCloud() ?? null
   // Current before the connector runs too, and never null only for being fenced to quit.
   const account = () => (cloud()?.isSigningOut() ? null : getActiveOrcaProfileAccount())
   const hosts = createSharedBotHosts({
     userDataPath,
     cloud,
     account,
-    onlyAccount: true,
     ownAgents: () => ({
       bots: store.getBots?.() ?? [],
       hostKey: runtime?.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
@@ -43,7 +42,7 @@ export function keepServerSharedBotHosts(
       followSharedBotHosts(hosts, {
         cloud,
         isFenced,
-        onOwnKeyReady: (listener) => running.onBotShareHostKeyReady(listener),
+        onOwnKeyReady: (listener) => running.parts.bots.onBotShareHostKeyReady(listener),
         before: () => Promise.all([before, left])
       })
       cloud()?.onAccountSwitched(() => {

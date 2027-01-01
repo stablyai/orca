@@ -1,8 +1,8 @@
 import { slicePromptDocument } from './native-chat-prompt-document-text'
 import { rebasePaneDraft } from './native-chat-pane-draft-rebase'
 import { parseDraftPane } from './native-chat-draft-scope'
-import { isStablePaneId } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import { isStablePaneId } from '#shared/workspace-layout/stable-pane-id'
+import { textLeftAfterSubmission } from '#shared/native-chat/input/drafts/submitted-draft-text'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import {
   parseStoredNativeChatComposerDraft,

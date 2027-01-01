@@ -25,6 +25,7 @@ export const browserCookieImportApi = {
     args: BrowserClientHostCookieImportArgs & {
       browserFamily: string
       browserProfile?: string
+      sourceMachine?: 'client' | 'remote'
       sites?: string[]
     }
   ) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args)

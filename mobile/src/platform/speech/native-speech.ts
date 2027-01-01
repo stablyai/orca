@@ -9,12 +9,13 @@ import {
 // The shell side of native.speech.act. The recognizer itself lives in the native audio module; this keeps its events between the page's polls.
 
 export type NativeSpeechEngine = {
-  readonly availability: (
-    locale: string
-  ) => Promise<{ status: 'ready' | 'needs-download' | 'unsupported'; locale: string | null }>
-  readonly start: (
-    locale: string
-  ) => Promise<{ started: true; locale: string } | { started: false; reason: string }>
+  readonly availability: () => Promise<{
+    status: 'ready' | 'needs-download' | 'unsupported'
+    locale: string | null
+  }>
+  readonly start: () => Promise<
+    { started: true; locale: string } | { started: false; reason: string }
+  >
   readonly finish: () => Promise<string>
   readonly cancel: () => void
   readonly readPreference: () => Promise<DictationEnginePreference>
@@ -22,7 +23,7 @@ export type NativeSpeechEngine = {
   readonly onError: (handler: (code: string) => void) => void
 }
 
-export type NativeSpeechServer = {
+type NativeSpeechServer = {
   readonly serve: (params: unknown) => Promise<unknown>
   // This phone promises audio never reaches the computer; only a page whose recognizer is armed may open the mic. Older pages stream to the computer and are refused.
   readonly mayCapture: () => Promise<boolean>
@@ -90,22 +91,22 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
     session = null
   }
 
-  async function status(locale: string): Promise<unknown> {
-    // Answer the preference even when the recognizer can't say, so This phone never falls to the computer.
-    // A slow service is reported as busy, never unsupported, so the page asks again on its next dictation.
-    const [preference, available] = await Promise.all([
-      engine.readPreference(),
-      engine
-        .availability(locale)
-        .catch((error: unknown) => (isSpeechBusyError(error) ? ('busy' as const) : null))
-    ])
+  async function status(): Promise<unknown> {
+    const preference = await engine.readPreference()
+    // Waiting for phone model discovery can outlast the entire press before the mic opens.
+    if (preference === 'computer') {
+      return { status: 'unsupported', locale: null, preference }
+    }
+    const available = await engine
+      .availability()
+      .catch((error: unknown) => (isSpeechBusyError(error) ? ('busy' as const) : null))
     if (available === 'busy' || available === null) {
       return { status: available ?? 'unsupported', locale: null, preference }
     }
     return { status: available.status, locale: available.locale, preference }
   }
 
-  async function start(locale: string): Promise<unknown> {
+  async function start(): Promise<unknown> {
     endSession()
     // Claim before the await so a cancel or another page's start meanwhile is seen; events count only once native's start resolves.
     const claimed: Session = {
@@ -116,7 +117,7 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
     session = claimed
     shared.live = claimed
     const started = await engine
-      .start(locale)
+      .start()
       .catch(() => ({ started: false as const, reason: 'failed' }))
     const kept = session === claimed && shared.live === claimed
     // Cancelled while arming: stop what native armed, unless another page's start already replaced it.
@@ -174,9 +175,9 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
       const call = speechParamsSchema.parse(params)
       switch (call.action) {
         case 'status':
-          return status(call.locale)
+          return status()
         case 'start':
-          return start(call.locale)
+          return start()
         case 'read':
           return read()
         case 'finish':

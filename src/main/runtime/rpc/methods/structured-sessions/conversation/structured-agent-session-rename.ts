@@ -1,6 +1,7 @@
 // `agentSession.rename` — the user names a chat. The host saves it as the chat's one name, the
 // field Session History, tabs and phones read, and the status feed carries it to every client.
 
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   requireInstalledStructuredHost,
@@ -38,7 +39,7 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Rename in the session menu; phones gate on agent-session.rename.phone.v1.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: RenameParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.rename']> => {
       const named = await requireRenameStructuredHost(ctx, params.sessionId)

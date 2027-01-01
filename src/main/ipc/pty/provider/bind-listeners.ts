@@ -12,11 +12,14 @@ import {
 } from '../../../providers/pty/local-provider-listeners'
 import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
-import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
-import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
+import {
+  providerSnapshotRequiredPtys,
+  visibleRendererPtys
+} from '../../../pty/delivery/visibility-state'
+import { markPtyEscapeBoundaryUnknown } from '../../../pty/delivery/pty-escape-boundary'
 import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
 import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
-import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery-gate'
+import { releaseWithheldHiddenDropMarker } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -57,6 +60,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           payload.scanSeedAnsi,
           payload.mode2031PendingSubscribe
         )
+        return
+      }
+      if (payload.kind === 'attachScreen') {
+        const screens = session.runtime?.parts.screens
+        if (screens && !screens.headlessTerminals.has(payload.id)) {
+          screens.headlessRetention.attachScreens.set(payload.id, payload.screen)
+        }
         return
       }
       if (payload.kind === 'dataGap') {
@@ -150,7 +160,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
           ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
             ? { hostLost: true }
-            : {})
+            : {}),
+          ...(payload.hostStopping ? { hostStopping: true } : {})
         })
       } finally {
         settleRestartStop?.(true)

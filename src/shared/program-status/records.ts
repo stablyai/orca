@@ -18,7 +18,7 @@ export type ProgramStatusRecord = {
 }
 
 /** Spec ceiling; LRU-evicted past it so a runaway program cannot grow memory. */
-export const PROGRAM_STATUS_MAX_RECORDS = 256
+const PROGRAM_STATUS_MAX_RECORDS = 256
 
 const ROOT_KEY = ''
 

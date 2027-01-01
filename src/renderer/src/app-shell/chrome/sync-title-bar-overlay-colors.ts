@@ -1,6 +1,6 @@
-import type { TitleBarOverlayColors } from '../../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
-import { browserColorProbe, type ColorProbe } from '../../../../shared/color/browser-color-probe'
-import { hexToRgb, over, rgbaToHex, type Rgba } from '../../../../shared/color/rgba-contrast'
+import type { TitleBarOverlayColors } from '#shared/app-lifecycle/windows/title-bar-overlay-colors'
+import { browserColorProbe, type ColorProbe } from '#shared/color/browser-color-probe'
+import { hexToRgb, over, rgbaToHex, type Rgba } from '#shared/color/rgba-contrast'
 import { dialogOverlayStylesInPaintOrder, observeDialogOverlays } from './observe-dialog-overlays'
 import { getUIZoomFactor } from './ui-zoom'
 

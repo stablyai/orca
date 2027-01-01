@@ -37,7 +37,7 @@ type ClaudeConversation = Pick<
 >
 
 /** `<session>/subagents/workflows/<run>/agent-<id>.jsonl`, looked up only under this session's transcript. */
-export async function findClaudeWorkflowAgentTranscript(
+async function findClaudeWorkflowAgentTranscript(
   sessionFilePath: string,
   agentId: string,
   signal?: AbortSignal

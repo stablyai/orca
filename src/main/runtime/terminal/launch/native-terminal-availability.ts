@@ -8,7 +8,7 @@ import {
 
 /** Entry-point PTY probes run before node-pty imports and runtime construction, so retain failures at module scope.
  * Silence means no failure proved, never proof of working PTYs; unprobed hosts report no degradation. */
-export type RuntimeTerminalUnavailableCause = {
+type RuntimeTerminalUnavailableCause = {
   reason: RuntimeTerminalUnavailableReason
   detail?: string
 }

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams, RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
@@ -7,9 +8,9 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { oneLine } from '../workspaces/worktree-ps-format'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   annotateOmittedHostScope,
@@ -95,7 +96,7 @@ async function callAgentMethod(
     if (!(error instanceof RuntimeClientError)) {
       throw error
     }
-    if (error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_262)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host has no agent commands yet. Update Orca on that host to use agent commands.'
@@ -129,10 +130,8 @@ function formatAgentRow(row: AgentConversationRow): string {
     `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
-    ...(row.lastAssistantMessage
-      ? [
-          `  last reply: ${sliceAtCodeUnitLimit(row.lastAssistantMessage.replace(/\s+/g, ' '), 200)}`
-        ]
+    ...(row.lastAssistantMessage?.trim()
+      ? [`  last reply: ${oneLine(row.lastAssistantMessage)}`]
       : [])
   ].join('\n')
 }

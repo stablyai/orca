@@ -3,7 +3,7 @@ import { translateMain } from '../../i18n/main-i18n'
 
 export type GpuFallbackRestartDecision = 'restart' | 'continue'
 
-export function gpuFallbackRestartOptions(): MessageBoxOptions {
+function gpuFallbackRestartOptions(): MessageBoxOptions {
   return {
     type: 'warning',
     buttons: [
@@ -24,29 +24,10 @@ export function gpuFallbackRestartOptions(): MessageBoxOptions {
   }
 }
 
-/** For the first try at recovery, which keeps hardware acceleration. */
-export function restartWithoutAnimationOffloadOptions(): MessageBoxOptions {
-  return {
-    ...gpuFallbackRestartOptions(),
-    buttons: [
-      translateMain('gpuFallback.restartWithoutAnimationOffload.restartButton', 'Restart'),
-      translateMain('gpuFallback.restartPrompt.keepRunningButton', 'Keep Running')
-    ],
-    title: translateMain(
-      'gpuFallback.restartWithoutAnimationOffload.title',
-      'Restart Orca Without Native Animations?'
-    ),
-    detail: translateMain(
-      'gpuFallback.restartWithoutAnimationOffload.detail',
-      'Native animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings.'
-    )
-  }
-}
-
 export async function promptForGpuFallbackRestart(
-  parentWindow?: BrowserWindow,
-  options = gpuFallbackRestartOptions()
+  parentWindow?: BrowserWindow
 ): Promise<GpuFallbackRestartDecision> {
+  const options = gpuFallbackRestartOptions()
   const { response } = parentWindow
     ? await dialog.showMessageBox(parentWindow, options)
     : await dialog.showMessageBox(options)

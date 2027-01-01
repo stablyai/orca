@@ -4,20 +4,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../../src/shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../src/shared/window-ownership/window-group-claims'
-import { toRuntimeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
-} from '../../../../src/shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../../src/shared/workspace-session/repeated-editor-files'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceLayoutChangeFrame } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { getDefaultWorkspaceSession } from '../../../../src/shared/orca-profiles/constants'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { RemoteServerLayoutCache } from '../../../../src/main/runtime/workspace-layout/remote-server-layout-cache'
 import {
   extractRemoteStructuralDelta,
@@ -62,7 +59,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
     onFrame: (frame: WorkspaceLayoutChangeFrame) => void,
     onStatus: (status: RuntimeLayoutStreamStatus) => void
   ) => {
-    mocks.refuse = () => onStatus({ state: 'refused', code: 'unsupported' })
+    mocks.refuse = () => onStatus({ state: 'refused' })
     return mocks.subscribe(onFrame)
   }
 }))

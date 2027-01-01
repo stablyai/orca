@@ -27,7 +27,7 @@ export function botTurnFailureFields(
 export function botTurnStartFailureFlags(
   ended: Extract<BotTurnEnd, { outcome: AgentJournalTurnOutcome }>
 ): { notStarted?: true; retryableStartFailure?: true } {
-  if (ended.refused !== true && ended.refusal === undefined) {
+  if (ended.followedLimit || (ended.refused !== true && ended.refusal === undefined)) {
     return {}
   }
   return {

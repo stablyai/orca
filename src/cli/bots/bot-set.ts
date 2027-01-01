@@ -30,11 +30,14 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   if (rawAgent === 'bot') {
     invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
   }
-  if (rawAgent !== undefined && !isBotAgent(rawAgent)) {
-    const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
-    invalid(
-      `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-    )
+  if (rawAgent !== undefined) {
+    const agentLabel: string = rawAgent
+    if (!isBotAgent(rawAgent)) {
+      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === agentLabel)
+      invalid(
+        `Bots can't run on ${agentLabel}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
+      )
+    }
   }
   const parsed = BotSetupEditSchema.safeParse({
     ...(rawAgent !== undefined ? { agent: rawAgent } : {}),
@@ -135,6 +138,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
+    }
+    if (flags.has('all-bots')) {
+      invalid('--all-bots only goes with --code-work or --questions.')
     }
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))

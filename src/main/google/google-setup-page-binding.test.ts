@@ -39,7 +39,7 @@ const FOLDER_A = folderWorkspaceKey(BOT_A.folderWorkspaceId)
 const FOLDER_B = folderWorkspaceKey(BOT_B.folderWorkspaceId)
 const makeRuntime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page check reads the bots and only uses the runtime as a map key.
-  ({ bots: { list: () => [BOT_A, BOT_B] } }) as unknown as Parameters<
+  ({ parts: { bots: { records: { list: () => [BOT_A, BOT_B] } } } }) as unknown as Parameters<
     typeof requireSetupPageInAgentWorkspace
   >[0]
 const checkPage = (

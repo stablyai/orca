@@ -1,14 +1,14 @@
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import {
   normalizeCodexAccountSelectionTarget,
   type CodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type {
   ProviderRateLimits,
   RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import {
   normalizeClaudeAccountSelectionTarget,
   type ClaudeAccountSelectionTarget
@@ -28,7 +28,7 @@ import { withFetchingStatus } from './service-result-policy'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import { isSameUsageTarget } from './usage-reading-source'
 
-/** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
+/** Kept for the switcher, and a refused login so automatic switching doesn't return to it. */
 function isWorthKeeping(
   reading: ProviderRateLimits,
   provider: 'claude' | 'codex',
@@ -36,7 +36,7 @@ function isWorthKeeping(
 ): boolean {
   const source = reading.usageMetadata?.readingAccount ?? reading.usageMetadata?.attemptedAccount
   return (
-    (hasUsageData(reading) || usageSignedOutAt(reading) !== undefined) &&
+    (hasUsageData(reading) || usageLoginRefusedAt(reading, Date.now()) !== undefined) &&
     (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
   )
 }
@@ -141,7 +141,7 @@ export class SelectedAccountRefresh {
     target?: ClaudeAccountSelectionTarget,
     explicit = false
   ): Promise<RateLimitState> {
-    const { claude, backoff, gate, coord, readings, getState, queue } = this.deps
+    const { claude, inactiveClaude, backoff, gate, coord, readings, getState, queue } = this.deps
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const targetChanged = !isSameUsageTarget(claude.target, nextTarget)
     claude.target = nextTarget
@@ -151,6 +151,8 @@ export class SelectedAccountRefresh {
     if (targetChanged) {
       claude.generation += 1
       coord.explicitFreshDenial = null
+      // The place shown before is now one of the others, and the new one no longer is.
+      inactiveClaude.discardRunningReads()
       // Outgoing target posts must not land on the incoming target during the switch.
       claude.forgetObservations()
     }

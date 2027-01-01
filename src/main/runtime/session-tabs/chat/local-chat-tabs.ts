@@ -11,7 +11,7 @@ import { retireStructuredAgentSessionTabFrom } from './structured-agent-session-
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
 import { structuredSessionTabRetired } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 
-export type LocalChatTabsHost = {
+type LocalChatTabsHost = {
   readonly snapshots: MobileSessionSnapshotsByWorktree
   tryGetHostId(worktreeId: string): WorkspaceSessionPartitionId | null
   publish(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void

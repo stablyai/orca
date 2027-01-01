@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { cn } from '@/lib/class-names'
 import {
   useDeleteOrcaChat,
@@ -47,6 +48,7 @@ function BotChatMenuItems({
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
   const hostReason = useOrcaChatDeleteHostReason(bot.hostId)
+  const memberReason = useMemberChatReason(bot, chat.chatId)
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   const label = t('bots.chats.delete', 'Delete chat')
@@ -61,7 +63,7 @@ function BotChatMenuItems({
           <Separator />
           <DeleteItem
             label={label}
-            reason={hostReason}
+            reason={memberReason ?? hostReason}
             kind={kind}
             onDelete={() => void deleteChat({ hostId: bot.hostId, sessionId: chat.chatId })}
           />

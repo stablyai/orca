@@ -1,7 +1,6 @@
-import type { TabActivationIntent } from '../../../../src/shared/workspace-layout/tab-groups/tab-activation-intent'
+import type { TabActivationIntent } from '#shared/workspace-layout/tab-groups/tab-activation-intent'
 import { LogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { sessionTabActivate } from './mobile-session-tab-write-operations'
-import { sessionTerminalFocus } from '../../terminal/session/mobile-session-terminal-operations'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import {
   getMobileTerminalDiagnosticErrorName,
@@ -9,7 +8,7 @@ import {
   shortenMobileTerminalDiagnosticId
 } from '../../terminal/session/mobile-terminal-diagnostics'
 
-type ActivationClient = Parameters<typeof sessionTerminalFocus.request>[0]
+type ActivationClient = Parameters<typeof sessionTabActivate.request>[0]
 
 type MobileSessionTabActivationParams = {
   worktree: string
@@ -23,7 +22,7 @@ type MobileSessionTabActivationParams = {
 
 async function retryIdempotentActivationAfterCutover(
   request: () => Promise<RpcResponse>,
-  operation: 'terminal.focus' | 'session.tabs.activate',
+  operation: 'session.tabs.activate',
   target: string
 ): Promise<RpcResponse> {
   const diagnosticTarget = shortenMobileTerminalDiagnosticId(target)
@@ -69,17 +68,6 @@ async function retryIdempotentActivationAfterCutover(
       throw retryError
     }
   }
-}
-
-export function focusMobileTerminal(
-  client: ActivationClient,
-  terminal: string
-): Promise<RpcResponse> {
-  return retryIdempotentActivationAfterCutover(
-    () => sessionTerminalFocus.request(client, { terminal, navigation: 'host' }),
-    'terminal.focus',
-    terminal
-  )
 }
 
 export function activateMobileSessionTab(

@@ -1,19 +1,17 @@
-import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+} from '#shared/agent-session/identity/orca-session-address'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -36,11 +34,11 @@ import {
 } from '../automations/bot-background-run-records'
 import type { BotLookState } from '../look-around/bot-look-around-state'
 
-export type BotBackgroundRunLookup = BotBackgroundRuns & {
+type BotBackgroundRunLookup = BotBackgroundRuns & {
   get?: (botId: string) => BotLookState
 }
 
-export type BotChatCloseGuards = {
+type BotChatCloseGuards = {
   lastActivityAt: (
     record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn' | 'reopenedAt'>
   ) => number
@@ -133,8 +131,11 @@ function readRuntimeStore(host: Pick<RuntimeHostPart, 'requireStore'>) {
 }
 
 function isDeletedBotOrphanChat(
-  runtime: Partial<Pick<OrcaRuntimeService, 'lookAround'>> & {
-    parts: { host: Pick<RuntimeHostPart, 'requireStore'> }
+  runtime: {
+    parts: {
+      bots: Partial<Pick<RuntimeBotsPart, 'lookAround'>>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
   },
   liveBotWorkspaceIds: ReadonlySet<string>,
   record: OrphanCandidateRecord,
@@ -164,7 +165,9 @@ function isDeletedBotOrphanChat(
   }
   return (
     isLocalBotHomeDirectory(record.launchDirectory, botsRoot) ||
-    Boolean(runtime.lookAround && isBotBackgroundRun(runtime.lookAround, record))
+    Boolean(
+      runtime.parts.bots.lookAround && isBotBackgroundRun(runtime.parts.bots.lookAround, record)
+    )
   )
 }
 
@@ -205,7 +208,11 @@ export function createDeletedBotOrphanSweeper(
         (host.deps.now?.() ?? Date.now()) - guards.lastActivityAt(liveRecord) >= quietMs &&
         isDeletedBotOrphanChat(
           runtime,
-          new Set(runtime.bots.list().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))),
+          new Set(
+            runtime.parts.bots.records
+              .list()
+              .map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))
+          ),
           liveRecord,
           botsRoot
         ) &&

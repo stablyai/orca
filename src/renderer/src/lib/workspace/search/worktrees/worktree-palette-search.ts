@@ -40,7 +40,7 @@ import {
 } from '../../../../../../shared/palette-match/palette-ranking'
 import type { HiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
-export type PaletteMatchedField = 'displayName' | 'branch' | 'repo' | 'host' | PaletteSupportingKind
+type PaletteMatchedField = 'displayName' | 'branch' | 'repo' | 'host' | PaletteSupportingKind
 
 export type PaletteSupportingText = {
   labelKind: PaletteSupportingKind
@@ -151,7 +151,7 @@ function toSupportingText(match: PaletteDocumentMatch): PaletteSupportingText | 
   }
 }
 
-export function toWorktreePaletteSearchResult(
+function toWorktreePaletteSearchResult(
   worktreeId: string,
   match: PaletteDocumentMatch,
   worktreeHostId?: Worktree['hostId'],
@@ -187,7 +187,7 @@ export function toWorktreePaletteSearchResult(
   }
 }
 
-export type WorktreePaletteSearchArgs = {
+type WorktreePaletteSearchArgs = {
   worktrees: readonly Worktree[]
   query: string
   documents: ReadonlyMap<string, PaletteDocument>

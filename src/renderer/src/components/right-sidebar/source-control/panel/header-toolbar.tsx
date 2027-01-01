@@ -1,11 +1,12 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { Collapse } from '@/components/ui/collapse'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
+import type { GitBranchLineTotal } from '#shared/git/status/git-status-types'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import {
   HostedReviewToolbarLink,
   CreatePrHeaderButton,
@@ -121,11 +122,11 @@ export function SourceControlHeaderToolbar({
             )
           : null}
         <SourceControlHeaderBlock>
-          {filterExpanded ? (
+          <Collapse open={filterExpanded} liveExit>
             <div className="mb-1.5 flex min-w-0 items-center">
               <SourceControlFilterRow {...filterProps} onCollapsed={onCollapsed} />
             </div>
-          ) : null}
+          </Collapse>
           {branchContext}
         </SourceControlHeaderBlock>
       </>
@@ -163,7 +164,10 @@ export function SourceControlHeaderToolbar({
 /** Renders its block only when a child has content, so an empty header leaves no padded strip. */
 function SourceControlHeaderBlock({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex flex-col px-3 py-1 empty:hidden" data-testid="source-control-header">
+    <div
+      className="flex flex-col px-3 py-1 empty:hidden [&:not(:has(>:not([data-slot='collapsible']),>[data-slot='collapsible']>:not([hidden])))]:hidden"
+      data-testid="source-control-header"
+    >
       {children}
     </div>
   )

@@ -7,6 +7,7 @@ import {
   type RuntimeHostStatusResponse,
   type RuntimeHostStatusSnapshot
 } from './runtime-host-status'
+import { isRuntimeServerTooOld } from '../../execution-host/runtime-execution-host-health'
 import { RuntimeHostStatusWaiters } from './runtime-host-status-waiters'
 
 const RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 30_000, 60_000]
@@ -268,6 +269,11 @@ export class RuntimeHostStatusOwner {
       this.nextProbeAt = 0
       this.update({ status: response.result, checkedAt: Date.now(), verification: 'verified' })
       this.persistent = this.options.verified(response, this.active)
+      if (isRuntimeServerTooOld({ status: response.result, checkedAt: 0 })) {
+        // It holds no connection that would report its update, so ask again.
+        this.nextProbeAt = Date.now() + RETRY_DELAYS_MS[4]
+        this.armRetry()
+      }
     } else {
       if (sending) {
         this.failedSendAt = Date.now()

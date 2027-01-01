@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws'
 import { routeOwnerDeviceViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
 import type { RpcRequest } from '../core'
@@ -34,8 +34,11 @@ type WebSocketRequestsHost = {
   deviceRequests: Pick<DeviceRequests, 'dispatch'>
   pairedDeviceContexts: Pick<PairedDeviceContexts, 'contextFor'>
   dispatcher: Pick<RpcDispatcher, 'ensureMethodLoaded'>
-  runtime: Pick<OrcaRuntimeService, 'bots'> & {
-    parts: { host: Pick<RuntimeHostPart, 'getClientDefaultScopeHost'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      host: Pick<RuntimeHostPart, 'getClientDefaultScopeHost'>
+    }
   }
   workspaces: Pick<RuntimeWorkspacesPart, 'ownsRecipeWorkspaceRemoval'>
   buildError: BuildRpcError
@@ -55,6 +58,7 @@ export class WebSocketRequests {
     authenticatedDeviceToken?: string | null,
     authenticatedSocket?: AuthenticatedMobileSocket
   ): Promise<void> {
+    const receivedAt = performance.now()
     let request: RpcRequest
     try {
       request = JSON.parse(rawMessage) as RpcRequest
@@ -127,7 +131,7 @@ export class WebSocketRequests {
     const route = routeOwnerDeviceViewRequest(
       request,
       { deviceId: device.deviceId, view: authenticatedSocket?.device.teammateView },
-      this.host.runtime.bots.list()
+      this.host.runtime.parts.bots.records.list()
     )
     if (route.kind === 'refused') {
       reply(
@@ -163,7 +167,8 @@ export class WebSocketRequests {
           principal,
           callerScope: viewed.callerScope,
           view: viewed.view,
-          stager: admitted.stager
+          stager: admitted.stager,
+          receivedAt
         }
       )
       return
@@ -244,6 +249,7 @@ export class WebSocketRequests {
         principal,
         callerScope,
         stager: admitted.stager,
+        receivedAt,
         connectionCapabilities: runtimeClientRelayCapabilities(
           device,
           authenticatedSocket,

@@ -93,7 +93,7 @@ export function useBrowserAnnotationDrafts(
 
   const set = useCallback(
     (key: string, draft: BrowserAnnotationDraft): void => {
-      if (draft.comment.trim()) {
+      if (draft.comment.trim() || draft.imagePaths?.length) {
         draftsRef.current.set(key, draft)
         if (recoveryRef.current && matches(recoveryRef.current)) {
           recoveryRef.current = null

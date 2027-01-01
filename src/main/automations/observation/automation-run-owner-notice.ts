@@ -1,16 +1,16 @@
-import { AUTOMATION_RUN_OWNER_NOTICE_SENDER } from '../../../shared/orchestration/mailbox/background-wake-sender'
-import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
+import { AUTOMATION_RUN_OWNER_NOTICE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isLiveChildWork } from '../../../shared/agent-status/child-work/agent-status-child-work-liveness'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isLiveChildWork } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { AgentMailPart } from '../../runtime/orchestration/mailbox/agent-mail-part'
 import {
@@ -257,8 +257,8 @@ export function createRuntimeTerminalBlockedNotifier(
     parts: {
       orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
       mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      bots: { records: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] } }
     }
-    bots?: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] }
   },
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]
 ) {
@@ -270,7 +270,7 @@ export function createRuntimeTerminalBlockedNotifier(
         const recipient = resolveAutomationRunNoticeRecipient(
           run,
           automation,
-          runtime.bots?.list() ?? []
+          runtime.parts.bots.records.list()
         )
         if (!recipient) {
           return

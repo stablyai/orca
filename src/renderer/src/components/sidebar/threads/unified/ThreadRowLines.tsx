@@ -2,11 +2,25 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
 /** The project or the workspace a thread is in. */
-export function ThreadPlace({ icon, name }: { icon?: ReactNode; name: string }): React.JSX.Element {
+export function ThreadPlace({
+  icon,
+  name,
+  elsewhere
+}: {
+  icon?: ReactNode
+  name: string
+  elsewhere?: string | null
+}): React.JSX.Element {
   return (
     <span aria-hidden className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
       {icon ? <span className="flex w-4 shrink-0 items-center justify-center">{icon}</span> : null}
-      <span className="min-w-0 truncate">{name}</span>
+      {name ? <span className="min-w-0 truncate">{name}</span> : null}
+      {/* The workspace's own name gives way first. */}
+      {elsewhere ? (
+        <span className={cn('truncate', name && 'max-w-2/3 shrink-0')}>
+          {name ? `· ${elsewhere}` : elsewhere}
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -14,7 +28,7 @@ export function ThreadPlace({ icon, name }: { icon?: ReactNode; name: string }):
 const META_ROW_TONE_CLASS_NAME =
   'text-muted-foreground dark:text-muted-foreground/82 transition-colors duration-150 ease-out motion-reduce:transition-none can-hover:group-hover/compact-agent-row:text-[color-mix(in_srgb,var(--foreground)_55%,var(--muted-foreground))] group-has-[:focus-visible]/compact-agent-row:text-[color-mix(in_srgb,var(--foreground)_55%,var(--muted-foreground))] group-data-[worktree-card-active=primary]/compact-agent-row:text-[color-mix(in_srgb,var(--foreground)_55%,var(--muted-foreground))] group-data-[thread-row-lit]/compact-agent-row:text-[color-mix(in_srgb,var(--foreground)_55%,var(--muted-foreground))] group-data-[state=open]/thread-hover:text-[color-mix(in_srgb,var(--foreground)_55%,var(--muted-foreground))]'
 
-/** A row's words, with its state at the top right and its agent under it. */
+/** A row's words, with its state at the top right and its agent at the bottom right. */
 export function ThreadRowLines({
   title,
   titleClassName,
@@ -23,7 +37,7 @@ export function ThreadRowLines({
   marks,
   corner
 }: {
-  title: string
+  title: ReactNode
   titleClassName?: string
   /** A place on its own line over the title; the state moves up beside it. */
   above?: ReactNode
@@ -32,6 +46,7 @@ export function ThreadRowLines({
   marks: ReactNode
   corner: ReactNode
 }): React.JSX.Element {
+  const marksBesideTitle = !!above && !below
   return (
     <>
       {above ? (
@@ -51,17 +66,29 @@ export function ThreadRowLines({
           {title}
         </div>
         {above ? null : <div className="flex max-w-1/2 shrink-0 text-xs">{corner}</div>}
+        {marksBesideTitle ? (
+          <div
+            className={cn(
+              'flex h-5 shrink-0 items-center gap-1.5 self-end text-xs not-has-[>*:not(:empty)]:-ml-1.5',
+              META_ROW_TONE_CLASS_NAME
+            )}
+          >
+            {marks}
+          </div>
+        ) : null}
       </div>
       {/* A review mark still waiting for its review stays laid out, but takes no line of its own. */}
-      <div
-        className={cn(
-          'mt-0.5 flex h-4.5 items-center justify-end gap-1.5 text-xs not-has-[>*:not(:empty)]:mt-0 not-has-[>*:not(:empty)]:h-0',
-          META_ROW_TONE_CLASS_NAME
-        )}
-      >
-        {below}
-        {marks}
-      </div>
+      {marksBesideTitle ? null : (
+        <div
+          className={cn(
+            'mt-0.5 flex h-4.5 items-center justify-end gap-1.5 text-xs not-has-[>*:not(:empty)]:mt-0 not-has-[>*:not(:empty)]:h-0',
+            META_ROW_TONE_CLASS_NAME
+          )}
+        >
+          {below}
+          {marks}
+        </div>
+      )}
     </>
   )
 }

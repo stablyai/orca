@@ -4,7 +4,7 @@ import { DictationIndicator } from './DictationIndicator'
 import { publishDictationMeter, resetDictationMeter } from './dictation-meter-store'
 import type { DictationFailureKind } from './dictation-toasts'
 import type { SpeechModelUpdateTarget } from './speech-model-update-target'
-import type { SpeechModelManifest, SpeechModelState } from '../../../../shared/speech/speech-types'
+import type { SpeechModelManifest, SpeechModelState } from '#shared/speech/speech-types'
 import type { DictationQueuedSendKind } from './use-dictation-queued-send'
 import type { DictationCleanupNotice } from './use-dictation-cleanup'
 
@@ -49,29 +49,10 @@ function PaneWithPill({
   )
 }
 
-/** Syllables, words and a pause, so the waveform has a voice to draw. */
-async function speak(isClipping = false): Promise<void> {
-  for (let tick = 0; tick < 50; tick++) {
-    const syllable = Math.abs(Math.sin(tick * 1.1)) * (0.55 + 0.45 * Math.sin(tick * 0.17))
-    const paused = tick > 24 && tick < 33
-    const level = paused ? 0 : syllable * 0.6
-    publishDictationMeter({ level, rawLevel: level, isSpeaking: !paused, isClipping })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-}
-
 export const listening = defineFixture({
   width: 520,
   store: { dictationState: 'listening' },
-  setup: resetDictationMeter,
-  render: () => <PaneWithPill />,
-  interact: () => speak()
-})
-
-export const listeningInSilence = defineFixture({
-  width: 520,
-  store: { dictationState: 'listening' },
-  setup: resetDictationMeter,
+  setup: () => publishDictationMeter({ level: 0.5, isSpeaking: true, isClipping: false }),
   render: () => <PaneWithPill />
 })
 
@@ -92,9 +73,8 @@ export const liveText = defineFixture({
       speechPending: false
     }
   },
-  setup: resetDictationMeter,
-  render: () => <PaneWithPill />,
-  interact: () => speak()
+  setup: () => publishDictationMeter({ level: 0.6, isSpeaking: true, isClipping: false }),
+  render: () => <PaneWithPill />
 })
 
 export const committedText = defineFixture({
@@ -107,8 +87,7 @@ export const committedText = defineFixture({
       speechPending: false
     }
   },
-  setup: () =>
-    publishDictationMeter({ level: 0, rawLevel: 0, isSpeaking: false, isClipping: false }),
+  setup: () => publishDictationMeter({ level: 0.2, isSpeaking: false, isClipping: false }),
   render: () => <PaneWithPill />
 })
 
@@ -122,9 +101,8 @@ export const pendingSpeech = defineFixture({
       speechPending: true
     }
   },
-  setup: resetDictationMeter,
-  render: () => <PaneWithPill />,
-  interact: () => speak()
+  setup: () => publishDictationMeter({ level: 0.6, isSpeaking: true, isClipping: false }),
+  render: () => <PaneWithPill />
 })
 
 export const pendingFirstWords = defineFixture({
@@ -133,17 +111,15 @@ export const pendingFirstWords = defineFixture({
     dictationState: 'listening',
     liveText: { committed: '', tentative: '', speechPending: true }
   },
-  setup: resetDictationMeter,
-  render: () => <PaneWithPill />,
-  interact: () => speak()
+  setup: () => publishDictationMeter({ level: 0.6, isSpeaking: true, isClipping: false }),
+  render: () => <PaneWithPill />
 })
 
 export const tooLoud = defineFixture({
   width: 520,
   store: { dictationState: 'listening' },
-  setup: resetDictationMeter,
-  render: () => <PaneWithPill />,
-  interact: () => speak(true)
+  setup: () => publishDictationMeter({ level: 1, isSpeaking: true, isClipping: true }),
+  render: () => <PaneWithPill />
 })
 
 export const finishing = defineFixture({

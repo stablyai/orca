@@ -7,10 +7,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   nativeChatEnterAction,
   nativeChatSendShortcut
-} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+} from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { replacesComposerMidDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
+import {
+  replacesComposerMidDraft,
+  tookOverPastDraft
+} from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 /** An approval card's footer: a reply field across the card, above the answers.
@@ -18,11 +21,13 @@ import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-
  *  on a card that replaced a draft being typed, whose next keys and Enter were meant for the
  *  message; there the field is clicked into. With words typed, `children` are only the decline. */
 export function NativeChatApprovalReplyFooter({
+  answersRef,
   words,
   wrapOptions,
   leading,
   children
 }: {
+  answersRef: React.RefObject<HTMLDivElement | null>
   words: NativeChatApprovalDeclineWords
   wrapOptions: boolean
   /** Sits at the start of the answers' row. */
@@ -42,7 +47,7 @@ export function NativeChatApprovalReplyFooter({
       const { target } = event
       const modified = event.ctrlKey || event.metaKey || event.altKey || event.isComposing
       const inField = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
-      if (/^\S$/.test(event.key) && !modified && !inField) {
+      if (/^\S$/.test(event.key) && !modified && !inField && !tookOverPastDraft(card)) {
         focusAtEnd(inputRef.current)
       }
     }
@@ -55,6 +60,7 @@ export function NativeChatApprovalReplyFooter({
   }
   return (
     <div
+      ref={answersRef}
       data-native-chat-approval-actions="true"
       data-native-chat-dock-pinned=""
       className="@container flex shrink-0 flex-col gap-3"

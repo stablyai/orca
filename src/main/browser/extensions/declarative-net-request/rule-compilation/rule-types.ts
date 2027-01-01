@@ -46,11 +46,11 @@ export type DnrActionType = (typeof DNR_ACTION_TYPES)[number]
 export const DNR_HEADER_OPERATIONS = ['append', 'set', 'remove'] as const
 export type DnrHeaderOperation = (typeof DNR_HEADER_OPERATIONS)[number]
 
-export type DnrDomainType = 'firstParty' | 'thirdParty'
+type DnrDomainType = 'firstParty' | 'thirdParty'
 
 export type DnrQueryKeyValue = { key: string; value: string; replaceOnly?: boolean }
 
-export type DnrQueryTransform = {
+type DnrQueryTransform = {
   removeParams?: string[]
   addOrReplaceParams?: DnrQueryKeyValue[]
 }
@@ -123,8 +123,8 @@ export type DnrRule = {
 }
 
 // Public ruleset ids reported by getMatchedRules for the two non-static sources.
-export const DNR_DYNAMIC_RULESET_ID = '_dynamic'
-export const DNR_SESSION_RULESET_ID = '_session'
+const DNR_DYNAMIC_RULESET_ID = '_dynamic'
+const DNR_SESSION_RULESET_ID = '_session'
 
 // Rule sources in Chromium's RulesetID numbering: session -1, dynamic 0, static 1..n
 // (manifest order). Equal-priority ties between rulesets go to the larger number.

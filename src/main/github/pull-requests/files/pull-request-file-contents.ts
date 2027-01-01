@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { filePreviewExtension } from '#shared/file-preview/file-preview-kind'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { subprojectCommitText } from '../../../git/source-control/submodules/submodule-gitlink-oid'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import {
   withGitHubRepoExecution,
@@ -13,14 +14,14 @@ import {
 import type {
   GitHubPRFile,
   GitHubPRFileContents
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { createGhRateLimitBlockedError } from '../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { isMaxBufferOverflowError } from '../../../git/command-runner/process-capture/max-buffer-overflow'
 import { parseGitHubRestResponse, type GitHubRestResponse } from '../../api/github-rest-response'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
@@ -118,6 +119,13 @@ async function fetchContentAtRef(args: {
         // Git diffs a symlink as its target path, so show the link blob like GitHub does.
         // Invalid UTF-8 mismatches too, so a failed read must not hide a regular file.
         response = await readRaw(`git/blobs/${linkBlob}`).catch(() => response)
+      }
+      // Matches hasPdfHeader; re-encoding decoded text could push the header past 1024 bytes.
+      if (
+        filePreviewExtension(args.path) === '.pdf' &&
+        response.body.slice(0, 1024).includes('%PDF-')
+      ) {
+        return { content: '', isBinary: true }
       }
       return { content: response.body, isBinary: false }
     } catch (error) {

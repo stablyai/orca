@@ -32,7 +32,7 @@ export const rootOf = (message: {
 /** Mail that starts a request of its own: a change to the member's items, a worker's report or
  *  another computer's reply that lands after the request it served was stopped, which the bot's own
  *  chat reads too, or the same bot's request from one of its other chats. */
-export type OwnRequestMail = 'items' | 'reports' | 'chat'
+type OwnRequestMail = 'items' | 'reports' | 'chat'
 
 /** A mail's request, with the turn that sent it, asked for it or started its worker, when known. */
 type GroupMailRoot = BotGroupPeerScope & { operationId?: string }
@@ -122,7 +122,7 @@ function sentByOwnOtherChat(
   if (!sessionId || isBotGroupMemberSession(sessionId)) {
     return false
   }
-  const bot = botOfSession(groups.runtime.bots, sessionId)
+  const bot = botOfSession(groups.runtime.parts.bots.records, sessionId)
   return bot?.id === member.botId && botHomeOfChat(groups.runtime, bot, sessionId) === 'owner'
 }
 

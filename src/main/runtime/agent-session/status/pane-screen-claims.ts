@@ -2,6 +2,23 @@ import { claimIdleShellPrompt } from '../../terminal/input/idle-shell-prompt-cla
 import type { PaneAgentIdentities } from './pane-agent-identities'
 import type { PaneAgentsDeps } from './pane-agents-contract'
 
+/** Undefined when main's copy of the terminal is missing or incomplete, so an "off" proves nothing. */
+export function readPasteMode(
+  { output, screens }: Pick<PaneAgentsDeps, 'output' | 'screens'>,
+  ptyId: string
+): boolean | undefined {
+  const emulator = screens.headlessTerminals.get(ptyId)?.emulator
+  if (emulator?.takesBracketedPaste) {
+    return true
+  }
+  return !emulator ||
+    emulator.hasWriteGap ||
+    output.outputSequences.hasGap(ptyId) ||
+    screens.prefersProviderSnapshot(ptyId)
+    ? undefined
+    : false
+}
+
 /** Claims what a screen waits for, once, so two senders never both answer it. */
 export class PaneScreenClaims {
   constructor(
@@ -13,12 +30,27 @@ export class PaneScreenClaims {
   ) {}
 
   shellPrompt(ptyId: string): Promise<boolean> {
-    const { host, screens, ptyHost } = this.deps
+    return this.shellReads(
+      ptyId,
+      () => this.deps.screens.headlessTerminals.get(ptyId)?.ownership.claimIdlePrompt() === true
+    )
+  }
+
+  /** Shells switch bracketed paste on for their prompt and off while a command runs. */
+  async shellPaste(ptyId: string): Promise<boolean> {
+    const { screens } = this.deps
+    const takesPaste = (): boolean => readPasteMode(this.deps, ptyId) === true
+    await screens.headlessTerminals.get(ptyId)?.writeChain
+    // A command can start while the host is asked which program is in front.
+    return (await this.shellReads(ptyId, takesPaste)) && takesPaste()
+  }
+
+  private shellReads(ptyId: string, atPrompt: () => boolean): Promise<boolean> {
+    const { host, ptyHost } = this.deps
     const readPane = host.inputs.getAgentStatusSnapshotForPane
     return claimIdleShellPrompt({
       hasPaneAgent: () => this.mayHoldAgent(ptyId, readPane),
-      claimPromptMarker: () =>
-        screens.headlessTerminals.get(ptyId)?.ownership.claimIdlePrompt() === true,
+      claimPromptMarker: atPrompt,
       confirmShellForeground: async () =>
         (await ptyHost.ptyController?.confirmShellForeground?.(ptyId)) === true
     })

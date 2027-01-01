@@ -22,6 +22,17 @@ export function MarkdownTemplatePickerDialog({
   resolveRequest: (selection: MarkdownTemplateSelection) => void
 }): JSX.Element {
   const t = useTranslate()
+  const isInsert = activeRequest?.mode === 'insert'
+  const templatesHeading = t(
+    'auto.components.editor.MarkdownTemplatePicker.templatesHeading',
+    'Templates'
+  )
+  const title = isInsert
+    ? templatesHeading
+    : t('auto.components.editor.MarkdownTemplatePicker.1829437fce', 'New Markdown')
+  const description = isInsert
+    ? t('editor.richMarkdown.page.templatesDescription', 'Choose a Markdown template to insert.')
+    : t('auto.components.editor.MarkdownTemplatePicker.7b458e0b7f', 'Choose a Markdown template.')
 
   return (
     <CommandDialog
@@ -31,11 +42,8 @@ export function MarkdownTemplatePickerDialog({
           resolveRequest({ type: 'cancel' })
         }
       }}
-      title={t('auto.components.editor.MarkdownTemplatePicker.1829437fce', 'New Markdown')}
-      description={t(
-        'auto.components.editor.MarkdownTemplatePicker.7b458e0b7f',
-        'Choose a Markdown template.'
-      )}
+      title={title}
+      description={description}
       contentClassName="w-[520px]"
     >
       <CommandInput
@@ -48,35 +56,32 @@ export function MarkdownTemplatePickerDialog({
         <CommandEmpty>
           {t('auto.components.editor.MarkdownTemplatePicker.df667919ca', 'No matching templates.')}
         </CommandEmpty>
-        <CommandGroup
-          heading={t(
-            'auto.components.editor.MarkdownTemplatePicker.newDocumentHeading',
-            'New Document'
-          )}
-        >
-          <CommandItem
-            value="blank markdown document"
-            className="items-start gap-3"
-            onSelect={() => resolveRequest({ type: 'blank' })}
-          >
-            <FileText className="mt-0.5 size-4 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">
-                {t('auto.components.editor.MarkdownTemplatePicker.6e2e6c04ad', 'Blank Markdown')}
-              </span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {t('auto.components.editor.MarkdownTemplatePicker.22cd94426f', 'untitled.md')}
-              </span>
-            </span>
-          </CommandItem>
-        </CommandGroup>
-        {activeRequest && (
+        {!isInsert && (
           <CommandGroup
             heading={t(
-              'auto.components.editor.MarkdownTemplatePicker.templatesHeading',
-              'Templates'
+              'auto.components.editor.MarkdownTemplatePicker.newDocumentHeading',
+              'New Document'
             )}
           >
+            <CommandItem
+              value="blank markdown document"
+              className="items-start gap-3"
+              onSelect={() => resolveRequest({ type: 'blank' })}
+            >
+              <FileText className="mt-0.5 size-4 text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">
+                  {t('auto.components.editor.MarkdownTemplatePicker.6e2e6c04ad', 'Blank Markdown')}
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {t('auto.components.editor.MarkdownTemplatePicker.22cd94426f', 'untitled.md')}
+                </span>
+              </span>
+            </CommandItem>
+          </CommandGroup>
+        )}
+        {activeRequest && (
+          <CommandGroup heading={isInsert ? undefined : templatesHeading}>
             {activeRequest.templates.map((template) => (
               <CommandItem
                 key={template.id}

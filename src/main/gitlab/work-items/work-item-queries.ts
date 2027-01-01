@@ -1,19 +1,15 @@
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import type { ClassifiedError } from '#shared/errors/classified-error'
 import type {
   GitLabPagedResult,
   GitLabTodo,
   GitLabWorkItem,
   MRListState
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { mapIssueToWorkItem, mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
-import {
-  classifyListFetchError,
-  isGlabSignedOutFailure,
-  isRejectedGlabToken
-} from '../requests/glab-error-classification'
-import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { classifyListFetchError, isRejectedGlabToken } from '../requests/glab-error-classification'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
@@ -196,7 +192,7 @@ export async function listWorkItems(
   }
 }
 
-export async function fetchIssuesAsWorkItems(
+async function fetchIssuesAsWorkItems(
   repoPath: string,
   projectRef: ProjectRef,
   state: IssueListState,
@@ -209,7 +205,7 @@ export async function fetchIssuesAsWorkItems(
   await acquire()
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
-    const searchParam = gitLabSearchParam(query, '#')
+    const searchParam = gitLabSearchParam(query, '#', projectRef)
     const { stdout } = await glabExecFileAsync(
       [
         'api',
@@ -291,10 +287,6 @@ export async function listTodos(
       state: t.state === 'done' ? 'done' : 'pending'
     }))
   } catch (err) {
-    // Signed out still reads as no todos; anything else must not pass for "all caught up".
-    if (isGlabSignedOutFailure(err)) {
-      return []
-    }
     // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on.
     throw isWslDistroNotRunningRefusal(err)
       ? err
