@@ -44,7 +44,7 @@ export function stateFromEnabled(enabled: boolean): CellAdmissionState {
   return enabled ? 'general' : 'existing-only'
 }
 
-export function enabledForState(state: CellAdmissionState): number {
+function enabledForState(state: CellAdmissionState): number {
   return state === 'existing-only' ? 0 : 1
 }
 

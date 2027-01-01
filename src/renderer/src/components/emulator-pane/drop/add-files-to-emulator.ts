@@ -27,7 +27,7 @@ export type EmulatorDropDevice = {
   target: Promise<RuntimeClientTarget>
 }
 
-export type DroppedFiles = {
+type DroppedFiles = {
   paths: string[]
   /** Where an Orca drag came from; absent for files dropped from outside Orca on this computer. */
   sourceHostId?: ExecutionHostId

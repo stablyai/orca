@@ -18,7 +18,7 @@ type AutomationStoredExecutionTarget = Pick<
   'executionTargetType' | 'executionTargetId' | 'executionTargetGeneration'
 >
 
-const MISSING_AUTOMATION_PROJECT_ERROR =
+export const MISSING_AUTOMATION_PROJECT_ERROR =
   "This automation's project no longer exists, so its host cannot be resolved."
 
 function withGeneration(

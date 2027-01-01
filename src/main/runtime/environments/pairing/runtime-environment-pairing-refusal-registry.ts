@@ -1,8 +1,6 @@
 /** Register recovery here to keep status owners and control sockets independent of SSH tunnel imports. */
-export type RefusedPairingRecovery = (
-  environmentId: string
-) => Promise<'built' | 'repaired' | null> | null
-export type SharedControlRefusalHandler = (
+type RefusedPairingRecovery = (environmentId: string) => Promise<'built' | 'repaired' | null> | null
+type SharedControlRefusalHandler = (
   environmentId: string,
   refusedPairingKey: string
 ) => Promise<'retry' | 'stop' | null> | null

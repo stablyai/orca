@@ -1,8 +1,8 @@
 import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import {
   cleanupEphemeralVmRuntimesForDeleted,
@@ -102,9 +102,6 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   // Retire the desktop profile before a stalled PTY can hand its owner ID to a new checkout.
   void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
   await get().shutdownWorktreeTerminals(worktreeId, {
-    shutdownReason: 'remove-worktree',
-    // The backend removal above already killed the workspace's PTYs.
-    backendOwnsPtyTeardown: true,
     preserveWorkspace: () => {
       if (args.paired?.pairingRevision() === null || args.checkoutReplaced()) {
         return 'replaced'

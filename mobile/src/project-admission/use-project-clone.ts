@@ -9,8 +9,8 @@ import {
   type CancelHostProjectCloneOutcome
 } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 
 type CancellableCloneTarget = {
   scope: string

@@ -18,7 +18,7 @@ import {
   isMainLayoutCacheOracleEnabled
 } from '../layout-cache-oracle-gate'
 
-export type CommandClock = {
+type CommandClock = {
   mintId: () => string
   mintLeafId: () => string
   now: () => number
@@ -33,7 +33,7 @@ type SlicedChangeResult<T> = {
   workspaces?: ReadonlySet<string>
 }
 
-export type RecordedCommandClock = CommandClock & {
+type RecordedCommandClock = CommandClock & {
   replay: () => CommandClock
 }
 
@@ -79,7 +79,7 @@ export function shouldCheckSlicedSession(session: WorkspaceSessionState): boolea
   return workspaceKeys(session).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 }
 
-export function createRecordedCommandClock(): RecordedCommandClock {
+function createRecordedCommandClock(): RecordedCommandClock {
   const mintedIds: string[] = []
   const mintedLeafIds: string[] = []
   const timestamps: number[] = []

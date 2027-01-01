@@ -1,11 +1,11 @@
-export const SHELL_READY_MARKER_PREFIX = '\x1b]777;orca-shell-ready'
+const SHELL_READY_MARKER_PREFIX = '\x1b]777;orca-shell-ready'
 
 export type ShellReadyScanState = {
   matchPos: number
   heldBytes: string
 }
 
-export type ShellReadyScanResult = {
+type ShellReadyScanResult = {
   output: string
   matched: boolean
   postMarkerBytesObserved: boolean

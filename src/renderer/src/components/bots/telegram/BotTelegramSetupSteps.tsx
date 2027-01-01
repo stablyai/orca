@@ -1,6 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
 import { Button } from '@/components/ui/button'
@@ -9,14 +9,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../../../shared/bot-types'
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_TOKEN_IN_USE,
   BOT_TELEGRAM_TOKEN_REJECTED,
   type ConnectorTelegramBotStatus,
   type ConnectorTelegramPairingStartResult
-} from '../../../../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { ConnectorClaimStep } from '../connectors/ConnectorClaimStep'
 import { ConnectorSetupHeader, SignedInAs } from '../connectors/connector-connect-parts'
@@ -218,18 +218,27 @@ export function TelegramConnectedStep(p: {
 const BOTFATHER_URL = 'https://t.me/BotFather?startapp'
 const LINK_SLOT = '{link}'
 
-export function TelegramTokenStep(p: {
+export function TelegramTokenStep({
+  onUnsavedChange,
+  ...p
+}: {
   botName: string
   error: string | null
   busy: boolean
   onEdit: () => void
   onSubmit: (token: string) => void
+  onUnsavedChange: (unsaved: boolean) => void
   onBack: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
   const [token, setToken] = useState('')
   const trimmed = token.trim()
+  const unsaved = trimmed !== ''
+  useEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [unsaved, onUnsavedChange])
   const [attempted, setAttempted] = useSubmitAttempt()
   const tokenError = useFieldError(attempted && !trimmed)
 

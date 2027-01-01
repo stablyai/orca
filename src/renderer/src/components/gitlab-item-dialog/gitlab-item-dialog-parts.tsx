@@ -27,7 +27,7 @@ export type JobTraceState = {
   error?: string
 }
 
-export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
+const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
   opened: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   closed: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
   merged: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
@@ -36,7 +36,7 @@ export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
 }
 
 // Keep status tones in the renderer to avoid importing the main-process mapper.
-export function jobStatusTone(status: string): string {
+function jobStatusTone(status: string): string {
   switch (status) {
     case 'success':
       return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -138,7 +138,8 @@ export function CommentCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const hasThread = Boolean(comment.threadId)
+  // GitLab gives a thread to every discussion, but only resolvable ones have a resolved state.
+  const resolvable = Boolean(comment.threadId) && comment.isResolved !== undefined
   return (
     <div className="rounded-md border border-border/40 bg-muted/30 p-3">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -161,7 +162,7 @@ export function CommentCard({
           ) : null}
         </div>
         <div className="flex items-center gap-2">
-          {canResolve && hasThread && onResolve ? (
+          {canResolve && resolvable && onResolve ? (
             <Button
               type="button"
               variant="ghost"

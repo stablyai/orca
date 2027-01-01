@@ -1,11 +1,11 @@
 import { useCallback, useEffect } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   launchDraftResolvedByTranscript,
   nativeChatLaunchDraftTurnBaseline,
   type NativeChatLaunchDraftTurnBaseline
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-launch-draft-resolution'
-import { normalizedNativeChatUserMessageText } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-launch-draft-resolution'
+import { normalizedNativeChatUserMessageText } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { mobileNativeChatLaunchDraftSeeds } from './mobile-native-chat-draft-store'
 import { mobileNativeChatDraftDestination } from './mobile-native-chat-draft-inputs'
 

@@ -8,7 +8,7 @@ import {
   type SourceControlScopeRouting
 } from '../panel/worktree-scope'
 
-export type SourceControlRouting = {
+type SourceControlRouting = {
   executionHostId?: ExecutionHostId
   placementWorkspaceId?: string
   runtimeEnvironmentId: string | null | undefined

@@ -1,14 +1,14 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorTransport } from './connector-machine'
 import { postConnectorAction } from './connector-actions'
-import { isConnectorWorkspaceRef, isRefOf } from '../../shared/connector-place-names'
+import { isConnectorWorkspaceRef, isRefOf } from '#shared/connector-place-names'
 
 /** place: a channel, repo or Linear team; subject: a thread, issue or pull request; project: a
  *  Linear project. */
 export type ConnectorRefRole = 'place' | 'subject' | 'project'
 /** key: the id or key an older peer names it by (C0123ABCD, ENG-42), when the cloud says. */
-export type ResolvedConnectorRef = { ref: string; label: string; key?: string }
+type ResolvedConnectorRef = { ref: string; label: string; key?: string }
 
 /** A ref for what a person or bot wrote; throws, in words, when the cloud can't name one place. */
 export type ConnectorRefResolver = (

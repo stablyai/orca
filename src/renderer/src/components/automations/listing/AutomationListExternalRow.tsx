@@ -47,7 +47,7 @@ import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { formatAutomationNextRun } from '../automation-page-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
-export type AutomationListExternalRowProps = {
+type AutomationListExternalRowProps = {
   entry: ExternalAutomationListEntry
   isSelected: boolean
   relativeNow: number
@@ -110,6 +110,7 @@ export const AutomationListExternalRow = React.memo(function AutomationListExter
         <div
           role="button"
           tabIndex={0}
+          data-automation-row-id={entry.key}
           data-automation-external-id={entry.key}
           data-current={isSelected ? 'true' : undefined}
           aria-label={[entry.job.name, scheduleLabel, showHost ? hostLabel : null]

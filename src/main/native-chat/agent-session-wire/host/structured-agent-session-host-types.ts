@@ -1,3 +1,4 @@
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
@@ -111,6 +112,8 @@ type StructuredAgentSessionChildClose = {
 export type StructuredAgentSessionProviderChild = StructuredAgentSessionProviderChildIdentity & {
   /** No input or authoritative options until host open settles. */
   phase: Provider.StructuredAgentSessionProviderChildPhase
+  /** Models the live agent's CLI is too old for, as their refusals name them. */
+  refusedModels?: readonly string[]
   /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
   startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
@@ -178,6 +181,8 @@ export type StructuredAgentSessionHostSession = {
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
+  /** Messages whose failed start last saved its reason in the chat. */
+  startFailureSavedFor?: readonly string[]
   workerContinue?: { id: string; refused: () => void }
   /** One live restart action owns progress. */
   restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
@@ -273,6 +278,8 @@ export type StructuredAgentSessionHostDeps = {
     isSupersededRun?: SupersededRunCheck
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
+  chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -408,7 +415,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
   /** The journal recorded this send as accepted or rejected. */
-  settled?: (clientMessageId: string) => void
+  settled?: (clientMessageId: string, refusedModel?: string) => void
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined

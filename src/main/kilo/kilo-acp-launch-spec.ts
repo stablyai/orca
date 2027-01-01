@@ -11,7 +11,7 @@ import {
   openCodeUserConfigFiles,
   type OpenCodeConfigLayout
 } from '../opencode/model-launch/opencode-model-config-files'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { openCodeForkSessionHistory } from '../opencode/transcripts/opencode-session-history'
 
 const KILO_CONFIG_LAYOUT: OpenCodeConfigLayout = {

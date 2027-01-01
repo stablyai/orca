@@ -49,7 +49,7 @@ function buildCreatePrHeaderAction(
   }
 }
 
-export function resolveDisabledCreatePrHeaderAction(
+function resolveDisabledCreatePrHeaderAction(
   inputs: Pick<
     PrimaryActionInputs,
     'hostedReviewCreation' | 'isCommitting' | 'isRemoteOperationActive' | 'hasUnresolvedConflicts'
@@ -157,7 +157,7 @@ export function resolveDisabledCreatePrHeaderAction(
   return buildCreatePrHeaderAction(hostedReviewCreation, title, disabled, t)
 }
 
-export function resolveCreatePrIntentInFlightPrimaryAction(
+function resolveCreatePrIntentInFlightPrimaryAction(
   inputs?: PrimaryActionInputs,
   t: Translate = translate
 ): PrimaryAction {
@@ -184,7 +184,7 @@ export function resolveCreatePrIntentInFlightPrimaryAction(
   )
 }
 
-export function resolveCreatePrIntentPrimaryAction(
+function resolveCreatePrIntentPrimaryAction(
   inputs: PrimaryActionInputs,
   t: Translate = translate
 ): PrimaryAction | null {

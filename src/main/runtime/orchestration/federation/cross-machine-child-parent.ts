@@ -19,7 +19,7 @@ const sessionIdOf = (from: string): string | undefined =>
     : undefined
 
 /** Durable `botOwner` for the actor on this machine starting a worker on a paired server. */
-export async function resolveCrossMachineActorBotOwner(
+async function resolveCrossMachineActorBotOwner(
   runtime: DispatchCallerWorkspaceRuntime & {
     parts: { bots: Pick<RuntimeBotsPart, 'resolveActorBotOwner'> }
   },
@@ -63,7 +63,7 @@ export async function resolveRemoteOwnedWorktreeLinkage(
  * `--on <server> --worktree new-child`: the server's new worktree nests under the coordinator's
  * workspace on this machine, by the same verified ref the CLI's caller auto-nest builds.
  */
-export async function resolveCrossMachineChildParent(
+async function resolveCrossMachineChildParent(
   runtime: DispatchCallerWorkspaceRuntime & {
     parts: { host: Pick<RuntimeHostPart, 'getRuntimeId'> }
   },

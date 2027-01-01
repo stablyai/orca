@@ -10,9 +10,9 @@ import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
 import { translate } from '../i18n/mobile-i18n'
 import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
-import { errorMessage } from '../../../src/shared/errors/error-message'
-import { resolveRuntimePath } from '../../../src/shared/file-access/cross-platform-path'
-import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
+import { errorMessage } from '#shared/errors/error-message'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]

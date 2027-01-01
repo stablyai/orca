@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi, onTestFinished } from 'vitest'
-import type { BotTools, BotToolProblem } from '../../../shared/bot-tools'
-import type { ComposioConnection } from '../../../shared/composio/composio-apps'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import type { BotTools, BotToolProblem } from '#shared/bot-tools'
+import type { ComposioConnection } from '#shared/composio/composio-apps'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -418,7 +418,7 @@ it('holds a teammate’s Slack member lookup to the shared agent’s own Slack w
   }
 })
 
-it('refuses a teammate “It’s me” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
+it('refuses a teammate “Link Orca account” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
   const handled = vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(null)
   // Called straight, whatever a screen hides.
   expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')

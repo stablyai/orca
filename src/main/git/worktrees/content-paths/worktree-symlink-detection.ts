@@ -8,13 +8,13 @@ import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 // Keep read-only symlink detection independent of APFS materialization and child-process imports.
 
-export type SafeRelativePathResult = { safe: true; rel: string } | { safe: false }
+type SafeRelativePathResult = { safe: true; rel: string } | { safe: false }
 
 // isAbsolute misses drive-relative C:foo, which still escapes the worktree on Windows.
 const WINDOWS_DRIVE_DESIGNATOR = /^[a-zA-Z]:/
 const SYMLINK_PROBE_CONCURRENCY = 8
 
-export type SafeRelativePathOptions = {
+type SafeRelativePathOptions = {
   preserveEdgeSpaces?: boolean
 }
 
@@ -54,7 +54,7 @@ export function getSafeRelativePath(
   return gitRel ? { safe: true, rel: gitRel } : { safe: false }
 }
 
-export type WorktreeSymlinkDetectionOptions = {
+type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
   removalRepo?: Pick<Repo, 'path' | 'symlinkPaths'>

@@ -6,7 +6,7 @@ import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { prepareBotShare, settleBotShare, updateBotShare } from './bot-share-rpc'
 import type { BotShareLink } from './use-bot-share-link'
 
-export type BotShareInPlaceUpdate =
+type BotShareInPlaceUpdate =
   | { kind: 'updated'; link: BotShareLink }
   | { kind: 'upToDate' }
   | { kind: 'secret' }

@@ -7,7 +7,7 @@ export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscr
 }
 
 /** Wakes of single parked specs while the window is hidden, each held live for a span. */
-export type WindowVisibilityWakes = {
+type WindowVisibilityWakes = {
   /** Held specs stay live through a park; their hold's end parks them. */
   isHeld: (index: number) => boolean
   wake: (specIndexes: readonly number[], holdMs: number) => void

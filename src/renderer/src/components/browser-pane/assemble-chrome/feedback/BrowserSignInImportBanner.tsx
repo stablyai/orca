@@ -27,7 +27,7 @@ export function shortBrowserLabel(browserLabel: string): string {
 }
 
 /** Splits raw/path-heavy or long import failures into a concise summary plus expandable details. */
-export function summarizeFailureReason(
+function summarizeFailureReason(
   reason: string,
   fallbackSummary: string
 ): { summary: string; details: string | null } {

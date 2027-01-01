@@ -1,7 +1,7 @@
 import type { MutableRefObject } from 'react'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
-export type BrowserClientPageGuestLossReason = 'unreadable' | 'destroyed' | 'render-process-gone'
+type BrowserClientPageGuestLossReason = 'unreadable' | 'destroyed' | 'render-process-gone'
 
 /**
  * Tells a client-hosted pane, once, that its guest is gone. The retained registry fences the tag on

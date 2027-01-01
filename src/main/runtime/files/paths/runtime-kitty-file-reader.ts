@@ -8,7 +8,7 @@ import type {
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-export type RuntimeKittyFileHost = {
+type RuntimeKittyFileHost = {
   resolveLiveLeafForHandle(handle: string): { ptyId: string | null } | null
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined

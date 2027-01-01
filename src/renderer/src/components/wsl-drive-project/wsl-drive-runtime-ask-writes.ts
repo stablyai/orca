@@ -2,19 +2,19 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
+} from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ProjectUpdateArgs } from '#shared/project/project-types'
 import type {
   AskProject,
   AskRepo,
   WslDriveRuntimeAskProject
-} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+} from '#shared/wsl-move/wsl-drive-runtime-ask'
 import {
   planGlobalSwitchAfterAsks,
   accountHoldReleaseReady,
   releaseAccountHold
-} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+} from '#shared/wsl-move/wsl-drive-runtime-global-switch'
 
 export type AskWriteDeps = {
   projects: readonly AskProject[]

@@ -7,7 +7,7 @@ import {
 import {
   MAX_DICTATION_AUDIO_CHUNK_BYTES as BRIDGE_AUDIO_RING_MAX_BYTES,
   DICTATION_SAMPLE_RATE as MOBILE_DICTATION_PCM_SAMPLE_RATE
-} from '../../../../src/shared/rpc-contract/speech/speech-params'
+} from '#shared/rpc-contract/speech/speech-params'
 import {
   useNativeVerbs,
   type NativeVerbs

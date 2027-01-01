@@ -65,7 +65,7 @@ export async function fetchPairedServerCatalog(
   return { fetched: bounded ?? null, partialFailure }
 }
 
-export type CachedServerCatalog = {
+type CachedServerCatalog = {
   fence: string
   catalog: PairedServerCatalog | null
   attemptedAt: number
@@ -76,7 +76,7 @@ export type CachedServerCatalog = {
   seq: number
 }
 
-export type CatalogCommitInput = {
+type CatalogCommitInput = {
   environmentId: string
   fence: string
   fallbackPrevious: PairedServerCatalog | null

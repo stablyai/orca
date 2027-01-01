@@ -32,6 +32,10 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
   '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
@@ -182,6 +186,10 @@ describe('an automation a turn changes', () => {
       // A check command there is an owner's too, so it stays.
       expect(await edit(danas, { prompt: 'New', precheck: command })).toEqual(owners)
     }
+    // What they had made before stays theirs.
+    turn(byRowan)
+    const rowans = { ...digest, isFor: { ...DANA, userId: 'U_ROWAN', viaAccount: 'acct-rowan' } }
+    expect(await edit(rowans)).toEqual({ bot: rowans })
     // Moving one takes full access to the bot it goes to as well.
     vi.mocked(shareRoles.accessOf).mockImplementation(({ botId }) =>
       botId === 'ranger' ? 'full' : 'none'

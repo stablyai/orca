@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
-import { quotePosixShell } from '../../../src/shared/shell/launch/shell-argument-quoting'
-import { isServeMintedPtySessionId } from '../../../src/shared/terminal/pty/lifecycle/pty-session-id-format'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { isServeMintedPtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 
 export type RuntimeRpcCall = <TResult>(method: string, params: unknown) => Promise<TResult>
 

@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import type { WaitHostRead } from '../../../../src/shared/automations/automation-chat-row'
+import type { WaitHostRead } from '#shared/automations/automation-chat-row'
 
 export type MobileNativeChatBotIdentity = {
   /** The bot whose chat this is; absent where a row names a bot it doesn't own (a group chat). */

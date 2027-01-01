@@ -4,7 +4,7 @@ import { recomputeOn } from '../../hooks/recompute-on'
 import { useShellStorage } from '../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
 import type { MobileBrowserViewMode } from '../screencast/browser-screencast-request-parameters'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const BROWSER_VIEW_MODES_STORAGE_KEY = 'orca:browserViewModes'
 const BROWSER_VIEW_MODE_STATE_LIMIT = 40

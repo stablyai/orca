@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Import, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -42,10 +42,6 @@ export function BrowserImportHintButton({
     persistedUIReady,
     browserImportHintHidden
   })
-
-  const handleFetchBrowsers = useCallback(() => {
-    void fetchDetectedBrowsers()
-  }, [fetchDetectedBrowsers])
 
   if (cookieImportBlocked || !shouldShow) {
     return null
@@ -95,7 +91,7 @@ export function BrowserImportHintButton({
         profileId={effectiveProfileId}
         detectedBrowsers={detectedBrowsers}
         detectedBrowsersLoaded={detectedBrowsersLoaded}
-        onFetchDetectedBrowsers={handleFetchBrowsers}
+        onFetchDetectedBrowsers={fetchDetectedBrowsers}
         pageRoute={pageRoute}
       />
     </>

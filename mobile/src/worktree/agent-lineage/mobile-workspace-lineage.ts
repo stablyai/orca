@@ -1,28 +1,28 @@
 import {
   getExpandedWorktreeOccurrences,
   type WorktreeOccurrencePlan
-} from '../../../../src/shared/sidebar-list/lineage/worktree-occurrence-plan'
+} from '#shared/sidebar-list/lineage/worktree-occurrence-plan'
 import { workspaceActivityAt } from '../workspace-list/workspace-activity'
 import type { WorkspaceListItem, Worktree } from '../workspace-list/workspace-list-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import { resolveLineageParentsByPolicy } from '../../../../src/shared/worktree/lineage/workspace-lineage-graph'
-import type { WorkspaceLineageEdge } from '../../../../src/shared/worktree/lineage-types'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/execution-host/execution-host'
+import { resolveLineageParentsByPolicy } from '#shared/worktree/lineage/workspace-lineage-graph'
+import type { WorkspaceLineageEdge } from '#shared/worktree/lineage-types'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   buildCrossStoreLineageViewOfRows,
   OWN_LINEAGE_STORE_KEY,
   type CrossStoreLineageView
-} from '../../../../src/shared/worktree/lineage/cross-store-lineage-resolution'
+} from '#shared/worktree/lineage/cross-store-lineage-resolution'
 import {
   NO_WORKTREE_HOST_CONTEXT,
   type WorktreeHostContextOf
 } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import { getWorktreeLineageGroupKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
+import { getWorktreeLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
 
 type WorktreeLineageIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
 

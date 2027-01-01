@@ -2,7 +2,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
-export const JIRA_IPC_CHANNELS = [
+const JIRA_IPC_CHANNELS = [
   'jira:connect',
   'jira:disconnect',
   'jira:selectSite',

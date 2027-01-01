@@ -24,7 +24,7 @@ import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
   WSL_HOOK_FS_METHODS,
   type WslFsResult
-} from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+} from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 function assertWslFsResult<T extends object>(value: unknown): asserts value is WslFsResult<T> {
   if (typeof value !== 'object' || value === null || !('ok' in value)) {
