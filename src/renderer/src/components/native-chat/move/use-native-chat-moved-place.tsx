@@ -264,13 +264,14 @@ export function useNativeChatMovedPlace(
 
   const state = movedTo?.state
   const shown = isVisible && state !== undefined
+  const waitsForBot = state === 'locked' && movedTo?.withBot === true
   // Opening it again asks again.
   useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
   useEffect(() => {
-    if (!copying && shown && state === 'locked' && !run && reachable) {
+    if (!copying && shown && state === 'locked' && !waitsForBot && !run && reachable) {
       void ask('resolve')
     }
-  }, [ask, copying, reachable, run, shown, state])
+  }, [ask, copying, reachable, run, shown, state, waitsForBot])
 
   const goesOnAs = state === 'moved' && shown && reachable ? movedTo?.sessionId : undefined
   const { failure, followAgain } = useFollowing({ sessionId, tabId }, goesOnAs, there, copying)
@@ -281,6 +282,9 @@ export function useNativeChatMovedPlace(
     return null
   }
   const name = { computer: pairedAs || movedTo?.label || run?.params.targetLabel }
+  if (waitsForBot) {
+    return say(t('components.native-chat.move.movingTo', 'Moving to {{computer}}…', name))
+  }
   const again = (onClick: () => void) => ({
     label: t('components.native-chat.move.tryAgain', 'Try again'),
     onClick

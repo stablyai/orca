@@ -36565,6 +36565,49 @@
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
       "copiesLeft": "Some chats may still be in {{agents}}."
+    },
+    "move": {
+      "row": {
+        "stopped": "Couldn’t move",
+        "moving": "Moving to {{computer}}…",
+        "works": "Moves when it’s done",
+        "asks": "Moves after your answer",
+        "message": "Moves in a minute",
+        "paused": "Resume to move",
+        "offline": "{{computer}} is offline",
+        "cloud": "Waiting for a connection",
+        "unknown": "Checking where it is…"
+      },
+      "line": {
+        "moving": "Moving to {{computer}}…",
+        "works": "{{name}} is still working. It moves when it’s done.",
+        "asks": "{{name}} is waiting for your answer. It moves after that.",
+        "message": "{{name}} got a message and answers it first. It moves in about a minute.",
+        "paused": "{{name}} is paused and has unread messages. Resume it, and it moves when it has read them.",
+        "offline": "Can’t reach {{computer}}. {{name}} moves when it’s back.",
+        "cloud": "Can’t reach Orca Cloud. {{name}} moves when it’s back.",
+        "unknown": "Can’t tell yet whether {{name}} moved. Orca keeps checking, and {{name}} waits until then."
+      },
+      "stopped": {
+        "disk": "{{name}} couldn’t move: {{computer}}’s disk is full. Free some space there, then try again.",
+        "account": "{{name}} couldn’t move: {{from}} and {{to}} are signed in to different Orca accounts.",
+        "signedOut": "{{name}} couldn’t move: {{computer}} isn’t signed in to Orca. Sign in there, then try again.",
+        "absent": "{{name}} couldn’t move: its {{file}} is missing.",
+        "size": "{{name}} couldn’t move: its folder is larger than 200 MB.",
+        "update": "{{name}} couldn’t move: update Orca on {{computer}} first.",
+        "offline": "{{name}} couldn’t move: {{computer}} didn’t answer.",
+        "other": "{{name}} couldn’t move: something went wrong."
+      },
+      "done": {
+        "leftOut": "Couldn’t come along: {{list}}.",
+        "left": "Changed in the last moment, so only on {{computer}}: {{list}}.",
+        "title": "{{name}} is on {{computer}} now."
+      },
+      "stop": "Cancel",
+      "resume": "Resume",
+      "keepHere": "Keep it here",
+      "details": "Details",
+      "tryAgain": "Try again"
     }
   },
   "plugins": {

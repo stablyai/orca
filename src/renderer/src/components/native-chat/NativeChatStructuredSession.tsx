@@ -1,4 +1,5 @@
 import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { useBotMoveNotice } from '../bots/move/use-bot-move-notice'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -121,6 +122,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostOutage === null
   )
   const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId)
+  const botMove = useBotMoveNotice(chatBot)
   const agentLabel = structuredAgentLabel(activeAgent)
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,
@@ -292,7 +294,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice,
     kickoffSignIn: bot.signInOwed
   })
-  const notices = movedPlace?.notices ?? paneNotices
+  const notices = botMove ? [botMove, ...paneNotices] : (movedPlace?.notices ?? paneNotices)
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,

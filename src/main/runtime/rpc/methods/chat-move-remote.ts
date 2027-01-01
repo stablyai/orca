@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod'
+import { CHAT_MOVE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   getPreferredPairedRuntimeConnection,
@@ -77,7 +78,10 @@ async function remoteInstallation(
       return isRefusedByHost(status.error) ? missing : offline
     }
     const installationId = status.result.hostDescriptor?.installationId
-    if (!status.result.capabilities?.some((c) => c === 'chat.move.v1') || !installationId) {
+    if (
+      !status.result.capabilities?.some((c) => c === CHAT_MOVE_RUNTIME_CAPABILITY) ||
+      !installationId
+    ) {
       return missing
     }
     if (installationId === local) {

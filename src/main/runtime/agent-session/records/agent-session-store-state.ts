@@ -194,7 +194,8 @@ export function setUnreadableRecord(
         label: move.label,
         workspaceId: conversation.location.workspaceId,
         installationId: move.targetInstallationId,
-        sessionId: move.targetSessionId
+        sessionId: move.targetSessionId,
+        ...(move.botMove ? { withBot: true as const } : {})
       })
     })
   }
