@@ -163,8 +163,11 @@ export class AgentSessionSubscribers {
     }
   }
 
+  activity = (sessionId: string): AgentSessionTurnActivity | null =>
+    this.activityBySession.get(sessionId) ?? null
+
   compacting = (sessionId: string): boolean =>
-    this.activityBySession.get(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
+    this.activity(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
 
   publish(
     sessionId: string,
@@ -275,7 +278,7 @@ export class AgentSessionSubscribers {
         hooks: this.hooks,
         emit: (target, event, options, hooks) => this.frames.emit(target, event, options, hooks),
         isActive: this.isActive,
-        activity: (id) => this.activityBySession.get(id) ?? null
+        activity: this.activity
       },
       sessionId,
       journal,
