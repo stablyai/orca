@@ -36,16 +36,15 @@ export function applyRichMarkdownLinkSave(
   if (!editor.isEditable) {
     return false
   }
-  const isExplicitFileLink = /^file:/i.test(href) || isWindowsAbsolutePathLike(href)
-  if (isExplicitFileLink && resolveMarkdownLinkTarget(href, '', null)?.kind !== 'file') {
-    return false
-  }
+  const isExplicitFileLink =
+    (/^file:/i.test(href) || isWindowsAbsolutePathLike(href)) &&
+    resolveMarkdownLinkTarget(href, '', null)?.kind === 'file'
   const hasRange = isValidTargetRange(editor, targetRange)
   const active = !hasRange && editor.isActive('link')
   if (!href && !hasRange && !active) {
     return editor.commands.focus()
   }
-  return editor.commands.command(({ can, chain, commands, tr }) => {
+  return editor.commands.command(({ chain, commands, tr }) => {
     const edit = chain()
     if (hasRange) {
       edit.setTextSelection(targetRange)
@@ -56,13 +55,6 @@ export function applyRichMarkdownLinkSave(
     if (!href) {
       edit.unsetLink()
     } else if (!hasRange && !active && tr.selection.empty) {
-      const canInsert = isExplicitFileLink
-        ? can().setMark('link', { href })
-        : can().setLink({ href })
-      if (!canInsert) {
-        tr.setMeta('preventDispatch', true)
-        return false
-      }
       edit.insertContent({
         type: 'text',
         text: href,
