@@ -53,6 +53,8 @@ export function NativeChatAutomationResultRow({
   const finished = note.outcome === 'finished'
   const sentHere = note.outcome === 'sentHere'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
+  // Without the run's own chat there is no folder to read its pages from.
+  const pages = owner && note.sessionId ? note.resultWithPages : undefined
   const status = finished ? say('finished') : say('couldNotFinish')
   return (
     <NativeChatAutomationRowFrame
@@ -67,7 +69,9 @@ export function NativeChatAutomationResultRow({
     >
       <>
         <NativeChatMarkdown
-          content={note.result}
+          content={pages ?? note.result}
+          visualMessageId={pages === undefined ? undefined : note.runId}
+          visualSessionId={note.sessionId}
           variant="document"
           renderCodeBlock={NativeChatCodeBlock}
           className="text-sm text-card-foreground"

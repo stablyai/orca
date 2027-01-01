@@ -235,6 +235,15 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
 
 /** Remove visual and webhook directives for plain-text previews/copy/notifications. Preserve fenced code and surrounding indentation/spacing. */
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, isNativeChatDirectiveLine)
+}
+
+/** Keeps the visuals, for a place that draws pages but no webhook cards. */
+export function withoutNativeChatWebhookDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, (line) => parseNativeChatWebhookDirectiveLine(line) !== null)
+}
+
+function withoutDirectiveLines(text: string, drops: (line: string) => boolean): string {
   if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
     return text
   }
@@ -256,7 +265,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       kept.push(line)
       continue
     }
-    if (isNativeChatDirectiveLine(line)) {
+    if (drops(line)) {
       // Drop one blank neighbour too, so the gap closes; every other line keeps its spacing.
       const previous = kept.at(-1)
       skipBlank = previous === undefined || previous.replace(/\r$/, '').trim().length === 0

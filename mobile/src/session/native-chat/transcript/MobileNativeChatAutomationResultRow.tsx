@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { Text } from 'react-native'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
@@ -13,6 +14,9 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { scaledType } from './messages/mobile-native-chat-message-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 import { mobileNativeChatFirstLine } from './kit/mobile-native-chat-first-line'
+import { MobileNativeChatItemSourceContext } from './projection/mobile-native-chat-item-read'
+import { useMobileNativeChatVisualRenderer } from '../visual/MobileNativeChatVisual'
+import { useMobileNativeChatVisualSource } from '../visual/mobile-native-chat-visual-read'
 
 /** An automation run's result in its bot's Chat, as its row; opens into the result. */
 export function MobileNativeChatAutomationResultRow({
@@ -62,9 +66,20 @@ export function MobileAutomationResultDetails({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const prose = useNativeChatProseText(fontScale)
+  const client = useContext(MobileNativeChatItemSourceContext)?.client ?? null
+  // The pages are in the run's own chat, not the one shown.
+  const renderVisual =
+    useMobileNativeChatVisualRenderer(
+      useMobileNativeChatVisualSource(client, note.sessionId ?? null)
+    ) ?? undefined
   return (
     <>
-      <MobileNativeChatMarkdown content={note.result} rangeSelectable {...prose} />
+      <MobileNativeChatMarkdown
+        content={renderVisual ? (note.resultWithPages ?? note.result) : note.result}
+        renderVisual={note.resultWithPages === undefined ? undefined : renderVisual}
+        rangeSelectable
+        {...prose}
+      />
       {note.untold ? null : (
         <Text style={[styles.caption, scaledType(typography.metaSize, fontScale, 4)]}>
           {(note.readWith !== undefined
