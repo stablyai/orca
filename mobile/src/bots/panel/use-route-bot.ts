@@ -21,7 +21,6 @@ import {
 } from '#shared/bots/core/bot-change-scope'
 import { publishHostBot, useHostBotsEntry } from '../core/host-bot-store'
 import { readHostBots } from '../core/host-bots-read'
-import { noteBotHomeMoving } from '../core/moving-bot-homes'
 
 export type RouteBot = {
   bot: SheetBot
@@ -76,12 +75,6 @@ export function useRouteBot({
     entry?.bots.find(
       (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === worktreeId
     ) ?? null
-  const isMoving = bot ? bot.movingTo !== undefined : null
-  useEffect(() => {
-    if (isMoving !== null) {
-      noteBotHomeMoving(worktreeId, isMoving)
-    }
-  }, [worktreeId, isMoving])
   const scope = `${hostKey}\n${worktreeId}`
   const [activityScope, setActivityScope] = useState(scope)
   const [activity, setActivity] = useState<SheetActivity | null>(null)

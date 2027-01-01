@@ -35,6 +35,7 @@ import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
 import { readListedHostBots } from '../bots/core/host-bot-store'
 import { readBotItemNumberTarget } from '../bots/items/bot-item-number-open'
 import { botAgentLabel, botStatusFromDots } from '../bots/core/mobile-bot-sheet-copy'
+import { useLeaveMovedBot } from './use-leave-moved-bot'
 import { useRouteBot } from '../bots/panel/use-route-bot'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -80,11 +81,13 @@ export function useMobileSessionBot(
   const itemsInFront = useBotItemsPageInFront(pageKey)
   const shown = useRouteShown()
   // Only a folder can be a bot's home, and only on a host that serves bots to phones.
+  const mayBeBotHome = isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined
+  useLeaveMovedBot(hostId, mayBeBotHome ? hostBotsKey(hostId, executionHost) : null, worktreeId)
   const routeBot = useRouteBot({
     client,
     connState,
     worktreeId,
-    enabled: isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined,
+    enabled: mayBeBotHome,
     // Its pushed Items page draws from this read; a chat opened over that page has its own.
     active: shown || itemsInFront,
     hostKey: hostBotsKey(hostId ?? '', executionHost)
