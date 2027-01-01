@@ -2110,7 +2110,7 @@
       },
       "cliUpdateCheck": {
         "title": "Agent CLI updates",
-        "description": "Update supported local CLIs between sessions",
+        "description": "Remind or auto-update supported CLIs (macOS, Linux); update others manually.",
         "keywordCli": "cli",
         "keywordUpdate": "update",
         "keywordUpdates": "updates",
@@ -28448,6 +28448,11 @@
       "empty": "No changes in submodule",
       "loadFailed": "Failed to load submodule changes"
     },
+    "detachedHead": {
+      "sidebarLabel": "Detached HEAD @ {{head}}",
+      "label": "Detached HEAD · {{head}}",
+      "tooltip": "Detached HEAD at {{head}}"
+    },
     "branchPicker": {
       "switch": "Switch branch: {{branch}}",
       "search": "Search branches",
@@ -36913,7 +36918,16 @@
     "unconfirmed": "Unconfirmed",
     "loading": "Loading…",
     "choose": "Choose…",
-    "automaticHelp": "Update supported CLIs between sessions",
+    "automaticHelp": "Updates supported CLIs. Update others manually.",
+    "automaticDefaultHelp": "Updates Claude Code. Select again to add more.",
+    "autoHelpLabel": "About agent CLI auto-updates",
+    "autoHelpTitle": "What Auto-update covers",
+    "autoHelpScope": "Runs between sessions on macOS and Linux, including paired servers.",
+    "autoHelpDefaultLabel": "By default",
+    "autoHelpDefaultBody": "Native Claude Code installs.",
+    "autoHelpExplicitLabel": "After selecting Auto-update",
+    "autoHelpExplicitBody": "Also includes verified OpenCode 2 installs, macOS Claude Code app bundles, and Codex installed with npm under ~/.local on Apple silicon Macs.",
+    "autoHelpManualNote": "Other CLIs, other package-manager installs, and Windows update manually.",
     "automaticOnceChosen": "Select {{mode}} again in Settings to update automatically: {{clis}}",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",
