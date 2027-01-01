@@ -2,21 +2,16 @@ import React from 'react'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots } from '@/lib/bot-catalog'
-import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
+import { useHideBotFilterOffered } from './use-hide-bot-filter-offered'
 
 /** Workspace options › Filters row for a bot's workspaces; only bots on this computer have them. */
 export function HideBotCreatedFilterRow(): React.JSX.Element | null {
   const t = useTranslate()
   const hide = useAppStoreKey('hideBotCreatedWorkspaces')
   const setHide = appStoreActions.setHideBotCreatedWorkspaces
-  // With the Bots section hidden the filter has nothing to move.
-  const botsListed = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsListed)
-  const hasBots = useBots(botsListed).length > 0
-  // Kept while off so the change stays reachable to undo.
-  if (!botsListed || (!hasBots && hide)) {
+  if (!useHideBotFilterOffered()) {
     return null
   }
   return (

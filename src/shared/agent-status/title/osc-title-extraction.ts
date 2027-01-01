@@ -1,3 +1,5 @@
+import { ownRetainedString } from '../../text/own-retained-string'
+
 const ESC_CODE_UNIT = 0x1b
 const BEL_CODE_UNIT = 0x07
 const RIGHT_BRACKET_CODE_UNIT = 0x5d
@@ -94,16 +96,20 @@ export function extractLastOscTitle(data: string): string | null {
     }
     searchStart = parsed.nextIndex
   }
-  return last
+  return last === null ? null : ownRetainedString(last)
 }
 
+// Callers cache titles, and a slice would keep its whole chunk alive; copy after the per-chunk cap.
 export function extractAllOscTitles(data: string): string[] {
-  return scanAllOscTitles(data, (title) => title)
+  return scanAllOscTitles(data, (title) => title).map((title) => ownRetainedString(title))
 }
 
 /** Every complete OSC title with the offset just past it, for ordering titles against other events. */
 export function extractAllOscTitleEntries(data: string): { title: string; end: number }[] {
-  return scanAllOscTitles(data, (title, end) => ({ title, end }))
+  return scanAllOscTitles(data, (title, end) => ({ title, end })).map(({ title, end }) => ({
+    title: ownRetainedString(title),
+    end
+  }))
 }
 
 function scanAllOscTitles<T>(data: string, make: (title: string, end: number) => T): T[] {
