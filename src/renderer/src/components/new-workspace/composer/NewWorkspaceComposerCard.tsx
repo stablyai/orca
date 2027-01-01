@@ -17,6 +17,7 @@ import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutP
 import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvancedSection'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
+import { NewWorkspaceComposerAgentDraftSection } from './NewWorkspaceComposerAgentDraftSection'
 import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
@@ -435,6 +436,7 @@ export default function NewWorkspaceComposerCard(
               setupFailed={Boolean(
                 import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
               )}
+              agentDraftSection={<NewWorkspaceComposerAgentDraftSection {...props} />}
             />
             {advancedSection}
           </div>

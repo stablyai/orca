@@ -1,5 +1,4 @@
 import type { ComposerGroups } from '../composer-groups'
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback } from 'react'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { useAppStore } from '@/store/index'
@@ -7,6 +6,8 @@ import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-w
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
+import { resolveQuickCreatePromptForAgent } from './plugin-task-prompt'
+import { pluginTaskRequest, pluginTaskStartup } from './plugin-task-fields'
 import { loadQuickStartupPlan } from './load-quick-startup-plan'
 import {
   clearComposerMemberBaseBranches,
@@ -119,7 +120,13 @@ export function useQuickCreationExecution(
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
       const typedPrompt = agent === null ? '' : agentPrompt
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote, typedPrompt)
+        resolveQuickCreatePromptForAgent(
+          promptLinkedWorkItem,
+          trimmedNote,
+          agent,
+          options,
+          typedPrompt
+        )
 
       const startupPolicySettlement = await settleComposerSubmit(
         saveSetupAgentStartupPolicy(),
@@ -181,8 +188,7 @@ export function useQuickCreationExecution(
         isRemote: selectedRepoIsRemote,
         telemetrySource,
         route: launch.agentLaunchRoute,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
+        ...pluginTaskStartup(options),
         ephemeralVm: Boolean(ephemeralVmRecipe)
       })
 
@@ -218,8 +224,7 @@ export function useQuickCreationExecution(
         pushTarget: submitPushTarget,
         agent,
         ...launch,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
+        ...pluginTaskRequest(options),
         creationStartup: quickStartup.creationStartup,
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,

@@ -67,6 +67,7 @@ export type PluginContributionSource = {
   statusBarItems: readonly string[]
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
+  taskSources?: readonly string[]
   chatApps: readonly string[]
 }
 
@@ -120,6 +121,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     newFiles: contributes.newFiles,
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
     mcpServers: contributes.mcpServers.map(pluginMcpServerListing),
+    taskSources: contributes.taskSources.map((source) => source.title),
     chatApps: contributes.chatApps?.map((chatApp) => chatApp.name) ?? []
   }
 }
@@ -164,6 +166,7 @@ export function summaryContributionSource(
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
     mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
+    taskSources: of('taskSources').map((item) => item.name),
     chatApps: of('chatApps').map((item) => item.name)
   }
 }

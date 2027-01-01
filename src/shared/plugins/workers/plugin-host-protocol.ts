@@ -6,6 +6,10 @@ import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
+import {
+  PLUGIN_TASK_SOURCE_LIMIT,
+  PLUGIN_TASK_SOURCE_OPERATIONS
+} from '../tasks/plugin-task-source'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
@@ -20,7 +24,7 @@ export const PLUGIN_HOST_STRUCTURED_IPC_ENV = 'ORCA_PLUGIN_HOST_STRUCTURED_IPC'
 export const WORKER_EVENTS = {
   /** host → worker, {@link PluginWorkerInit}. */
   init: 'init',
-  /** worker → host, `{ commands }` registered on activate. */
+  /** worker → host, `{ commands, taskSources }` registered on activate. */
   ready: 'ready',
   log: 'log',
   fatal: 'fatal',
@@ -34,6 +38,7 @@ export const WORKER_EVENTS = {
 /** host → worker requests; the worker answers each with a `res`. */
 export const WORKER_METHODS = {
   invokeCommand: 'command.invoke',
+  invokeTaskSource: 'taskSource.invoke',
   deliverEvent: 'event.deliver',
   /** A panel's `plugin.request`, answered by the handler from `orca.panels.handle`. */
   panelRequest: 'panel.request',
@@ -65,6 +70,15 @@ export const pluginWorkerInvokeParamsSchema = lazyZodSchema(() =>
   })
 )
 
+/** Params are validated host-side before they are sent. */
+export const pluginWorkerInvokeTaskSourceParamsSchema = lazyZodSchema(() =>
+  z.object({
+    sourceId: pluginIdSchema,
+    operation: z.enum(PLUGIN_TASK_SOURCE_OPERATIONS),
+    params: z.unknown().optional()
+  })
+)
+
 export const pluginWorkerDeliverParamsSchema = lazyZodSchema(() =>
   z.object({
     event: z.enum(PLUGIN_EVENT_NAMES),
@@ -76,6 +90,8 @@ export const pluginWorkerReadySchema = lazyZodSchema(() =>
   z.object({
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
     commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
+    /** Task source ids the worker registered (⊆ manifest taskSources). */
+    taskSources: z.array(pluginIdSchema).max(PLUGIN_TASK_SOURCE_LIMIT).default([]),
     /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
     chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional(),
     /** Those of them that have a `signIn`. */

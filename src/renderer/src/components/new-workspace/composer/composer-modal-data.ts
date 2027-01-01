@@ -11,6 +11,7 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '#shared/
 import type { WorkspaceStatus } from '#shared/worktree/types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { PluginTaskLaunch } from './use-plugin-task-launch'
 import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import type { ComposerChoices } from '@/hooks/composer-state/composer-choices'
 import type { StartPageContactPick } from '@/lib/workspace/creation/start-page-contact-pick'
@@ -86,7 +87,7 @@ export type ComposerModalData = {
   telemetrySource?: WorkspaceCreateTelemetrySource
   contextualTourSource?: string
   setupGuideTourRequestId?: string
-}
+} & PluginTaskLaunch
 
 /** The user already filled this form once: a create failed and Reopen brought it back. */
 export function isReopenedCreate(modalData: ComposerModalData): boolean {

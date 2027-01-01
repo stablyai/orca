@@ -41,6 +41,11 @@ import {
   createPluginWorkerOrcaApi,
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import {
+  answerWorkerTaskSourceRequest,
+  createWorkerTaskSources,
+  withWorkerTaskSources
+} from './plugin-worker-task-sources'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 import { createPluginWorkerChat, type PluginWorkerChat } from './plugin-worker-chat'
@@ -72,6 +77,7 @@ export function createPluginWorkerRuntime(
   const tables = createPluginWorkerApiTables()
   const commandHandlers = tables.commands
   const eventHandlers = tables.events
+  const taskSources = createWorkerTaskSources()
   const pendingHostCalls = createPluginWorkerPendingHostCalls(send)
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
@@ -146,12 +152,14 @@ export function createPluginWorkerRuntime(
       allowProposed: input.allowProposed === true
     })
     chat = input.holdsConnection ? createPluginWorkerChat(send, pendingHostCalls) : null
-    await activate(chat ? Object.freeze({ ...orca, chat: chat.api }) : orca)
+    await activate(
+      withWorkerTaskSources(chat ? Object.freeze({ ...orca, chat: chat.api }) : orca, taskSources)
+    )
     // Only after activation: a parent lost mid-activation must not run deactivate alongside it.
     deactivate = deactivateExport === undefined ? null : () => deactivateExport()
     send(
       pluginEvent(WORKER_EVENTS.ready, {
-        commands: [...commandHandlers.keys()],
+        ...taskSources.ready([...commandHandlers.keys()]),
         ...chat?.finishRegistering()
       })
     )
@@ -179,6 +187,10 @@ export function createPluginWorkerRuntime(
       } catch (error) {
         send(pluginFailure(request.id, pluginError('action_failed', toWorkerErrorMessage(error))))
       }
+      return
+    }
+    if (request.method === WORKER_METHODS.invokeTaskSource) {
+      await answerWorkerTaskSourceRequest(taskSources, request, send, runningCommands)
       return
     }
     if (request.method === WORKER_METHODS.panelRequest) {

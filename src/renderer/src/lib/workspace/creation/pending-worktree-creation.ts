@@ -26,6 +26,7 @@ import type {
   WorkspaceRunContext
 } from '../../../../../shared/work-items/task-source-context'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
+import type { PluginTaskCreationRequestFields } from './plugin-task-creation-fields'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -42,7 +43,7 @@ type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 export const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
 
 /** Session-only creation intent, including script checks and compatibility planning retained for Retry. */
-export type WorktreeCreationRequest = {
+export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
   repoId: string
   /** Execution owner retained after script preparation, including retries. */
   executionHostId?: ExecutionHostId

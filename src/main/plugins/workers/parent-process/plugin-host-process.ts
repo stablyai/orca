@@ -30,6 +30,7 @@ import { PluginWorkerRefusedError } from '../worker-supervision/plugin-worker-re
 import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
+import { withReadyWorkerHandle } from './plugin-host-task-source-requests'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 import { createPluginWorkerChatConnections } from './plugin-worker-chat-connections'
 import { createPluginWorkerChatSignIns } from './plugin-worker-chat-sign-ins'
@@ -316,8 +317,7 @@ export async function startPluginWorker(
     killWorker()
   })
 
-  return {
-    commands: ready.commands,
+  return withReadyWorkerHandle(requests, ready, options.taskSourceTimeoutMs, {
     ...(chat && signIns
       ? {
           chat: {
@@ -395,5 +395,5 @@ export async function startPluginWorker(
         exitCallbacks.push(callback)
       }
     }
-  }
+  })
 }
