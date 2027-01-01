@@ -52,11 +52,11 @@ export async function compareWithSource(
   job: Job,
   source: SourceBuild
 ): Promise<SourceChange | null> {
-  const tips = await resolveSource(source, job.checkout, job.withoutUncommitted)
+  const tips = await resolveSource(source, job.checkout, job.withoutUncommitted, job.carried)
   const now = await listOwnCommits(job.checkout, tips, job.official)
   const known = new Set(job.commits?.map(({ id }) => id))
   const added = now.commits.filter(({ id }) => !known.has(id))
-  return added.length === 0 && now.commits.length === known.size
+  return job.carried !== undefined && added.length === 0 && now.commits.length === known.size
     ? null
     : { ...now, added, carried: carriedBy(tips, source) }
 }

@@ -448,7 +448,7 @@ class KeepChangesUpdate {
   private async chooseSource(): Promise<void> {
     const checkout = await pickSourceFolder()
     if (checkout && this.saved.job && !this.run) {
-      this.updateJob({ checkout })
+      this.update({ job: this.newJob(this.saved.job.version, checkout) })
       this.launch()
     }
   }

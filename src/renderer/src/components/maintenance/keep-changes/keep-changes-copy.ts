@@ -33,7 +33,7 @@ export function keepChangesProblemText(
     case 'source-missing':
       return t(
         'updates.keepChanges.problem.sourceMissing',
-        'Orca can’t find the source code this app was built from. Choose the folder that has it.'
+        'Orca can’t verify the original commits. Choose a folder with the original branch, or rebuild Orca from your current branch if you rewrote its history.'
       )
     case 'uncommitted-changes':
       return t(

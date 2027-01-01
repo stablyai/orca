@@ -30074,7 +30074,7 @@
         "building": "Build the app"
       },
       "problem": {
-        "sourceMissing": "Orca can’t find the source code this app was built from. Choose the folder that has it.",
+        "sourceMissing": "Orca can’t verify the original commits. Choose a folder with the original branch, or rebuild Orca from your current branch if you rewrote its history.",
         "uncommitted": "Some of your changes are not committed. Commit them so they move too, then try again.",
         "mergeCommits": "Your changes include merge commits, which Orca can’t move one by one. Rebase them into plain commits, then try again.",
         "noChanges": "This app has no commits of its own, so there is nothing to keep. Download the official version instead.",

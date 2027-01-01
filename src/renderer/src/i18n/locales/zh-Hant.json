@@ -30039,7 +30039,7 @@
         "building": "打包 App"
       },
       "problem": {
-        "sourceMissing": "Orca 找不到打包這個 App 的原始碼。請選擇它所在的資料夾。",
+        "sourceMissing": "Orca 無法確認原本的提交。請選擇原分支所在的資料夾。如果已改寫歷史，請從目前的分支重新打包 Orca。",
         "uncommitted": "你有些修改還沒提交。先提交才能一起搬過去，然後再試一次。",
         "mergeCommits": "你的修改包含合併提交，Orca 無法逐一搬移。請先變基成一般提交，然後再試一次。",
         "noChanges": "這個 App 沒有你自己的提交，沒有需要保留的修改。請直接下載官方版。",

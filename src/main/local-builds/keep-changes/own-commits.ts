@@ -1,5 +1,5 @@
 import type { SourceBuild } from '#shared/updater/source-build'
-import { git, lastLine, lines, pathExists, succeeds } from './git-commands'
+import { git, lastLine, lines, succeeds } from './git-commands'
 import { KeepChangesStop } from './keep-changes-stop'
 
 const OFFICIAL_REPOSITORY = 'https://github.com/stablyai/orca.git'
@@ -18,23 +18,19 @@ export type SourceTips = {
 export async function resolveSource(
   source: SourceBuild,
   checkout: string,
-  withoutUncommitted: boolean
+  withoutUncommitted: boolean,
+  preparedHead?: string
 ): Promise<SourceTips> {
-  if (
-    !(await pathExists(checkout)) ||
-    !(await succeeds(checkout, ['cat-file', '-e', `${source.commit}^{commit}`]))
-  ) {
+  const head = await git(checkout, ['rev-parse', '--verify', 'HEAD']).catch(() => null)
+  if (!head) {
     throw new KeepChangesStop('source-missing', [checkout])
   }
-  const head = await git(checkout, ['rev-parse', 'HEAD'])
   const contains = (commit: string): Promise<boolean> =>
     succeeds(checkout, ['merge-base', '--is-ancestor', commit, head])
   // Commits made on top of the build belong to the user too, such as edits that were uncommitted then.
   const builtOn = await contains(source.commit)
-  const since = !builtOn && source.carried && (await contains(source.carried)) && source.carried
   if (!withoutUncommitted) {
-    // Edits on an unrelated branch were never part of this app.
-    const status = builtOn || since ? lines(await git(checkout, ['status', '--porcelain'])) : []
+    const status = lines(await git(checkout, ['status', '--porcelain']))
     if (status.length > 0) {
       throw new KeepChangesStop(
         'uncommitted-changes',
@@ -45,10 +41,22 @@ export async function resolveSource(
       throw new KeepChangesStop('uncommitted-changes')
     }
   }
+  if (preparedHead && preparedHead !== head && !(await contains(preparedHead))) {
+    throw new KeepChangesStop('source-missing', [checkout])
+  }
   if (builtOn) {
     return { commit: head }
   }
-  return { commit: source.commit, ...(since && since !== head ? { later: { since, head } } : {}) }
+  // Never fall back to the old package after a rewrite or an unrelated branch switch.
+  const since = source.carried
+  if (
+    !since ||
+    !(await contains(since)) ||
+    !(await succeeds(checkout, ['cat-file', '-e', `${source.commit}^{commit}`]))
+  ) {
+    throw new KeepChangesStop('source-missing', [checkout])
+  }
+  return { commit: source.commit, ...(since !== head ? { later: { since, head } } : {}) }
 }
 
 const releaseRef = (version: string): string => `refs/orca-update/v${version}`
