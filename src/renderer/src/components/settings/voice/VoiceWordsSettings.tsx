@@ -26,10 +26,7 @@ export function VoiceWordsSettings({
         }
       />
       <div data-settings-row="" className="py-3">
-        <VoiceVocabularySetting
-          voiceSettings={voiceSettings}
-          onUpdateVoiceSettings={onUpdateVoiceSettings}
-        />
+        <VoiceVocabularySetting voiceSettings={voiceSettings} />
       </div>
       <SettingsSwitchRow
         label={t(
