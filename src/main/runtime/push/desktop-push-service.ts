@@ -17,6 +17,7 @@ import {
   unregisterLinkedPushAnchor
 } from './linked-push-anchor'
 import { sendMobilePushTestNotification } from './push-test-result'
+import { desktopPushPrompt } from './desktop-push-prompt'
 import { PushGatewayClient } from './push-gateway-client'
 import { PushRegisterThrottle } from './push-register-throttle'
 import {
@@ -75,6 +76,7 @@ export class DesktopPushService {
       client,
       registry,
       deliveryMode: this.deliveryMode,
+      prompt: desktopPushPrompt(this.runtime, client),
       coverage: options.coverage
     })
     this.registerThrottle = options.registerThrottle ?? new PushRegisterThrottle()

@@ -208,6 +208,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentHooks.getClaudeSideloadPolicy': CALLERS_0,
   'agentHooks.prepareCodexForWslPane': CALLERS_0,
   'agentHooks.status': CALLERS_0,
+  'agentPrompt.listPending': CALLERS_1,
+  'agentPrompt.respond': CALLERS_1,
   'agentSession.accountUsage': CALLERS_9,
   'agentSession.acknowledgeAttention': CALLERS_10,
   'agentSession.adoptCodexThreadNames': CALLERS_11,
