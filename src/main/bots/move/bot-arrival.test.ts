@@ -223,9 +223,9 @@ describe('a bot that moves here', () => {
     const kept = () => first.store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.home?.copy
     expect(kept()).toBe(2)
     const copies = () => readdirSync(join(root, 'arriving-bots', waiting()[0]!))
-    expect(copies()).toEqual(['home-2'])
+    expect(copies()).toEqual(['copy-2'])
     await sendHome(first, 3, 'newest')
-    expect(copies()).toEqual(['home-3'])
+    expect(copies()).toEqual(['copy-3'])
     expect(await arrivals.open(move)).toBe('arrived')
     expect(textOf('bots', 'scout', 'SOUL.md')).toBe('newest')
     await expect(sendHome(first, 4, 'late')).rejects.toThrow('bot_move_changed')
