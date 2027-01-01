@@ -54,20 +54,14 @@ export async function findBot(
     result.bots.find((entry) => entry.id === selector) ??
     result.bots.find((entry) => entry.name.toLowerCase() === key)
   const foldedKey = foldSearchText(selector)
-  const matches = typed
-    ? [typed]
+  const folded = typed
+    ? []
     : result.bots.filter((entry) => foldSearchText(entry.name) === foldedKey)
-  if (matches.length === 0) {
+  // Writes use this lookup, so two names that fold alike are refused, never guessed.
+  const bot = typed ?? (folded.length === 1 ? folded[0] : undefined)
+  if (!bot) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
   }
-  if (matches.length > 1) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Ambiguous bot "${selector}": matched ${matches.length} bots. Pass the bot id.`,
-      { matches: matches.map((entry) => ({ id: entry.id, name: entry.name })) }
-    )
-  }
-  const bot = matches[0]
   return {
     ...bot,
     webhooks: result.webhooks,
