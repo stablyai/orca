@@ -22,10 +22,15 @@ type BitbucketRemote = { ref: BitbucketRepoRef; sshHost: string | null }
 const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRemote)
 
 function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
-  const [workspace, repoSegment] = pathname
+  const segments = pathname
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
+  // Bitbucket Snippets live under /snippets/<workspace>/<id>/... rather than normal repositories.
+  if (segments[0]?.toLowerCase() === 'snippets' && segments.length >= 3) {
+    return null
+  }
+  const [workspace, repoSegment] = segments
   // Bitbucket also serves git at web page URLs, such as /workspace/repo/src/master/.
   const repoSlug = repoSegment?.replace(/\.git$/i, '')
   if (!workspace || !repoSlug) {

@@ -67,3 +67,8 @@ it('matches a fork through its push alias', async () => {
   })
   expect(pull?.source?.repository?.full_name).toBe('fork/widget')
 })
+
+it('ignores Bitbucket snippet clone URLs instead of treating snippets as a workspace', () => {
+  expect(parseBitbucketRepoRef('git@bitbucket.org:snippets/acme/abc123/tools.git')).toBeNull()
+  expect(parseBitbucketRepoRef('https://bitbucket.org/snippets/acme/abc123/tools.git')).toBeNull()
+})
