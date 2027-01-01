@@ -2,11 +2,15 @@
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   type AgentChatPermissionChoice,
+  type AgentChatPermissionMode,
   type NewChatPermissionSettings
 } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { Bot } from '#shared/bot-types'
 import {
+  automationExplicitPermissionMode,
   resolveBotAutomationPermissionMode,
   resolveEffectiveBotPermissionMode,
   resolveExistingChatAutomationPermission
@@ -19,6 +23,60 @@ import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox
 export type BotAutomationPermissionContext = {
   /** Explicit per-automation permission mode, if configured (never wider than the bot's setting). */
   explicitPermissionMode?: AgentChatPermissionChoice
+  /** Original bot agent when a cross-agent `agentSetup` overrides `bot.agent` for an automation run. */
+  ceilingAgent?: Bot['agent']
+}
+
+type QueuedAutomationPermissionSource = {
+  getSettings(): NewChatPermissionSettings
+  listBots(): readonly Bot[]
+  listAutomations(): readonly Automation[]
+  getRecord(sessionId: string): { provider: string; permissionMode?: string } | null
+}
+
+/** Pure in-lock check for queued/dispatching automation turns: returns the mode that must be applied
+ *  before dispatch if the chat widened above the bot/automation ceiling, or `null` if already safe. */
+export function requiredAutomationChatPermissionMode(
+  source: QueuedAutomationPermissionSource,
+  sessionId: string,
+  body: {
+    origin?: AgentJournalMessageItem['origin']
+    automationRun?: { automation: { id: string } }
+  },
+  fallbackBotId?: string
+): { botId: string; mode: AgentChatPermissionMode | 'unsupported' } | null {
+  if (body.origin !== 'automation-run' || !body.automationRun) {
+    return null
+  }
+  const automation = source
+    .listAutomations()
+    .find((entry) => entry.id === body.automationRun?.automation.id)
+  const botId = automation?.bot?.botId ?? fallbackBotId
+  if (!botId) {
+    return null
+  }
+  const bot = source.listBots().find((entry) => entry.id === botId)
+  const record = source.getRecord(sessionId)
+  if (!bot || !record) {
+    return null
+  }
+  const settings = source.getSettings()
+  const explicitPermissionMode = automation
+    ? automationExplicitPermissionMode(automation, bot.agent)
+    : undefined
+  const required = resolveExistingChatAutomationPermission({
+    bot,
+    chatAgent: record.provider,
+    chatPermissionMode: record.permissionMode,
+    explicitPermissionMode,
+    settings,
+    declaredModes: botDeclaredPermissionModes(settings, record.provider),
+    botDeclaredModes: botDeclaredPermissionModes(settings, bot.agent)
+  })
+  if (required === null || record.permissionMode === required) {
+    return null
+  }
+  return { botId: bot.id, mode: required }
 }
 
 type ExistingChatPermissionHost = {

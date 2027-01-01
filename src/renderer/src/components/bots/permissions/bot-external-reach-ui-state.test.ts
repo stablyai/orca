@@ -4,10 +4,104 @@ import { resolveNewChatPermissionForSettings } from '#shared/agent-launch/permis
 import {
   botHasTopBanner,
   resolveBotExternalReachRiskState,
-  sessionPermissionModeFromSnapshot
+  sessionPermissionModeFromSnapshot,
+  sessionSafeApprovalModeFromSnapshot
 } from './bot-external-reach-ui-state'
 
 describe('bot external reach renderer risk and top-banner helpers', () => {
+  it('uses activeValue and own reportedValue for header risk and derives session repair mode from displayed choices', () => {
+    const askBot = makeTestBot({ agent: 'claude', permissionMode: 'ask', google: true })
+
+    // Pending mode change: currentValue is ask, but activeValue is still full-access.
+    expect(
+      sessionPermissionModeFromSnapshot([
+        {
+          id: 'permissionMode',
+          label: 'Permissions',
+          category: 'mode',
+          transport: 'agent-session',
+          valueSource: 'dispatched',
+          activeValue: 'full-access',
+          settable: true,
+          kind: { type: 'select', currentValue: 'ask', choices: [] }
+        }
+      ])
+    ).toBe('full-access')
+
+    // Delegated own mode reporting full-access must flag as risky.
+    const ownFullAccess = sessionPermissionModeFromSnapshot([
+      {
+        id: 'permissionMode',
+        label: 'Permissions',
+        category: 'mode',
+        transport: 'agent-session',
+        valueSource: 'applied',
+        settable: true,
+        kind: {
+          type: 'select',
+          currentValue: 'own',
+          reportedValue: 'full-access',
+          choices: []
+        }
+      }
+    ])
+    expect(ownFullAccess).toBe('full-access')
+    expect(
+      resolveBotExternalReachRiskState({
+        bot: askBot,
+        defaultPermission: { status: 'ready', choice: 'ask' },
+        sessionPermissionMode: ownFullAccess
+      }).isRisky
+    ).toBe(true)
+
+    // Custom ACP side chat offering only accept-edits + full-access narrows to accept-edits (not ask).
+    expect(
+      sessionSafeApprovalModeFromSnapshot(
+        [
+          {
+            id: 'permissionMode',
+            label: 'Permissions',
+            category: 'mode',
+            transport: 'agent-session',
+            valueSource: 'applied',
+            settable: true,
+            kind: {
+              type: 'select',
+              currentValue: 'full-access',
+              choices: [
+                { value: 'accept-edits', label: 'Accept edits' },
+                { value: 'full-access', label: 'Full access' }
+              ]
+            }
+          }
+        ],
+        'ask'
+      )
+    ).toBe('accept-edits')
+
+    // Side chat offering only full-access has no safe approval mode to switch into.
+    expect(
+      sessionSafeApprovalModeFromSnapshot(
+        [
+          {
+            id: 'permissionMode',
+            label: 'Permissions',
+            category: 'mode',
+            transport: 'agent-session',
+            valueSource: 'applied',
+            settable: true,
+            kind: {
+              type: 'select',
+              currentValue: 'full-access',
+              choices: [{ value: 'full-access', label: 'Full access' }]
+            }
+          }
+        ],
+        'ask'
+      )
+    ).toBeNull()
+  })
+
   it('uses the displayed chat session permission for the header risk pill while keeping bot resolution for Settings', () => {
     const askBot = makeTestBot({ agent: 'claude', permissionMode: 'ask', google: true })
     const sessionMode = sessionPermissionModeFromSnapshot([

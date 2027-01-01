@@ -9,6 +9,7 @@ import { resolveBotPermissionMode } from '../bot-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
+import { retryPendingBotHomePermission } from '../workspaces/bot-home-permission-sync'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
@@ -265,7 +266,8 @@ export async function startBotSession(
   }
   const settings = () => runtime.parts.host.requireStore().getSettings()
   const permissionMode = resolveBotPermissionMode(settings(), bot, {
-    explicitPermissionMode: input.explicitPermissionMode
+    explicitPermissionMode: input.explicitPermissionMode,
+    ceilingAgent: input.ceilingAgent
   })
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)
@@ -343,7 +345,10 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
         actsFor: { actsFor: botHomeActsFor(bot, of) }
       })
     },
-    showTab: (bot, sessionId) => showBotSessionTab(runtime.parts.chats, bot, sessionId),
+    showTab: async (bot, sessionId) => {
+      await retryPendingBotHomePermission(runtime, bot.id)
+      await showBotSessionTab(runtime.parts.chats, bot, sessionId)
+    },
     isTabActive: (bot, sessionId) =>
       runtime.parts.chats.isActiveStructuredAgentSessionTab(
         folderWorkspaceKey(bot.folderWorkspaceId),

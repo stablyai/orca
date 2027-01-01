@@ -8,6 +8,7 @@ import {
   type BotExternalReachDescription
 } from '#shared/bots/permissions/bot-external-reach-policy'
 import {
+  AGENT_CHAT_PERMISSION_MODES,
   isAgentChatPermissionMode,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
@@ -23,7 +24,8 @@ export type BotExternalReachRiskState = {
   safeMode: AgentChatPermissionMode | null
 }
 
-/** Reads the displayed chat session's live permission choice from its option snapshot, if known. */
+/** Reads the displayed chat session's live permission choice from its option snapshot, accounting for
+ *  pending `activeValue` transitions and agent-reported modes when `currentValue === 'own'`. */
 export function sessionPermissionModeFromSnapshot(
   snapshot?: readonly SessionOptionDescriptor[] | null
 ): AgentChatPermissionChoice | null {
@@ -31,8 +33,42 @@ export function sessionPermissionModeFromSnapshot(
   if (option?.kind.type !== 'select') {
     return null
   }
-  const value = option.kind.currentValue
-  return value === 'own' || isAgentChatPermissionMode(value) ? value : null
+  const reported = option.kind.reportedValue
+  const resolve = (value: string | undefined): AgentChatPermissionChoice | null => {
+    if (value === 'own') {
+      return isAgentChatPermissionMode(reported) ? reported : 'own'
+    }
+    return isAgentChatPermissionMode(value) ? value : null
+  }
+  const active = resolve(option.activeValue)
+  const current = resolve(option.kind.currentValue)
+  if (active === 'full-access' || current === 'full-access') {
+    return 'full-access'
+  }
+  return active ?? current
+}
+
+/** Picks the safest supported approval mode offered by the displayed chat session (falling back to
+ *  the bot's safe mode only when the session snapshot has not listed permission choices yet). */
+export function sessionSafeApprovalModeFromSnapshot(
+  snapshot: readonly SessionOptionDescriptor[] | null | undefined,
+  fallbackSafeMode: AgentChatPermissionMode | null
+): AgentChatPermissionMode | null {
+  const option = snapshot?.find((entry) => entry.id === 'permissionMode')
+  if (option?.kind.type !== 'select' || option.kind.choices.length === 0) {
+    return fallbackSafeMode
+  }
+  const supported = option.kind.choices
+    .map((choice) => choice.value)
+    .filter(isAgentChatPermissionMode)
+  if (supported.includes('ask')) {
+    return 'ask'
+  }
+  return (
+    AGENT_CHAT_PERMISSION_MODES.find(
+      (mode) => mode !== 'full-access' && supported.includes(mode)
+    ) ?? null
+  )
 }
 
 /** True when a bot tab group should show a top banner (paused or owner-visible downgrade notice). */

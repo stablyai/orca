@@ -136,7 +136,7 @@ export async function patchBotAutomationUpdate(
     bot,
     updates,
     patch,
-    bot ? lookups.botHasOtherExternalReach(bot.id) : false
+    bot ? (lookups.botHasOtherExternalReach?.(bot.id) ?? false) : false
   )
   Object.assign(
     patch,

@@ -206,6 +206,9 @@ export async function installOnJournal(
     ...(deps.assertQueuedMessageAllowed
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
+    ...(deps.requiredQueuedAutomationPermission
+      ? { requiredQueuedAutomationPermission: deps.requiredQueuedAutomationPermission }
+      : {}),
     ...(deps.chatPaused ? { chatPaused: deps.chatPaused } : {}),
     ...(deps.restartContinued ? { restartContinued: deps.restartContinued } : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),

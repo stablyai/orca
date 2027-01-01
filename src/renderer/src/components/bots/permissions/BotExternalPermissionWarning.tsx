@@ -16,7 +16,10 @@ import type {
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { botErrorMessage } from '../core/bot-presentation'
 import { SettingsControlsOffContext } from '../settings-view/BotSettingsRows'
-import { sessionPermissionModeFromSnapshot } from './bot-external-reach-ui-state'
+import {
+  sessionPermissionModeFromSnapshot,
+  sessionSafeApprovalModeFromSnapshot
+} from './bot-external-reach-ui-state'
 import { useBotExternalReachRisk } from './use-bot-external-reach-risk'
 
 export type BotChatHeaderSessionOptions = {
@@ -70,26 +73,39 @@ export function BotExternalFullAccessPill({
   const t = useTranslate()
   const sessionPermissionMode = sessionPermissionModeFromSnapshot(sessionOptions?.snapshot)
   const { isRisky, asksNoApprovals, safeMode } = useBotExternalReachRisk(bot, sessionPermissionMode)
+  const sessionSafeMode = sessionOptions?.surface
+    ? sessionSafeApprovalModeFromSnapshot(sessionOptions.snapshot, safeMode)
+    : safeMode
+  const canSwitch = sessionOptions?.surface ? sessionSafeMode !== null : safeMode !== null
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   if (!isRisky || bot.shareViewer) {
     return null
   }
   const switchToSafeMode = (): void => {
-    if (!safeMode) {
+    if (!canSwitch) {
       return
     }
     setSaving(true)
-    const run = async (): Promise<void> => {
-      if (bot.permissionMode !== safeMode) {
+    const run = async (): Promise<boolean> => {
+      if (safeMode && bot.permissionMode !== safeMode) {
         await updateBot(bot, { permissionMode: safeMode })
       }
-      if (sessionOptions?.surface) {
-        await sessionOptions.surface.setOption('permissionMode', safeMode)
+      if (sessionOptions?.surface && sessionSafeMode) {
+        const result = await sessionOptions.surface.setOption('permissionMode', sessionSafeMode)
+        const updated = result.snapshot.find((entry) => entry.id === 'permissionMode')
+        if (updated?.kind.type === 'select' && updated.kind.currentValue !== sessionSafeMode) {
+          return false
+        }
       }
+      return true
     }
     void run()
-      .then(() => setOpen(false))
+      .then((narrowed) => {
+        if (narrowed) {
+          setOpen(false)
+        }
+      })
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setSaving(false))
   }
@@ -118,7 +134,7 @@ export function BotExternalFullAccessPill({
                 {t('bots.permissions.externalFullAccessTitle', 'External input with Full access')}
               </p>
               <p className="leading-relaxed text-muted-foreground">
-                {asksNoApprovals
+                {asksNoApprovals || !canSwitch
                   ? t(
                       'bots.permissions.externalFullAccessNoApprovalsBody',
                       '{{name}} handles external input and its agent has no approval modes, so it always runs in Full access.',
@@ -133,7 +149,7 @@ export function BotExternalFullAccessPill({
             </div>
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {safeMode ? (
+            {canSwitch ? (
               <Button
                 type="button"
                 variant="outline"

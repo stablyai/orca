@@ -1,5 +1,9 @@
 // Ensures bot-owned automations can never configure a permission mode wider than their bot's setting.
-import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  isAgentChatPermissionMode,
+  newChatPermissionMode,
+  type AgentChatPermissionChoice
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
   Automation,
   AutomationBotTarget,
@@ -15,7 +19,8 @@ import {
   botHasExternalAutomations,
   evaluateExternalReachAutoDowngrade,
   permissionModeExceedsCeiling,
-  resolveEffectiveBotPermissionMode
+  resolveEffectiveBotPermissionMode,
+  resolveSafeApprovalPermissionMode
 } from '#shared/bots/permissions/bot-external-reach-policy'
 import { botDeclaredPermissionModes } from '../../../bots/bot-permission-mode'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -28,41 +33,59 @@ import { botAutomationAgent } from './runtime-automation-target'
 const AUTOMATION_WIDER_THAN_BOT_ERROR =
   "An automation's permission mode cannot be wider than its bot's permission mode."
 
-function botAutomationEffectiveCeiling(input: {
+/** Computes the bot's own effective permission ceiling (always anchored to `bot.agent` so a cross-agent
+ *  `agentSetup` override can never widen permissions past the bot's own setting or bypass Ask with a no-approval agent). */
+function assertBotAutomationPermissionWithinCeiling(input: {
   store: RuntimeStore
   bot: Bot
   agentId: Automation['agentId']
   on: readonly AutomationEventTrigger[] | undefined
   enabled: boolean
   imessageConnected: boolean
-}): AgentChatPermissionChoice | null {
-  const { store, bot, agentId, on, enabled, imessageConnected } = input
+  requested: AgentChatPermissionChoice | undefined
+}): void {
+  const { store, bot, agentId, on, enabled, imessageConnected, requested } = input
   const settings = store.getSettings()
-  const declaredModes = botDeclaredPermissionModes(settings, agentId)
-  const scopedBot = { ...bot, agent: agentId }
+  const botDeclaredModes = botDeclaredPermissionModes(settings, bot.agent)
   const hadExternalAutoBefore = botHasExternalAutomations(bot.id, store.listAutomations())
   const willHaveExternalAuto =
     enabled && automationConsumesExternalInput({ on: on ? [...on] : undefined })
   // Creating/enabling a private bot's first external automation auto-downgrades the bot to ask, so
-  // validate requested permission modes against the post-downgrade ceiling.
+  // validate requested permission modes and cross-agent setups against the post-downgrade ceiling.
   const postPolicy =
     !hadExternalAutoBefore && willHaveExternalAuto
       ? evaluateExternalReachAutoDowngrade({
-          previous: scopedBot,
-          next: scopedBot,
+          previous: bot,
+          next: bot,
           settings,
-          declaredModes,
+          declaredModes: botDeclaredModes,
           previousContext: { hasExternalAutomations: false, imessageConnected },
           nextContext: { hasExternalAutomations: true, imessageConnected }
         })
       : null
   const effectiveBot = postPolicy?.downgraded
-    ? { ...scopedBot, permissionMode: postPolicy.permissionMode }
-    : scopedBot
-  return resolveEffectiveBotPermissionMode(effectiveBot, settings, declaredModes)
+    ? { ...bot, permissionMode: postPolicy.permissionMode }
+    : bot
+  const botCeiling = resolveEffectiveBotPermissionMode(effectiveBot, settings, botDeclaredModes)
+  if (agentId !== bot.agent && botCeiling !== null && botCeiling !== 'full-access') {
+    const agentDeclaredModes = botDeclaredPermissionModes(settings, agentId)
+    const mapped = isAgentChatPermissionMode(botCeiling)
+      ? newChatPermissionMode(agentId, botCeiling, agentDeclaredModes)
+      : null
+    const safeMode = resolveSafeApprovalPermissionMode(agentId, agentDeclaredModes)
+    const supportsWithinCeiling =
+      (mapped !== null && !permissionModeExceedsCeiling(mapped, botCeiling)) ||
+      (safeMode !== null && !permissionModeExceedsCeiling(safeMode, botCeiling))
+    if (!supportsWithinCeiling) {
+      throw new Error(AUTOMATION_WIDER_THAN_BOT_ERROR)
+    }
+  }
+  if (requested !== undefined && permissionModeExceedsCeiling(requested, botCeiling)) {
+    throw new Error(AUTOMATION_WIDER_THAN_BOT_ERROR)
+  }
 }
 
-/** Refuses creating a bot automation whose explicit permission mode is wider than its bot's setting. */
+/** Refuses creating a bot automation whose explicit permission mode or cross-agent setup is wider than its bot's setting. */
 export function assertBotAutomationCreatePermission(
   store: RuntimeStore,
   bot: Bot,
@@ -77,21 +100,15 @@ export function assertBotAutomationCreatePermission(
     launchSetupPatch: input.launchSetupPatch,
     extraAgentArgs: input.extraAgentArgs
   })
-  const requested = automationExplicitPermissionMode(setup, agentId)
-  if (requested === undefined) {
-    return
-  }
-  const ceiling = botAutomationEffectiveCeiling({
+  assertBotAutomationPermissionWithinCeiling({
     store,
     bot,
     agentId,
     on,
     enabled: input.enabled ?? true,
-    imessageConnected
+    imessageConnected,
+    requested: automationExplicitPermissionMode(setup, agentId)
   })
-  if (permissionModeExceedsCeiling(requested, ceiling)) {
-    throw new Error(AUTOMATION_WIDER_THAN_BOT_ERROR)
-  }
 }
 
 /** Refuses editing a bot automation's launch setup (or retargeting it) to a permission wider than its bot's setting.
@@ -108,7 +125,8 @@ export function assertBotAutomationUpdatePermission(
   const mutatesLaunch =
     updates.launchSetupPatch !== undefined || updates.extraAgentArgs !== undefined
   const movedBot = patch.bot !== undefined && patch.bot.botId !== current.bot.botId
-  if (!bot || (!mutatesLaunch && !movedBot)) {
+  const changedAgent = patch.agentId !== undefined && patch.agentId !== current.agentId
+  if (!bot || (!mutatesLaunch && !movedBot && !changedAgent)) {
     return
   }
   const agentId = patch.agentId ?? current.agentId
@@ -122,19 +140,13 @@ export function assertBotAutomationUpdatePermission(
         current
       )
     : automationCanonicalLaunchSetup(current)
-  const requested = automationExplicitPermissionMode(nextSetup, agentId)
-  if (requested === undefined) {
-    return
-  }
-  const ceiling = botAutomationEffectiveCeiling({
+  assertBotAutomationPermissionWithinCeiling({
     store,
     bot,
     agentId,
     on: patch.on ?? current.on,
     enabled: patch.enabled ?? current.enabled,
-    imessageConnected
+    imessageConnected,
+    requested: automationExplicitPermissionMode(nextSetup, agentId)
   })
-  if (permissionModeExceedsCeiling(requested, ceiling)) {
-    throw new Error(AUTOMATION_WIDER_THAN_BOT_ERROR)
-  }
 }

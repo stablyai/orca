@@ -25,10 +25,32 @@ function normalize(context?: BotExternalReachContext): NormalizedExternalReach {
 export class BotExternalReachTracker {
   private readonly lastSynced = new Map<string, NormalizedExternalReach>()
   private readonly pendingGains = new Map<string, PendingGainCounts>()
+  private readonly unreconciledGains = new Map<string, Set<BotExternalReachReason>>()
 
   /** Records a newly created bot's initial out-of-record reach state. */
   seed(botId: string, context?: BotExternalReachContext): void {
     this.lastSynced.set(botId, normalize(context))
+  }
+
+  /** Marks or clears an in-flight / unreconciled out-of-record reach gain before sync runs. */
+  setPending(botId: string, source: BotExternalReachReason, pending: boolean): void {
+    if (source !== 'automation' && source !== 'connector') {
+      return
+    }
+    if (pending) {
+      const set = this.unreconciledGains.get(botId) ?? new Set<BotExternalReachReason>()
+      set.add(source)
+      this.unreconciledGains.set(botId, set)
+      return
+    }
+    const set = this.unreconciledGains.get(botId)
+    if (!set) {
+      return
+    }
+    set.delete(source)
+    if (set.size === 0) {
+      this.unreconciledGains.delete(botId)
+    }
   }
 
   /** Marks an out-of-record reach gain at enqueue time before waiting on the controller queue. */
@@ -65,6 +87,9 @@ export class BotExternalReachTracker {
     const live = normalize(liveContext)
     const previousContext = this.lastSynced.get(botId) ?? this.withoutPending(botId, live)
     this.consumeGain(botId, gained)
+    if (gained) {
+      this.setPending(botId, gained, false)
+    }
     const nextContext = this.withoutPending(botId, live)
     this.lastSynced.set(botId, nextContext)
     return { previousContext, nextContext }
@@ -85,16 +110,20 @@ export class BotExternalReachTracker {
   forget(botId: string): void {
     this.lastSynced.delete(botId)
     this.pendingGains.delete(botId)
+    this.unreconciledGains.delete(botId)
   }
 
   private withoutPending(botId: string, live: NormalizedExternalReach): NormalizedExternalReach {
     const counts = this.pendingGains.get(botId)
-    if (!counts) {
+    const unreconciled = this.unreconciledGains.get(botId)
+    if (!counts && !unreconciled) {
       return live
     }
+    const hideAutomation = (counts?.automation ?? 0) > 0 || unreconciled?.has('automation') === true
+    const hideConnector = (counts?.connector ?? 0) > 0 || unreconciled?.has('connector') === true
     return {
-      hasExternalAutomations: counts.automation > 0 ? false : live.hasExternalAutomations,
-      imessageConnected: counts.connector > 0 ? false : live.imessageConnected
+      hasExternalAutomations: hideAutomation ? false : live.hasExternalAutomations,
+      imessageConnected: hideConnector ? false : live.imessageConnected
     }
   }
 }

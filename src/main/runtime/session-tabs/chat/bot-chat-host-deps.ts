@@ -1,3 +1,4 @@
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
@@ -7,7 +8,9 @@ import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtim
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
 import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
+import { requiredAutomationChatPermissionMode } from '../../../bots/runs/bot-automation-chat-permission'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -46,6 +49,17 @@ export function botChatHostDeps(
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+    requiredQueuedAutomationPermission: (sessionId: string, body: AgentJournalMessageItem) =>
+      requiredAutomationChatPermissionMode(
+        {
+          getSettings: () => store().getSettings(),
+          listBots: () => bots.records.list(),
+          listAutomations: () => store().listAutomations(),
+          getRecord: (id) => getStructuredAgentSessionHost()?.deps.store.getRecord(id) ?? null
+        },
+        sessionId,
+        body
+      ),
     chatPaused: (sessionId: string, founding?: AgentSessionConversationView) =>
       chatPaused(host.service, sessionId, founding),
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,

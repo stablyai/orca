@@ -416,15 +416,47 @@ export function applyExternalReachPolicy(bot: Bot, policy: ExternalReachAutoDown
   }
 }
 
+function mapModeWithinCeiling(
+  agent: string,
+  ceiling: AgentChatPermissionChoice,
+  modes: readonly AgentChatPermissionMode[] | null | undefined
+): AgentChatPermissionMode | null {
+  if (isAgentChatPermissionMode(ceiling)) {
+    const mapped = newChatPermissionMode(agent, ceiling, modes)
+    if (
+      mapped &&
+      isAgentChatPermissionMode(mapped) &&
+      !permissionModeExceedsCeiling(mapped, ceiling)
+    ) {
+      return mapped
+    }
+  }
+  const safeMode = resolveSafeApprovalPermissionMode(agent, modes)
+  return safeMode && !permissionModeExceedsCeiling(safeMode, ceiling) ? safeMode : null
+}
+
 function resolveAutomationRunCeiling(input: {
   bot: Pick<Bot, 'agent' | 'permissionMode'>
+  ceilingBot?: Pick<Bot, 'agent' | 'permissionMode'>
   explicitPermissionMode?: AgentChatPermissionChoice
   settings?: NewChatPermissionSettings | null
   declaredModes?: readonly AgentChatPermissionMode[] | null
+  ceilingDeclaredModes?: readonly AgentChatPermissionMode[] | null
 }): AgentChatPermissionChoice | null {
-  const { bot, explicitPermissionMode, settings, declaredModes } = input
+  const { bot, ceilingBot, explicitPermissionMode, settings, declaredModes, ceilingDeclaredModes } =
+    input
   const modes = effectiveDeclaredModes(bot.agent, settings, declaredModes)
-  const botEffective = resolveEffectiveBotPermissionMode(bot, settings, modes)
+  let botEffective = resolveEffectiveBotPermissionMode(bot, settings, modes)
+  if (ceilingBot && ceilingBot.agent !== bot.agent) {
+    const originModes = effectiveDeclaredModes(ceilingBot.agent, settings, ceilingDeclaredModes)
+    const originCeiling = resolveEffectiveBotPermissionMode(ceilingBot, settings, originModes)
+    if (
+      originCeiling !== null &&
+      (botEffective === null || permissionModeExceedsCeiling(botEffective, originCeiling))
+    ) {
+      botEffective = mapModeWithinCeiling(bot.agent, originCeiling, modes) ?? originCeiling
+    }
+  }
   if (explicitPermissionMode === undefined) {
     return botEffective
   }
@@ -439,13 +471,14 @@ function resolveAutomationRunCeiling(input: {
 
 /**
  * Resolves the starting permission mode for a bot run or automation:
- * - Never wider than the bot's own effective permission mode (even if an automation saved a wider mode).
+ * - Never wider than the bot's own effective permission mode (including across cross-agent `agentSetup`).
  * - Honors a narrower explicit automation-level permission mode (e.g. `ask` on a Full-access bot).
  * - Does not silently override pre-existing Full-access bots on upgrade; newly externally-facing bots
  *   are switched to `ask` on the bot record itself when they gain external reach.
  */
 export function resolveBotAutomationPermissionMode(input: {
   bot: Pick<Bot, 'agent' | 'permissionMode'>
+  ceilingBot?: Pick<Bot, 'agent' | 'permissionMode'>
   automation?: Pick<
     Automation,
     'launchPreferences' | 'launchSetup' | 'agentArgs' | 'extraAgentArgs'
@@ -453,21 +486,29 @@ export function resolveBotAutomationPermissionMode(input: {
   explicitPermissionMode?: AgentChatPermissionChoice
   settings?: NewChatPermissionSettings | null
   declaredModes?: readonly AgentChatPermissionMode[] | null
+  ceilingDeclaredModes?: readonly AgentChatPermissionMode[] | null
 }): AgentChatPermissionChoice | undefined {
-  const { bot, automation, settings, declaredModes } = input
+  const { bot, ceilingBot, automation, settings, declaredModes, ceilingDeclaredModes } = input
   const modes = effectiveDeclaredModes(bot.agent, settings, declaredModes)
   const explicit =
     input.explicitPermissionMode ??
     (automation ? automationExplicitPermissionMode(automation, bot.agent) : undefined)
-  if (explicit !== undefined) {
-    return (
-      resolveAutomationRunCeiling({
-        bot,
-        explicitPermissionMode: explicit,
-        settings,
-        declaredModes: modes
-      }) ?? undefined
-    )
+  if (explicit !== undefined || (ceilingBot && ceilingBot.agent !== bot.agent)) {
+    const resolved = resolveAutomationRunCeiling({
+      bot,
+      ceilingBot,
+      explicitPermissionMode: explicit,
+      settings,
+      declaredModes: modes,
+      ceilingDeclaredModes
+    })
+    if (explicit !== undefined) {
+      return resolved ?? undefined
+    }
+    const runDefault = resolveEffectiveBotPermissionMode(bot, settings, modes)
+    if (resolved && runDefault && permissionModeExceedsCeiling(runDefault, resolved)) {
+      return resolved
+    }
   }
   if (!bot.permissionMode) {
     return undefined
@@ -517,19 +558,5 @@ export function resolveExistingChatAutomationPermission(input: {
   if (currentMode === null || !permissionModeExceedsCeiling(currentMode, runCeiling)) {
     return null
   }
-  if (isAgentChatPermissionMode(runCeiling)) {
-    const mapped = newChatPermissionMode(input.chatAgent, runCeiling, chatModes)
-    if (
-      mapped &&
-      isAgentChatPermissionMode(mapped) &&
-      !permissionModeExceedsCeiling(mapped, runCeiling)
-    ) {
-      return mapped
-    }
-  }
-  const safeMode = resolveSafeApprovalPermissionMode(input.chatAgent, chatModes)
-  if (safeMode && !permissionModeExceedsCeiling(safeMode, runCeiling)) {
-    return safeMode
-  }
-  return 'unsupported'
+  return mapModeWithinCeiling(input.chatAgent, runCeiling, chatModes) ?? 'unsupported'
 }

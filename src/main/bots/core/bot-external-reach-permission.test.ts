@@ -632,5 +632,295 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
         explicitPermissionMode: editedLegacy.launchPreferences?.permissionMode
       })
     ).toBe('ask')
+
+    // Cross-agent agentSetup on an Ask bot cannot widen to full-access or pick a no-approval agent.
+    await expect(
+      automationController.create({
+        name: 'Cross-agent escalation',
+        prompt: 'Run shell',
+        agentId: 'codex',
+        bot: {
+          botId: 'bot-ask',
+          runsIn: 'new',
+          resultsTo: 'chat',
+          agentSetup: { agent: 'codex' }
+        },
+        launchSetupPatch: { choices: { permissionMode: 'full-access' } },
+        rrule: 'FREQ=DAILY',
+        dtstart: 1
+      })
+    ).rejects.toThrow(/wider than its bot/i)
+    await expect(
+      automationController.create({
+        name: 'No-approval cross-agent',
+        prompt: 'Run shell',
+        agentId: 'pi',
+        bot: {
+          botId: 'bot-ask',
+          runsIn: 'new',
+          resultsTo: 'chat',
+          agentSetup: { agent: 'pi' }
+        },
+        rrule: 'FREQ=DAILY',
+        dtstart: 1
+      })
+    ).rejects.toThrow(/wider than its bot/i)
+    expect(
+      resolveBotPermissionMode(
+        { agentPermissionDefault: 'full-access', agentPermissionOverrides: { claude: 'ask' } },
+        { agent: 'codex', permissionMode: undefined },
+        { ceilingAgent: 'claude' }
+      )
+    ).toBe('ask')
+  })
+
+  it('preserves pending external-automation downgrade across concurrent bot update during flush (CWE-362) and flush failure + creationKey retry (CWE-841)', async () => {
+    const { RuntimeAutomationController } =
+      await import('../../runtime/integrations/automations/runtime-automation-controller')
+    const { createAutomation, updateAutomation } =
+      await import('../../persistence/scheduling-automations/automation-definition-operations')
+    const botRace = makeTestBot({ id: 'bot-race', agent: 'claude', permissionMode: 'full-access' })
+    const botRetry = makeTestBot({
+      id: 'bot-retry',
+      agent: 'claude',
+      permissionMode: 'full-access'
+    })
+    const state: PersistedState = {
+      ...getDefaultPersistedState('/tmp'),
+      bots: [botRace, botRetry],
+      automations: []
+    }
+    const flushGate = Promise.withResolvers<void>()
+    let flushMode: 'hold' | 'fail-once' | 'pass' = 'hold'
+    const ops = {
+      state,
+      storageAuthority: 'desktop' as const,
+      flush: () => {},
+      recordCreated: () => {}
+    }
+    const store = partialRuntimeStore({
+      getSettings: () => ({ agentPermissionDefault: 'full-access' }),
+      getBots: () => state.bots ?? [],
+      getBotsIncludingPending: () => state.bots ?? [],
+      saveBot: (...bots: Bot[]) => {
+        state.bots = (state.bots ?? []).map(
+          (entry) => bots.find((candidate) => candidate.id === entry.id) ?? entry
+        )
+      },
+      listAutomations: () => state.automations ?? [],
+      createAutomation: (input, options) => createAutomation(ops, input, options),
+      updateAutomation: (id, updates, options) => updateAutomation(ops, id, updates, options),
+      flushPendingOrThrowAsync: async () => {
+        if (flushMode === 'hold') {
+          await flushGate.promise
+        } else if (flushMode === 'fail-once') {
+          flushMode = 'pass'
+          throw new Error('disk flush failed')
+        }
+      },
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: () => null,
+      removeBot: () => false,
+      getProjectGroups: () => [],
+      createProjectGroup: () => {
+        throw new Error('unused')
+      }
+    })
+    const botController = new BotController({
+      getStore: () => store,
+      notifyBotsWritten: vi.fn(),
+      createFolderWorkspace: vi.fn(),
+      deleteFolderWorkspace: vi.fn(),
+      deleteBotAutomations: vi.fn(),
+      externalReachContext: (botId) => ({
+        hasExternalAutomations: (state.automations ?? []).some(
+          (entry) => entry.enabled && entry.bot?.botId === botId && (entry.on?.length ?? 0) > 0
+        ),
+        imessageConnected: false
+      }),
+      botsRoot: () => '/nonexistent-bots-root',
+      slackIconsRoot: () => '/nonexistent-slack-icons',
+      shareRolesFile: () => '/nonexistent-share-roles.json',
+      filesystem: { ...localBotHomeFilesystem, readText: async () => null }
+    })
+    const automationController = new RuntimeAutomationController(store, {
+      showRepo: async () => {
+        throw new Error('unused')
+      },
+      showManagedWorktree: async () => {
+        throw new Error('unused')
+      }
+    })
+    automationController.webhooks.set({
+      advertised: () => true,
+      signedOut: () => false,
+      settle: async ({ next }) => ({ on: [...next], operationId: undefined }),
+      saved: () => {},
+      abandoned: () => {}
+    })
+    automationController.onBotExternalAutomationPending = (botId, pending) => {
+      botController.setPendingExternalReach(botId, 'automation', pending)
+    }
+    automationController.onBotExternalAutomationChanged = async (botId, transition) => {
+      await botController.syncExternalReach(
+        botId,
+        transition === 'gained' ? { gained: 'automation' } : {}
+      )
+    }
+
+    // CWE-362: concurrent bot update runs while create flush is held.
+    const creating = automationController.create({
+      name: 'Race hook',
+      prompt: 'Read hook',
+      agentId: 'claude',
+      bot: { botId: 'bot-race', runsIn: 'new', resultsTo: 'chat' },
+      on: [{ id: 'wh-wh_0000000000000011', source: 'webhook', event: 'call', rev: 1 }],
+      rrule: 'FREQ=DAILY',
+      dtstart: 1
+    })
+    await vi.waitFor(() => expect(state.automations?.length).toBe(1))
+    await botController.update('bot-race', { name: 'Renamed During Flush' })
+    flushGate.resolve()
+    await creating
+    const racedBot = state.bots?.find((entry) => entry.id === 'bot-race')
+    expect(racedBot?.permissionMode).toBe('ask')
+    expect(racedBot?.externalReachAutoDowngradeNotice?.reason).toBe('automation')
+
+    // CWE-841: first flush rejects leaving automation in memory; idempotent creationKey retry still downgrades.
+    flushMode = 'fail-once'
+    const retryInput = {
+      creationKey: 'ext-retry-key',
+      name: 'Retry hook',
+      prompt: 'Read hook',
+      agentId: 'claude' as const,
+      bot: { botId: 'bot-retry', runsIn: 'new' as const, resultsTo: 'chat' as const },
+      on: [
+        { id: 'wh-wh_0000000000000012', source: 'webhook' as const, event: 'call' as const, rev: 1 }
+      ],
+      rrule: 'FREQ=DAILY',
+      dtstart: 1
+    }
+    await expect(automationController.create(retryInput)).rejects.toThrow('disk flush failed')
+    await automationController.create(retryInput)
+    const retriedBot = state.bots?.find((entry) => entry.id === 'bot-retry')
+    expect(retriedBot?.permissionMode).toBe('ask')
+    expect(retriedBot?.externalReachAutoDowngradeNotice?.reason).toBe('automation')
+  })
+
+  it('reconciles external reach if delete fails after removing automations (CWE-613) and retries failed auto-downgrade Home syncs (CWE-693)', async () => {
+    // CWE-613: delete fails after deleteBotAutomations removes the last external automation -> clears opt-in.
+    let saved = makeTestBot({
+      id: 'bot-del',
+      agent: 'claude',
+      permissionMode: 'full-access',
+      allowExternalFullAccess: true
+    })
+    let hasExternalAuto = true
+    const delStore = partialRuntimeStore({
+      getSettings: () => ({ agentPermissionDefault: 'full-access' }),
+      getBots: () => [saved],
+      getBotsIncludingPending: () => [saved],
+      saveBot: (...bots: Bot[]) => {
+        const next = bots.find((entry) => entry.id === saved.id)
+        if (next) {
+          saved = next
+        }
+      },
+      removeBot: () => false,
+      getProjectGroups: () => [],
+      createProjectGroup: () => {
+        throw new Error('unused')
+      },
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: () => null,
+      flushPendingOrThrowAsync: async () => {}
+    })
+    const delController = new BotController({
+      getStore: () => delStore,
+      notifyBotsWritten: vi.fn(),
+      createFolderWorkspace: vi.fn(),
+      deleteFolderWorkspace: vi.fn(),
+      deleteBotAutomations: async () => {
+        hasExternalAuto = false
+      },
+      leaveBotGroups: async () => {
+        throw new Error('group leave failed')
+      },
+      externalReachContext: () => ({
+        hasExternalAutomations: hasExternalAuto,
+        imessageConnected: false
+      }),
+      botsRoot: () => '/nonexistent-bots-root',
+      slackIconsRoot: () => '/nonexistent-slack-icons',
+      shareRolesFile: () => '/nonexistent-share-roles.json',
+      filesystem: { ...localBotHomeFilesystem, readText: async () => null }
+    })
+    await expect(delController.delete({ botId: 'bot-del', deleteFolder: false })).rejects.toThrow(
+      'group leave failed'
+    )
+    expect(saved.allowExternalFullAccess).toBeUndefined()
+    const afterReconnect = await delController.update('bot-del', { google: true })
+    expect(afterReconnect.permissionMode).toBe('ask')
+
+    // CWE-693: failed Home permission sync on auto-downgrade is tracked and retried on subsequent pass.
+    const {
+      hasPendingBotHomePermissionSync,
+      syncBotHomePermission,
+      syncDefaultBotHomePermissions
+    } = await import('../workspaces/bot-home-permission-sync')
+    const homeRecord = {
+      provider: 'claude',
+      permissionMode: 'full-access',
+      lease: { runtimeFence: 1 }
+    }
+    let failSetOption = true
+    const hostOverride = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => (id === 'home-retry' ? homeRecord : null)
+        }
+      },
+      mutations: {
+        setOption: async (_caller: { callerKey: string }, params: { value: string }) => {
+          if (failSetOption) {
+            return { ok: false as const }
+          }
+          homeRecord.permissionMode = params.value
+          return { ok: true as const }
+        }
+      }
+    }
+    const downgradedBot = makeTestBot({
+      id: 'bot-home-retry',
+      agent: 'claude',
+      permissionMode: 'ask',
+      chatSessionId: 'home-retry'
+    })
+    const rt: Parameters<typeof syncBotHomePermission>[0] = {
+      parts: {
+        bots: {
+          records: {
+            list: () => [downgradedBot],
+            setHomePermissionFollowed: async () => {}
+          }
+        },
+        host: {
+          requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+        },
+        orchestration: { getExistingOrchestrationDbForReceipts: () => null },
+        chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+      }
+    }
+    await syncBotHomePermission(rt, downgradedBot.id, { retryOnFailure: true, hostOverride })
+    expect(homeRecord.permissionMode).toBe('full-access')
+    expect(hasPendingBotHomePermissionSync(downgradedBot.id)).toBe(true)
+
+    failSetOption = false
+    await syncDefaultBotHomePermissions(rt, { hostOverride })
+    expect(homeRecord.permissionMode).toBe('ask')
+    expect(hasPendingBotHomePermissionSync(downgradedBot.id)).toBe(false)
   })
 })

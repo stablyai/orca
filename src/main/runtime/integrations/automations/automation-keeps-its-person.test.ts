@@ -28,7 +28,8 @@ async function edited(from: AutomationBotTarget, bot: AutomationBotTarget) {
   const lookups = {
     webhooks: { hearing: (one: unknown) => one },
     botChat: async () => null,
-    placeRefs: () => ({})
+    placeRefs: () => ({}),
+    botHasOtherExternalReach: () => false
   } as unknown as Parameters<typeof patchBotAutomationUpdate>[0]
   await patchBotAutomationUpdate(lookups, store, current, { bot }, patch)
   return patch.bot

@@ -13,7 +13,6 @@ import {
   botRunAdmission,
   type BotRunFields
 } from '../runs/bot-run-message-body'
-import type { BotChatHost } from './bot-chat-session'
 
 export { botMessageBody, type BotRunFields } from '../runs/bot-run-message-body'
 
@@ -30,9 +29,17 @@ export type Delivered = {
   fingerprint: string
 }
 
+type DeliverStoreHost = {
+  deps: {
+    store: {
+      requireWritableRecord(sessionId: string): { lease: { runtimeFence: number } }
+    }
+  }
+}
+
 /** Sends one bot chat turn into `sessionId`, as the sender `from` names. */
 export const deliver = async (
-  host: Pick<BotChatHost, 'deps'>,
+  host: DeliverStoreHost,
   /** Sends the turn; the lock is released once it is admitted. */
   turnHost: StructuredAgentTurnHost,
   botId: string,
@@ -64,7 +71,14 @@ export const deliver = async (
       expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
       delivery: 'queue',
       // Asked again once a mutation queued ahead of it lets the send run.
-      ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {}),
+      ...(run?.beforeDelivery || run?.beforeDispatch
+        ? {
+            beforeRun: async () => {
+              assertBotRunWanted(run)
+              await run.beforeDispatch?.()
+            }
+          }
+        : {}),
       ...botRunAdmission(run, () => assertBotRunWanted(run), sessionId, operationId, body)
     }
   })

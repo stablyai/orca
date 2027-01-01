@@ -261,6 +261,7 @@ export function runtimeBotAutomationSessions(
         ...(permission?.explicitPermissionMode !== undefined
           ? { explicitPermissionMode: permission.explicitPermissionMode }
           : {}),
+        ...(permission?.ceilingAgent ? { ceilingAgent: permission.ceilingAgent } : {}),
         sessionId,
         ...options
       }),

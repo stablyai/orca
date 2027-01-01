@@ -620,5 +620,104 @@ describe('bot automation permission ceiling on existing-chat destinations', () =
     expect(setOptionCalls).toEqual([
       { sessionId: 'side-chat', key: 'permissionMode', value: 'ask' }
     ])
+
+    // Queued delivery re-enforces permission before dispatch: deliver invokes beforeDispatch inside
+    // beforeRun, and requiredQueuedAutomationPermission detects when a chat widened while queued.
+    const { deliver } = await import('../bots/chats/bot-chat-delivery')
+    const { requiredAutomationChatPermissionMode } =
+      await import('../bots/runs/bot-automation-chat-permission')
+    let chatPerm = 'ask'
+    const dispatchLog: string[] = []
+    await deliver(
+      {
+        deps: {
+          store: {
+            requireWritableRecord: () => ({ lease: { runtimeFence: 1 } })
+          }
+        }
+      },
+      {
+        send: async (_caller, params) => {
+          chatPerm = 'full-access'
+          await params.beforeRun?.()
+          dispatchLog.push(`sent:${chatPerm}`)
+          return {
+            ok: true,
+            replayed: false,
+            fence: 1,
+            cursor: { epoch: 'e1', sequence: 1 },
+            value: {
+              clientMessageId: 'm-q',
+              queued: { messageId: 'm-q', position: 0, state: 'waiting' }
+            }
+          }
+        },
+        waitForSendSettlement: async () => undefined
+      },
+      askBot.id,
+      'side-chat',
+      'queued run',
+      undefined,
+      {
+        messageId: 'm-q',
+        beforeDispatch: async () => {
+          dispatchLog.push(`recheck:${chatPerm}`)
+          chatPerm = 'ask'
+        }
+      }
+    )
+    expect(dispatchLog).toEqual(['recheck:full-access', 'sent:ask'])
+
+    const autoRunBody = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'run' }],
+      origin: 'automation-run' as const,
+      automationRun: {
+        runId: 'r1',
+        automation: { id: 'a1', name: 'Watch' },
+        trigger: 'event' as const,
+        instructionsLength: 3
+      }
+    }
+    expect(
+      requiredAutomationChatPermissionMode(
+        {
+          getSettings: () => ({ agentPermissionDefault: 'full-access' }),
+          listBots: () => [askBot],
+          listAutomations: () => [],
+          getRecord: () => ({ provider: 'claude', permissionMode: 'full-access' })
+        },
+        'side-chat',
+        autoRunBody,
+        askBot.id
+      )
+    ).toEqual({ botId: askBot.id, mode: 'ask' })
+    expect(
+      requiredAutomationChatPermissionMode(
+        {
+          getSettings: () => ({ agentPermissionDefault: 'full-access' }),
+          listBots: () => [askBot],
+          listAutomations: () => [],
+          getRecord: () => ({ provider: 'pi', permissionMode: 'full-access' })
+        },
+        'side-chat',
+        autoRunBody,
+        askBot.id
+      )
+    ).toEqual({ botId: askBot.id, mode: 'unsupported' })
+    expect(
+      requiredAutomationChatPermissionMode(
+        {
+          getSettings: () => ({ agentPermissionDefault: 'full-access' }),
+          listBots: () => [legacyFullAccessBot],
+          listAutomations: () => [],
+          getRecord: () => ({ provider: 'claude', permissionMode: 'full-access' })
+        },
+        'side-chat',
+        autoRunBody,
+        legacyFullAccessBot.id
+      )
+    ).toBeNull()
   })
 })

@@ -9,6 +9,8 @@ import { resolveBotAutomationPermissionMode } from '#shared/bots/permissions/bot
 
 type ResolveBotPermissionOptions = {
   explicitPermissionMode?: AgentChatPermissionChoice
+  /** Original bot agent when a cross-agent `agentSetup` overrides `bot.agent` for an automation run. */
+  ceilingAgent?: Bot['agent']
 }
 
 export function botDeclaredPermissionModes(
@@ -24,10 +26,19 @@ export function resolveBotPermissionMode(
   bot: Pick<Bot, 'agent' | 'permissionMode'>,
   options?: ResolveBotPermissionOptions
 ): string | undefined {
+  const ceilingAgent = options?.ceilingAgent
+  const ceilingBot =
+    ceilingAgent && ceilingAgent !== bot.agent
+      ? { agent: ceilingAgent, permissionMode: bot.permissionMode }
+      : undefined
   return resolveBotAutomationPermissionMode({
     bot,
+    ceilingBot,
     settings,
     declaredModes: botDeclaredPermissionModes(settings, bot.agent),
+    ceilingDeclaredModes: ceilingBot
+      ? botDeclaredPermissionModes(settings, ceilingBot.agent)
+      : undefined,
     explicitPermissionMode: options?.explicitPermissionMode
   })
 }

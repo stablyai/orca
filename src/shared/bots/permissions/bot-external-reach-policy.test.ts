@@ -730,6 +730,20 @@ describe('P3 bot automation permission ceiling (new conversations and existing c
       })
     ).toBe('ask')
 
+    // Cross-agent agentSetup (e.g. codex run on a claude bot inheriting ask) never widens past the bot's ceiling.
+    const claudeInheritedAsk = unpinnedBot({ agent: 'claude' })
+    const codexOverrideRun = unpinnedBot({ agent: 'codex' })
+    expect(
+      resolveBotAutomationPermissionMode({
+        bot: codexOverrideRun,
+        ceilingBot: claudeInheritedAsk,
+        settings: {
+          agentPermissionDefault: 'full-access',
+          agentPermissionOverrides: { claude: 'ask' }
+        }
+      })
+    ).toBe('ask')
+
     // Argument-backed Ask choice overrides stale Full-access launchPreferences and works argument-only too.
     expect(
       resolveBotAutomationPermissionMode({

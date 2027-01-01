@@ -21,6 +21,8 @@ export type AutomationBotRunTarget = {
   ok: true
   cwd: string
   bot: Bot
+  /** Original `bot.agent` when a cross-agent `agentSetup` overrode `bot.agent` for this run. */
+  sourceBotAgent?: Bot['agent']
   /** The bot's folder as a workspace key, which run history records. */
   workspaceId: string
   runsIn: AutomationBotTarget['runsIn']
@@ -63,6 +65,7 @@ export function resolveBotAutomationRunTarget(
     cwd: folder.folderPath,
     // The run starts on the automation's own setup when it has one; the bot's identity stays.
     bot: setup.own ? botOnSetup(bot, setup) : bot,
+    ...(setup.own && setup.agent !== bot.agent ? { sourceBotAgent: bot.agent } : {}),
     workspaceId: folderWorkspaceKey(folder.id),
     runsIn: target.runsIn
   }

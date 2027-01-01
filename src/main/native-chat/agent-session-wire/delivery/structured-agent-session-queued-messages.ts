@@ -33,6 +33,11 @@ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session
 
 type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Runs in-lock before claiming a waiting queued card; throws to refuse dispatch of that card. */
+  prepareQueuedMessage?: (
+    sessionId: string,
+    card: { messageId: string; body: AgentJournalMessageItem }
+  ) => Promise<void>
   chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -146,6 +151,19 @@ export class StructuredAgentSessionQueuedMessageDrain {
     const mailWaits =
       (await hasQueuedAgentMail(journal.queuedMessages)) &&
       (await this.deps.agentMailWaits?.(sessionId, () => this.schedule(sessionId)))
+    if (this.deps.prepareQueuedMessage) {
+      const nextCard = (await journal.queuedMessages.list()).find(
+        (card) => card.state === 'waiting'
+      )
+      if (nextCard) {
+        try {
+          await this.deps.prepareQueuedMessage(sessionId, nextCard)
+        } catch (error) {
+          await settleRefusedQueuedCard(journal.queuedMessages, nextCard.messageId, error)
+          throw error
+        }
+      }
+    }
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
     let refused: { error: unknown; command: boolean } | undefined
     const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed

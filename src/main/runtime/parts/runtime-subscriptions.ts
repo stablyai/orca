@@ -49,6 +49,9 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   }
   parts.commands.automationController.botHasOtherExternalReach = (botId) =>
     parts.bots.imessageHost?.connectedBotId() === botId
+  parts.commands.automationController.onBotExternalAutomationPending = (botId, pending) => {
+    parts.bots.records.setPendingExternalReach(botId, 'automation', pending)
+  }
   parts.commands.automationController.onBotExternalAutomationChanged = async (
     botId,
     transition

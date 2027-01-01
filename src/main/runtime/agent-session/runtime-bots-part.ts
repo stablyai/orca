@@ -124,7 +124,9 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       imessageBotId: () => this.imessageHost?.connectedBotId() ?? null,
       permissionChanged: (botId) =>
         void import('../../bots/workspaces/bot-home-permission-sync')
-          .then(({ syncBotHomePermission }) => syncBotHomePermission(host.service, botId))
+          .then(({ syncBotHomePermission }) =>
+            syncBotHomePermission(host.service, botId, { retryOnFailure: true })
+          )
           .catch((error: unknown) =>
             console.warn('[bots] could not sync auto-downgraded permission to Home chats', error)
           ),

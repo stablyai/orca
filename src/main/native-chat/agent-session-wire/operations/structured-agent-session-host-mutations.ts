@@ -60,6 +60,7 @@ import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
 import { confirmIdleStructuredAgentSessionOption } from '../options/structured-agent-session-idle-option'
 import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
+import { enforceQueuedAutomationPermissionInLock } from './structured-agent-session-automation-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
 export function sendStructuredAgentSessionTurn(
@@ -96,6 +97,14 @@ export function sendStructuredAgentSessionTurn(
           const blocked = await beforeSend(context, record, params, caller.callerKey)
           if (blocked) {
             return blocked
+          }
+          const permission = await enforceQueuedAutomationPermissionInLock(
+            context,
+            ctx.sessionId,
+            params.body
+          )
+          if (!permission.ok) {
+            return permission
           }
           if (params.userSend && !params.body.command) {
             rememberNativeChatPrompt(
