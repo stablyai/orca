@@ -475,7 +475,8 @@
         "failed": "無法儲存新的側邊欄設定。請再試一次。",
         "laterTitle": "隨時可以試用討論串檢視"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "app": {
     "saving": {

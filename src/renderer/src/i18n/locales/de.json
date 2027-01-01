@@ -478,7 +478,8 @@
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
         "laterTitle": "Threads-Ansicht jederzeit testen"
       }
-    }
+    },
+    "agentElsewhere": "in {{workspace}}"
   },
   "app": {
     "saving": {
