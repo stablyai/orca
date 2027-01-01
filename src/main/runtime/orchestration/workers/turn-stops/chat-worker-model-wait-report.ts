@@ -78,7 +78,8 @@ export function nextChatWorkerWaitCheck(
   suppressed: boolean
 ): number {
   if (suppressed) {
-    return BACKGROUND_COMMAND_WAIT_MS - waitedMs
+    // Poll for completion so the next check can restart silence at the actual end.
+    return Math.min(WORKER_MODEL_WAIT_MS, BACKGROUND_COMMAND_WAIT_MS - waitedMs)
   }
   const untilFollowup = WORKER_MODEL_WAIT_FOLLOWUP_MS - waitedMs
   return !toolName &&
