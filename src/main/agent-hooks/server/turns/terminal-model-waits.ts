@@ -32,6 +32,8 @@ export type TerminalModelWait = {
 }
 
 const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
+/** A timer this late means the computer slept, and the agent with it. */
+const SLEPT_TIMER_LATE_MS = 60_000
 
 type PaneModelWait = {
   paneKey: string
@@ -202,13 +204,7 @@ export class TerminalModelWaits {
     this.waits.set(toPaneKey, wait)
     this.timers.move(from, toPaneKey)
     // A wait whose timer already fired (its screen look still running) needs one at its new key.
-    this.timers.deferUnlessPending(
-      toPaneKey,
-      wait.since + TERMINAL_MODEL_WAIT_MS - Date.now(),
-      (key) => {
-        void this.elapsed(key)
-      }
-    )
+    this.lookIn(toPaneKey, wait.since + TERMINAL_MODEL_WAIT_MS - Date.now())
   }
 
   // A pane's row cleared mid-turn (a tmux republish) keeps its wait; its timer drops one at rest.
@@ -242,16 +238,20 @@ export class TerminalModelWaits {
       turnKey: `${paneKey}:${at}`
     }
     this.waits.set(paneKey, wait)
-    const delayMs = at + TERMINAL_MODEL_WAIT_MS - Date.now()
+    this.lookIn(paneKey, at + TERMINAL_MODEL_WAIT_MS - Date.now(), reschedule)
+    return wait
+  }
+
+  private lookIn(paneKey: string, delayMs: number, reschedule = false): void {
+    const dueAt = Date.now() + Math.max(0, delayMs)
     const run = (key: string) => {
-      void this.elapsed(key)
+      void this.elapsed(key, Date.now() - dueAt > SLEPT_TIMER_LATE_MS)
     }
     if (reschedule) {
       this.timers.defer(paneKey, delayMs, run)
     } else {
       this.timers.deferUnlessPending(paneKey, delayMs, run)
     }
-    return wait
   }
 
   private end(paneKey: string): void {
@@ -260,15 +260,16 @@ export class TerminalModelWaits {
     this.timers.cancel(paneKey)
   }
 
-  private async elapsed(paneKey: string): Promise<void> {
+  private async elapsed(paneKey: string, slept: boolean): Promise<void> {
     const wait = this.waits.get(paneKey)
     if (!wait) {
       return
     }
-    const rearm = (delayMs: number) =>
-      this.timers.deferUnlessPending(paneKey, delayMs, (key) => {
-        void this.elapsed(key)
-      })
+    const rearm = (delayMs: number) => this.lookIn(paneKey, delayMs)
+    // A stretch already reported keeps its start, so that it isn't reported again.
+    if (slept && !wait.clearStall) {
+      wait.since = Date.now()
+    }
     const remaining = wait.since + TERMINAL_MODEL_WAIT_MS - Date.now()
     if (remaining > 0) {
       rearm(remaining)

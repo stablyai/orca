@@ -2,6 +2,7 @@ import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-sess
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { codexCollabRowAgentIds } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { awakeNow } from '../../../../power/awake-clock'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
@@ -50,7 +51,8 @@ export class ChatWorkerModelWait {
     private readonly deps: ChatWorkerModelWaitDeps,
     private readonly journal: ChatModelWaitJournal = hostJournal,
     private readonly setTimer: Timer = unrefTimer,
-    private readonly now: () => number = Date.now
+    /** Silence counts only while the computer is awake: no agent shows activity while it sleeps. */
+    private readonly now: () => number = awakeNow
   ) {}
 
   /** A chat's working edge starts its watch, if a worker Dispatch is open on it; an idle edge ends
@@ -308,7 +310,8 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
+    // A wall-clock time, which the awake clock falls behind with every sleep.
+    const sleepEnd = (this.deps.chatSleepingUntil?.(sessionId) ?? 0) - (Date.now() - this.now())
     if (sleepEnd > watch.activityAt) {
       watch.activityAt = Math.min(sleepEnd, this.now())
       clearChatWorkerModelWaitStalls(watch)
