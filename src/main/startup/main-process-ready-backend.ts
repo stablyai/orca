@@ -219,7 +219,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(
     backendCheckpoints,
-    () => recovery.deferRestart() || backend.getConnectionState().phase === 'stopped'
+    () => recovery.deferRestart() || backend.hasGivenUp()
   )
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([

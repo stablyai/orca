@@ -24,6 +24,7 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../../components/bottom-drawer/sheet-top-fade'
 import { smartWorkspaceSourceDrawerStylesSheet } from './smart-workspace-source-drawer-styles'
 import { TextField } from '../../../components/composer-input/TextField'
 import { SmartSourceModeIcon } from './SmartSourceModeIcon'
@@ -334,6 +335,7 @@ export function SmartWorkspaceSourceDrawer({
             <Text style={styles.errorNotice}>{error}</Text>
           ) : null}
 
+          <SheetTopFade list={list} />
           <FlatList
             ref={list}
             data={rows}

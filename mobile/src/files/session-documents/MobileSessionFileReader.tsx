@@ -2,6 +2,7 @@ import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MessageSquare, Send } from 'lucide-react-native'
 import {
   buildPlainMobileDiffSyntaxLines,
@@ -44,6 +45,7 @@ import { MobileLoadErrorState, MobileStateView } from '../../components/feedback
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { LoadedContent } from '../../components/motion/LoadedContent'
+import { ListOverKeyboard } from '../../components/motion/ListOverKeyboard'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
@@ -56,6 +58,8 @@ type FileReaderProps = {
   diffCommentActions?: DiffCommentActions
   // Where an unsaved note waits through leaving the file and the app being killed.
   noteDraftKey?: string
+  /** The session's keyboard lift, which leaves out the safe area under the content. */
+  keyboardLift: number
 }
 
 type DiffLineRowItem = { kind: 'line'; key: string; line: RenderableDiffLine; lineIndex: number }
@@ -79,11 +83,13 @@ function FileReaderDocument({
   documentId,
   language,
   diffCommentActions,
-  noteDraftKey
+  noteDraftKey,
+  keyboardLift
 }: FileReaderProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
   const share = useMobileFilePreviewShare(
     documentId ?? null,
     worktreeId,
@@ -310,20 +316,25 @@ function FileReaderDocument({
             </View>
           </View>
         ) : null}
-        <FlatList
-          ref={diffListRef}
-          data={diffRows}
-          onViewableItemsChanged={onViewableItemsChanged}
+        <ListOverKeyboard
+          pad={keyboardLift > 0 ? keyboardLift + insets.bottom : 0}
           style={styles.filePreviewScroll}
-          contentContainerStyle={styles.filePreviewContent}
-          keyExtractor={diffRowKey}
-          renderItem={renderDiffLine}
-          initialNumToRender={32}
-          maxToRenderPerBatch={48}
-          windowSize={7}
-          removeClippedSubviews={Platform.OS !== 'web'}
-          keyboardShouldPersistTaps="handled"
-        />
+        >
+          <FlatList
+            ref={diffListRef}
+            data={diffRows}
+            onViewableItemsChanged={onViewableItemsChanged}
+            style={styles.filePreviewScroll}
+            contentContainerStyle={styles.filePreviewContent}
+            keyExtractor={diffRowKey}
+            renderItem={renderDiffLine}
+            initialNumToRender={32}
+            maxToRenderPerBatch={48}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS !== 'web'}
+            keyboardShouldPersistTaps="handled"
+          />
+        </ListOverKeyboard>
         <DiffReadingPlace
           list={diffListRef}
           lines={lines}
@@ -336,7 +347,14 @@ function FileReaderDocument({
   }
 
   if (doc.kind === 'media') {
-    return <MobileFileMediaPreview media={doc.media} client={client} title={title} />
+    return (
+      <MobileFileMediaPreview
+        key={doc.refreshSeq}
+        media={doc.media}
+        client={client}
+        title={title}
+      />
+    )
   }
   if (doc.kind === 'image') {
     return (

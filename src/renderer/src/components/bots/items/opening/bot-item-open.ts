@@ -157,7 +157,7 @@ export async function openBotItemNumber(
  *  With `ignoreAutomaticSelection`, nor does a workspace Orca selects by itself. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
-  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
+  open: (signal: AbortSignal, openPage: typeof openBotHome) => Promise<void>,
   options?: { supersede?: boolean; ignoreAutomaticSelection?: boolean }
 ): Promise<void> {
   return runBotThreadOpen(
@@ -165,7 +165,8 @@ export function runBotItemLinkOpen(
     (signal) =>
       withBotThreadOpenNavigation(
         signal,
-        (navigate) => open(signal, (bot) => navigate(() => openBotHome(bot))),
+        (navigate) =>
+          open(signal, (bot, onNotified) => navigate(() => openBotHome(bot, onNotified))),
         options
       ),
     options

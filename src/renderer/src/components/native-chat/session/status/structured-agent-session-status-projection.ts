@@ -233,8 +233,7 @@ export function projectStatus(
     shallow(current.pendingPromptIds, desired.pendingPromptIds) &&
     current.turnFaultId === desired.turnFaultId &&
     current.agentType === desired.agentType &&
-    // A row keeps the last model it was told about, so only a reported one can differ.
-    (summary.model === undefined || current.model === summary.model) &&
+    current.model === desired.model &&
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&

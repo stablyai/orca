@@ -18,6 +18,7 @@ import {
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
 import { showPaneStartFailure, showPaneTerminalEnded } from './main-pane-start-wait'
+import { armPaneOwnerRetry } from '../host-ownership/pane-owner-recovery'
 import { mainStartsLocalPane } from './main-starts-pane'
 import { reattachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -106,6 +107,9 @@ export async function attachToMainResumedSleepPane(
     const detail = readIpcErrorDetail(error)
     if (detail && isDataAccountRefusal(detail)) {
       showPaneStartFailure(session, detail)
+      armPaneOwnerRetry(session, generation, async () => {
+        return (await attachToMainResumedSleepPane(session, pane, startup, options)) !== null
+      })
       releaseDeferredCwdFence(session)
       session.settlePaneAttachAttempt?.('failed')
       return null

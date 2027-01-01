@@ -597,7 +597,7 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect(scan(5002)).toBe('http://localhost:3000')
   })
 
-  describe('when scans name no terminal, as on Linux', () => {
+  describe('when scans name no terminal', () => {
     const reconcile = (pid: number) =>
       watcher.reconcileWorkspaces(new Map([[worktreeId, [{ port: 3000, pid }]]]))
     const lookup = (pid: number) => watcher.lookup(worktreeId, 3000, pid, { pid })?.origin

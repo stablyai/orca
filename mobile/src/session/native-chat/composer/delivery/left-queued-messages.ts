@@ -6,7 +6,7 @@ import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '#shared/agent-sess
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { decodeDeviceStoreValue } from '../../../../device-store/device-store-value-codec'
-import { deviceStoreDraftBackend, durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
+import { deviceStoreDraftBackend, draftStoreKey } from '../../../../drafts/durable-draft-rows'
 import type { PageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import { decodeHostStatusReply, readHostStatusReply } from '../../../../query/host-status-query'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -64,7 +64,7 @@ function selfSending(draft: MobileNativeChatSavedDraft, sent: ReadonlySet<string
 }
 
 /** How the chat itself would send now: into the running turn, or behind it. */
-async function readSendTerms(client: RpcClient, sessionId: string, botChat: boolean) {
+export async function readSendTerms(client: RpcClient, sessionId: string, botChat: boolean) {
   const [status, history, options, own, bots] = await Promise.all([
     readHostStatusReply(client),
     callAgentSession(client, 'agentSession.history', { sessionId, direction: 'tail', limit: 1 }),
@@ -90,22 +90,31 @@ async function readSendTerms(client: RpcClient, sessionId: string, botChat: bool
     : null
 }
 
+type LeftQueuedMessagesResult = { readonly retry: boolean }
+
+type WaitState = 'waiting' | 'gone' | 'unreadable'
+
+/**
+ * Returns true when a transient failure stopped sending and Home should try again later.
+ * Explicit refusals and missing/paused messages return false so nothing polls on permanent stops.
+ */
 async function sendInOrder(
   client: RpcClient,
   sessionId: string,
   botChat: boolean,
   messages: readonly SelfSending[],
   sent: Set<string>,
-  stillWaits: (id: string) => Promise<boolean>
-): Promise<void> {
+  stillWaits: (id: string) => Promise<WaitState>
+): Promise<boolean> {
   const terms = await readSendTerms(client, sessionId, botChat)
   if (!terms) {
-    return
+    return true
   }
   for (const { alternate, clientMessageId, files, images, skills, text } of messages) {
     // Its chat may have been opened during the reads, and the message deleted, paused or edited there.
-    if (!(await stillWaits(clientMessageId))) {
-      return
+    const waiting = await stillWaits(clientMessageId)
+    if (waiting !== 'waiting') {
+      return waiting === 'unreadable'
     }
     const body = prepareMobileStructuredSendBody(
       text,
@@ -116,7 +125,7 @@ async function sendInOrder(
       terms.takesSkills ? skills : []
     )
     if (!body.ok) {
-      return
+      return false
     }
     const outcome = await sendMobileStructuredAgentSessionMessage({
       client,
@@ -133,10 +142,11 @@ async function sendInOrder(
       onError: () => {}
     })
     if (outcome !== 'accepted' && outcome !== 'queued') {
-      return
+      return outcome === 'unknown'
     }
     sent.add(clientMessageId)
   }
+  return false
 }
 
 /** The saved row without what was sent, and with anything a newer page keeps there. */
@@ -175,39 +185,61 @@ export async function sendLeftQueuedMessages(args: {
   workspaces: readonly LeftChatWorkspace[]
   /** Ids already sent, kept by the caller for as long as it lives. */
   sent: Set<string>
-  /** No chat page is open, so the rows may be written here. */
-  mayTidy: () => boolean
-}): Promise<void> {
+  /** Nothing holds that workspace's chats open, so its row may be written here. */
+  mayTidy: (worktreeId: string) => boolean
+}): Promise<LeftQueuedMessagesResult> {
   const { sent, store, workspaces } = args
-  const keys = workspaces.map(({ worktreeId }) => durableDraftRowKey('chat', worktreeId, ''))
+  const keys = workspaces.map(({ worktreeId }) => draftStoreKey('chat', worktreeId, ''))
   const read = await store.read('draft', keys)
   if (read.status !== 'ok') {
-    return
+    return { retry: true }
   }
+  let retry = false
   for (const [at, value] of read.values.entries()) {
     const drafts = value ? [...parseSavedDrafts(decodeDeviceStoreValue(value)).values()] : []
     if (drafts.some(({ queued }) => queued?.length)) {
       const row = deviceStoreDraftBackend(store, keys[at]!)
-      const stillWaits = async (id: string): Promise<boolean> => {
+      const stillWaits = async (id: string): Promise<WaitState> => {
         const now = await row.read()
-        return (
-          now.ok &&
-          [...parseSavedDrafts(now.value).values()].some((draft) =>
-            selfSending(draft, sent).some(({ clientMessageId }) => clientMessageId === id)
-          )
+        if (!now.ok) {
+          return 'unreadable'
+        }
+        return [...parseSavedDrafts(now.value).values()].some((draft) =>
+          selfSending(draft, sent).some(({ clientMessageId }) => clientMessageId === id)
         )
+          ? 'waiting'
+          : 'gone'
       }
-      await sendWorkspace(args.client, workspaces[at]!, drafts, sent, stillWaits).catch(
-        (error: unknown) => console.warn('[home] a queued message is still waiting', error)
-      )
+      const workspaceRetry = await sendWorkspace(
+        args.client,
+        workspaces[at]!,
+        drafts,
+        sent,
+        stillWaits
+      ).catch((error: unknown) => {
+        console.warn('[home] a queued message is still waiting', error)
+        return true
+      })
+      if (workspaceRetry) {
+        retry = true
+      }
       const gone = drafts.some((draft) => draft.queued?.some((message) => isSent(message, sent)))
-      const latest = gone && args.mayTidy() ? await row.read() : null
-      // Asked again: a chat opened during the read may have saved since. One opened later reads after this write.
-      if (latest?.ok && args.mayTidy()) {
-        await row.write(withoutSent(latest.value, sent))
+      const { worktreeId } = workspaces[at]!
+      if (gone && args.mayTidy(worktreeId)) {
+        const latest = await row.read()
+        if (!latest.ok) {
+          retry = true
+        } else if (args.mayTidy(worktreeId)) {
+          // Asked again: a chat opened during the read may have saved since. One opened later reads after this write.
+          const wrote = await row.write(withoutSent(latest.value, sent))
+          if (!wrote) {
+            retry = true
+          }
+        }
       }
     }
   }
+  return { retry }
 }
 
 async function sendWorkspace(
@@ -215,14 +247,14 @@ async function sendWorkspace(
   { botChat, executionHost, worktreeId }: LeftChatWorkspace,
   drafts: readonly MobileNativeChatSavedDraft[],
   sent: Set<string>,
-  stillWaits: (id: string) => Promise<boolean>
-): Promise<void> {
+  stillWaits: (id: string) => Promise<WaitState>
+): Promise<boolean> {
   const chats = drafts.flatMap((draft) => {
     const messages = selfSending(draft, sent)
     return messages.length > 0 ? [{ sessionId: draft.sessionId, messages }] : []
   })
   if (chats.length === 0) {
-    return
+    return false
   }
   const client = executionHost ? scopeRpcClientToExecutionHost(paired, executionHost) : paired
   const { tabs } = await callAgentSession(client, 'session.tabs.list', {
@@ -230,9 +262,18 @@ async function sendWorkspace(
   })
   // One closed since waits for a tap, and a terminal's agent may be asking something the text would answer.
   const open = tabs.flatMap((tab) => (tab.type === 'agent-session' ? [tab.sessionId] : []))
+  let retry = false
   for (const { messages, sessionId } of chats) {
     if (sessionId && open.includes(sessionId)) {
-      await sendInOrder(client, sessionId, botChat, messages, sent, stillWaits)
+      try {
+        if (await sendInOrder(client, sessionId, botChat, messages, sent, stillWaits)) {
+          retry = true
+        }
+      } catch (error: unknown) {
+        retry = true
+        console.warn('[home] a queued message is still waiting', error)
+      }
     }
   }
+  return retry
 }

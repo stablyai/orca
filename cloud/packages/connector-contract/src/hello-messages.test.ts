@@ -74,3 +74,18 @@ it("reads a newer cloud's Teams state as unknown, never as not connected", () =>
     }).companies.map(({ state }) => state)
   ).toEqual(['review', 'unknown'])
 })
+
+it('never refuses a hello for the team a bot is shared with everyone of', () => {
+  const readBack = (sharedWithEveryoneOf: unknown) => {
+    const { bots, ...rest } = hello([])
+    const parsed = ConnectorHelloRequestSchema.parse({
+      ...rest,
+      bots: bots.map((bot) => ({ ...bot, sharedWithEveryoneOf }))
+    })
+    return parsed.bots?.[0]?.sharedWithEveryoneOf
+  }
+  expect(readBack(`org_${guid(1)}`)).toBe(`org_${guid(1)}`)
+  expect([undefined, null, '', guid(1), `ORG_${guid(1)}`, 7].map(readBack)).toEqual(
+    list(6, () => undefined)
+  )
+})

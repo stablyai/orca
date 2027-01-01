@@ -45,7 +45,8 @@ export function MobileMcpServerPage(props: {
   online: boolean
   banner?: ReactNode
   actions: Actions
-  onBack: () => void
+  /** Null while the list stands beside this page. */
+  onBack: (() => void) | null
   onWorkspaces: () => void
   onSignIn: () => void
   onFooterHeight: (height: number) => void
@@ -237,7 +238,7 @@ export function MobileMcpServerPage(props: {
             title={t('mcpServers.removeServer', 'Remove server')}
             destructive
             disabled={locked}
-            onPress={() => actions.remove(server, props.onBack)}
+            onPress={() => actions.remove(server, () => props.onBack?.())}
           />
         </SettingsSection>
       )}

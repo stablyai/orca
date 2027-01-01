@@ -1,6 +1,7 @@
 import React from 'react'
 import type { IRange } from 'monaco-editor'
 import { Copy, ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +12,7 @@ import { useAppStore } from '@/store/index'
 import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { mapBufferRangeToHead } from '../blame/blame-line-mapping'
 import { formatPathLineReference } from '../contextual-copy/line-copy-path'
-import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useTranslate } from '@/i18n/use-translate'
@@ -83,6 +84,10 @@ export function MonacoGutterContextMenu({
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={async () => {
+            const copyFailed = t(
+              'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
+              'Failed to copy link'
+            )
             const state = useAppStore.getState()
             // Conflict overview editors may carry a synthetic id; fall back only within this owner.
             const activeFile =
@@ -92,11 +97,10 @@ export function MonacoGutterContextMenu({
                     (file) => file.filePath === filePath && file.worktreeId === worktreeId
                   )
                 : undefined)
-            if (!activeFile) {
-              return
-            }
-            const resolved = resolveRemoteFileUrlTarget(state, activeFile, relativePath)
+            const resolved =
+              activeFile && resolveRemoteFileUrlTarget(state, activeFile, relativePath)
             if (!resolved) {
+              toast.error(copyFailed)
               return
             }
             const isCurrent = beginAsyncClipboardCopy()
@@ -107,10 +111,22 @@ export function MonacoGutterContextMenu({
             const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
               relativePath: resolved.relativePath,
               ...(lines && headText !== null ? mapBufferRangeToHead(headText, lines, range) : range)
-            })
-            if (url && isCurrent()) {
-              window.api.ui.writeClipboardText(url)
+            }).catch(() => undefined)
+            if (!isCurrent()) {
+              return
             }
+            if (url) {
+              await copyClipboardText({ text: url, failureMessage: copyFailed })
+              return
+            }
+            toast.error(
+              url === null
+                ? t(
+                    'auto.components.right.sidebar.SourceControl.04a5d7239b',
+                    'This repository has no supported web remote'
+                  )
+                : copyFailed
+            )
           }}
         >
           <ExternalLink className="w-3.5 h-3.5 mr-1.5" />

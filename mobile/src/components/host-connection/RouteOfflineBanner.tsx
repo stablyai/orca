@@ -1,5 +1,7 @@
+import { useContext } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { BesideOwnListContext } from '../../layout/pane-size'
 import { firstParam } from '../../navigation/route-param-reader'
 import { useClientState } from '../../query/host-mutation'
 import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
@@ -29,7 +31,8 @@ type RouteOfflineProps = {
 
 /** The offline line over what a screen keeps while the computer its route is on is out. */
 export function RouteOfflineBanner(props: RouteOfflineProps) {
-  return <HostOfflineBanner {...useRouteOffline(props)} />
+  const line = useRouteOffline(props)
+  return useContext(BesideOwnListContext) ? null : <HostOfflineBanner {...line} />
 }
 
 /** That line's words and state, for a screen that also changes with them. */

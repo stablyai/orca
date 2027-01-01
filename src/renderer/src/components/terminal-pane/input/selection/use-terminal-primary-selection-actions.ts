@@ -7,7 +7,10 @@ import {
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { resolveTerminalPasteRuntime } from '../paste/terminal-paste-runtime'
 import { isTerminalPanePasteTargetCurrent } from '../paste/terminal-paste-target-state'
-import { pasteTextIntoTerminalPane } from '../paste/terminal-pane-paste-dispatch'
+import {
+  pasteTextIntoTerminalPane,
+  protectedPanePasteOptions
+} from '../paste/terminal-pane-paste-dispatch'
 import { formatTerminalPasteExecutionError } from '../paste/terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
@@ -22,11 +25,13 @@ export function useTerminalPrimarySelectionActions({
   tabSurface,
   paneHost,
   errors,
+  config,
   preferences
-}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'preferences'>) {
-  const { tabId } = tabSurface
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'config' | 'preferences'>) {
+  const { tabId, worktreeId } = tabSurface
   const { managerRef, paneTransportsRef } = paneHost
   const { setTerminalError } = errors
+  const { forceBracketedMultilineTextPaste } = config
   const { settingsRef } = preferences
   const terminalShouldHandleMiddleClick = useCallback(
     (target: EventTarget | null): target is Node => {
@@ -108,20 +113,29 @@ export function useTerminalPrimarySelectionActions({
             mayBeUnconnected,
             ptyId
           })
+        const platform = getShortcutPlatform()
         const execution = await pasteTextIntoTerminalPane({
           pane: clickedPane,
           text,
           source: 'middle-click',
           ptyId,
           runtime: resolveTerminalPasteRuntime({
-            platform: getShortcutPlatform(),
+            platform,
             ptyId,
             transport
           }),
           transport,
           inputKind: 'driving',
           isTargetCurrent: targetStillMounted,
-          canContinue: targetStillMounted
+          canContinue: targetStillMounted,
+          planOptions: protectedPanePasteOptions({
+            platform,
+            isWindowsClient: forceBracketedMultilineTextPaste,
+            worktreeId,
+            tabId,
+            leafId: clickedPane.leafId,
+            transport
+          })
         })
         if (execution.status !== 'pasted') {
           setTerminalError(formatTerminalPasteExecutionError(execution.reason))
@@ -133,6 +147,8 @@ export function useTerminalPrimarySelectionActions({
     [
       findTerminalPaneForMiddleClick,
       settingsRef,
+      forceBracketedMultilineTextPaste,
+      worktreeId,
       tabId,
       managerRef,
       paneTransportsRef,

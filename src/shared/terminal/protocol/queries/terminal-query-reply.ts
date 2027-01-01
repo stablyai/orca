@@ -89,7 +89,7 @@ function cookedEchoSafeReplyEnd(data: string, start: number): number {
 }
 
 /** Split cooked-echo-risk-only payloads, including old-client 2031 answers and rapid theme flips; mixed key/reply payloads fall through to raw write. */
-export function extractOnlyCookedEchoSafeQueryReplies(data: string): string[] | null {
+function extractOnlyCookedEchoSafeQueryReplies(data: string): string[] | null {
   if (data.length < 4 || data[0] !== ESC) {
     return null
   }

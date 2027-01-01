@@ -2,17 +2,16 @@ import {
   RELAY_MAX_CELL_CONNECTION_UNOBSERVED_BOUND,
   relayCellAdmissionBounds
 } from '@orca-cloud/relay-contract/admission-budgets'
-import type { Hono } from 'hono'
 import { z } from 'zod'
-import { RELAY_MAX_CELL_CAPACITY_REQUESTS, type RelayConfig } from '../config.js'
-import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
+import { RELAY_MAX_CELL_CAPACITY_REQUESTS } from '../config.js'
 import {
   RelayCellConnectionHardCapSchema,
   CellIdSchema,
   CellAdmissionStateSchema,
   isCanonicalRelayOrigin
 } from './cell-request-schemas.js'
-import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
+import type { PostDirectorAdmin } from './director-admin-post.js'
+import type { RelayAppOperations } from './relay-app-operations.js'
 
 const CellConfigShape = {
   v: z.literal(1),
@@ -57,39 +56,20 @@ const AdminCellConfigSchema = z
   )
 
 export function registerCellConfigRoute(
-  app: Hono<RelayAppEnv>,
-  config: RelayConfig,
-  operations: Pick<RelayAppOperations, 'assignments'>,
-  rejectAdminOperation: RejectAdminOperation
+  postDirectorAdmin: PostDirectorAdmin,
+  operations: Pick<RelayAppOperations, 'assignments'>
 ): void {
-  app.post('/v1/admin/cell-config', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminCellConfigSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      await operations.assignments.configureCell(
-        {
-          id: body.data.cellId,
-          url: body.data.cellUrl,
-          capacityRequests: body.data.capacityRequests,
-          connectionHardCap: body.data.connectionHardCap,
-          connectionUnobservedBound: body.data.connectionUnobservedBound
-        },
-        'state' in body.data ? body.data.state : body.data.enabled
-      )
-      return context.json({ ok: true })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
+  postDirectorAdmin('/v1/admin/cell-config', AdminCellConfigSchema, async (body) => {
+    await operations.assignments.configureCell(
+      {
+        id: body.cellId,
+        url: body.cellUrl,
+        capacityRequests: body.capacityRequests,
+        connectionHardCap: body.connectionHardCap,
+        connectionUnobservedBound: body.connectionUnobservedBound
+      },
+      'state' in body ? body.state : body.enabled
+    )
+    return { ok: true }
   })
 }

@@ -183,6 +183,11 @@ const FILES_REPAIR_SQL =
     'live_work_title_files_version',
     `sessions.title LIKE '[Orca: your live work now%'`
   ) +
+  // Bot chats titled with a cut live-work list or no-live-work note.
+  sessionFilesRepairSql(
+    'clipped_live_work_title_files_version',
+    `sessions.title LIKE '[Orca: your live%' OR sessions.title LIKE '[Orca: you have%' OR sessions.title LIKE '[Orca: Worker status is unavailable. Earlier workers may still be running.]%'`
+  ) +
   // Claude titles opening with editor context, and Codex titles holding a `!` command's record.
   sessionFilesRepairSql(
     'injected_block_title_files_version',

@@ -1,4 +1,5 @@
 import { DOMParser, type ParseOptions, type Schema, type Slice } from '@tiptap/pm/model'
+import { restorePastedCodeLines } from './rich-markdown-pasted-code-lines'
 
 const TITLE = /^(?:h[1-6]|th)$/
 
@@ -18,6 +19,20 @@ function dropPageStyles(parent: Element, parentInLink = false, parentInTitle = f
       }
     }
     dropPageStyles(element, inLink, inTitle)
+  }
+}
+
+/** Google Docs copies a task as an item with a role and, if its line end was selected, a picture of its box. */
+function addGoogleDocsCheckboxes(root: Element): void {
+  for (const item of root.querySelectorAll('li[role="checkbox"][aria-checked]')) {
+    const picture = item.firstElementChild
+    if (picture?.matches('img[aria-roledescription][src^="data:"]')) {
+      picture.remove()
+    }
+    const checkbox = root.ownerDocument.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.checked = item.getAttribute('aria-checked') === 'true'
+    item.prepend(checkbox)
   }
 }
 
@@ -131,7 +146,9 @@ class PastedHtmlParser extends DOMParser {
   override parseSlice(dom: Node, options?: ParseOptions): Slice {
     if (dom instanceof HTMLElement) {
       dropPageStyles(dom)
+      addGoogleDocsCheckboxes(dom)
       markTasks(dom)
+      restorePastedCodeLines(dom, options?.context)
     }
     // Whitespace is kept for the editor's own copies, where a "\n" is a soft break.
     return options?.preserveWhitespace

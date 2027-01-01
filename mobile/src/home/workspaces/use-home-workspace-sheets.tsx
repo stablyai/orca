@@ -22,6 +22,7 @@ import { listedWorkspaces, type HostWorktreeInfo } from '../../worktree/catalog/
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import { homeComputerTitle } from './use-home-workspace-sections'
 
 /** The changed fields a row shows until its computer's list carries them.
  *  `until` is the accepted write's number, Infinity until then; only a list read after it may end the edit. */
@@ -213,12 +214,20 @@ export function useHomeWorkspaceSheets(
       )
     }
   }, [])
-  const paired = presses.filter(({ hostId }) => data.sortedHosts.some(({ id }) => id === hostId))
+  const paired = useMemo(
+    () =>
+      presses.flatMap((press) => {
+        const host = data.sortedHosts.find(({ id }) => id === press.hostId)
+        return host ? { hostId: host.id, press, name: homeComputerTitle(host) } : []
+      }),
+    [presses, data.sortedHosts]
+  )
   const front = [asked?.hostId, ...open].find((id) => paired.some(({ hostId }) => hostId === id))
-  const sheets: ReactElement[] = paired.map((press) => (
+  const sheets: ReactElement[] = paired.map(({ press, name }) => (
     <ComputerRowSheets
       key={press.hostId}
       press={press}
+      failureComputer={name}
       asked={press === asked}
       shown={open.includes(press.hostId)}
       paused={!showing || front !== press.hostId}

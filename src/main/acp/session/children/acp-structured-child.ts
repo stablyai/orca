@@ -46,6 +46,7 @@ export type AcpStructuredChild = Pick<
   options: AcpStructuredSession['options']
   prompts: AcpStructuredSession['prompts']
   childStops?: AcpStructuredSession['childStops']
+  helperBackgroundCommand?: () => { running: boolean; endedAt?: number } | undefined
   unbindReadingControl?: () => void
   open: (
     signal: AbortSignal,
