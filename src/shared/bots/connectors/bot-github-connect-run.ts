@@ -1,6 +1,10 @@
 // One "Connect an account…" as the desktop and the phone show it: a code to type on GitHub, then the
 // account that signed in, which the bot uses only once the person says so.
-import type { BotGitHubConnectStart, BotGitHubConnectState } from './bot-github-connect'
+import type {
+  BotGitHubConnectStart,
+  BotGitHubConnectState,
+  BotGitHubConnectUsed
+} from './bot-github-connect'
 
 // The host asks GitHub at GitHub's own pace; this only hears its answer.
 const ASK_HOST_EVERY_MS = 1_500
@@ -10,16 +14,19 @@ const CODE_LASTS_MS = 15 * 60_000
 export type BotGitHubConnectCalls = {
   start: () => Promise<BotGitHubConnectStart>
   state: (connectId: string) => Promise<BotGitHubConnectState>
-  use: (connectId: string) => Promise<{ connected: boolean }>
+  use: (connectId: string) => Promise<BotGitHubConnectUsed>
   cancel: (connectId: string) => Promise<unknown>
 }
+
+/** `unclear`: the computer didn't say why. */
+type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'unclear'
 
 export type BotGitHubConnectView =
   | { kind: 'starting' }
   | { kind: 'code'; userCode: string }
   | { kind: 'signed-in'; login: string; using: boolean }
   | { kind: 'connected' }
-  | { kind: 'ended'; reason: 'expired' | 'denied' | 'failed' }
+  | { kind: 'ended'; reason: EndReason }
 
 export class BotGitHubConnectRun {
   /** Null once the person said yes: that is asked once, and closing no longer takes it back. */
@@ -64,13 +71,12 @@ export class BotGitHubConnectRun {
     this.connectId = null
     this.show({ kind: 'signed-in', login, using: true })
     // Without an answer only the bot's page can say, so it is shown again rather than a failure.
-    const connected = await this.calls.use(connectId).then(
-      (answer) => answer.connected,
-      () => true
-    )
+    const { connected, reason = 'unclear' } = await this.calls
+      .use(connectId)
+      .catch((): BotGitHubConnectUsed => ({ connected: true }))
     this.mayHaveChanged()
     if (round === this.round) {
-      this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason: 'failed' })
+      this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason })
     }
   }
 
@@ -108,7 +114,7 @@ export class BotGitHubConnectRun {
     }
   }
 
-  private end(round: number, reason: 'expired' | 'denied' | 'failed'): void {
+  private end(round: number, reason: EndReason): void {
     if (round === this.round) {
       this.connectId = null
       this.show({ kind: 'ended', reason })

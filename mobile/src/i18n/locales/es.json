@@ -10581,6 +10581,7 @@
         "expired": "El código caducó.",
         "denied": "Se canceló el inicio de sesión en GitHub.",
         "failed": "No se pudo contactar con GitHub.",
+        "notSaved": "Orca no pudo guardar la cuenta.",
         "newCode": "Obtener un código nuevo",
         "useTitle": "Sesión iniciada como @{{login}}",
         "useNote": "¿Usar esta cuenta para {{bot}}?",

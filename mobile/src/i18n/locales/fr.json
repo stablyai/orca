@@ -10581,6 +10581,7 @@
         "expired": "Le code a expiré.",
         "denied": "La connexion a été annulée sur GitHub.",
         "failed": "Impossible de joindre GitHub.",
+        "notSaved": "Orca n’a pas pu enregistrer le compte.",
         "newCode": "Obtenir un nouveau code",
         "useTitle": "Connecté en tant que @{{login}}",
         "useNote": "Utiliser ce compte pour {{bot}} ?",
