@@ -59,9 +59,10 @@ export function botChatHostDeps(
         return {}
       }
       const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
+      const worker = botOfWorkerChat(bots, orchestration, record.sessionId)
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
-        botOfWorkerChat(bots, orchestration, record.sessionId)
+        (worker?.working ? worker.bot : null)
       return bot ? botGitHubOf(bots).launchEnv(bot, env) : {}
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>

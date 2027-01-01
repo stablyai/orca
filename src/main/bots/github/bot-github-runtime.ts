@@ -59,8 +59,12 @@ class BotGitHub {
     return this.deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
   }
 
-  signIn(bot: Pick<Bot, 'id'>, repository: string | null): Promise<BotGitHubSignIn> {
-    return this.signIns.signIn(bot, repository)
+  signIn(
+    bot: Pick<Bot, 'id'>,
+    repository: string | null,
+    taskOver = false
+  ): Promise<BotGitHubSignIn> {
+    return this.signIns.signIn(bot, repository, taskOver)
   }
 
   /** What a chat's environment gains over `env`; nothing where the computer's own gh is used. */

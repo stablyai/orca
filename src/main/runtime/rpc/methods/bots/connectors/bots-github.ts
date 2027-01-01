@@ -82,8 +82,10 @@ export const BOT_GITHUB_METHODS = [
       bots.records.assertEnabled()
       if (!botToken) {
         const chat = pairedDeviceId ? undefined : orchestrationCompatibilityEvidence?.agentSessionId
-        const bot = chat ? botOfWorkerChat(bots, orchestration, chat) : null
-        return bot ? await botGitHubOf(bots).signIn(bot, repository) : { as: 'computer' }
+        const worker = chat ? botOfWorkerChat(bots, orchestration, chat) : null
+        return worker
+          ? await botGitHubOf(bots).signIn(worker.bot, repository, !worker.working)
+          : { as: 'computer' }
       }
       const caller = botOfToken(runtime, botToken, pairedDeviceId)
       if (caller.kind !== 'bot') {
