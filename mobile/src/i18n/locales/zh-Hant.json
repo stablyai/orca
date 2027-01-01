@@ -2150,6 +2150,7 @@
       "pairingTemporarilyUnavailable": "配對暫時無法使用",
       "unlockHint": "解鎖手機後，點一下以重試",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 個使用中",
+      "tapToConnect": "點一下以連線",
       "tapToPairAgain": "點一下重新配對",
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
@@ -4266,8 +4267,7 @@
       "removeReviewer": "移除 {{login}}",
       "requested": "已要求審查",
       "reviewed": "已審查",
-      "title": "審查人",
-      "loadFailed": "無法載入審查人。請點選「重新整理」再試一次。"
+      "title": "審查人"
     },
     "gitlabMergeState": {
       "mergedHint": "此合併請求已合併",
@@ -8435,6 +8435,7 @@
     },
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
+      "openInFeed": "在「動態」中開啟 {{host}} 即可連線。",
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其 bots。",
       "waitingFor": "正在等待 {{host}}…",
       "notConnected": "{{host}} 未連線。請在電腦上檢查。",
@@ -10287,7 +10288,30 @@
       "worksAs": {
         "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 gh auth login，即可讓它以你的身分工作。",
-        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。"
+        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
+        "connected": "以 @{{name}} 的身分工作。",
+        "stopped": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。",
+        "appTeam": "以 orca-bots 的身分工作。",
+        "none": "{{bot}} 目前還無法在 {{host}} 上使用 GitHub。"
+      },
+      "connectAccount": {
+        "title": "連接 GitHub 帳戶",
+        "note": "在 GitHub 上登入 {{bot}} 要使用的帳戶，然後輸入此代碼。任何瀏覽器都可以。",
+        "starting": "正在取得代碼…",
+        "expired": "代碼已過期。",
+        "denied": "登入已在 GitHub 上取消。",
+        "failed": "無法連線至 GitHub。",
+        "newCode": "取得新代碼",
+        "useTitle": "已登入為 @{{login}}",
+        "useNote": "要將此帳戶用於 {{bot}} 嗎？",
+        "someoneElse": "使用其他帳戶登入",
+        "use": "使用 @{{login}}",
+        "menu": "以其他帳戶工作…",
+        "again": "重新連線",
+        "disconnectMenu": "中斷 @{{login}} 的連線…",
+        "disconnectTitle": "要中斷 @{{login}} 的連線嗎？",
+        "disconnectNote": "{{bot}} 將不再以 @{{login}} 的身分在 GitHub 上工作。",
+        "disconnect": "中斷連線"
       }
     },
     "connect": {
@@ -10307,6 +10331,7 @@
       "turnOnShort": "啟用"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "isOn": "{{name}} 已啟用 Google",
       "continuesInChat": "Google 的設定會在 {{name}} 的聊天中繼續。",
       "file": {

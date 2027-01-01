@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import ProjectBoardCard from './ProjectBoardCard'
 import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
-import { chipStyle, singleSelectChipColors } from '../cells/project-cell-chip-colors'
+import { chipStyle, singleSelectChipColors } from '../../github/github-chip-colors'
 import {
   buildBoardColumns,
   resolveBoardColumnField,

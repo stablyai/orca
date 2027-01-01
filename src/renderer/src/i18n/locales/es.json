@@ -194,6 +194,7 @@
         "editTooltip": "Editar",
         "removeAria": "Quitar {{name}}",
         "removeTooltip": "Quitar",
+        "removeDescription": "Orca elimina el comando, las variables de entorno y los demás ajustes de este agente en {{host}}. Esta acción no se puede deshacer.",
         "probeFailed": "No se pudo conectar con el agente ACP.",
         "probeTitle": "Comprobación de conexión",
         "probing": "Probando…",
@@ -242,9 +243,9 @@
         "hostTarget": "Host",
         "launchCommand": "Comando",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Verificado desde el archivo adjunto .sha256",
+        "checksumSidecar": "Verificado desde el archivo .sha256 o la versión de GitHub",
         "pinnedPackage": "Paquete",
-        "checksumSidecarNotice": "Este editor no incluye un SHA-256 en el registro. Orca comprobará que exista un archivo adjunto .sha256 antes de añadirlo y cancelará si no se publica ninguno.",
+        "checksumSidecarNotice": "Este editor no incluye un SHA-256 en el registro. Orca buscará un archivo .sha256 o la suma de verificación de la versión de GitHub antes de añadirlo y cancelará si no se publica ninguno de los dos.",
         "managedPackageTrustNotice": "Instala un paquete {{runner}} gestionado y aislado en {{host}}, fijado a la versión v{{version}}. Añade solo paquetes de editores de confianza.",
         "envHint": "Pares KEY=value opcionales que se pasan al iniciar. Déjalo vacío si el agente usa su propio inicio de sesión.",
         "adding": "Añadiendo…",
@@ -2846,6 +2847,9 @@
     "waitForSettings": "Seguir esperando los ajustes",
     "waitAgain": "Seguir esperando",
     "taskSearchLoading": "Buscando tareas…",
+    "taskAndChatSearchLoading": "Buscando tareas y chats…",
+    "chatSearchLoading": "Buscando chats…",
+    "messageSearchSlow": "Buscando en los mensajes…",
     "taskSearchFailed": "No se pudo buscar en algunas fuentes de tareas",
     "taskSearchRetry": "Reintentar",
     "goToWebsite": "Ir a {{value0}}",
@@ -15336,6 +15340,9 @@
           "updating": "Actualizando Orca en {{host}}…",
           "starting": "Iniciando Orca en {{host}}…",
           "notServing": "Orca no pudo confirmar que su servidor en {{host}} esté respondiendo.",
+          "programMissing": "El servidor de Orca no se está ejecutando en {{host}} porque sus archivos faltan o no se pueden leer. Conéctate para volver a instalarlos.",
+          "hostDiskFull": "El servidor de Orca no se está ejecutando en {{host}} porque el disco está lleno. Libera espacio y vuelve a conectarte.",
+          "hostNoWrite": "El servidor de Orca no se está ejecutando en {{host}} porque Orca no puede escribir en su carpeta. Da a tu cuenta permiso de escritura en ella. Si el servidor no se inicia solo, vuelve a conectarte.",
           "hostNewer": "Ejecuta una versión del servidor de Orca más reciente que esta app; conserva esa versión.",
           "failureDetails": "Detalles",
           "cause": {
@@ -28767,6 +28774,7 @@
     },
     "loadingActivity": "Cargando actividad…",
     "loadingBots": "Cargando bots…",
+    "loadingThreads": "Cargando hilos…",
     "startupWorktreeRefresh": {
       "loading": "Cargando espacios de trabajo…"
     },
@@ -33267,7 +33275,36 @@
         "app": "Trabaja como orca-bots. Ejecuta <code>gh auth login</code> en {{host}} para que trabaje como tú.",
         "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests.",
         "copy": "Copiar {{text}}",
-        "thisComputer": "este equipo"
+        "thisComputer": "este equipo",
+        "connected": "Trabaja como @{{name}}.",
+        "stoppedStatus": "La sesión dejó de funcionar",
+        "stopped": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar.",
+        "stoppedConnect": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar. <action>Conectar de nuevo</action>",
+        "appTeam": "Trabaja como orca-bots.",
+        "appConnect": "Trabaja como orca-bots. <action>Conectar una cuenta</action>",
+        "none": "{{bot}} todavía no puede trabajar en GitHub en {{host}}."
+      },
+      "connectAccount": {
+        "title": "Conectar una cuenta de GitHub",
+        "note": "Inicia sesión en GitHub con la cuenta que debe usar {{bot}} y luego introduce este código. Sirve cualquier navegador.",
+        "starting": "Obteniendo un código…",
+        "expired": "El código caducó.",
+        "denied": "Se canceló el inicio de sesión en GitHub.",
+        "failed": "No se pudo contactar con GitHub.",
+        "open": "Abrir GitHub",
+        "newCode": "Obtener un código nuevo",
+        "copyCode": "Copiar código",
+        "copyLink": "Copiar enlace",
+        "waiting": "Esperando a GitHub…",
+        "useTitle": "Sesión iniciada como @{{login}}",
+        "useNote": "¿Usar esta cuenta para {{bot}}?",
+        "someoneElse": "Iniciar sesión con otra cuenta",
+        "use": "Usar @{{login}}",
+        "menu": "Trabajar con otra cuenta…",
+        "disconnectMenu": "Desconectar @{{login}}…",
+        "disconnectTitle": "¿Desconectar @{{login}}?",
+        "disconnectNote": "{{bot}} ya no trabajará en GitHub como @{{login}}.",
+        "disconnect": "Desconectar"
       }
     },
     "upcoming": {
@@ -35203,8 +35240,8 @@
       "controlBriefOwnName": "Pueden hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
       "controlBriefIfAddedOwnName": "Cualquier persona que añadas puede hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
       "reachOwnName": "Trabajar en {{service}} como {{name}}",
-      "controlBriefAsApp": "Pueden hacer que {{name}} trabaje en GitHub como orca-bots.",
-      "controlBriefIfAddedAsApp": "Cualquier persona que añadas puede hacer que {{name}} trabaje en GitHub como orca-bots.",
+      "controlBriefAsApp": "Pueden hacer que {{name}} trabaje en GitHub como {{account}}.",
+      "controlBriefIfAddedAsApp": "Cualquier persona que añadas puede hacer que {{name}} trabaje en GitHub como {{account}}.",
       "reachGitHubAs": "Comentar, revisar y hacer push en GitHub como {{account}}"
     },
     "accessRequest": {
@@ -36214,6 +36251,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "Se eliminó el bot. Es posible que algunos datos de configuración de Google sigan guardados en el host.",
       "turnOn": {
         "title": "¿Activar Google para {{name}}?",
         "confirm": "Activar"
@@ -37403,6 +37441,13 @@
       "wordsGo": "Se quita «{{words}}» de {{name}}.",
       "today": "La línea de hoy",
       "declines": "Se rechaza la petición de {{name}}."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Compartido con todos los que tienen {{name}}",
+      "everyone": "Todos los que tienen {{name}}",
+      "note": "Pueden leerlo todo y escribir en él.",
+      "share": "Compartir chat",
+      "failed": "No se pudo cambiar con quién se comparte este chat"
     }
   },
   "plugins": {
@@ -38859,11 +38904,16 @@
     "checksPassed": "Aprobados: {{count}}",
     "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "hiddenLines_one": "{{lines}} línea oculta",
+    "hiddenLines_other": "{{lines}} líneas ocultas",
+    "hiddenLines_many": "{{lines}} líneas ocultas",
     "loadingChangedFiles": "Cargando archivos modificados",
     "loadingChecks": "Cargando checks",
     "noChangedFiles": "No hay archivos modificados",
     "noChecksYet": "Aún no hay checks",
+    "noTextChanges": "Sin cambios de texto",
     "openOnProvider": "Abrir en {{provider}}",
+    "renamedOnly": "Renombrado sin cambios en el contenido",
     "retry": "Reintentar",
     "statusChangeFailed": "No se pudo cambiar el estado",
     "statusRefreshFailed": "No se pudo actualizar el estado",
@@ -38879,6 +38929,13 @@
     "queued": "En cola",
     "readyForReview": "Pasar a revisión",
     "resolveComments": "Resolver comentarios",
-    "resolveConflicts": "Resolver conflictos"
+    "resolveConflicts": "Resolver conflictos",
+    "copyLink": "Copiar enlace",
+    "copyLinkFailed": "No se pudo copiar el enlace",
+    "editTitle": "Editar título",
+    "linkCopied": "Enlace copiado",
+    "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
+    "openedAt": "Abierto el {{date}}",
+    "refreshing": "Actualizando…"
   }
 }

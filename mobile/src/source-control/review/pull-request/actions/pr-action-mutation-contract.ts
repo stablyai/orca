@@ -12,12 +12,16 @@ export type PrActionBusyKey =
   | { kind: 'reviewer'; login: string }
   | { kind: 'rerun' }
 
+export function reviewerLoginKey(login: string): string {
+  return login.trim().toLowerCase()
+}
+
 export function busyKeyEquals(a: PrActionBusyKey | null, b: PrActionBusyKey): boolean {
   if (!a || a.kind !== b.kind) {
     return false
   }
   if (a.kind === 'reviewer' && b.kind === 'reviewer') {
-    return a.login === b.login
+    return reviewerLoginKey(a.login) === reviewerLoginKey(b.login)
   }
   return true
 }

@@ -1,17 +1,14 @@
-import { create } from 'zustand'
 import type { PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { usePaneExpansion } from '@/lib/workspace/tabs/pane-expansion'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys, useAppStoreEntry } from '@/store/use-app-store-keys'
 import { resolveTabGroupEdgesById } from './panel/tab-group-frame'
 
-type Expansion = { worktreeId: string; groupId: string; visibleTabId: string; restore: () => void }
-const useExpansion = create<Expansion | null>(() => null)
-
 export function useExpandedTabGroup(worktreeId: string): string | undefined {
-  return useExpansion((current) =>
+  return usePaneExpansion((current) =>
     current?.worktreeId === worktreeId ? current.groupId : undefined
   )
 }
@@ -25,7 +22,7 @@ export function useWorkspacePaneExpansion(
     visibleTabId ? worktreeId : null,
     (layout) => layout?.type === 'split'
   )
-  const expanded = useExpansion(
+  const expanded = usePaneExpansion(
     (current) => current?.worktreeId === worktreeId && current.visibleTabId === visibleTabId
   )
   return split && visibleTabId
@@ -72,7 +69,7 @@ export function toggleWorkspacePaneExpansion(
   if (!available()) {
     return false
   }
-  const current = useExpansion.getState()
+  const current = usePaneExpansion.getState()
   const alreadyExpanded =
     current?.worktreeId === worktreeId && current.visibleTabId === visibleTabId
   if (terminalLeaf && alreadyExpanded) {
@@ -84,7 +81,7 @@ export function toggleWorkspacePaneExpansion(
     const activeWorkspace = useAppStore.getState().activeWorktreeId
     const restore = () => {
       unsubscribe()
-      useExpansion.setState(null, true)
+      usePaneExpansion.setState(null, true)
     }
     const unsubscribe = subscribeAppStoreKeys(
       [
@@ -106,7 +103,7 @@ export function toggleWorkspacePaneExpansion(
         }
       }
     )
-    useExpansion.setState({ worktreeId, groupId, visibleTabId, restore }, true)
+    usePaneExpansion.setState({ worktreeId, groupId, visibleTabId, restore }, true)
   }
   if (returnFocus) {
     if (terminal) {

@@ -229,15 +229,18 @@ it('shows mail that arrived on a journal opened while a check of the one before 
   const ordinary = await queue(current, 'ordinary')
   const shown = await shownTo(current)
   await eventually(() => expect(shown).toEqual({ current: [ordinary], older: [ordinary] }))
+  // An earlier check ending behind the held lane would end the wait these schedules start.
+  const { drain } = current.host.queued
+  await eventually(() => expect(drain.checking.has(SESSION)).toBe(false))
 
   const lane = Promise.withResolvers<void>()
   const held = current.host.serialize(SESSION, () => lane.promise)
-  current.host.queued.drain.schedule(SESSION)
+  drain.schedule(SESSION)
   const { sessions } = current.host.collaboratorsForTests()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: another handle on the same journal, as a reopen gives.
   const reopened = Object.create(current.journal()) as ReturnType<typeof current.journal>
   sessions.set(SESSION, { ...sessions.get(SESSION)!, journal: reopened })
-  current.host.queued.drain.schedule(SESSION)
+  drain.schedule(SESSION)
   await eventually(async () => expect(await current.drafts()).toHaveLength(1))
   // A Task joins no running turn, so the check leaves it waiting.
   await reopened.queuedMessages.insert({

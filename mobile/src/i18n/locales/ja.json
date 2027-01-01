@@ -2220,6 +2220,7 @@
       "pairingTemporarilyUnavailable": "ペアリングが一時的に利用できません",
       "unlockHint": "スマートフォンのロックを解除してから、タップして再試行してください。",
       "worktreeAccessibilitySummary": "{{summary}}、{{activeCount}} 件がアクティブ",
+      "tapToConnect": "タップして接続",
       "tapToPairAgain": "タップして再ペアリング",
       "serverTooLarge": "{{name}}: ワークスペースが多すぎて一覧表示できません"
     },
@@ -4335,8 +4336,7 @@
       "removeReviewer": "{{login}} を削除",
       "requested": "依頼済み",
       "reviewed": "レビュー済み",
-      "title": "レビュアー",
-      "loadFailed": "レビュアーを読み込めませんでした。「更新」をタップして再試行してください。"
+      "title": "レビュアー"
     },
     "gitlabMergeState": {
       "mergedHint": "この MR はすでにマージされています",
@@ -10352,7 +10352,30 @@
       "worksAs": {
         "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で gh auth login を実行してください。",
-        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。"
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
+        "connected": "@{{name}} として作業します。",
+        "stopped": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。",
+        "appTeam": "orca-bots として作業します。",
+        "none": "{{bot}} は {{host}} ではまだ GitHub で作業できません。"
+      },
+      "connectAccount": {
+        "title": "GitHub アカウントを接続",
+        "note": "{{bot}} が使うアカウントで GitHub にサインインし、このコードを入力してください。どのブラウザーでもかまいません。",
+        "starting": "コードを取得中…",
+        "expired": "コードの有効期限が切れました。",
+        "denied": "GitHub でサインインがキャンセルされました。",
+        "failed": "GitHub に接続できませんでした。",
+        "newCode": "新しいコードを取得",
+        "useTitle": "@{{login}} としてサインインしました",
+        "useNote": "このアカウントを {{bot}} に使いますか？",
+        "someoneElse": "別のアカウントでサインイン",
+        "use": "@{{login}} を使う",
+        "menu": "別のアカウントで作業…",
+        "again": "再接続",
+        "disconnectMenu": "@{{login}} の接続を解除…",
+        "disconnectTitle": "@{{login}} の接続を解除しますか？",
+        "disconnectNote": "{{bot}} は GitHub で @{{login}} として作業しなくなります。",
+        "disconnect": "接続を解除"
       }
     },
     "connect": {
@@ -10372,6 +10395,7 @@
       "turnOnShort": "オンにする"
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "isOn": "{{name}} の Google がオンになりました",
       "continuesInChat": "Google のセットアップは {{name}} のチャットで続きます。",
       "file": {
@@ -10468,6 +10492,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}} の Orca を更新",
+      "openInFeed": "接続するには、フィードで {{host}} を開いてください。",
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
       "waitingFor": "{{host}} の接続待ち…",
       "notConnected": "{{host}} は接続されていません。コンピュータで確認してください。",

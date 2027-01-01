@@ -2,7 +2,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { onboardingLanguageMetadata } from '../onboarding/onboarding-language-telemetry'
+import { onboardingLanguageMetadata } from './onboarding-language-telemetry'
 import { LanguageBrowser } from './LanguageBrowser'
 
 export function LanguagePickerDialog({

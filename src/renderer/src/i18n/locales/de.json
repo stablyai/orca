@@ -152,6 +152,7 @@
     },
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
+    "loadingThreads": "Threads werden geladen…",
     "startupWorktreeRefresh": {
       "loading": "Arbeitsbereiche werden geladen…"
     },
@@ -1520,6 +1521,7 @@
         "editTooltip": "Bearbeiten",
         "removeAria": "{{name}} entfernen",
         "removeTooltip": "Entfernen",
+        "removeDescription": "Orca löscht den Befehl, die Umgebungsvariablen und weitere Einstellungen dieses Agenten auf {{host}}. Dies kann nicht rückgängig gemacht werden.",
         "probeFailed": "Der ACP-Agent konnte nicht erreicht werden.",
         "probeTitle": "Verbindungsprüfung",
         "probing": "Wird getestet…",
@@ -1568,9 +1570,9 @@
         "hostTarget": "Host",
         "launchCommand": "Befehl",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Aus .sha256-Begleitdatei verifiziert",
+        "checksumSidecar": "Anhand der .sha256-Datei oder des GitHub-Release verifiziert",
         "pinnedPackage": "Paket",
-        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Begleitdatei und bricht ab, wenn keine veröffentlicht ist.",
+        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Datei oder der Prüfsumme des GitHub-Release und bricht ab, wenn keine von beiden veröffentlicht ist.",
         "managedPackageTrustNotice": "Installiert ein isoliertes verwaltetes {{runner}}-Paket auf {{host}}, fixiert auf v{{version}}. Füge nur Pakete von Herausgebern hinzu, denen du vertraust.",
         "envHint": "Optionale KEY=value-Paare, die beim Start übergeben werden. Leer lassen, wenn der Agent seine eigene Anmeldung verwendet.",
         "adding": "Wird hinzugefügt…",
@@ -4120,6 +4122,9 @@
     "waitForSettings": "Weiter auf Einstellungen warten",
     "waitAgain": "Weiter warten",
     "taskSearchLoading": "Aufgaben werden gesucht…",
+    "taskAndChatSearchLoading": "Aufgaben und Chats werden durchsucht…",
+    "chatSearchLoading": "Chats werden durchsucht…",
+    "messageSearchSlow": "Nachrichten werden durchsucht…",
     "taskSearchFailed": "Einige Aufgabenquellen konnten nicht durchsucht werden",
     "taskSearchRetry": "Erneut versuchen",
     "noMatches": "Keine Treffer",
@@ -16348,6 +16353,9 @@
           "updating": "Orca auf {{host}} wird aktualisiert…",
           "starting": "Orca auf {{host}} wird gestartet…",
           "notServing": "Orca konnte nicht bestätigen, dass sein Server auf {{host}} antwortet.",
+          "programMissing": "Der Orca-Server läuft auf {{host}} nicht, weil seine Dateien dort fehlen oder nicht lesbar sind. Stelle die Verbindung her, um sie erneut zu installieren.",
+          "hostDiskFull": "Der Orca-Server läuft auf {{host}} nicht, weil der Datenträger dort voll ist. Gib dort Speicherplatz frei und stelle die Verbindung dann erneut her.",
+          "hostNoWrite": "Der Orca-Server läuft auf {{host}} nicht, weil Orca dort nicht in seinen Ordner schreiben kann. Gib deinem Konto Schreibzugriff darauf. Wenn der Server nicht von selbst startet, stelle die Verbindung erneut her.",
           "hostNewer": "Führt eine neuere Version des Orca-Servers als diese App aus; diese Version wird beibehalten.",
           "failureDetails": "Details",
           "cause": {
@@ -32481,7 +32489,36 @@
         "app": "Arbeitet als orca-bots. Führe <code>gh auth login</code> auf {{host}} aus, um als du selbst zu arbeiten.",
         "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
         "copy": "{{text}} kopieren",
-        "thisComputer": "diesem Computer"
+        "thisComputer": "diesem Computer",
+        "connected": "Arbeitet als @{{name}}.",
+        "stoppedStatus": "Anmeldung funktioniert nicht mehr",
+        "stopped": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist.",
+        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "appTeam": "Arbeitet als orca-bots.",
+        "appConnect": "Arbeitet als orca-bots. <action>Konto verbinden</action>",
+        "none": "{{bot}} kann auf {{host}} noch nicht auf GitHub arbeiten."
+      },
+      "connectAccount": {
+        "title": "GitHub-Konto verbinden",
+        "note": "Melde dich auf GitHub mit dem Konto an, das {{bot}} verwenden soll, und gib dann diesen Code ein. Jeder Browser funktioniert.",
+        "starting": "Code wird angefordert…",
+        "expired": "Der Code ist abgelaufen.",
+        "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
+        "failed": "GitHub war nicht erreichbar.",
+        "open": "GitHub öffnen",
+        "newCode": "Neuen Code anfordern",
+        "copyCode": "Code kopieren",
+        "copyLink": "Link kopieren",
+        "waiting": "Warten auf GitHub…",
+        "useTitle": "Angemeldet als @{{login}}",
+        "useNote": "Dieses Konto für {{bot}} verwenden?",
+        "someoneElse": "Mit einem anderen Konto anmelden",
+        "use": "@{{login}} verwenden",
+        "menu": "Als anderes Konto arbeiten…",
+        "disconnectMenu": "@{{login}} trennen…",
+        "disconnectTitle": "@{{login}} trennen?",
+        "disconnectNote": "{{bot}} arbeitet auf GitHub nicht mehr als @{{login}}.",
+        "disconnect": "Trennen"
       }
     },
     "upcoming": {
@@ -34301,8 +34338,8 @@
       "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
       "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
       "reachOwnName": "Als {{name}} in {{service}} arbeiten",
-      "controlBriefAsApp": "Sie können {{name}} auf GitHub als orca-bots arbeiten lassen.",
-      "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "controlBriefAsApp": "Sie können {{name}} auf GitHub als {{account}} arbeiten lassen.",
+      "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als {{account}} arbeiten lassen.",
       "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
     },
     "accessRequest": {
@@ -35412,6 +35449,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "Bot gelöscht. Einige Angaben zur Google-Einrichtung sind möglicherweise noch auf dem Host gespeichert.",
       "turnOn": {
         "title": "Google für {{name}} aktivieren?",
         "confirm": "Aktivieren"
@@ -36588,6 +36626,13 @@
       "wordsGo": "„{{words}}“ von {{name}} entfällt.",
       "today": "Heutige Zeile",
       "declines": "Der Wunsch von {{name}} wird abgelehnt."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Mit allen geteilt, die {{name}} haben",
+      "everyone": "Alle, die {{name}} haben",
+      "note": "Sie können alles lesen und mitschreiben.",
+      "share": "Chat teilen",
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
     }
   },
   "plugins": {
@@ -38160,11 +38205,15 @@
     "checksPassed": "{{count}} bestanden",
     "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "hiddenLines_one": "{{lines}} ausgeblendete Zeile",
+    "hiddenLines_other": "{{lines}} ausgeblendete Zeilen",
     "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
     "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
+    "noTextChanges": "Keine Textänderungen",
     "openOnProvider": "Auf {{provider}} öffnen",
+    "renamedOnly": "Umbenannt ohne Inhaltsänderungen",
     "retry": "Erneut versuchen",
     "statusChangeFailed": "Status konnte nicht geändert werden",
     "statusRefreshFailed": "Status konnte nicht aktualisiert werden",
@@ -38180,6 +38229,13 @@
     "queued": "In der Warteschlange",
     "readyForReview": "Für das Review freigeben",
     "resolveComments": "Kommentare auflösen",
-    "resolveConflicts": "Konflikte lösen"
+    "resolveConflicts": "Konflikte lösen",
+    "copyLink": "Link kopieren",
+    "copyLinkFailed": "Link konnte nicht kopiert werden",
+    "editTitle": "Titel bearbeiten",
+    "linkCopied": "Link kopiert",
+    "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
+    "openedAt": "Geöffnet: {{date}}",
+    "refreshing": "Wird aktualisiert…"
   }
 }

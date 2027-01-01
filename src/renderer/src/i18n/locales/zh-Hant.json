@@ -155,6 +155,7 @@
     },
     "loadingActivity": "正在載入活動…",
     "loadingBots": "正在載入 bots…",
+    "loadingThreads": "正在載入討論串…",
     "createProject": {
       "errors": {
         "nameEmpty": "名稱不可為空白",
@@ -1517,6 +1518,7 @@
         "editTooltip": "編輯",
         "removeAria": "移除 {{name}}",
         "removeTooltip": "移除",
+        "removeDescription": "Orca 會刪除此代理程式在 {{host}} 上的命令、環境變數和其他設定。此動作無法復原。",
         "probeFailed": "無法連線到 ACP 代理程式。",
         "probeTitle": "連線檢查",
         "probing": "正在測試…",
@@ -1565,9 +1567,9 @@
         "hostTarget": "主機",
         "launchCommand": "命令",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "以 .sha256 附屬檔案驗證",
+        "checksumSidecar": "以 .sha256 檔案或 GitHub 發行版本驗證",
         "pinnedPackage": "套件",
-        "checksumSidecarNotice": "此發行者未在目錄中直接列出 SHA-256。新增前，Orca 會檢查是否有 .sha256 附屬檔案；如果發行者未提供，就會取消新增。",
+        "checksumSidecarNotice": "此發行者未在目錄中直接列出 SHA-256。新增前，Orca 會檢查是否有 .sha256 檔案或 GitHub 發行版本的總和檢查碼；如果兩者都未提供，就會取消新增。",
         "managedPackageTrustNotice": "在 {{host}} 上以隔離方式安裝受管理的 {{runner}} 套件，版本固定為 v{{version}}。請只新增你信任的發行者所提供的套件。",
         "envHint": "選填。啟動時會傳入各組 KEY=value。如果代理程式使用自己的登入方式，請留空。",
         "adding": "正在新增…",
@@ -4117,6 +4119,9 @@
     "waitForSettings": "繼續等待設定搜尋結果",
     "waitAgain": "繼續等待",
     "taskSearchLoading": "正在搜尋任務…",
+    "taskAndChatSearchLoading": "正在搜尋任務和聊天…",
+    "chatSearchLoading": "正在搜尋聊天…",
+    "messageSearchSlow": "正在搜尋訊息…",
     "taskSearchFailed": "部分任務來源無法搜尋",
     "taskSearchRetry": "重試",
     "noMatches": "沒有相符結果",
@@ -16345,6 +16350,9 @@
           "updating": "正在更新 {{host}} 上的 Orca…",
           "starting": "正在 {{host}} 上啟動 Orca…",
           "notServing": "Orca 無法確認 {{host}} 上的 Orca 伺服器是否有回應。",
+          "programMissing": "Orca 伺服器未在 {{host}} 上執行，因為其檔案遺失或無法讀取。連線即可重新安裝。",
+          "hostDiskFull": "Orca 伺服器未在 {{host}} 上執行，因為該主機的磁碟已滿。請釋放空間，然後重新連線。",
+          "hostNoWrite": "Orca 伺服器未在 {{host}} 上執行，因為 Orca 無法寫入該主機上的 Orca 資料夾。請授予您的帳號寫入權限。如果伺服器沒有自動啟動，請重新連線。",
           "hostNewer": "正在執行的 Orca 伺服器版本比此應用程式新，會保留該版本。",
           "failureDetails": "詳情",
           "cause": {
@@ -32524,7 +32532,36 @@
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "copy": "複製 {{text}}",
-        "thisComputer": "這台電腦"
+        "thisComputer": "這台電腦",
+        "connected": "以 @{{name}} 的身分工作。",
+        "stoppedStatus": "登入已失效",
+        "stopped": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。",
+        "stoppedConnect": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。<action>重新連線</action>",
+        "appTeam": "以 orca-bots 的身分工作。",
+        "appConnect": "以 orca-bots 的身分工作。<action>連接帳戶</action>",
+        "none": "{{bot}} 目前還無法在 {{host}} 上使用 GitHub。"
+      },
+      "connectAccount": {
+        "title": "連接 GitHub 帳戶",
+        "note": "在 GitHub 上登入 {{bot}} 要使用的帳戶，然後輸入此代碼。任何瀏覽器都可以。",
+        "starting": "正在取得代碼…",
+        "expired": "代碼已過期。",
+        "denied": "登入已在 GitHub 上取消。",
+        "failed": "無法連線至 GitHub。",
+        "open": "開啟 GitHub",
+        "newCode": "取得新代碼",
+        "copyCode": "複製代碼",
+        "copyLink": "複製連結",
+        "waiting": "正在等待 GitHub…",
+        "useTitle": "已登入為 @{{login}}",
+        "useNote": "要將此帳戶用於 {{bot}} 嗎？",
+        "someoneElse": "使用其他帳戶登入",
+        "use": "使用 @{{login}}",
+        "menu": "以其他帳戶工作…",
+        "disconnectMenu": "中斷 @{{login}} 的連線…",
+        "disconnectTitle": "要中斷 @{{login}} 的連線嗎？",
+        "disconnectNote": "{{bot}} 將不再以 @{{login}} 的身分在 GitHub 上工作。",
+        "disconnect": "中斷連線"
       }
     },
     "upcoming": {
@@ -34306,8 +34343,8 @@
       "controlBriefOwnName": "對方可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
       "controlBriefIfAddedOwnName": "你新增的任何人都可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
       "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
-      "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
-      "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
+      "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
+      "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送"
     },
     "accessRequest": {
@@ -35386,6 +35423,7 @@
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
         "confirm": "啟用"
@@ -36582,6 +36620,13 @@
       "wordsGo": "{{name}} 的「{{words}}」會被移除。",
       "today": "目前這一行",
       "declines": "{{name}} 的請求會被拒絕。"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "已與所有擁有 {{name}} 的人分享",
+      "everyone": "所有擁有 {{name}} 的人",
+      "note": "他們可以閱讀全部內容並在其中發言。",
+      "share": "分享聊天",
+      "failed": "無法變更此聊天的分享對象"
     }
   },
   "plugins": {
@@ -38146,11 +38191,14 @@
     "checksPassed": "{{count}} 項通過",
     "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
+    "hiddenLines_other": "已隱藏 {{lines}} 行",
     "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
     "noChangedFiles": "沒有已變更的檔案",
     "noChecksYet": "尚無檢查",
+    "noTextChanges": "沒有文字變更",
     "openOnProvider": "在 {{provider}} 上開啟",
+    "renamedOnly": "已重新命名，內容沒有變更",
     "retry": "重試",
     "statusChangeFailed": "無法變更狀態",
     "statusRefreshFailed": "無法重新整理狀態",
@@ -38166,6 +38214,13 @@
     "queued": "已加入佇列",
     "readyForReview": "標記為可供審查",
     "resolveComments": "解決留言",
-    "resolveConflicts": "解決衝突"
+    "resolveConflicts": "解決衝突",
+    "copyLink": "複製連結",
+    "copyLinkFailed": "無法複製連結",
+    "editTitle": "編輯標題",
+    "linkCopied": "已複製連結",
+    "notLinked": "這個 {{review}} 未連結至這個工作區。",
+    "openedAt": "建立於 {{date}}",
+    "refreshing": "重新整理中…"
   }
 }

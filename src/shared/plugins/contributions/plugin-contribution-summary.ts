@@ -13,6 +13,9 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export const PLUGIN_CONTRIBUTION_SUMMARY_LIMIT = 64
 
+/** Marks a panel that opens as a full page. */
+export const PLUGIN_PAGE_SUMMARY_DETAIL = 'page'
+
 export type PluginContributionSummaryItem = {
   kind: PluginContributionPoint
   name: string
@@ -81,7 +84,12 @@ export function pluginContributionSummary(
       return { kind, name: name(item), ...(extra ? { detail: extra } : {}) }
     })
   return [
-    ...named('panels', c.panels, (panel) => panel.title),
+    ...named(
+      'panels',
+      c.panels,
+      (panel) => panel.title,
+      (panel) => (panel.placement === 'page' ? PLUGIN_PAGE_SUMMARY_DETAIL : undefined)
+    ),
     ...named('commands', c.commands, (command) => command.title),
     ...named('events', c.events, (event) => event.on),
     ...named('hooks', c.hooks, (hook) => hook.event),

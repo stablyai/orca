@@ -16,7 +16,11 @@ import { externalChromiumWaitCommand } from './external-chromium-command-argumen
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
-import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
+import {
+  createSelectorCheckingSession,
+  runExternalChromiumPageInput,
+  type PageInputSession
+} from './external-chromium-page-input'
 import {
   runExternalChromiumCommandTrackingFrame,
   runExternalChromiumHistoryOrReload
@@ -249,6 +253,10 @@ export class ExternalChromiumBrowserProcess {
       const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
       await this.session.run(args, { timeoutMs: processTimeoutMs })
       return { waited: true }
+    }
+    const { what, element, selector, from, to } = params
+    if (what !== 'title' && what !== 'url' && what !== 'cdp-url') {
+      session = createSelectorCheckingSession(session, [element, selector, from, to])
     }
     const input = await runExternalChromiumPageInput(session, method, params, {
       withPageCdp: (run) =>

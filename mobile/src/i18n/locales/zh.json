@@ -2150,6 +2150,7 @@
       "pairingTemporarilyUnavailable": "配对暂时不可用",
       "unlockHint": "解锁手机后，轻点重试",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 个活跃",
+      "tapToConnect": "轻点连接",
       "tapToPairAgain": "轻点重新配对",
       "serverTooLarge": "{{name}}：工作区过多，无法列出"
     },
@@ -4261,7 +4262,6 @@
       "changesRequested": "要求更改",
       "commented": "已评论",
       "dismissed": "已撤销",
-      "loadFailed": "无法加载评审人。请点按刷新重试",
       "noReviewers": "尚未请求评审",
       "pending": "待处理",
       "removeReviewer": "移除 {{login}}",
@@ -8341,6 +8341,7 @@
     },
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
+      "openInFeed": "在“动态”中打开 {{host}} 即可连接。",
       "cantReach": "无法连接到 {{host}}。它恢复连接后会显示其 bots",
       "waitingFor": "正在等待 {{host}}…",
       "notConnected": "{{host}} 未连接。请在电脑上检查。",
@@ -10042,7 +10043,30 @@
       "worksAs": {
         "account": "以 @{{name}} 的身份工作，来自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身份工作。在 {{host}} 上运行 gh auth login，即可让它以你的身份工作。",
-        "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。"
+        "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。",
+        "connected": "以 @{{name}} 的身份工作。",
+        "stopped": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。",
+        "appTeam": "以 orca-bots 的身份工作。",
+        "none": "{{bot}} 暂时无法在 {{host}} 上使用 GitHub。"
+      },
+      "connectAccount": {
+        "title": "连接 GitHub 账户",
+        "note": "在 GitHub 上登录 {{bot}} 要使用的账户，然后输入此代码。任何浏览器都可以。",
+        "starting": "正在获取代码…",
+        "expired": "代码已过期。",
+        "denied": "登录已在 GitHub 上取消。",
+        "failed": "无法连接到 GitHub。",
+        "newCode": "获取新代码",
+        "useTitle": "已登录为 @{{login}}",
+        "useNote": "要将此账户用于 {{bot}} 吗？",
+        "someoneElse": "使用其他账户登录",
+        "use": "使用 @{{login}}",
+        "menu": "以其他账户工作…",
+        "again": "重新连接",
+        "disconnectMenu": "断开 @{{login}}…",
+        "disconnectTitle": "要断开 @{{login}} 吗？",
+        "disconnectNote": "{{bot}} 将不再以 @{{login}} 的身份在 GitHub 上工作。",
+        "disconnect": "断开"
       }
     },
     "connect": {
@@ -10062,6 +10086,7 @@
       "turnOnShort": "启用"
     },
     "google": {
+      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
       "isOn": "{{name}} 已启用 Google",
       "continuesInChat": "Google 的设置会在 {{name}} 的聊天中继续",
       "file": {

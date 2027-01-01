@@ -153,6 +153,7 @@ export function SessionOptionSummaryRow({
       value={tinted ? undefined : value}
       valueLines={valueLines}
       valueIcon={tinted ? undefined : valueIcon}
+      keepTitle={valueIcon !== undefined}
       accessory={tinted}
       navigates={onPress !== undefined}
       onPress={onPress}

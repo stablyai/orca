@@ -54,9 +54,7 @@ export class GitHubAccountConnects {
     return {
       connectId,
       userCode: code.userCode,
-      page: code.page,
-      intervalMs: code.intervalMs,
-      expiresAt: code.expiresAt
+      expiresInMs: code.expiresAt - this.now()
     }
   }
 
@@ -110,9 +108,13 @@ export class GitHubAccountConnects {
     if (!one?.tokens || !one.user || this.now() >= one.code.expiresAt) {
       return false
     }
-    const isConnected = await this.accounts.connect(one.botId, one.user, one.tokens, () =>
-      this.isWanted(one.botId, connectId)
-    )
+    const isConnected = await this.accounts
+      .connect(one.botId, one.user, one.tokens, () => this.isWanted(one.botId, connectId))
+      .catch((error: unknown) => {
+        // Said as a clear no: without an answer the page takes it for possibly saved.
+        console.warn("[bots] a GitHub account couldn't be saved", error)
+        return false
+      })
     this.cancel(connectId)
     return isConnected
   }

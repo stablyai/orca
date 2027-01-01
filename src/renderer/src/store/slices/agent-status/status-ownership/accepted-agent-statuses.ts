@@ -7,7 +7,7 @@ import {
   collectSessionRevisionChanges
 } from './accepted-agent-status-session-tab-index'
 
-export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
+type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 
 const EMPTY_PENDING_MAP = new Map<string, AgentStatusEntry | null>()
 const EMPTY_CHANGES: AgentStatusChange[] = []

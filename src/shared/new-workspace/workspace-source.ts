@@ -204,7 +204,7 @@ export function buildWorkspaceSourceSelection(args: {
     label:
       provider === 'linear' || provider === 'jira' || linkedWorkItem.number === 0
         ? linkedWorkItem.title
-        : `#${linkedWorkItem.number} ${linkedWorkItem.title}`,
+        : `${kind === 'gitlab-mr' ? 'MR !' : '#'}${linkedWorkItem.number} ${linkedWorkItem.title}`,
     url: linkedWorkItem.url
   }
 }

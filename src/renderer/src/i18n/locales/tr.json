@@ -148,6 +148,7 @@
     },
     "loadingActivity": "Etkinlik yükleniyor…",
     "loadingBots": "Bots yükleniyor…",
+    "loadingThreads": "İleti dizileri yükleniyor…",
     "createProject": {
       "errors": {
         "nameEmpty": "Ad boş olamaz",
@@ -1469,8 +1470,8 @@
         "captionBuiltIn": "Orca’da yerleşik",
         "captionRegistry": "Resmî ACP kayıt defteri",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Ayrı .sha256 dosyasıyla doğrulandı",
-        "checksumSidecarNotice": "Bu yayıncı kayıt defterinde doğrudan SHA-256 belirtmemiş. Orca eklemeden önce ayrı bir .sha256 dosyası olup olmadığını kontrol eder. Dosya yayımlanmamışsa ekleme işlemini iptal eder.",
+        "checksumSidecar": ".sha256 dosyasıyla veya GitHub sürümüyle doğrulandı",
+        "checksumSidecarNotice": "Bu yayıncı kayıt defterinde doğrudan SHA-256 belirtmemiş. Orca eklemeden önce bir .sha256 dosyası veya GitHub sürümünün sağlama toplamı olup olmadığını kontrol eder. İkisi de yayımlanmamışsa ekleme işlemini iptal eder.",
         "chipAll": "Tümü",
         "chipBuiltIn": "Yerleşik",
         "customHeading": "Özel ajan ekle",
@@ -1519,6 +1520,7 @@
         "envHelp": "Her satıra bir KEY=value çifti girin. Bunlar ajan işlemine iletilir.",
         "envLabel": "Ortam değişkenleri (isteğe bağlı)",
         "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "removeDescription": "Orca, bu ajanın komutunu, ortam değişkenlerini ve diğer ayarlarını {{host}} üzerinde siler. Bu işlem geri alınamaz.",
         "errorCommand": "Başlatılacak yürütülebilir dosyanın adını veya yolunu girin.",
         "errorEnv": "Geçersiz ortam değişkeni satırı: {{line}}. KEY=value biçimini kullanın.",
         "errorIconUrl": "Simge URL’si https:// ile başlayan geçerli bir adres olmalıdır.",
@@ -4120,6 +4122,9 @@
     "waitForSettings": "Ayarlar için tekrar bekle",
     "waitAgain": "Tekrar bekle",
     "taskSearchLoading": "Görevler aranıyor…",
+    "taskAndChatSearchLoading": "Görevler ve sohbetler aranıyor…",
+    "chatSearchLoading": "Sohbetler aranıyor…",
+    "messageSearchSlow": "Mesajlar aranıyor…",
     "taskSearchFailed": "Bazı görev kaynaklarında arama yapılamadı",
     "taskSearchRetry": "Yeniden dene",
     "noMatches": "Eşleşme yok",
@@ -16351,6 +16356,9 @@
           "updating": "{{host}} üzerinde Orca güncelleniyor…",
           "starting": "{{host}} üzerinde Orca başlatılıyor…",
           "notServing": "Orca, {{host}} üzerindeki sunucusunun yanıt verdiğini doğrulayamadı.",
+          "programMissing": "Orca sunucusu {{host}} üzerinde çalışmıyor çünkü dosyaları eksik veya okunamıyor. Yeniden yüklemek için bağlanın.",
+          "hostDiskFull": "Orca sunucusu {{host}} üzerinde çalışmıyor çünkü disk dolu. Yer açın, ardından yeniden bağlanın.",
+          "hostNoWrite": "Orca sunucusu {{host}} üzerinde çalışmıyor çünkü Orca oradaki klasörüne yazamıyor. Hesabınıza bu klasör için yazma izni verin. Sunucu kendiliğinden başlamazsa yeniden bağlanın.",
           "hostNewer": "Bu uygulamadakinden daha yeni bir Orca sunucusu sürümü çalışıyor; mevcut sürüm korunur.",
           "failureDetails": "Ayrıntılar",
           "cause": {
@@ -33427,8 +33435,8 @@
       "controlBriefOwnName": "{{name}} botunu {{service}} içinde kendi adıyla çalıştırabilirler.",
       "controlBriefIfAddedOwnName": "Eklediğiniz herkes {{name}} botunu {{service}} içinde kendi adıyla çalıştırabilir.",
       "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
-      "controlBriefAsApp": "{{name}} botunu GitHub’da orca-bots olarak çalıştırabilirler.",
-      "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da orca-bots olarak çalıştırabilir.",
+      "controlBriefAsApp": "{{name}} botunu GitHub’da {{account}} olarak çalıştırabilirler.",
+      "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da {{account}} olarak çalıştırabilir.",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
     },
     "automations": {
@@ -34367,6 +34375,7 @@
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "google": {
+      "cleanupUnconfirmed": "Bot silindi. Bazı Google kurulum bilgileri hâlâ ana bilgisayarda kayıtlı olabilir.",
       "signInRun": {
         "cancelled": "Google oturum açma işlemi iptal edildi.",
         "failed": "Google oturum açma başarısız oldu. Yeniden deneyin.",
@@ -35177,7 +35186,36 @@
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "copy": "{{text}} komutunu kopyala",
-        "thisComputer": "bu bilgisayar"
+        "thisComputer": "bu bilgisayar",
+        "connected": "@{{name}} olarak çalışır.",
+        "stoppedStatus": "Oturum artık çalışmıyor",
+        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
+        "stoppedConnect": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz. <action>Yeniden bağlanın</action>",
+        "appTeam": "orca-bots olarak çalışır.",
+        "appConnect": "orca-bots olarak çalışır. <action>Hesap bağlayın</action>",
+        "none": "{{bot}} henüz GitHub’da çalışamıyor ({{host}})."
+      },
+      "connectAccount": {
+        "title": "GitHub hesabı bağlayın",
+        "note": "{{bot}} hangi hesabı kullanacaksa GitHub’da o hesapla oturum açın, ardından bu kodu girin. Herhangi bir tarayıcı olur.",
+        "starting": "Kod alınıyor…",
+        "expired": "Kodun süresi doldu.",
+        "denied": "Oturum açma GitHub’da iptal edildi.",
+        "failed": "GitHub’a ulaşılamadı.",
+        "open": "GitHub’ı açın",
+        "newCode": "Yeni kod alın",
+        "copyCode": "Kodu kopyalayın",
+        "copyLink": "Bağlantıyı kopyalayın",
+        "waiting": "GitHub bekleniyor…",
+        "useTitle": "@{{login}} olarak oturum açıldı",
+        "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
+        "someoneElse": "Başka bir hesapla oturum açın",
+        "use": "@{{login}} hesabını kullanın",
+        "menu": "Başka bir hesapla çalışın…",
+        "disconnectMenu": "@{{login}} bağlantısını kesin…",
+        "disconnectTitle": "@{{login}} bağlantısı kesilsin mi?",
+        "disconnectNote": "{{bot}} artık GitHub’da @{{login}} olarak çalışmaz.",
+        "disconnect": "Bağlantıyı kesin"
       }
     },
     "accessRequest": {
@@ -36479,6 +36517,13 @@
       "wordsGo": "{{name}} tarafından eklenen “{{words}}” kaldırılır.",
       "today": "Bugünkü satır",
       "declines": "{{name}} tarafından iletilen istek reddedilir."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}} kullanan herkesle paylaşıldı",
+      "everyone": "{{name}} kullanan herkes",
+      "note": "Tamamını okuyabilir ve yazabilirler.",
+      "share": "Sohbeti paylaş",
+      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi"
     }
   },
   "plugins": {
@@ -38160,11 +38205,15 @@
     "checksPassed": "{{count}} geçti",
     "couldNotLoadChanges": "Değiştirilen dosyalar yüklenemedi",
     "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "hiddenLines_one": "{{lines}} gizli satır",
+    "hiddenLines_other": "{{lines}} gizli satır",
     "loadingChangedFiles": "Değiştirilen dosyalar yükleniyor",
     "loadingChecks": "Kontroller yükleniyor",
     "noChangedFiles": "Değiştirilen dosya yok",
     "noChecksYet": "Henüz kontrol yok",
+    "noTextChanges": "Metin değişikliği yok",
     "openOnProvider": "{{provider}} üzerinde aç",
+    "renamedOnly": "İçerik değişikliği olmadan yeniden adlandırıldı",
     "retry": "Yeniden dene",
     "statusChangeFailed": "Durum değiştirilemedi",
     "statusRefreshFailed": "Durum yenilenemedi",
@@ -38180,6 +38229,13 @@
     "queued": "Kuyrukta",
     "readyForReview": "İncelemeye hazır olarak işaretle",
     "resolveComments": "Yorumları çöz",
-    "resolveConflicts": "Çakışmaları çöz"
+    "resolveConflicts": "Çakışmaları çöz",
+    "copyLink": "Bağlantıyı kopyala",
+    "copyLinkFailed": "Bağlantı kopyalanamadı",
+    "editTitle": "Başlığı düzenle",
+    "linkCopied": "Bağlantı kopyalandı",
+    "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
+    "openedAt": "Açıldı: {{date}}",
+    "refreshing": "Yenileniyor…"
   }
 }

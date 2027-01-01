@@ -185,7 +185,8 @@ export type BotAccessConfirmRow =
  *  access, a starting mode this side can't read (it may never ask), or Google; else `medium` (amber). */
 export function botAccessConfirm(input: {
   permission: BotStartingPermission
-  connector: BotAccessConnector
+  /** None where the bot can't work in it there yet. */
+  connector: BotAccessConnector | null
   google: boolean
 }): { tone: 'high' | 'medium'; rows: BotAccessConfirmRow[] } {
   const { mode } = input.permission
@@ -203,7 +204,7 @@ export function botAccessConfirm(input: {
               : 'approves'
       },
       ...(input.google ? [{ kind: 'google' as const }] : []),
-      { kind: 'connector', connector: input.connector }
+      ...(input.connector ? [{ kind: 'connector' as const, connector: input.connector }] : [])
     ]
   }
 }

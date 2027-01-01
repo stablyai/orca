@@ -107,8 +107,12 @@ export class GitHubAccounts {
     return this.file(botId).serialized(() => this.write(botId, { ...user, ...tokens }, isWanted))
   }
 
-  async disconnect(botId: string): Promise<void> {
-    await this.file(botId).serialized(() => this.write(botId, undefined))
+  async disconnect(botId: string, login?: string): Promise<void> {
+    await this.file(botId).serialized(async () => {
+      if (login === undefined || (await this.read(botId))?.login === login) {
+        await this.write(botId, undefined)
+      }
+    })
   }
 
   private async list(): Promise<void> {

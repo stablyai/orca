@@ -314,11 +314,11 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'GET' }
         )
       ),
-    /** The Orca app's one-hour sign-in for this bot and repository. */
+    /** The Orca app's one-hour sign-in for this bot and repository, also where it may not change code. */
     gitHubBotSignIn: async (botId: string, repository: string) =>
       gitHubAnswer(
         await cloud.call(
-          `${CONNECTOR_PATHS.github}/bots/${encodeURIComponent(botId)}/sign-in`,
+          `${CONNECTOR_PATHS.github}/bots/${encodeURIComponent(botId)}/sign-in?withoutCode=1`,
           { repository },
           ConnectorGitHubBotSignIn
         )
