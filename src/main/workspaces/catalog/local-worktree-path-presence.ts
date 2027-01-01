@@ -71,6 +71,10 @@ function probeLocalDirectoryEmptiness(
       return (await dir.read()) === null ? 'empty' : 'nonempty'
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code
+      if (code === 'EACCES' || code === 'EPERM') {
+        // It is there, and a folder nobody may list is no empty mount point.
+        return 'nonempty'
+      }
       return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unknown'
     } finally {
       await dir?.close().catch(() => {})
