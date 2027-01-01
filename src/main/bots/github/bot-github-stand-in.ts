@@ -15,7 +15,12 @@ import {
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 
 // ORCA_CLI_COMMAND is this Orca's own launcher, by its full path.
-const GH_STAND_IN = `#!/bin/sh\nexec "$ORCA_CLI_COMMAND" ${BOT_GH_COMMAND} "$@"\n`
+const GH_STAND_IN = `#!/bin/sh
+if [ -z "$ORCA_CLI_COMMAND" ]; then
+  echo "Orca's command line can't be found, so this bot can't work on GitHub here. Start Orca again." >&2
+  exit 4
+fi
+exec "$ORCA_CLI_COMMAND" ${BOT_GH_COMMAND} "$@"\n`
 
 // Git then refuses a commit and says how to set a name, rather than publish the computer's user name.
 const NO_COMPUTER_NAME = "'user.useConfigOnly=true'"
@@ -27,7 +32,7 @@ const quoted = (value: string): string =>
 type Env = Readonly<Record<string, string | undefined>>
 
 /** Whole or not at all: another chat may be running the file. */
-export async function putInPlace(path: string, contents: string, mode: number): Promise<void> {
+async function putInPlace(path: string, contents: string, mode: number): Promise<void> {
   if ((await readFile(path, 'utf8').catch(() => null)) === contents) {
     return
   }
