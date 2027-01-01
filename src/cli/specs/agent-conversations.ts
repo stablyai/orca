@@ -17,6 +17,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       "Lists agents in this Orca host's workspaces: chats and terminal agents alike, each with its `orca_session_id:` ID. A terminal agent shows no ID until it first reports to Orca.",
       'A chat keeps its ID across /clear; a terminal agent gets a new one when /clear starts a new conversation.',
+      "Each agent also shows its native id: the provider's own session id, such as a Claude session UUID or a Codex thread id (`nativeSessionId` in --json, null until the provider reports one). It is for correlating the agent with its provider's own records and may not match a transcript's filename. Commands still take the Orca session ID.",
       '--state keeps agents in one state: working, blocked, waiting or done. blocked and waiting both mean the agent needs a person; which one appears depends on the agent, so check both.',
       TURN_OUTCOME_NOTE,
       'To see which agent CLIs are installed and can be launched, use `orca agent installed`.',
@@ -35,7 +36,8 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
       TURN_OUTCOME_NOTE,
-      'An agent resumed in two panes shows both; one that is closed shows none. A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.'
+      'An agent resumed in two panes shows both; one that is closed shows none. A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.',
+      "`nativeSessionId` in --json is the provider's own session id, as in `orca agent list`. A closed chat keeps its last one; a terminal agent has one only while it is open or asleep in a pane."
     ],
     examples: ['orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
   },

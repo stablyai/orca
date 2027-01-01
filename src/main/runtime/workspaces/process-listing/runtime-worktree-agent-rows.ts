@@ -179,6 +179,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       paneKey: source.paneKey,
       ...(address ? { address } : {}),
       ...(source.orcaSessionId ? { orcaSessionId: source.orcaSessionId } : {}),
+      ...(source.providerSessionId ? { providerSessionId: source.providerSessionId } : {}),
       ...nesting,
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),

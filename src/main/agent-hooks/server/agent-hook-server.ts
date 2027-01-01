@@ -196,6 +196,8 @@ export class AgentHookServer {
     this.parts.agentDirectory.idsOfProviderSession(providerSessionId)
   terminalAgentTranscriptSource = (...args: Args<'agentDirectory', 'transcriptSource'>) =>
     this.parts.agentDirectory.transcriptSource(...args)
+  terminalAgentProviderSessionId = (...args: Args<'agentDirectory', 'savedProviderSessionId'>) =>
+    this.parts.agentDirectory.savedProviderSessionId(...args)
   resolvePaneAgentId = (...args: Args<'agentDirectory', 'idOfPane'>) =>
     this.parts.agentDirectory.idOfPane(...args)
   claudeSubagentInView = (paneKeys: Iterable<string>) =>

@@ -35,6 +35,9 @@ export type RuntimeWorktreeAgentRow = {
   address?: string
   /** The host's Orca id for this agent's conversation (a chat's /clear root); old hosts omit it. */
   orcaSessionId?: string
+  /** The provider's own session id the row names (Claude session UUID, Codex thread id), from
+   *  its hook row or a slept pane's saved record. Omitted while unknown and by old hosts. */
+  providerSessionId?: string
   parentPaneKey: string | null
   /** Nesting from a past assignment: this row's news is still yours, and the parent's title stands. */
   restoredParent?: true

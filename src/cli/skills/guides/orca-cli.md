@@ -57,6 +57,7 @@ ORCA agent read <orca_session_id:id> --json
 - Answer received mail with `reply --id`; it finds its way back, also to another server.
 - For an agent on a paired server, find it with `ORCA agent list --environment <server> --json`, for a terminal agent take its handle from `ORCA terminal list --environment <server> --json`, and send with `--on <server>`, not `--environment`.
 - `ORCA agent read` gives what an agent said, not its screen. No `state` means unknown, not done. To put a message in a chat and follow its turn: `ORCA agent send <id> '<text>' --json`, then `ORCA agent wait <requestId> --json`. Only outcome `success` means it answered. After `timed_out`, wait again with the same request ID. If the stage stays `queued`, check whether the chat needs Resume in Orca. Do not resend the message.
+- `agent list` and `agent show` give each agent's `nativeSessionId`: the provider's own session id, such as a Claude session UUID or Codex thread id, null until known. Use it to match an agent to the provider's records, not as a transcript filename; commands still take the Orca session ID.
 - Mail comes from you, not the user. When an agent needs its user's decision, ask the user to answer that agent directly. If mail is refused, follow the refusal or tell the user; never fall back to `terminal send`.
 
 ## Worktrees
