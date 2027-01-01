@@ -232,6 +232,10 @@ function teammatesCard(
   return reportFor && !actsForOwner(reportFor) ? [{ kind: 'unknown' }] : []
 }
 
+/** Neither mail nor an automation's prompt; who the person is, `turnWriters` says. */
+export const isPersonsMessage = ({ body }: AgentJournalRenderItem): boolean =>
+  body.kind === 'message' && !(body.from ?? body.automationRun ?? body.memorySource)
+
 /** Whose another bot's request is. An automation asks as whose it is, so whom the work was started for
  *  is read too; older requests don't say. */
 function requestWriters(record: BotRequestActsFor | null): readonly BotRequestAsker[] | undefined {
