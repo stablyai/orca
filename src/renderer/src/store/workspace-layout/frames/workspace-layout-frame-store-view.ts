@@ -77,7 +77,7 @@ export function layoutViewAndFactsOfStore(
 ): { view: DesktopLayoutView; facts: LayoutContentFacts } {
   const keySet = new Set(keys)
   const editor = buildEditorSessionData(
-    state.openFiles.filter((file) => keySet.has(file.worktreeId)),
+    state.openFiles.filter((file) => keySet.has(file.worktreeId) && file.hostBrowse !== true),
     state.editorDrafts,
     state.markdownFrontmatterVisible,
     pickKeys(state.activeFileIdByWorktree, keys),

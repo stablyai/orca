@@ -10,6 +10,8 @@ import {
   type TabsDrawnFromMain
 } from '../../tabs/tabs-drawn-from-main.test-fixture'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { observeLayoutFrameApply } from '@/runtime/workspace-layout/testing/workspace-layout-frame-apply-observer'
+import { layoutFrameApplyErrors } from '@/runtime/workspace-layout/testing/workspace-layout-frame-apply-check.test-fixture'
 import { buildWorkspaceSessionKeyedWrite } from '@/lib/workspace/persistence/workspace-session-keyed-write'
 import { UNIFIED_TITLE_SCOPE } from '@/lib/workspace/persistence/workspace-session-title-partitions'
 import { createUnifiedTabSessionCache } from '@/lib/workspace/persistence/workspace-session-unified-tabs'
@@ -62,6 +64,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   main?.close()
   main = undefined
+  observeLayoutFrameApply(null)
 })
 
 function savedByMain() {
@@ -267,6 +270,18 @@ it('unsaved text in a writable tab is asked about although a Host tab shows the 
   // The two share one buffer, and only the writable tab's text is ever saved.
   expect(store.getState().openFiles.find((file) => file.hostBrowse)?.isDirty).toBe(true)
   expect(needsSavePromptOnClose(store.getState(), writable.id)).toBe(true)
+})
+
+it('closing a Host tab leaves the workspace state a full rebuild from main gives', async () => {
+  const store = prepareStore()
+  const errors: string[] = []
+  await openWorkspaceAndHostFiles(store)
+  observeLayoutFrameApply((applied) => errors.push(...layoutFrameApplyErrors(applied)))
+
+  store.getState().closeFile(HOST_FILE)
+  await main?.settle()
+  expect(store.getState().openFiles.map((file) => file.filePath)).toEqual([WORKSPACE_FILE])
+  expect(errors).toEqual([])
 })
 
 it('a Host link to a file already open writable leaves its path and access alone', async () => {
