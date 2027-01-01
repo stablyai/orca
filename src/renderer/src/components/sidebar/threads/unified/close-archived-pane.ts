@@ -24,9 +24,7 @@ export function prepareArchiveClose(thread: SidebarThread, record: SavedThread) 
   const original = threadSurface(thread.paneKey, record)
   const stale = createThreadOwnerChangeCheck(record.host)
   const current = () => !stale() && shallow(original, threadSurface(thread.paneKey, record))
-  // Closed threads skip bot-owned workspaces, so Restore still needs their tab.
   const canClose =
-    !thread.worktree.botOwner &&
     canReopenThread(record) &&
     original &&
     (record.chat || (original.ptyId && original.createdAt === thread.tab.createdAt))
