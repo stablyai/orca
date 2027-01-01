@@ -75,7 +75,7 @@ export function Prose({
       if (remote) {
         const block =
           remote.kind === 'https' ? mobileNativeChatMarkdownImageBlock(remote.url, alt) : null
-        // Preserve plain-link fallback for unsupported HTTPS formats (e.g. SVG) that cannot render natively.
+        // Preserve plain-link fallback for HTTPS formats the chat does not draw (e.g. SVG).
         if (remote.kind === 'https' && !block) {
           return null
         }
