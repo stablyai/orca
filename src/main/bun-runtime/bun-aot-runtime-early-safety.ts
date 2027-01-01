@@ -35,7 +35,7 @@ import {
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-aot-circuit-breaker'
-import { hasUnprovenScannerStart } from './bun-aot-scanner-slow-start'
+import { hasUnprovenStart } from './bun-aot-slow-start'
 import {
   prepareStagedBunAotHelpers,
   startStagedBunAotHelperPolicyLiveUpdates
@@ -263,7 +263,7 @@ function installEarlyBunAotSafetyHooks(
       void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
     }
   })
-  void hasUnprovenScannerStart(userDataPath, appVersion).then((unproven) => {
+  void hasUnprovenStart(userDataPath, appVersion, 'scanner').then((unproven) => {
     if (unproven) {
       state.breaker.noteUnprovenScannerStart()
     }
