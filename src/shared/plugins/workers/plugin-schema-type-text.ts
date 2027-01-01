@@ -28,8 +28,11 @@ export function schemaTypeText(schema: JsonSchema, options: SchemaTypeTextOption
     return schema.anyOf.map(text).join(' | ')
   }
   if (schema.type === 'array') {
-    const item = text(Array.isArray(schema.items) ? undefined : schema.items)
-    return item.includes(' ') && !item.startsWith('{') ? `(${item})[]` : `${item}[]`
+    const itemSchema = Array.isArray(schema.items) ? undefined : schema.items
+    const item = text(itemSchema)
+    // Why: a union of objects starts with `{` but still needs parentheses before `[]`.
+    const union = typeof itemSchema === 'object' && Boolean(itemSchema.anyOf)
+    return union || (item.includes(' ') && !item.startsWith('{')) ? `(${item})[]` : `${item}[]`
   }
   if (schema.type === 'object' && schema.properties) {
     const required = new Set(schema.required ?? [])
