@@ -36,7 +36,7 @@ export async function handOverRemovedTexts(
     workspaceKeys.map((id) => ({ id }))
   )
   const state = useAppStore.getState()
-  const offered = offeredUnsavedFiles(workspaceKeys)
+  const offered = offeredUnsavedFiles()
   const open = unsavedTextsOfWorkspaces(state, new Set(workspaceKeys)).filter(
     (draft) => !offered.files.some((file) => file.draft && isSameUnsavedText(file.draft, draft))
   )

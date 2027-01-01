@@ -3,9 +3,8 @@ import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '#shared/worktree/host-qualified-identity'
-import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, workspacesOfClaims } from '#shared/window-ownership/window-claims'
 import { wasRemovedWithoutAskingAboutText } from '../../workspaces/removal/workspaces-removed-in-orca'
-import { workspacesOfClaims } from './window-ownership-close-release'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 

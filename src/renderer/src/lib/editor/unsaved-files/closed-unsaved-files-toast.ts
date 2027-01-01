@@ -176,23 +176,13 @@ type ClosedFilesHolder = {
 }
 const shownNotices = new Map<string | number, ClosedFilesHolder>()
 
-/** What this window's open notices offer from these workspaces. */
-export function offeredUnsavedFiles(workspaceKeys: readonly string[]): {
-  files: ClosedUnsavedFile[]
-  workspaces: string[]
-} {
-  const files: ClosedUnsavedFile[] = []
-  const workspaces: string[] = []
-  for (const notice of shownNotices.values()) {
-    const offered = (notice.files ?? []).filter(
-      ({ draft }) => draft !== undefined && workspaceKeys.includes(draft.worktreeId)
-    )
-    if (offered.length > 0) {
-      files.push(...offered)
-      workspaces.push(notice.workspace)
-    }
+/** All this window's open notices offer, also texts another closed window handed to it. */
+export function offeredUnsavedFiles(): { files: ClosedUnsavedFile[]; workspaces: string[] } {
+  const notices = [...shownNotices.values()].filter(({ files }) => files)
+  return {
+    files: notices.flatMap(({ files }) => files ?? []),
+    workspaces: notices.map(({ workspace }) => workspace)
   }
-  return { files, workspaces }
 }
 
 /** Their workspace is back with these texts, so a notice offering them would open them twice. */
