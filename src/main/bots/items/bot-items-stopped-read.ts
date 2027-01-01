@@ -14,7 +14,7 @@ export type BotStoppedItemsQuery = BotStoppedItemsScope & {
   /** Stops to leave out, but for those of the items in `again`. */
   said: readonly number[]
   again: readonly string[]
-  /** Dispatches and automations that look live: items linking one come last, so they never fill `limit`. */
+  /** Dispatches and automations that look live: items linking one come last. */
   live: readonly string[]
   now: number
   limit: number
@@ -65,7 +65,7 @@ export function readStoppedItems(
        FROM found AS items
        WHERE stop NOT IN (SELECT value FROM json_each(?))
          OR uid IN (SELECT value FROM json_each(?))
-       ORDER BY uid NOT IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM item_links
+       ORDER BY EXISTS (SELECT 1 FROM item_links
            WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')
              AND +ref IN (SELECT value FROM json_each(?))), stop LIMIT ?`
     )
@@ -75,7 +75,6 @@ export function readStoppedItems(
       JSON.stringify(query.chatIds),
       query.now,
       JSON.stringify(query.said),
-      JSON.stringify(query.again),
       JSON.stringify(query.again),
       JSON.stringify(query.live),
       query.limit

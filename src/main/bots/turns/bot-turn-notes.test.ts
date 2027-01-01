@@ -259,7 +259,7 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
 })
 
 it.each(['worker', 'automation'])(
-  'names a newer stopped item behind 48 with a live %s',
+  'names a newer stopped item behind 120 with a live %s, and the oldest once that is idle',
   async (behind) => {
     const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
     const source = { kind: 'home' as const, title: null }
@@ -288,7 +288,7 @@ it.each(['worker', 'automation'])(
       behind === 'worker'
         ? { kind: 'dispatch' as const, ref: worker }
         : { kind: 'automation' as const, ref: 'daily' }
-    for (let n = 0; n < 48; n++) {
+    for (let n = 0; n < 120; n++) {
       items.add({ ...item, title: `Live ${n}`, links: [link] }, actor)
     }
     items.add(
@@ -306,8 +306,15 @@ it.each(['worker', 'automation'])(
       { id: 'daily', enabled: true },
       { id: 'switched-off', enabled: false }
     ]
-    const read = readStoppedItem(runtime(worker, automations), turn, () => (chatId) => chatId)
+    const route = () => (chatId: string) => chatId
+    const read = readStoppedItem(runtime(worker, automations), turn, route)
     expect((await read([])).next?.title).toBe('"Stopped"')
+    for (let n = 0; n < 48; n++) {
+      items.add({ ...item, title: `Free ${n}`, links: [] }, actor)
+    }
+    // The worker's Dispatch is still open, but it has gone quiet.
+    const idle = readStoppedItem(runtime(), turn, route)
+    expect((await idle([])).next?.title).toBe('"Live 0"')
   }
 )
 
