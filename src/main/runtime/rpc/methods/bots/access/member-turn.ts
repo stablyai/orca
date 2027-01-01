@@ -73,22 +73,29 @@ async function onlyHeldOfHelper(
   return held?.alone ? held : null
 }
 
-/** Which chats a bot lists in a turn that Members alone wrote: this one and theirs. Null in any other. */
+/** Which chats a team's bot lists for its turn: null for all, when somebody who may see them all is
+ *  known to have written it; else the asking chat, and those of the Members who wrote. */
 export async function chatsOfMembersTurn(
   runtime: OrcaRuntimeService,
   sessionId: string,
   botId: string
 ): Promise<((chat: BotChatRow) => boolean) | null> {
   const { shareRoles } = runtime.parts.bots.records
-  const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
-  const held = mayHaveTeam ? await onlyHeldOfTurn(runtime, sessionId, botId) : null
-  const accounts = held?.people.flatMap((person) => accountOf(person, true) ?? [])
-  return accounts
-    ? (chat) => {
-        const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
-        return chat.self || accounts.some((accountId) => isWorkOf(person, { accountId }))
-      }
-    : null
+  if (shareRoles.readable() && !shareRoles.teamOf(botId)) {
+    return null
+  }
+  const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
+  const wrote = read?.turn.wrote ?? []
+  const { people } = heldAmong(runtime, botId, wrote)
+  const held = new Set<BotRequestAsker>(people)
+  if (wrote.some((asker) => asker.kind !== 'unknown' && !held.has(asker))) {
+    return null
+  }
+  const accounts = people.flatMap((person) => accountOf(person, true) ?? [])
+  return (chat) => {
+    const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
+    return chat.self || accounts.some((accountId) => isWorkOf(person, { accountId }))
+  }
 }
 
 /** Everyone held to a Member's rule with any part in the chat's newest turn. Throws when it can't be read. */

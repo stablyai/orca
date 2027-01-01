@@ -13,7 +13,7 @@ import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
 import { chatsOfMembersTurn } from './bots/access/member-turn'
 import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
-import { botShareReachesSession, botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { botShareScopeOf, botShareSeesChat } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { readBotChats } from './bots/chats/chat-list'
 import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
@@ -34,7 +34,7 @@ const BOT_CHATS_METHOD = defineMethod({
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     const sees = scope
-      ? (chat: BotChatRow) => botShareReachesSession(runtime, scope, chat.id)
+      ? scope.member && ((chat: BotChatRow) => botShareSeesChat(runtime, scope, chat.id))
       : caller && callerBot && (await chatsOfMembersTurn(runtime, caller, callerBot.id))
     const chats = await readBotChats(
       runtime,

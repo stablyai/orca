@@ -21,6 +21,7 @@ export type TeammateEventSets = {
   before: AgentWorkspaceSet
   botId: string
   accountId: string
+  sees: (sessionId: string) => boolean
 }
 
 type EventOf<T extends RuntimeClientEvent['type']> = Extract<RuntimeClientEvent, { type: T }>
@@ -91,7 +92,8 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   },
   linearLinkedIssueUpdated: byWorkspace((event) => event.worktreeId),
   workspaceMetadataSet: byWorkspace((event) => event.worktreeId),
-  orchestrationSessionWorkersChanged: byWorkspace((event) => chatWorkspaceOf(event.sessionId)),
+  orchestrationSessionWorkersChanged: (event, sets) =>
+    hasEither(sets, chatWorkspaceOf(event.sessionId)) && sets.sees(event.sessionId) ? event : null,
   botsChanged: (event, { botId }) => botsChangedFor(event, botId),
   // Their own Activity marks moved; the owner's and other teammates' are not theirs.
   activityMarksChanged: (event, { accountId }) =>

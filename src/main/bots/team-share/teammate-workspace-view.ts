@@ -11,8 +11,7 @@ import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agen
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
-import { workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
-import { botShareSeesChat } from './bot-share-chats'
+import { agentsSeenBy, botShareSeesChat } from './bot-share-chats'
 import { chatWorkspaceOf } from './teammate-client-events'
 import {
   openTracker,
@@ -42,32 +41,22 @@ export async function teammateWorkspaceLists(
   if (!scope) {
     return null
   }
-  const set = await readTeammateWorkspaceSet(context.runtime, scope)
-  return teammateWorkspaceListsOf(set, (paneKey) => {
-    const sessionId = chatPaneKeySessionId(paneKey)
-    return !scope.member || (!!sessionId && botShareSeesChat(context.runtime, scope, sessionId))
-  })
+  const set = await readTeammateWorkspaceSet(context.runtime.parts.catalog, scope)
+  return teammateWorkspaceListsOf(set)
 }
 
 export type TeammateWorkspaceLists = ReturnType<typeof teammateWorkspaceListsOf>
 
-function teammateWorkspaceListsOf(
-  set: AgentWorkspaceSet,
-  seesInHome: (paneKey: string) => boolean
-) {
+function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
   const has = (id: string | null | undefined) => agentHasWorkspace(set, id)
-  /** The Home holds everybody's agents; each other workspace in the set is the reader's to see whole. */
-  const seesAgent = (worktreeId: string, paneKey: string) =>
-    workspaceKeyOfRow(worktreeId) !== set.homeKey || seesInHome(paneKey)
   return {
     set,
     has,
-    seesAgent,
     /** A `worktree.ps` page read unlimited: the agent's rows, their count, then the first `limit`
      *  (the listing's own default when absent). */
     psRows: <
       P extends {
-        worktrees: readonly { worktreeId: string; agents: readonly { paneKey: string }[] }[]
+        worktrees: readonly { worktreeId: string }[]
         totalCount: number
         truncated: boolean
       }
@@ -75,12 +64,7 @@ function teammateWorkspaceListsOf(
       page: P,
       limit = DEFAULT_PS_LIMIT
     ): P => {
-      const worktrees = page.worktrees
-        .filter((row) => has(row.worktreeId))
-        .map((row) => {
-          const agents = row.agents.filter((agent) => seesAgent(row.worktreeId, agent.paneKey))
-          return agents.length === row.agents.length ? row : { ...row, agents }
-        })
+      const worktrees = page.worktrees.filter((row) => has(row.worktreeId))
       return {
         ...page,
         worktrees: worktrees.slice(0, limit),
@@ -91,12 +75,13 @@ function teammateWorkspaceListsOf(
   }
 }
 
-/** The host's worker nesting for the panes and chats in the agent's workspaces; null for anyone but a
+/** The host's worker nesting for the panes and chats they see in the agent's workspaces; null for anyone but a
  *  workspace teammate. It names no revision: those workspaces can change while the nesting doesn't. */
 export async function teammateAgentOrchestration(
   context: Pick<RpcContext, 'callerScope' | 'runtime'>
 ): Promise<AgentActivityOrchestrationResult | null> {
   const { catalog, crew, records } = context.runtime.parts
+  const sees = agentsSeenBy(context) ?? (() => true)
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const revision = catalog.worktreeCatalog.revision()
     const lists = await teammateWorkspaceLists(context)
@@ -112,7 +97,7 @@ export async function teammateAgentOrchestration(
       const workspaceId = sessionId
         ? chatWorkspaceOf(sessionId)
         : records.getTerminalWorktreeIdForPaneKey(paneKey)
-      return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId))
+      return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId)) && sees(paneKey)
     }
     const answer = crew.readAgentOrchestrationSince()
     if (!answer.unchanged) {

@@ -428,7 +428,7 @@ it('goes on for whose the mail was, and leaves mail nobody is known for to whoev
   }
 })
 
-it('lists this chat and the Member’s own in a turn they alone wrote, and every chat in any other', async () => {
+it('lists every chat in a turn of somebody who sees them all, else this one and the Member’s', async () => {
   const row = { title: null, lastActivityAt: 1, lastAsked: null, lastSaid: null, closed: false }
   const rows = [
     { ...row, id: RANGER_THREAD, self: true, home: false },
@@ -442,4 +442,8 @@ it('lists this chat and the Member’s own in a turn they alone wrote, and every
   }
   expect(await listed(typed('lea'))).toEqual([true, true, false])
   expect([await listed(typed()), await listed(typed('ben'))]).toEqual([null, null])
+  // Nobody can be read: no message opened a turn.
+  journals[RANGER_THREAD] = []
+  const keeps = await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')
+  expect(keeps && rows.map(keeps)).toEqual([true, false, false])
 })
