@@ -67,11 +67,14 @@ function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
 
 /** The tree's leaves in order. Null when a build would mint new ids for some of them. */
 function keptLeafIds(root: NonNullable<PublishedTerminal['root']>): ReadonlySet<string> | null {
-  const inOrder = collectLayoutLeafIdsInOrder(root)
-  const leafIds = new Set(inOrder)
-  return leafIds.size > 0 && leafIds.size === inOrder.length && inOrder.every(isTerminalLeafId)
-    ? leafIds
-    : null
+  const leafIds = new Set<string>()
+  for (const leafId of collectLayoutLeafIdsInOrder(root)) {
+    if (leafIds.has(leafId) || !isTerminalLeafId(leafId)) {
+      return null
+    }
+    leafIds.add(leafId)
+  }
+  return leafIds.size > 0 ? leafIds : null
 }
 
 /** Saved scrollback a build would keep as it is: of these leaves only, and within the session limit. */
@@ -97,6 +100,13 @@ function keepsSavedScrollback(
     return refLeafIds.length > 0 && refLeafIds.every((leafId) => leafIds.has(leafId))
   }
   return true
+}
+
+/** Undefined when no pane is pending. */
+function pendingLeafTest(panes: PublishedTerminal['panes']): LeafTest | undefined {
+  const pendingPanes = panes.filter((pane) => isPendingPaneStartStatus(pane.status))
+  const pendingLeafIds = new Set(pendingPanes.map((pane) => pane.leafId))
+  return pendingLeafIds.size > 0 ? (leafId) => pendingLeafIds.has(leafId) : undefined
 }
 
 /** For a tab with the published tree and no scrollback: its titles, bindings and focus need no change. */
@@ -130,15 +140,15 @@ function isDrawnAsPublished(
     return false
   }
   const { activeLeafId, expandedLeafId } = current
+  const resolvedActiveLeafId = resolvePtyBoundActiveLeafId({
+    root: current.root,
+    activeLeafId,
+    ptyIdsByLeafId: bound,
+    isLeafPending
+  })
   return (
-    (expandedLeafId === null || (expandedLeafId !== undefined && leafIds.has(expandedLeafId))) &&
-    activeLeafId ===
-      resolvePtyBoundActiveLeafId({
-        root: current.root,
-        activeLeafId,
-        ptyIdsByLeafId: bound,
-        isLeafPending
-      })
+    resolvedActiveLeafId === activeLeafId &&
+    (expandedLeafId === null || (expandedLeafId !== undefined && leafIds.has(expandedLeafId)))
   )
 }
 
@@ -181,10 +191,7 @@ function projectTabTerminalLayout(
   if (!leafIds || !keepsSavedScrollback(current, leafIds)) {
     return null
   }
-  const isPending = (pane: PublishedPane): boolean => isPendingPaneStartStatus(pane.status)
-  const isLeafPending = terminal.panes.some(isPending)
-    ? (leafId: string) => terminal.panes.some((pane) => pane.leafId === leafId && isPending(pane))
-    : undefined
+  const isLeafPending = pendingLeafTest(terminal.panes)
   // Skip untouched tabs without allocating a snapshot or running full normalization.
   if (
     hasPublishedTree &&

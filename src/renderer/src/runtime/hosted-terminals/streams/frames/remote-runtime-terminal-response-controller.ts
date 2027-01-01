@@ -3,8 +3,7 @@ import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-
 import { TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import {
   parseTerminalStreamEndVerdict,
-  readChannelTerminalStreamEnd,
-  type TerminalStreamEndVerdict
+  readChannelTerminalStreamEnd
 } from '#shared/terminal/stream/terminal-stream-end-verdict'
 import { shouldHoldE2eRemoteTerminalEnd } from '../diagnostics/remote-runtime-terminal-e2e-control'
 import { RemoteRuntimeTerminalFlowController } from '../flow-control/remote-runtime-terminal-flow-controller'
@@ -103,7 +102,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
     if (event.type === 'subscribed') {
       this.acceptSubscription(stream, event)
     } else if (event.type === 'end') {
-      this.endStream(stream, parseTerminalStreamEndVerdict(event.verdict), endedOnChannel)
+      this.endStream(stream, event.verdict, endedOnChannel)
     } else if (event.type === 'error') {
       this.failStreamRequest(
         stream,
@@ -175,7 +174,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
 
   private endStream(
     stream: RemoteRuntimeMultiplexedTerminalState,
-    verdict: TerminalStreamEndVerdict,
+    verdict: unknown,
     endedOnChannel: boolean
   ): void {
     disposeRemoteTerminalStreamState(
@@ -184,7 +183,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
     )
     this.removeStream(stream)
     if (!stream.capacityRejected) {
-      stream.callbacks.onEnd?.(verdict, endedOnChannel)
+      stream.callbacks.onEnd?.(parseTerminalStreamEndVerdict(verdict), endedOnChannel)
     } else if (stream.callbacks.onTransportClose) {
       stream.callbacks.onTransportClose({ recoverable: true, retryWithBackoff: true })
     } else {

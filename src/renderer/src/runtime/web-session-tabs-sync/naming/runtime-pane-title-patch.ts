@@ -133,16 +133,21 @@ export function buildMirroredRuntimePaneTitlePatch(
       if (surface) {
         const nextTitle = paneTitleFromHost(state, tab, leafId, surface, now)
         if (nextTitle !== null && nextTitle !== title) {
+          if (nextPaneTitles === paneTitles) {
+            nextPaneTitles = { ...paneTitles }
+          }
           // Runtime slots remain numeric until the pane manager migrates; refresh their values in place.
-          nextPaneTitles = { ...nextPaneTitles, [runtimePaneId]: nextTitle }
+          nextPaneTitles[runtimePaneId] = nextTitle
         }
       } else if (
         // Only a durable leaf absent from both the host layout and local panes proves removal.
         isRuntimePaneTitleOrphan(runtimePaneId, leaves) &&
         manager?.getNumericIdForLeaf(runtimePaneId) == null
       ) {
-        const { [runtimePaneId]: _removed, ...kept } = nextPaneTitles
-        nextPaneTitles = kept
+        if (nextPaneTitles === paneTitles) {
+          nextPaneTitles = { ...paneTitles }
+        }
+        delete nextPaneTitles[runtimePaneId]
       }
     }
     if (nextPaneTitles !== paneTitles) {
