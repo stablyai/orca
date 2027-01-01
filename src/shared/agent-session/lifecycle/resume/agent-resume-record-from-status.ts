@@ -27,6 +27,7 @@ export type ResumeRecordStatus = Pick<
   AgentStatusEntry,
   | 'paneKey'
   | 'agentType'
+  | 'harness'
   | 'state'
   | 'prompt'
   | 'updatedAt'
@@ -64,7 +65,7 @@ export function resumeRecordFromStatus(args: {
   launchConfig?: SleepingAgentLaunchConfig
   origin?: SleepingAgentSessionRecord['origin']
 }): SleepingAgentSessionRecord | null {
-  const agent = resumableAgentOf(args.entry.agentType)
+  const agent = resumableAgentOf(args.entry.agentType, args.entry.harness)
   if (
     args.entry.terminalResumeEligible === false ||
     args.entry.resumeRetired === true ||
@@ -78,7 +79,11 @@ export function resumeRecordFromStatus(args: {
     return null
   }
   const tab = args.tabOf?.()
-  const launchConfig = savedLaunchConfigOf(args.entry.agentType, args.launchConfig)
+  const launchConfig = savedLaunchConfigOf(
+    args.entry.agentType,
+    args.launchConfig,
+    args.entry.harness
+  )
   return {
     paneKey: args.entry.paneKey,
     ...(tab ? { tabId: tab.id } : {}),
@@ -116,10 +121,10 @@ export function canReuseStatusProviderSession(
 
 /** A finished turn of a resumable agent still names a session its pane can resume. */
 export function statusRetainsResumableIdentity(
-  status: Pick<AgentStatusEntry, 'agentType' | 'state'>,
+  status: Pick<AgentStatusEntry, 'agentType' | 'harness' | 'state'>,
   providerSession: AgentProviderSessionMetadata | undefined
 ): boolean {
-  const agent = resumableAgentOf(status.agentType)
+  const agent = resumableAgentOf(status.agentType, status.harness)
   return (
     status.state === 'done' &&
     agent !== null &&
@@ -133,10 +138,10 @@ export function recordLaunchConfigForStatus(
   record:
     | Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession' | 'launchConfig'>
     | undefined,
-  status: Pick<AgentStatusEntry, 'agentType' | 'providerSession'>
+  status: Pick<AgentStatusEntry, 'agentType' | 'harness' | 'providerSession'>
 ): SleepingAgentLaunchConfig | undefined {
   return record?.launchConfig &&
-    record.agent === resumableAgentOf(status.agentType) &&
+    record.agent === resumableAgentOf(status.agentType, status.harness) &&
     status.providerSession &&
     agentProviderSessionsEqual(status.agentType, record.providerSession, status.providerSession)
     ? record.launchConfig
@@ -146,7 +151,7 @@ export function recordLaunchConfigForStatus(
 // The account locates the conversation even when the launch no longer proves its permissions.
 export function savedConversationAccount(
   record: SleepingAgentSessionRecord | undefined,
-  status: Pick<AgentStatusEntry, 'agentType' | 'providerSession'>
+  status: Pick<AgentStatusEntry, 'agentType' | 'harness' | 'providerSession'>
 ): SleepingAgentLaunchConfig | undefined {
   if (!record || record.connectionId || !managedDataProviderOf(record.agent)) {
     return
@@ -195,7 +200,10 @@ export function liveResumeRecord(args: {
 export function liveResumeRecordChange(
   existing: SleepingAgentSessionRecord | undefined,
   live: SleepingAgentSessionRecord | null,
-  status: Pick<AgentStatusEntry, 'agentType' | 'state' | 'providerSession' | 'sessionBoundary'>,
+  status: Pick<
+    AgentStatusEntry,
+    'agentType' | 'harness' | 'state' | 'providerSession' | 'sessionBoundary'
+  >,
   /** The window's conversation model saw a new conversation; main has no such model and passes nothing. */
   conversationReset = false
 ): { set: SleepingAgentSessionRecord } | 'clear' | null {
@@ -232,7 +240,7 @@ export function liveResumeRecordChange(
     !status.providerSession &&
     status.sessionBoundary !== true &&
     status.agentType !== undefined &&
-    (existing.agent === resumableAgentOf(status.agentType) ||
+    (existing.agent === resumableAgentOf(status.agentType, status.harness) ||
       sameOpenCodeStatusAgent(existing.agent, status.agentType)) &&
     !conversationReset
   return keeps ? null : 'clear'

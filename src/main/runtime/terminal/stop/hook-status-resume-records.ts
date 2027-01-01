@@ -54,7 +54,7 @@ export function matchesHookStatusClear(
     refused.expectedStatus &&
     status.updatedAt <= refused.expectedStatus.receivedAt &&
     status.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-    conversationAgentOf(status.agentType) === refused.agent &&
+    conversationAgentOf(status.agentType, status.harness) === refused.agent &&
     agentProviderSessionsEqual(status.agentType, status.providerSession, refused.providerSession)
   )
 }
@@ -108,6 +108,7 @@ export function resumeStatusFromHookRow(
   return {
     paneKey: row.paneKey,
     agentType: row.agentType,
+    ...(row.harness ? { harness: row.harness } : {}),
     state: row.state,
     prompt: row.prompt,
     updatedAt: row.receivedAt,

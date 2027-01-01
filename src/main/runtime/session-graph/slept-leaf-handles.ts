@@ -276,12 +276,13 @@ export class SleptLeafHandles {
   /** The handle saved on the pane's sleep record, only for the conversation the sleep row stopped. */
   private recordedHandle(
     paneKey: string,
-    row: Pick<AgentStatusIpcPayload, 'agentType' | 'providerSession'>
+    row: Pick<AgentStatusIpcPayload, 'agentType' | 'harness' | 'providerSession'>
   ): string | undefined {
     const record = this.host.sleepRecordOf(paneKey)
     const sameConversation =
       !!record &&
-      (row.agentType === undefined || conversationAgentOf(row.agentType) === record.agent) &&
+      (row.agentType === undefined ||
+        conversationAgentOf(row.agentType, row.harness) === record.agent) &&
       (!row.providerSession ||
         agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession))
     return sameConversation ? record.terminalHandle : undefined

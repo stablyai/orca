@@ -61,6 +61,7 @@ export function buildAgentStatusWindowPush(
   }
   const launchConfig = runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
     agentType: payload.agentType,
+    harness: payload.harness,
     launchToken: row.launchToken,
     providerSession: row.providerSession
   })

@@ -19,21 +19,35 @@ import {
   type AgentProviderSessionMetadata,
   type ResumableTuiAgent
 } from '../agent-session-resume'
+import type { AgentStatusHarness } from '../../../agent-status/contracts/agent-status-types'
 import type { SleepingAgentLaunchConfig } from './sleeping-agent-launch-config'
 
-function customClaudeAgent(agentType: string | undefined): CustomCliAgentConfig | null {
-  const config = agentType ? getCustomCliAgentConfig(agentType) : null
-  return config?.hookPreset === 'claude-hooks' ? config : null
+/** A row's harness says what its session runs; the preset in Settings may have changed since it started. */
+function customClaudeAgentId(
+  agentType: string | undefined,
+  harness: AgentStatusHarness | undefined
+): string | undefined {
+  return agentType &&
+    agentType !== 'claude' &&
+    (harness === 'claude' || getCustomCliAgentConfig(agentType)?.hookPreset === 'claude-hooks')
+    ? agentType
+    : undefined
 }
 
 /** The agent that owns a status's conversation, as saved records name it; a custom agent on Claude's hooks runs Claude. */
-export function conversationAgentOf<T extends string | undefined>(agentType: T): T | 'claude' {
-  return customClaudeAgent(agentType) ? 'claude' : agentType
+export function conversationAgentOf<T extends string | undefined>(
+  agentType: T,
+  harness?: AgentStatusHarness
+): T | 'claude' {
+  return customClaudeAgentId(agentType, harness) ? 'claude' : agentType
 }
 
 /** The agent whose resume flags a status's conversation takes. */
-export function resumableAgentOf(agentType: string | undefined): ResumableTuiAgent | null {
-  const agent = conversationAgentOf(agentType)
+export function resumableAgentOf(
+  agentType: string | undefined,
+  harness?: AgentStatusHarness
+): ResumableTuiAgent | null {
+  const agent = conversationAgentOf(agentType, harness)
   return isResumableTuiAgent(agent) ? agent : null
 }
 
@@ -65,9 +79,10 @@ export function customAgentKeepsOwnClaudeLogin(
  *  tokens) is saved. */
 export function savedLaunchConfigOf(
   agentType: string | undefined,
-  launchConfig: SleepingAgentLaunchConfig | undefined
+  launchConfig: SleepingAgentLaunchConfig | undefined,
+  harness?: AgentStatusHarness
 ): SleepingAgentLaunchConfig | undefined {
-  const id = customClaudeAgent(agentType)?.id ?? customAgentIdOfLaunch(launchConfig)
+  const id = customClaudeAgentId(agentType, harness) ?? customAgentIdOfLaunch(launchConfig)
   if (!id) {
     return launchConfig
   }

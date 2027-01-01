@@ -103,18 +103,21 @@ export async function admitColdRestoreReattach(
     return null
   }
   const resumes = [
-    ...runtime.parts.agents
-      .getAgentProviderSessionRows()
-      .flatMap((row) =>
-        row.paneKey === paneKey &&
-        row.state !== 'done' &&
-        !row.structuredHost &&
-        !row.connectionId &&
-        row.agentType &&
-        row.providerSession
-          ? [{ agent: conversationAgentOf(row.agentType), providerSession: row.providerSession }]
-          : []
-      ),
+    ...runtime.parts.agents.getAgentProviderSessionRows().flatMap((row) =>
+      row.paneKey === paneKey &&
+      row.state !== 'done' &&
+      !row.structuredHost &&
+      !row.connectionId &&
+      row.agentType &&
+      row.providerSession
+        ? [
+            {
+              agent: conversationAgentOf(row.agentType, row.harness),
+              providerSession: row.providerSession
+            }
+          ]
+        : []
+    ),
     ...(saved && !saved.connectionId
       ? [{ agent: saved.agent, providerSession: saved.providerSession }]
       : [])
@@ -280,7 +283,7 @@ export async function captureSavedResumeCleanup(
     .find(
       (entry) =>
         entry.paneKey === paneKey &&
-        conversationAgentOf(entry.agentType) === admission.refused.agent &&
+        conversationAgentOf(entry.agentType, entry.harness) === admission.refused.agent &&
         agentProviderSessionsEqual(
           entry.agentType,
           entry.providerSession,

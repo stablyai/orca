@@ -7,6 +7,7 @@ import type {
 import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 
@@ -83,6 +84,7 @@ export function launchStatement(
 
 export type ReportedLaunch = {
   agentType?: string
+  harness?: AgentStatusHarness
   launchToken?: string
   providerSession?: AgentProviderSessionMetadata
 }
