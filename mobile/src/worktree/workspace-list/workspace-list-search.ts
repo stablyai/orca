@@ -60,11 +60,14 @@ export function buildProjectGroupSearchScope(
     matchedGroupIds,
     matchesRepoName,
     matchesRow: (worktree) => {
+      if (matchedRepoIds.has(worktree.repoId)) {
+        return true
+      }
       if (worktree.workspaceKind === 'folder-workspace') {
         const groupId = projectGroupIdFromRepoId(worktree.repoId)
         return groupId !== null && matchedGroupIds.has(groupId)
       }
-      return matchedRepoIds.has(worktree.repoId)
+      return false
     }
   }
 }
