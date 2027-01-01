@@ -62,6 +62,10 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.agentNeedsInput,
       booleanOr(candidate.agentTaskComplete, defaults.agentNeedsInput)
     ),
+    agentTitleFormat:
+      candidate.agentTitleFormat === 'session' || candidate.agentTitleFormat === 'workspace-session'
+        ? candidate.agentTitleFormat
+        : defaults.agentTitleFormat,
     terminalBell: booleanOr(candidate.terminalBell, defaults.terminalBell),
     suppressWhenFocused: booleanOr(candidate.suppressWhenFocused, defaults.suppressWhenFocused),
     customSoundId,
@@ -115,8 +119,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      // Missing desktop preferences already read as their defaults. Avoid an upgrade-only save.
+      !((key === 'dockUnreadBadge' || key === 'agentTitleFormat') && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

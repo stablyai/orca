@@ -6,7 +6,11 @@ import type {
   NotificationSettings
 } from '#shared/notifications/notification-settings-types'
 import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
-import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
+import {
+  buildNotificationOptions,
+  desktopNotificationOptions,
+  notificationNeedsSlackReplyCheck
+} from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { PhoneAlertFanout } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '#shared/notifications/mobile-push-alert'
@@ -272,7 +276,17 @@ export function createNotificationDeliveryService(
 
       const reservation = deps.reserveNative?.(request)
       const deliverNative = () =>
-        deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
+        deliverNativeAndRecord(
+          request,
+          desktopNotificationOptions(
+            request,
+            readNotificationOptions(),
+            settings.agentTitleFormat,
+            translateMain
+          ),
+          settings,
+          reservation
+        )
       try {
         // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
         const result =

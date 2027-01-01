@@ -7,7 +7,23 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
+export function agentNotificationTitleSetting(t: Translate): SettingsSearchEntry {
+  return {
+    targetSectionId: 'agent-notification-title',
+    title: t('settings.notifications.agentTitle.label', 'Agent notification title'),
+    description: t(
+      'settings.notifications.agentTitle.description',
+      'Choose which names appear in desktop alerts. Sessions without a title use the workspace name.'
+    ),
+    keywords: searchKeywords([
+      ['settings.notifications.agentTitle.session', 'Session title'],
+      ['settings.notifications.agentTitle.workspace', 'Project and workspace']
+    ])
+  }
+}
+
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  agentNotificationTitleSetting(translate),
   {
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
     description: translate(

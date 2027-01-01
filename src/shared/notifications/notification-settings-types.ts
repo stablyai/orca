@@ -13,11 +13,15 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { ThreadNotification } from './thread-snooze'
 
+export type AgentNotificationTitleFormat = 'workspace' | 'session' | 'workspace-session'
+
 export type NotificationSettings = {
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
   agentTaskComplete: boolean
   agentNeedsInput: boolean
+  /** Desktop banners only. A missing choice keeps the project and workspace. */
+  agentTitleFormat?: AgentNotificationTitleFormat
   terminalBell: boolean
   suppressWhenFocused: boolean
   customSoundId:
@@ -115,6 +119,8 @@ export type NotificationDispatchRequest = {
   /** Legacy senders may still provide this; project labels are now always shown. */
   hasMultipleActiveRepos?: boolean
   terminalTitle?: string
+  /** Display name for an opt-in desktop alert. Process and shell titles are not session names. */
+  agentSessionTitle?: string
   isActiveWorktree?: boolean
   agentType?: AgentType
   agentState?: AgentStatusState

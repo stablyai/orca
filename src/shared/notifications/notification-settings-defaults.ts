@@ -5,6 +5,7 @@ export function getDefaultNotificationSettings(): NotificationSettings {
     enabled: true,
     agentTaskComplete: true,
     agentNeedsInput: true,
+    agentTitleFormat: 'workspace',
     terminalBell: false,
     suppressWhenFocused: true,
     customSoundId: 'system',
