@@ -51,6 +51,8 @@ import { AskOtherInput, isAskMicLive, type AskDictation } from './MobileNativeCh
 
 type Props = {
   prompt: AskPrompt
+  /** The bot item's comment, shared across its questions. */
+  context?: string
   answerSendSource?: NativeChatAnswerSource
   answerPending?: boolean
   // Use option indices so Claude’s selector can navigate without pasting labels.
@@ -87,6 +89,7 @@ type Props = {
 
 export function MobileNativeChatAsk({
   prompt,
+  context,
   answerPending = false,
   answerSendSource,
   onAnswer,
@@ -332,6 +335,11 @@ export function MobileNativeChatAsk({
         >
           <MobileNativeChatQuestionText title content={q.question} />
         </MobileNativeChatPromptCardTitle>
+        {context && context.trim() !== q.question.trim() ? (
+          <Text style={styles.context} numberOfLines={3}>
+            {context}
+          </Text>
+        ) : null}
         {q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
           <ListGroup style={styles.group} separatorInset={PROMPT_CARD_TEXT_INSET}>
             {q.options.map((opt, optIndex) => (

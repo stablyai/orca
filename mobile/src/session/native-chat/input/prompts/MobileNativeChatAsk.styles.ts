@@ -73,6 +73,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '600',
     color: colors.textPrimary
   },
+  context: {
+    ...type.rowSubtitle,
+    color: colors.textSecondary,
+    paddingHorizontal: LIST_ROW_PADDING
+  },
   group: {
     marginTop: spacing.sm,
     // Parallel to the card's own corners.

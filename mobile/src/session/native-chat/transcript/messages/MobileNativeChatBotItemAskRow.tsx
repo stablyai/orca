@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react-native'
 import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import { BotChatOpenContext } from '../../../../bots/items/bot-item-open'
+import { askContextPreview } from '../../../../bots/items/bot-item-ask-context'
 import { useShownAfter } from '../../../../components/motion/use-shown-after'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
@@ -137,6 +138,7 @@ export function MobileNativeChatBotItemAskRow({
         }
       })
   }
+  const preview = live.kind === 'open' ? askContextPreview(live.body, images?.length, question) : ''
   // What the card leaves out is on the item's page, which also takes the answer.
   const hasMore =
     single !== null &&
@@ -264,6 +266,11 @@ export function MobileNativeChatBotItemAskRow({
       fontScale={fontScale}
       testID="bot-item-chat-ask-row"
     >
+      {preview ? (
+        <Text numberOfLines={3} style={[styles.preview, chatCardTextType(fontScale)]}>
+          {preview}
+        </Text>
+      ) : null}
       {openLinks ? <View style={[styles.linksRow, styles.cardLinksRow]}>{openLinks}</View> : null}
       {images ? (
         <View style={styles.picture}>
@@ -396,6 +403,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     rowGap: spacing.sm
   },
   cardLinksRow: { paddingHorizontal: CHAT_CARD_INSET },
+  preview: {
+    paddingHorizontal: CHAT_CARD_INSET,
+    marginTop: spacing.xsm,
+    color: colors.textSecondary
+  },
   link: {
     flexDirection: 'row',
     alignItems: 'center',

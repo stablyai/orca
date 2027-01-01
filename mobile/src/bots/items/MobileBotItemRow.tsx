@@ -26,6 +26,7 @@ import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
 import { MobileBotNeedsYouCard, OPENED_LEAD_LINES } from './MobileBotNeedsYouCard'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
+import { askContextPreview } from './bot-item-ask-context'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
@@ -107,6 +108,10 @@ export function MobileBotItemRow({
       : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
   }${owner?.source ? `, ${owner.source}` : ''}`
   if (asking) {
+    const lead = question ?? item.title
+    const gist = item.question?.decisions?.length
+      ? askContextPreview(item.question.gist, askImages?.length, lead)
+      : ''
     return (
       <MobileBotNeedsYouCard
         anchorRef={anchor}
@@ -116,7 +121,8 @@ export function MobileBotItemRow({
             ? `${formatBotItemNumber(item.number)} ${item.title}`
             : formatBotItemNumber(item.number)
         }
-        lead={question ?? item.title}
+        lead={lead}
+        gist={gist}
         leadLines={item.question?.decisions?.length ? undefined : OPENED_LEAD_LINES}
         leading={check}
         trailing={age}
@@ -132,7 +138,7 @@ export function MobileBotItemRow({
         }
         disabled={disabled && checked === null}
         checked={checked}
-        accessibilityLabel={question ? `${accessibilityLabel}, ${question}` : accessibilityLabel}
+        accessibilityLabel={[accessibilityLabel, question, gist].filter(Boolean).join(', ')}
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       >
