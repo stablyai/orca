@@ -194,7 +194,7 @@ async function remoteWords(
   ensureHost: EnsureHost
 ): Promise<(copies: RemoteFileCopies) => string> {
   const parts = await Promise.all(
-    splitFileReferences(text).map((part) =>
+    splitFileReferences(text).map(async (part) =>
       typeof part === 'string' ? maskLocalReferences(part, ensureHost) : part
     )
   )
