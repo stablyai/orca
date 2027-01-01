@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
@@ -29,6 +31,7 @@ export function TerminalTabPaneList({
   onActivate,
   dismiss
 }: PaneListProps) {
+  const [preview, setPreview] = useState<string | null>(null)
   const layout = useAppStoreEntry('terminalLayoutsByTabId', tabId)
   const folderPath = useWorktreeById(worktreeId)?.path ?? ''
   const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
@@ -36,15 +39,20 @@ export function TerminalTabPaneList({
     return null
   }
   const manager = findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()
+  const previewPane = preview && manager?.getPanes().find((pane) => pane.leafId === preview)
   const slots = manager ? null : parkedPaneTitleSlots(tabId, worktreeId, layout.ptyIdsByLeafId)
   const leaves = collectLeafIds(layout.root)
   const current = manager?.getActivePane()?.leafId ?? layout.activeLeafId ?? leaves[0]
   return (
     <div className="-mx-1.5 -mb-1.5 max-h-[min(50vh,20rem,calc(var(--radix-tooltip-content-available-height)-7rem))] overflow-y-auto overscroll-contain border-t border-border pt-1.5 scrollbar-sleek">
+      {previewPane &&
+        preview !== current &&
+        createPortal(<div aria-hidden className="pane-preview-rim" />, previewPane.container)}
       {leaves.map((leafId, index) =>
         leafId === current ? null : (
           <PaneRow
             key={leafId}
+            onPreview={setPreview}
             executionHostId={executionHostId}
             titleInputs={{
               tabId,
@@ -69,7 +77,10 @@ export function TerminalTabPaneList({
                 })
               }
               onActivate(tabId, leafId)
-              focusPaneAfterActivation(tabId, leafId, { followExpansion: true })
+              focusPaneAfterActivation(tabId, leafId, {
+                followExpansion: true,
+                flashFocusedPane: true
+              })
             }}
           />
         )
@@ -80,9 +91,11 @@ export function TerminalTabPaneList({
 
 function PaneRow({
   titleInputs,
+  onPreview,
   executionHostId,
   onSelect
 }: {
+  onPreview: (leafId: string | null) => void
   titleInputs: Parameters<typeof usePaneHeaderTitle>[0]
   executionHostId?: string
   onSelect: () => void
@@ -107,6 +120,11 @@ function PaneRow({
           type="button"
           data-tab-pane-id={titleInputs.leafId}
           className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1.5 text-left text-xs hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+          onPointerEnter={() => onPreview(titleInputs.leafId)}
+          onPointerLeave={() => onPreview(null)}
+          onPointerCancel={() => onPreview(null)}
+          onFocus={() => onPreview(titleInputs.leafId)}
+          onBlur={() => onPreview(null)}
           onClick={onSelect}
         >
           <span
