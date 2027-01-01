@@ -8,7 +8,12 @@ import type { TypedReplyMethod, UntypedReplyMethod } from '#shared/rpc-contract/
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from './runtime-rpc-call'
-import { isRuntimeRequestUnsent, runtimeRpcErrorData } from './runtime-rpc-result'
+import {
+  isRuntimeRequestUnsent,
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError,
+  runtimeRpcErrorData
+} from './runtime-rpc-result'
 
 // A dropped connection usually comes back within these; the form shows it as busy meanwhile.
 const ASK_DELAYS_MS = [0, 1_000, 3_000]
@@ -28,7 +33,19 @@ export function isReplyLost(error: unknown): boolean {
   const code = errorCode(error)
   return (
     !isRuntimeRequestUnsent(error) &&
-    (CONNECTION_LOST_CODES.has(code) || code === 'runtime_timeout')
+    (CONNECTION_LOST_CODES.has(code) ||
+      code === 'runtime_timeout' ||
+      // Disconnected by hand while the request was out.
+      code === 'runtime_manually_disconnected')
+  )
+}
+
+/** The write certainly changed nothing: it never left, or the host answered no. */
+export function isWriteKnownFailed(error: unknown): boolean {
+  return (
+    isRuntimeRequestUnsent(error) ||
+    error instanceof RuntimeConnectionChangedBeforeSendError ||
+    (error instanceof RuntimeRpcCallError && !isReplyLost(error))
   )
 }
 

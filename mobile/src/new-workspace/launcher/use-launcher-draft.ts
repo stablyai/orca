@@ -20,7 +20,7 @@ import { recordTerminalInputHistory } from '../../terminal/history/terminal-inpu
 
 /** The typed task's row, which words dictated after the launcher closed also go to. */
 export const launcherDraftField = (hostId: string | undefined, scope: string) => ({
-  key: durableDraftRowKey('workspaceCreate', scope, hostId ?? ''),
+  key: durableDraftRowKey(hostId ?? '', 'workspaceCreate', scope, hostId ?? ''),
   field: 'prompt'
 })
 

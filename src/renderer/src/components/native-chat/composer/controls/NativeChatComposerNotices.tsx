@@ -6,6 +6,7 @@ import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButto
 import { NativeChatActionButton } from './NativeChatActionButton'
 import { NativeChatSignInRow } from '../../host-access/NativeChatSignInRow'
 import { NativeChatDetailsDisclosure } from '../../messages/diagnostics/NativeChatProviderDetails'
+import { useNativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import type { NativeChatComposerNotice } from './native-chat-composer-notice'
 
 /** Keep the live region mounted so screen readers announce the first notice; show errors first. */
@@ -59,13 +60,44 @@ function NoticeAction({
   ...action
 }: NonNullable<NativeChatComposerNotice['action']>): React.JSX.Element {
   return status ? (
-    <span className="flex shrink-0 items-center gap-1.5">
+    <span className="flex max-w-full flex-wrap items-center gap-1.5">
       {status}
       <NativeChatActionButton {...action} />
     </span>
   ) : (
     <NativeChatActionButton {...action} />
   )
+}
+
+function NoticeDetails({
+  text,
+  className
+}: {
+  text: string | undefined
+  className: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  return text ? (
+    <div className={className}>
+      <NativeChatDetailsDisclosure summary={t('components.native-chat.notices.details', 'Details')}>
+        {text}
+      </NativeChatDetailsDisclosure>
+    </div>
+  ) : null
+}
+
+function NoticeAuthRecovery({
+  failure
+}: {
+  failure: NonNullable<NativeChatComposerNotice['failure']>
+}): React.JSX.Element | null {
+  const recovery = useNativeChatNoticeAuthRecovery(failure)
+  return recovery ? (
+    <div className="flex flex-wrap items-center gap-1.5 pr-2.5 pb-1.5 pl-8 text-muted-foreground">
+      {recovery.offer ? <span>{recovery.offer}</span> : null}
+      {recovery.actions}
+    </div>
+  ) : null
 }
 
 function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.Element {
@@ -79,15 +111,7 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
           surface="composer"
           className="px-2.5 py-1.5"
         />
-        {notice.signInDetails ? (
-          <div className="px-2.5 pb-1.5">
-            <NativeChatDetailsDisclosure
-              summary={t('components.native-chat.notices.details', 'Details')}
-            >
-              {notice.signInDetails}
-            </NativeChatDetailsDisclosure>
-          </div>
-        ) : null}
+        <NoticeDetails text={notice.details} className="px-2.5 pb-1.5" />
       </li>
     )
   }
@@ -144,6 +168,8 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
           </Button>
         ) : null}
       </div>
+      {notice.failure ? <NoticeAuthRecovery failure={notice.failure} /> : null}
+      <NoticeDetails text={notice.details} className="pr-2.5 pb-1.5 pl-6" />
       {notice.errorText ? (
         <div className="relative mb-2 ml-8 mr-2.5 rounded-md border border-border bg-muted">
           <pre className="scrollbar-sleek max-h-28 select-text overflow-auto whitespace-pre-wrap break-words py-1.5 pl-2 pr-8 font-mono text-2xs text-foreground">

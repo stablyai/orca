@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { ActivityThreadHoverCard } from '@/components/activity/thread-preview/activity-thread-hover-card'
+import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import type { SidebarThread } from '../thread-record'
 import { threadAgentStatus, type ThreadMark } from './thread-mark'
 import type { useThreadRowFacts } from './thread-row-facts'
@@ -36,14 +37,14 @@ function statusClassName(thread: SidebarThread, mark: ThreadMark | undefined): s
 /** Activity's thread card, in the words of the row it opens from. */
 export function ThreadHoverCard({
   thread,
-  facts: { title, workspace, agent, status, mark },
+  facts: { title, forked, workspace, elsewhere, agent, status, mark },
   suppressed,
   children
 }: {
   thread: SidebarThread
   facts: Pick<
     ReturnType<typeof useThreadRowFacts>,
-    'title' | 'workspace' | 'agent' | 'status' | 'mark'
+    'title' | 'forked' | 'workspace' | 'elsewhere' | 'agent' | 'status' | 'mark'
   >
   suppressed: boolean
   children: ReactElement
@@ -52,8 +53,9 @@ export function ThreadHoverCard({
     <ActivityThreadHoverCard
       thread={thread}
       facts={{
-        title,
+        title: forked ? <ForkMarkedName name={title} /> : title,
         workspace,
+        elsewhere,
         agent,
         agentIcon: <ThreadAgentIcon thread={thread} />,
         status,

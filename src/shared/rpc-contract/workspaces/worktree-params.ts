@@ -142,6 +142,8 @@ export const WorktreeRemove = lazyZodSchema(() =>
     // A phone's forced delete whose sheet showed no changes: refuse, before any hook, if there are some. Older hosts
     // strip it and delete.
     keepUncommittedChanges: OptionalBoolean,
+    // The workspace the caller saw listed: refuse, before any hook, unless the target is still it. Older hosts strip it.
+    worktreeInstanceId: z.string().min(1).optional(),
     // Reply with Git's outcome instead of on acceptance; older hosts strip it and answer `removing: true` (#35135).
     waitForBackgroundRemoval: OptionalBoolean,
     // Older desktops may automatically force-delete any preserved branch with a saved commit.

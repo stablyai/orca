@@ -143,7 +143,7 @@ export function WorkspaceSpaceTreemap({
             <Button
               variant="outline"
               size="xs"
-              onClick={() => onZoomChange(getWorkspaceSpaceWorktreeIdentity(selectedWorktree))}
+              onClick={() => inspectWorkspace(getWorkspaceSpaceWorktreeIdentity(selectedWorktree))}
             >
               <ZoomIn className="size-3" />
               {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.d3f9c69ddc', 'Zoom')}

@@ -98,12 +98,13 @@ describe('Hermes state.db subagent reader and observer', () => {
 
       // Subagent 1: running, with resumable_subagents goal + compression continuation + tool call.
       db.prepare(
-        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason, input_tokens, output_tokens)
-         VALUES ('child-seg-1', 'subagent', 'parent-2', ?, 1060, 1070, 'compression', 500, 100)`
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason,
+                               input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens)
+         VALUES ('child-seg-1', 'subagent', 'parent-2', ?, 1060, 1070, 'compression', 400, 100, 70, 30, 60)`
       ).run(JSON.stringify({ _delegate_from: 'parent-2', _subagent_id: 'sa-0-aaaa1111' }))
       db.prepare(
-        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, input_tokens, output_tokens)
-         VALUES ('child-seg-2', 'subagent', 'child-seg-1', ?, 1071, 200, 50)`
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, input_tokens, output_tokens, reasoning_tokens)
+         VALUES ('child-seg-2', 'subagent', 'child-seg-1', ?, 1071, 200, 50, 20)`
       ).run(JSON.stringify({ _delegate_from: 'parent-2', _subagent_id: 'sa-0-aaaa1111' }))
       db.prepare(
         `INSERT INTO resumable_subagents (subagent_id, state, record_json) VALUES ('sa-0-aaaa1111', 'running', ?)`
@@ -224,6 +225,46 @@ describe('Hermes state.db subagent reader and observer', () => {
       })
       expect(second.children[0]!.messages).toEqual([])
       expect(second.children[1]!.messages).toEqual([])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('reports failed child tools even when the exit code follows a long output', () => {
+    const { dbPath, db } = createHermesStateDb()
+    try {
+      db.prepare("INSERT INTO sessions (id, source, started_at) VALUES ('root', 'acp', 1000)").run()
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('child', 'subagent', 'root', ?, 1001)`
+      ).run(JSON.stringify({ _delegate_from: 'root', _subagent_id: 'sa-0-aaaaaaaa' }))
+      const results = {
+        terminal: JSON.stringify({ output: 'x'.repeat(18_000), exit_code: 7, error: null }),
+        process: JSON.stringify({ returncode: -9 }),
+        rejected: JSON.stringify({ ok: false }),
+        encoded: `\u0000json:${JSON.stringify([{ type: 'text', text: '{"exit_code":2}' }])}`,
+        passed: JSON.stringify({ exit_code: 0, returncode: 1 }),
+        pending: JSON.stringify({ exit_code: null, returncode: 1 }),
+        diagnostic: JSON.stringify({ output: 'exit_code: 7', exit_code: '1' })
+      }
+      const insert = db.prepare(
+        `INSERT INTO messages (session_id, role, tool_call_id, content, timestamp)
+         VALUES ('child', 'tool', ?, ?, 1002)`
+      )
+      for (const [id, content] of Object.entries(results)) {
+        insert.run(id, content)
+      }
+
+      const snap = readHermesSubagents({ dbPath, parentSessionId: 'root', messageCursors: {} })
+      const messages = snap.children[0]!.messages
+      expect(messages).toHaveLength(Object.keys(results).length)
+      expect(messages[0]?.text).not.toContain('exit_code')
+      expect(messages.filter((m) => m.toolError).map((m) => m.toolCallId)).toEqual([
+        'terminal',
+        'process',
+        'rejected',
+        'encoded'
+      ])
     } finally {
       db.close()
     }

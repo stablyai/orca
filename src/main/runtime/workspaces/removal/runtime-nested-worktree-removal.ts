@@ -73,12 +73,15 @@ async function previewRuntimeNestedWorktreeRemoval(
   const [
     { repoPath, route, worktrees },
     { getNestedWorktreeRemovalPlan },
-    { resolveWorktreeRemovalHome }
+    { resolveWorktreeRemovalHome },
+    { assertNoOtherProjectInsideWorktree }
   ] = await Promise.all([
     listRuntimeRemovalWorktrees(store, target, hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan'),
-    import('../../../workspaces/removal/worktree-removal-execution-host-route')
+    import('../../../workspaces/removal/worktree-removal-execution-host-route'),
+    import('../../../workspaces/removal/other-project-inside-worktree')
   ])
+  await assertNoOtherProjectInsideWorktree(store, target.repoId, target.path)
   return getNestedWorktreeRemovalPlan({
     repoPath,
     worktreePath: target.path,
