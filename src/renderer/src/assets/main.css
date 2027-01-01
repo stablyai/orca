@@ -2103,8 +2103,6 @@ body[data-modal-overlay-open]
 
 .dark [data-unified-sidebar] .native-chat-appearance {
   --chat-faint-mix: 87%;
-  --chat-hint-mix: 74%;
-  --chat-composer-mix: 11%;
   --chat-composer-border-mix: 14%;
 }
 
