@@ -199,6 +199,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   abortedTurnIds?: Set<string>
   /** The open turn's latest item is the model's answer, which a steer would cut off. */
   writingAnswer?: boolean
+  /** That answer has not ended yet, or is the turn's final one. */
+  writingText?: boolean
   /** When its latest sleep ends, or ended. */
   sleepingUntil?: number
   /** Codex's last goal report said it keeps working on the goal by itself. */

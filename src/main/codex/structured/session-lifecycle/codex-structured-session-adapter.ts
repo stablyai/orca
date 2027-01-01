@@ -335,6 +335,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     input
   ) => messageOptions.readCodexMessageSteeringInputs(this.sessions.get(input.sessionId), input)
 
+  writingText = (sessionId: string) => this.sessions.get(sessionId)?.writingText === true
+
   projectOptions = (sessionId: string, options: Readonly<Record<string, string>>) =>
     projectCodexSessionOptions(this.sessions.get(sessionId), options)
 

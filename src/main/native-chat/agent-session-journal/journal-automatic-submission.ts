@@ -23,6 +23,8 @@ export type JournalAutomaticSelection = {
   mailJoinsTurn: boolean | 'urgent'
   /** The agent reads a send now with those it has yet to read, so unread sends hold no card. */
   takesSendNow?: true
+  /** The agent is inside a piece of text a send now would cut off: chat-app messages wait for its end. */
+  writingText?: true
   /** Model-step queue boundary while background work keeps the running prompt open: `'drain'`
    *  drains non-command follow-ups now; `'hold'` keeps later mail behind them until the step ends. */
   queueBoundary?: 'drain' | 'hold'

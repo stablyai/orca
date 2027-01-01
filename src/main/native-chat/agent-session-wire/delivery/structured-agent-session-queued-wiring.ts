@@ -99,6 +99,7 @@ export function wireStructuredAgentSessionQueuedMessages(
               ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
+        ...(ctx.deps.adapter.writingText?.(sessionId) ? { writingText: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider, saved } } : {})

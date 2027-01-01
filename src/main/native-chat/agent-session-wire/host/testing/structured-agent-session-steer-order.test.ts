@@ -28,9 +28,7 @@ afterEach(async () => {
   rig = undefined
 })
 
-/** A running turn whose agent has not read `first` yet, so every later steer waits in the queue. */
-async function turnWithUnread(
-  first: 'mail' | 'steer',
+async function runningTurn(
   options?: Parameters<typeof createQueuedMessageTestRig>[0]
 ): Promise<QueuedMessageTestRig> {
   const current = await createQueuedMessageTestRig(options)
@@ -49,6 +47,15 @@ async function turnWithUnread(
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
   await eventually(() => expect(current.host.readStatusSummary(SESSION)?.status).toBe('working'))
+  return current
+}
+
+/** A running turn whose agent has not read `first` yet, so every later steer waits in the queue. */
+async function turnWithUnread(
+  first: 'mail' | 'steer',
+  options?: Parameters<typeof createQueuedMessageTestRig>[0]
+): Promise<QueuedMessageTestRig> {
+  const current = await runningTurn(options)
   await (first === 'mail'
     ? current.send('unread', 'queue-if-active', { internal: true, from: MAIL }).result
     : current.send('unread').result)
@@ -164,4 +171,25 @@ it('neither loses nor repeats a message when an update closes partway through a 
   } finally {
     bindOrcadStopTerminalAdmission(new TerminalUpdateAdmission())
   }
+})
+
+it("holds a chat app's messages until the agent's text ends, then hands each over once, in order", async () => {
+  const current = await runningTurn()
+  let writing = true
+  Object.assign(current.adapter, { writingText: () => writing, takesSendNow: () => true })
+  const fromChatApp = { internal: true, personsMessage: true, origin: 'connector' } as const
+  await current.send('one', undefined, fromChatApp).result
+  await current.send('two', undefined, fromChatApp).result
+  await current.send('mail', 'queue-if-active', { internal: true, from: MAIL }).result
+
+  await current.send('typed in Orca').result
+  await eventually(() => expect(texts(current)).toEqual(['work on this', 'typed in Orca']))
+  expect(await current.drafts()).toHaveLength(3)
+
+  writing = false
+  current.providerEvents()!.publish({ queueOnly: true })
+  await eventually(() =>
+    expect(texts(current)).toEqual(['work on this', 'typed in Orca', 'one', 'two', 'mail'])
+  )
+  expect(await current.drafts()).toEqual([])
 })

@@ -52,6 +52,8 @@ type JournalDomainQueueSelection = {
    *  a person's queued non-command follow-ups, Tasks and turn-sharing automation runs in order;
    *  `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
+  /** The agent is inside a piece of text a send now would cut off. */
+  writingText?: true
   /** Whether the running turn takes this card on its settings; one it can't take holds no mail. */
   cardJoinsTurn?: (card: QueuedMessageRow) => boolean
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
@@ -246,6 +248,13 @@ export function nextJournalDomainQueueCard(
         card.steerIntoTurnItemId !== selection.activeTurnItemId
       ) {
         pastQueueBarrier = true
+        continue
+      }
+      // A chat app posts the turn's text as one reply, where a cut piece reads as broken. Later mail
+      // waits too: unread mail would hold this card past the text's end.
+      if (steer && selection.writingText && card.body.origin === 'connector') {
+        pastQueueBarrier = true
+        pastBoundaryQueuedCard = true
         continue
       }
       // An owed Task is its assignee's only open Dispatch, so the turn it joins owes no other report.

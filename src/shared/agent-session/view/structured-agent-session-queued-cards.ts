@@ -32,6 +32,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
+import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
 import { normalizeBotItemOwner } from '../../bots/items/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
@@ -219,6 +220,12 @@ export function projectQueuedMessageCards(
       ...(orcaText === undefined ? {} : { text: orcaText, orca: message.body.origin }),
       // Waiting agent mail may go straight to the transcript without rendering a queue card.
       get displayText() {
+        if (message.body.origin === 'connector') {
+          return queuedMessageCardContent(
+            { ...message.body, blocks: connectorMessageShownBlocks(message.body) },
+            undefined
+          ).text
+        }
         return from && orcaText === undefined
           ? (agentMessageDisplayText(message.body.blocks, from) ?? content.text)
           : undefined

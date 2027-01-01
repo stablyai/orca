@@ -18,7 +18,7 @@ const PASSING_ITEM_TYPES: ReadonlySet<string> = new Set(['userMessage', CODEX_SU
  *  there would push it out of its place as the turn's last words. Finished commentary does not:
  *  Codex may next poll a running command, which starts no item. */
 export function noteCodexAnswerWriting(
-  session: Pick<CodexSession, 'threadId' | 'writingAnswer'> & {
+  session: Pick<CodexSession, 'threadId' | 'writingAnswer' | 'writingText'> & {
     events?: Pick<StructuredAgentSessionEventSink, 'publish'>
   },
   event: Extract<CodexStructuredSessionEvent, { type: 'notification' }>
@@ -29,6 +29,7 @@ export function noteCodexAnswerWriting(
   if (event.method === 'turn/started') {
     // Not at the turn's end: the queue ignores this once the journal has recorded that end.
     session.writingAnswer = false
+    session.writingText = false
     return
   }
   const started = event.method === 'item/started'
@@ -37,14 +38,29 @@ export function noteCodexAnswerWriting(
       ? readCodexNotificationThreadItem(event.params, readCodexThreadItem)
       : null
   // An async delivery can arrive while a tool runs.
-  if (!item || item.delivery === 'async' || PASSING_ITEM_TYPES.has(item.type)) {
+  if (!item || item.delivery === 'async') {
+    return
+  }
+  const isAnswer = ANSWER_ITEM_TYPES.has(item.type)
+  // A chat app's message waits for the text's own end, so it is read before a next command; for the
+  // turn's end after its final answer. A person's steer drops the text without an end of its own.
+  if (
+    started ? item.type !== CODEX_SUBAGENT_ITEM_TYPE : isAnswer && item.phase !== 'final_answer'
+  ) {
+    const wrote = session.writingText
+    session.writingText = started && isAnswer
+    if (wrote && !session.writingText) {
+      session.events?.publish({ queueOnly: true })
+    }
+  }
+  if (PASSING_ITEM_TYPES.has(item.type)) {
     return
   }
   if (!started && !(item.type === 'agentMessage' && item.phase === 'commentary')) {
     return
   }
   const wrote = session.writingAnswer
-  session.writingAnswer = started && ANSWER_ITEM_TYPES.has(item.type)
+  session.writingAnswer = started && isAnswer
   if (wrote && !session.writingAnswer) {
     session.events?.publish({ queueOnly: true })
   }

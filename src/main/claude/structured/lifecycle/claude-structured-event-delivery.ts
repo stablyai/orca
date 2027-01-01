@@ -9,6 +9,7 @@ import type {
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-event'
 import { claudeAuthRetryStatus } from '../journal/claude-assistant-failures'
 import { cancelClaudeTurn } from '../turns/claude-structured-control-actions'
+import { noteClaudeTextWriting } from '../turns/claude-text-writing'
 import { CLAUDE_STOP_GRACE_MS } from '../turns/claude-request-end-wait'
 
 /** The turn each session last interrupted for a rejected credential, so one turn interrupts once. */
@@ -86,6 +87,9 @@ export function emitClaudeStructuredSessionEvent({
     session.events?.publish()
   }
   session?.translator?.handle(event)
+  if (session && event.type === 'message') {
+    noteClaudeTextWriting(session, event.message)
+  }
   if (
     session &&
     event.type === 'message' &&

@@ -273,6 +273,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
+  /** The agent is on a piece of text a send now would cut off, or the turn's final one it would join.
+   *  An adapter that has this wakes the queue (`queueOnly`) when the agent moves on to other work. */
+  writingText?(sessionId: string): boolean
   /** Model-step queue boundary while background work keeps a prompt open, or while the provider
    *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
    *  later mail behind boundary-eligible follow-ups until it settles. */

@@ -2,6 +2,8 @@ import type { AgentJournalSubmission } from '../journal/agent-session-journal-ty
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../requests/structured-agent-session-send-evidence'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
+import { connectorMessageShown } from '../../connector-asker-prompt'
+import { nativeChatMessageSenderFields } from '../../native-chat-message-sender-fields'
 import type { StructuredAgentSessionOptimisticMessage } from './structured-agent-session-message-projection'
 
 /** Client echoes after the conversation until host rows supersede them under either client or
@@ -37,7 +39,8 @@ export function structuredAgentSessionEchoRows(
             ? 'pending'
             : 'unknown',
         timestamp: entry.queuedAt,
-        blocks: entry.body.blocks,
+        ...connectorMessageShown(entry.body),
+        ...nativeChatMessageSenderFields(entry.body, 'user'),
         // Unacknowledged sending echoes follow all committed journal rows; only settled/unconfirmed echoes anchor at afterSequence.
         ...(entry.afterSequence !== undefined && entry.phase !== 'sending'
           ? {
