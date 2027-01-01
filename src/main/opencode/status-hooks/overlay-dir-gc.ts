@@ -94,6 +94,10 @@ async function removeIfOrphaned(
     removeTree: NonNullable<OpenCodeDirGcOptions['removeTree']>
   }
 ): Promise<SweepOutcome> {
+  // Launches add references while the sweep waits, so every call reads them afresh.
+  const isInUse = (): boolean =>
+    isReferenced(directory, options.referencedConfigDirs) ||
+    isReferenced(source, options.referencedConfigDirs)
   const presence = await inspectSourceDirectory(source)
   if (presence === 'present') {
     return 'keptSourcePresent'
@@ -109,10 +113,7 @@ async function removeIfOrphaned(
   if (liveIds === null || liveIds.length !== 0) {
     return 'keptUnverifiable'
   }
-  if (
-    isReferenced(directory, options.referencedConfigDirs) ||
-    isReferenced(source, options.referencedConfigDirs)
-  ) {
+  if (isInUse()) {
     return 'keptReferenced'
   }
   if (
@@ -122,10 +123,7 @@ async function removeIfOrphaned(
   ) {
     return 'keptUnverifiable'
   }
-  if (
-    isReferenced(directory, options.referencedConfigDirs) ||
-    isReferenced(source, options.referencedConfigDirs)
-  ) {
+  if (isInUse()) {
     return 'keptReferenced'
   }
   try {
