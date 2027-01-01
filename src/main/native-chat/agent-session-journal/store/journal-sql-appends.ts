@@ -307,7 +307,9 @@ export abstract class SqlJournalAppends {
   }
 
   appendQueueResume(fence: number, receipt?: JournalOperationReceipt): Promise<AgentJournalCursor> {
-    return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
+    return this.answerOf(
+      this.write({ kind: 'queue-resume', fence, resumeInterrupted: true }, receipted(receipt))
+    )
   }
 
   appendQueueReopen(

@@ -239,6 +239,21 @@ describe('a message on its way to the agent when Orca quits', () => {
 
 // Data loss and double-send guard: a send is handed over right before its write, not before its preparation.
 describe('a message still being prepared for the agent', () => {
+  it('keeps a twice interrupted send on its card when a new message finishes', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    const cut = () => new Promise<never>(() => {})
+    rig.dispatch.mockImplementationOnce(cut).mockImplementationOnce(cut)
+    const id = await rig.workingSend()
+    await rig.crashRestartHostFromDisk()
+    expect(await rig.drafts()).toMatchObject([{ messageId: id }])
+    await rig.sendNow(id)
+    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+    await rig.crashRestartHostFromDisk()
+    expect(await rig.drafts()).toEqual([{ messageId: id, state: 'waiting' }])
+    await rig.settleAccepted(await rig.workingSend(), 'new')
+    expect(await rig.drafts()).toEqual([{ messageId: id, state: 'waiting' }])
+  })
+
   it.each(['a crash', 'its withdrawal'])(
     'is never written or taken as sent after %s',
     async (end) => {
