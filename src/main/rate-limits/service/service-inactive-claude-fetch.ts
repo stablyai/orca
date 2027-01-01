@@ -261,6 +261,7 @@ export async function runInactiveClaudeAccountsPass(
         const startedAt = Date.now()
         const fresh = await fetchInactiveClaudeAccountUsage(account, {
           explicit: retrying,
+          askPlan: wantsRetry(),
           allowUsagePanelSupplement: host.allowUsagePanelSupplement(),
           networkProxySettings: host.networkProxySettings(),
           readsByHome,

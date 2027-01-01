@@ -131,6 +131,7 @@ function readLogin(
     signal: options.signal,
     authPreparation,
     explicit: options.explicit === true,
+    askPlan: options.askPlan,
     requestedAt: options.requestedAt,
     paceBeforeDispatch: options.paceBeforeDispatch,
     shouldCancelBeforeSend: options.shouldCancelBeforeSend,

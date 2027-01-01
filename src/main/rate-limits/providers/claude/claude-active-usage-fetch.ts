@@ -211,7 +211,7 @@ async function readActiveClaudeRateLimits(
     tok,
     proxy,
     sig,
-    exp
+    exp || options?.askPlan === true
   )
   return {
     ...usage,
