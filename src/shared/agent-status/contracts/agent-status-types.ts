@@ -1,3 +1,4 @@
+import { AGENT_SESSION_TURN_RETRY_KINDS } from '../../agent-session/agent-session-turn-activity-wire'
 import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-session-usage-limit'
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
@@ -378,12 +379,14 @@ export function normalizeMainAgentStatusField(value: unknown): AgentMainAgentSta
     state === 'done' && obj.outcome === 'failure'
       ? normalizeAgentTurnFailure(obj.failure)
       : undefined
+  const retrying = AGENT_SESSION_TURN_RETRY_KINDS.find((kind) => kind === obj.retrying)
   return {
     state,
     // Why: a verdict belongs to a finished turn; anything riding on a live state is stale.
     ...(state === 'done' && isAgentTurnOutcome(obj.outcome) ? { outcome: obj.outcome } : {}),
     ...(failure ? { failure } : {}),
     ...(state === 'working' && obj.stopping === true ? { stopping: true as const } : {}),
+    ...(state === 'working' && retrying ? { retrying } : {}),
     ...(state === 'done' && obj.shellEndWatched === true ? { shellEndWatched: true as const } : {}),
     stateStartedAt: obj.stateStartedAt
   }

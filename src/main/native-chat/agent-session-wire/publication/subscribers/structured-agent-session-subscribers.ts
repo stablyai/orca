@@ -166,6 +166,8 @@ export class AgentSessionSubscribers {
   compacting = (sessionId: string): boolean =>
     this.activityBySession.get(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
 
+  retrying = (sessionId: string) => this.activityBySession.get(sessionId)?.retry?.kind
+
   publish(
     sessionId: string,
     journal: AgentSessionJournal,
@@ -177,11 +179,15 @@ export class AgentSessionSubscribers {
       return
     }
     const wasCompacting = this.compacting(sessionId)
+    const wasRetrying = this.retrying(sessionId)
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
       this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
-    } else if (this.compacting(sessionId) !== wasCompacting) {
+    } else if (
+      this.compacting(sessionId) !== wasCompacting ||
+      this.retrying(sessionId) !== wasRetrying
+    ) {
       // The shared status says it too.
       this.hooks.onJournalPublished?.(sessionId, journal, false)
     }

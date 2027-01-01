@@ -284,6 +284,8 @@ export type AgentSessionStatusSummary = {
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
   compacting?: true
+  /** Why the agent is retrying its model provider, while it does. Older hosts omit it. */
+  retrying?: NonNullable<AgentSessionTurnActivity['retry']>['kind']
   /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
   replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person
