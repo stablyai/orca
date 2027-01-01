@@ -853,6 +853,9 @@
       "rowPermissionsLabel": "{{agent}} 权限",
       "replaceWithPermissionMode": "替换为{{mode}}",
       "approveForMe": "代我批准",
+      "agentStatusHooks": {
+        "wslDescription": "显示智能体正在工作、等待或已完成的状态。关闭后会停止此 WSL 主机上的 Orca 状态钩子；与 Windows 桥接共享的钩子条目仍会保留。"
+      },
       "codexHistorySharing": {
         "title": "在账户之间共享 Codex 历史记录",
         "description": "跨 Codex 账户继续聊天，包括 ~/.codex。关闭后，已共享的历史记录仍会保留。",
@@ -1609,6 +1612,9 @@
         "undoAction": "撤销",
         "nothingToUndo": "没有可撤销的内容：这些行之后已被更改",
         "empty": "还没有更改",
+        "approved": "批准者：{{name}}，请求者：{{asker}}",
+        "theOwner": "所有者",
+        "somebody": "某人",
         "tidied_one": "整理了 {{count}} 行"
       },
       "notifyNeedsPermission": "需要权限",
@@ -1649,6 +1655,7 @@
       },
       "noLinearBots": "Linear 上还没有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允许列表阻止",
         "checking": "检查中",
         "unknown": "无法检查",
         "unlinked": "未关联",
@@ -2996,7 +3003,7 @@
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
           "runtimeScopeForbiddenTitle": "此连接具有受限(移动端)访问权限",
-          "runtimeScopeForbiddenDescription": "移动端范围的配对无法使用工作区，请通过设置 → 远程 Orca 服务器 → 分享此 Orca 服务器中的浏览器访问链接重新连接",
+          "runtimeScopeForbiddenDescription": "使用移动端访问权限时无法使用工作区。请在运行 Orca 的电脑上前往“设置 → 远程主机 → 此电脑”并创建链接，再用该链接在这里重新连接。",
           "createdWithoutParentNesting": "已创建，但未嵌套在“{{value0}}”下",
           "createdWithoutParentNestingUnnamed": "已创建，但未嵌套在所选父工作树下",
           "createdWithoutParentNestingDetail": "父工作树已不可用，你可以从工作区菜单中重新设置",
@@ -24652,6 +24659,7 @@
         "unread": "等待读取"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} 小时 {{minutes}} 分",
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
@@ -28398,6 +28406,11 @@
       "empty": "子模块中没有更改",
       "loadFailed": "无法加载子模块更改"
     },
+    "detachedHead": {
+      "sidebarLabel": "分离 HEAD @ {{head}}",
+      "label": "分离 HEAD · {{head}}",
+      "tooltip": "分离 HEAD 位于 {{head}}"
+    },
     "branchPicker": {
       "switch": "切换分支：{{branch}}",
       "search": "搜索分支",
@@ -31163,7 +31176,7 @@
       "windowsGitWorktrees": "Git for Windows 记录了此项目的部分工作树，WSL 主机上的 Git 无法使用这些记录。选择“修复”可将工作树改为指向 Linux 路径。无法修复的工作树会按名称列出",
       "windowsGitDir": "Git 文件夹通过 Windows 路径链接，WSL 主机上的 Git 无法解析该路径。这是 Git for Windows 为工作树或独立 Git 文件夹设置的链接。如果是工作树，请在 WSL 中从其主项目运行 git worktree repair，并将工作树文件夹作为参数。如果是独立 Git 文件夹，请将 .git 文件中的路径改为 Linux 路径。然后重新检查",
       "gitUnreadable": "Orca 未能及时读取其 Git 详细信息以进行检查，因此它会保留在此电脑上。请稍后重新检查",
-      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
+      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在文件资源管理器中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
       "hostPathConflict": "其文件夹已在 WSL 主机上对应另一个项目，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
       "movePathDuplicate": "此次移动中的另一个项目使用了相同的文件夹，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
       "savedStateBlocked": "Orca 暂时无法移动其部分已保存的数据，因此保留在此电脑上",
@@ -33178,15 +33191,12 @@
     "needs": {
       "chat": "你与 {{name}} 的聊天",
       "access": "{{person}} 请求访问权限",
-      "connector": "{{name}} 需要你重新登录或进行修复",
       "fixConnector": "打开 {{name}}",
       "open": "打开",
       "openRun": "打开运行",
       "permission": "需要权限",
       "runSignIn": "需要你登录后才能运行",
       "waiting": "等待你处理",
-      "signIn": "{{name}} 需要你登录",
-      "signInAgain": "{{name}} 需要你重新登录",
       "actionFor": "{{action}}：{{title}}",
       "worker": "工作者：{{name}}",
       "permissionTool": "权限 · {{tool}}",
@@ -33581,7 +33591,6 @@
     "hover": {
       "asksQuestion": "等待你的回答",
       "wantsApproval": "需要你批准",
-      "signIn": "需要你登录",
       "access": "请求访问权限",
       "needsYouHeading_other": "{{count}} 件事需要你",
       "moreAsks_other": "还有 {{count}} 个请求",
@@ -35687,7 +35696,7 @@
       "noMatch": "没有与“{{query}}”匹配的结果",
       "owner": "所有者",
       "peopleWithAccess": "有访问权限的成员",
-      "accessWarningTeam": "你分享的对象可能对{{host}}和你的账户拥有与你相同的访问权限。",
+      "accessWarningTeam": "你分享的对象可能对 {{host}} 和你的账户拥有与你相同的访问权限。",
       "fullAccess": "完全访问",
       "remove": "移除",
       "removePerson": "移除 {{name}}",
@@ -35731,12 +35740,12 @@
       "teammate": "队友",
       "everyone": {
         "title": "团队所有人",
-        "tooMany": "{{team}} 的人数过多。一个机器人最多可与 {{max}} 人共享。",
+        "tooMany": "{{team}} 的人数过多。一个 bot 最多可与 {{max}} 人共享。",
         "paused": "已暂停，因为 Orca 目前无法确认 {{team}} 中有哪些人。",
         "unreadable": "Orca 目前无法读取哪些人通过团队拥有 {{agent}}。",
-        "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
-        "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
-        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用{{host}}。"
+        "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
+        "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
+        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用 {{host}}。"
       },
       "member": "成员"
     },
