@@ -8,7 +8,7 @@ import {
   withBotShareResolved,
   type BotShare
 } from './bot-team-shares'
-import { splitBotShares, withStoredBotShares } from './bot-share-store'
+import { assertMembersKept, splitBotShares, withStoredBotShares } from './bot-share-store'
 import {
   automationActsFor,
   botHome,
@@ -70,18 +70,20 @@ describe('bot share list', () => {
     const asked: BotShare = { ...invite, shareId: 'b', email: 'bob@example.com', level: 'member' }
     const admin: BotShare = { ...invite, shareId: 'c', email: 'cleo@example.com' }
     const bot = { ...BotSchema.parse(OLD_BOT_FILE), shares: [member, asked, admin] }
-    for (const unreadable of [undefined, { 'bot-1': 'not an entry' }]) {
-      const { records, store } = splitBotShares([bot], unreadable)
-      const saved = JSON.parse(JSON.stringify({ records, store }))
-      const entry = unreadable ? saved.records[0] : saved.store['bot-1']
-      // Any row an older Orca knows, 'account' or 'invite', gives everything there.
-      expect(entry.shares.map((row: { kind: string }) => row.kind)).toEqual([
-        'member',
-        'member-invite',
-        'invite'
-      ])
-      expect(withStoredBotShares(saved.records[0], saved.store).shares).toEqual(bot.shares)
-    }
+    const { records, store } = JSON.parse(JSON.stringify(splitBotShares([bot], undefined)))
+    // Any row an older Orca knows, 'account' or 'invite', gives everything there.
+    expect(store['bot-1'].shares.map((row: { kind: string }) => row.kind)).toEqual([
+      'member',
+      'member-invite',
+      'invite'
+    ])
+    expect(withStoredBotShares(records[0], store).shares).toEqual(bot.shares)
+
+    // Where the record keeps them, an older Orca would lose a Member: none is saved there.
+    const unreadable = { 'bot-1': 'not an entry' }
+    expect(() => assertMembersKept({ ...bot, shares: [admin] }, bot, unreadable)).toThrow()
+    expect(() => assertMembersKept(bot, bot, unreadable)).not.toThrow()
+    expect(() => assertMembersKept(undefined, bot, store)).not.toThrow()
   })
 
   it('keeps the level from invite to account, and the higher one when asked twice', () => {
@@ -97,9 +99,16 @@ describe('bot share list', () => {
     ])
   })
 
-  it('reads a level it doesn’t know as a Member’s', () => {
-    const [read] = BotSharesSchema.parse([{ ...invite, level: 'somebody-new' }])
-    expect(read?.level).toBe('member')
+  it('gives nothing by a level it doesn’t know, and keeps the row as it is', () => {
+    const rows = [
+      { ...invite, level: 'somebody-new' },
+      { ...invite, shareId: 'team-old-key-alice', level: null }
+    ]
+    const read = withStoredBotShares(BotSchema.parse(OLD_BOT_FILE), { 'bot-1': { shares: rows } })
+    expect(read.shares).toBeUndefined()
+    expect(splitBotShares([read], { 'bot-1': { shares: rows } }).store).toEqual({
+      'bot-1': { shares: rows }
+    })
   })
 })
 

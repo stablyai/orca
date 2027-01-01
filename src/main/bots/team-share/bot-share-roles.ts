@@ -132,16 +132,17 @@ export class BotShareRoles {
     if (isBotLevelsReleased()) {
       return this.accessOf({ botId, accountId }) === 'full'
     }
-    const access = this.accessOf({ botId, accountId })
-    const role = this.teamOf(botId)?.people.find((one) => one.accountId === accountId)?.role
-    return access !== 'none' && !!role && role !== 'member' && !this.isPaused(botId)
+    return (
+      this.accessOf({ botId, accountId }) === 'full' &&
+      !this.isPaused(botId) &&
+      this.teamAdmins(botId).some((admin) => admin.accountId === accountId)
+    )
   }
 
   /** Everybody beside the owner who `decides`, by name alone: an email never goes into a bot's words. */
   deciders(botId: string): { name?: string }[] {
     if (!isBotLevelsReleased()) {
-      const { people = [], ownerId } = this.teamOf(botId) ?? {}
-      return people.filter(({ role, accountId }) => role !== 'member' && accountId !== ownerId)
+      return this.teamAdmins(botId)
     }
     return this.sharesOf(botId).flatMap((share) =>
       share.kind === 'account' &&
@@ -149,6 +150,17 @@ export class BotShareRoles {
       this.decides({ botId, accountId: share.accountId })
         ? [{ name: share.name }]
         : []
+    )
+  }
+
+  /** The team's owners and admins beside the bot's owner; not one the owner made a Member. */
+  private teamAdmins(botId: string): BotTeam['people'] {
+    const { people = [], ownerId } = this.teamOf(botId) ?? {}
+    return people.filter(
+      ({ role, accountId }) =>
+        role !== 'member' &&
+        accountId !== ownerId &&
+        this.accessOf({ botId, accountId }) !== 'member'
     )
   }
 

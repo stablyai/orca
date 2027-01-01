@@ -606,6 +606,16 @@ describe('a level of one’s own', () => {
     await setLevel(r, undefined)
     expect(access()).toBe('none')
   })
+
+  it.each([true, false])('names nobody to ask who can’t decide, released: %s', async (released) => {
+    levels.released = released
+    const r = await rig()
+    const named = { ...team('admin'), people: [{ ...team('admin').people[0]!, name: 'Mate' }] }
+    await saveTeam(r, named)
+    await setLevel(r, 'member')
+    expect(rolesOf(r).decides(TEAMMATE)).toBe(false)
+    expect(rolesOf(r).adminNames(TEAMMATE.botId, null)).not.toContain('Mate')
+  })
 })
 
 describe('where a share’s role is kept', () => {

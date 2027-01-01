@@ -36,14 +36,14 @@ function heldAmong(
   wrote: readonly BotRequestAsker[]
 ): Held & { alone: boolean } {
   const { shareRoles } = runtime.parts.bots.records
-  const onTeam = shareRoles.hasMembers(botId)
-  const unnamed = wrote.filter((asker) => onTeam && asker.kind === 'unknown' && asker.notOwner)
+  const hasMembers = shareRoles.hasMembers(botId)
+  const unnamed = wrote.filter((asker) => hasMembers && asker.kind === 'unknown' && asker.notOwner)
   const people = wrote.filter((asker): asker is BotRequestPerson => {
     if (asker.kind !== 'person' || asker.role === 'owner') {
       return false
     }
     const accountId = accountOf(asker, true)
-    return accountId ? shareRoles.mayOnlyUse({ botId, accountId }) : onTeam
+    return accountId ? shareRoles.mayOnlyUse({ botId, accountId }) : hasMembers
   })
   const held = people.length + unnamed.length
   return { botId, people, unnamed: unnamed.length > 0, alone: held > 0 && held === wrote.length }

@@ -84,9 +84,23 @@ export function withStoredBotShares(bot: Bot, store: BotShareStore | undefined):
 }
 
 /** A record that keeps its shares itself, each as it is saved. */
-function withSavedShares(bot: Bot): Bot {
+export function withSavedShares(bot: Bot): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only saved, and read back by BotSharesSchema.
   return bot.shares ? { ...bot, shares: bot.shares.map(savedBotShare) as BotShare[] } : bot
+}
+
+/** Refuses to make somebody a Member where the record keeps the shares: an older Orca drops such a row
+ *  there, or reads it as full access. */
+export function assertMembersKept(before: Bot | undefined, next: Bot, store: unknown): void {
+  const were = new Set(
+    before?.shares?.flatMap(({ level, shareId }) => (level === 'member' ? [shareId] : []))
+  )
+  if (
+    next.shares?.some(({ level, shareId }) => level === 'member' && !were.has(shareId)) &&
+    !sharesLiveInStore(store, next.id)
+  ) {
+    throw new Error('Orca couldn’t save that on this computer. Update Orca and try again.')
+  }
 }
 
 /** The records to save, with no share fields, and the store holding each agent's shares. An entry

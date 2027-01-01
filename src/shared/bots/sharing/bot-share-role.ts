@@ -48,7 +48,8 @@ export const BOT_SHARE_LEVELS = ['member', 'admin'] as const
 export type BotShareLevel = (typeof BOT_SHARE_LEVELS)[number]
 
 /** The level a share gives by itself. One saved before levels is an Admin's, so nobody loses anything;
- *  undefined for one that stands on the team alone. */
+ *  undefined for one that stands on the team alone. With a level the share is the person's, whatever its
+ *  id says: a new id would make them accept the bot again. */
 export const botShareOwnLevel = (share: {
   shareId: string
   level?: BotShareLevel

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
 import {
   botShareOwnLevel,
-  isTeamShareId,
   teamShareIdPrefix,
   type BotTeam
 } from '#shared/bots/sharing/bot-share-role'
@@ -100,7 +99,7 @@ export class BotTeamEveryone {
       askAgain: shares.flatMap((share) =>
         share.kind === 'account' &&
         share.declinedAt !== undefined &&
-        isTeamShareId(share.shareId) &&
+        !botShareOwnLevel(share) &&
         offering?.some(({ accountId }) => accountId === share.accountId)
           ? [share.shareId]
           : []

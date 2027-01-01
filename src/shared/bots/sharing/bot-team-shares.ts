@@ -25,8 +25,8 @@ export const BotShareEmailSchema = lazyZodSchema(() =>
     .refine((email) => email === normalizeShareEmail(email))
 )
 
-/** Read through `botShareOwnLevel`. One this Orca doesn't know allows the least. */
-const BotShareLevelField = lazyZodSchema(() => z.enum(BOT_SHARE_LEVELS).optional().catch('member'))
+/** Read through `botShareOwnLevel`. A row with one this Orca doesn't know is not read: it gives nothing. */
+const BotShareLevelField = lazyZodSchema(() => z.enum(BOT_SHARE_LEVELS).optional())
 
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.
@@ -244,7 +244,9 @@ export function withBotShareResolved(
   if (theirs && botShareOwnLevel(theirs)) {
     // Asked twice by the owner: the higher level counts.
     const kept =
-      botShareOwnLevel(share) === 'admin' ? { ...theirs, level: 'admin' as const } : theirs
+      botShareOwnLevel(share) === 'admin' && theirs.level === 'member'
+        ? { ...theirs, level: 'admin' as const }
+        : theirs
     return shares.flatMap((entry) => (entry === share ? [] : entry === theirs ? kept : entry))
   }
   const account: BotAccountShare = {
