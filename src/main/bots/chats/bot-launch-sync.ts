@@ -5,7 +5,7 @@ import {
   type AgentSessionChangeOrigin
 } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
+import { botHomeSwitchKey, sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { botHomes } from '#shared/bots/chats/bot-home-of'
 import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
@@ -25,9 +25,19 @@ const SEAT_BATCH = 200
 type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
 const launchSyncQueues = new Map<string, Promise<void>>()
 
-function stillCurrent(runtime: OrcaRuntimeService, bot: Bot): boolean {
-  const current = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
-  return current?.agent === bot.agent && current.launchRevision === bot.launchRevision
+type CommittedLaunch = Pick<Bot, 'agent' | 'launch' | 'launchRevision'>
+
+function stillCurrent(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  committed: CommittedLaunch
+): boolean {
+  const current = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  return (
+    !!current &&
+    current.launchRevision === committed.launchRevision &&
+    sameBotAgentSetup(current, committed)
+  )
 }
 
 async function botLaunchTargets(
@@ -72,12 +82,13 @@ async function botLaunchTargets(
 async function syncGroupSeats(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,
-  botId: string,
-  committed: Pick<Bot, 'agent' | 'launch'>,
+  committed: CommittedLaunch & Pick<Bot, 'id'>,
   previousSetup: Pick<Bot, 'agent' | 'launch'> | undefined,
   changedBy: AgentSessionChangeOrigin | undefined,
-  seatIds: readonly string[]
+  seatIds: readonly string[],
+  onFailure?: () => void
 ): Promise<void> {
+  const botId = committed.id
   const next = botLaunchSeedOptions(committed.launch)
   const previous = botLaunchSeedOptions(previousSetup?.launch)
   // A seat of this agent missed the saves made while the bot was on another one.
@@ -93,8 +104,13 @@ async function syncGroupSeats(
   )
   // Batched so writing thousands of seats never holds the main process for a frame.
   for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
+    if (!stillCurrent(runtime, botId, committed)) {
+      return
+    }
     await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
       provider: committed.agent,
+      isCurrent: () => stillCurrent(runtime, botId, committed),
+      onFailure,
       options,
       editedKeys,
       ...(changedBy ? { changedBy } : {})
@@ -103,6 +119,7 @@ async function syncGroupSeats(
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   // A paused bot's queued post would fail for good if its queue looked now.
   if (
+    !stillCurrent(runtime, botId, committed) ||
     previousSetup?.agent === committed.agent ||
     bot?.paused ||
     !runtime.parts.bots.records.enabled()
@@ -121,7 +138,7 @@ async function syncGroupSeats(
 export function syncBotGroupSeats(
   runtime: OrcaRuntimeService,
   botId: string,
-  committed: Pick<Bot, 'agent' | 'launch'>,
+  committed: CommittedLaunch,
   previousSetup: Pick<Bot, 'agent' | 'launch'>,
   changedBy: AgentSessionChangeOrigin
 ): Promise<void> {
@@ -129,7 +146,7 @@ export function syncBotGroupSeats(
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-      if (!host || bot?.agent !== committed.agent) {
+      if (!host || !bot || !stillCurrent(runtime, botId, committed)) {
         return
       }
       const { seats } = await runtime.parts.orchestration.orchestrationDatabase.botLaunchTargets({
@@ -137,8 +154,15 @@ export function syncBotGroupSeats(
         roots: [],
         automationIds: []
       })
-      if (stillCurrent(runtime, bot)) {
-        await syncGroupSeats(runtime, host, botId, committed, previousSetup, changedBy, seats)
+      if (stillCurrent(runtime, botId, committed)) {
+        await syncGroupSeats(
+          runtime,
+          host,
+          { ...committed, id: botId },
+          previousSetup,
+          changedBy,
+          seats
+        )
       }
     } catch (error: unknown) {
       console.warn("[bots] could not propagate a Home pick to bot's group seats", botId, error)
@@ -149,18 +173,22 @@ export function syncBotGroupSeats(
 export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,
-  committed: Pick<Bot, 'agent' | 'launch'>,
+  committed: CommittedLaunch,
   previousSetup?: Pick<Bot, 'agent' | 'launch'>,
   changedBy?: AgentSessionChangeOrigin
 ): Promise<BotLaunchSyncStatus> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
+    const isCurrent = () => stillCurrent(runtime, botId, committed)
+    if (!isCurrent()) {
+      return 'superseded'
+    }
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       if (!host) {
         return 'host_unavailable'
       }
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-      if (!bot || bot.agent !== committed.agent) {
+      if (!bot || !isCurrent()) {
         return 'superseded'
       }
       const settings = runtime.parts.host.requireStore().getSettings()
@@ -230,21 +258,35 @@ export function syncBotLaunchOptions(
         [...nonHomeRootSet],
         rootOf
       )
-      if (!stillCurrent(runtime, bot)) {
+      if (!stillCurrent(runtime, botId, committed)) {
         return 'superseded'
       }
       const targetIds = candidates
         .filter((c) => homeRoots.has(c.root) || !excluded.has(c.root))
         .map((c) => c.sessionId)
+      let failed = false
+      const onFailure = () => {
+        failed = true
+      }
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
+        isCurrent,
+        onFailure,
         provider: bot.agent,
         options,
         ...(previousOptions ? { previousOptions } : {}),
         ...(changedBy ? { changedBy } : {}),
         ...(stageTargets.length > 0 ? { stageTargets } : {})
       })
-      await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy, seats)
-      return 'synced'
+      await syncGroupSeats(
+        runtime,
+        host,
+        { ...committed, id: botId },
+        previousSetup,
+        changedBy,
+        seats,
+        onFailure
+      )
+      return !isCurrent() ? 'superseded' : failed ? 'failed' : 'synced'
     } catch (error: unknown) {
       console.warn("[bots] could not propagate updated launch options to bot's chats", botId, error)
       return 'failed'

@@ -1,3 +1,4 @@
+import { writeSharedPrimary } from './shared-primary-write'
 import { primaryChanges, type SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
@@ -254,8 +255,7 @@ export class BotController {
       }
       const saved = []
       for (const { bot, setup, follow } of changes) {
-        const home = await readBotHomePicture(this.deps, bot)
-        const updated = applyBotUpdates(home.bot, {
+        const updated = applyBotUpdates(bot, {
           agent: setup.agent,
           launch: setup.launch ?? null
         })
@@ -264,14 +264,13 @@ export class BotController {
           const { agent, launch } = bot
           next.beforeSharedPrimary = bot.beforeSharedPrimary ?? { agent, launch }
         }
-        next.launchRevision = (bot.launchRevision ?? 0) + 1
-        next.updatedAt = Date.now()
-        if (home.known && next.agent !== bot.agent) {
-          await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
+        if (!sameBotAgentSetup(bot, next)) {
+          next.launchRevision = (bot.launchRevision ?? 0) + 1
         }
+        next.updatedAt = Date.now()
         saved.push({ bot, next })
       }
-      store.saveBot(...saved.map(({ next }) => next))
+      await writeSharedPrimary(this.deps.filesystem, this.deps.botsRoot(), store, saved)
       this.deps.notifyBotsWritten(false)
       for (const { bot, next } of saved) {
         if (next.agent !== bot.agent) {

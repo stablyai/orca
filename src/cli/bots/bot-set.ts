@@ -235,11 +235,23 @@ async function setSharedPrimary({ flags, client, json }: HandlerContext) {
     'bots.setSharedPrimary',
     sharedPrimaryEdit(bots, setup, selected, preview)
   )
-  printResult(reply, json, ({ changed }) =>
-    changed.length
-      ? `${preview ? 'Would change' : 'Updated'}: ${changed.join(', ')}.${preview ? ' Repeat with --apply to save.' : ''}`
-      : 'No changes.'
-  )
+  printResult(reply, json, ({ changed, unsynced = [] }) => {
+    if (!changed.length) {
+      return 'No changes.'
+    }
+    if (preview) {
+      return `Would change: ${changed.join(', ')}. Switching providers may send messages and context to another provider. Repeat with --apply to save.`
+    }
+    const reasons = {
+      host_unavailable: 'Existing chats did not sync because the chat host was unavailable.',
+      failed: 'Existing chats could not finish syncing.',
+      superseded: 'A newer choice replaced this one.'
+    }
+    return [
+      `Saved: ${changed.join(', ')}.`,
+      ...unsynced.map(({ name, reason }) => `${name}: ${reasons[reason]}`)
+    ].join('\n')
+  })
 }
 
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {

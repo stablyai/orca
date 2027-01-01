@@ -36,6 +36,7 @@ export function primarySummary(bot: Pick<Bot, 'agent' | 'launch'>) {
 
 export function SharedBotPrimary({ bots }: { bots: readonly Bot[] }) {
   const t = useTranslate()
+  const [notice, setNotice] = useState('')
   const [snapshot, setSnapshot] = useState<readonly Bot[] | null>(null)
   const shared = bots.find((b) => b.beforeSharedPrimary)
   return (
@@ -52,17 +53,43 @@ export function SharedBotPrimary({ bots }: { bots: readonly Bot[] }) {
           </p>
         </div>
         {!snapshot && (
-          <Button variant="outline" size="sm" onClick={() => setSnapshot(bots)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setNotice('')
+              setSnapshot(bots)
+            }}
+          >
             {t('settings.bots.sharedChoose', 'Choose bots')}
           </Button>
         )}
       </div>
-      {snapshot && <PrimaryEditor bots={snapshot} close={() => setSnapshot(null)} />}
+      {notice && (
+        <p role="alert" className="whitespace-pre-line text-settings-detail">
+          {notice}
+        </p>
+      )}
+      {snapshot && (
+        <PrimaryEditor
+          bots={snapshot}
+          close={(message) => {
+            setNotice(message ?? '')
+            setSnapshot(null)
+          }}
+        />
+      )}
     </div>
   )
 }
 
-function PrimaryEditor({ bots, close }: { bots: readonly Bot[]; close: () => void }) {
+function PrimaryEditor({
+  bots,
+  close
+}: {
+  bots: readonly Bot[]
+  close: (message?: string) => void
+}) {
   const t = useTranslate()
   const first = bots.find((b) => b.beforeSharedPrimary) ?? bots[0]!
   const [choice, setChoice] = useState<FallbackAgentEntry>(() => ({
@@ -90,9 +117,29 @@ function PrimaryEditor({ bots, close }: { bots: readonly Bot[]; close: () => voi
     setSaving(true)
     setError('')
     try {
-      await callBotRpc(first, 'bots.setSharedPrimary', edit, { timeoutMs: 120000 })
-      await refreshBotHost(first.hostId)
-      close()
+      const { unsynced = [] } = await callBotRpc(first, 'bots.setSharedPrimary', edit, {
+        timeoutMs: 120000
+      })
+      const reasons = {
+        failed: t(
+          'settings.bots.sharedSavedFailed',
+          'Saved. Existing chats could not finish syncing.'
+        ),
+        host_unavailable: t(
+          'settings.bots.sharedSavedOffline',
+          'Saved. Existing chats did not sync because the chat host was unavailable.'
+        ),
+        superseded: t('settings.bots.sharedSuperseded', 'A newer choice replaced this one.')
+      }
+      const messages = unsynced.map(({ name, reason }) => `${name}: ${reasons[reason]}`)
+      try {
+        await refreshBotHost(first.hostId)
+      } catch {
+        messages.push(
+          t('settings.bots.sharedRefresh', 'Saved. Reopen settings to refresh the list.')
+        )
+      }
+      close(messages.join('\n'))
     } catch (e) {
       setError(errorMessage(e))
       setSaving(false)
@@ -104,6 +151,10 @@ function PrimaryEditor({ bots, close }: { bots: readonly Bot[]; close: () => voi
         {t(
           'settings.bots.sharedHint',
           'Checked bots follow this model starting next turn. Uncheck a bot to restore its previous choice. Set backups in Agents → Fallback agents.'
+        )}{' '}
+        {t(
+          'settings.bots.sharedProviderWarning',
+          'Switching providers during a model change or fallback may send messages and context to another provider.'
         )}
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +232,7 @@ function PrimaryEditor({ bots, close }: { bots: readonly Bot[]; close: () => voi
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" disabled={saving} onClick={close}>
+        <Button size="sm" variant="ghost" disabled={saving} onClick={() => close()}>
           {t('common.cancel', 'Cancel')}
         </Button>
         <Button

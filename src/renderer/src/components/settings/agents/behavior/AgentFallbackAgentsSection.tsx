@@ -30,7 +30,7 @@ export function AgentFallbackAgentsSection({
     <SettingsGroup
       id={AGENT_FALLBACK_AGENTS_SECTION_ID}
       title={getFallbackAgentsTitle(t)}
-      description={getFallbackAgentsDescription(t)}
+      description={`${getFallbackAgentsDescription(t)} ${t('settings.bots.sharedProviderWarning', 'Switching providers during a model change or fallback may send messages and context to another provider.')}`}
     >
       <SearchableSetting
         title={getFallbackAgentsTitle(t)}

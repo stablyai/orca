@@ -234,7 +234,7 @@ it('moves a room to the saved agent once its running turn ends, queued posts too
 })
 
 it('lets a later room edit run after a stalled catalog stamp on clear', async () => {
-  const { groups, rig, save, post, settle } = await switchRoom()
+  const { env, groups, rig, save, post, settle } = await switchRoom()
   await save(codex)
   await post('Read the plan.')
   await settle(0)
@@ -255,17 +255,13 @@ it('lets a later room edit run after a stalled catalog stamp on clear', async ()
   onTestFinished(() => catalog.stop())
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   try {
-    const unpinned = { agent: 'codex' } as const
+    const unpinned = await env.bots.update('scout', { launch: null })
     const clear = syncBotLaunchOptions(groups.runtime, 'scout', unpinned, codex)
     await stamping.promise
-    const pin = syncBotLaunchOptions(
-      groups.runtime,
-      'scout',
-      { agent: 'codex', launch: { model: 'gpt-5.3-codex' } },
-      unpinned
-    )
+    const pinned = await env.bots.update('scout', { launch: { model: 'gpt-5.3-codex' } })
+    const pin = syncBotLaunchOptions(groups.runtime, 'scout', pinned, unpinned)
     await vi.advanceTimersByTimeAsync(3_000)
-    expect(await clear).toBe('synced')
+    expect(await clear).toBe('superseded')
     expect(await pin).toBe('synced')
     expect(rig.store.getRecord(SEAT)?.options?.model).toBe('gpt-5.3-codex')
   } finally {

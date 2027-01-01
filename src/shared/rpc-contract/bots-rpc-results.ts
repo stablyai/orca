@@ -304,7 +304,10 @@ export type BotRpcResults = {
   'bots.tools.update': { tool: BotOwnTool }
   'bots.upNext.seen': { seen: boolean }
   'bots.upNext.unseen': { unseen: Record<string, number> }
-  'bots.setSharedPrimary': { changed: string[] }
+  'bots.setSharedPrimary': {
+    changed: string[]
+    unsynced: { name: string; reason: 'failed' | 'host_unavailable' | 'superseded' }[]
+  }
   'bots.update': { bot: Bot }
   'bots.work.forget': { forgotten: boolean }
   'bots.work.list': BotWorkListResult

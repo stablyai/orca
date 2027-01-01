@@ -38,6 +38,8 @@ type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
 type LaunchOptionsInput = LaunchOptionsEdit & {
   provider: string
   changedBy?: AgentSessionChangeOrigin
+  isCurrent?: () => boolean
+  onFailure?: () => void
   stageTargets?: readonly LaunchOptionsStageTarget[]
 }
 
@@ -133,7 +135,7 @@ async function applySingleLaunchOptions(
   let deferred = false
   try {
     return await context.serialize(sessionId, async () => {
-      if (pendingSync.get(sessionId)?.syncId !== syncId) {
+      if (pendingSync.get(sessionId)?.syncId !== syncId || input.isCurrent?.() === false) {
         return false
       }
       const flight = context.startFlights.get(sessionId)
@@ -194,7 +196,12 @@ async function applySingleLaunchOptions(
         store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
       const meta = { now: context.now(), by: input.changedBy, label }
       try {
-        await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
+        const patch = await buildLaunchOptionsPatch(record, nextOptions, meta)
+        if (input.isCurrent?.() === false) {
+          rollbackChild?.()
+          return false
+        }
+        await store.replaceSessionOptions(patch)
       } catch (error) {
         rollbackChild?.()
         // Restart recovery can release an owner outside the session serializer.
@@ -240,7 +247,11 @@ async function applySingleLaunchOptions(
               agent: record.provider,
               logger,
               persistedOptions: nextOptions,
-              persistOptions: (options) => persist(options).then(() => undefined),
+              persistOptions: async (options) => {
+                if (input.isCurrent?.() !== false) {
+                  await persist(options)
+                }
+              },
               resolvedBy: 'bot-launch-sync',
               publish: () => context.publish(sessionId, session.journal),
               now: context.now
@@ -269,7 +280,13 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   sessionIds: readonly string[],
   input: LaunchOptionsInput
 ): Promise<void> {
-  await stageOp.stageBotLaunchTargets(context, input.stageTargets, input.changedBy)
+  await stageOp.stageBotLaunchTargets(
+    context,
+    input.stageTargets,
+    input.changedBy,
+    input.isCurrent,
+    input.onFailure
+  )
   const { store, agents } = context.deps
   const def = agents.definition(input.provider)
   if (!def || sessionIds.length === 0) {
@@ -333,6 +350,9 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       }
     }
   }
+  if (input.isCurrent?.() === false) {
+    return
+  }
   if (atRestBatch.length > 0) {
     try {
       const updated = new Set(await store.replaceAtRestOptions(atRestBatch))
@@ -352,18 +372,18 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       }
       liveIds.push(...atRestBatch.filter((e) => !updated.has(e.sessionId)).map((e) => e.sessionId))
     } catch (e: unknown) {
+      input.onFailure?.()
       warnSync(context, 'at-rest launch batch failed', atRestBatch[0]!.sessionId, e)
     }
   }
   for (let i = 0; i < liveIds.length; i += 8) {
     await Promise.all(
-      liveIds
-        .slice(i, i + 8)
-        .map((id) =>
-          applySingleLaunchOptions(context, id, input).catch((e: unknown) =>
-            warnSync(context, 'applying bot launch options failed', id, e)
-          )
-        )
+      liveIds.slice(i, i + 8).map((id) =>
+        applySingleLaunchOptions(context, id, input).catch((e: unknown) => {
+          input.onFailure?.()
+          warnSync(context, 'applying bot launch options failed', id, e)
+        })
+      )
     )
   }
 }
