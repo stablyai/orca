@@ -23,6 +23,7 @@ it.each([
     .prepare('UPDATE dispatch_contexts SET assignee_handle = ? WHERE id = ?')
     .run(formatOrcaSessionAddress(SESSION), first.dispatchId)
   const clock = { now: Date.UTC(2026, 0, 1), sleepingUntil: 0 }
+  vi.spyOn(Date, 'now').mockImplementation(() => clock.now)
   const timer: { due: number; run?: () => void } = { due: 0 }
   const watch = new ChatWorkerModelWait(
     { ...deps, chatSleepingUntil: () => clock.sleepingUntil },

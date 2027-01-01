@@ -366,7 +366,9 @@ describe('the model-wait notice', () => {
     const agentFallback = vi.fn(() => true)
     const watch = new ChatWorkerModelWait(
       { getDb: () => db, notify: () => {}, isWaitingForMail: () => false, agentFallback },
-      journal
+      journal,
+      undefined,
+      Date.now
     )
     watch.observe(SESSION, 'working')
     for (let minute = 0; minute < 30; minute += 5) {
@@ -398,7 +400,9 @@ describe('the model-wait notice', () => {
     const agentFallback = vi.fn(() => true)
     const watch = new ChatWorkerModelWait(
       { getDb: () => db, notify: () => {}, isWaitingForMail: () => false, agentFallback },
-      journal
+      journal,
+      undefined,
+      Date.now
     )
     watch.observe(SESSION, 'working')
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
@@ -461,12 +465,17 @@ describe('the model-wait notice', () => {
       } as never
     )
     const agentFallback = vi.fn(() => true)
-    const watch = new ChatWorkerModelWait({
-      getDb: () => db,
-      notify: () => {},
-      isWaitingForMail: () => false,
-      agentFallback
-    })
+    const watch = new ChatWorkerModelWait(
+      {
+        getDb: () => db,
+        notify: () => {},
+        isWaitingForMail: () => false,
+        agentFallback
+      },
+      undefined,
+      undefined,
+      Date.now
+    )
     watch.observe(SESSION, 'working')
     publish({ kind: 'reset', journal })
     await vi.advanceTimersByTimeAsync(30 * MINUTE)
@@ -506,7 +515,9 @@ describe('the model-wait notice', () => {
     const agentFallback = vi.fn(() => true)
     const watch = new ChatWorkerModelWait(
       { getDb: () => db, notify: () => {}, isWaitingForMail: () => false, agentFallback },
-      journal
+      journal,
+      undefined,
+      Date.now
     )
     watch.observe(SESSION, 'working')
     feed.onItems?.([

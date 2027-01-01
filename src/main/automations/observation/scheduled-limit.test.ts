@@ -261,9 +261,9 @@ async function setup(
     send,
     fence,
     bot: (fallbackWait?: { waitMs?: number; recheckMs?: number }) =>
-      watchBotTurnEnds(host, {
+      watchBotTurnEnds(rig.host, {
         waitForBackgroundWork: true,
-        followsLimit: host,
+        followsLimit: rig.host,
         fallbackWait: { recheckMs: 20, ...fallbackWait }
       }).next({ ...send }),
     cut: () => journal.reads.usageLimitCut(),
@@ -537,12 +537,14 @@ it('follows an account switch, then a fallback move, and never goes back to the 
     await t.turn(switched, 'b', 'limit', NOW + 2000)
     const moved = await t.continued(3)
     fallbacks.length = 0
-    t.clock(NOW + 5000)
+    // The last turn has no reset left to wait for.
+    t.clock(NOW + 25 * HOUR + 60_000)
     await t.turn(moved, 'c', 'limit', NOW + 4000)
     await t.host.usageLimitContinue.tick()
     expect(await end).toMatchObject({
       outcome: 'failure',
       turnItemId: agentJournalItemKey({ provider: 'orca', clientMessageId: 'c' }),
+      followedFallback: true,
       followedLimit: 'switch'
     })
   } finally {

@@ -22,7 +22,7 @@ let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
 
 /** A chat on claude opus whose run turn hit its usage limit, with fallback entries `entries`. */
-async function limitedRun(entries: readonly UsageLimitFallbackEntry[]) {
+async function limitedRun(entries: readonly UsageLimitFallbackEntry[], autoContinue = true) {
   const moves: string[] = []
   const fallback: StructuredAgentSessionHostDeps['usageLimitProviderFallback'] = {
     candidates: () => [...entries],
@@ -33,7 +33,7 @@ async function limitedRun(entries: readonly UsageLimitFallbackEntry[]) {
     agent: 'claude',
     restartable: true,
     usageLimitAutoContinue: {
-      isEnabled: () => true,
+      isEnabled: () => autoContinue,
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {}
     },
@@ -97,8 +97,8 @@ it.each([
   watch.dispose()
 })
 
-it('a bot run with no fallback agent to move to ends on its usage limit', async () => {
-  const { watch, ended } = await limitedRun([])
+it('a bot run with no fallback and automatic continuation off ends on its usage limit', async () => {
+  const { watch, ended } = await limitedRun([], false)
   await expect(ended).resolves.toMatchObject({ outcome: 'failure' })
   watch.dispose()
 })

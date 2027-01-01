@@ -255,6 +255,13 @@ const splitFallbackMove = (read: RunTurnRead) =>
 const endedShared = (end: RunTurnRead): boolean =>
   end !== null && 'shared' in end && end.shared === true
 
+function runResultAfterSharing(end: BotTurnEnd, shared: boolean): BotTurnEnd {
+  if (!shared || !('outcome' in end)) {
+    return end
+  }
+  return end.outcome === 'success' ? unavailable('shared') : { ...end, shared, message: '' }
+}
+
 type WatchOptions = {
   waitForBackgroundWork?: boolean
   followsLimit?: LimitContinuationHost
@@ -429,12 +436,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               continue
             }
             if (next !== 'waiting') {
-              const result =
-                shared && 'outcome' in end
-                  ? end.outcome === 'success'
-                    ? unavailable('shared')
-                    : { ...end, shared, message: '' }
-                  : end
+              const result = runResultAfterSharing(end, shared)
               const way = limit?.followed ?? followedLimit
               return {
                 ...result,
