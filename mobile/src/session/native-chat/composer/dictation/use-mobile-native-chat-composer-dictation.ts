@@ -82,6 +82,10 @@ export function useMobileNativeChatComposerDictation({
           if (writer && shownScopeRef.current !== draftScopeKey) {
             return writer.insert(text)
           }
+          // Text typed in a connection gap keeps this editor open for a repeat of the question.
+          if (writer?.owns?.() === false) {
+            return false
+          }
           const landed = { caret: 0, text: '' }
           const inserted = write((draft) => {
             const next = insertDictationText(draft, text, anchor)

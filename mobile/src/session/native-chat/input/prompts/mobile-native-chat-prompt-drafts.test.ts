@@ -1,8 +1,11 @@
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type TerminalAskWait,
+  captureMobileNativeChatAskAnswer,
   claimMobileNativeChatPromptDraft,
   dropMobileNativeChatPromptDraft,
   mobileNativeChatAskDrafts,
@@ -32,6 +35,71 @@ it('carries only the answers edited during a handoff to a confirmed repeat', () 
     claimMobileNativeChatPromptDraft(key, next)
     expect(draft(null).saved).toEqual({ '1': edited })
     expect(draft({ ...next, startedAt: 300 }).saved).toBeUndefined()
+  } finally {
+    dropMobileNativeChatPromptDraft(key)
+  }
+})
+
+it('keeps late dictation out of a repeat of the question it was spoken for', () => {
+  const key = mobileNativeChatPromptDraftKey('chat', 'session', 'dictated question')
+  const asked: TerminalAskWait = { source: 'lead', startedAt: 100 }
+  const repeated: TerminalAskWait = { source: 'lead', startedAt: 200 }
+  const saved = (wait: TerminalAskWait) => mobileNativeChatAskDrafts(key, wait)!.saved
+  try {
+    const early = captureMobileNativeChatAskAnswer(key, '0', null, 'Use ', asked)
+    expect(early.insert('staging')).toBe(true)
+    expect(saved(asked)?.['0']?.other).toBe('Use staging')
+    expect(saved(repeated)).toBeUndefined()
+
+    const during = captureMobileNativeChatAskAnswer(key, '0', null, '', asked)
+    const typed = { '0': { picks: [-1], other: 'Typed later ' } }
+    mobileNativeChatAskDrafts(key)!.onChange(typed, '0')
+    expect(during.insert('staging')).toBe(false)
+    expect(saved(asked)).toEqual(typed)
+    expect(saved(repeated)).toEqual(typed)
+
+    // A card on screen takes the words again once its wait is confirmed.
+    expect(mobileNativeChatAskDrafts(key)!.takesDictation).toBe(false)
+    claimMobileNativeChatPromptDraft(key, asked)
+    expect(mobileNativeChatAskDrafts(key, asked)!.takesDictation).toBe(true)
+    expect(during.owns?.()).toBe(true)
+    expect(during.insert('staging')).toBe(true)
+    expect(saved(asked)?.['0']?.other).toBe('Typed later staging')
+
+    // Typing in the gap keeps the card, and its answer, on screen for the next wait.
+    const update: TerminalAskWait = { source: 'update', startedAt: 100 }
+    const replay: TerminalAskWait = { source: 'snapshot', startedAt: 200, authorityId: 'second' }
+    for (const [before, after, owned] of [
+      [asked, repeated, false],
+      [update, { ...update, startedAt: 200 }, false],
+      [update, { ...update }, true],
+      [update, replay, true]
+    ] as const) {
+      dropMobileNativeChatPromptDraft(key)
+      const carried = captureMobileNativeChatAskAnswer(key, '0', null, '', before)
+      mobileNativeChatAskDrafts(key)!.onChange(typed, '0')
+      claimMobileNativeChatPromptDraft(key, after)
+      expect(mobileNativeChatAskDrafts(key, after)!.takesDictation).toBe(true)
+      expect(carried.owns?.()).toBe(owned)
+      expect(saved(after)).toEqual(typed)
+    }
+
+    // A key press can reach the draft before the new wait is claimed.
+    dropMobileNativeChatPromptDraft(key)
+    const unclaimed = captureMobileNativeChatAskAnswer(key, '0', null, '', update)
+    mobileNativeChatAskDrafts(key)!.onChange(typed, '0')
+    const next = { ...update, startedAt: 200 }
+    const more = { '0': { picks: [-1], other: 'Typed later still' } }
+    mobileNativeChatAskDrafts(key, next)!.onChange(more, '0')
+    claimMobileNativeChatPromptDraft(key, next)
+    expect(unclaimed.owns?.()).toBe(false)
+    expect(saved(next)).toEqual(more)
+    dropMobileNativeChatPromptDraft(key)
+
+    const late = captureMobileNativeChatAskAnswer(key, '0', null, 'Use ', asked)
+    claimMobileNativeChatPromptDraft(key, repeated)
+    expect(late.insert('production')).toBe(false)
+    expect(saved(repeated)).toBeUndefined()
   } finally {
     dropMobileNativeChatPromptDraft(key)
   }
@@ -198,5 +266,96 @@ it('shows every question of a chat whose device store stopped replying', async (
     expect(other.shown[0]?.drafts?.saved).toBeUndefined()
   } finally {
     vi.useRealTimers()
+  }
+})
+
+it('sends dictated words to the clipboard once the question is over in Terminal view', async () => {
+  const { createElement } = await import('react')
+  const { act, create } = await import('react-test-renderer')
+  const page = await import('./mobile-native-chat-prompt-drafts')
+  const key = page.mobileNativeChatPromptDraftKey('chat', 'session', 'terminal question')
+  const words = page.captureMobileNativeChatAskAnswer(key, '0', null, '', {
+    source: 'lead',
+    startedAt: 100
+  })
+  const status: AgentStatusEntry = {
+    state: 'working',
+    prompt: '',
+    updatedAt: 200,
+    stateStartedAt: 200,
+    paneKey: 'pane',
+    stateHistory: []
+  }
+  function Terminal() {
+    page.useClaimTerminalAskDraft('chat', status)
+    return null
+  }
+  let rendered!: ReactTestRenderer
+  await act(async () => {
+    rendered = create(createElement(Terminal))
+  })
+  expect(words.insert('staging')).toBe(false)
+  act(() => rendered.unmount())
+  page.dropMobileNativeChatPromptDraft(key)
+})
+
+it('keeps late words out of a terminal question no live wait has confirmed', async () => {
+  const { createElement } = await import('react')
+  const { act, create } = await import('react-test-renderer')
+  const page = await import('./mobile-native-chat-prompt-drafts')
+  const { useMobileNativeChatAskAnswers } = await import('./use-mobile-native-chat-ask-answers')
+  const { useMobileNativeChatAskDictation } = await import('./use-mobile-native-chat-ask-dictation')
+  const prompt: AskPrompt = {
+    questions: [{ question: 'Where?', options: [], multiSelect: false }]
+  }
+  const key = page.mobileNativeChatAskDraftKey('chat', 'session', prompt)!
+  const saved = () => page.mobileNativeChatAskDrafts(key)!.saved?.['0']?.other
+  let dictation: ReturnType<typeof useMobileNativeChatAskDictation> = null
+  function Mic({ ask }: { ask: AskPrompt }) {
+    const chat = { sendSurfaceId: 'chat', sessionId: 'session' }
+    dictation = useMobileNativeChatAskDictation(chat, { onMicPress: () => {} }, { ask })
+    return null
+  }
+  const capture = async (ask = prompt) => {
+    await act(async () => {
+      create(createElement(Mic, { ask }))
+    })
+    return dictation!.captureAway!('0', null, '')
+  }
+  function Card() {
+    useMobileNativeChatAskAnswers(prompt, undefined, ['0'], page.mobileNativeChatAskDrafts(key))
+    return null
+  }
+  let card: ReactTestRenderer | undefined
+  try {
+    const unseen = await capture()
+    expect(unseen.owns?.()).toBe(false)
+    expect(unseen.insert('staging')).toBe(false)
+    expect(saved()).toBeUndefined()
+
+    await act(async () => {
+      card = create(createElement(Card))
+    })
+    const shown = await capture()
+    expect(shown.owns?.()).toBe(true)
+    act(() => expect(shown.insert('staging')).toBe(true))
+    expect(saved()).toBe('staging')
+    act(() => card?.unmount())
+    expect(shown.insert('late')).toBe(false)
+    expect(saved()).toBe('staging')
+
+    // A live wait confirms the question; its end is then seen in Terminal view too.
+    const confirmed = await capture()
+    page.claimMobileNativeChatPromptDraft(key, { source: 'lead', startedAt: 100 })
+    expect(confirmed.insert('again')).toBe(true)
+
+    // The agent doesn't wait on an async question, so its draft takes late words as before.
+    const async = await capture({ ...prompt, replyAsMessage: true })
+    expect(async.insert('staging')).toBe(true)
+  } finally {
+    page.dropMobileNativeChatPromptDraft(key)
+    page.dropMobileNativeChatPromptDraft(
+      page.mobileNativeChatAskDraftKey('chat', 'session', { ...prompt, replyAsMessage: true })!
+    )
   }
 })

@@ -4,15 +4,15 @@ import type {
   NativeChatAnswerSource
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
+import type { AskDictation } from './MobileNativeChatAskOtherInput'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import { mobileChatPermissionKey, type MobileChatPermission } from './mobile-native-chat-permission'
 import {
   type TerminalAskWait,
   dropMobileNativeChatPromptDraft,
   mobileNativeChatAskDrafts,
-  mobileNativeChatPromptDraftKey,
+  mobileNativeChatAskDraftKey,
   useMobileNativeChatAskCardOccurrence
 } from './mobile-native-chat-prompt-drafts'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
@@ -50,6 +50,7 @@ export function MobileNativeChatPromptCard({
   question,
   onAnswerQuestion,
   questionAttachTo,
+  dictation,
   notice,
   asker,
   queue
@@ -83,13 +84,11 @@ export function MobileNativeChatPromptCard({
   question?: MobileChatQuestion | null
   onAnswerQuestion?: (text: string, prompt?: MobileChatQuestion['prompt']) => Promise<boolean>
   questionAttachTo?: Omit<MobileNativeChatAskAttachTo, 'scope'> | null
+  dictation?: AskDictation | null
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
-  const askDraftKey =
-    ask && sendSurfaceId
-      ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
-      : undefined
+  const askDraftKey = mobileNativeChatAskDraftKey(sendSurfaceId, sessionId, ask)
   const askOccurrence = useMobileNativeChatAskCardOccurrence(askDraftKey, askWait ?? null)
   const card =
     ask && requiresTerminal ? (
@@ -124,6 +123,7 @@ export function MobileNativeChatPromptCard({
         }}
         onCollapse={onCollapseAsk}
         autoFocus={!collapsedPrompt}
+        dictation={dictation}
         notice={notice}
       />
     ) : permission ? (
@@ -143,6 +143,7 @@ export function MobileNativeChatPromptCard({
         question={question}
         onAnswer={async (text, prompt) => (await onAnswerQuestion?.(text, prompt)) ?? false}
         attachTo={questionAttachTo}
+        dictation={dictation}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
         autoFocus={!collapsedPrompt}

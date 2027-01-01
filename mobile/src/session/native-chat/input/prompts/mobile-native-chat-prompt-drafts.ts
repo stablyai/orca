@@ -10,6 +10,13 @@ import { canonicalJson } from '#shared/json/canonical-json'
 import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import { fingerprintString } from '#shared/text/string-fingerprint'
 import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { stripHiddenCharactersFromEdit } from '#shared/text/prompt-hidden-characters'
+import type { MobileDictationDraftWriter } from '../../../../dictation/mobile-dictation-away-insert'
+import {
+  insertDictationText,
+  type MobileDictationAnchor
+} from '../../../../dictation/mobile-dictation-text-insertion'
 import {
   isDurableDraftLoaded,
   loadDurableDraftFields,
@@ -20,7 +27,7 @@ import {
 import { durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { chatIdentityHostId } from '../../transcript/persistence/mobile-native-chat-transcript-store'
 import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
-import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
+import { openAskCards, type MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
 
 export type TerminalAskWait = {
   startedAt: number
@@ -39,6 +46,8 @@ type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
   discards?: number
   /** Only questions edited while the wait was unknown can move to a different wait. */
   pending?: MobileNativeChatAskDrafts['saved']
+  /** The dictation under way for this prompt; an answered or repeated prompt no longer holds it. */
+  recording?: symbol
 }
 
 // In memory for this app session, as an item's answer card is kept.
@@ -50,6 +59,16 @@ export function mobileNativeChatPromptDraftKey(
   ...occurrence: readonly (string | number | null)[]
 ): string {
   return `${chat}\0${JSON.stringify(occurrence)}`
+}
+
+export function mobileNativeChatAskDraftKey(
+  chat: string | undefined,
+  sessionId: string | null,
+  ask: AskPrompt | null | undefined
+): string | undefined {
+  return ask && chat
+    ? mobileNativeChatPromptDraftKey(chat, sessionId, nativeChatAskDismissKey(ask))
+    : undefined
 }
 
 function earlierWait(
@@ -126,6 +145,20 @@ function held(
   }
 }
 
+/** An `update` row after a gap may be a repeat or a re-dated replay: the typed answer stays, late
+ *  words don't join it. */
+function heldRecording(
+  draft: PromptDraft | undefined,
+  wait: TerminalAskWait | null
+): symbol | undefined {
+  const unproven =
+    draft?.pending &&
+    wait?.source === 'update' &&
+    draft.wait?.source !== 'lead' &&
+    draft.wait?.startedAt !== wait.startedAt
+  return unproven ? undefined : draft?.recording
+}
+
 function save(
   key: string,
   change: PromptDraft,
@@ -133,7 +166,8 @@ function save(
   editedKey?: string
 ): void {
   const draft = held(key, wait)
-  const next = { ...draft, ...change, wait: wait ?? draft?.wait }
+  const recording = heldRecording(draft, wait)
+  const next = { ...draft, recording, ...change, wait: wait ?? draft?.wait }
   if (wait !== null) {
     next.pending = undefined
   } else if (change.saved && draft?.wait != null) {
@@ -183,6 +217,11 @@ export function mobileNativeChatAskDrafts(
   return key === undefined
     ? undefined
     : {
+        cardKey: key,
+        // An edit made while the wait is unknown can move to a repeat, where late words don't belong.
+        get takesDictation() {
+          return wait !== null || drafts.get(key)?.wait == null
+        },
         get saved() {
           return held(key, wait)?.saved
         },
@@ -198,6 +237,57 @@ export function mobileNativeChatAskDrafts(
           onSaved?.(key)
         }
       }
+}
+
+/** Where words dictated on a question card land while it is off screen: a card still open, else its
+ *  draft. Refused when the prompt was answered, asked again or edited while its wait was unknown, so
+ *  they go to the clipboard. `blocking` is a question the agent waits on in its terminal: until a live
+ *  wait confirms it, nothing would tell that it ended off screen, so only its open card takes words. */
+export function captureMobileNativeChatAskAnswer(
+  key: string,
+  question: string,
+  anchor: MobileDictationAnchor | null,
+  typed: string,
+  wait: TerminalAskWait | null,
+  blocking = false
+): MobileDictationDraftWriter {
+  const recording = Symbol()
+  save(key, { recording }, wait)
+  const ownDraft = () => {
+    const draft = drafts.get(key)
+    // Typing while the wait was unknown can move to a repeat; adding words here would split the two.
+    if (draft?.recording !== recording || draft.pending) {
+      return undefined
+    }
+    return blocking && !draft.wait && openAskCards(key).length === 0 ? undefined : draft
+  }
+  return {
+    owns: () => ownDraft() !== undefined,
+    insert(text) {
+      const draft = ownDraft()
+      if (!draft) {
+        return false
+      }
+      const insert = (current: string) =>
+        stripHiddenCharactersFromEdit(current, insertDictationText(current, text, anchor).text).text
+      const [card, ...others] = openAskCards(key)
+      if (card) {
+        return others.length === 0 && card(question, insert)
+      }
+      const before = draft.saved?.[question] ?? { picks: [], other: typed }
+      const answer = { ...before, other: insert(before.other) }
+      setBoundedScopeCacheEntry(drafts, key, {
+        ...draft,
+        saved: { ...draft.saved, [question]: answer }
+      })
+      return true
+    },
+    release() {
+      if (drafts.get(key)?.recording === recording) {
+        save(key, { recording: undefined })
+      }
+    }
+  }
 }
 
 const savedAnswersSchema = z.object({
@@ -221,7 +311,12 @@ function savedAnswer(key: string, prefix: string): PromptDraft | undefined {
 export function useMobileStructuredAskDrafts(
   key: string | undefined,
   questions: readonly AgentJournalQuestion[]
-): { drafts: MobileNativeChatAskDrafts | undefined; ready: boolean } {
+): {
+  drafts: MobileNativeChatAskDrafts | undefined
+  ready: boolean
+  /** Saves an answer that changed after its card closed, unless a later question holds the row. */
+  keepLate: (key: string) => void
+} {
   const [settledKey, setSettledKey] = useState<string>()
   // Picks are positions, so they come back only to the very same questions.
   const prefix = `${key}\0${fingerprintString(canonicalJson(questions))}\0`
@@ -260,7 +355,7 @@ export function useMobileStructuredAskDrafts(
       clearTimeout(timer)
     }
   }, [key, prefix, loaded])
-  const keep = (draftKey: string): void => {
+  const keep = (draftKey: string, late = false): void => {
     const { saved = {}, step } = drafts.get(draftKey) ?? {}
     const begun =
       step ||
@@ -270,13 +365,18 @@ export function useMobileStructuredAskDrafts(
           other !== (questions[Number(question)]?.freeTextInput?.initialValue ?? '')
       )
     updateDurableDraftField(promptRowOf(draftKey), 'answers', (kept) =>
-      begun ? prefix + JSON.stringify({ saved, step }) : kept.startsWith(prefix) ? '' : kept
+      begun && !(late && kept && !kept.startsWith(`${draftKey}\0`))
+        ? prefix + JSON.stringify({ saved, step })
+        : !begun && kept.startsWith(prefix)
+          ? ''
+          : kept
     )
   }
-  const kept = mobileNativeChatAskDrafts(key, null, keep)
+  const kept = mobileNativeChatAskDrafts(key, null, (draftKey) => keep(draftKey))
   return {
     drafts: kept && restored ? { ...kept, ...restored } : kept,
-    ready: settled || loaded || drafts.has(key)
+    ready: settled || loaded || drafts.has(key),
+    keepLate: (draftKey) => keep(draftKey, true)
   }
 }
 
@@ -345,7 +445,12 @@ export function claimMobileNativeChatPromptDraft(
 ): void {
   const draft = held(key, wait, terminal)
   if (draft && (draft.wait !== wait || draft.pending)) {
-    setBoundedScopeCacheEntry(drafts, key, { ...draft, wait, pending: undefined })
+    setBoundedScopeCacheEntry(drafts, key, {
+      ...draft,
+      wait,
+      pending: undefined,
+      recording: heldRecording(draft, wait)
+    })
   }
 }
 
@@ -376,6 +481,15 @@ export function useTerminalAskWait(
   )
 }
 
+/** The question is over, so words still on their way go to the clipboard. */
+function releaseTerminalAskDictation(chat: string): void {
+  for (const [key, draft] of drafts) {
+    if (draft.recording && draft.wait && key.startsWith(`${chat}\0`)) {
+      drafts.set(key, { ...draft, recording: undefined })
+    }
+  }
+}
+
 /** In Terminal view the chat observer is off, but a live ask can still confirm the wait. */
 export function useClaimTerminalAskDraft(
   chat: string | null,
@@ -395,6 +509,7 @@ export function useClaimTerminalAskDraft(
     }
     if (!wait || !sessionId || !prompt) {
       if (ended) {
+        releaseTerminalAskDictation(chat)
         last.current = { chat }
       }
       return

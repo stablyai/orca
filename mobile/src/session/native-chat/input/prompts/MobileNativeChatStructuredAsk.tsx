@@ -5,6 +5,7 @@ import {
   structuredQuestionCard
 } from '#shared/native-chat/input/questions/structured-agent-question-card'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
+import type { AskDictation } from './MobileNativeChatAskOtherInput'
 import {
   dropMobileNativeChatPromptDraft,
   useMobileStructuredAskDrafts
@@ -20,6 +21,7 @@ export function MobileNativeChatStructuredAsk({
   notice,
   autoFocus,
   files,
+  dictation,
   onStepChange,
   draftKey
 }: {
@@ -31,14 +33,16 @@ export function MobileNativeChatStructuredAsk({
   notice?: string | null
   autoFocus?: boolean
   files?: MobileNativeChatAskFiles | null
+  dictation?: AskDictation | null
   onStepChange?: (index: number) => void
   /** Where the unsent answer is kept while the card is away or the app is closed. */
   draftKey?: string
 }): React.JSX.Element | null {
-  const { drafts, ready } = useMobileStructuredAskDrafts(draftKey, questions)
+  const { drafts, ready, keepLate } = useMobileStructuredAskDrafts(draftKey, questions)
   if (!ready) {
     return null
   }
+  const captureAway = dictation?.captureAway
   const settle = async (request: Promise<boolean>): Promise<boolean> => {
     const accepted = await request
     if (accepted) {
@@ -60,6 +64,27 @@ export function MobileNativeChatStructuredAsk({
       notice={notice}
       autoFocus={autoFocus}
       files={files}
+      dictation={
+        dictation && {
+          ...dictation,
+          // Words that land after the card closed are kept like typed ones.
+          captureAway:
+            captureAway &&
+            ((...spoken) => {
+              const writer = captureAway(...spoken)
+              return {
+                ...writer,
+                insert: (text) => {
+                  const landed = writer.insert(text)
+                  if (landed && draftKey !== undefined) {
+                    keepLate(draftKey)
+                  }
+                  return landed
+                }
+              }
+            })
+        }
+      }
       onStepChange={onStepChange}
     />
   )

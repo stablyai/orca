@@ -33,9 +33,14 @@ export type AskDictation = {
   activeQuestionKey: string | null
   captureAway?: (
     question: string,
-    anchor: MobileDictationAnchor | null
+    anchor: MobileDictationAnchor | null,
+    typed: string
   ) => MobileDictationDraftWriter
   disabled?: boolean
+}
+
+function onOneLine(text: string): string {
+  return text.replace(/[\r\n\u2028\u2029]/g, ' ')
 }
 
 export function isAskMicLive(dictation: AskDictation | null | undefined): boolean {
@@ -103,7 +108,7 @@ export function AskOtherInput({
     (insert: (draft: string) => string) =>
       setOtherByKeyRef.current(questionKey, (draft) => {
         const inserted = insert(draft)
-        const normalized = singleLine ? inserted.replace(/[\r\n\u2028\u2029]/g, ' ') : inserted
+        const normalized = singleLine ? onOneLine(inserted) : inserted
         return stripEditRef.current(draft, normalized)
       }),
     [questionKey, singleLine]
@@ -113,7 +118,14 @@ export function AskOtherInput({
     draftScopeKey: scope,
     value,
     insertDictation,
-    captureAway: captureAway ? (anchor) => captureAway(questionKey, anchor) : undefined,
+    captureAway: captureAway
+      ? (anchor) => {
+          const writer = captureAway(questionKey, anchor, value)
+          return singleLine
+            ? { ...writer, insert: (text) => writer.insert(onOneLine(text)) }
+            : writer
+        }
+      : undefined,
     placeCaret
   })
 

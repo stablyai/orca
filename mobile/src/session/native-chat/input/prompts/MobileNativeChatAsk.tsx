@@ -171,7 +171,7 @@ export function MobileNativeChatAsk({
   // Tapping an option only selects it on mobile; Next/Send commits so a stray tap never answers.
   const toggle = (qi: number, optIndex: number, multi: boolean, choosing = false): void => {
     // Block same-frame taps before disabled state renders.
-    if (busy()) {
+    if (busy() || micLive) {
       return
     }
     const cur = selections[qi] ?? []
@@ -427,7 +427,7 @@ export function MobileNativeChatAsk({
         options={q.options}
         viewedIndex={viewedOption}
         selected={selections[index] ?? []}
-        disabled={submitting}
+        disabled={submitting || micLive}
         onView={setViewedOption}
         onClose={() => setViewedOption(null)}
         onChoose={(optionIndex) => {

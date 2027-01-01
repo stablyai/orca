@@ -7,7 +7,11 @@ import type {
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import type { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
-import { useTerminalAskWait } from './mobile-native-chat-prompt-drafts'
+import {
+  dropMobileNativeChatPromptDraft,
+  mobileNativeChatAskDraftKey,
+  useTerminalAskWait
+} from './mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatAskDismiss } from './use-mobile-native-chat-ask-dismiss'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
 import { useMobileNativeChatPrompts } from './use-mobile-native-chat-prompts'
@@ -131,6 +135,9 @@ export function useMobileNativeChatPromptController({
   const stopFoldedAsk = async (): Promise<boolean> => {
     const accepted = await cancelAsk()
     if (accepted) {
+      dropMobileNativeChatPromptDraft(
+        mobileNativeChatAskDraftKey(scopeKey ?? undefined, sessionId, nativeChatAskPrompt)
+      )
       askDismissal.dismissAsk()
     }
     return accepted

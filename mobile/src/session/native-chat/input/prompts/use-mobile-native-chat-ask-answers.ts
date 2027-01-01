@@ -16,11 +16,22 @@ export type AskAnswerEditor = (key: string, value: (current: string) => string) 
 export type MobileNativeChatAskDrafts = {
   /** A card reopened during dictation can receive a late answer even on a different step. */
   editors?: Set<AskAnswerEditor>
+  /** Lists the card in `openAskCards` while it is on screen. */
+  cardKey?: string
+  /** Whether dictated words may land now; otherwise they go to the clipboard. */
+  takesDictation?: boolean
   saved?: Readonly<Record<string, MobileNativeChatAskDraft>>
   onChange: (questions: Record<string, MobileNativeChatAskDraft>, editedKey?: string) => void
   /** The question a several-question card was left on, and each move to another. */
   step?: number
   onStep?: (index: number) => void
+}
+
+// The cards on screen for each prompt, so words arriving after one was reopened show up in it.
+const openCards = new Map<string, Set<AskAnswerEditor>>()
+
+export function openAskCards(cardKey: string): readonly AskAnswerEditor[] {
+  return [...(openCards.get(cardKey) ?? [])]
 }
 
 export function useMobileNativeChatAskAnswers(
@@ -104,6 +115,9 @@ export function useMobileNativeChatAskAnswers(
     return saved
   }
   const setOtherByKey = (key: string, value: (current: string) => string): boolean => {
+    if (draftsRef.current?.takesDictation === false) {
+      return false
+    }
     const keys = questionKeysRef.current
     const qi = keys ? keys.indexOf(key) : Number(key)
     if (qi < 0 || Number.isNaN(qi) || (!keys && qi >= otherTextRef.current.length)) {
@@ -120,6 +134,33 @@ export function useMobileNativeChatAskAnswers(
       return () => void editors.delete(editor)
     }
   }, [editors])
+  /** Words that reached the saved draft while another screen covered this card. */
+  const showSaved = useEffectEvent(() => {
+    const keys = questionKeysRef.current ?? []
+    const saved = draftsRef.current?.saved
+    const next = otherTextRef.current.map((shown, qi) => saved?.[keys[qi]!]?.other ?? shown)
+    if (next.some((text, qi) => text !== otherTextRef.current[qi])) {
+      latest.current = { ...latest.current, ...saved }
+      otherTextRef.current = next
+      setOtherText(next)
+    }
+  })
+  const cardKey = drafts?.cardKey
+  useLayoutEffect(() => {
+    if (cardKey === undefined) {
+      return
+    }
+    showSaved()
+    const card: AskAnswerEditor = (key, value) => edit(key, value)
+    const cards = openCards.get(cardKey) ?? new Set()
+    openCards.set(cardKey, cards.add(card))
+    return () => {
+      cards.delete(card)
+      if (cards.size === 0 && openCards.get(cardKey) === cards) {
+        openCards.delete(cardKey)
+      }
+    }
+  }, [cardKey])
   // What each of this render's questions opens with, for a line carried in when the prompt changes.
   const seeds = prompt.questions.map((_, qi) => seed(qi))
   // As useState gives them: React's own setters, which the card calls while carrying lines over.

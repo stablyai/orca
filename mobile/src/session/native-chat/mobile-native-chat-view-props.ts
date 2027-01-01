@@ -30,7 +30,10 @@ import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-ap
 export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
 
 export type MobileNativeChatViewProps = MobileNativeChatSendProps &
-  Omit<ComponentProps<typeof MobileNativeChatPromptCard>, 'answering' | 'requiresTerminal'> & {
+  Omit<
+    ComponentProps<typeof MobileNativeChatPromptCard>,
+    'answering' | 'requiresTerminal' | 'dictation'
+  > & {
     // Keep raw messages to distinguish loading from a loaded transcript filtered to empty.
     itemNavigation?: MobileSessionItemNavigation | null
     /** Workers' open prompts for a coordinator chat; shown above the chat's own prompt. */

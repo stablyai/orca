@@ -201,11 +201,12 @@ export function MobileNativeChatView({
     promptDeferred,
     promptOwnsInput,
     workerApproval,
-    notice,
+    promptCardProps,
     banner
   } = useMobileNativeChatPromptSlot(
-    { sendSurfaceId, composerScopeKey, draftKey, hasAttachments, micActive, micProcessing },
-    { ask, askKey, askRequiresTerminal, permission, promptKey, question, collapsedPrompt },
+    { sendSurfaceId, sessionId, composerScopeKey, draftKey, hasAttachments, dictationMode },
+    { onMicPress, micActive, micStarting, micProcessing, onMicPressIn, onMicPressOut },
+    { ask, askKey, askWait, askRequiresTerminal, permission, promptKey, question, collapsedPrompt },
     { workerApprovals, sendErrorMessage, onDismissSendError },
     inputRef
   )
@@ -406,7 +407,7 @@ export function MobileNativeChatView({
         {...{ sendSurfaceId, sessionId, askWait, onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
-        {...{ questionAttachTo, onAnswerInTerminal, notice, collapsedPrompt: collapsed }}
+        {...{ questionAttachTo, onAnswerInTerminal, ...promptCardProps }}
       />
       <Install.MobileNativeChatInstallStrip install={agentInstall} emptyChat={data.length === 0} />
       <MobileNativeChatComposerSlot
@@ -417,13 +418,12 @@ export function MobileNativeChatView({
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          {...{ draftKey, sendSurfaceId, readOnly: member }}
+          {...{ draftKey, sendSurfaceId, readOnly: member, onMicPressIn, onMicPressOut }}
           {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
-          {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
+          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment, isAttaching }}
+          {...{ onMicPress, micActive, micStarting, micProcessing, dictationMode }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
           sendDisabled={botPaused || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
