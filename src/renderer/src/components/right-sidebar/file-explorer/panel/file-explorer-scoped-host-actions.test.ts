@@ -6,6 +6,7 @@ import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace
 import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
 import { defaultFileSearchState } from '@/store/slices/editor/search/file-search-state'
 import { useFileListOperationOwner } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { createNewTerminalTab } from '@/lib/workspace/tabs/terminal-tab-create'
 import { selectWslHostUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-availability'
@@ -13,8 +14,13 @@ import { selectStoppedWslHostEnvironmentId } from '@/components/wsl-host-stopped
 import { getWorktreeGitOwnerTarget } from '@/components/right-sidebar/source-control/sync/worktree-git-owner-target'
 import { resolveActivePageFilesWorktreeId } from '@/components/bots/groups/use-bot-group-linked-workspace'
 import { createAppCommandHandlers } from '@/app-shell/app-commands/app-command-handlers'
+import { linkMarkdownPreviewSources } from '@/store/slices/editor/file-ids/markdown-preview-source-links'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import {
+  markdownPreviewFileId,
+  parseMarkdownPreviewFileId
+} from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
@@ -22,7 +28,7 @@ import type { Project } from '#shared/project/project-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '#shared/repository/repo-types'
-import type { Worktree } from '#shared/worktree/types'
+import type { DetectedWorktree, Worktree } from '#shared/worktree/types'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { shouldShowOpenInTerminalAction } from './file-explorer-row-action-visibility'
 
@@ -540,5 +546,284 @@ describe('scoped host actions and integrations for bot group file explorer', () 
     }
     expect(useAppStore.getState().activeFileIdByWorktree[GROUP_HOME_KEY]).toBe(folderPreview?.id)
     expect(useAppStore.getState().activeFileIdByWorktree[TWIN_FOLDER_KEY]).toBeUndefined()
+  })
+
+  it('resolves the scoped SSH connectionId for detected-only worktrees via the host-qualified repo without cross-host leakage', () => {
+    const repoId = 'repo-detected-ssh'
+    const worktreeId = `${repoId}::/srv/app`
+    const repoA = makeRepo({
+      id: repoId,
+      path: '/srv/app',
+      displayName: 'app-a',
+      connectionId: 'ssh-a',
+      executionHostId: 'ssh:ssh-a'
+    })
+    const repoB = makeRepo({
+      id: repoId,
+      path: '/srv/app',
+      displayName: 'app-b',
+      connectionId: 'ssh-b',
+      executionHostId: 'ssh:ssh-b'
+    })
+    const registeredOnB = makeWorktree({
+      id: worktreeId,
+      repoId,
+      path: '/srv/app',
+      hostId: 'ssh:ssh-b'
+    })
+    const detectedOnA: DetectedWorktree = {
+      ...makeWorktree({
+        id: worktreeId,
+        repoId,
+        path: '/srv/app',
+        hostId: 'ssh:ssh-a'
+      }),
+      ownership: 'external',
+      selectedCheckout: false,
+      visible: true
+    }
+
+    // Single SSH repo with only a detected worktree (no registered worktree row).
+    useAppStore.setState({
+      repos: [repoA],
+      worktreesByRepo: {},
+      detectedWorktreesByRepo: {
+        [repoId]: {
+          repoId,
+          authoritative: true,
+          source: 'git',
+          worktrees: [detectedOnA]
+        }
+      }
+    })
+    expect(getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, 'ssh:ssh-a')).toBe(
+      'ssh-a'
+    )
+    expect(getWorktreeGitOwnerTarget(worktreeId, 'ssh:ssh-a')).toEqual({ kind: 'local' })
+    expect(
+      getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, 'ssh:ssh-b')
+    ).toBeUndefined()
+    expect(
+      getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, 'local')
+    ).toBeUndefined()
+
+    // Twin SSH repos where ssh:ssh-b has a registered row and ssh:ssh-a exists only as a detected row.
+    useAppStore.setState({
+      repos: [repoB, repoA],
+      worktreesByRepo: { [repoId]: [registeredOnB] },
+      detectedWorktreesByRepo: {
+        [repoId]: {
+          repoId,
+          authoritative: true,
+          source: 'git',
+          worktrees: [detectedOnA]
+        }
+      }
+    })
+    expect(getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, 'ssh:ssh-a')).toBe(
+      'ssh-a'
+    )
+    expect(getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, 'ssh:ssh-b')).toBe(
+      'ssh-b'
+    )
+    expect(
+      getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, 'local')
+    ).toBeUndefined()
+
+    // Local twin repo resolves null (local filesystem) without matching SSH targets.
+    const localRepo = makeRepo({
+      id: repoId,
+      path: '/code/app',
+      displayName: 'app-local',
+      executionHostId: 'local'
+    })
+    useAppStore.setState({
+      repos: [repoB, repoA, localRepo],
+      worktreesByRepo: { [repoId]: [registeredOnB] }
+    })
+    expect(getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, 'local')).toBeNull()
+  })
+
+  it('isolates Markdown preview identity, reuse, and source links across twin SSH execution hosts', () => {
+    const localPg = makeProjectGroup({ id: 'pg-local', executionHostId: 'local' })
+    const sshPgA = makeProjectGroup({ id: 'pg-ssh-a', executionHostId: 'ssh:ssh-a' })
+    const sshPgB = makeProjectGroup({ id: 'pg-ssh-b', executionHostId: 'ssh:ssh-b' })
+    const groupHome = makeFolder({
+      id: GROUP_HOME_ID,
+      projectGroupId: 'pg-local',
+      folderPath: '/Users/yao/.orca/bots/group-home',
+      executionHostId: 'local'
+    })
+    const sshFolderA = makeFolder({
+      id: TWIN_FOLDER_ID,
+      projectGroupId: 'pg-ssh-a',
+      folderPath: '/srv/shared/project',
+      executionHostId: 'ssh:ssh-a',
+      connectionId: 'ssh-a'
+    })
+    const sshFolderB = makeFolder({
+      id: TWIN_FOLDER_ID,
+      projectGroupId: 'pg-ssh-b',
+      folderPath: '/srv/shared/project',
+      executionHostId: 'ssh:ssh-b',
+      connectionId: 'ssh-b'
+    })
+    const filePath = '/srv/shared/project/README.md'
+
+    useAppStore.setState({
+      activeWorktreeId: GROUP_HOME_KEY,
+      activeWorkspaceExecutionHostId: 'local',
+      activeRepoId: null,
+      projectGroups: [localPg, sshPgA, sshPgB],
+      folderWorkspaces: [groupHome, sshFolderA, sshFolderB],
+      repos: [],
+      worktreesByRepo: {}
+    })
+
+    // Local preview ID stays unqualified while workspace SSH hosts produce distinct parseable IDs.
+    const localPreviewId = markdownPreviewFileId({
+      filePath,
+      relativePath: 'README.md',
+      worktreeId: TWIN_FOLDER_KEY,
+      runtimeEnvironmentId: null
+    })
+    expect(localPreviewId).toContain(':this-computer:')
+    expect(parseMarkdownPreviewFileId(localPreviewId)).toEqual({
+      worktreeId: TWIN_FOLDER_KEY,
+      filePath,
+      host: { runtimeEnvironmentId: null }
+    })
+
+    // 1. Open preview on ssh:ssh-a, then open the same (worktreeId, path) on ssh:ssh-b.
+    const previewRequest = {
+      filePath,
+      relativePath: 'README.md',
+      worktreeId: TWIN_FOLDER_KEY,
+      runtimeEnvironmentId: null,
+      language: 'markdown'
+    }
+    expect(
+      useAppStore.getState().openMarkdownPreview(previewRequest, {
+        placementWorkspaceId: GROUP_HOME_KEY,
+        executionHostId: 'ssh:ssh-a'
+      })
+    ).toBe(true)
+    expect(
+      useAppStore.getState().openMarkdownPreview(previewRequest, {
+        placementWorkspaceId: GROUP_HOME_KEY,
+        executionHostId: 'ssh:ssh-b'
+      })
+    ).toBe(true)
+
+    const previews = useAppStore
+      .getState()
+      .openFiles.filter((file) => file.mode === 'markdown-preview' && file.filePath === filePath)
+    expect(previews).toHaveLength(2)
+    const [previewA, previewB] = previews
+    expect(previewA.id).not.toBe(previewB.id)
+    expect(previewA.markdownPreviewSourceFileId).not.toBe(previewB.markdownPreviewSourceFileId)
+    expect(previewA.operationProvenance?.generation.route.executionHostId).toBe('ssh:ssh-a')
+    expect(previewB.operationProvenance?.generation.route.executionHostId).toBe('ssh:ssh-b')
+    expect(parseMarkdownPreviewFileId(previewA.id)).toEqual({
+      worktreeId: TWIN_FOLDER_KEY,
+      filePath,
+      host: { runtimeEnvironmentId: null },
+      executionHostId: 'ssh:ssh-a'
+    })
+    expect(parseMarkdownPreviewFileId(previewB.id)).toEqual({
+      worktreeId: TWIN_FOLDER_KEY,
+      filePath,
+      host: { runtimeEnvironmentId: null },
+      executionHostId: 'ssh:ssh-b'
+    })
+
+    // 2. Re-opening each host reuses its own preview tab and never mutates the other copy.
+    expect(
+      useAppStore.getState().openMarkdownPreview(previewRequest, {
+        placementWorkspaceId: GROUP_HOME_KEY,
+        executionHostId: 'ssh:ssh-a'
+      })
+    ).toBe(true)
+    expect(useAppStore.getState().activeFileIdByWorktree[GROUP_HOME_KEY]).toBe(previewA.id)
+    expect(
+      useAppStore.getState().openMarkdownPreview(previewRequest, {
+        placementWorkspaceId: GROUP_HOME_KEY,
+        executionHostId: 'ssh:ssh-b'
+      })
+    ).toBe(true)
+    expect(useAppStore.getState().activeFileIdByWorktree[GROUP_HOME_KEY]).toBe(previewB.id)
+    const previewsAfterReopen = useAppStore
+      .getState()
+      .openFiles.filter((file) => file.mode === 'markdown-preview' && file.filePath === filePath)
+    expect(previewsAfterReopen).toHaveLength(2)
+    expect(
+      previewsAfterReopen.find((file) => file.id === previewA.id)?.operationProvenance?.generation
+        .route.executionHostId
+    ).toBe('ssh:ssh-a')
+    expect(
+      previewsAfterReopen.find((file) => file.id === previewB.id)?.operationProvenance?.generation
+        .route.executionHostId
+    ).toBe('ssh:ssh-b')
+
+    // 3. Opening edit tabs on ssh:ssh-a and ssh:ssh-b links each edit tab strictly to its own host's preview.
+    const editIdA = useAppStore.getState().openFile(
+      {
+        filePath,
+        relativePath: 'README.md',
+        worktreeId: TWIN_FOLDER_KEY,
+        runtimeEnvironmentId: null,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { placementWorkspaceId: GROUP_HOME_KEY, executionHostId: 'ssh:ssh-a' }
+    )
+    const editIdB = useAppStore.getState().openFile(
+      {
+        filePath,
+        relativePath: 'README.md',
+        worktreeId: TWIN_FOLDER_KEY,
+        runtimeEnvironmentId: null,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { placementWorkspaceId: GROUP_HOME_KEY, executionHostId: 'ssh:ssh-b' }
+    )
+    expect(editIdA).toBe(previewA.markdownPreviewSourceFileId)
+    expect(editIdB).toBe(previewB.markdownPreviewSourceFileId)
+    expect(editIdA).not.toBe(editIdB)
+
+    // Frame source relinking preserves host isolation between edit tabs and previews.
+    const relinked = linkMarkdownPreviewSources(useAppStore.getState().openFiles)
+    expect(relinked.find((file) => file.id === previewA.id)?.markdownPreviewSourceFileId).toBe(
+      editIdA
+    )
+    expect(relinked.find((file) => file.id === previewB.id)?.markdownPreviewSourceFileId).toBe(
+      editIdB
+    )
+
+    // 4. Reverse order: an already-open ssh:ssh-a edit tab is never reused as the source for an ssh:ssh-b preview.
+    useAppStore.setState({ openFiles: [], activeFileIdByWorktree: {} })
+    const reverseEditA = useAppStore.getState().openFile(
+      {
+        filePath,
+        relativePath: 'README.md',
+        worktreeId: TWIN_FOLDER_KEY,
+        runtimeEnvironmentId: null,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { placementWorkspaceId: GROUP_HOME_KEY, executionHostId: 'ssh:ssh-a' }
+    )
+    expect(
+      useAppStore.getState().openMarkdownPreview(previewRequest, {
+        placementWorkspaceId: GROUP_HOME_KEY,
+        executionHostId: 'ssh:ssh-b'
+      })
+    ).toBe(true)
+    const reversePreviewB = useAppStore
+      .getState()
+      .openFiles.find((file) => file.mode === 'markdown-preview' && file.filePath === filePath)
+    expect(reversePreviewB?.operationProvenance?.generation.route.executionHostId).toBe('ssh:ssh-b')
+    expect(reversePreviewB?.markdownPreviewSourceFileId).not.toBe(reverseEditA)
   })
 })

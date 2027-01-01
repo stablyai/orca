@@ -2,7 +2,12 @@ import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
 import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
 import type { DiffSource } from '#shared/editor/views/editor-tab-view-types'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
@@ -13,6 +18,7 @@ import {
   canReuseLocalWslAlias,
   canReuseWindowsPathSpellingAlias,
   executionHostKey,
+  executionHostMatches,
   matchesWindowsPathSpelling
 } from './windows-editor-path-aliases'
 
@@ -90,11 +96,13 @@ export function findReusableEditorFile(
   const fileWindowsKey = isWindowsAbsolutePathLike(file.filePath)
     ? editorBufferPathKey(file.filePath, true)
     : undefined
+  const requestedExecutionHost = executionHostKey(file, options?.executionHostId)
   let pathSpellingMatch: OpenFile | undefined
   const exact = state.openFiles.find((open) => {
     if (
       !matchesEditorMode(open, modes) ||
-      !isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId)
+      !isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) ||
+      !executionHostMatches(executionHostKey(open), requestedExecutionHost)
     ) {
       return false
     }
@@ -131,9 +139,14 @@ export function findReusableEditorFile(
 export function buildOwnedEditorFileId(
   filePath: string,
   worktreeId: string,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  executionHostId?: string
 ): string {
-  const runtimeKey = runtimeOwnerKey(runtimeEnvironmentId) ?? 'local'
+  const sshHost =
+    executionHostId && parseExecutionHostId(executionHostId)?.kind === 'ssh'
+      ? (canonicalExecutionHostId(executionHostId) ?? executionHostId)
+      : undefined
+  const runtimeKey = runtimeOwnerKey(runtimeEnvironmentId) ?? sshHost ?? 'local'
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
 
@@ -183,13 +196,22 @@ export function shouldRequestExistingFileContentReload(
 export function isEditorFileIdOccupiedByOtherOwner(
   file: Pick<
     OpenFile,
-    'id' | 'worktreeId' | 'runtimeEnvironmentId' | 'markdownPreviewSourceFileId'
-  >,
+    | 'id'
+    | 'worktreeId'
+    | 'runtimeEnvironmentId'
+    | 'markdownPreviewSourceFileId'
+    | 'externalSshTargetId'
+    | 'operationProvenance'
+  > & { mode?: OpenFile['mode'] },
   filePath: string,
   worktreeId: string,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  executionHostId?: string
 ): boolean {
-  if (isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)) {
+  if (
+    isSameEditorOwner(file, worktreeId, runtimeEnvironmentId) &&
+    executionHostMatches(executionHostKey(file), executionHostId)
+  ) {
     return false
   }
   return (
@@ -225,7 +247,8 @@ export function resolveMarkdownPreviewTarget(
     | 'readOnly'
   >,
   runtimeEnvironmentId: string | null | undefined,
-  explicitSourceFileId?: string
+  explicitSourceFileId?: string,
+  executionHostId?: ExecutionHostId
 ): { id: string; sourceFileId: string } {
   const explicitSource =
     explicitSourceFileId !== undefined
@@ -240,19 +263,26 @@ export function resolveMarkdownPreviewTarget(
         operationProvenance: file.operationProvenance ?? explicitSource.operationProvenance
       }
     : file
+  const resolvedExecutionHostId = executionHostKey(fileWithSourceAuthority, executionHostId)
+  const previewHostId = parseExecutionHostId(resolvedExecutionHostId)?.id
   const existingPreview =
     (explicitSourceFileId !== undefined
       ? state.openFiles.find(
           (open) =>
             open.mode === 'markdown-preview' &&
             isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) &&
+            executionHostMatches(executionHostKey(open), resolvedExecutionHostId) &&
             (open.markdownPreviewSourceFileId === explicitSourceFileId ||
               open.id === `markdown-preview::${explicitSourceFileId}`)
         )
       : undefined) ??
-    findReusableEditorFile(state, fileWithSourceAuthority, runtimeEnvironmentId, [
-      'markdown-preview'
-    ])
+    findReusableEditorFile(
+      state,
+      fileWithSourceAuthority,
+      runtimeEnvironmentId,
+      ['markdown-preview'],
+      { executionHostId: resolvedExecutionHostId }
+    )
   const fileWithPreviewAuthority =
     existingPreview && explicitSourceFileId === undefined
       ? {
@@ -263,20 +293,29 @@ export function resolveMarkdownPreviewTarget(
           operationProvenance: file.operationProvenance ?? existingPreview.operationProvenance
         }
       : fileWithSourceAuthority
+  const sourceExecutionHostId = executionHostKey(fileWithPreviewAuthority, executionHostId)
   const liveEditId =
     explicitSourceFileId ??
-    findReusableEditorFile(state, fileWithPreviewAuthority, runtimeEnvironmentId, ['edit'])?.id
+    findReusableEditorFile(state, fileWithPreviewAuthority, runtimeEnvironmentId, ['edit'], {
+      executionHostId: sourceExecutionHostId
+    })?.id
   const sourceFileId =
     liveEditId ??
     existingPreview?.markdownPreviewSourceFileId ??
-    resolveEditorFileIdForOwner(state, file.filePath, file.worktreeId, runtimeEnvironmentId, [
-      'edit'
-    ])
+    resolveEditorFileIdForOwner(
+      state,
+      file.filePath,
+      file.worktreeId,
+      runtimeEnvironmentId,
+      ['edit'],
+      sourceExecutionHostId
+    )
   return {
     id:
       existingPreview?.id ??
       markdownPreviewFileId({
         ...fileWithSourceAuthority,
+        executionHostId: previewHostId,
         readOnly: file.readOnly ?? explicitSource?.readOnly,
         runtimeEnvironmentId
       }),
@@ -289,13 +328,18 @@ export function resolveEditorFileIdForOwner(
   filePath: string,
   worktreeId: string,
   runtimeEnvironmentId: string | null | undefined,
-  modes?: readonly OpenFile['mode'][]
+  modes?: readonly OpenFile['mode'][],
+  executionHostId?: string
 ): string {
+  const normalizedHostId = executionHostId
+    ? (canonicalExecutionHostId(executionHostId) ?? executionHostId)
+    : undefined
   const existing = state.openFiles.find(
     (file) =>
       file.filePath === filePath &&
       matchesEditorMode(file, modes) &&
-      isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
+      isSameEditorOwner(file, worktreeId, runtimeEnvironmentId) &&
+      executionHostMatches(executionHostKey(file), normalizedHostId)
   )
   if (existing) {
     return existing.id
@@ -307,7 +351,8 @@ export function resolveEditorFileIdForOwner(
           (file) =>
             file.mode === 'markdown-preview' &&
             file.filePath === filePath &&
-            isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
+            isSameEditorOwner(file, worktreeId, runtimeEnvironmentId) &&
+            executionHostMatches(executionHostKey(file), normalizedHostId)
         )?.markdownPreviewSourceFileId
       : undefined
   if (reservedId && !state.openFiles.some((file) => file.id === reservedId)) {
@@ -323,8 +368,14 @@ export function resolveEditorFileIdForOwner(
   }
   // Why: preview-only markdown tabs reserve their source id too; treat it like an open editor id so same-path owners don't collapse.
   return state.openFiles.some((file) =>
-    isEditorFileIdOccupiedByOtherOwner(file, filePath, worktreeId, runtimeEnvironmentId)
+    isEditorFileIdOccupiedByOtherOwner(
+      file,
+      filePath,
+      worktreeId,
+      runtimeEnvironmentId,
+      normalizedHostId
+    )
   )
-    ? buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
+    ? buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId, normalizedHostId)
     : filePath
 }

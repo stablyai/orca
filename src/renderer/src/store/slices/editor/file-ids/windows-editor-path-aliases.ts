@@ -1,9 +1,13 @@
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import {
+  canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   toSshExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { parseMarkdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { parseOwnedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { areLocalWindowsWslPathAliases } from '#shared/file-access/wsl-path-aliases'
 import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
@@ -11,14 +15,32 @@ import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/conne
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 
 export function executionHostKey(
-  file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance'>,
+  file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance'> & {
+    id?: string
+    mode?: OpenFile['mode']
+  },
   fallbackExecutionHostId?: string
 ): string | undefined {
   const sshTargetId = file.externalSshTargetId?.trim()
-  return (
+  const parsedPreviewHost =
+    file.mode === 'markdown-preview' && file.id
+      ? parseMarkdownPreviewFileId(file.id)?.executionHostId
+      : undefined
+  const parsedOwnedHost =
+    !parsedPreviewHost && file.id
+      ? parseExecutionHostId(parseOwnedEditorFileId(file.id)?.runtimeKey)
+      : null
+  const ownedSshHost = parsedOwnedHost?.kind === 'ssh' ? parsedOwnedHost.id : undefined
+  const resolved =
     file.operationProvenance?.generation.route.executionHostId ??
-    (sshTargetId ? toSshExecutionHostId(sshTargetId) : fallbackExecutionHostId)
-  )
+    (sshTargetId
+      ? toSshExecutionHostId(sshTargetId)
+      : (parsedPreviewHost ?? ownedSshHost ?? fallbackExecutionHostId))
+  return resolved ? (canonicalExecutionHostId(resolved) ?? resolved) : undefined
+}
+
+export function executionHostMatches(left: string | undefined, right: string | undefined): boolean {
+  return !left || !right || left === right
 }
 
 /**

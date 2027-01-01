@@ -1,6 +1,10 @@
 // A markdown preview's id is its document's owned id, so a saved tab still names its workspace, host and path.
 
-import { parseExecutionHostId, toSshExecutionHostId } from '../../execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import {
   ownedEditorFileId,
   parseOwnedEditorFileId
@@ -31,8 +35,12 @@ export function isMarkdownPreviewTab(tab: Pick<Tab, 'contentType' | 'entityId'>)
 // Beside a server's id and `local`, which leaves the host to the workspace.
 const THIS_COMPUTER = 'this-computer'
 const THIS_COMPUTER_READ_ONLY = 'this-computer-read-only'
+const WORKSPACE_HOST_PREFIX = 'host:'
 
-type PreviewFile = Omit<LayoutEditorView['file'], 'language'> & { worktreeId: string }
+type PreviewFile = Omit<LayoutEditorView['file'], 'language'> & {
+  worktreeId: string
+  executionHostId?: ExecutionHostId
+}
 type PreviewHost = Pick<
   PreviewFile,
   'runtimeEnvironmentId' | 'externalSshTargetId' | 'readOnly'
@@ -41,17 +49,38 @@ type PreviewHost = Pick<
   outsideWorkspace?: true
 }
 
+function workspaceSshPreviewHostKey(
+  executionHostId: ExecutionHostId | undefined
+): string | undefined {
+  const parsed = parseExecutionHostId(executionHostId)
+  return parsed?.kind === 'ssh'
+    ? `${WORKSPACE_HOST_PREFIX}${toSshExecutionHostId(parsed.targetId)}`
+    : undefined
+}
+
+function previewExecutionHostId(key: string): ExecutionHostId | undefined {
+  if (!key.startsWith(WORKSPACE_HOST_PREFIX)) {
+    return undefined
+  }
+  const parsed = parseExecutionHostId(key.slice(WORKSPACE_HOST_PREFIX.length))
+  return parsed?.kind === 'ssh' ? parsed.id : undefined
+}
+
 export function markdownPreviewFileId(file: PreviewFile): string {
   const sshTargetId = file.externalSshTargetId?.trim()
-  const thisComputer =
-    file.readOnly === true && file.relativePath === file.filePath
-      ? THIS_COMPUTER_READ_ONLY
-      : file.runtimeEnvironmentId === null
-        ? THIS_COMPUTER
-        : undefined
+  const isReadOnlyOutsideWorkspace = file.readOnly === true && file.relativePath === file.filePath
+  const thisComputer = isReadOnlyOutsideWorkspace
+    ? THIS_COMPUTER_READ_ONLY
+    : file.runtimeEnvironmentId === null
+      ? THIS_COMPUTER
+      : undefined
   const host =
     file.runtimeEnvironmentId?.trim() ||
-    (sshTargetId ? toSshExecutionHostId(sshTargetId) : thisComputer)
+    (sshTargetId
+      ? toSshExecutionHostId(sshTargetId)
+      : isReadOnlyOutsideWorkspace
+        ? THIS_COMPUTER_READ_ONLY
+        : (workspaceSshPreviewHostKey(file.executionHostId) ?? thisComputer))
   return `${MARKDOWN_PREVIEW_ID_PREFIX}${ownedEditorFileId(file.filePath, file.worktreeId, host)}`
 }
 
@@ -64,6 +93,9 @@ function previewHost(key: string): PreviewHost {
   }
   if (key === THIS_COMPUTER_READ_ONLY) {
     return { runtimeEnvironmentId: null, readOnly: true, outsideWorkspace: true }
+  }
+  if (previewExecutionHostId(key)) {
+    return { runtimeEnvironmentId: null }
   }
   const host = parseExecutionHostId(key)
   return host?.kind === 'ssh'
@@ -90,17 +122,23 @@ export function moveMarkdownPreviewOwner(
 }
 
 /** The document a preview's id names; null for a bare path, which older builds saved. */
-export function parseMarkdownPreviewFileId(
-  fileId: string
-): { worktreeId: string; filePath: string; host: PreviewHost } | null {
+export function parseMarkdownPreviewFileId(fileId: string): {
+  worktreeId: string
+  filePath: string
+  host: PreviewHost
+  executionHostId?: ExecutionHostId
+} | null {
   const owned = isMarkdownPreviewFileId(fileId)
     ? parseOwnedEditorFileId(fileId.slice(MARKDOWN_PREVIEW_ID_PREFIX.length))
     : null
-  return (
-    owned && {
-      worktreeId: owned.worktreeId,
-      filePath: owned.filePath,
-      host: previewHost(owned.runtimeKey)
-    }
-  )
+  if (!owned) {
+    return null
+  }
+  const executionHostId = previewExecutionHostId(owned.runtimeKey)
+  return {
+    worktreeId: owned.worktreeId,
+    filePath: owned.filePath,
+    host: previewHost(owned.runtimeKey),
+    ...(executionHostId ? { executionHostId } : {})
+  }
 }

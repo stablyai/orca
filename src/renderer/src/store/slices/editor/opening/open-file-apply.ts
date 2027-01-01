@@ -15,6 +15,7 @@ import {
   getReusableOpenFileModes,
   resolveEditorFileIdForOwner
 } from '../file-ids/editor-file-ids'
+import { executionHostKey } from '../file-ids/windows-editor-path-aliases'
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement,
@@ -163,7 +164,8 @@ export function applyOpenFileToState(
           file.filePath,
           worktreeId,
           runtimeEnvironmentId,
-          reusableOpenFileModes
+          reusableOpenFileModes,
+          executionHostKey(fileWithProvenance, options?.executionHostId)
         )
   const linkPlacement =
     linkIntent && resolveEditorLinkOpenPlacement(s, worktreeId, linkIntent, id, file.mode)

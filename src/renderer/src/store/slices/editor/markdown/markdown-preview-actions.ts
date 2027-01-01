@@ -115,7 +115,8 @@ export function createMarkdownPreviewActions(
         initialState,
         previewFile,
         resolvedRuntimeEnvironmentId,
-        options?.sourceFileId
+        options?.sourceFileId,
+        options?.executionHostId
       )
       // A link open lands where an editor open of the same link would: beside its source, never over it.
       const linkIntent = options?.linkIntent

@@ -2,6 +2,7 @@
 
 import type { EditorTabView } from '#shared/editor/views/editor-tab-view-types'
 import type { LayoutEditorView } from '#shared/workspace-layout/editor-tabs/layout-editor-view'
+import { parseMarkdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import type { OpenFile } from '../types/open-file'
@@ -92,7 +93,8 @@ export function openFileOfLayoutEditorView(
         markdownPreviewSourceFileId: buildOwnedEditorFileId(
           file.filePath,
           file.worktreeId,
-          file.runtimeEnvironmentId
+          file.runtimeEnvironmentId,
+          parseMarkdownPreviewFileId(tab.entityId)?.executionHostId
         )
       }
     : file
