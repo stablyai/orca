@@ -37,9 +37,7 @@ export function wslMovePauseFailedMessage(
   }
   const names = terminalNames?.join(', ')
   if (
-    (pauseReason === 'terminals_live' ||
-      pauseReason === 'terminal_stop' ||
-      missingWorkspaceReason === 'terminal_running') &&
+    (pauseReason === 'terminals_live' || missingWorkspaceReason === 'terminal_running') &&
     names
   ) {
     return t(

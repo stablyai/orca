@@ -79,7 +79,6 @@ function openTerminalsOf(result: WslMovePreview | WslMoveResult): {
   const names =
     'terminalNames' in result &&
     (result.pauseReason === 'terminals_live' ||
-      result.pauseReason === 'terminal_stop' ||
       result.missingWorkspaceReason === 'terminal_running')
       ? (result.terminalNames ?? [])
       : []

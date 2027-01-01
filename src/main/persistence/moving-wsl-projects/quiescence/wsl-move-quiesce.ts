@@ -36,8 +36,6 @@ export type WslMoveSleepResult = {
   missingWorkspaceReason?: WslMoveMissingWorkspaceReason
   /** With `terminal_stop`, for telemetry. */
   terminalStopCause?: WslMoveTerminalStopCause
-  /** With `terminal_stop`: the workspaces whose terminals `terminalNames` may name. */
-  terminalsToCloseIn?: string[]
   /** Of the terminals still running there, for the user only. */
   terminalNames?: string[]
   /** Chats paused though nothing proved their agent gone, for telemetry's count. */

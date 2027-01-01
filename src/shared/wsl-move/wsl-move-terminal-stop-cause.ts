@@ -1,6 +1,6 @@
 /** With the pause reason `terminal_stop`: what kept a workspace awake. Telemetry sends it as is. */
 export const WSL_MOVE_TERMINAL_STOP_CAUSE_VALUES = [
-  /** A terminal still ran after its stop was refused, failed or ran out of time. */
+  /** A terminal still ran after its stop was refused or failed, or its last save ran out of time. */
   'stop_failed',
   /** Its stop was confirmed, but the terminal service still listed it. */
   'still_listed',

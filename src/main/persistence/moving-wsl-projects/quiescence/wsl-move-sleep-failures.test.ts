@@ -105,7 +105,7 @@ async function sleep(
     addedAt: 0,
     ...facts.repo
   }
-  // Its telemetry code never decides whether a move goes on.
+  // Its telemetry codes never decide whether a move goes on.
   const {
     missingWorkspaceReason: _code,
     terminalStopCause: _cause,
@@ -183,21 +183,6 @@ describe('a saved worktree Sleep cannot find', () => {
     await expect(
       sleep([{ ...notFound(path), failure: 'terminal_liveness_unavailable' }])
     ).resolves.toEqual(refused(path, 'terminal_stop'))
-  })
-
-  it('never asks the user to close a terminal whose last output could not be saved', async () => {
-    const [unsaved, running] = [join(root, 'unsaved'), join(root, 'running')]
-    const stopFailed = { ...slept(running), failure: 'terminal_worktree_sleep_failed' }
-    await expect(sleep([stopFailed])).resolves.toEqual({
-      ...refused(running, 'terminal_stop'),
-      terminalsToCloseIn: [id(running)]
-    })
-    await expect(
-      sleep([{ ...slept(unsaved), failure: 'terminal_history_not_written' }, stopFailed])
-    ).resolves.toEqual({
-      failedWorktreeIds: [id(unsaved), id(running)],
-      pauseReason: 'terminal_stop'
-    })
   })
 
   it('refuses when Git left it out because it could not read its record', async () => {

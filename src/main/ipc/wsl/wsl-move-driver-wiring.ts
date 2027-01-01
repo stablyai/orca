@@ -301,16 +301,17 @@ export function createWslMoveDriverDeps(
             outcomes.filter((outcome) => slept.failedWorktreeIds.includes(outcome.worktreeId))
           )
         }
-        const namedIds =
-          slept.missingWorkspaceReason === 'terminal_running'
-            ? slept.failedWorktreeIds
-            : slept.terminalsToCloseIn
-        return namedIds
+        return slept.missingWorkspaceReason === 'terminal_running'
           ? {
               ...slept,
-              terminalNames: wslMoveTerminals
-                .list(namedIds)
-                .flatMap(({ ptyId }) => terminalName(decodeSavedLocalPtyId(ptyId)) ?? [])
+              // A split tab has one terminal per pane.
+              terminalNames: [
+                ...new Set(
+                  wslMoveTerminals
+                    .list(slept.failedWorktreeIds)
+                    .flatMap(({ ptyId }) => terminalName(decodeSavedLocalPtyId(ptyId)) ?? [])
+                )
+              ]
             }
           : slept
       },
