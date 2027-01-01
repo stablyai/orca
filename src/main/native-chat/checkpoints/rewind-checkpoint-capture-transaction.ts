@@ -16,6 +16,7 @@ import {
   type WorkspaceScope
 } from './rewind-checkpoint-budget'
 import { readRewindCheckpointFolderTarget } from './rewind-checkpoint-folder-target'
+import { withCheckpointGitCause } from './rewind-checkpoint-git-cause'
 import type { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 import {
@@ -120,22 +121,35 @@ export async function runRewindCheckpointCaptureAttempt(input: {
     )
     return
   }
+  let warmUpAfterTimeout = false
   await workspaceLocks.run(
     cwd,
     wslDistro,
     () =>
-      executeRewindCheckpointCapture({
-        storage,
-        logger,
-        timeouts,
-        indexWarmer,
-        sessionId,
-        cwd,
-        wslDistro,
-        checkpointRef,
-        lockKey,
-        baseRow,
-        signal
+      withCheckpointGitCause('checkpoint-capture', () =>
+        executeRewindCheckpointCapture({
+          storage,
+          logger,
+          timeouts,
+          indexWarmer,
+          sessionId,
+          cwd,
+          wslDistro,
+          checkpointRef,
+          lockKey,
+          baseRow,
+          signal,
+          onCaptureTimeout: () => {
+            warmUpAfterTimeout = true
+          }
+        })
+      ).catch((error: unknown) => {
+        // Start inside the lock task, after the capture cause scope closes,
+        // so warmup neither races a queued restore nor inherits its label.
+        if (warmUpAfterTimeout) {
+          void indexWarmer.start({ sessionId, cwd, wslDistro, checkpointRef, lockKey })
+        }
+        throw error
       }),
     signal,
     { scope, onScope }
@@ -156,6 +170,7 @@ async function executeRewindCheckpointCapture(input: {
   lockKey: string
   baseRow: Omit<RewindCheckpointRow, 'status'>
   signal: AbortSignal
+  onCaptureTimeout: () => void
 }): Promise<void> {
   const { storage, logger, timeouts, sessionId, cwd, wslDistro, checkpointRef, lockKey, baseRow } =
     input
@@ -246,7 +261,7 @@ async function executeRewindCheckpointCapture(input: {
       error instanceof GitCommandTimeoutError ||
       input.signal.reason instanceof GitCommandTimeoutError
     ) {
-      void input.indexWarmer.start({ sessionId, cwd, wslDistro, checkpointRef, lockKey })
+      input.onCaptureTimeout()
     }
     throw error
   }
