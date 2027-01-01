@@ -1,9 +1,9 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ComposerUsageMeter } from './ComposerUsageMeter'
 import { UsageRingStrip } from './UsageRingStrip'
 

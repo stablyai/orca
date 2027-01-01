@@ -7,7 +7,7 @@ import {
   USAGE_WINDOW_CHOICE_KEY,
   type UsagePaceColorThresholds,
   type UsageWindowChoice
-} from '../../../../shared/agent-usage/display/usage-pace'
+} from '#shared/agent-usage/display/usage-pace'
 
 type Store<T> = { use: () => T; set: (next: T) => void }
 

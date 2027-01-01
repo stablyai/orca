@@ -19,8 +19,6 @@ const StatusBarUsageMenuPanel = lazyWithPreload(
   { reloadKey: 'status-bar-usage-menu', canRecover: () => false }
 )
 
-export const preloadUsageRosterMenuPanel = StatusBarUsageMenuPanel.preload
-
 /** The Usage popover's body: every provider's row and drill-in, for the status bar and the rail rings alike. */
 export function UsageRosterMenuContent({
   controller,

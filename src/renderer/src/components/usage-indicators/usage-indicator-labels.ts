@@ -1,7 +1,7 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { UsagePaceColorBand } from '../../../../shared/agent-usage/display/usage-pace'
-import type { UsagePercentageDisplay } from '../../../../shared/agent-usage/display/usage-percentage-display'
-import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePaceColorBand } from '#shared/agent-usage/display/usage-pace'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import type { RateLimitWindow } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   formatCompactResetDuration,
   formatWindowLabel

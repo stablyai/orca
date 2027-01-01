@@ -9,7 +9,7 @@ import {
   USAGE_PACE_THRESHOLD_MIN,
   type UsagePaceColorBand,
   type UsageWindowChoice
-} from '../../../../shared/agent-usage/display/usage-pace'
+} from '#shared/agent-usage/display/usage-pace'
 import { useStatusBarController } from '../status-bar/composition/use-status-bar-controller'
 import { UsageRosterMenuContent } from '../status-bar/usage/UsageRosterMenuContent'
 import {

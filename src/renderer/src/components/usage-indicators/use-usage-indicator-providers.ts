@@ -1,15 +1,15 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { normalizeUsagePercentageDisplay } from '../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   pickUsageWindow,
   type UsagePaceColorThresholds,
   type UsageWindowChoice
-} from '../../../../shared/agent-usage/display/usage-pace'
+} from '#shared/agent-usage/display/usage-pace'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { buildStatusBarUsageSettings } from '../status-bar/composition/status-bar-provider-visibility'
 import { selectUsageRosterProviders } from '../status-bar/composition/usage-roster-providers'
 import { useOwnerUsageRateLimits } from '../status-bar/usage/use-owner-usage-rate-limits'

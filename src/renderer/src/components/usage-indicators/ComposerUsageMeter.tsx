@@ -1,13 +1,13 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { getDisplayedUsagePercentage } from '../../../../shared/agent-usage/display/usage-percentage-display'
+import { getDisplayedUsagePercentage } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   usagePaceMarkerPercent,
   usageProviderForAgent,
   usageWindowPaceBand
-} from '../../../../shared/agent-usage/display/usage-pace'
-import { getProviderDisplayName } from '../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/usage-pace'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { UsageIndicatorMenu } from './UsageIndicatorMenu'
 import {
   USAGE_PACE_BAND_BG_CLASS,
