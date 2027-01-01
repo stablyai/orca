@@ -381,10 +381,14 @@ export function settleRemoteAttemptHere(
 ): boolean {
   const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
     const record = getRemoteDispatch(db, dispatchId, 'latestOnOpenLink')
-    if (!record || isRemoteDispatchTerminal(record)) {
+    if (!record) {
       return false
     }
     const task = db.tasks.getTask(record.task_id)
+    const terminal = isRemoteDispatchTerminal(record)
+    if (terminal && task?.status !== 'dispatched') {
+      return false
+    }
     if (
       (task || getLiveRemotePlacement(db, record.task_id)) &&
       currentRemoteAttempt(db, record.task_id)?.dispatch_id !== dispatchId
@@ -393,7 +397,7 @@ export function settleRemoteAttemptHere(
     }
     const answered = typeof how === 'object'
     const end = answered ? how.endedThere : how
-    if (answered) {
+    if (answered && !terminal) {
       recordRemoteDispatchState(db, dispatchId, {
         status: 'failed',
         worker_state: end,
@@ -409,7 +413,7 @@ export function settleRemoteAttemptHere(
         .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
         .run(end === 'abandoned' ? ABANDONED_HERE : STOPPED_HERE, dispatchId)
     }
-    if (task?.status === 'dispatched' && (answered || !record.task_settled_here)) {
+    if (task?.status === 'dispatched' && (terminal || answered || !record.task_settled_here)) {
       reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
     }
     return true

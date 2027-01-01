@@ -25,7 +25,8 @@ import {
 import {
   ABANDONED_HERE,
   STOPPED_HERE,
-  getRemoteDispatch
+  getRemoteDispatch,
+  recordRemoteDispatchState
 } from '../../db/remote-owned/remote-dispatch-records'
 import {
   adoptRemoteAttempt,
@@ -292,10 +293,7 @@ async function withPairedServers(test: (paired: PairedHarness) => Promise<void>)
   }
 }
 
-async function setupReadyFollowUp(paired: PairedHarness) {
-  const { home, homeRpc, finishOnServer, deliver } = paired
-
-  // 1. Start kept-open initial worker on paired server.
+async function startInitialWorker({ homeRpc }: PairedHarness) {
   const initialRes = await homeRpc(
     'orchestration.workerStart',
     {
@@ -315,6 +313,12 @@ async function setupReadyFollowUp(paired: PairedHarness) {
     throw new Error('expected initial start receipt')
   }
   expect(initial.state).toBe('ready')
+  return { taskId: initial.taskId, dispatchId: initial.dispatchId }
+}
+
+async function setupReadyFollowUp(paired: PairedHarness) {
+  const { home, homeRpc, finishOnServer, deliver } = paired
+  const initial = await startInitialWorker(paired)
   const keepInitial = await homeRpc(
     'orchestration.workerRetain',
     { dispatch: initial.dispatchId },
@@ -343,7 +347,7 @@ async function setupReadyFollowUp(paired: PairedHarness) {
   deliver(conversationId)
   return {
     conversationId,
-    initial: { taskId: initial.taskId, dispatchId: initial.dispatchId },
+    initial,
     followUp1: { taskId: String(followUp1.taskId), dispatchId: String(followUp1.dispatchId) }
   }
 }
@@ -441,6 +445,36 @@ it.each(['first follow-up', 'retry'])(
       expect(getRemoteRunLink(home.db, conversationId)?.last_imported_sequence).toBe(
         link.last_imported_sequence
       )
+    })
+  }
+)
+
+it.each(['answered', 'unanswered'])(
+  'settles an %s abandon when the terminal worker arrives before its Task',
+  async (reply) => {
+    await withPairedServers(async (paired) => {
+      const { db } = paired.home
+      const { taskId, dispatchId } = await startInitialWorker(paired)
+      const terminal = recordRemoteDispatchState(db, dispatchId, {
+        status: 'failed',
+        worker_state: 'stopped',
+        last_failure: 'stopped',
+        agent: 'codex'
+      })
+      expect(db.tasks.getTask(taskId)?.status).toBe('dispatched')
+      const answered = reply === 'answered'
+      expect(
+        settleRemoteAttemptHere(
+          db,
+          dispatchId,
+          answered ? { endedThere: 'abandoned' } : 'abandoned'
+        )
+      ).toBe(true)
+      expect(db.tasks.getTask(taskId)?.status).toBe('blocked')
+      expect(getRemoteDispatch(db, dispatchId)).toEqual({
+        ...terminal,
+        task_settled_here: answered ? 0 : ABANDONED_HERE
+      })
     })
   }
 )
