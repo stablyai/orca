@@ -138,11 +138,13 @@ export function createHiddenWebglReleaseHooks(webglAddon: unknown): {
   onSyncHold: () => void
   onRelease: () => void
   onBeforeRestore: () => void
+  getWebglContext: () => WebGL2RenderingContext | undefined
 } {
   const release = (): void => releaseHiddenWebglResources(webglAddon)
   return {
     onSyncHold: release,
     onRelease: release,
-    onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon)
+    onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon),
+    getWebglContext: () => getWebglRendererForAtlasShrink(webglAddon)?._gl
   }
 }
