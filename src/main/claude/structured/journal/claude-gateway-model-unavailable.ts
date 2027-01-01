@@ -54,7 +54,7 @@ export function isClaudeModelSwitchRefusal(error: string): boolean {
   // Claude drops the sentence's final period here; older versions quote the JSON body.
   const words = error
     .replace(/^API error: 400 (?:\{.*?"message":\s*")?/, 'API Error: 400 ')
-    .replace(/(?:"[,}].*)?(?: · model not changed)?$/, '')
+    .replace(/(?:"[,}].*)?(?: \u00b7 model not changed)?$/, '')
   return (
     /^Model '[^']+' not found$/.test(words) ||
     [words, `${words}.`].some((text) => text === MODEL_NOT_EXIST || UNSUPPORTED_MODEL.test(text))
