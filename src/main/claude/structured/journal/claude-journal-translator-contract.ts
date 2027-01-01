@@ -120,6 +120,7 @@ export type ClaudeJournalTranslator = {
   modelWritten: (model: string) => void
   /** Continue what a kept agent was running when the last app quit: its turn and tool calls. */
   adoptKept: (kept: {
+    cliVersion?: string | null
     turn: ClaudeCurrentTurn | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]

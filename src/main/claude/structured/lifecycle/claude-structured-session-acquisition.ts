@@ -75,7 +75,7 @@ export async function acquireClaudeSession(
       : outcome.endsClaudeStartup(error) && startup.fail(error))
     initProof.reject(error)
   }
-  // Until proven, and for a kept agent, nobody can say whose Claude Code runs.
+  // Until proven, nobody can say whose Claude Code runs.
   let cliOwner: AgentCliOwner = 'unknown'
   const delivery = { attempt, initProof, callbacks, sessionId, sessions }
   const translator = journal.createClaudeSessionJournalTranslator(
@@ -206,10 +206,16 @@ export async function acquireClaudeSession(
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid
     const openChat = claudeChatConnectionOpener(sessionId, deps.openConnection, launch)
+    const launchOwner = launchedAgentCliOwner({
+      command: launch.pathToClaudeCodeExecutable,
+      prefixArgs: launch.prefixArgs,
+      custom: launch.configuredProgram !== undefined
+    }).catch((): AgentCliOwner => 'unknown')
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       openChat(
         {
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
+          cliOwner: launchOwner,
           // Again after the waits: a team rule can arrive while the launch resolves.
           prefixArgs:
             launch.prefixArgs &&
@@ -253,14 +259,10 @@ export async function acquireClaudeSession(
       )
     )
     attempt.connection = connection
-    // A kept agent never ran this launch's command.
-    if (!keptClaudeAgentRelay(connection)) {
-      void launchedAgentCliOwner({
-        command: launch.pathToClaudeCodeExecutable,
-        prefixArgs: launch.prefixArgs,
-        custom: launch.configuredProgram !== undefined
-      }).then((owner) => (cliOwner = owner))
-    }
+    // A kept agent never ran this launch's command; its own launch left a note.
+    const kept = keptClaudeAgentRelay(connection)
+    cliOwner = kept?.cliOwner ?? cliOwner
+    void (kept ? null : launchOwner.then((owner) => (cliOwner = owner)))
     naming?.attach(connection)
     unbindReadingControl = journal.bindClaudeConnectionJournalControls(
       input.events,

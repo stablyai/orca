@@ -320,6 +320,7 @@ export function createClaudeJournalTranslator(
     modelWritten: (model) => context.modelWritten(model),
     adoptKept: (kept) => {
       promptCache.replayingKeptAgent()
+      context.cliVersion ??= kept.cliVersion ?? null
       adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents, toolOrigins)
     },
     dispose: () => {

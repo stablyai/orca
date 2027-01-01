@@ -23,6 +23,7 @@ import {
 } from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
 import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
+import type { ClaudeStreamJsonLaunch } from '../claude-stream-json-connection'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
 import { relayedClaudeChildTree } from '../relay/claude-relayed-child-tree'
 import { claudeRelaySdkRecordTaking } from '../relay/claude-relay-sdk-record-taking'
@@ -94,7 +95,7 @@ function observeStdoutWithReader(
 export function createClaudeCodeProcessSpawn(
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   platform: NodeJS.Platform = process.platform,
-  launch?: {
+  launch?: Pick<ClaudeStreamJsonLaunch, 'cliOwner'> & {
     pathToClaudeCodeExecutable: string
     prefixArgs?: readonly string[]
     /** The chat whose agent should run under the terminal daemon, so it outlives a restart. */
@@ -157,7 +158,8 @@ export function createClaudeCodeProcessSpawn(
               keep: claudeRelayKeepFor(
                 args,
                 await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => ''),
-                launch?.options?.perTaskStopAffordance
+                launch?.options?.perTaskStopAffordance,
+                (await launch?.cliOwner) === 'own'
               ),
               inheritedEnv,
               only: 'spawn',

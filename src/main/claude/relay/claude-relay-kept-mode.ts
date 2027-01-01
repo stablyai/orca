@@ -1,3 +1,4 @@
+import type { AgentCliOwner } from '../../agent-cli-update/agent-cli-own-install'
 import type { ProviderRelayKeepSpec } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { readClaudeReportedPermissionMode } from '../structured/startup/claude-structured-init-proof'
@@ -33,6 +34,8 @@ const TOOLS_NOTE = 'tools='
 const TASK_STOPS_NOTE = 'task-stops'
 /** The note every launch now carries: Claude was not given the folder of all chats' attachments. */
 const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
+/** The note a launch of the person's own Claude Code carries; no note proves nothing. */
+const OWN_CLI_NOTE = 'own-cli'
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
  *  Claude's settings, the servers it was given, whether it declared per-task stops, and that it
@@ -40,7 +43,8 @@ const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
 export function claudeRelayKeepFor(
   args: readonly string[],
   toolsKey?: string,
-  perTaskStops?: boolean
+  perTaskStops?: boolean,
+  ownCli?: boolean
 ): ProviderRelayKeepSpec {
   const flagged = args.some(
     (arg) =>
@@ -52,6 +56,7 @@ export function claudeRelayKeepFor(
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
     ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
     ...(perTaskStops ? [TASK_STOPS_NOTE] : []),
+    ...(ownCli ? [OWN_CLI_NOTE] : []),
     ISOLATED_ATTACHMENTS_NOTE
   ]
   return { ...CLAUDE_RELAY_KEEP, note: words.join(' ') }
@@ -90,6 +95,9 @@ export type ClaudeKeptMode = {
   confirmedMode: string | null | undefined
   /** Launched on the user's own settings and still in the mode its init reported from them. */
   ownSettings: boolean
+  /** Its launch's word on whose Claude Code it runs, and its init's on which version. */
+  cliOwner: AgentCliOwner
+  cliVersion: string | null
 }
 
 /** Hands the kept mode lines to `observe` in the order Claude wrote them, once; a relay spawned
@@ -115,18 +123,22 @@ export function feedClaudeKeptModeLines(
   }
   let confirmed: string | null | undefined
   let launched: string | null | undefined
+  let cliVersion: string | null = null
   for (const line of lines) {
     observe?.(`${line}\n`)
     const mode = readKeptMode(line)
     if (mode !== undefined && line.startsWith(INIT)) {
       launched = mode
+      cliVersion = /"claude_code_version":"([^"]+)"/.exec(line)?.[1] ?? null
     }
     confirmed = mode ?? confirmed
   }
   const ownLaunch = noteWords(child).includes(OWN_SETTINGS_NOTE)
   return {
     confirmedMode: confirmed,
-    ownSettings: ownLaunch && launched != null && confirmed === launched
+    ownSettings: ownLaunch && launched != null && confirmed === launched,
+    cliOwner: noteWords(child).includes(OWN_CLI_NOTE) ? 'own' : 'unknown',
+    cliVersion
   }
 }
 
