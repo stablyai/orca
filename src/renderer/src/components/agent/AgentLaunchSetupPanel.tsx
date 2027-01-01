@@ -37,7 +37,6 @@ import {
   type AgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { agentPickerCatalogAuthoritative } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -170,7 +169,7 @@ export function AgentLaunchModelList(props: ModelListProps) {
   useDemandSetupModelEfforts(
     entry ?? {
       ownerKey: undefined,
-      agent: props.agent as TuiAgent,
+      agent: props.agent,
       catalog: { origin: 'unknown' as const }
     },
     currentModel

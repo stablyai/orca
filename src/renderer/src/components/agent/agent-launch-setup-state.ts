@@ -57,10 +57,10 @@ export function useAgentLaunchSetupState(
   ).state
 }
 
-function awaitsModelEfforts(
-  entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
-  model: string | undefined
-): boolean {
+/** Effort demand compares agent ids as strings, including custom chat agents with no entry. */
+type EffortDemandEntry = Pick<AgentPickerEntry, 'ownerKey' | 'catalog'> & { agent: string }
+
+function awaitsModelEfforts(entry: EffortDemandEntry, model: string | undefined): boolean {
   return Boolean(
     entry.ownerKey &&
     model &&
@@ -72,7 +72,7 @@ function awaitsModelEfforts(
 
 /** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */
 export function useDemandSetupModelEfforts(
-  entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
+  entry: EffortDemandEntry,
   model: string | undefined
 ): void {
   const needs = awaitsModelEfforts(entry, model)
