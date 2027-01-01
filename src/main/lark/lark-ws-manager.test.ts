@@ -52,7 +52,7 @@ describe('LarkWsManager with FakeLarkServer', () => {
     const manager = new LarkWsManager({
       stateStore: store,
       isEnabled: () => enabled,
-      isMoving: () => moving.now,
+      turnsAway: () => moving.now,
       handlers: {
         onMessage: async (evt) => {
           if (gate) {

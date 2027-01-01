@@ -34,14 +34,13 @@ import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import type { UpdateBotFn } from './telegram-setup-service'
 import { defaultTelegramStatePath, TelegramStateStore } from './telegram-state-store'
-import type { MovingAway } from '../bots/move/bot-move-intake'
-import { abortableDelay } from './telegram-abortable-delay'
+import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
 import { telegramConnectorOn } from './telegram-switch'
 
 export type TelegramHostServiceDeps = {
   userDataPath: string
   getBots: () => readonly Bot[]
-  movingAway?: MovingAway
+  turnsAway?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
@@ -123,15 +122,8 @@ export class TelegramHostService {
       },
       onUpdate: async ({ telegramBotId }, received, signal) => {
         const cred = this.botsCache.get(telegramBotId)
-        // Not confirmed while its bot is being moved: where that went, the other computer reads it.
-        while (cred && !signal.aborted && this.deps.movingAway?.(cred.botId) === 'leaving') {
-          await abortableDelay(500, signal)
-        }
-        if (cred && this.deps.movingAway?.(cred.botId) === 'gone') {
-          this.leaveBot(cred.botId)
-        }
-        if (signal.aborted) {
-          return
+        if (cred && this.deps.turnsAway?.(cred.botId)) {
+          throw new DeliverAgainError()
         }
         const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
         if (!cred || !update) {

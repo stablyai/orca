@@ -98,6 +98,23 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   expect(store.message('json')?.turns[0].reply).toBe('Ready')
 })
 
+// Settled meanwhile, a post to a bot that stays after all would never be answered.
+it('keeps a post for a bot that is being moved, and sends it once the bot stays', async () => {
+  const leaving = new Set(['scout'])
+  const list = () => [{ id: 'scout', name: 'Scout' }]
+  const departures = { leaving: () => leaving }
+  const { groups, store, append } = setup({
+    bots: { records: { departures, enabled: () => true, list } }
+  })
+  append(room())
+  groups.resumePending(() => true)
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  expect(store.pending()).toHaveLength(1)
+  leaving.clear()
+  groups.resumePending(() => true)
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
+})
+
 it('reads an unreadable chat once more, then places its room by when its turns ended', async () => {
   const { groups, store, append } = setup()
   const placed = (id: string) => {

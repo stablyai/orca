@@ -1,13 +1,25 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { REMOTE_RUNTIME_MAX_SUBSCRIPTIONS } from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type { ChatMoveStep } from '#shared/rpc-contract/chat-move/chat-move-start'
 import type { RpcContext } from '../core'
 import { moveBotChats } from './chat-move-driver'
 
-const mocks = vi.hoisted(() => ({ there: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  there: vi.fn(),
+  streams: 0,
+  agent: { agent: 'claude', name: 'Build' },
+  options: { permissionMode: 'bypassPermissions' }
+}))
 vi.mock('./chat-move-check', () => ({
   checkBothHosts: async () => ({
-    source: { installationId: 'here', agent: 'claude', name: null },
-    target: { installationId: 'there', project: null, held: [], repoId: null, options: {} }
+    source: { installationId: 'here', ...mocks.agent },
+    target: {
+      installationId: 'there',
+      project: null,
+      held: [],
+      repoId: null,
+      options: mocks.options
+    }
   })
 }))
 vi.mock('./chat-move-transfer', () => ({
@@ -21,7 +33,23 @@ vi.mock('./chat-move-transfer', () => ({
   ) => commit({ proof: `copy-${copy}`, file: { id: `file-${copy}` } })
 }))
 vi.mock('./chat-move-remote', () => ({
-  readMove: async (_id: string, _method: string, step: ChatMoveStep) => mocks.there(step),
+  readMove: async (
+    _id: string,
+    _method: string,
+    step: ChatMoveStep,
+    _schema: unknown,
+    _signal: unknown,
+    keepOpen?: (close: () => void) => void
+  ) => {
+    if (mocks.streams >= REMOTE_RUNTIME_MAX_SUBSCRIPTIONS) {
+      return { reason: 'offline' }
+    }
+    if (keepOpen) {
+      mocks.streams += 1
+      keepOpen(() => (mocks.streams -= 1))
+    }
+    return mocks.there(step)
+  },
   withRemoteHost: async () => {}
 }))
 
@@ -100,5 +128,58 @@ it('stops at the first chat that can not be locked, and lets go of every stop', 
   )
   expect(moved).toMatchObject({ stopped: 'mail', sessionId: 'larks' })
   // The stop of both is over: one goes on, the locked one waits for the answer.
-  expect(asked.slice(-2)).toEqual(['end home', 'end larks'])
+  expect(asked.filter((step) => step.startsWith('end'))).toEqual(['end home', 'end larks'])
+})
+
+// Else the new computer gives back a permission that was taken away during the first copy.
+it('sends a chat along with the settings it has once it is stopped', async () => {
+  const settings: unknown[] = []
+  mocks.there.mockImplementation(async (step: ChatMoveStep) => {
+    if (step.action === 'create') {
+      settings.push([step.copy, step.agent, step.name, step.options])
+    }
+    return { identity: step, answer: 'absent' }
+  })
+  await moveBotChats(
+    ctx,
+    { ...move, botMove: 'move', sessionIds: ['home'] },
+    ids,
+    new AbortController().signal,
+    here(() => 'locked'),
+    async () => {
+      mocks.agent = { agent: 'codex', name: 'Release' }
+      mocks.options = { permissionMode: 'default' }
+      return ['home']
+    }
+  )
+  // The same copy, whose bytes are there already.
+  expect(settings).toEqual([
+    [1, 'claude', 'Build', { permissionMode: 'bypassPermissions' }],
+    [1, 'codex', 'Release', { permissionMode: 'default' }]
+  ])
+})
+
+// Else it can never leave the other computer: each move would end at the same chat.
+it('brings a bot with more chats than a connection holds open streams', async () => {
+  const sessionIds = Array.from({ length: 300 }, (_, index) => `chat-${index}`)
+  const ended = new Set<string>()
+  mocks.there.mockImplementation(async (step: ChatMoveStep) => {
+    if (step.action === 'end') {
+      ended.add(step.sessionId)
+    }
+    return {
+      state: step.action === 'stop' ? 'stopped' : step.action === 'lock' ? 'locked' : 'ended'
+    }
+  })
+  const moved = await moveBotChats(
+    ctx,
+    { ...move, from: 'mini', to: null, botMove: 'move', sessionIds },
+    ids,
+    new AbortController().signal,
+    async (_ctx, step) =>
+      step.action === 'create' ? { identity: step, answer: 'absent' } : { reason: 'invalid' },
+    async () => sessionIds
+  )
+  expect(moved).toEqual({})
+  expect([ended.size, mocks.streams]).toEqual([300, 0])
 })

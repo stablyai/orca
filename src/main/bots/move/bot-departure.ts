@@ -9,6 +9,8 @@ import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-con
 import { stepBotMove } from './bot-move-server'
 
 const ASK_AGAIN_MS = 3_000
+/** Longer than the cloud takes to hand out again what was turned away. */
+const COMES_AGAIN_MS = 60_000
 
 type Ended = 'here' | 'gone'
 
@@ -20,8 +22,7 @@ export function botDepartures(
 ) {
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
-  /** What came in for a bot from outside waits here until the move is decided. */
-  const waiting = new Map<string, PromiseWithResolvers<Ended>>()
+  const turnedAwayAt = new Map<string, number>()
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
   /** The steps of one bot's move, one at a time. */
@@ -60,13 +61,8 @@ export function botDepartures(
         }
         throw error
       }
-      // Its chat apps stop first, so what waited for it is never confirmed to them.
       if (bot) {
         deps().notifyBotsWritten(true)
-      }
-      if (!row || row.state === 'gone') {
-        waiting.get(botId)?.resolve(row ? 'gone' : 'here')
-        waiting.delete(botId)
       }
     })
 
@@ -162,19 +158,23 @@ export function botDepartures(
   return {
     /** The bots that are being moved and are not decided. */
     leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
-    /** Where the bot is once its move is decided. Undefined for a bot that isn't being moved. */
-    decided: (botId: string): Promise<Ended> | undefined => {
-      if (!deps().getStore()?.parts.bots.getLeavingBots().has(botId)) {
-        return undefined
+    /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
+     *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */
+    turnsAway: (botId: string): boolean => {
+      const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
+      if (row && row.state !== 'gone') {
+        turnedAwayAt.set(botId, Date.now())
+        void callOff(botId)
       }
-      const wait = waiting.get(botId) ?? Promise.withResolvers<Ended>()
-      waiting.set(botId, wait)
-      return wait.promise
+      return row !== undefined
     },
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
         if (rowOf(move.botId)) {
           throw new Error('bot_move_changed')
+        }
+        if (Date.now() - (turnedAwayAt.get(move.botId) ?? 0) < COMES_AGAIN_MS) {
+          throw new Error('bot_move_busy')
         }
         // One without an account, or whose cloud knows no moves, could never be opened or called off.
         const cloud = deps().connectorCloud?.()
@@ -184,6 +184,16 @@ export function botDepartures(
         }
         await save(move.botId, { move, state: 'locked' })
       }),
+    /** Runs `save`, which locks a chat, while the move still holds its bot: calling it off waits for that, and
+     *  then finds the lock. Null once the move holds it no more. */
+    lockChat: async <T>(moveId: string, save: () => Promise<T>): Promise<T | null> => {
+      const held = () =>
+        store()
+          .parts.bots.getBotDepartures()
+          .find(([, { move, state }]) => move.moveId === moveId && state === 'locked')?.[0]
+      const botId = held()
+      return botId === undefined ? null : inLane(botId, async () => (held() ? save() : null))
+    },
     /** Says that the other computer may take it, and later how that stands. */
     open: (botId: string) => ask(botId, 'open'),
     hear: (botId: string) => ask(botId),

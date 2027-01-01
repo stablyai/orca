@@ -1,5 +1,4 @@
 // Dependencies the Feishu/Lark host service takes from its installer.
-import type { MovingAway } from '../bots/move/bot-move-intake'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkWsFailureReason } from '../../shared/connector-bot-lark-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -32,7 +31,7 @@ export type LarkOwnerPairedMetadata = {
 export type LarkHostServiceDeps = {
   userDataPath: string
   getBots: () => readonly Bot[]
-  movingAway?: MovingAway
+  turnsAway?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
