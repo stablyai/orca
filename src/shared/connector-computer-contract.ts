@@ -43,7 +43,7 @@ export type ComputerRegisterRequest = {
   unavailable?: ComputerRefusal
 }
 
-export const PendingComputerOpenSchema = lazyZodSchema(() =>
+const PendingComputerOpenSchema = lazyZodSchema(() =>
   z.object({
     requestId: Id,
     accountId: z.string().min(1).max(128),

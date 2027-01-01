@@ -2,9 +2,9 @@ import { Unplug } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { OfflineWslFolderWorkspace, OfflineWslRepo } from '@/components/wsl-move/OfflineWslProject'
 import { WslBridgeOfflineIndicator } from '@/components/wsl-move/WslBridgeOfflineIndicator'
 import { useLocalFolderWorkspace } from '@/components/wsl-move/use-local-folder-workspace'
@@ -65,12 +65,13 @@ function DriveProjectWorkspaceMark({
   repo: Repo
   path: string
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const distro = useWslBridgeOfflineWorkspaceDistro(repo, path)
-  const { why } = useOfflineWorkspaceWayOut(repo)
-  if (!distro) {
-    return null
-  }
+  return distro ? <OfflineWorkspaceMark repo={repo} distro={distro} /> : null
+}
+
+function OfflineWorkspaceMark({ repo, distro }: { repo: Repo; distro: string }): React.JSX.Element {
+  const t = useTranslate()
+  const { why } = useOfflineWorkspaceWayOut(repo, distro)
   const title = t('wslMove.offline.workspaceTitle', 'Offline: inside {{distro}}', { distro })
   return (
     <Tooltip>

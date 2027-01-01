@@ -24,13 +24,6 @@
   }
 }
 
-/* Orca: outside @theme, which drops keyframes that are only used by animation-name. */
-@keyframes tw-shimmer-fade {
-  50% {
-    opacity: 0.45;
-  }
-}
-
 @utility shimmer {
   --_spread: var(--shimmer-spread, calc(3ch + 40px));
   --_base: currentColor;
@@ -64,17 +57,6 @@
 
   &:where([dir='rtl'], [dir='rtl'] *) {
     animation-direction: reverse;
-  }
-
-  /* Orca: a repainting sweep would keep the renderer awake that animation offload lets sleep. 12 steps/s, like the spinner rings. */
-  @media (prefers-reduced-motion: no-preference) {
-    :root[data-animation-offload] &:not(.shimmer-once) {
-      background-image: none;
-      -webkit-text-fill-color: var(--shimmer-fade-fill, currentColor);
-      animation-name: tw-shimmer-fade;
-      animation-duration: 2s;
-      animation-timing-function: steps(12);
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -131,5 +113,91 @@
     animation: none;
     background-image: none;
     -webkit-text-fill-color: currentColor;
+  }
+}
+
+/* The band and its words move in opposite directions, so the words stand still while the band crosses them.
+   Transforms only: unlike .shimmer, this never repaints on the main thread. */
+@keyframes sweep-band {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sweep-words {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.sweep-band {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  animation: sweep-band 2s linear infinite;
+}
+
+.sweep-words {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  animation: sweep-words 2s linear infinite;
+}
+
+.sweep-words::before {
+  content: attr(data-text);
+}
+
+[dir='rtl'] :is(.sweep-band, .sweep-words) {
+  animation-direction: reverse;
+}
+
+/* The live chat label's sweep: a masked band and its words step in opposite directions. */
+@keyframes live-sweep {
+  to {
+    transform: translateX(var(--live-sweep-to));
+  }
+}
+
+.live-sweep-band {
+  --live-sweep-width: calc(var(--spacing) * 18);
+  --live-sweep-to: 100%;
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--live-sweep-width));
+  overflow: hidden;
+  mask: linear-gradient(90deg, transparent, #000 50%, transparent) 0 0 / var(--live-sweep-width)
+    100% no-repeat;
+  animation: live-sweep 2200ms steps(30) infinite;
+}
+
+.live-sweep-words {
+  --live-sweep-to: -100%;
+  display: block;
+  height: 100%;
+  padding-left: var(--live-sweep-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  animation: live-sweep 2200ms steps(30) infinite;
+}
+
+[dir='rtl'] :is(.live-sweep-band, .live-sweep-words) {
+  animation-direction: reverse;
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .sweep-band {
+    display: none;
   }
 }

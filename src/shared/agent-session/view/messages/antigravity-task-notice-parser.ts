@@ -3,7 +3,7 @@ import { isQuietBotResult } from '../../../bot-quiet-result'
 export const SYSTEM_MESSAGE_PREAMBLE =
   'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.'
 export const SYSTEM_MESSAGE_OPEN = '<SYSTEM_MESSAGE>'
-export const SYSTEM_MESSAGE_CLOSE = '</SYSTEM_MESSAGE>'
+const SYSTEM_MESSAGE_CLOSE = '</SYSTEM_MESSAGE>'
 export const REQUEST_OPEN = '<USER_REQUEST>'
 export const REQUEST_CLOSE = '</USER_REQUEST>'
 export const METADATA_OPEN = '<ADDITIONAL_METADATA>'

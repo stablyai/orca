@@ -1,12 +1,13 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type {
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   callEnvironmentEnvelope,
@@ -39,9 +40,7 @@ const UNARY_ANALYZE_FALLBACK_TIMEOUT_MS = 6 * 60_000
 const CANCEL_RPC_TIMEOUT_MS = 10_000
 
 function isUnsupportedStreamError(error: unknown): boolean {
-  return (
-    hasRuntimeRpcErrorCode(error, 'method_not_found') || hasRuntimeRpcErrorCode(error, 'forbidden')
-  )
+  return isMethodMissing(error, HOSTS_BEFORE.v1_4_313) || hasRuntimeRpcErrorCode(error, 'forbidden')
 }
 
 export function createWebWorkspaceSpaceApi(): PreloadApi['workspaceSpace'] {

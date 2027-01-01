@@ -9,7 +9,7 @@ const mine = Buffer.allocUnsafe(CHUNK_BYTES)
 const other = Buffer.allocUnsafe(CHUNK_BYTES)
 
 /** `changed`: an opened file isn't the one lstat saw (swapped or written since). */
-export type CompareResult = 'holds' | 'differs' | 'changed'
+type CompareResult = 'holds' | 'differs' | 'changed'
 
 // The opened file must be the inode lstat saw, unchanged, so the bytes read are that file's.
 function openAs(path: string, expected: BigIntStats): number | null {

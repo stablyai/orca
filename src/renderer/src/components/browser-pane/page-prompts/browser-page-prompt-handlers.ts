@@ -1,4 +1,4 @@
-import type { BrowserPagePromptKind } from '../../../../../shared/browser/prompts/browser-page-prompt'
+import type { BrowserPagePromptKind } from '#shared/browser/prompts/browser-page-prompt'
 import type { BrowserPagePromptHandler } from './browser-page-prompts'
 import { cookieImportPrompt } from './browser-cookie-import-prompt'
 import { externalAppPrompt } from './browser-external-app-prompt'

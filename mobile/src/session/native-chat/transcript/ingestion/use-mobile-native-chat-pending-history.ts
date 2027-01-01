@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { NATIVE_CHAT_MAX_FILL_PAGES } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-fill-page-limit'
-import { nativeChatPendingBoundaries } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
+import { nativeChatPendingBoundaries } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import type { MobileNativeChatSession } from '../../conversation/use-mobile-native-chat-session'
 import type { MobileNativeChatPendingMessage } from '../sending/mobile-native-chat-pending-echo'
 

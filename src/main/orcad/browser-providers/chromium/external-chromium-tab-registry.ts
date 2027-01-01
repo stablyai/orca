@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { AgentBrowserOfflineState as OfflineState } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { BrowserError } from '../../../browser/browser-error'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import type {
   AgentBrowserTab,
   ExternalChromiumBrowserSession

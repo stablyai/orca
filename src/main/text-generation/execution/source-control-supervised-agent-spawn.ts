@@ -2,7 +2,7 @@ import {
   pathEnvRelativeTo,
   withCliRuntimeOnPath,
   type ResolveCommandOptions
-} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { resolveGuestNativeAgentCommand } from '../../codex-cli/command'
 import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'

@@ -31,6 +31,7 @@ import { structuredAgentChatPrograms } from '../../../../agent-session/launch/st
 import { defineMethod } from '../../../core'
 import { hostDetectionOptions } from '../../preflight/preflight'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 // The first health snapshot probes every agent; past this the answer goes out without it.
 const AVAILABILITY_WAIT_MS = 10_000
@@ -119,10 +120,15 @@ export async function hostBotAgentChoices(
       )
     ])
   ].filter(isTuiAgent)
+  const customChatAgents = (settings.customAcpAgents ?? []).map((entry) => ({
+    agent: entry.id,
+    displayName: entry.name
+  }))
   const rows = buildNewTabAgentMenuRows({
     settings,
     detectedOnHost: detectedIds,
     chatAgents,
+    customChatAgents,
     hostChatAnswer,
     chatProgram: (agent) => {
       const now = programsNow?.get(agent) ?? 'unknown'
@@ -159,7 +165,7 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
   share: SHARE_SCOPED,
-  callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
   params: BotAgentChoices,
   handler: async ({ proposedName }, context) => {
     const share = botShareScopedView(context)?.['bots.agentChoices']

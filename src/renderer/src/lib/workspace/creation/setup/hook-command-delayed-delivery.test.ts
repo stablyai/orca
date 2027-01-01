@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import { useAppStore } from '@/store/index'
 import * as route from '@/lib/workspace/ownership/worktree-operation-route'
 import {

@@ -1,13 +1,13 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   buildNestedRepoScanTelemetry,
   createNestedRepoTelemetryAttemptId
-} from '../../../../../../shared/telemetry/nested-repo-telemetry'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/telemetry/nested-repo-telemetry'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { Repo } from '#shared/repository/repo-types'
 import type { FolderConfirmation } from '../host-selection/use-add-repo-hosted-controller'
 import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'

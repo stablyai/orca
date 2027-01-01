@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { preparePaletteQuery } from '../../../../../../shared/palette-match/palette-query'
+import { preparePaletteQuery } from '#shared/palette-match/palette-query'
 import { matchWorkspaceTabAgentSnippet } from './workspace-tab-agent-snippet-match'
 
 afterEach(() => {

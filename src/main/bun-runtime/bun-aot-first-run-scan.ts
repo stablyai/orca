@@ -32,7 +32,7 @@ export async function describeBinary(binaryPath: string): Promise<string> {
 }
 
 /** True until this exact file has run once since the computer started. */
-export async function isFirstRunScanPending(
+async function isFirstRunScanPending(
   userDataPath: string,
   binaryPath: string,
   bootedAt = bootedAtMs()
@@ -57,7 +57,7 @@ export async function isFirstRunScanPending(
   }
 }
 
-export async function recordFirstRunScan(
+async function recordFirstRunScan(
   userDataPath: string,
   binary: string,
   bootedAt = bootedAtMs()

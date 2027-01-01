@@ -1,14 +1,14 @@
 import type {
   AgentJournalAnsweredTurnIdentity,
   AgentJournalNotAnswered
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { JournalLateDispatchInput } from '../../agent-session-journal/journal-store-contracts'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isPromptCommand } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { structuredAgentSessionUnrunContext } from './structured-agent-session-unrun-context'
 import { whileStructuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 
@@ -65,8 +65,9 @@ export async function settleStructuredAgentSessionLateDispatch(
             ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
             fence
           }
+  // An unknown one may never have reached the agent; telling it again is harmless.
   const takeBackContext =
-    settlement.state === 'rejected' && settlement.unrun
+    settlement.state === 'unknown' || (settlement.state === 'rejected' && settlement.unrun)
       ? structuredAgentSessionUnrunContext(context, input.sessionId)
       : undefined
   try {
@@ -81,7 +82,7 @@ export async function settleStructuredAgentSessionLateDispatch(
         if (takeBackContext) {
           const send = await session.journal.reads.submission(input.clientMessageId)
           // A send withdrawn inside admission hasn't been handed over and still holds the lane.
-          if (send?.dispatchState !== 'rejected' || send.handedOverAt === undefined) {
+          if (send?.dispatchState !== settlement.state || send.handedOverAt === undefined) {
             return
           }
           await takeBackContext([input.clientMessageId])

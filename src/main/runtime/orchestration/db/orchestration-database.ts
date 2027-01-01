@@ -16,7 +16,7 @@ import type { IncrementalConversion } from './maintenance/orchestration-db-incre
 
 type MaintenanceArguments = ConstructorParameters<typeof OrchestrationDbMaintenance>
 
-export type OrchestrationDatabaseHost = {
+type OrchestrationDatabaseHost = {
   path(): string
   liveness: MaintenanceArguments[2]
   getItemDispatchHolds: NonNullable<MaintenanceArguments[5]>

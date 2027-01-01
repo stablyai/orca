@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../src/shared/bot-types'
-import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../../src/shared/terminal/runtime-terminal-file-path'
+import type { Bot } from '#shared/bot-types'
+import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '#shared/terminal/runtime-terminal-file-path'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
 import {
   normalizeMobileFilePreviewRouteParams,

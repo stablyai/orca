@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { remoteInstallDirName, type RemoteInstallModel } from './remote-install-model'
 import {
@@ -26,7 +26,7 @@ import {
   type RemotePathFlavor
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { isSshSessionLimitError } from '../../ssh/connection/ssh-session-limit-error'
-import { relayGcClaimPath } from './remote-install-gc-claim'
+import { relayGcClaimPath } from './cleanup/remote-install-gc-claim'
 
 const INSTALL_COMPLETE_NAME = '.install-complete'
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')

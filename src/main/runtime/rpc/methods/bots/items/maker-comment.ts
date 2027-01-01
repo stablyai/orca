@@ -9,7 +9,7 @@ import {
 } from '../../../../../bots/items/bot-items-input'
 import { botItemMakerCommentMail } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
-import type { BotItemCommentImage } from '../../../../../../shared/bots/items/bot-items'
+import type { BotItemCommentImage } from '#shared/bots/items/bot-items'
 import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { sendItemRequest } from './items-add'
@@ -56,7 +56,7 @@ export async function commentAsMaker(
     ...botItemMakerCommentMail(item, writer.bot.name, text, images)
   })
   try {
-    return await runtime.botItems.store().comment(item.uid, text, writer.actor, images)
+    return await runtime.parts.bots.botItems.store().comment(item.uid, text, writer.actor, images)
   } finally {
     sent.nudge()
   }

@@ -5,8 +5,8 @@ import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { workerDockScope } from './WorkerDockPill'
 
 // A pointer passing over the pill on its way elsewhere does not open the panel.
-export const WORKER_DOCK_OPEN_DELAY = 150
-export const WORKER_DOCK_CLOSE_DELAY = 240
+const WORKER_DOCK_OPEN_DELAY = 150
+const WORKER_DOCK_CLOSE_DELAY = 240
 // Matches the panel's exit animation (duration-150).
 const EXIT_MS = 150
 // A row's dialog or menu is portalled out of the dock: one focus moved into from the dock keeps a

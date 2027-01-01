@@ -1,17 +1,17 @@
 import { Platform } from 'react-native'
 import * as z from 'zod'
-import { hashRelayCredential } from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
+import { hashRelayCredential } from '#shared/remote-runtime/relay/relay-credential-hash'
 import {
   deletePairingKeychainItem,
   readPairingKeychainItem,
   writePairingKeychainItem
 } from '../../host-credentials/pairing-keychain'
 import { markHostCredentialWrite } from '../../host-credentials/host-credential-write-revision'
-import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
+import { encodeBase64Url } from '#shared/text/base64-url'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
-export const MobileRelayDirectUpgradeJournalSchema = z
+const MobileRelayDirectUpgradeJournalSchema = z
   .object({
     v: z.literal(1),
     hostId: z.string().min(1),

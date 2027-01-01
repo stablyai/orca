@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
-import type { BrowserWorkspace as BrowserWorkspaceState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace as BrowserWorkspaceState } from '#shared/browser/workspaces/browser-workspace-types'
 import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { useBrowserAutomationVisiblePageIds } from '../host-guest/retention/browser-automation-visibility'
@@ -17,7 +17,8 @@ import {
 import { IDLE_BROWSER_DRIVER } from '@/runtime/browser/ownership/browser-mobile-driver-store'
 import { useBrowserRemotelyViewedPageIds } from '@/runtime/browser/ownership/browser-remote-viewer-state'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { RemoteBrowserPagePane } from '../stream-remote/remote-browser-page-pane'
 import { ClientHostedBrowserPagePane } from './client-hosted/ClientHostedBrowserPagePane'
@@ -141,9 +142,12 @@ export default function BrowserPane({
     const clientPlacement =
       environmentHandle?.placement?.kind === 'client' ? environmentHandle.placement : null
     // Mount expected client-hosted pages before placement arrives to preserve chrome; restored client pages must also wait here because the host refuses server screencasts for them.
+    const frameClientHosted =
+      Boolean(browserTab.clientHost && !browserTab.clientHost.desktopOnly) &&
+      !parseRelayedWslHostEnvironmentId(activeBrowserRuntimeEnvironmentId)
     const clientHosted = environmentHandle
       ? isClientHostedBrowserPageHandle(environmentHandle)
-      : false
+      : frameClientHosted
     return activeBrowserPage ? (
       clientHosted ? (
         <ClientHostedBrowserPagePane

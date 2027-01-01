@@ -8,7 +8,7 @@ import type {
 import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export type ConversationInOtherTerminalHost = {
+type ConversationInOtherTerminalHost = {
   getAgentRowsForProviderSession(
     agent: RefusedPaneResume['agent'],
     providerSession: RefusedPaneResume['providerSession']

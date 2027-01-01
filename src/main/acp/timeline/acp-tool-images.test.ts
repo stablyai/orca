@@ -17,6 +17,7 @@ import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { DEVIN_ACP_DIALECT } from '../acp-dialects/devin-dialect'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -109,4 +110,43 @@ it('keeps a pathless tool image once, by reference, through journal, wire, previ
   ).toEqual([{ type: 'image-ref', path }])
 
   expectKeptFromSweep(completed, path!)
+})
+
+it('previews a raster file read reported by Devin', () => {
+  const path = 'C:\\repo\\shots\\grid.jpg'
+  const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: DEVIN_ACP_DIALECT })
+  lane.openPrompt('p', 1)
+  // Captured from Devin CLI 3000.18.13: its display title is not the tool name.
+  toolBody(lane, {
+    sessionUpdate: 'tool_call',
+    toolCallId: 'read-image',
+    title: 'Read file',
+    kind: 'read',
+    locations: [{ path }],
+    rawInput: { file_path: path },
+    _meta: { 'cognition.ai/inferenceToolName': 'read' }
+  })
+  const completed = toolBody(lane, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'read-image',
+    status: 'completed',
+    _meta: { 'cognition.ai/inferenceToolName': 'read' }
+  })
+
+  expect(completed.name).toBe('read')
+  expect(
+    nativeChatToolRunViewedImages([structuredAgentSessionToolCallBlock(completed, 'item')])
+  ).toEqual([{ type: 'image-ref', path }])
+
+  const savedBeforeNormalization = {
+    kind: 'tool-call',
+    name: 'Read file',
+    input: { file_path: path },
+    state: 'completed'
+  } satisfies AgentJournalToolCallItem
+  expect(
+    nativeChatToolRunViewedImages([
+      structuredAgentSessionToolCallBlock(savedBeforeNormalization, 'item')
+    ])
+  ).toEqual([{ type: 'image-ref', path }])
 })

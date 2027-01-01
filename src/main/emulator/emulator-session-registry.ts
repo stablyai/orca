@@ -5,7 +5,7 @@ import type {
 } from './emulator-types'
 import type { EmulatorSessionState } from './emulator-bridge-types'
 import type { EmulatorBackend } from './backends/emulator-backend'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { EmulatorError } from './emulator-errors'
 import { deriveAvccUrlFromStreamUrl, deriveAxUrlFromStreamUrl } from './serve-sim-detached-session'
 
@@ -151,7 +151,6 @@ export class EmulatorSessionRegistry {
   /** Drop managed records whose device stopped outside Orca; true while any managed device still runs. */
   async pruneGoneManagedSessions(backendForKind: CensusBackendForKind): Promise<boolean> {
     const managed = this.listSessions().filter((session) => session.managed)
-    let live = false
     for (const kind of new Set(managed.map((session) => session.backend))) {
       const backend = backendForKind(kind)
       const census = backend?.listRunningDeviceIds?.()
@@ -160,15 +159,14 @@ export class EmulatorSessionRegistry {
       for (const session of managed.filter((candidate) => candidate.backend === kind)) {
         // A reattach during the census replaced this record; the census predates it.
         const replaced = this.sessions.get(session.deviceUdid) !== session
-        if (running === null || replaced || running.includes(session.deviceUdid)) {
-          live = live || this.sessions.has(session.deviceUdid)
-        } else {
+        if (running !== null && !replaced && !running.includes(session.deviceUdid)) {
           this.clearSessionAndWorktrees(session.deviceUdid)
           void backend?.stopHelperForDevice(session.deviceUdid).catch(() => {})
         }
       }
     }
-    return live
+    // Read last: a device attached during the census counts too.
+    return this.listSessions().some((session) => session.managed)
   }
 
   clear(): void {

@@ -77,6 +77,13 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps a web page at /home, but no folder in /home', () => {
+    const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
+    expect(redactLocalPaths(text)).toBe(text)
+    const folders = '/home/ada, /home/#ada, /home?next=/home/ada/x, file:///home'
+    expect(redactLocalPaths(folders)).toBe('~, ~, x, home')
+  })
+
   it('is stable when applied again', () => {
     const once = redactLocalPaths(
       '![a](/Users/ada/a.png) [b](~/b.md) <file:///tmp/c.txt> /home/ada/d.log `C:\\Users\\ada\\e.csv`'
@@ -225,6 +232,37 @@ describe('redactLocalPaths with spaced folders in bare prose', () => {
     [String.raw`at D:\User Profiles\ada\x.txt`, 'at x.txt'],
     [String.raw`at D:\User Profiles\Ada Lovelace\x.txt`, 'at x.txt']
   ])('drops the folders and keeps the words around them %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
+})
+
+describe('redactLocalPaths before Chinese and Japanese text', () => {
+  it.each([
+    [
+      '改了 /Users/ada/app/a.ts、/Users/ada/app/b.ts、/Users/ada/app/c.ts 三个文件',
+      '改了 a.ts、b.ts、c.ts 三个文件'
+    ],
+    ['代码在 /Users/ada/app，登录/注册没过', '代码在 app，登录/注册没过'],
+    ['レポートは（/tmp/run/report.md）承認/却下', 'レポートは（report.md）承認/却下'],
+    ['请看/Users/ada/out/a.ts:12里的登录/注册', '请看a.ts:12里的登录/注册'],
+    [String.raw`C:\Users\ada\a.md、\\wsl$\Ubuntu\home\ada\b.md，登录/注册`, 'a.md、b.md，登录/注册']
+  ])('keeps the words after a path %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    ['/Users/李四，ada/x.md', 'x.md'],
+    ['/Volumes/Mac/Users/李四，ada/x.md', 'x.md'],
+    ['/tmp/a.b，c/Users/ada/x.md', 'x.md'],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada Lovelace/x.md`, 'x.md'],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada (Lovelace)/x.md`, 'x.md'],
+    ['/Users/ada/报告（终稿）/x.md', 'x.md'],
+    ['`/Users/ada/v1.0，终稿/x.md`', '`x.md`'],
+    ['`cat /Users/ada/客户，机密/计划/x.md`', '`cat x.md`'],
+    ['"/Users/ada/a.md、/Users/ada/客户，机密/x.md"', '"a.md、x.md"'],
+    [String.raw`"C:\Users\ada\notes.md中文\private\x.txt"`, '"x.txt"']
+  ])('still hides account names and folders that hold such punctuation %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
   })
 })

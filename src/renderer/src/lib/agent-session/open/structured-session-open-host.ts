@@ -5,9 +5,9 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { StructuredSessionOpenSource } from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/execution-host/execution-host'
+import type { StructuredSessionOpenSource } from '#shared/agent-session/view/open-structured-agent-session'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The host an open targets, so its same-id workspace is selected, never a twin on another host. */
 export function openingPairedHostId(

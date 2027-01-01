@@ -1,9 +1,9 @@
 import type { AppState } from '../../../types'
 import { structuredTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { AgentStatusStoreDraftTable } from '../../../../../../shared/agent-status/store/agent-status-store-table'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { AgentStatusStoreDraftTable } from '#shared/agent-status/store/agent-status-store-table'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { readTabMapChanges } from '../../../record-transitions/keyed-record-change-reads'
 import { collectOwnKeys } from './agent-status-projection-key-diff'
 

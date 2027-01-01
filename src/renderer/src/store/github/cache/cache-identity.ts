@@ -1,13 +1,13 @@
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { githubProjectIdentityKey } from '../../../../../shared/github/projects/project-identity'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { GetProjectViewTableArgs } from '../../../../../shared/github/projects/project-request-types'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { githubProjectIdentityKey } from '#shared/github/projects/project-identity'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { GetProjectViewTableArgs } from '#shared/github/projects/project-request-types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -15,15 +15,15 @@ import {
   normalizeExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   composeRepoCacheKey,
   getGitHubRepoCacheKey,
   repoCacheKeyHostId,
   type RuntimeFocusSettings
-} from '../../../../../shared/github/cache/github-cache-key'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/github/cache/github-cache-key'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { CacheEntry } from './cache-model'
 
 function queryOverrideKeyPart(queryOverride: string | undefined): string {
@@ -109,16 +109,25 @@ export function issueCacheSuffix(
     : String(issueNumber)
 }
 
-export function issueCacheKey(
-  repoPath: string,
-  repoId: string | undefined,
-  issueNumber: number | string,
-  settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null,
-  connectionId?: string | null,
-  executionHostId?: string | null,
+export function issueCacheKey({
+  repoPath,
+  repoId,
+  issueNumber,
+  settings,
+  connectionId,
+  executionHostId,
   hasRepoOwner = false,
+  ownerRepo
+}: {
+  repoPath: string
+  repoId: string | undefined
+  issueNumber: number | string
+  settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
+  connectionId?: string | null
+  executionHostId?: string | null
+  hasRepoOwner?: boolean
   ownerRepo?: GitHubOwnerRepo
-): string {
+}): string {
   return getGitHubRepoCacheKey(
     repoPath,
     repoId,
@@ -130,16 +139,25 @@ export function issueCacheKey(
   )
 }
 
-export function sourceScopedRepoCacheKey(
-  repoPath: string,
-  repoId: string | undefined,
-  suffix: string,
-  settings?: RuntimeFocusSettings,
-  connectionId?: string | null,
-  executionHostId?: string | null,
-  sourceContext?: TaskSourceContext | null,
+export function sourceScopedRepoCacheKey({
+  repoPath,
+  repoId,
+  suffix,
+  settings,
+  connectionId,
+  executionHostId,
+  sourceContext,
   hasRepoOwner = false
-): string {
+}: {
+  repoPath: string
+  repoId: string | undefined
+  suffix: string
+  settings?: RuntimeFocusSettings
+  connectionId?: string | null
+  executionHostId?: string | null
+  sourceContext?: TaskSourceContext | null
+  hasRepoOwner?: boolean
+}): string {
   if (sourceContext?.provider === 'github') {
     return composeRepoCacheKey(getTaskSourceCacheScope(sourceContext), repoId ?? repoPath, suffix)
   }

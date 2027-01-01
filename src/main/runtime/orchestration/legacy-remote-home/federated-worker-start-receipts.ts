@@ -23,7 +23,8 @@ export function isKnownRemoteStartFailure(code: string): boolean {
     'worktree_not_found_on_server',
     'terminal_worktree_mismatch',
     'terminal_busy',
-    'capability_unsupported'
+    'capability_unsupported',
+    'runtime_compat_block'
   ].includes(code)
 }
 

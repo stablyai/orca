@@ -1,12 +1,13 @@
 // Hands a closed, deleted, or replaced bot side chat's active Runs and waits back to Home Chat.
 import { randomUUID } from 'node:crypto'
-import type { Bot } from '../../../shared/bot-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import { botHome, botHomeOfSession, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+} from '#shared/agent-session/identity/orca-session-address'
+import { botHome, botHomeOfSession, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -74,7 +75,7 @@ export function prepareClosingBotSideChatHandover(
     return null
   }
   const rec = host.deps.store.getConversation(sessionId)
-  if (isBotBackgroundRun(rt.lookAround, rec ?? { sessionId })) {
+  if (isBotBackgroundRun(rt.parts.bots.lookAround, rec ?? { sessionId })) {
     return null
   }
   const opts = {
@@ -93,7 +94,7 @@ export function prepareClosingBotSideChatHandover(
 
 async function retargetAutos(
   rt: OrcaRuntimeService,
-  autos: ReturnType<NonNullable<OrcaRuntimeService['listAutomations']>>,
+  autos: readonly Automation[],
   homeOf: BotHomeOf
 ) {
   const targets = autos.filter((a) => Boolean(a.bot?.chat))
@@ -102,27 +103,15 @@ async function retargetAutos(
   }
   const home = homeOf === 'owner' ? undefined : homeOf.accountId
   const clearBotChat = home ? ({ home } as const) : true
-  if (rt.updateAutomations) {
-    const results = await rt
-      .updateAutomations(targets.map((a) => ({ id: a.id, updates: { clearBotChat } })))
-      .catch((e: unknown) => {
-        console.warn('[bots] retarget batch failed', e)
-        return []
-      })
-    for (const r of results) {
-      if ('error' in r) {
-        console.warn('[bots] retarget failed', r.id, r.error)
-      }
-    }
-    return
-  }
-  for (const a of targets) {
-    if (a.bot?.chat && rt.updateAutomation) {
-      const { chat: _drop, ...rest } = a.bot
-      const bot = !rest.home && home ? { ...rest, home } : rest
-      await rt
-        .updateAutomation(a.id, { bot })
-        .catch((e: unknown) => console.warn('[bots] retarget failed', a.id, e))
+  const results = await rt.parts.commands.automations
+    .updateMany(targets.map((a) => ({ id: a.id, updates: { clearBotChat } })))
+    .catch((e: unknown) => {
+      console.warn('[bots] retarget batch failed', e)
+      return []
+    })
+  for (const r of results) {
+    if ('error' in r) {
+      console.warn('[bots] retarget failed', r.id, r.error)
     }
   }
 }
@@ -165,17 +154,15 @@ export async function handOverBotChatToHome(
           .length > 0
       )
     }
-    const autosOf = () => sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)
+    const autosOf = () =>
+      sideChatBoundAutomations(rt.parts.commands.automations.list(), bot.id, matchIds)
     const isHome = !isRep && reason !== 'deleted' && botHomeOfSession(bot, chatId, rootOf) !== null
     let resolvedHome: BotHomeOf | undefined = input.homeOf
     const resolveHomeOf = (): BotHomeOf => {
       if (resolvedHome !== undefined) {
         return resolvedHome
       }
-      resolvedHome =
-        bot.shares?.length && 'listAutomationRuns' in rt && 'showAutomation' in rt
-          ? botHomeOfChat(rt, bot, chatId)
-          : 'owner'
+      resolvedHome = bot.shares?.length ? botHomeOfChat(rt, bot, chatId) : 'owner'
       return resolvedHome
     }
     let target = toOrcaId(tgt)
@@ -192,7 +179,9 @@ export async function handOverBotChatToHome(
       questions = readSideChatOpenQuestions(db, fromIds)
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
-      const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
+      const store = !isRep
+        ? await rt.parts.bots.botItems?.existingStore?.().catch(() => null)
+        : null
       const chatIds = [...matchIds]
       const listed = await store?.openInChats(bot.id, chatIds, LIMIT).catch(() => null)
       if (suppressed.has(bot.id)) {

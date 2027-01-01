@@ -1,16 +1,13 @@
 // Who acts from an Items panel, the owner or a teammate on a shared agent with the same powers, and
 // their own seen mark: one place for every bots.items.owner.* method.
-import { botItemEventId, parseBotItemEventId } from '../../../../../../shared/bots/items/bot-items'
-import type { BotChatPerson } from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
-import {
-  BOT_TEAMMATE_FALLBACK_NAME,
-  botShareGivenName
-} from '../../../../../../shared/bots/chats/bot-home-of'
-import type { Bot } from '../../../../../../shared/bot-types'
+import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
+import type { BotChatPerson } from '#shared/bots/chat-tree/bot-chat-tree'
+import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '#shared/bots/chats/bot-home-of'
+import type { Bot } from '#shared/bot-types'
 import {
   sameBotItemActivityMarks,
   type BotItemActivityMark
-} from '../../../../../../shared/bots/items/bot-item-activity-marks'
+} from '#shared/bots/items/bot-item-activity-marks'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../../../bots/items/bot-item-author'
 import type { BotItemOwnerActor } from '../../../../../bots/items/bot-items-input'
@@ -32,7 +29,7 @@ function pairedPersonOf(context: RpcContext): BotChatPerson | null {
   if (!claim?.id) {
     return null
   }
-  const hostAccountId = context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+  const hostAccountId = context.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null
   if (hostAccountId && claim.id === hostAccountId) {
     return null
   }
@@ -142,7 +139,9 @@ export async function itemsClearToOf(
   if (at === null) {
     throw new BotItemError('invalid_argument', 'clearedThrough takes an event id such as e41.')
   }
-  return at > 0 ? Math.min(at, await context.runtime.botItems.store().latestEventId(botId)) : 0
+  return at > 0
+    ? Math.min(at, await context.runtime.parts.bots.botItems.store().latestEventId(botId))
+    : 0
 }
 
 /**

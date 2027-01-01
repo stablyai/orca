@@ -1,7 +1,7 @@
 import type {
   OrcaManagedPolicy,
   OrcaManagedPolicyLoadState
-} from '../../../shared/orca-profiles/orca-managed-policy'
+} from '#shared/orca-profiles/orca-managed-policy'
 import { loadManagedPolicy } from './managed-policy-reader'
 
 let currentState: OrcaManagedPolicyLoadState = { status: 'none' }

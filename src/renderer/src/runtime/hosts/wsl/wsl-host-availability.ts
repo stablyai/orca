@@ -2,8 +2,8 @@ import {
   selectWslHostEnvironmentUnavailableReason,
   type WslHostUnavailableReason
 } from './wsl-host-connect-gate'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   workspaceOwnerHostId,
   workspaceRowOwnerKeys
@@ -24,7 +24,7 @@ const availabilityKeys = [
   'settings'
 ] as const
 
-export function selectWslHostUnavailableReason(
+function selectWslHostUnavailableReason(
   state: Pick<AppState, (typeof availabilityKeys)[number]>,
   worktreeId: string | null | undefined
 ): WslHostUnavailableReason | null {

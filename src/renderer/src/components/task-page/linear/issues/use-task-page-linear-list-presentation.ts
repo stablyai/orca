@@ -4,8 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { LinearDisplayProperty } from '../../../../../../shared/linear/issue-view-resume-state'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearDisplayProperty } from '#shared/linear/issue-view-resume-state'
 
 export function useTaskPageLinearListPresentation(
   groups: Pick<TaskPageGroups, 'linearView' | 'linearTeamPicker' | 'linearListPage'>
@@ -99,26 +99,25 @@ export type LinearIssueListRow =
       issue: LinearIssue
     }
 
-export function getLinearIssueGridTemplate(
-  visibleProperties: ReadonlySet<LinearDisplayProperty>
-): string {
-  const columns = ['96px', 'minmax(240px,1.55fr)']
+function getLinearIssueGridTemplate(visibleProperties: ReadonlySet<LinearDisplayProperty>): string {
+  const columns = ['88px', 'minmax(240px,1.55fr)']
   if (visibleProperties.has('labels')) {
-    columns.push('minmax(168px,0.9fr)')
+    columns.push('minmax(132px,0.9fr)')
   }
   if (visibleProperties.has('team')) {
-    columns.push('minmax(172px,0.9fr)')
+    // Why: without Labels, Team makes up for the wider fixed columns so the table still fits.
+    columns.push(visibleProperties.has('labels') ? 'minmax(172px,0.9fr)' : 'minmax(136px,0.9fr)')
   }
   if (visibleProperties.has('state')) {
     columns.push('138px')
   }
   if (visibleProperties.has('assignee')) {
-    columns.push('64px')
+    columns.push('80px')
   }
   if (visibleProperties.has('updated')) {
-    columns.push('104px')
+    columns.push('96px')
   }
-  // Why: Worktrees is icon-only (open vs start); keep it narrow so issue title keeps the room.
-  columns.push('64px')
+  // Why: Workspaces is icon-only (open vs start); only its title needs this much.
+  columns.push('100px')
   return columns.join(' ')
 }

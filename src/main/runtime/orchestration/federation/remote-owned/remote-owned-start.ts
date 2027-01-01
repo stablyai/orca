@@ -39,6 +39,7 @@ import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned
 import { serverSupports } from './remote-owned-capabilities'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resendLostStart } from './resend-lost-start'
+import { trackRemoteStartSend } from './remote-starts-being-sent'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
@@ -59,7 +60,7 @@ type StartContext = Pick<
   'runtime' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
 
-/** Whether the server runs the workers placed on it as its own; an older one keeps today's remote attachments. */
+/** Whether the server runs the workers placed on it as its own; with an older one, this Orca keeps them as remote attachments. */
 export async function serverOwnsPlacedWorkers(
   runtime: OrcaRuntimeService,
   server: OrchestrationWorkerServer
@@ -198,6 +199,8 @@ export async function startRemoteOwnedWorker(
   }
   let retryWarning = launch.warning
   let receipt: unknown
+  // Nothing awaits between the reservation and here, nor between the answer and its record below.
+  const sendEnded = trackRemoteStartSend(db, forward.key)
   try {
     const called = await callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
@@ -232,6 +235,8 @@ export async function startRemoteOwnedWorker(
       inServerTerms(error, { server: server.name, forward, neverSent }),
       server.name
     )
+  } finally {
+    sendEnded()
   }
   const started = StartedOnServer.safeParse(receipt)
   if (started.success) {

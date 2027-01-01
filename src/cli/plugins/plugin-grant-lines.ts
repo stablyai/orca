@@ -1,5 +1,5 @@
 /** The displayed part of `PluginApprovalGrants`; also what a host's `approval_required` data carries. */
-export type PluginGrantSummary = {
+type PluginGrantSummary = {
   execution: string
   executionDescription: string
   capabilities: { description: string }[]

@@ -30,7 +30,7 @@ const RepositoryIconEmojiPicker = lazyWithRetry(
 // Package and Box draw the same cube at this size; keep Box only for projects already using it.
 const VISUALLY_DUPLICATE_ICONS = new Set(['Box'])
 
-export function IconTile({
+function IconTile({
   label,
   selected = false,
   active = false,
@@ -120,9 +120,9 @@ export function LettersPanel({
     return picks
   }, [repo.displayName, taken])
 
-  const apply = (value: string): void => {
+  const apply = (value: string, keepDraft = true): void => {
     const text = sanitizeRepoMonogramText(value.toLocaleUpperCase())
-    setDraft(text ?? '')
+    setDraft(keepDraft ? (text ?? '') : null)
     if (text) {
       onSetIcon({ type: 'letters', text })
     }
@@ -152,7 +152,7 @@ export function LettersPanel({
               label={t('auto.components.repo.ProjectPeek.useLetters', 'Use “{{value0}}”', {
                 value0: suggestion
               })}
-              onClick={() => apply(suggestion)}
+              onClick={() => apply(suggestion, false)}
             >
               <RepoIconGlyph
                 repoIcon={{ type: 'letters', text: suggestion }}

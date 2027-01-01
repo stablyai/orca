@@ -1,5 +1,5 @@
-import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
-import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { readTerminalStreamFrameId } from '#shared/terminal/stream/terminal-stream-protocol'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import type { RpcRequest, RpcResponse } from '../core'
@@ -13,7 +13,7 @@ import {
   type RuntimeClientRelayAdmissionInput
 } from './runtime-client-relay-admission'
 
-export type RuntimeClientRelayDeps = {
+type RuntimeClientRelayDeps = {
   relay: MobileDesktopRelay | null
   clients: RelayedRuntimeClients
   methodPolicy: RuntimeClientRelayAdmissionInput['methodPolicy']

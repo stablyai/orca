@@ -1,7 +1,7 @@
 import type { WorktreePollerWindowVisibility } from '../base-directory/worktree-base-directory-poller'
 
 /** Holds focus, activity and reveal scans to the old 30 s cadence; inert without an interval. */
-export type OnDemandScanGate = {
+type OnDemandScanGate = {
   scanStarted: (timedOrForced: boolean) => void
   scannedRecently: () => boolean
   /** Remembers the first activity no scan has served yet. */

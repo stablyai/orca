@@ -1,13 +1,13 @@
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { RuntimeHostStatusSnapshot as Snap } from '../../shared/remote-runtime/host-status/runtime-host-status'
-import type { OrcadManagedDeployResult } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { RuntimeHostStatusSnapshot as Snap } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { OrcadManagedDeployResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   classifyManagedUpdateDeferral,
   REMOTE_OUTCOME_COUNTER_KEYS,
   REMOTE_OUTCOME_MAX_DAILY_COUNT as MAX_COUNT,
   type RemoteOutcomeCounterKey as Key,
   type RemoteOutcomeHostCounterKey as HostKey
-} from '../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import { isBeforeSharingResumed, resolveConsent } from './consent'
 

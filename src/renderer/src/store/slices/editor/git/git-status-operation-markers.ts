@@ -1,4 +1,4 @@
-import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import { omitWorktreeRecordKey as omitKey } from '../bounded-worktree-record'
 import type { EditorGitSlice } from '../types/editor-git-slice'
 

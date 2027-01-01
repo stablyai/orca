@@ -1,8 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { deleteNativeChatComposerDraftsWhere } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
 import ForgetSshWorkspaceDialog from './ForgetSshWorkspaceDialog'
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 
@@ -22,13 +23,21 @@ function unsavedFile(name: string): OpenFile {
 
 function dialogFixture(
   resolution: SshWorkspaceForgetResolution,
-  options: { status?: SshConnectionStatus; unsaved?: boolean; unsent?: boolean } = {}
+  options: {
+    status?: SshConnectionStatus
+    unsaved?: boolean
+    unsent?: boolean
+    distroGone?: boolean
+  } = {}
 ) {
   return defineFixture({
     width: 640,
     setup: () => {
       // Fixtures share a page, and drafts live outside the store it resets.
       deleteNativeChatComposerDraftsWhere(() => true)
+      useWslBridgeDistroRegistry.setState({
+        registry: options.distroGone ? { registered: new Set(['debian']), wsl1: new Set() } : null
+      })
       if (options.unsent) {
         updateNativeChatComposerDraft(
           'agent-session:chat-1',
@@ -79,4 +88,9 @@ export const removedHost = dialogFixture({ kind: 'ghost', targetId: 'devbox-old'
 export const wslOfflineLosesTexts = dialogFixture(
   { kind: 'wsl-offline', distro: 'Ubuntu', executionHostId: 'local' },
   { unsaved: true, unsent: true }
+)
+
+export const wslOfflineDistroGone = dialogFixture(
+  { kind: 'wsl-offline', distro: 'Ubuntu', executionHostId: 'local' },
+  { distroGone: true }
 )

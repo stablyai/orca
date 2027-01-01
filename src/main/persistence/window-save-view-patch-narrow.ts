@@ -19,7 +19,7 @@ import type {
 } from '#shared/workspace-session/workspace-session-state-types'
 import { narrowWindowViewRecordFromLoaded } from './window-save-view-narrow'
 
-export type NarrowedPatchWindowViewRecord = {
+type NarrowedPatchWindowViewRecord = {
   record: WindowViewRecord
   /** True when narrowing succeeded (so `record` is a narrowed subset of the incoming record). */
   narrowed: boolean

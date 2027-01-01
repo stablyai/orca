@@ -16,7 +16,7 @@ import {
 } from './AgentChoiceOptionField'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { modelPickerSections } from '../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { useLegacyModelsExpanded } from '../use-legacy-models-expanded'
 
 const LEGACY_TOGGLE = '__legacy__'

@@ -1,4 +1,4 @@
-import type { LinearProjectSummary } from '../../../../../shared/linear/project-types'
+import type { LinearProjectSummary } from '#shared/linear/project-types'
 import { readThroughLinearCache } from './linear-cache-read-through'
 import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { linearListCustomViewProjects } from '@/runtime/linear/runtime-linear-project-client'

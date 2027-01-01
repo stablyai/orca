@@ -9,7 +9,7 @@ import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structu
 import { readCodexErrorInfo, readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
-import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { agentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
 
 function isCodexCompactionComplete(method: string, params: unknown): boolean {
   return (

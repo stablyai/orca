@@ -20,7 +20,7 @@ import {
 } from '../filesystem/skill-install-filesystem'
 import { createNativeSkillSlotAlias } from '../filesystem/skill-native-alias'
 
-export type BundledSkillPathStat = { kind: SkillFilesystemEntryKind; mtimeMs: number | null }
+type BundledSkillPathStat = { kind: SkillFilesystemEntryKind; mtimeMs: number | null }
 
 /** Host adapter for native/WSL/remote disks. Missing reads do not throw; failed writes do. */
 export type BundledSkillFilesystem = {
