@@ -327,7 +327,15 @@ export function createBackendCoreIpcForwarder(
         throw new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE)
       }
       // Only a provision posted to the core may have allocated provider resources.
-      throw channel === 'ephemeralVm:provision' && !dispatch.sent ? error : coreIpcError(error)
+      if (
+        channel === 'ephemeralVm:provision' &&
+        !dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error)
+      ) {
+        return { ok: false, error: error.message, stderr: '', stdout: '' }
+      }
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)

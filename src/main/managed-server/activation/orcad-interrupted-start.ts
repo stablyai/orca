@@ -5,7 +5,7 @@ import {
   parseOrcadSlotProcess,
   stopNeverReadyOrcadCommand,
   type OrcadSlotProcess
-} from '../install/orcad-never-ready-process'
+} from '../install/launch/orcad-never-ready-process'
 import {
   parseOrcadStopOutcome,
   type OrcadStopOutcome
@@ -14,7 +14,7 @@ import {
   ORCAD_READINESS_WAIT_MAX_SECONDS,
   orcadLaunchExitedDuringWait,
   parseOrcadReadinessWaitOutput
-} from '../install/orcad-remote-readiness-wait'
+} from '../install/launch/orcad-remote-readiness-wait'
 import { execOrcadRemote, runOrcadReadinessWait } from '../install/orcad-remote-runtime-control'
 import type { OrcadSlotOptions } from './orcad-recovery-slot'
 import { ORCAD_SLOT_STOP_WAIT_SECONDS } from './orcad-slot-stop'

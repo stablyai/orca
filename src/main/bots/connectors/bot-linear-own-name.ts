@@ -3,7 +3,6 @@
 import type * as z from 'zod'
 import { botLinearWorkspaces, type Bot, type BotLinearLink } from '#shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
-import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
@@ -18,6 +17,7 @@ import type { LinearErrorCode } from '#shared/linear/agent-access'
 import type { LinearWorkspaceCandidate } from '#shared/linear/agent-result-types'
 import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
 import { UNREADABLE_ANSWER } from '../../connector-cloud/connector-cloud-request'
+import { missesFirstAnswer } from '../../connector-cloud/connector-first-answer'
 import { postWithRetries } from '../../connector-cloud/connector-replies'
 import { chatPaneKey } from '../../external-conversations/external-conversation-chat'
 import { readLinearSignIn } from '../../linear/accounts/linear-sign-in'
@@ -61,9 +61,6 @@ type Caller = {
 /** `urlKey`: linear.app/<urlKey>, as an issue's link names it. */
 type NamedWorkspace = { workspaceId?: string | null; urlKey?: string | null }
 
-// A computer that just started hears from the cloud within a few seconds.
-const FIRST_ANSWER_WAIT_MS = 5_000
-const ASK_AGAIN_MS = 200
 // The command line waits 75 seconds for a change, so the answer on how to go on must come before. One end
 // for all a command does: reading, waiting, renewing the sign-in and changing.
 const COMMAND_MS = 65_000
@@ -123,21 +120,12 @@ export async function botOwnNameIsOnFor(context: Context): Promise<Caller | null
   if (!caller) {
     return null
   }
-  if (isOn() === undefined) {
-    // Before the cloud's first answer a team's bot waits, so that it never takes its owner's sign-in.
-    if (!caller.onTeam || !cloud || cloud.isIdle() || orcaCloudNeedsSignIn(cloud.status())) {
-      return null
-    }
-    const until = Date.now() + FIRST_ANSWER_WAIT_MS
-    while (isOn() === undefined && Date.now() < until && !context.signal?.aborted) {
-      await delayUnlessAborted(ASK_AGAIN_MS, context.signal ?? new AbortController().signal)
-    }
-    if (isOn() === undefined) {
-      throw linearError(
-        'linear_network_error',
-        `${caller.bot.name} can't reach Linear yet, as Orca Cloud hasn't answered. Try again in a moment.`
-      )
-    }
+  // A team's bot waits here, so that it never takes its owner's sign-in before the cloud has answered.
+  if (caller.onTeam && cloud && (await missesFirstAnswer(cloud, context.signal))) {
+    throw linearError(
+      'linear_network_error',
+      `${caller.bot.name} can't reach Linear yet, as Orca Cloud hasn't answered. Try again in a moment.`
+    )
   }
   if (!isOn()) {
     return null
