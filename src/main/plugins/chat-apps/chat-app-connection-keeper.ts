@@ -1,4 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { botPluginAccounts, type Bot, type BotPluginAccount } from '#shared/bot-types'
 import type {
   ConnectorPluginAccount,
@@ -274,14 +279,17 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     if (!row) {
       return []
     }
-    const wanted = text.trim().toLowerCase()
+    const query = text.trim()
+    const wanted = toComposedSearchQuery(foldSearchText(query))
     const met = (await this.deps.inbox.people(id)).filter((person) =>
-      [person.name, person.handle, person.id].some((part) => part?.toLowerCase().includes(wanted))
+      [person.name, person.handle, person.id].some(
+        (part) => part !== undefined && includesComposedSearchText(foldSearchText(part), wanted)
+      )
     )
     const app = this.connection(row.account)
     const said =
-      wanted && app?.can.includes('find')
-        ? await app.find({ text: text.trim(), want: 'people' }, AbortSignal.timeout(SEARCH_MS))
+      query && app?.can.includes('find')
+        ? await app.find({ text: query, want: 'people' }, AbortSignal.timeout(SEARCH_MS))
         : null
     const found = said?.kind === 'done' ? (said.people ?? []) : []
     const known = new Set([row.me?.id, ...met.map((person) => person.id)])

@@ -1,4 +1,8 @@
 // Candidate people directory for Telegram "Who can ask" lookup from local state and group admins.
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import type {
   ConnectorTelegramPeopleResult,
   ConnectorTelegramPerson
@@ -36,14 +40,14 @@ export async function listTelegramCandidatePeople(
   if (ownerId) {
     byId.delete(ownerId)
   }
-  const q = foldSearchText(query.trim())
+  const q = toComposedSearchQuery(foldSearchText(query.trim()))
   return {
     people: [...byId.values()].filter(
       (p) =>
-        !q ||
-        foldSearchText(p.name).includes(q) ||
-        (p.username ? foldSearchText(p.username).includes(q) : false) ||
-        foldSearchText(p.userId).includes(q)
+        !q.lower ||
+        includesComposedSearchText(foldSearchText(p.name), q) ||
+        (p.username && includesComposedSearchText(foldSearchText(p.username), q)) ||
+        includesComposedSearchText(foldSearchText(p.userId), q)
     )
   }
 }
