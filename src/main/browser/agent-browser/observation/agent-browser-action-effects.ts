@@ -1,5 +1,5 @@
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { setTimeout as delay } from 'node:timers/promises'
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
@@ -109,6 +109,8 @@ export async function runWithActionEffects<T>(
       if (!start.pendingNavigation) {
         // A pending confirm refuses snapshots; the first reading is then the whole page.
         await host.snapshotDelta().catch(() => undefined)
+        // A closing page ends that read inside its teardown: not yet `isDestroyed()`, but navigating it kills the app.
+        await nextTurn()
       }
       host.admit(guest.id)
     }

@@ -13,11 +13,15 @@ export const BOT_PANEL_STICKY_HEADER_CLEARANCE = '[&_*]:scroll-mt-[74px]'
 /** Clearance when the 28 px search bar and its 14 px gap sit below the header row. */
 export const BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE = '[&_*]:scroll-mt-[116px]'
 
-export function revealFocusBelowBotPanelHeader(control: HTMLElement, row = control): void {
+export function isUnderBotPanelHeader(row: HTMLElement): boolean {
   const header = row
     .closest('[data-bot-home-panel]')
     ?.querySelector(':scope > [data-bot-panel-sticky-header]')
-  if (header && row.getBoundingClientRect().top < header.getBoundingClientRect().bottom) {
+  return Boolean(header && row.getBoundingClientRect().top < header.getBoundingClientRect().bottom)
+}
+
+export function revealFocusBelowBotPanelHeader(control: HTMLElement, row = control): void {
+  if (isUnderBotPanelHeader(row)) {
     control.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 }

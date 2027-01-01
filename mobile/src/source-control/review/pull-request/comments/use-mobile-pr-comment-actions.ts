@@ -103,7 +103,9 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     queries
   } = input
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
-  const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
+  const [errors, setErrors] = useState<
+    ReadonlyMap<string | null, string | { kind: 'actionFailed' }>
+  >(() => new Map())
   const [postedIds, setPostedIds] = useState<readonly number[]>([])
   // Guard against overlapping fires of the same key (double-tap before the write settles).
   const inFlightRef = useRef<Set<string>>(new Set())
@@ -112,7 +114,11 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const ready = client !== null && connState === 'connected' && !blockedOffline
   const target = useMemo(() => prCommentTarget(queries), [queries])
   const draftKey = usePrCommentDraftKey(input)
-  const { pendingPosts, showPending } = usePendingPrPosts(draftKey(null))
+  // A branch switch changes the PR under this hook, so busy and error state name the PR written to.
+  const pr = draftKey(null)
+  const onPr = useCallback((key: string) => JSON.stringify([pr, key]), [pr])
+  const error = errors.get(pr) ?? null
+  const { pendingPosts, showPending } = usePendingPrPosts(pr)
 
   const setBusy = useCallback((key: string, busy: boolean) => {
     setBusyKeys((prev) => {
@@ -126,14 +132,26 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     })
   }, [])
 
+  const clearError = useCallback(() => {
+    setErrors((prev) => {
+      if (!prev.has(pr)) {
+        return prev
+      }
+      const next = new Map(prev)
+      next.delete(pr)
+      return next
+    })
+  }, [pr])
+
   const run = useCallback(
     async (key: string, change: PrCommentWrite): Promise<boolean> => {
-      if (!ready || inFlightRef.current.has(key)) {
+      const held = onPr(key)
+      if (!ready || inFlightRef.current.has(held)) {
         return false
       }
-      inFlightRef.current.add(key)
-      setBusy(key, true)
-      setError(null)
+      inFlightRef.current.add(held)
+      setBusy(held, true)
+      clearError()
       triggerSelection()
       const pending = showPending(change)
       try {
@@ -169,17 +187,22 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
         pending?.end()
         // Contain refusals as false with feedback; callers rely on the boolean contract.
         triggerError()
-        setError(err instanceof Error ? err.message : { kind: 'actionFailed' })
+        setErrors((prev) =>
+          new Map(prev).set(pr, err instanceof Error ? err.message : { kind: 'actionFailed' })
+        )
         return false
       } finally {
         forgetPrCommentWrite(target, change)
-        inFlightRef.current.delete(key)
-        setBusy(key, false)
+        inFlightRef.current.delete(held)
+        setBusy(held, false)
       }
     },
     [
+      clearError,
       gitlabProject,
       mutate,
+      onPr,
+      pr,
       prNumber,
       prRepo,
       provider,
@@ -245,20 +268,20 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   )
 
   const isReplyBusy = useCallback(
-    (commentId: number) => busyKeys.has(replyKey(commentId)),
-    [busyKeys]
+    (commentId: number) => busyKeys.has(onPr(replyKey(commentId))),
+    [busyKeys, onPr]
   )
   const isResolveBusy = useCallback(
-    (threadId: string) => busyKeys.has(resolveKey(threadId)),
-    [busyKeys]
+    (threadId: string) => busyKeys.has(onPr(resolveKey(threadId))),
+    [busyKeys, onPr]
   )
   const isEditBusy = useCallback(
-    (commentId: number) => busyKeys.has(editKey(commentId)),
-    [busyKeys]
+    (commentId: number) => busyKeys.has(onPr(editKey(commentId))),
+    [busyKeys, onPr]
   )
   const isDeleteBusy = useCallback(
-    (commentId: number) => busyKeys.has(deleteKey(commentId)),
-    [busyKeys]
+    (commentId: number) => busyKeys.has(onPr(deleteKey(commentId))),
+    [busyKeys, onPr]
   )
   // The object returned below is new on every render, so rows take this one.
   const threadActions = useMemo(
@@ -297,8 +320,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       typeof error === 'string' || error === null
         ? error
         : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
-    clearError: useCallback(() => setError(null), []),
-    isRootBusy: busyKeys.has(ROOT_KEY),
+    clearError,
+    isRootBusy: busyKeys.has(onPr(ROOT_KEY)),
     /** The person's own new comments and replies, oldest first. */
     postedIds,
     pendingPosts,

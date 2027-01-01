@@ -180,7 +180,17 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.abap': 'abap',
   '.prisma': 'prisma',
   '.csv': 'csv',
-  '.tsv': 'tsv'
+  '.tsv': 'tsv',
+  // Ignore files with # comments, shown like .gitignore; also web.dockerignore and the like.
+  '.dockerignore': 'ini',
+  '.containerignore': 'ini',
+  '.npmignore': 'ini',
+  '.prettierignore': 'ini',
+  '.eslintignore': 'ini',
+  '.stylelintignore': 'ini',
+  '.helmignore': 'ini',
+  '.gcloudignore': 'ini',
+  '.vscodeignore': 'ini'
 }
 
 const FILENAME_TO_LANGUAGE: Record<string, string> = {
@@ -296,12 +306,8 @@ export function detectLanguage(filePath: string, content?: string): string {
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerFilename.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
-    // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
-    (/^(docker|container)file\./.test(lowerFilename) &&
-    ext !== '.dockerignore' &&
-    ext !== '.containerignore'
-      ? 'dockerfile'
-      : undefined) ??
+    // Build variants like Dockerfile.dev.
+    (/^(docker|container)file\./.test(lowerFilename) ? 'dockerfile' : undefined) ??
     (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names and dotfiles like .pre-commit use the shebang; unmapped extensions like .txt stay plaintext.
   if (language === 'plaintext' && (ext === '' || ext === lowerFilename) && content !== undefined) {

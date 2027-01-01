@@ -15,11 +15,10 @@ import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
-  let activePortScanRefreshes = 0
   return {
     workspacePortScan: null,
     workspacePortScansByKey: {},
-    workspacePortScanRefreshing: false,
+    workspacePortScanRefreshCountsByKey: {},
     setWorkspacePortScan: (scan) =>
       set((state) => {
         if (!scan) {
@@ -85,16 +84,15 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
               : state.workspacePortScan
         }
       }),
-    // Preserve root identity so no-op writes do not notify every store subscriber.
-    setWorkspacePortScanRefreshing: (refreshing) => {
-      activePortScanRefreshes = Math.max(0, activePortScanRefreshes + (refreshing ? 1 : -1))
-      const anyRefreshing = activePortScanRefreshes > 0
-      set((state) =>
-        state.workspacePortScanRefreshing === anyRefreshing
-          ? state
-          : { workspacePortScanRefreshing: anyRefreshing }
-      )
-    },
+    setWorkspacePortScanRefreshing: (scanKey, refreshing) =>
+      set((state) => {
+        const { [scanKey]: count = 0, ...otherCounts } = state.workspacePortScanRefreshCountsByKey
+        const nextCount = count + (refreshing ? 1 : -1)
+        return {
+          workspacePortScanRefreshCountsByKey:
+            nextCount > 0 ? { ...otherCounts, [scanKey]: nextCount } : otherCounts
+        }
+      }),
 
     // Why: default true so enabling experimentalPet shows the pet immediately (persisted; "Hide pet" flips it false).
     petVisible: true,

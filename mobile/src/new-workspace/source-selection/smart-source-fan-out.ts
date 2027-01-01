@@ -111,7 +111,7 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   }
   const [github, gitlab, linear, jira, branches] = await Promise.allSettled([
     tasks.github ?? Promise.resolve<GitHubWorkItem[]>([]),
-    tasks.gitlab ?? Promise.resolve<GitLabWorkItem[]>([]),
+    tasks.gitlab ?? Promise.resolve({ items: [], error: null }),
     tasks.linear ?? Promise.resolve<LinearIssue[]>([]),
     tasks.jira ?? Promise.resolve<JiraIssue[]>([]),
     tasks.branches ?? Promise.resolve<BaseRefSearchResult[]>([])
@@ -138,6 +138,8 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   }
   if (gitlab.status === 'rejected') {
     fail(gitlab.reason)
+  } else if (gitlab.value.error) {
+    fail(gitlab.value.error)
   }
   if (linear.status === 'rejected') {
     fail(new Error(mobileLinearIssueReadFailure(linear.reason)))
@@ -152,7 +154,7 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   return {
     ...EMPTY,
     githubItems: github.status === 'fulfilled' ? github.value : [],
-    gitlabItems: gitlab.status === 'fulfilled' ? gitlab.value : [],
+    gitlabItems: gitlab.status === 'fulfilled' ? gitlab.value.items : [],
     linearIssues: linear.status === 'fulfilled' ? linear.value : [],
     jiraIssues: jira.status === 'fulfilled' ? jira.value : [],
     branches: branches.status === 'fulfilled' ? branches.value : [],
