@@ -1,5 +1,6 @@
 import {
   fileIdentity,
+  snapshotFields,
   PARTIAL_FILE_CURSOR,
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
@@ -27,7 +28,13 @@ export type SessionSearchFileCursor = {
   byte_offset: number
 }
 
-type FileRow = SessionSearchFileCursor & {
+type FileRow = {
+  byte_offset: number
+  state: string
+  failCount: number
+  failedMtimeMs: number | null
+  sessionRowId: number | null
+  prefixHash: string | null
   dev: number | null
   ino: number | null
   mtime_ms: number
@@ -69,7 +76,9 @@ export class SessionSearchFileRecords {
     this.indexedFileStmt ??= this.db.prepare(
       // REAL recovers the original numeric stat IDs, including existing oversized INTEGER rows.
       `SELECT CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino,
-              byte_offset, mtime_ms, size_bytes, session_row_id FROM files WHERE path = ?`
+              byte_offset, mtime_ms, size_bytes, session_row_id AS sessionRowId, state,
+              fail_count AS failCount, failed_mtime_ms AS failedMtimeMs, prefix_hash AS prefixHash
+       FROM files WHERE path = ?`
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The files schema defines FileRow; REAL casts return numeric IDs or null.
     const row = this.indexedFileStmt.get(path) as FileRow | undefined
@@ -88,7 +97,8 @@ export class SessionSearchFileRecords {
     return {
       byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : row.byte_offset,
       mtimeMs: row.mtime_ms,
-      sizeBytes: row.size_bytes
+      sizeBytes: row.size_bytes,
+      ...(row.size_bytes === null ? snapshotFields(row) : {})
     }
   }
 

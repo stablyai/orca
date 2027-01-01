@@ -65,9 +65,10 @@ async function readOpenCodeSqliteCandidate(
     messages.markIncomplete?.()
     return result.session
   }
-  for (const message of result.messages) {
+  const offset = messages.startSnapshot?.(result.messages) ?? 0
+  for (let i = offset; i < result.messages.length; i++) {
     throwIfAiVaultScanCancelled(signal)
-    messages.push(message)
+    messages.push(result.messages[i]!)
     await waitForAiVaultScan(messages.drain?.() ?? Promise.resolve(), signal)
   }
   throwIfAiVaultScanCancelled(signal)
