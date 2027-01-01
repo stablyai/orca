@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   sourceControlScopeRuntimeEnvironmentId,
@@ -33,6 +34,7 @@ export function sourceControlFileOpenActions({
 }: SourceControlRouting): {
   openInOrcaBrowser: (worktreeId: string, filePath: string) => void
   openMarkdownPreviewFile: (worktreeId: string, filePath: string, relativePath: string) => void
+  openFileInEditor: (worktreeId: string, filePath: string, relativePath: string) => void
 } {
   return {
     openInOrcaBrowser: (worktreeId, filePath) => {
@@ -59,6 +61,23 @@ export function sourceControlFileOpenActions({
               ? runtimeEnvironmentId
               : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
           language: 'markdown'
+        },
+        placementWorkspaceId ? { placementWorkspaceId } : undefined
+      )
+    },
+    openFileInEditor: (worktreeId, filePath, relativePath) => {
+      const state = useAppStore.getState()
+      void state.openFile(
+        {
+          filePath,
+          relativePath,
+          worktreeId,
+          runtimeEnvironmentId:
+            runtimeEnvironmentId !== undefined
+              ? runtimeEnvironmentId
+              : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+          language: detectLanguage(relativePath),
+          mode: 'edit'
         },
         placementWorkspaceId ? { placementWorkspaceId } : undefined
       )

@@ -103,6 +103,12 @@ export function SourceControlEntryContextMenu({
     }
   }, [absolutePath, currentWorktreeId, fileOpenActions, relativePath])
 
+  const handleOpenFile = useCallback(() => {
+    if (absolutePath && relativePath) {
+      fileOpenActions().openFileInEditor(currentWorktreeId, absolutePath, relativePath)
+    }
+  }, [absolutePath, currentWorktreeId, fileOpenActions, relativePath])
+
   const handleRevealInFileManager = useCallback(() => {
     if (absolutePath) {
       void revealInFileManager(absolutePath, revealOwner)
@@ -117,6 +123,12 @@ export function SourceControlEntryContextMenu({
           <Eye className="size-3.5" />
           {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
         </ContextMenuItem>
+        {hasWorkingTreeFile ? (
+          <ContextMenuItem onSelect={handleOpenFile} disabled={!absolutePath || !relativePath}>
+            <ChangedFileOpenIcon target="editor" className="size-3.5" />
+            {changedFileOpenLabel('editor', t)}
+          </ContextMenuItem>
+        ) : null}
         {view === 'page' && absolutePath ? (
           <OpenPageMenuItem
             worktreeId={currentWorktreeId}
