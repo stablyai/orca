@@ -2535,7 +2535,7 @@ body[data-modal-overlay-open]
 }
 
 /* The path itself stays sharp, and a hairline is all but invisible once blurred. */
-.app-layout [data-modal-blur-path] {
+:root:not([data-reduce-effects]) .app-layout [data-modal-blur-path] {
   border-color: transparent;
 }
 

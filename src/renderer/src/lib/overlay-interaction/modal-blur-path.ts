@@ -30,9 +30,16 @@ export function createModalBlurPath(doc: Document): { sync: (blurred: boolean) =
       element.setAttribute(PART_ATTRIBUTE, '')
     }
   }
-  const observer = new MutationObserver((records) =>
+  const observer = new MutationObserver((records) => {
+    // A long reply swaps rows out while the modal stays open; holding them would keep them in memory.
+    for (const part of parts) {
+      if (!part.isConnected) {
+        part.removeAttribute(PART_ATTRIBUTE)
+        parts.delete(part)
+      }
+    }
     markParts(records.flatMap((record) => [...record.addedNodes]))
-  )
+  })
   return {
     sync: (blurred) => {
       if (!blurred) {
