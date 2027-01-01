@@ -81,16 +81,20 @@ async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
   await rmdir(there)
 }
 
-/** On disk, or as it was. The queue lets nobody read what is in between. */
-/** Once the cloud was asked, the copy that was checked before is the one that may have to live here. */
-function assertCopyMayChange(row: BotArrivalState | undefined): void {
-  if (row?.asked && row.state === 'arriving') {
+function assertCopy(ok: unknown): asserts ok {
+  if (!ok) {
     throw new Error('bot_move_changed')
   }
 }
 
+/** Once the cloud was asked, the copy that was checked before is the one that may have to live here. */
+function assertCopyMayChange(row: BotArrivalState | undefined): void {
+  assertCopy(!row?.asked || row.state !== 'arriving')
+}
+
 const copyOf = ({ path, home, chats }: BotArrivalState) => ({ path, home, chats })
 
+/** On disk, or as it was. The queue lets nobody read what is in between. */
 async function save(
   store: BotStore,
   next: BotArrivalState,
@@ -104,10 +108,8 @@ async function save(
   if (before && next.state === 'arriving' && !isDeepStrictEqual(copyOf(before), copyOf(next))) {
     assertCopyMayChange(before)
   }
-  if (before && before.state !== 'arriving' && next.state === 'arriving') {
-    // Another try took its copy over, or it was given up, while this was on its way.
-    throw new Error('bot_move_changed')
-  }
+  // Else another try took its copy over, or it was given up, while this was on its way.
+  assertCopy(!before || before.state === 'arriving' || next.state !== 'arriving')
   const left = bot && bots.getBotOfferRow('botDeparture', bot.id)
   let undo: (() => void) | undefined
   try {
@@ -296,8 +298,12 @@ export function botArrivals(
     }
   }
 
-  const isSignedInFor = ({ account }: BotMoveIdentity) =>
-    deps().connectorCloud?.()?.signedInAccount() === account
+  /** Nothing of a bot is taken for another account than the move's. */
+  const assertSignedInFor = ({ account }: BotMoveIdentity) => {
+    if (deps().connectorCloud?.()?.signedInAccount() !== account) {
+      throw new Error('bot_move_other_account')
+    }
+  }
 
   const lastTry = (store: BotStore, { botId, moveId }: BotMoveIdentity) =>
     store.parts.bots
@@ -319,9 +325,7 @@ export function botArrivals(
     if (row?.path) {
       return { answer: 'absent', ...copyAt(row) }
     }
-    if (!isSignedInFor(move)) {
-      throw new Error('bot_move_other_account')
-    }
+    assertSignedInFor(move)
     const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
     const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
     // The next start drops a bot it can't read.
@@ -476,11 +480,9 @@ export function botArrivals(
             return undefined
           }
           before = saved
-          if (!saved?.asked && !isSignedInFor(move)) {
-            throw new Error('bot_move_other_account')
-          }
-          if (!saved?.asked && !(await saveReady(store, saved, { asked: true }))) {
-            throw new Error('bot_move_changed')
+          if (!saved?.asked) {
+            assertSignedInFor(move)
+            assertCopy(await saveReady(store, saved, { asked: true }))
           }
           return store.parts.bots.getBotOfferRow('botArrival', move.moveId)
         })
@@ -509,9 +511,8 @@ export function botArrivals(
       inLane(input.moveId, async () => {
         const { row } = await queue(async (store) => readMove(store, input))
         const { path, state, home } = row ?? {}
-        if (!path || !home || state !== 'arriving' || copy <= (home.copy ?? 0)) {
-          throw new Error('bot_move_changed')
-        }
+        assertCopy(path && home && state === 'arriving' && copy > (home.copy ?? 0))
+        assertSignedInFor(input)
         const to = copyIn(path, copy)
         const { filesystem } = deps()
         // What an earlier, cut try left.
@@ -541,16 +542,17 @@ export function botArrivals(
         const others = chats.filter((other) => other !== kept)
         const { copy } = chat
         const newer = state === 'arriving' && (copy ?? 0) >= (kept?.copy ?? 0)
-        if (
-          !path ||
-          !(kept ? isSameChatMove(newer ? { ...kept, copy } : kept, chat) : newer) ||
-          state === 'cancelled' ||
-          others.some(({ file }) => file.id === chat.file.id)
-        ) {
-          throw new Error('bot_move_changed')
-        }
+        assertCopy(
+          path &&
+            (kept ? isSameChatMove(newer ? { ...kept, copy } : kept, chat) : newer) &&
+            state !== 'cancelled' &&
+            !others.some(({ file }) => file.id === chat.file.id)
+        )
         // Here already, as the file of a kept chat is written in its place.
         assertCopyMayChange(row)
+        if (row?.state === 'arriving') {
+          assertSignedInFor(row.move)
+        }
         const at = chatIn(path, chat)
         // Sent again once the bot is here, the kept file is no good, whatever it looks like.
         const same = state === 'arriving' && isDeepStrictEqual(kept?.file, chat.file)

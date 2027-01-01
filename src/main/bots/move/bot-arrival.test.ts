@@ -229,6 +229,10 @@ describe('a bot that moves here', () => {
     signIn('ada')
     await arrive(here)
     signIn('grace')
+    // The account can change while the bot is on its way.
+    await expect(sendHome(here, 2)).rejects.toThrow('bot_move_other_account')
+    const late = here.arrivals.keepChat(move.moveId, chatOf('one'), take)
+    await expect(late).rejects.toThrow('bot_move_other_account')
     await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_other_account')
     expect([here.asked, here.live()]).toEqual([[], []])
   })

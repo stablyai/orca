@@ -127,7 +127,9 @@ export function botDepartures(
       const { move } = row
       // Waiting for the connection takes a while, in which another account can sign in.
       const send = async () =>
-        cloud?.signedInAccount() === account ? stepBotMove(cloud!, store(), move, step) : 'unsent'
+        cloud?.signedInAccount() === move.account
+          ? stepBotMove(cloud!, store(), move, step)
+          : 'unsent'
       // The cloud knows only the bots that a hello listed. The connection then stays until the bot went or stays.
       const answer =
         cloud && isIts

@@ -303,3 +303,32 @@ it('keeps no stream open of a lock that it did not get', async () => {
   expect(await startBotMove(ctx, back, () => {}, local)).toEqual({ result: 'moved', leftOut: [] })
   expect([busy, most, mocks.streams.size]).toEqual([-1, 0, 0])
 })
+
+// The disk of either computer may not answer, and the bot would rest for as long.
+it.each(['a minute', 'Cancel'])('lets the bot go after %s while a copy hangs', async (after) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const send = mocks.send.getMockImplementation()!
+    mocks.send.mockImplementation((copy) => {
+      const hangs = asked.includes('lock') && !asked.includes('call-off')
+      return hangs ? new Promise(() => {}) : send(copy)
+    })
+    const said: BotMoveProgress[] = []
+    const moved = move(said)
+    await vi.waitFor(() => expect(asked).toContain('lock'))
+    await new Promise((resolve) => setImmediate(resolve))
+    if (after === 'Cancel') {
+      cancelBotMove(ctx, params.botId)
+      expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
+      expect(asked).not.toContain('open')
+    } else {
+      vi.advanceTimersByTime(60_000)
+      expect(await moved).toEqual({ result: 'moved', leftOut: [] })
+      expect(said.at(-1)).toMatchObject({ tries: 2 })
+      expect(asked.filter((step) => step === 'open')).toHaveLength(1)
+    }
+    expect(asked).toContain('call-off')
+  } finally {
+    vi.useRealTimers()
+  }
+})

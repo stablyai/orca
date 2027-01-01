@@ -51,12 +51,10 @@ class Stopped extends Error {
   }
 }
 
+type Late = { reason: 'offline' }
 /** `work`, or that it was not heard in time. What it began goes on. */
-async function inTime(
-  work: Promise<BotMoveStepReply>,
-  signal: AbortSignal
-): Promise<BotMoveStepReply> {
-  const late = Promise.withResolvers<BotMoveStepReply>()
+async function inTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T | Late> {
+  const late = Promise.withResolvers<Late>()
   const stop = () => late.resolve({ reason: 'offline' })
   signal.addEventListener('abort', stop, { once: true })
   if (signal.aborted) {
@@ -144,16 +142,21 @@ async function driveBotMove(
     let leftOut: string[] = []
     const copyFolder = async (sessionIds: string[]) => {
       const copy = ++copies.last
-      const sent = await sendBotFolder(
-        transferStep.bind(null, ctx),
-        { move, copy, since: copies.there, sessionIds },
-        { from, to },
+      // A disk that hangs must not keep the bot at rest. Only this function opens and takes, so what is left
+      // behind here can do neither.
+      const sent = await inTime(
+        sendBotFolder(
+          transferStep.bind(null, ctx),
+          { move, copy, since: copies.there, sessionIds },
+          { from, to },
+          active
+        ),
         active
       )
       if ('reason' in sent) {
         // Which copy is there is no longer sure.
         copies.there = undefined
-        throw new Stopped(sent.reason, sent.path)
+        throw new Stopped(sent.reason, 'path' in sent ? sent.path : undefined)
       }
       leftOut = sent.leftOut
       copies.there = copy
@@ -238,14 +241,20 @@ async function driveBotMove(
       copies.there = room.copy
       copies.last = Math.max(copies.last, room.copy ?? 0)
       await copyFolder(seen.sessionIds)
-      const chats = await moveBotChats(
-        ctx,
-        { ...params, botMove: move.moveId, sessionIds: seen.sessionIds },
-        { local: here, remote },
-        active,
-        local.chat,
-        quiet
+      const chats = await inTime(
+        moveBotChats(
+          ctx,
+          { ...params, botMove: move.moveId, sessionIds: seen.sessionIds },
+          { local: here, remote },
+          active,
+          local.chat,
+          quiet
+        ),
+        active
       )
+      if ('reason' in chats) {
+        throw new Stopped(chats.reason)
+      }
       if (chats.stopped) {
         throw new Stopped(chats.stopped, chats.sessionId)
       }
