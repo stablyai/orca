@@ -1,6 +1,8 @@
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSessionHandoffPrompts } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 import { AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
+import { mobileSessionInCurrentFolder } from './ai-vault-resume-preparation'
+import { aiVaultHandOffFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
 import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
@@ -11,6 +13,7 @@ import {
   supportsMobileExistingAgentLaunch
 } from '../session/agent-launch/mobile-existing-agent-launch'
 import { AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY } from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import {
   promptedAgentLaunchResult,
@@ -28,7 +31,7 @@ export function supportsMobileHistoryHandoff(capabilities: readonly string[] | u
 export type MobileHistoryHandoff = {
   prompts: AiVaultSessionHandoffPrompts
   worktreeId: string
-  /** Desktop's rule: the session's own directory, even when its workspace is gone. */
+  /** Desktop's rule: the session's own directory, even when its workspace is gone; never one it moved out of. */
   cwd: string | null
 }
 
@@ -38,7 +41,8 @@ export async function prepareMobileHistoryHandoff(args: {
   session: AiVaultSession
   worktreeId: string
 }): Promise<MobileHistoryHandoff | null> {
-  const { session } = args
+  const session = await mobileSessionInCurrentFolder(args.client, args.session)
+  const folder = aiVaultHandOffFolder(session)
   const reply = await aiVaultSessionHandoffPromptRead.request(
     args.client,
     {
@@ -46,7 +50,7 @@ export async function prepareMobileHistoryHandoff(args: {
       filePath: session.filePath,
       ...(session.sessionId ? { sessionId: session.sessionId } : {}),
       title: session.title,
-      cwd: session.cwd,
+      cwd: folder.named,
       lastUserPrompt: session.lastUserPrompt ?? null,
       previewMessages: session.previewMessages.map(({ role, text }) => ({ role, text }))
     },
@@ -57,7 +61,7 @@ export async function prepareMobileHistoryHandoff(args: {
     () => aiVaultSessionHandoffPromptRead.interpret(reply),
     translate('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
   )
-  return prompts.focused ? { prompts, worktreeId: args.worktreeId, cwd: session.cwd } : null
+  return prompts.focused ? { prompts, worktreeId: args.worktreeId, cwd: folder.start } : null
 }
 
 /** Starts the picked agent in the target workspace through the host's durable launch. */
@@ -68,6 +72,12 @@ export async function launchMobileHistoryHandoff(args: {
   mode: AgentSessionContinuationContextMode
   option: MobileNewTabAgentOption
 }): Promise<MobilePromptedAgentLaunch> {
+  if (!isTuiAgent(args.option.agent)) {
+    return {
+      kind: 'not-started',
+      message: translate('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
+    }
+  }
   const { prompts, worktreeId, cwd } = args.handoff
   const text = (args.mode === 'full' ? prompts.full : undefined) ?? prompts.focused ?? ''
   const launched = await launchAgentInExistingWorkspace({

@@ -116,7 +116,7 @@ export function knownAcpRegistryAgent(id: string): AcpRegistryAgent | null | und
 }
 
 /** Platform targets this host can run (Windows ARM64 can emulate x86_64 binaries). */
-export function acpRegistryTargetCandidates(target: string | null): readonly string[] {
+function acpRegistryTargetCandidates(target: string | null): readonly string[] {
   if (!target) {
     return []
   }
@@ -137,7 +137,7 @@ export function resolveAcpRegistryBinaryTarget(
 }
 
 /** Projects a registry listing onto this host's target platform for Settings catalog browsing. */
-export function toAcpRegistryCatalogEntry(
+function toAcpRegistryCatalogEntry(
   agent: AcpRegistryAgent,
   target: string | null
 ): AcpRegistryCatalogEntry | null {

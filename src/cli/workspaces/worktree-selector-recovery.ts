@@ -1,3 +1,4 @@
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { describeRemoteServerSelection, followUpServerFlag } from '../hosts/remote-server-selection'
 import type { CliErrorContext } from '../output/cli-error-context'
@@ -41,7 +42,7 @@ function suggestForms(selector: string): string[] {
   if (PREFIXES.some((prefix) => selector.startsWith(prefix))) {
     return []
   }
-  return selector.startsWith('/') || /^[A-Za-z]:[\\/]/.test(selector)
+  return selector.startsWith('/') || isWindowsAbsolutePathLike(selector)
     ? [`path:${selector}`]
     : [`id:${selector}::<absolute-path>`, `name:${selector}`, `branch:${selector}`]
 }

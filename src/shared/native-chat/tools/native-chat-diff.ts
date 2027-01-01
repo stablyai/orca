@@ -232,7 +232,17 @@ export function diffFromToolCall(
   input: unknown,
   maxLines = DEFAULT_MAX_DIFF_LINES
 ): NativeChatDiffLine[] | null {
-  if (!carriesFileEdit(name, input) || !isPlainRecord(input)) {
+  if (!carriesFileEdit(name, input)) {
+    return null
+  }
+  // Why: Copilot sends apply_patch as the bare patch string, not an object holding it.
+  if (typeof input === 'string' && name === 'apply_patch') {
+    const [opener = '', header = ''] = input.split('\n', 2)
+    return BEGIN_PATCH.test(opener) && PATCH_FILE_HEADER.test(header)
+      ? diffFromText(input, maxLines)
+      : null
+  }
+  if (!isPlainRecord(input)) {
     return null
   }
   const patchText = patchTextFromToolInput(input, maxLines)

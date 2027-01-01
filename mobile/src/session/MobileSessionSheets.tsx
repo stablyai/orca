@@ -21,9 +21,9 @@ import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSet
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
 import {
-  MobileSessionLeaveDraftsSheet,
-  type MobileSessionLeaveDraftsSheetController
-} from './MobileSessionLeaveDraftsSheet'
+  MobileSessionUnsavedNotesSheet,
+  type MobileSessionUnsavedNotesSheetController
+} from './MobileSessionUnsavedNotesSheet'
 import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
 import {
   MobileNewHomeChatConfirm,
@@ -61,13 +61,16 @@ export type MobileSessionSheetsController = Pick<
   MobileSessionBotItemsHostController &
   MobileSessionTerminalLayoutSheetController &
   MobileNewHomeChatConfirmController &
-  MobileSessionLeaveDraftsSheetController &
+  MobileSessionUnsavedNotesSheetController &
   MobileSessionTabRenameModalController
 
 export const MobileSessionSheets = memo(function MobileSessionSheets({
-  controller
+  controller,
+  onShowNote
 }: {
   controller: MobileSessionSheetsController
+  /** Uncovers the session for a note that could not be saved. */
+  onShowNote: () => void
 }) {
   const t = useMobileTranslation()
   const { worktreeId, isFolderWorkspaceRoute, isFloatingWorkspaceRoute } = controller.route
@@ -167,7 +170,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
           void handleCreateTerminal(
             option.agent,
             option.chatOnly
-              ? { chatOnly: true }
+              ? { chatOnly: true, ...(option.custom ? { agentLabel: option.label } : {}) }
               : option.terminalView
                 ? { terminalView: true }
                 : undefined,
@@ -217,13 +220,13 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         // Back to the new-tab sheet, where the chosen profile now shows.
         onAfterClose={() => setShowCreateTabDrawer(true)}
       />
-      <MobileSessionLeaveDraftsSheet controller={controller} />
+      <MobileSessionUnsavedNotesSheet controller={controller} onShowNote={onShowNote} />
       <ConfirmModal
         visible={discardMarkdownTarget != null}
         title={t('session.sheets.discardChanges', 'Discard changes')}
         message={t(
           'session.sheets.discardMessage',
-          'Replace the phone draft with the latest desktop file?'
+          'Replace the phone draft with the latest file from your computer?'
         )}
         confirmLabel={t('session.sheets.discard', 'Discard')}
         destructive

@@ -9,13 +9,15 @@ import {
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE
 } from '#shared/github/checks/check-details-deadline'
 import type { GhExecOptions } from './../github-exec-scope'
+import { isNotFoundGhError } from './../gh-error-predicates'
 import {
+  nullableNumber,
   nullableString,
-  mapCheckAnnotations,
   mapWorkflowJobs,
   getWorkflowRunIdFromCheckRun,
   parseActionsJobId
 } from './check-detail-field-mapping'
+import { createCheckAnnotationReader } from './check-annotation-pages'
 import { readWorkflowJobs } from './check-workflow-jobs'
 import {
   createCheckDetailsAbortError,
@@ -56,6 +58,11 @@ export async function getPRCheckDetails(
     hostDeadlineExpired = true
     controller.abort(new Error(GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE))
   }, GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS)
+  // Later annotation pages are optional: they run last and must not hold back finished jobs and logs.
+  const extraPagesSignal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(Math.floor(GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS / 3))
+  ])
   let admission: ReturnType<typeof createCheckDetailsAdmissionLifetime> | undefined
   try {
     const resolved = await waitForCheckDetailsResolution(
@@ -72,13 +79,16 @@ export async function getPRCheckDetails(
     admission = createCheckDetailsAdmissionLifetime(release)
     const retainUntil = admission.retainUntil
     let previous: Promise<void> = Promise.resolve()
-    const waitPrevious = (): Promise<void> =>
-      waitForCheckDetailsResolution(previous, controller.signal)
-    const fetchMetadata = async (argv: string[]): Promise<{ stdout: string; stderr: string }> => {
-      await waitPrevious()
+    const waitPrevious = (signal = controller.signal): Promise<void> =>
+      waitForCheckDetailsResolution(previous, signal)
+    const fetchMetadata = async (
+      argv: string[],
+      signal = controller.signal
+    ): Promise<{ stdout: string; stderr: string }> => {
+      await waitPrevious(signal)
       const call = runCheckDetailsCall(
-        (hooks) => ghExecFileAsync(argv, ghOptions, hooks),
-        controller.signal,
+        (hooks) => ghExecFileAsync(argv, { ...ghOptions, signal }, hooks),
+        signal,
         retainUntil
       )
       previous = call.terminated
@@ -88,6 +98,7 @@ export async function getPRCheckDetails(
     let output: Record<string, unknown> | null = null
     let annotations: PRCheckRunDetails['annotations'] = []
     let checkRunReadRefused = false
+    let annotationReader: ReturnType<typeof createCheckAnnotationReader> | undefined
     if (args.checkRunId) {
       const checkRunPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
       const { stdout } = await fetchMetadata(['api', checkRunPath]).catch((err: unknown) => {
@@ -110,27 +121,20 @@ export async function getPRCheckDetails(
         checkRun?.output && typeof checkRun.output === 'object'
           ? Object.fromEntries(Object.entries(checkRun.output))
           : null
-      if (
-        !checkRunReadRefused &&
-        (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
-      ) {
-        try {
-          const annotationsResult = await fetchMetadata([
-            'api',
-            `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}/annotations?per_page=20`
-          ])
-          annotations = mapCheckAnnotations(JSON.parse(annotationsResult.stdout))
-        } catch (err) {
-          rethrowCheckDetailsAbort(controller.signal, err)
-          console.warn('getPRCheckDetails', 'annotations_failed')
-        }
+      if (!checkRunReadRefused) {
+        annotationReader = createCheckAnnotationReader(
+          (query, signal) => fetchMetadata(['api', `${checkRunPath}/annotations?${query}`], signal),
+          checkRun?.status === 'completed' ? nullableNumber(output?.annotations_count) : null,
+          controller.signal
+        )
+        annotations = await annotationReader.readFirstPage()
       }
       await waitPrevious()
     }
 
     const workflowRunId = args.workflowRunId ?? getWorkflowRunIdFromCheckRun(checkRun)
     const detailsUrl = nullableString(checkRun?.details_url) ?? args.url ?? null
-    let jobs: PRCheckRunDetails['jobs'] = []
+    let jobs: PRCheckRunDetails['jobs'] | undefined
     if (workflowRunId) {
       try {
         // Why: a refused check-run read already fetched the opened job itself.
@@ -154,9 +158,17 @@ export async function getPRCheckDetails(
         })
       } catch (err) {
         rethrowCheckDetailsAbort(controller.signal, err)
+        // A 404 is final: the run was deleted, or the status links to another repository's run.
+        if (!checkRun && jobs === undefined && !isNotFoundGhError(err)) {
+          throw err
+        }
         console.warn('getPRCheckDetails', 'workflow_jobs_failed')
       }
       await waitPrevious()
+    }
+
+    if (annotationReader) {
+      annotations = await annotationReader.readLaterPages(extraPagesSignal)
     }
 
     return {
@@ -171,7 +183,7 @@ export async function getPRCheckDetails(
       summary: nullableString(output?.summary),
       text: nullableString(output?.text),
       annotations,
-      jobs
+      jobs: jobs ?? []
     }
   } catch {
     console.warn(

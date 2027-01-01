@@ -12,7 +12,7 @@ import {
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
-export type AtomicSnapshotWriterOptions = {
+type AtomicSnapshotWriterOptions = {
   fileMode?: number
   /** Reapplied best-effort on POSIX; Windows permissions use ACLs. */
   directoryMode?: number

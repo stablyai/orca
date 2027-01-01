@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { CloudOff } from 'lucide-react-native'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -13,6 +13,7 @@ import { useClientState } from '../../query/host-mutation'
 import { useCalmConnectionState } from '../../transport/connection/calm-connection-state'
 import { redialClient } from '../../transport/connection/connection-retry-action'
 import { formatOfflineAsOfTime } from './offline-as-of-time'
+import { onceFingerLifts } from '../../platform/finger-lift'
 import { useRedial } from './use-redial'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -101,9 +102,18 @@ export function HostOfflineBanner({
   /** Over a long file or diff, which repaints on every frame its height moves: the line only fades. */
   resizesOnce?: boolean
 }) {
+  // It pushes the list down as it opens and closes, so it waits for a finger that rests there.
+  const [open, setOpen] = useState(state !== null)
+  const asked = state !== null
+  useEffect(() => onceFingerLifts(() => setOpen(asked)), [asked])
+  const last = useRef(state)
+  useLayoutEffect(() => {
+    last.current = state ?? last.current
+  })
+  const shown = open ? (state ?? last.current) : null
   return (
     <Presence animateHeight={!resizesOnce}>
-      {state ? <OfflineLine hostName={hostName} {...state} /> : null}
+      {shown ? <OfflineLine hostName={hostName} {...shown} /> : null}
     </Presence>
   )
 }

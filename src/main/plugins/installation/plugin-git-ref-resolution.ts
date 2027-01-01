@@ -25,7 +25,7 @@ const SHA1_COMMIT_PATTERN = /^[0-9a-f]{40}$/
 type RemoteRefs = { tags: Map<string, string>; branches: Map<string, string> }
 
 /** Commit per tag (peeled `^{}` lines win over annotated tag objects) and per branch. */
-export function parsePluginGitRemoteRefs(output: string): RemoteRefs {
+function parsePluginGitRemoteRefs(output: string): RemoteRefs {
   const tags = new Map<string, string>()
   const branches = new Map<string, string>()
   const peeled = new Set<string>()
@@ -51,7 +51,7 @@ export function parsePluginGitRemoteRefs(output: string): RemoteRefs {
 }
 
 /** Newest `vX.Y.Z` / `X.Y.Z` tag; prereleases only when the repository has no stable tag. */
-export function newestPluginVersionTag(tags: Iterable<string>): string | null {
+function newestPluginVersionTag(tags: Iterable<string>): string | null {
   const versions = [...tags].filter(isValidAppVersion)
   const stable = versions.filter((tag) => !/-/.test(tag.replace(/\+.*$/, '')))
   const candidates = stable.length > 0 ? stable : versions
@@ -61,10 +61,7 @@ export function newestPluginVersionTag(tags: Iterable<string>): string | null {
   )
 }
 
-export function resolvePluginGitRefFromRemote(
-  refs: RemoteRefs,
-  ref: string
-): PluginGitResolution | null {
+function resolvePluginGitRefFromRemote(refs: RemoteRefs, ref: string): PluginGitResolution | null {
   if (!ref) {
     const tag = newestPluginVersionTag(refs.tags.keys())
     return tag ? { kind: 'latest-tag', ref: tag, commit: refs.tags.get(tag)! } : null

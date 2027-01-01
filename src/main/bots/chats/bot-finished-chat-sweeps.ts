@@ -250,7 +250,7 @@ export async function closeFinishedBotChatsOnStart(
   return closed
 }
 
-export type QuietBotChatSweepCursor = { offset: number }
+type QuietBotChatSweepCursor = { offset: number }
 
 /** One bounded pass over tabless bot chats older than 7 quiet days.
  *  Rotates via `cursor` so persistently blocked chats cannot starve later eligible ones. */

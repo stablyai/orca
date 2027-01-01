@@ -15,6 +15,7 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { Button } from '@/components/ui/button'
+import { ignoreRepeatedClick } from './held-key-guard'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -174,8 +175,9 @@ function DialogContent({
     phoneSheet?: boolean
     /** Work is running: Esc, outside presses and `DialogCancel` cannot close the dialog. */
     busy?: boolean
-    /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions. */
-    initialFocus?: 'cancel'
+    /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions.
+     *  `dialog` is for questions that can open while someone types, so no button has the focus. */
+    initialFocus?: 'cancel' | 'dialog'
   }) {
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
@@ -221,18 +223,27 @@ function DialogContent({
         {...props}
         {...initialFocusRingHandlers}
         ref={contentRef}
+        onMouseDownCapture={(event) => {
+          props.onMouseDownCapture?.(event)
+          // Destructive only: a press on Cancel must move the focus there, or Enter gives the other answer.
+          ignoreRepeatedClick(event, true)
+        }}
+        onClickCapture={(event) => {
+          props.onClickCapture?.(event)
+          ignoreRepeatedClick(event, initialFocus === undefined)
+        }}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
-          if (event.defaultPrevented || initialFocus !== 'cancel') {
+          if (event.defaultPrevented || !initialFocus || !(event.target instanceof HTMLElement)) {
             return
           }
-          const cancel =
-            event.target instanceof HTMLElement
-              ? event.target.querySelector<HTMLElement>('[data-dialog-cancel]')
-              : null
-          if (cancel && !cancel.matches(':disabled')) {
+          const target =
+            initialFocus === 'dialog'
+              ? event.target
+              : event.target.querySelector<HTMLElement>('[data-dialog-cancel]')
+          if (target && !target.matches(':disabled')) {
             event.preventDefault()
-            cancel.focus()
+            target.focus()
           }
         }}
         onPointerDownOutside={(event) => {

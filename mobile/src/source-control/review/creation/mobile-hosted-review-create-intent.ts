@@ -5,7 +5,11 @@ import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
 import { resolveMobileHostedReviewPrefill as resolveMobilePrPrefill } from './mobile-hosted-review-service'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
-import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
+import {
+  isBehindOnlyUpstream,
+  displayedPushLease,
+  shouldForcePushWithLeaseForUpstream
+} from '#shared/git/remotes/git-upstream-status'
 import {
   commitMobileHostedReviewStagedChanges,
   fastForwardMobileHostedReviewBranch,
@@ -14,7 +18,11 @@ import {
   stageAllMobileHostedReviewChanges,
   stageMobileHostedReviewPaths
 } from './mobile-hosted-review-git-preparation'
-import { applyMobileHostedReviewRemotePrerequisite } from './mobile-hosted-review-remote-prerequisite'
+import {
+  applyMobileHostedReviewRemotePrerequisite,
+  unconfirmedForcePush
+} from './mobile-hosted-review-remote-prerequisite'
+import { isSameForcePush } from '../../workflows/use-force-push-confirm'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
@@ -34,6 +42,8 @@ type MobileHostedReviewCreateIntentFailure = {
   committed?: boolean
   status?: MobileGitStatusResult | null
   commitMessage?: string
+  /** Nothing was pushed: ask, then run again with `forcePushConfirmed` and this `status`. */
+  needsForcePush?: true
 }
 
 type MobileHostedReviewCreateIntentOutcome =
@@ -51,6 +61,7 @@ type PrepareInput = {
   /** The base the user picked; eligibility judges the branch against it. */
   base?: string
   status: MobileGitStatusResult | null
+  forcePushConfirmed?: boolean
   commitMessage?: string
   // The live composer text, so a message typed during generation is not overwritten.
   readCommitMessage?: () => string
@@ -251,7 +262,11 @@ export async function prepareMobileHostedReviewCreateIntent(
 ): Promise<MobileHostedReviewCreateIntentOutcome> {
   const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId, true)
   let currentStatus = initialStatus.ok ? initialStatus.status : input.status
-  if (!initialStatus.ok || !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+  if (
+    !initialStatus.ok ||
+    !currentStatus ||
+    !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)
+  ) {
     return {
       ok: false,
       error: initialStatus.ok
@@ -264,8 +279,46 @@ export async function prepareMobileHostedReviewCreateIntent(
     }
   }
 
+  const isForcePushConfirmed = () =>
+    input.forcePushConfirmed === true && isSameForcePush(input.status, currentStatus)
+  // ForcePushQuestion only asks to commit when the displayed listing has entries.
+  const confirmedPushOnly = input.forcePushConfirmed === true && input.status?.entries.length === 0
+  if (
+    confirmedPushOnly &&
+    (currentStatus.readError !== undefined ||
+      (currentStatus.didHitLimit === true && currentStatus.entries.length === 0))
+  ) {
+    return {
+      ok: false,
+      error: translate(
+        'sourceControl.hostedReviewGitPreparation.refreshFailed',
+        'Unable to refresh source control'
+      ),
+      status: currentStatus
+    }
+  }
+
+  const needsForcePush = shouldForcePushWithLeaseForUpstream(currentStatus.upstreamStatus)
+  const newLocalChanges = confirmedPushOnly && currentStatus.entries.length > 0
+  if (newLocalChanges && !needsForcePush) {
+    return {
+      ok: false,
+      error: translate(
+        'sourceControl.hostedReviewCreateIntent.branchChanged',
+        'Branch changed while preparing the pull request.'
+      ),
+      status: currentStatus
+    }
+  }
+  // Asked before the commit, so Cancel leaves the changes uncommitted.
+  if (needsForcePush && (newLocalChanges || !isForcePushConfirmed())) {
+    return { ...unconfirmedForcePush(currentStatus), status: currentStatus }
+  }
+
   // Like desktop, catch up a behind-only branch first so the new commit does not diverge it.
-  if (isBehindOnlyUpstream(currentStatus?.upstreamStatus)) {
+  if (isBehindOnlyUpstream(currentStatus.upstreamStatus)) {
+    const wasCapped = currentStatus.didHitLimit === true
+    const listed = new Set(currentStatus.entries.flatMap(({ path, oldPath }) => [path, oldPath]))
     input.onProgress?.('fast_forwarding')
     const updated = await fastForwardMobileHostedReviewBranch(client, worktreeId)
     if (!updated.ok) {
@@ -275,17 +328,29 @@ export async function prepareMobileHostedReviewCreateIntent(
     if (!updatedStatus.ok) {
       return { ok: false, error: updatedStatus.error, status: currentStatus }
     }
-    currentStatus = updatedStatus.status
-    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+    const after = updatedStatus.status
+    // The update can expose files the user never saw, such as ones a changed `.gitignore` had hidden.
+    if (
+      !after ||
+      !mobileHostedReviewBranchStillMatches(input.branch, after) ||
+      wasCapped ||
+      after.didHitLimit === true ||
+      after.readError !== undefined ||
+      after.entries.some(
+        ({ path, oldPath }) => !listed.has(path) || (oldPath !== undefined && !listed.has(oldPath))
+      )
+    ) {
       return {
         ok: false,
         error: translate(
           'sourceControl.hostedReviewCreateIntent.branchChanged',
           'Branch changed while preparing the pull request.'
         ),
-        status: currentStatus
+        committed: false,
+        status: after
       }
     }
+    currentStatus = after
   }
 
   const committed = await ensureLocalChangesCommitted(client, worktreeId, input, currentStatus)
@@ -298,7 +363,9 @@ export async function prepareMobileHostedReviewCreateIntent(
   for (let attempts = 0; attempts < 2; attempts++) {
     const remote = await applyMobileHostedReviewRemotePrerequisite(client, worktreeId, prefill, {
       ...input,
-      status: currentStatus
+      status: currentStatus,
+      forcePushConfirmed: isForcePushConfirmed(),
+      pushLease: displayedPushLease(input.status?.upstreamStatus)
     })
     if (!remote.ok) {
       return { ...remote, committed: committed.committed, status: currentStatus }

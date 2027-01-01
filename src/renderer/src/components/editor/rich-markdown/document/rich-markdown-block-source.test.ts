@@ -4,7 +4,13 @@ import { expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems, normalizeSoftBreaks } from '../schema/rich-markdown-normalize'
+import { getRichMarkdownCommentBlocks } from '../review/rich-markdown-comment-blocks'
+import {
+  getRichMarkdownAnnotationHighlightRangesForComment,
+  getRichMarkdownAnnotationTargetForAnchor
+} from '../review/rich-markdown-review-annotations'
 import { mergeRichMarkdownSource } from './rich-markdown-block-source'
+import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 
@@ -290,6 +296,27 @@ it('keeps other blocks and cell indentation when a table with entity spaces is e
   }
 })
 
+it('changes only the edited row of a table that is longer than one merge', () => {
+  const rows = Array.from({ length: 1_400 }, (_, id) => `| ${id} | Export -> my_file | [ ] open |`)
+  const source = ['| id | step | state |', '|---|---|---|', ...rows, ''].join('\r\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, '7', ' and a wider cell')
+
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace('| 7 |', '| 7 and a wider cell |')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 it('parses and round-trips list-nested tilde code fences like backtick fences', () => {
   const backtickSource = [
     '- item',
@@ -506,5 +533,82 @@ it.each<[string, string, (editor: Editor) => void, string]>([
   } finally {
     editor.destroy()
     restored.destroy()
+  }
+})
+
+it.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n']
+])('numbers note blocks by the lines of the %s file, not of the serialized document', (_, eol) => {
+  const source = [
+    ['', '# Title', 'Right under it.', ''],
+    ['Files:', '| A | B |', '|---|---|', '| 1 | 2 |', ''],
+    ['Setext', '------', '- one', '', '- two', '', '', ''],
+    ['Do this:', '```sh', 'ls', '```', '- note', '- [ ] task', '### Next', ''],
+    ['<div align="center">', '  <img src="x.png">', '</div>', ''],
+    ['1. first', '', '   > quoted', '', 'Closing words.', '']
+  ]
+    .flat()
+    .join(eol)
+  const lines =
+    '2-2 3-3 5-5 6-8 10-11 12-14 16-16 18-18 19-21 22-22 23-23 24-24 26-26 27-27 28-28 30-32 34-34'
+  const editor = createEditor(source)
+  const readLines = (): string =>
+    getRichMarkdownCommentBlocks(editor)
+      .map(({ startLine, endLine }) => `${startLine}-${endLine}`)
+      .join(' ')
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+    setRichMarkdownCommittedSource(editor, source)
+    expect(readLines()).toBe(lines)
+
+    appendToText(editor, 'two', '!')
+    const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+    expect(saved).toBe(source.replace('- two', '- two!'))
+    expect(readLines()).toBe(lines)
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('keeps a note that counts serialized lines on its own occurrence of repeated text', () => {
+  const source = '# Title\nSame\n# Same\n'
+  const editor = createEditor(source)
+  const note = {
+    id: 'note',
+    worktreeId: 'worktree',
+    filePath: 'plan.md',
+    source: 'markdown' as const,
+    selectedText: 'Same',
+    lineNumber: 3,
+    body: 'Fix this.',
+    createdAt: 1,
+    side: 'modified' as const
+  }
+  const readParent = (countsFileLines?: boolean): string => {
+    const [range] = getRichMarkdownAnnotationHighlightRangesForComment(
+      editor,
+      { ...note, countsFileLines },
+      0
+    )
+    return editor.state.doc.resolve(range.from).parent.type.name
+  }
+  try {
+    setRichMarkdownCommittedSource(editor, source)
+    expect(readParent()).toBe('paragraph')
+    expect(readParent(true)).toBe('heading')
+    // A half-typed note always counts file lines.
+    const reopened = getRichMarkdownAnnotationTargetForAnchor(
+      editor,
+      document.createElement('div'),
+      note
+    )
+    expect(reopened.lineNumber).toBe(3)
+  } finally {
+    editor.destroy()
   }
 })

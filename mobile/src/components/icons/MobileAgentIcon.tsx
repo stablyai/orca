@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import type { ImageSourcePropType } from 'react-native'
 import { Terminal } from 'lucide-react-native'
@@ -97,8 +97,66 @@ function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number 
   )
 }
 
-export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?: number }) {
+function CustomAgentUrlIcon({
+  iconUrl,
+  iconMonochrome,
+  fallbackLetter,
+  size
+}: {
+  iconUrl: string
+  iconMonochrome?: boolean
+  fallbackLetter: string
+  size: number
+}) {
   const colors = useMobileColors()
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  if (failedUrl === iconUrl) {
+    return <AgentLetterIcon letter={fallbackLetter} size={size} />
+  }
+  return (
+    <Image
+      source={{ uri: iconUrl }}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radii.mark,
+        ...(iconMonochrome ? { tintColor: colors.textPrimary } : {})
+      }}
+      onError={() => setFailedUrl(iconUrl)}
+    />
+  )
+}
+
+export function MobileAgentIcon({
+  agentId,
+  size = 16,
+  custom,
+  iconUrl,
+  iconMonochrome,
+  label: explicitLabel
+}: {
+  agentId: string
+  size?: number
+  custom?: boolean
+  iconUrl?: string
+  iconMonochrome?: boolean
+  label?: string
+}) {
+  const colors = useMobileColors()
+  if (custom) {
+    const customLabel = explicitLabel?.trim() || formatAgentTypeLabel(agentId)
+    const fallbackLetter = customLabel.charAt(0).toUpperCase()
+    return iconUrl ? (
+      <CustomAgentUrlIcon
+        iconUrl={iconUrl}
+        iconMonochrome={iconMonochrome}
+        fallbackLetter={fallbackLetter}
+        size={size}
+      />
+    ) : (
+      <AgentLetterIcon letter={fallbackLetter} size={size} />
+    )
+  }
   if (agentId === 'claude' || agentId === 'claude-agent-teams') {
     return <ClaudeIcon size={size} />
   }
@@ -135,8 +193,19 @@ export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?
   if (agent?.faviconDomain) {
     return <FaviconIcon domain={agent.faviconDomain} size={size} />
   }
-  const label = agent?.label ?? formatAgentTypeLabel(agentId)
-  return <AgentLetterIcon letter={label.charAt(0).toUpperCase()} size={size} />
+  const label = explicitLabel ?? agent?.label ?? formatAgentTypeLabel(agentId)
+  const fallbackLetter = label.charAt(0).toUpperCase()
+  if (iconUrl) {
+    return (
+      <CustomAgentUrlIcon
+        iconUrl={iconUrl}
+        iconMonochrome={iconMonochrome}
+        fallbackLetter={fallbackLetter}
+        size={size}
+      />
+    )
+  }
+  return <AgentLetterIcon letter={fallbackLetter} size={size} />
 }
 
 const styles = StyleSheet.create({

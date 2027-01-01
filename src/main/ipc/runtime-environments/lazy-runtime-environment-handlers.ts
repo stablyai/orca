@@ -7,7 +7,7 @@ import { registerManagedHostAgentHookStatusReader } from '../../runtime/hosts/ma
 import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group'
 import { clearPublishedManagedServer } from '../../ssh/application/ssh-renderer-broadcast'
 
-export type LazyRuntimeEnvironmentHandlersOptions = {
+type LazyRuntimeEnvironmentHandlersOptions = {
   store: Store
   getUserDataPath: () => string
   invalidateTransport: (environmentId: string) => Promise<void>

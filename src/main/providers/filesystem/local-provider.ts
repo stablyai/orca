@@ -203,7 +203,7 @@ export function createLocalFilesystemProvider(
       return runBundledRipgrepTextSearch({
         options: searchOptions,
         rootPath,
-        resultRootPath: rootPath,
+        resultRootPath: searchOptions.rootPath,
         wslDistro,
         wslDistroForOutput,
         signal,

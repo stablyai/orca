@@ -53,6 +53,15 @@ export class WorktreeStatQueries {
   private readonly missingDirs = new MissingPathBackoff(MISSING_DIR_BACKOFF_MAX_MS)
   private readonly missingFolderMarkers = new MissingPathBackoff()
 
+  missingCommonDirsAround(gitDir: string): string[] {
+    return this.missingCommonDirs.pathsAround(gitDir)
+  }
+
+  forgetMissing(folderPath: string): void {
+    this.missingCommonDirs.delete(folderPath)
+    this.missingCommonDirs.delete(join(folderPath, '.git'))
+  }
+
   forget(owner: number): void {
     this.gitCommon.delete(owner)
     this.gitPrimary.delete(owner)

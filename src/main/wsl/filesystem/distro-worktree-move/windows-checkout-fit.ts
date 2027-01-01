@@ -3,7 +3,7 @@ import { win32 } from 'node:path'
 import { escapeWindowsDeviceName } from '#shared/browser/downloads/browser-download-filename'
 import type { DistroWorktreeMoveBlocker } from '#shared/wsl-move/distro-worktree-move-types'
 
-export type IndexEntry = { tag: string; mode: string; path: string }
+type IndexEntry = { tag: string; mode: string; path: string }
 
 // Windows limits without `core.longpaths`: a file's path, and a folder's with room for a short name.
 const MAX_FILE_PATH = 259

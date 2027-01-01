@@ -6,7 +6,7 @@ const REPO_SLUG_RE = /^[A-Za-z0-9._-]+$/
 
 const REPO_SLUG_RESERVED = new Set(['.', '..'])
 
-export function isValidRepoSlug(value: unknown): value is string {
+function isValidRepoSlug(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     value.length > 0 &&

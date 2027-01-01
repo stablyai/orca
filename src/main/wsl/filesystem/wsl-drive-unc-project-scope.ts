@@ -18,7 +18,7 @@ import { wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 import { wslUncPathIsWindowsDriveFolder } from './wsl-drive-unc-mounts'
 
-export type WslDriveUncRefusal =
+type WslDriveUncRefusal =
   /** Some of its paths are inside the distro or elsewhere, so no single drive path holds it. */
   | 'mixed-locations'
   /** It already runs on another host. */
@@ -30,7 +30,7 @@ export type WslDriveUncRefusal =
   /** A folder of it nests with one of a refused project, whose paths would then be split. */
   | 'overlaps-refused-project'
 
-export type WslDriveUncScope = {
+type WslDriveUncScope = {
   repoIds: string[]
   folderWorkspaceIds: string[]
   refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: WslDriveUncRefusal }[]

@@ -29,27 +29,15 @@ import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
+import { BotBatchDeleteText, deletedSoFarText, type BotDeleteOutcomes } from './BotBatchDeleteText'
 import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
-import { deleteConfirmedBot } from '../../core/use-delete-bot'
+import { deleteConfirmedBot, readBotToDelete, type BotToDelete } from '../../core/use-delete-bot'
 
 const EMPTY_MUTED_MAP: Readonly<Record<string, boolean>> = {}
 
 const isHostOffline = (hostId: ExecutionHostId): boolean => readBotHostState(hostId) !== 'live'
 const isSharedHost = (hostId: ExecutionHostId): boolean => sharedBotHostOf(hostId) !== null
-
-function formatBotNamesSummary(bots: readonly Bot[], t: ReturnType<typeof useTranslate>): string {
-  const maxVisible = 5
-  const names = bots.slice(0, maxVisible).map((bot) => bot.name)
-  const extra = bots.length - names.length
-  if (extra <= 0) {
-    return names.join(', ')
-  }
-  return t('bots.batchMenu.andMore', '{{names}} and {{count}} more', {
-    names: names.join(', '),
-    count: extra
-  })
-}
 
 /** Bulk context menu rendered when right-clicking inside a 2+ selection in the Bots sidebar. */
 export function BotBatchContextMenuContent({
@@ -136,27 +124,43 @@ export function BotBatchContextMenuContent({
     const botsToDelete = [...deletableBots]
     onClearSelection?.()
     void (async () => {
-      const confirmed = await confirm({
-        title: t('bots.batchMenu.deleteTitle', 'Delete {{count}} bots?', {
-          count: botsToDelete.length,
-          defaultValue_one: 'Delete {{count}} bot?'
-        }),
-        description: t(
-          'bots.batchMenu.deleteDescription',
-          'Their folders stay on disk, with their soul and memory: {{names}}.',
-          { names: formatBotNamesSummary(botsToDelete, t) }
-        ),
-        confirmLabel: t('bots.batchMenu.deleteConfirm', 'Delete {{count}} bots', {
-          count: botsToDelete.length,
-          defaultValue_one: 'Delete {{count}} bot'
-        }),
-        confirmVariant: 'destructive'
-      })
-      if (!confirmed) {
-        return
+      // A bot whose computer can't be reached was named by its toast, and stays.
+      let asked = (await Promise.all(botsToDelete.map(readBotToDelete))).filter(
+        (entry) => entry !== null
+      )
+      // Kept unless told otherwise, so one never asked about or cancelled later is named too.
+      const outcomes: BotDeleteOutcomes = new Map(botsToDelete.map((bot) => [bot, 'kept']))
+      let tried = false
+      while (asked.length > 0) {
+        const confirmed = await confirm({
+          title: t('bots.batchMenu.deleteTitle', 'Delete {{count}} bots?', {
+            count: asked.length,
+            defaultValue_one: 'Delete {{count}} bot?'
+          }),
+          details: <BotBatchDeleteText asked={asked} soFar={tried ? new Map(outcomes) : null} />,
+          confirmLabel: t('bots.batchMenu.deleteConfirm', 'Delete {{count}} bots', {
+            count: asked.length,
+            defaultValue_one: 'Delete {{count}} bot'
+          }),
+          confirmVariant: 'destructive',
+          ignoresOpeningGesture: 'buttons'
+        })
+        if (!confirmed) {
+          break
+        }
+        tried = true
+        const changedBots: BotToDelete[] = []
+        for (const entry of asked) {
+          const { deleted, unclear, changed } = await deleteConfirmedBot(entry)
+          if (changed) {
+            changedBots.push({ bot: entry.bot, plan: changed, again: true })
+          }
+          outcomes.set(entry.bot, deleted ? 'deleted' : unclear ? 'unclear' : 'kept')
+        }
+        asked = changedBots
       }
-      for (const bot of botsToDelete) {
-        await deleteConfirmedBot(bot)
+      if (tried && [...outcomes.values()].some((outcome) => outcome !== 'deleted')) {
+        toast.info(deletedSoFarText(t, outcomes))
       }
     })()
   }

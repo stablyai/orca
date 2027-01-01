@@ -174,6 +174,7 @@ export function PrThreadScreen({
             author={comment.author}
             time={commentRelativeTime(comment.createdAt, now, t)}
             body={comment.body}
+            imageUrls={comment.bodyImageUrls}
             url={comment.url}
           />
         ))}
@@ -199,11 +200,13 @@ function ThreadMessage({
   author,
   time,
   body,
+  imageUrls,
   url
 }: {
   author: string
   time: string
   body: string
+  imageUrls?: Record<string, string>
   url: string | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -221,7 +224,7 @@ function ThreadMessage({
         </View>
       </View>
       <View style={styles.body}>
-        <PrMarkdown content={body} url={url} />
+        <PrMarkdown content={body} imageUrls={imageUrls} url={url} />
       </View>
     </View>
   )

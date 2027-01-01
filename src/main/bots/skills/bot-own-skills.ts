@@ -33,7 +33,7 @@ import {
 import { resolveBotHomeForSkills } from './bot-own-skills-suspend'
 import { readCapped, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
-export type LinkBotOwnSkillsOptions = {
+type LinkBotOwnSkillsOptions = {
   agent?: string
   platform?: NodeJS.Platform
   /** Only reconcile `.agents/skills` (skipping `.claude/skills`), for mid-chat copy syncs. */
@@ -46,7 +46,7 @@ export type LinkBotOwnSkillsOptions = {
   onIncomplete?: () => void
 }
 
-export type BotOwnSkills = {
+type BotOwnSkills = {
   skillsDir: string
   /** By folder name under skills/. */
   skills: (ScannedSkill & { entry: string })[]

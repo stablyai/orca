@@ -16,7 +16,7 @@ import { createDesktopWindowHost } from './desktop-window-host'
 import { createInProcessDesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowRehydrationLifecycle } from './desktop-window-rehydration-lifecycle'
 
-export type DesktopWindowOwnershipAdapterDeps = {
+type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
@@ -24,7 +24,7 @@ export type DesktopWindowOwnershipAdapterDeps = {
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }
 
-export type DesktopWindowOwnershipAdapter = {
+type DesktopWindowOwnershipAdapter = {
   dispose(): void
 }
 

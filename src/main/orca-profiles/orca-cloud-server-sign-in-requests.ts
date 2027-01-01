@@ -38,7 +38,7 @@ export type ServerSignInRequest = {
   expiresInSeconds: number
 }
 
-export type ServerSignInPollResult =
+type ServerSignInPollResult =
   | { status: 'pending' | 'denied' | 'expired' }
   /** `intervalSeconds` is the slower pace Orca Cloud asks for, when it says. */
   | { status: 'slow_down'; intervalSeconds?: number }
@@ -48,7 +48,7 @@ export type ServerSignInPollResult =
 /** Network trouble or a 5xx: worth asking again until the request expires. */
 export class ServerSignInRequestRetryableError extends Error {}
 
-export class ServerSignInRequestUnsupportedError extends Error {
+class ServerSignInRequestUnsupportedError extends Error {
   constructor() {
     super("Orca Cloud doesn't support server sign-in yet.")
   }

@@ -4,7 +4,7 @@ import * as Linking from 'expo-linking'
 import { parseConnectorLinkUrl } from '#shared/connectors/connector-return-link-url'
 import { phoneAccount } from '../account/phone-account'
 import { extractPairingCodeFromUrl } from '../pairing/pairing'
-import { consumeInitialLaunchIntent } from './initial-launch-intent'
+import { markLinkFollowed, takeLaunchLink } from './initial-launch-intent'
 import { parseBotLinkTarget } from '../bots/links/bot-link-target'
 import { publishBotLink } from '../bots/links/pending-bot-link'
 import { deliverConnectorReturn } from '../bots/connectors/connector-return-link'
@@ -47,22 +47,17 @@ export function usePairingLinks(): void {
       }
     }
 
-    // Android can hand over the link that reopens a closed app before JS runs; only this still has it.
-    const openedBy = Linking.getLinkingURL()
-    if (openedBy) {
-      takeSignInReturn(openedBy)
-    }
-    const intent = consumeInitialLaunchIntent('pairing-link')
-    if (intent) {
-      void Linking.getInitialURL()
-        .then((url) => {
-          if (url && !intent.discarded) {
-            handleUrl(url)
-          }
-        })
-        .catch(() => {})
-    }
-    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url))
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (url && !disposed && takeLaunchLink(url)) {
+          handleUrl(url)
+        }
+      })
+      .catch(() => {})
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      markLinkFollowed(url)
+      handleUrl(url)
+    })
     return () => {
       disposed = true
       sub.remove()

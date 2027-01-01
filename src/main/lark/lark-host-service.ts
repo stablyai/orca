@@ -1,5 +1,6 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
+import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { listLarkAppStates } from './lark-app-runtime-states'
@@ -7,7 +8,7 @@ import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
-import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
+import { replyLarkNote, replyLarkText, showLarkPrivateNote } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
   createLarkPlaceNamer,
@@ -73,6 +74,7 @@ export class LarkHostService {
       getClient: (appId) => this.clients.get(appId) ?? null,
       listConnectedAppIds: () => [...this.clients.keys()],
       getBotNameForApp: (appId) => localBotName(appId) ?? 'Orca',
+      getBotIdForApp: (appId) => this.appsCache.get(appId)?.botId,
       resolveLocalBotName: localBotName,
       resolveActorName: (appId, openId) =>
         findLarkPersonName(appId, openId, {
@@ -109,8 +111,12 @@ export class LarkHostService {
       },
       onUnaskedMessage: (heard) => this.startMessageRuns(heard),
       hasChat: this.hasChat,
-      sendNotice: (app, event, text) =>
-        replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNotice: (app, event, text, kind) => {
+        const client = this.clients.get(app.appId)
+        return kind === 'not_allowed' && event.chatType === 'group'
+          ? showLarkPrivateNote(client, event.chatId, event.senderOpenId, text)
+          : replyLarkText(client, event.messageId, text)
+      },
       sendNote: (app, event, text) =>
         replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
@@ -205,9 +211,14 @@ export class LarkHostService {
       await this.stateStore.load()
     }
     const apps = await this.credentialStore.listApps()
-    const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
+    const bots = new Map(this.deps.getBots().map((b) => [b.id, b]))
     for (const app of apps) {
-      if (validBotIds.has(app.botId) && (await this.connectAppWithRetry(app))) {
+      const bot = bots.get(app.botId)
+      // An older Orca that removed the app could not delete a login it doesn't know of.
+      const removed =
+        larkAppOfKey(app.appId).serverAddress &&
+        !(bot?.larkApps ?? []).some((link) => link.appId === app.appId)
+      if (bot && !removed && (await this.connectAppWithRetry(app))) {
         this.recheck(app)
       }
     }

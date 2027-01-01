@@ -2,12 +2,10 @@ import {
   hostedStateActionLabel,
   type HostedItemKind
 } from '../item-detail/mobile-tasks-item-comments'
-import { projectRowType } from '../item-detail/mobile-tasks-item-mapping'
 import type {
   HostedReviewMergeMethod,
   PendingHostedMerge,
-  PendingHostedStateChange,
-  PendingProjectGitHubMerge
+  PendingHostedStateChange
 } from '../mobile-tasks-project-workspace-types'
 import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -93,23 +91,10 @@ export function getHostedMergeConfirmMessage(t: Translate, pending: PendingHoste
   return mergeConfirmMessage(t, pending.item.provider, pending.method, pending.item.source.number)
 }
 
-export function getProjectGitHubMergeConfirmMessage(
-  t: Translate,
-  pending: PendingProjectGitHubMerge
-): string {
-  return mergeConfirmMessage(t, 'github', pending.method, pending.row.content.number)
-}
-
 function hostedStateChangeKind(pending: PendingHostedStateChange): {
   kind: HostedItemKind
-  number: number | null
+  number: number
 } {
-  if (pending.source === 'project') {
-    return {
-      kind: projectRowType(pending.row) === 'pr' ? 'pr' : 'issue',
-      number: pending.row.content.number
-    }
-  }
   const kind: HostedItemKind =
     pending.item.provider === 'gitlab'
       ? pending.item.source.type === 'mr'
@@ -126,7 +111,7 @@ export function getHostedStateConfirmTitle(
   t: Translate = translate
 ): string {
   const { kind, number } = hostedStateChangeKind(pending)
-  const item = `${kind === 'mr' ? '!' : '#'}${number ?? ''}`
+  const item = `${kind === 'mr' ? '!' : '#'}${number}`
   return pending.nextState === 'closed'
     ? t('tasks.hostedReview.closeConfirm', 'Close {{item}}?', { item })
     : t('tasks.hostedReview.reopenConfirm', 'Reopen {{item}}?', { item })

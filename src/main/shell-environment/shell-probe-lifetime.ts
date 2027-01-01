@@ -34,7 +34,7 @@ const CLOSE_AFTER_EXIT_MS = 50
 /** Takes over a finished shell's pipes and process group (null once empty); false leaves both here. */
 export type ShellProbeHandOver = (child: ChildProcess, group: number | null) => boolean
 
-export type ShellProbeLifetime = {
+type ShellProbeLifetime = {
   /** SIGKILL the probe and everything its rc started, even once the shell itself has exited. */
   kill: () => void
   /** The probe is settled: stop guarding it at owner exit, so daemons its rc started live on. */

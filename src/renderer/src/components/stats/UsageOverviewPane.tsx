@@ -153,10 +153,10 @@ export function UsageOverviewPane(): React.JSX.Element {
             <p className="mt-1 text-xs text-muted-foreground">
               {formatUpdatedAt(overview.lastUpdatedAt, t, intlLocale)}
               {overview.hasPartialCost
-                ? t(
+                ? ` ${t(
                     'auto.components.stats.UsageOverviewPane.55c910f4f1',
                     '- some model prices are unavailable'
-                  )
+                  )}`
                 : ''}
             </p>
             {[...failureGroups].map(([message, names]) => (

@@ -48,9 +48,9 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
   const selectWords = async (words) => {
     await openSheet(reply)
     await button('Select text').click()
-    await button('Close').waitFor()
+    await visible(page.getByRole('button', { name: 'Quote', disabled: true })).waitFor()
     await settle()
-    // The Select text screen is the last drawn copy of the reply.
+    // The Select text page is the last drawn copy of the reply.
     await page
       .getByText(reply)
       .last()
@@ -59,7 +59,7 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
         const start = text.data.indexOf(wanted)
         getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
       }, words)
-    await button('Quote').waitFor()
+    await visible(page.getByRole('button', { name: 'Quote', disabled: false })).waitFor()
   }
 
   const bothQuoted = `typed first\n\n> ${reply}\n\n> 请调高内存上限\n\n`
@@ -72,12 +72,16 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
 
   await selectWords('请调高内存上限')
   await button('Quote').click()
-  await button('Close').waitFor({ state: 'detached' })
+  await button('Quote').waitFor({ state: 'detached' })
   await draftHolds(bothQuoted)
 
+  // Back returns to the message's menu, then closes it.
   await selectWords('OOMKilled')
   await post({ type: 'back' })
-  await button('Close').waitFor({ state: 'detached' })
+  await button('Select text').waitFor()
+  await settle()
+  await post({ type: 'back' })
+  await button('Select text').waitFor({ state: 'detached' })
   await draftHolds(bothQuoted)
 
   await openSheet('why is my deploy failing?')
@@ -337,6 +341,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       'bots.chatTree',
       'bots.composio.status',
       'bots.tools.list',
+      'bots.wishes.list',
       'folderWorkspace.list',
       'orchestration.workerDockRead',
       'worktree.lineageList'
@@ -410,6 +415,11 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         visible(page.getByText(name, { exact: true }))
           .last()
           .click()
+      // A question's answer counts once it has lain in sight for 400 ms, which a slow machine reaches late.
+      const answer = async (name) => {
+        await page.waitForTimeout(800)
+        await press(name)
+      }
       const answered = []
       calls.on('repo.hooks', () => answered.push('repo.hooks'))
       calls.on('worktree.rm', () => answered.push('worktree.rm'))
@@ -435,7 +445,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         .first()
         .waitFor()
       await openConfirm()
-      await press('Cancel')
+      await answer('Cancel')
       await confirm.waitFor({ state: 'detached' })
       await press('Delete')
       await confirm.waitFor()
@@ -445,10 +455,13 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         connection: { ...connection, state: 'reconnecting', reconnectAttempt: 1 }
       })
       await ctx.settle()
-      await press('Delete')
-      const unreachable = visible(page.getByText("Couldn't reach your computer. Try again."))
+      await answer('Delete')
+      // Exact: the hidden screen reader text also contains it.
+      const unreachable = visible(
+        page.getByText("Couldn't reach your computer. Try again.", { exact: true })
+      )
       await unreachable.waitFor()
-      await press('OK')
+      await answer('OK')
       await unreachable.waitFor({ state: 'detached' })
       await post({
         type: 'state',
@@ -460,7 +473,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
 
       await openConfirm()
       const listed = once(calls, 'worktree.rm').then(() => once(calls, 'worktree.ps'))
-      await press('Delete')
+      await answer('Delete')
       await listed
       await ctx.settle()
       await row.waitFor({ state: 'detached' })

@@ -274,10 +274,11 @@ export class StructuredAgentSessionDeliveryLoop {
           )
     }
     // Stop may take the lane during readiness; recheck before steering into work it is ending.
-    // A kept agent that ended before this acquisition takes no send: its exit wakes a fresh start.
+    // An agent whose process already ended takes no send: its exit wakes a fresh start.
     if (
       (await this.deps.stopping(sessionId)) ||
       awaitedChild.phase !== 'ready' ||
+      awaitedChild.exitObservation?.().rootExited ||
       (awaitedChild.generation !== null &&
         this.deps.adapter.endedBeforeAcquire?.(sessionId, awaitedChild.generation))
     ) {

@@ -98,9 +98,16 @@ export const NO_WORKTREE_HOST_CONTEXT: WorktreeHostContextOf = () => undefined
 
 export function buildWorktreeHostContextOf(
   worktrees: readonly Worktree[],
-  sources: HostLabelSources,
+  desktopSources: HostLabelSources,
   t: Translate
 ): WorktreeHostContextOf {
+  const sources: HostLabelSources = {
+    ...desktopSources,
+    hostLabelById: new Map(desktopSources.hostLabelById).set(
+      LOCAL_EXECUTION_HOST_ID,
+      getTranslatedHostContextLabel(LOCAL_EXECUTION_HOST_ID, desktopSources, t)
+    )
+  }
   const labels = getWorktreeHostContextLabels(worktrees, sources)
   // Why: the desktop card shows SSH status on any host count, so an unhealthy host is named even alone.
   const anyUnhealthy =

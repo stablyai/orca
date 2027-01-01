@@ -49,7 +49,12 @@ async function readNewestTurn(
     ? db.botConversationActsFor.getBotConversationActsFor(chatId)?.actsFor
     : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
-  const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
+  const base = {
+    caller: 'bot-turn-origin' as const,
+    latestTurns: 1,
+    turnShape: true,
+    anchorsOnly: true
+  }
   const retry = fallback === 'always' || (fallback === 'slack' && isCardSource(link?.source))
   const { snapshot } = await reads.operationWindow({ ...base, indexedOnly: true }).catch((err) => {
     if (retry && err instanceof Error && err.name === 'JournalWindowNotIndexed') {

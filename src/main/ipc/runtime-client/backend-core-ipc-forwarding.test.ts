@@ -1,3 +1,5 @@
+import type { BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
+import { isBackendOutcomeUnknown, orLostAnswer } from '#shared/backend/backend-document-ipc'
 import type * as Owner from '../../../shared/backend/desktop-core-owner-switch'
 import type * as AppWindowRouting from '../../window/app-window-routing'
 import { EventEmitter } from 'node:events'
@@ -183,12 +185,7 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {
-    for (const forbidden of [
-      'skills:list',
-      'plugins:list',
-      'sharedBotHosts:list',
-      'agentStatus:unknownChannel'
-    ]) {
+    for (const forbidden of ['skills:list', 'agentStatus:unknownChannel']) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({
           channel: forbidden,
@@ -202,7 +199,7 @@ describe('backend core IPC forwarding and host', () => {
       BackendRuntimeCoreIpcHostParamsSchema.safeParse({
         op: 'send',
         senderId: null,
-        channel: 'sharedBotHosts:changed',
+        channel: 'sharedBotHosts:unknownChannel',
         args: []
       }).success
     ).toBe(false)
@@ -285,6 +282,56 @@ describe('backend core IPC forwarding and host', () => {
     expect(signals.get('fs:readFile')?.aborted).toBe(true)
     release.resolve()
     await expect(Promise.all(calls)).resolves.toEqual(calls.map(() => ({ ok: true })))
+    forwarder.dispose()
+  })
+
+  it('marks a lost change by a field, which a Git hook printing the same words cannot reach', async () => {
+    const replies: (() => Promise<unknown>)[] = []
+    const callRuntimeControl = vi.fn(
+      async (
+        _method: string,
+        _params: unknown,
+        _signal?: AbortSignal,
+        options?: BackendPortRpcCallOptions
+      ) => {
+        options!.dispatch!.sent = true
+        return replies.shift()!()
+      }
+    )
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(78)
+    const call = (channel: string, args = {}) =>
+      orLostAnswer(
+        Promise.resolve(ipcHandles.get(channel)!({ sender, senderFrame: sender.mainFrame }, args))
+      )
+    const lost = () =>
+      Promise.reject(new Error('Orca disconnected. Try again after it reconnects.'))
+    for (const text of [
+      'backend_outcome_unknown',
+      'Orca restarted before it could confirm this. It may have been done.'
+    ]) {
+      const hook = { success: false, error: text }
+      replies.push(
+        () => Promise.resolve(hook),
+        () => Promise.reject(new Error(text)),
+        lost
+      )
+      await expect(call('git:commit')).resolves.toEqual(hook)
+      expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(false)
+      expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(true)
+    }
+    // One channel both reads and changes: only the change may have been done.
+    replies.push(lost, lost)
+    await expect(call('git:continueRebase', { action: 'inspect' })).rejects.toThrow(
+      'Orca disconnected.'
+    )
+    await expect(call('git:continueRebase', { action: 'continue' })).rejects.toThrow(
+      'It may have been done.'
+    )
     forwarder.dispose()
   })
 
@@ -384,6 +431,12 @@ describe('backend core IPC forwarding and host', () => {
     const accountHandler = ipcHandles.get('claudeAccounts:list')!
     await expect(
       ipcHandles.get('rateLimits:get')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
+    await expect(
+      ipcHandles.get('app:bunAotRuntime:remove')!({
         sender: companionSender,
         senderFrame: companionSender.mainFrame
       })

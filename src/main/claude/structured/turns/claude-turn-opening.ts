@@ -11,7 +11,7 @@ import {
   type ClaudeCurrentTurn
 } from './claude-turn-lifecycle-item'
 
-export type ClaudeSendEchoTurnInput = {
+type ClaudeSendEchoTurnInput = {
   envelope: ClaudeMessageEnvelope
   /** Send echoes require explicit null parent_tool_use_id; an omitted field is insufficient. */
   frame: Record<string, unknown>

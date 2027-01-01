@@ -14,6 +14,7 @@ export type LarkBridgeDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  getBotIdForApp?: (appId: string) => string | undefined
   resolveLocalBotName?: (appId: string) => string | undefined
   /** Null for somebody whose name isn't known. */
   resolveActorName?: (appId: string, openId: string) => string | null

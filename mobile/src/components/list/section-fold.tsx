@@ -8,6 +8,7 @@ import {
   type ReactNode
 } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
+import { noteRowsMoving } from '../../platform/repeat-tap'
 import { cssTransition, MotionView } from '../motion/css-transition'
 import {
   REDUCED_MOTION_DISMISS_FADE_MS,
@@ -195,7 +196,10 @@ export function FoldRow({
         return
       }
       // The starting height has to be drawn once for the transition to run from it.
-      const start = requestAnimationFrame(() => setFrame(target))
+      const start = requestAnimationFrame(() => {
+        noteRowsMoving(foldMs(reduced))
+        setFrame(target)
+      })
       return () => cancelAnimationFrame(start)
     }
     if (target === 'shut' && !watched) {

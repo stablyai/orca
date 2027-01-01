@@ -1,5 +1,4 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import {
   githubTaskKey,
   requireGitHubTaskTarget,
@@ -7,6 +6,7 @@ import {
   taskItemResultKey
 } from './github-task-identity'
 import { withKeptDetail } from './kept-task-detail'
+import { readGitHubTask } from './task-detail-read-ahead'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
@@ -58,6 +58,7 @@ type ItemDetailLoadingInput = Pick<
   | 'savingItems'
   | 'setItems'
   | 'tasksSupported'
+  | 'unaskedItem'
 >
 
 function hydrateHostedTask(
@@ -90,7 +91,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     setItemDetail,
     savingItems,
     setItems,
-    tasksSupported
+    tasksSupported,
+    unaskedItem
   } = model
   const lastLoadedItem = useRef<typeof actionItem>(null)
   useEffect(() => {
@@ -109,14 +111,15 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     detailRefreshRequested.current = false
     // Opening an item or the user's refresh may start its stopped WSL distro; a reconnect reload may not.
     const previous = lastLoadedItem.current
-    const wakeWslDistro = canonical || previous !== actionItem
+    const wakeWslDistro =
+      canonical || (previous !== actionItem && unaskedItem.current !== actionItem)
     const afterEdit = !canonical && previous?.key === actionItem.key && previous !== actionItem
     lastLoadedItem.current = actionItem
     const startedAt = Date.now()
-    const showDetail = (read: DetailPayload) =>
+    const showDetail = (read: DetailPayload, askedAt = startedAt) =>
       setItemDetail(
         actionItem,
-        (kept) => withKeptDetail(actionItem, read, kept, startedAt),
+        (kept) => withKeptDetail(actionItem, read, kept, askedAt),
         Date.now()
       )
     const isSaving = () => savingItems.current.has(taskItemResultKey(actionItem))
@@ -126,38 +129,30 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const loadDetails = async (): Promise<void> => {
       if (actionItem.provider === 'github') {
         const target = requireGitHubTaskTarget(actionItem.source)
-        const params = {
-          repo: `id:${actionItem.source.repoId}`,
-          number: target.number,
-          type: target.type
-        }
-        const reply = await withGitHubTargetOperation({
-          client,
-          params,
-          ownerRepo: target.repository,
-          read: true,
-          canonical,
-          send: (selected, exact, options) =>
-            githubItemDetailRead.request(selected, { ...params, ...exact }, options)
-        })
+        const { reply, askedAt } = await readGitHubTask(client, actionItem, canonical, !previous)
         const details = githubItemDetailRead.interpret(reply)
         if (!details?.item || !matchesGitHubWorkItemTarget(details.item, target)) {
           throw new GitHubWorkItemTargetError(target)
         }
         if (!stale) {
-          showDetail({
-            provider: 'github',
-            targetKey: githubTaskKey(actionItem.source),
-            body: details.body ?? '',
-            bodyUnavailable: details.bodyUnavailable,
-            imageUrls: details.bodyImageUrls,
-            comments: details.comments ?? [],
-            commentsLoaded: details.commentsLoaded,
-            labels: details.item?.labels ?? actionItem.source.labels,
-            assignees: details.assignees ?? [],
-            headSha: details.headSha,
-            checks: details.checks ?? []
-          })
+          showDetail(
+            {
+              provider: 'github',
+              targetKey: githubTaskKey(actionItem.source),
+              body: details.body ?? '',
+              bodyUnavailable: details.bodyUnavailable,
+              imageUrls: details.bodyImageUrls,
+              comments: details.comments ?? [],
+              commentsLoaded: details.commentsLoaded,
+              labels: details.item?.labels ?? actionItem.source.labels,
+              assignees: details.assignees ?? [],
+              // A host that lost its second read names the commit only on the item.
+              headSha: details.headSha ?? details.item.headSha,
+              mergeMethodSettings: details.item.mergeMethodSettings,
+              checks: details.checks ?? []
+            },
+            askedAt
+          )
           if (isSaving()) {
             return
           }
