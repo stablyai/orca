@@ -1,7 +1,7 @@
-import {
-  setInstalledBunAotRuntimePath,
-  setBunAotHelpersHeld
-} from '#shared/runtime/desktop-bun-aot-runtime'
+import { refusedWindowRelaySend } from './backend-window-relay-send'
+import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import { routeWslHostSend } from './backend-host-signals'
+import { applyBunAotRuntimeState } from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
@@ -13,7 +13,7 @@ import {
   publishPairingNotification,
   publishUnpairedDeviceAuthFailure
 } from '../register-lazy-mobile-handlers'
-import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
+import { publishDesktopRelayStatusDetail } from '../../startup/cloud-startup/main-process-relay-status'
 import {
   requestBackgroundWindowOpen,
   requestMobilePairingUiOpen
@@ -54,7 +54,7 @@ import {
 } from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
-import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
+import { appWindowByKey } from '../../window/app-window-registry'
 import {
   sendToAllFullWindows,
   sendToMainWindow,
@@ -73,7 +73,10 @@ export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
   signal?: AbortSignal
 ) => Promise<unknown>
-export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
+export type DesktopSettingsSnapshotHandler = (
+  settings: Readonly<GlobalSettings>,
+  updateUi: Extract<BackendRuntimeCoreIpcHostParams, { op: 'settingsSnapshot' }>['updateUi']
+) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
@@ -93,28 +96,6 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
-
-function refusedWindowRelaySend(
-  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
-): string | null {
-  if (parsed.senderId === null) {
-    return lookupWindowRelayChannel(parsed.channel)?.kind === 'new-broadcast'
-      ? sendToAllFullWindows(parsed.channel, ...parsed.args) > 0
-        ? null
-        : 'no-full-window'
-      : 'missing-sender'
-  }
-  const target = webContents.fromId(parsed.senderId)
-  return !target
-    ? 'missing-webcontents'
-    : target.isDestroyed()
-      ? 'destroyed-webcontents'
-      : windowOfSender(target)?.trust !== 'full'
-        ? 'non-full-window'
-        : sendToSenderWindow(target, parsed.channel, ...parsed.args)
-          ? null
-          : 'send-failed'
-}
 
 export function setDesktopWindowHostActionHandler(
   handler: DesktopWindowHostActionHandler | null
@@ -164,7 +145,7 @@ function handleMobileHostAction(
   const { action } = parsed
   switch (action.kind) {
     case 'status':
-      return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
+      return publishDesktopRelayStatusDetail(action)
     case 'pairing':
       return publishPairingNotification(action.notification)
     case 'refused':
@@ -221,6 +202,11 @@ export async function handleDesktopHostAction(
     }
     return null
   }
+  if (parsed.op === 'wslMoveBrowser') {
+    const { handleBackendWslMoveBrowser } = await import('./backend-wsl-move-browser')
+    signal?.throwIfAborted()
+    return handleBackendWslMoveBrowser(parsed.action)
+  }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
@@ -232,18 +218,8 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
-  if (parsed.op === 'openExternal') {
-    try {
-      const { allowedAccountUrl } = await import('./backend-account-url')
-      const url = allowedAccountUrl(parsed.url, parsed.consoleOrigin)
-      if (url && !signal?.aborted) {
-        await shell.openExternal(url)
-        return null
-      }
-    } catch {
-      // Shell failures can include the entire sign-in or console link.
-    }
-    throw new Error('orca_cloud_auth_browser_open_failed')
+  if (parsed.op === 'openExternal' || parsed.op === 'openSignInPage') {
+    return (await import('./backend-account-url')).openBackendDesktopUrl(parsed, signal)
   }
   if (parsed.op === 'sshHolds') {
     retainBackendSshHolds(parsed.value)
@@ -332,9 +308,15 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
   }
-  if (parsed.op === 'desktopNotice') {
-    getRuntimeDesktopSurface().showNotification(parsed.notice)
+  if (parsed.op === 'restartToFinishMove') {
+    const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
+    if (!signal?.aborted) {
+      restartToFinishMove(undefined, parsed.reason)
+    }
     return null
+  }
+  if (parsed.op === 'desktopNotice') {
+    return getRuntimeDesktopSurface().showNotification(parsed.notice)
   }
   if (parsed.op === 'removeNotices') {
     getRuntimeDesktopSurface().removeNotifications?.(parsed.paneKey, parsed.ids)
@@ -344,6 +326,16 @@ export async function handleDesktopHostAction(
     const { receiveNotificationEvent } =
       await import('../notifications/backend-notification-bridge')
     receiveNotificationEvent(parsed.event)
+    return null
+  }
+  if (parsed.op === 'profileSaveFailure') {
+    const { ProfileStateWriterError } =
+      await import('../../persistence/profile-state/writer/profile-state-writer-errors')
+    const { reportProfileStateWriteFailure } =
+      await import('../../startup/profile-startup/profile-state-write-failure')
+    reportProfileStateWriteFailure(
+      new ProfileStateWriterError('profile-state-write-failed', parsed.message, parsed.outcome)
+    )
     return null
   }
   if (parsed.op === 'backgroundRunAwake') {
@@ -360,12 +352,12 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
-    settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
+    const settings = parsed.settings as unknown as Readonly<GlobalSettings>
+    settingsSnapshotHandler?.(settings, parsed.updateUi)
     return null
   }
   if (parsed.op === 'bunAotRuntime') {
-    setBunAotHelpersHeld(parsed.held)
-    setInstalledBunAotRuntimePath(parsed.path)
+    applyBunAotRuntimeState(parsed)
     return null
   }
   if (parsed.op === 'profileSaveDelay') {
@@ -452,7 +444,11 @@ export function routeBackendHostSend(
     sendToMainWindow(parsed.channel, ...parsed.args)
     return
   }
+  if (routeWslHostSend(parsed)) {
+    return
+  }
   if (
+    WSL_HOST_PUSH_CHANNELS.some((channel) => channel === parsed.channel) ||
     parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     parsed.channel === 'app:agentSessionUploadRemoved' ||

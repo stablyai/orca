@@ -21,6 +21,8 @@ type RestoredChatTabsHost = {
   readonly locations: StructuredSessionLocations
   getPublication(): SessionTabsPublication
   getStore(): RuntimeStore | null
+  /** The chats whose tabs were saved when this run started. */
+  readonly savedAtStart: ReadonlySet<string>
   hydrateSavedTabs(): void
   takesTabs(workspaceId: string): boolean
   applyLayoutCommand: WorkspaceLayouts['applyLayoutCommand']
@@ -71,8 +73,12 @@ export class RestoredChatTabs {
       }
       return [{ ...session, agent: session.agent, sessionId }]
     })
-    const changes = restoredChatTabChanges(savedTabs(), host, restored, (id) =>
-      this.host.localChatTabs.isPresented(id)
+    const changes = restoredChatTabChanges(
+      savedTabs(),
+      host,
+      restored,
+      this.host.savedAtStart,
+      (id) => this.host.localChatTabs.isPresented(id)
     )
     await this.host.changeSavedTabs(
       filterRestorableStartupChatTabChanges(this.host.getStore(), changes),

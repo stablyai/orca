@@ -3,10 +3,14 @@
 // moves focus to the next surviving row (or preceding row) when the focused row leaves.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { revealFocusBelowBotPanelHeader } from '../../panel/BotPanelStickyHeader'
+import {
+  isUnderBotPanelHeader,
+  revealFocusBelowBotPanelHeader
+} from '../../panel/BotPanelStickyHeader'
 import { focusFellToNothing } from '../../needs-you/use-needs-you-focus'
 import { survivingRow } from './bot-item-row-picks'
 import { focusBotItemRow } from './bot-item-row-tab-stops'
+import type { BotItemsViewport } from './bot-items-viewport'
 
 type HeldRowControl = { control: HTMLElement; uid: string; at: number }
 
@@ -33,13 +37,18 @@ export function useBotItemRowFocusRecovery(
   container: React.RefObject<HTMLDivElement | null>,
   items: readonly BotItem[],
   enabled: boolean,
-  disabled: boolean
+  disabled: boolean,
+  searching: boolean,
+  viewport: BotItemsViewport
 ): {
   onFocus: (event: React.FocusEvent<HTMLDivElement>) => void
   onBlur: (event: React.FocusEvent<HTMLDivElement>) => void
+  onPointerDown: () => void
 } {
   const heldRef = useRef<HeldRowControl | null>(null)
   const prevItemsRef = useRef<readonly BotItem[]>([])
+  // Outside search, a row finished with the mouse doesn't pass focus to the next one.
+  const byKeyboardRef = useRef(false)
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
 
@@ -72,7 +81,13 @@ export function useBotItemRowFocusRecovery(
     if (next) {
       heldRef.current = next
       prevItemsRef.current = items
+      byKeyboardRef.current = next.control.matches(':focus-visible')
     }
+  }
+
+  // A click on the control Tab had focused keeps its :focus-visible and sends no new focus event.
+  const onPointerDown = (): void => {
+    byKeyboardRef.current = false
   }
 
   const onBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
@@ -112,6 +127,7 @@ export function useBotItemRowFocusRecovery(
       return
     }
     const dropped =
+      (searching || byKeyboardRef.current) &&
       focusedAtRender === held.control &&
       focusedAtRender !== document.activeElement &&
       focusFellToNothing()
@@ -136,7 +152,24 @@ export function useBotItemRowFocusRecovery(
       forget()
       return
     }
-    const targetUid = items[survivingRow(items, prevItemsRef.current, held)]?.uid
+    const box = searching ? null : viewport.read()
+    // Outside search, focus handed to a row out of view or under the pinned header would scroll the panel.
+    const takes = (index: number): boolean => {
+      if (searching) {
+        return true
+      }
+      const node = findRowNode(el, items[index]!.uid)
+      const rect = node?.getBoundingClientRect()
+      return Boolean(
+        box &&
+        node &&
+        rect &&
+        rect.top < box.bottom &&
+        rect.bottom > box.top &&
+        !isUnderBotPanelHeader(node)
+      )
+    }
+    const targetUid = items[survivingRow(items, prevItemsRef.current, held, takes)]?.uid
     const targetRow = targetUid ? findRowNode(el, targetUid) : null
     if (!targetRow) {
       forget()
@@ -150,7 +183,7 @@ export function useBotItemRowFocusRecovery(
     prevItemsRef.current = heldRef.current ? items : []
   })
 
-  return { onFocus, onBlur }
+  return { onFocus, onBlur, onPointerDown }
 }
 
 /** Returns focus to the search box when a focused search group empties and drops focus to the page. */

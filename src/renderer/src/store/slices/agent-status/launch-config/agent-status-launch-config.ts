@@ -1,3 +1,4 @@
+import { savedConversationAccount } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { AppState } from '../../../types'
 import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
@@ -5,6 +6,10 @@ import type {
   SleepingAgentLaunchConfig
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import {
+  conversationAgentOf,
+  customAgentIdOfLaunch
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   AgentLaunchConfigRegistryEntry,
   AgentLaunchConfigRegistrationMetadata
@@ -20,6 +25,7 @@ export function normalizeLaunchConfigRegistrationMetadata(
   metadata: AgentLaunchConfigRegistrationMetadata | undefined
 ): AgentLaunchConfigRegistrationMetadata {
   return {
+    ...(metadata?.customCliAgent ? { customCliAgent: metadata.customCliAgent } : {}),
     ...(metadata?.agentType ? { agentType: metadata.agentType } : {}),
     ...(metadata?.launchToken ? { launchToken: metadata.launchToken } : {}),
     tabId: metadata?.tabId ?? getTabIdFromPaneKey(paneKey) ?? undefined,
@@ -36,6 +42,7 @@ export function launchConfigRegistryEntriesEqual(
   return (
     a !== undefined &&
     launchConfigsEqual(a.launchConfig, b.launchConfig) &&
+    a.identity.customCliAgent === b.identity.customCliAgent &&
     a.identity.agentType === b.identity.agentType &&
     a.identity.launchToken === b.identity.launchToken &&
     a.identity.tabId === b.identity.tabId &&
@@ -132,6 +139,7 @@ export function getLaunchConfigForEntry(
       : undefined,
     record: state.sleepingAgentSessionsByPaneKey[entry.paneKey],
     agentType: entry.agentType,
+    harness: entry.harness,
     providerSession: entry.providerSession
   })
 }
@@ -143,13 +151,18 @@ export function invocationLaunchConfig(args: {
   registry: SleepingAgentLaunchConfig | undefined
   record: AppState['sleepingAgentSessionsByPaneKey'][string] | undefined
   agentType: AgentStatusEntry['agentType']
+  harness?: AgentStatusEntry['harness']
   providerSession: AgentProviderSessionMetadata | undefined
 }): SleepingAgentLaunchConfig | undefined {
-  const { record, agentType, providerSession } = args
+  const { record, agentType, harness, providerSession } = args
   if (args.statement !== undefined || args.launchAttested === false) {
-    return args.statement ?? undefined
+    return args.statement ?? savedConversationAccount(record, args)
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
+  if (
+    args.registry ||
+    !record?.launchConfig ||
+    record.agent !== conversationAgentOf(agentType, harness)
+  ) {
     return args.registry
   }
   return args.launchAttested ||
@@ -191,11 +204,16 @@ export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): Pa
     patch.agentLaunchConfigByPaneKey = rest
   }
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
-  if (record?.launchConfig) {
+  // Without its custom agent's id, the record would resume as plain Claude.
+  if (record?.launchConfig && !customAgentIdOfLaunch(record.launchConfig)) {
     const { launchConfig: _note, ...withoutNote } = record
+    const launchConfig = savedConversationAccount(record, {
+      agentType: record.agent,
+      providerSession: record.providerSession
+    })
     patch.sleepingAgentSessionsByPaneKey = {
       ...state.sleepingAgentSessionsByPaneKey,
-      [paneKey]: withoutNote
+      [paneKey]: launchConfig ? { ...withoutNote, launchConfig } : withoutNote
     }
   }
   return patch

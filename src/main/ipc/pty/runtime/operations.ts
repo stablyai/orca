@@ -12,7 +12,10 @@ import {
   localProvider,
   resolvePtyExecutionHost
 } from '../../../providers/pty/registry'
-import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
+import {
+  inspectPtyProviderProcess,
+  type PtyProcessInspectionOptions
+} from '../../../providers/pty/process-inspection'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
@@ -109,7 +112,7 @@ export function supportsForegroundObservationFromRuntimeController(ptyId: string
 
 export async function inspectProcessFromRuntimeController(
   ptyId: string,
-  options?: { expectedIncarnationId?: string; foregroundOnly?: boolean }
+  options?: PtyProcessInspectionOptions
 ) {
   return inspectPtyProviderProcess(getProviderForPty(ptyId), ptyId, options)
 }

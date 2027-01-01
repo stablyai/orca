@@ -319,6 +319,10 @@ export class TerminalRecordsPart implements Records {
     )
   }
 
+  lastCommandFinishSequence(ptyId: string): number {
+    return this.deps.output().titleTrackers.get(ptyId)?.lastCommandFinishSequence ?? 0
+  }
+
   nextTitleObservationSequence(): number {
     this.titleObservationSequence += 1
     return this.titleObservationSequence
