@@ -190,7 +190,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const { sendGitRequest, runGitSyncSteps } = gitRequests
   const { sentCommit, sendCommitRequest, recoverCommitRequest } = useSentCommit(
     commitDraftKey,
-    gitRequests
+    gitRequests,
+    mountedRef
   )
 
   const runners = useMobileSourceControlRunners({

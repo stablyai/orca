@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, type RefObject } from 'react'
 import * as z from 'zod'
 import { flushDurableDraftFields, useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { UnconfirmedCommitError } from './unconfirmed-commit'
@@ -23,8 +23,15 @@ function readSentCommit(saved: string): SentCommit | null {
   }
 }
 
-/** A commit is saved beside its message until its answer comes, so the app can still ask for it once reopened. */
-export function useSentCommit(draftKey: string, requests: Requests) {
+/**
+ * A commit is saved beside its message until its answer comes, so the app can still ask for it once reopened.
+ * So is a refusal that comes while no screen can show it.
+ */
+export function useSentCommit(
+  draftKey: string,
+  requests: Requests,
+  mountedRef: RefObject<boolean>
+) {
   const { sendCommitRequest: send, recoverCommitRequest: recover } = requests
   const [saved, setSaved] = useDurableDraftField(draftKey, 'sent')
   const sentCommit = useMemo(() => readSentCommit(saved), [saved])
@@ -38,24 +45,29 @@ export function useSentCommit(draftKey: string, requests: Requests) {
         setSaved('')
         return reply
       } catch (error) {
-        // Without an answer it stays, to be asked for once the computer is back.
-        if (!(error instanceof UnconfirmedCommitError)) {
+        // Without an answer it is asked for once the computer is back.
+        if (mountedRef.current && !(error instanceof UnconfirmedCommitError)) {
           setSaved('')
         }
         throw error
       }
     },
-    [draftKey, send, setSaved]
+    [draftKey, mountedRef, send, setSaved]
   )
   const recoverCommitRequest = useCallback(
     async (id: string): CommitReply => {
       try {
-        return await recover(id)
-      } finally {
+        const reply = await recover(id)
         setSaved('')
+        return reply
+      } catch (error) {
+        if (mountedRef.current) {
+          setSaved('')
+        }
+        throw error
       }
     },
-    [recover, setSaved]
+    [mountedRef, recover, setSaved]
   )
   return { sentCommit, sendCommitRequest, recoverCommitRequest }
 }
