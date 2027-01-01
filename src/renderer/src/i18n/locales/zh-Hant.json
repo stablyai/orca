@@ -5067,6 +5067,7 @@
           "registerForWindowsShell": "註冊 {{path}} 以從命令提示字元或 PowerShell 使用 Orca。",
           "devLauncherOnly": "開發模式僅使用產生的啟動器進行驗證。",
           "differentLauncher": "{{path}} 指向其他啟動器。",
+          "failedUpdateCopy": "Orca 正從更新失敗後遺留的暫存資料夾執行。請重新安裝 Orca，才能在其他終端機中使用 CLI。",
           "launcherMissing": "此 Orca 版本缺少隨附的 CLI 啟動器。",
           "noWslDistro": "沒有可用的 WSL 發行版。",
           "notOrcaLauncherScript": "{{path}} 已存在，但不是 Orca 啟動器指令碼。",

@@ -6403,6 +6403,7 @@
           "registerForWindowsShell": "Registre {{path}} para usar o Orca pelo Prompt de Comando ou PowerShell.",
           "devLauncherOnly": "O modo de desenvolvimento usa um launcher gerado apenas para validação.",
           "differentLauncher": "{{path}} aponta para outro launcher.",
+          "failedUpdateCopy": "O Orca está em execução a partir de uma pasta temporária deixada por uma atualização que falhou. Reinstale o Orca para usar a CLI em outros terminais.",
           "launcherMissing": "O launcher da CLI incluído está ausente nesta versão do Orca.",
           "noWslDistro": "Nenhuma distribuição WSL está disponível.",
           "notOrcaLauncherScript": "{{path}} existe, mas não é um script inicializador do Orca.",
