@@ -80,13 +80,12 @@ export function createQueuedRigProvider(
   host: () => StructuredAgentSessionHost
 ) {
   // Admitted sends owe work until explicitly settled.
+  const admitted = async () => ({ state: 'admitted' as const })
   const dispatch: Mock<
     (
       input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
     ) => Promise<AgentSessionDispatchOutcome>
-  > = vi.fn(async () => ({
-    state: 'admitted' as const
-  }))
+  > = vi.fn(admitted)
   const starts: Mock<() => void> = vi.fn()
   let startHold: Promise<void> | null = null
   let startFailure: Error | null = null
@@ -198,7 +197,7 @@ export function createQueuedRigProvider(
         ...(options.linksOnOpen ? {} : { link })
       }
     },
-    dispatch: standInDispatch(dispatch),
+    dispatch: standInDispatch(dispatch, () => dispatch.getMockImplementation() !== admitted),
     ...(options.accountKey
       ? { launchAccountKey: options.launchAccountKey ?? options.accountKey }
       : {}),
@@ -361,8 +360,19 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
   }
 }
 
-export function standInDispatch(dispatch: Parameters<typeof withInputOffer>[0]) {
+export function standInDispatch(
+  dispatch: Parameters<typeof withInputOffer>[0],
+  scripted = () => false
+) {
   return withInputOffer(async (input) => {
+    // A normal dispatch is observed at the write. Scripts can pause preparation or refuse it.
+    if (!scripted()) {
+      let response!: Promise<AgentSessionDispatchOutcome>
+      await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
+        response = dispatch(input)
+      })
+      return response
+    }
     let offered = false
     const admit = input.admitFreshInput
     const outcome = await dispatch({

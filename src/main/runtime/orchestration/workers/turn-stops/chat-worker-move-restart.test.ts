@@ -302,9 +302,6 @@ it.each([
     if (phase === 'accepted') {
       await rig.settleAccepted(w.input.operationId, 'continued')
     } else {
-      await eventually(async () =>
-        expect((await rig.submission(w.input.operationId))?.handedOverAt).toBeDefined()
-      )
       controller.abort()
     }
     expect((await pending).outcome).toBe(
@@ -400,9 +397,6 @@ it('relays a second interrupted turn once even if the paired worker still looks 
     signal: controller.signal
   })
   await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(4))
-  await eventually(async () =>
-    expect((await rig.submission(next.operationId))?.handedOverAt).toBeDefined()
-  )
   controller.abort()
   expect((await second).outcome).toBe('interrupted-unconfirmed')
   expect(await restart(w)).toBe(true)

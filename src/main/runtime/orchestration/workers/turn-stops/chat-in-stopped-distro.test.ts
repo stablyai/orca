@@ -232,11 +232,7 @@ it.each([
 
 it('leaves a chat the restart cut to a click while its distro is stopped', async () => {
   const current = await chatIn('cut-by-restart', CUT)
-  const sent = await current.workingSend()
-  await vi.waitFor(
-    async () => expect((await current.submission(sent, CUT))?.handedOverAt).toBeDefined(),
-    20_000
-  )
+  await current.workingSend()
   await current.host.flushAllStreamedEvents({ trigger: 'quit' })
   await current.crashRestartHostFromDisk()
   setStructuredAgentSessionHost(current.host)
