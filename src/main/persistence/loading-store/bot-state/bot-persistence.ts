@@ -115,6 +115,16 @@ export class BotPersistence {
     return drafts ? bots.concat(Object.values(drafts)) : bots
   }
 
+  /** Also by a saved bot this version can't read, which a later one may bring back. */
+  holdsBotId(botId: string): boolean {
+    const { botsUnreadable } = this.runtime.state
+    return (
+      this.getBotsIncludingPending().some((bot) => bot.id === botId) ||
+      (Array.isArray(botsUnreadable) &&
+        botsUnreadable.some((raw) => isPlainRecord(raw) && raw.id === botId))
+    )
+  }
+
   getBots(): Bot[] {
     const { state } = this.runtime
     const { bots, botsNewerAgents, botsOverLimits, botOrder, botShares } = state

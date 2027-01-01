@@ -40,6 +40,8 @@ import {
   type BotHomeFilesystem,
   type BotSpecialty,
   botHomeFolder,
+  generatedBotHomeFiles,
+  ownsBotHome,
   readBotRoster,
   writeBotHome
 } from '../workspaces/bot-home'
@@ -59,10 +61,8 @@ import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
-/** Where a new bot came from, kept on its record. One that moves here brings its id and is past its first run. */
-export type BotOrigin = Partial<
-  Pick<Bot, 'sharedFrom' | 'templateId' | 'id' | 'arriving' | 'firstRun'>
->
+/** Where a new bot came from, kept on its record. */
+export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
 
 export type BotControllerDependencies = {
   getStore: () => RuntimeStore | null
@@ -216,10 +216,37 @@ export class BotController {
   /** Bots that move here from another computer. */
   readonly arrivals = botArrivals({
     queue: this.offers.journal,
+    store: () => requireBotStore(this.deps.getStore()),
     makeBot: (store, input, origin, checkpoint) => this.makeBot(store, input, origin, checkpoint),
-    deleteBot: (botId) => this.delete({ botId, deleteFolder: true }, true),
+    removeHome: (bot) => this.serialize(() => this.removeArrivingHome(bot)),
+    rewriteHome: async (bot) => {
+      const home = botHomeFolder(bot, this.deps.botsRoot())
+      for (const file of generatedBotHomeFiles(bot)) {
+        await this.deps.filesystem.writeText(join(home, file.path), file.text)
+      }
+    },
     notify: () => this.deps.notifyBotsWritten(true)
   })
+
+  private async removeArrivingHome(bot: Bot): Promise<void> {
+    const root = this.deps.botsRoot()
+    const home = botHomeFolder(bot, root)
+    const workspace = requireBotStore(this.deps.getStore())
+      .getFolderWorkspaces()
+      .find(
+        ({ id, connectionId, folderPath }) =>
+          !connectionId &&
+          folderPath === home &&
+          (id === bot.folderWorkspaceId || bot.folderWorkspaceId === bot.id)
+      )
+    if (workspace) {
+      await this.deps.deleteFolderWorkspace(workspace.id)
+    }
+    // A folder without its bot.json is left: nothing proves who made it.
+    if (await ownsBotHome(bot, root)) {
+      await this.deps.filesystem.removeTree(home)
+    }
+  }
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(

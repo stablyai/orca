@@ -1,7 +1,6 @@
 // A deleted bot's home folder goes to the Trash: only the folder Orca made for this bot, and only when
 // no project or workspace is inside. Without a Trash it stays, so no folder is ever deleted for good.
 import { lstat, realpath } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
@@ -13,7 +12,7 @@ import { splitWorktreeId } from '#shared/worktree/id'
 import { hostTrash } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from './bot-home'
+import { botHomeFolder, ownsBotHome } from './bot-home'
 
 export async function planBotFolder(
   runtime: OrcaRuntimeService,
@@ -23,7 +22,7 @@ export async function planBotFolder(
   if (await isGone(path)) {
     return 'gone'
   }
-  if (!(await isOwnHome(bot, path))) {
+  if (!(await ownsBotHome(bot))) {
     return 'not-its-own'
   }
   if (await holdsWorkspace(runtime, bot, await realpath(path))) {
@@ -41,30 +40,6 @@ const trashOf = (runtime: OrcaRuntimeService) =>
 
 export const isGone = (path: string): Promise<boolean> =>
   lstat(path).then(() => false, isDefinitiveAbsence)
-
-/** A real folder directly in the bots folder whose bot.json names this bot. */
-async function isOwnHome(bot: Bot, path: string): Promise<boolean> {
-  try {
-    const [stats, real, root] = await Promise.all([
-      lstat(path),
-      realpath(path),
-      realpath(botsRootFolder())
-    ])
-    const record: unknown = JSON.parse(
-      (await localBotHomeFilesystem.readText(join(path, 'bot.json'))) ?? 'null'
-    )
-    return (
-      stats.isDirectory() &&
-      dirname(real) === root &&
-      typeof record === 'object' &&
-      record !== null &&
-      'id' in record &&
-      record.id === bot.id
-    )
-  } catch {
-    return false
-  }
-}
 
 /** Any project, worktree or other workspace of this computer in the folder, also by way of a link. */
 async function holdsWorkspace(

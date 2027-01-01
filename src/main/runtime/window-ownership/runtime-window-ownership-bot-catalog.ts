@@ -68,7 +68,9 @@ export function collectLocalBotGroupHomes(
   if (botsProjectGroupIds.size === 0) {
     return homes
   }
-  const knownBotFolderIds = new Set(store.getBots().map((bot) => bot.folderWorkspaceId))
+  const knownBotFolderIds = new Set(
+    store.getBotsIncludingPending().map((bot) => bot.folderWorkspaceId)
+  )
   for (const folder of store.getFolderWorkspaces()) {
     if (
       !folder.isArchived &&

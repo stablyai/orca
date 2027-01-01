@@ -1,157 +1,197 @@
-// A bot that moves here keeps its id. Until the move is decided it is a pending bot, which takes no
-// message and runs nothing. The decision is on disk before the bot goes live or the other computer hears
-// it, so a restart finishes what was decided and never decides again.
+// A bot that moves here. Until the move is decided it is a pending bot with an id, a folder and a
+// workspace this computer chose, so nothing the other computer sends names what is made or removed
+// here. It gets its own id when it goes live. The decision is on disk before that and before the other
+// computer hears it, so a restart finishes what was decided and never decides again.
 import { isDeepStrictEqual } from 'node:util'
+import type { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
-import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
+import { BotCreate } from '#shared/rpc-contract/bots-params'
 import type { ChatMoveAnswer } from '#shared/rpc-contract/chat-move/chat-move-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { persistBotStore, type BotStore } from '../core/bot-controller-store'
 import type { BotOfferCreationDeps } from '../requests/bot-offer-creation'
 
-type Dependencies = Pick<BotOfferCreationDeps, 'makeBot' | 'deleteBot' | 'notify'> & {
+const ArrivingBot = lazyZodSchema(() =>
+  BotCreate.pick({
+    name: true,
+    agent: true,
+    launch: true,
+    permissionMode: true,
+    avatar: true,
+    avatarColor: true,
+    avatarOutfit: true
+  }).strict()
+)
+type ArrivingBot = z.input<typeof ArrivingBot>
+
+type Dependencies = Pick<BotOfferCreationDeps, 'makeBot' | 'notify'> & {
+  store: () => BotStore
   /** Runs `work` in the bots queue and resolves once what it wrote is on disk. */
   queue: <T>(work: (store: BotStore) => Promise<T> | T) => Promise<T>
+  /** Removes the folder and workspace made for this pending bot, and nothing it can't prove is its. */
+  removeHome: (bot: Bot) => Promise<void>
+  /** Writes the bot's own id into the files Orca keeps in its home. */
+  rewriteHome: (bot: Bot) => Promise<void>
 }
 
 const arrivingBots = (store: BotStore) =>
-  store.getBotsIncludingPending().filter((bot) => bot.arriving)
+  store.getBotsIncludingPending().filter((bot) => bot.arriving !== undefined)
 
-const arrivingBot = (store: BotStore, botId: string) =>
-  arrivingBots(store).find((bot) => bot.id === botId)
-
-const savedMove = (store: BotStore, moveId: string) =>
+const arrivalOf = (store: BotStore, moveId: string) =>
   store.parts.bots.getBotOfferRow('botArrival', moveId)
 
-function stateOf(store: BotStore, move: BotMoveIdentity) {
-  const saved = savedMove(store, move.moveId)
-  if (saved && !isDeepStrictEqual(saved.move, move)) {
-    throw new Error('bot_move_conflict')
-  }
-  return saved?.state
-}
-
-const answerOf = (state: ReturnType<typeof stateOf>): ChatMoveAnswer =>
+const answerOf = (state: string | undefined): ChatMoveAnswer =>
   state === 'arrived' || state === 'cancelled' ? state : 'absent'
+
+/** While its home is being made, a pending bot holds its own id in place of the workspace's. */
+const homeMade = (bot: Bot | undefined) => bot !== undefined && bot.folderWorkspaceId !== bot.id
 
 export function botArrivals(deps: Dependencies) {
   const operations = new Map<string, Promise<void>>()
-  const forBot = <T>(botId: string, work: () => Promise<T>) =>
-    runKeyedSerializedOperation(operations, botId, work)
+  // One lane for every move: what is read here still holds when it is written.
+  const inLane = <T>(work: () => Promise<T>) =>
+    runKeyedSerializedOperation(operations, 'arrivals', work)
 
-  const save = (move: BotMoveIdentity, state: 'arriving' | 'arrived' | 'cancelled') =>
-    deps.queue((store) =>
-      store.parts.bots.saveBotOfferRow('botArrival', move.moveId, { move, state })
-    )
+  const read = (input: BotMoveIdentity) => {
+    const move = BotMoveIdentity.parse(input)
+    const store = deps.store()
+    const saved = arrivalOf(store, move.moveId)
+    if (saved && !isDeepStrictEqual(saved.move, move)) {
+      throw new Error('bot_move_conflict')
+    }
+    const bot = arrivingBots(store).find((entry) => entry.arriving === move.moveId)
+    return { move, state: saved?.state, bot }
+  }
+
+  /** Changes the saved move in one step: on disk, or as it was. Nothing in between can be read. */
+  const save = async (store: BotStore, change: () => void, undo: () => void) => {
+    change()
+    try {
+      await persistBotStore(store)
+    } catch (error) {
+      undo()
+      await persistBotStore(store).catch(() => undefined)
+      throw error
+    }
+  }
+
+  const dropDraft = (bot: Bot) => deps.queue((store) => store.saveBotOfferDraft({ botId: bot.id }))
 
   /** Carries out what was decided for the bot waiting here; one still undecided stays as it is. */
-  const settle = async (botId: string) => {
-    const { bot, state } = await deps.queue((store) => {
-      const bot = arrivingBot(store, botId)
-      return { bot, state: bot?.arriving && savedMove(store, bot.arriving)?.state }
-    })
-    if (!bot || state === 'arriving') {
+  const settle = async (bot: Bot) => {
+    const saved = bot.arriving === undefined ? undefined : arrivalOf(deps.store(), bot.arriving)
+    if (saved?.state === 'arriving') {
       return
     }
-    if (state !== 'arrived') {
-      await deps.deleteBot(botId)
+    if (saved?.state === 'arrived') {
+      const { arriving: _, ...rest } = bot
+      const live: Bot = { ...rest, id: saved.move.botId, updatedAt: Date.now() }
+      await deps.rewriteHome(live)
+      await deps.queue((store) => {
+        store.saveBot(live)
+        store.saveBotOfferDraft({ botId: bot.id })
+      })
+    } else {
+      await deps.removeHome(bot)
+      await dropDraft(bot)
     }
-    await deps.queue((store) => {
-      const latest = arrivingBot(store, botId)
-      if (latest && state === 'arrived') {
-        const { arriving: _, ...live } = latest
-        store.saveBot({ ...live, updatedAt: Date.now() })
-      }
-      store.saveBotOfferDraft({ botId })
-    })
     deps.notify()
   }
 
-  const settleLater = (botId: string) =>
-    settle(botId).catch((error: unknown) =>
+  const settleLater = (bot: Bot | undefined) =>
+    bot &&
+    settle(bot).catch((error: unknown) =>
       console.warn('[bots] could not finish a move here; the next start tries again', error)
     )
 
-  const decide = (move: BotMoveIdentity, decision: 'arrived' | 'cancelled') =>
-    forBot(move.botId, async (): Promise<ChatMoveAnswer> => {
-      const before = await deps.queue((store) => ({
-        state: stateOf(store, move),
-        bot: arrivingBot(store, move.botId)
-      }))
-      if (before.state === 'arrived' || before.state === 'cancelled') {
-        await settleLater(move.botId)
-        return before.state
+  const decide = (input: BotMoveIdentity, decision: 'arrived' | 'cancelled') =>
+    inLane(async (): Promise<ChatMoveAnswer> => {
+      const { move, state, bot } = read(input)
+      if (state === 'arrived' || state === 'cancelled') {
+        await settleLater(bot)
+        return state
       }
-      if (decision === 'arrived' && (before.state !== 'arriving' || !homeMade(before.bot))) {
-        return 'absent'
+      if (decision === 'arrived') {
+        if (state !== 'arriving' || !homeMade(bot)) {
+          return 'absent'
+        }
+        if (deps.store().parts.bots.holdsBotId(move.botId)) {
+          throw new Error('bot_move_bot_exists')
+        }
       }
-      try {
-        await save(move, decision)
-      } catch (error) {
-        // Not known to be on disk, so nothing here may act on it.
-        await deps
-          .queue((store) => {
-            store.parts.bots.saveBotOfferRow(
-              'botArrival',
-              move.moveId,
-              before.state && { move, state: before.state }
-            )
-          })
-          .catch(() => undefined)
-        throw error
-      }
-      await settleLater(move.botId)
+      await deps.queue((store) => {
+        const put = (next?: BotArrivalState['state']) =>
+          store.parts.bots.saveBotOfferRow('botArrival', move.moveId, next && { move, state: next })
+        return save(
+          store,
+          () => put(decision),
+          () => put(state)
+        )
+      })
+      await settleLater(bot)
       return decision
     })
 
   return {
     /** Makes the pending bot with its home, or finds the one this move already made. */
-    arrive: (move: BotMoveIdentity, input: BotCreateParams): Promise<Bot | ChatMoveAnswer> =>
-      forBot(move.botId, async () => {
-        await settle(move.botId)
-        const { state, waiting, taken } = await deps.queue((store) => ({
-          state: stateOf(store, move),
-          waiting: arrivingBot(store, move.botId),
-          taken: store.getBots().some((bot) => bot.id === move.botId)
-        }))
+    arrive: (input: BotMoveIdentity, settings: ArrivingBot): Promise<Bot | ChatMoveAnswer> =>
+      inLane(async () => {
+        const create = ArrivingBot.parse(settings)
+        const { move, state, bot } = read(input)
         if (state === 'arrived' || state === 'cancelled') {
           return state
         }
-        if (taken || (waiting && waiting.arriving !== move.moveId)) {
+        if (bot && homeMade(bot)) {
+          return bot
+        }
+        if (bot) {
+          // A stop cut it while its home was being made.
+          await deps.removeHome(bot)
+          await dropDraft(bot)
+        }
+        const store = deps.store()
+        const sameBot = arrivingBots(store).some(
+          ({ arriving }) => arriving && arrivalOf(store, arriving)?.move.botId === move.botId
+        )
+        if (sameBot || store.parts.bots.holdsBotId(move.botId)) {
           throw new Error('bot_move_bot_exists')
         }
-        if (waiting && homeMade(waiting)) {
-          return waiting
-        }
-        if (waiting) {
-          // A stop cut it while its home was being made.
-          await deps.deleteBot(waiting.id)
-        }
-        const origin = { id: move.botId, arriving: move.moveId, firstRun: undefined }
+        const pending = (made: Bot): Bot => ({
+          ...made,
+          arriving: move.moveId,
+          firstRun: undefined
+        })
         return deps.queue(async (store) => {
-          const bot = await deps.makeBot(store, input, origin, async (draft) => {
-            store.parts.bots.saveBotOfferRow('botArrival', move.moveId, { move, state: 'arriving' })
-            store.saveBotOfferDraft(draft)
-            await persistBotStore(store)
+          const made = await deps.makeBot(store, create, {}, async (draft) => {
+            const { bots } = store.parts
+            await save(
+              store,
+              () => {
+                bots.saveBotOfferRow('botArrival', move.moveId, { move, state: 'arriving' })
+                store.saveBotOfferDraft(pending(draft))
+              },
+              () => {
+                bots.saveBotOfferRow('botArrival', move.moveId, state && { move, state })
+                store.saveBotOfferDraft({ botId: draft.id })
+              }
+            )
           })
-          store.saveBotOfferDraft(bot)
-          return bot
+          store.saveBotOfferDraft(pending(made))
+          return pending(made)
         })
       }),
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
     cancel: (move: BotMoveIdentity) => decide(move, 'cancelled'),
-    decision: (move: BotMoveIdentity) => deps.queue((store) => answerOf(stateOf(store, move))),
+    decision: (move: BotMoveIdentity) => inLane(async () => answerOf(read(move).state)),
     /** At start: a decision that a stop cut before the bot went live or its home was removed. */
-    resume: async () => {
-      const waiting = await deps.queue((store) => arrivingBots(store).map((bot) => bot.id))
-      for (const botId of waiting) {
-        await forBot(botId, () => settleLater(botId))
-      }
-    }
+    resume: () =>
+      inLane(async () => {
+        for (const bot of arrivingBots(deps.store())) {
+          await settleLater(bot)
+        }
+      })
   }
 }
-
-/** While its home is being made, a pending bot holds its own id in place of the workspace's. */
-const homeMade = (bot: Bot | undefined) => bot !== undefined && bot.folderWorkspaceId !== bot.id

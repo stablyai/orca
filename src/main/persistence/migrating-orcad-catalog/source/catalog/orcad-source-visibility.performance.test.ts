@@ -51,6 +51,7 @@ describe('reading one visible folder', () => {
     const store = {
       getFolderWorkspace: (id: string) => rows.find((row) => row.id === id),
       getFolderWorkspaces,
+      getBotsIncludingPending: () => [],
       getProjectGroup: () => undefined,
       getProjectGroups,
       getRepos,
