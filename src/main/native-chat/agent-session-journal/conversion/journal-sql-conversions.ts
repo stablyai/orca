@@ -39,9 +39,9 @@ function warnLegacy(step: string, sessionId: string, error: unknown): void {
 
 /** One lock per chat, shared by background work and opens; promotion wakes a paused conversion. */
 export class JournalSqlConversions {
-  importGeneration = 0
   private readonly pending = new Map<string, Conversion>()
   private readonly ready = new Map<string, string>()
+  importGeneration = 0
   // A deferred chat's size, kept until its original changes, so a retry only measures free space.
   // `used` is a stopped attempt's requirement, growing with each stop.
   private readonly sizes = new Map<string, ChatSize>()
