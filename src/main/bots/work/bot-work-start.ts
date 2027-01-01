@@ -39,24 +39,21 @@ export function prepareBotWorkerStart(
       )
     })
     .catch(warnUnrecorded)
-  return ({ taskId, dispatchId, reusedTerminal, followUpDispatchIds }) =>
-    turn
-      .then(async (address) => {
-        if (
-          followUpDispatchIds &&
-          followUpDispatchIds.length > 0 &&
-          runtime.bots.list().length > 0
-        ) {
-          await runtime.botWork.reopenSuperseded?.(followUpDispatchIds)
-        }
-        if (address && !reusedTerminal) {
-          const host = runtime.hostOf(dispatchId)
-          await runtime.botWork.started(address, { taskId, dispatchId, host })
-        }
-      })
-      .catch((error: unknown) => {
-        warnUnrecorded(error)
-      })
+  return async ({ taskId, dispatchId, reusedTerminal, followUpDispatchIds }) => {
+    try {
+      const reopened =
+        followUpDispatchIds && followUpDispatchIds.length > 0 && runtime.bots.list().length > 0
+          ? runtime.botWork.reopenSuperseded?.(followUpDispatchIds)
+          : undefined
+      const [address] = await Promise.all([turn, reopened])
+      if (address && !reusedTerminal) {
+        const host = runtime.hostOf(dispatchId)
+        await runtime.botWork.started(address, { taskId, dispatchId, host })
+      }
+    } catch (error: unknown) {
+      warnUnrecorded(error)
+    }
+  }
 }
 
 function warnUnrecorded(error: unknown): null {

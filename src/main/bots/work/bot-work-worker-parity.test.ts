@@ -594,6 +594,108 @@ describe('the work record through the bots DB worker', () => {
       db.close()
     }
   })
+
+  it('keeps a continued row live when a follow-up races a superseded close', async () => {
+    const path = storePath()
+    const work = workerBotWork(path)
+    opened.push(work)
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const createDispatch = (spec: string, followUpOf?: string): string => {
+        const task = db.tasks.createTask({ runId: 'run_legacy_local', spec })
+        return db.workerStarts.createStartingWorkerDispatch({
+          creator: { kind: 'system' },
+          maxDepth: 50,
+          taskId: task.id,
+          followUpOf,
+          startOptions: { agent: 'codex' }
+        }).dispatch.id
+      }
+      const dRace0 = createDispatch('race root')
+      const dRaceCur = createDispatch('race current')
+      const dOther0 = createDispatch('other root')
+      const dOtherCur = createDispatch('other current')
+      const threadOther = { source: 'slack', externalId: 'T1:C1:other' } as const
+      const sessionId = testOrcaSessionId('00000000-0000-4000-8000-000000000043')
+      const workerById = new Map<string, BotWorkWorker>([
+        [dRace0, { ...worker(dRace0), state: 'completed', worktreeId: BOT_HOME }],
+        [dRaceCur, { ...worker(dRaceCur), state: 'completed', worktreeId: BOT_HOME }],
+        [dOther0, { ...worker(dOther0), state: 'completed', worktreeId: BOT_HOME }],
+        [dOtherCur, { ...worker(dOtherCur), state: 'completed', worktreeId: BOT_HOME }]
+      ])
+      let raceHook: (() => void) | null = null
+      const record = new BotWorkRecord({
+        store: () => work.store,
+        workers: async (ids) => {
+          const snapshot = new Map(ids.map((id) => [id, workerById.get(id) ?? null]))
+          const trigger = raceHook
+          raceHook = null
+          trigger?.()
+          return snapshot
+        },
+        workspaces: () => async () => null,
+        conversationTitle: () => null,
+        turnAddress: async () => ({ botId: BOT.id, address: THREAD })
+      })
+      await record.started({ botId: BOT.id, address: THREAD }, start(dRace0))
+      await record.started({ botId: BOT.id, address: THREAD }, start(dRaceCur))
+      await record.started({ botId: BOT.id, address: threadOther }, start(dOther0))
+      await record.started({ botId: BOT.id, address: threadOther }, start(dOtherCur))
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareWorkerStartCard reads only bots.records, bots.botWork, and orchestration.getOrchestrationDb.
+      const runtime = {
+        parts: {
+          bots: { records: { list: () => [BOT] }, botWork: record },
+          orchestration: { getOrchestrationDb: () => db }
+        }
+      } as unknown as OrcaRuntimeService
+      const cardRace = await prepareWorkerStartCard(runtime, {
+        address: formatOrcaSessionAddress(sessionId),
+        terminalHandle: null,
+        paneKey: null,
+        orcaSessionId: sessionId,
+        sessionId,
+        workspaceId: BOT_HOME
+      })
+      let followUpId = ''
+      raceHook = () => {
+        followUpId = createDispatch('race follow-up', dRace0)
+        workerById.set(dRace0, { ...worker(followUpId), state: 'working', worktreeId: BOT_HOME })
+        cardRace({
+          ready: true,
+          reusedTerminal: true,
+          dispatchId: followUpId,
+          taskId: `task-${followUpId}`,
+          workerAddress: 'term_race',
+          task: 'race follow-up',
+          followUp: { of: dRace0, reopened: false }
+        })
+      }
+
+      await record.listActive(BOT.id)
+      for (let turn = 0; turn < 6; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      expect((await work.store.live(BOT.id, THREAD))?.dispatchId).toBe(dRaceCur)
+      expect((await work.store.addressRows(BOT.id, THREAD)).map((row) => row.dispatchId)).toEqual([
+        dRaceCur,
+        dRace0
+      ])
+      expect(
+        (await work.store.addressRows(BOT.id, threadOther)).map((row) => row.dispatchId)
+      ).toEqual([dOtherCur])
+      expect((await record.listActive(BOT.id)).map((i) => i.dispatchId)).toEqual([followUpId])
+
+      // Once the continued worker settles without a follow-up, the next refresh retires it.
+      workerById.set(dRace0, { ...worker(followUpId), state: 'completed', worktreeId: BOT_HOME })
+      expect(await record.listActive(BOT.id)).toEqual([])
+      expect((await work.store.addressRows(BOT.id, THREAD)).map((row) => row.dispatchId)).toEqual([
+        dRaceCur
+      ])
+    } finally {
+      db.close()
+    }
+  })
 })
 
 function start(dispatchId: string) {

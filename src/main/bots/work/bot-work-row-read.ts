@@ -1,11 +1,11 @@
 import { isFolderWorkspaceInstanceId, splitWorktreeId } from '#shared/worktree/id'
-import type { BotWorkCloseReason, BotWorkHost, BotWorkRef, BotWorkRow } from './bot-work-store'
+import type { BotWorkCloseReason, BotWorkHost, BotWorkRow } from './bot-work-store'
 import { ownPullRequest } from './bot-work-pr-match'
 import type { BotWorkCheck, BotWorkRecordDeps, BotWorkWorker } from './bot-work-types'
 
 export type BotWorkReadMode = 'all' | 'active'
 
-export type BotWorkCloseEntry = { ref: BotWorkRef; reason: BotWorkCloseReason }
+export type BotWorkCloseEntry = { ref: BotWorkRow; reason: BotWorkCloseReason }
 
 type BotWorkHostReadDeps = Pick<BotWorkRecordDeps, 'workers'> & {
   closeBatch: (entries: readonly BotWorkCloseEntry[]) => Promise<void>

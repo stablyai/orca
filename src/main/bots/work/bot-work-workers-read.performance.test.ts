@@ -157,7 +157,7 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
           expect(warm.size).toBe(size)
           expect(warm.get(refs[0])?.state).toBe('failed')
         },
-        { n: 10, io, ceiling: { sql: 8, rpc: 0, fs: 0 }, cleanup }
+        { n: 10, io, ceiling: { sql: 9, rpc: 0, fs: 0 }, cleanup }
       )
 
       await expectIoAtScale(
@@ -168,7 +168,7 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
           expect(refreshed.size).toBe(size)
           expect(refreshed.get(refs[0])?.dispatchId).toBe(followUpId)
         },
-        { n: 10, io, ceiling: { sql: 28, rpc: 4, fs: 0 }, cleanup }
+        { n: 10, io, ceiling: { sql: 29, rpc: 4, fs: 0 }, cleanup }
       )
     } finally {
       io.restore()

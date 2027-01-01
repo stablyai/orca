@@ -21,10 +21,15 @@ export type { BotTurnAddress, BotWorkWorker, BotWorkWorkspace } from './bot-work
 
 // A stalled host never holds a message back: past this, the turn goes without a note.
 export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
+// Bound per-dispatch continuation tracking; older reads conservatively defer superseded closes.
+const MAX_CONTINUED_DISPATCHES = 4_096
 
 export class BotWorkRecord {
   // Each session's current turn, as its handover named it; cleared when the turn ends.
   private readonly turns = new Map<string, Promise<BotTurnAddress | null>>()
+  private reopenSeq = 0
+  private evictedReopenSeq = 0
+  private readonly continuedAt = new Map<string, number>()
 
   constructor(private readonly deps: BotWorkRecordDeps) {}
 
@@ -74,9 +79,37 @@ export class BotWorkRecord {
 
   /** Reopens superseded rows for a continued worker lineage without touching any current row. */
   reopenSuperseded(dispatchIds: readonly string[]): Promise<number> {
-    return dispatchIds.length === 0
-      ? Promise.resolve(0)
-      : this.deps.store().reopenSuperseded(dispatchIds)
+    if (dispatchIds.length === 0) {
+      return Promise.resolve(0)
+    }
+    this.noteContinued(dispatchIds)
+    return this.deps.store().reopenSuperseded(dispatchIds)
+  }
+
+  private noteContinued(dispatchIds: readonly string[]): void {
+    this.reopenSeq += 1
+    for (const id of dispatchIds) {
+      this.continuedAt.delete(id)
+      this.continuedAt.set(id, this.reopenSeq)
+      if (this.continuedAt.size > MAX_CONTINUED_DISPATCHES) {
+        const oldest = this.continuedAt.entries().next()
+        if (!oldest.done) {
+          this.continuedAt.delete(oldest.value[0])
+          this.evictedReopenSeq = Math.max(this.evictedReopenSeq, oldest.value[1])
+        }
+      }
+    }
+  }
+
+  private wasContinuedSince(dispatchId: string, sinceSeq: number): boolean {
+    if (this.reopenSeq === sinceSeq) {
+      return false
+    }
+    if (sinceSeq < this.evictedReopenSeq) {
+      return true
+    }
+    const seq = this.continuedAt.get(dispatchId)
+    return seq !== undefined && seq > sinceSeq
   }
 
   /** Whether the record still holds any worker the bot started. */
@@ -92,14 +125,21 @@ export class BotWorkRecord {
     return null
   }
 
-  private async closeBatchBestEffort(entries: readonly BotWorkCloseEntry[]): Promise<void> {
-    if (entries.length === 0) {
+  private async closeBatchBestEffort(
+    entries: readonly BotWorkCloseEntry[],
+    sinceSeq: number
+  ): Promise<void> {
+    const toClose = entries.filter(
+      (entry) =>
+        entry.reason !== 'superseded' || !this.wasContinuedSince(entry.ref.dispatchId, sinceSeq)
+    )
+    if (toClose.length === 0) {
       return
     }
     // A failed close leaves the rows live for the next read; the other rows still count.
     await this.deps
       .store()
-      .closeBatch(entries)
+      .closeBatch(toClose)
       .catch(() => {})
   }
 
@@ -109,10 +149,12 @@ export class BotWorkRecord {
     if (rows.length === 0) {
       return
     }
+    const sinceSeq = this.reopenSeq
     const workspace = this.deps.workspaces()
     const readDeps = {
       workers: this.deps.workers,
-      closeBatch: (entries: readonly BotWorkCloseEntry[]) => this.closeBatchBestEffort(entries)
+      closeBatch: (entries: readonly BotWorkCloseEntry[]) =>
+        this.closeBatchBestEffort(entries, sinceSeq)
     }
     for await (const batch of streamBotWorkRowBatches(readDeps, rows, workspace, 'all')) {
       // The reads await, and a close may have landed meanwhile.
@@ -144,6 +186,7 @@ export class BotWorkRecord {
   }
 
   private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {
+    const sinceSeq = this.reopenSeq
     const rows = await this.deps.store().liveRows(botId)
     if (rows.length === 0) {
       return []
@@ -151,7 +194,8 @@ export class BotWorkRecord {
     const workspace = this.deps.workspaces()
     const readDeps = {
       workers: this.deps.workers,
-      closeBatch: (entries: readonly BotWorkCloseEntry[]) => this.closeBatchBestEffort(entries)
+      closeBatch: (entries: readonly BotWorkCloseEntry[]) =>
+        this.closeBatchBestEffort(entries, sinceSeq)
     }
     const hostResults = await Promise.all(
       [...groupBotWorkRowsByHost(rows).values()].map((hostRows) =>
