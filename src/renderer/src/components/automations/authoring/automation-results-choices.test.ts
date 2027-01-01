@@ -3,7 +3,10 @@ import { createElement, useState } from 'react'
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BotResultPlace, BotResultPlaces } from '#shared/bots/connectors/bot-result-places'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import {
   isSavedPlace,
   matchingPlaces,
@@ -154,6 +157,46 @@ it('calls a place gone only by an answer about it, once its computer can answer'
   await pass(0)
   await waiting.shift()!.answer(null)
   expect(result.current).toMatchObject({ saved: undefined, failed: true })
+})
+
+it('checks the saved place an editor reads only after it opened', async () => {
+  const { result, rerender } = renderHook(
+    (saved: string) =>
+      useBotResultPlaces({
+        botId: 'bot-1',
+        canList: true,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        search: '',
+        saved
+      }),
+    { initialProps: '' }
+  )
+  await pass(0)
+  expect(waiting).toEqual([])
+  rerender('slack:T1:C2')
+  await pass(0)
+  await waiting.shift()!.answer({ places: [], saved: { gone: true } })
+  expect(result.current.saved).toEqual({ gone: true })
+})
+
+it('drops the answers of another computer that has the same bot', async () => {
+  const computers: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, 'runtime:env-b']
+  const { result, rerender } = renderHook(
+    (at: number) =>
+      useBotResultPlaces({
+        botId: 'bot-1',
+        canList: true,
+        hostId: computers[at]!,
+        search: '',
+        saved: 'slack:T1:C2'
+      }),
+    { initialProps: 0 }
+  )
+  await pass(0)
+  await waiting.shift()!.answer({ places: [slack('C1', '#here')], saved: { gone: true } })
+  expect(result.current).toMatchObject({ loading: false, saved: { gone: true } })
+  rerender(1)
+  expect(result.current).toMatchObject({ listed: null, loading: true, saved: undefined })
 })
 
 it('forgets the row a person moved to as soon as the search is edited', async () => {

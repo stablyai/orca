@@ -172,7 +172,7 @@ export function useNativeChatStructuredSessionController(
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
-  useNativeChatQuestionAnswerDraftCleanup(props.sessionId, controller)
+  useNativeChatQuestionAnswerDraftCleanup(props.sessionId, props.target, controller)
   return {
     hostExecution,
     activeAgent,
