@@ -1,23 +1,33 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 const SAVE_FAILED_TOAST_ID = 'native-chat-rewind-files-choice-save-failed'
 let latestSave = 0
-// The latest confirmed choice, until the store holds it. `savedOver` is the settings the store
-// still held once the save finished: another settings write can skip this save's own publish.
-let pending: { restoreFiles: boolean; savedOver?: GlobalSettings | null } | null = null
+// The latest confirmed choice, until the store holds it or another window changes the setting.
+// Another settings write can skip this save's own publish, which leaves the store behind.
+let pending: boolean | null = null
+let stopWatching: (() => void) | null = null
 
 /** The choice a newly opened dialog starts from: a confirmation the store lacks wins over settings. */
 export function nativeChatRewindRestoresFilesStart(saved: boolean): boolean {
-  if (!pending) {
-    return saved
-  }
-  // Settings published after the save carry it, or a newer choice from another window.
-  const published =
-    pending.savedOver !== undefined && pending.savedOver !== useAppStore.getState().settings
-  return published ? saved : pending.restoreFiles
+  return pending ?? saved
+}
+
+function forgetPending(): void {
+  pending = null
+  stopWatching?.()
+  stopWatching = null
+}
+
+/** Keeps the saved value from main's reply; a later save in another window arrives as a change event. */
+function keepUntilChangedElsewhere(stored: boolean): void {
+  pending = stored
+  stopWatching = window.api.settings.onChanged((updates) => {
+    if ('nativeChatRewindRestoresFiles' in updates) {
+      forgetPending()
+    }
+  })
 }
 
 /**
@@ -28,21 +38,21 @@ export function nativeChatRewindRestoresFilesStart(saved: boolean): boolean {
  */
 export function rememberNativeChatRewindRestoresFiles(restoreFiles: boolean): void {
   const save = ++latestSave
-  // The reply's value, not this one: another window can save between this write and its reply.
-  let stored = restoreFiles
-  pending = { restoreFiles }
+  forgetPending()
+  pending = restoreFiles
   toast.dismiss(SAVE_FAILED_TOAST_ID)
   void useAppStore
     .getState()
     .updateSettingsOrThrow({ nativeChatRewindRestoresFiles: restoreFiles }, (reply) => {
-      stored = reply.nativeChatRewindRestoresFiles ?? restoreFiles
+      if (save === latestSave) {
+        keepUntilChangedElsewhere(reply.nativeChatRewindRestoresFiles ?? restoreFiles)
+      }
     })
     .then(
       () => {
-        if (save === latestSave) {
-          const { settings } = useAppStore.getState()
-          const held = settings?.nativeChatRewindRestoresFiles === stored
-          pending = held ? null : { restoreFiles: stored, savedOver: settings }
+        const { settings } = useAppStore.getState()
+        if (save === latestSave && settings?.nativeChatRewindRestoresFiles === pending) {
+          forgetPending()
         }
       },
       () => {
@@ -51,7 +61,7 @@ export function rememberNativeChatRewindRestoresFiles(restoreFiles: boolean): vo
           return
         }
         // New dialogs fall back to the saved value, which is what the next rewind will remember.
-        pending = null
+        forgetPending()
         showSaveFailedToast(save, restoreFiles)
       }
     )
