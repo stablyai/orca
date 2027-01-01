@@ -3852,12 +3852,12 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Retour aux options des espaces de travail",
       "cardDisplay": "Affichage des cartes",
-      "showSleeping": "En veille",
-      "showDefaultBranch": "Branche par défaut",
-      "showAutomationWorkspaces": "Automatisations",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "Autres appareils",
-      "showNoBranch": "Sans branche",
+      "hideSleeping": "Masquer les espaces en veille",
+      "hideDefaultBranch": "Masquer la branche par défaut",
+      "hideAutomationWorkspaces": "Masquer ceux créés par l'automatisation",
+      "hideCliWorkspaces": "Masquer ceux créés par le CLI",
+      "hideOtherDevicesWorkspaces": "Masquer ceux créés par d'autres appareils",
+      "hideNoBranch": "Masquer les HEAD détachés",
       "cardLayout": "Disposition des cartes",
       "exceptDefaultBranch": "Sauf la branche par défaut",
       "groupBy": "Grouper par",
@@ -3866,7 +3866,7 @@
       "localWindows": "Windows local",
       "projectOrder": "Ordre des projets",
       "projects": "Projets",
-      "show": "Afficher",
+      "filters": "Filtres",
       "showProperties": "Afficher les propriétés",
       "sortBy": "Trier par",
       "done": "Terminé",
@@ -5809,9 +5809,13 @@
         "tidied_other": "{{count}} lignes rangées",
         "tidied_many": "{{count}} lignes rangées",
         "tidyUp": "Rangement · Annuler remet MEMORY.md dans son état d’avant le rangement",
+        "approved": "Approuvé par {{name}}, demandé par {{asker}}",
+        "theOwner": "le propriétaire",
+        "somebody": "quelqu’un",
         "undo": "Annulation"
       },
       "githubStatus": {
+        "ipAllowList": "Bloqué par la liste d’adresses IP autorisées",
         "notInstalled": "Orca non installé",
         "unlinked": "Non lié"
       },
@@ -7451,7 +7455,9 @@
       "letBotReactHelp": "Chaque résultat lance un tour pour que {{name}} puisse agir en conséquence.",
       "time": "Heure",
       "minute": "Minute",
-      "runs": "Exécution"
+      "runs": "Exécution",
+      "changedSinceTyped": "Le texte enregistré a changé depuis votre saisie. L’enregistrement le remplacera.",
+      "useStoredText": "Utiliser le texte enregistré"
     },
     "botEvents": {
       "label": "Événements",
@@ -8976,11 +8982,9 @@
       "actionFor": "{{action}} : {{title}}",
       "open": "Ouvrir",
       "access": "{{person}} a demandé l’accès",
-      "fixConnector": "Ouvrir {{name}}",
+      "appsNeedYou": "{{count}} apps nécessitent votre attention",
       "pairedAsk": "{{from}} veut envoyer un message à {{name}}",
-      "connectorFix": "Connectez-vous ou corrigez le problème",
       "questions": "{{count}} questions",
-      "signInApps": "Se connecter à {{count}} apps",
       "listSeparator": ", ",
       "sent": "« {{answer}} » envoyé",
       "answer": "Répondre…",
@@ -9766,7 +9770,7 @@
       "deleteWorkerRunning": "Un worker qu'il n'a pas lancé tourne encore dans son dossier. Arrêtez-le, puis supprimez le bot.",
       "deleteSharedWorkspace": "Un autre bot utilise l'espace de travail de ce bot, il ne peut donc pas être supprimé.",
       "deleteTrashFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
-      "deleteRecycleBinFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteRecycleBinFailed": "Un programme a peut-être encore l'un de ses fichiers ouvert. Rien n'a été supprimé. Fermez-le, puis réessayez.",
       "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "automations": {
@@ -10039,6 +10043,7 @@
         "invitedYou": "{{owner}} vous a invité",
         "view": "Voir l’invitation",
         "sharedWithYou": "{{owner}} l’a partagé avec vous",
+        "ownChats": "Vous avez vos propres discussions sur l’ordinateur de {{owner}}, avec les comptes de {{owner}}.",
         "ownWorkspace": "Vous avez vos propres discussions, terminaux et onglets de navigateur sur l’ordinateur de {{owner}}, avec les comptes de {{owner}}.",
         "everyoneSeesChats": "Toutes les personnes ayant accès voient toutes les discussions de {{name}}.",
         "pausesThere": "Il se met en pause quand cet ordinateur est éteint.",
