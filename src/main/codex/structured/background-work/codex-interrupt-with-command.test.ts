@@ -14,7 +14,7 @@ function chat() {
       running.delete(params.processId)
     }
     return method === 'thread/backgroundTerminals/list'
-      ? { data: [...running.keys()].map((processId) => ({ processId })) }
+      ? { data: [...running].map(([processId, itemId]) => ({ processId, itemId })) }
       : {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: interrupting reads only these fields.
@@ -27,6 +27,15 @@ function chat() {
     dispatchEchoes: { hasOpened: () => true }
   } as unknown as CodexSession
   const sessions = new Map([['chat', session]])
+  /** Codex starts an approved command without naming its process. */
+  const startApproved = (id: string) => {
+    backgroundTasks.observe({
+      method: 'item/started',
+      threadId: MAIN,
+      params: { turnId: 'turn-1', item: { type: 'commandExecution', id, status: 'inProgress' } }
+    })
+    running.set(`process-${id}`, id)
+  }
   const start = (type: string, id: string, threadId = MAIN, turnId = 'turn-1') => {
     const command = type === 'commandExecution'
     backgroundTasks.observe({
@@ -55,6 +64,7 @@ function chat() {
   }
   return {
     start,
+    startApproved,
     survivors: () => [...running.values()],
     interrupt: (endsCommand?: true) =>
       interruptCodexTurnAndCommand(
@@ -112,4 +122,20 @@ it('spares a command of another turn, and every command when not asked', async (
   plain.start('commandExecution', 'loop')
   await plain.interrupt()
   expect(plain.survivors()).toEqual(['loop'])
+})
+
+it('ends an approved command, whose process only the list names', async () => {
+  const current = chat()
+  current.start('commandExecution', 'server')
+  current.startApproved('approved')
+  await current.interrupt(true)
+  expect(current.survivors()).toEqual(['server'])
+})
+
+it("spares an earlier turn's command whose item ID this turn reused", async () => {
+  const current = chat()
+  current.start('commandExecution', 'reused', MAIN, 'turn-0')
+  current.start('commandExecution', 'reused')
+  await current.interrupt(true)
+  expect(current.survivors()).toEqual(['reused'])
 })

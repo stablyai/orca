@@ -215,3 +215,31 @@ it('a forced message never ends a later turn than the one the person saw', async
   expect(sent).toMatchObject({ ok: true })
   expect(current.interruptTurn).not.toHaveBeenCalled()
 })
+
+it('a forced message passes an earlier one that someone is editing', async () => {
+  const current = await claudeChat()
+  const working = await current.workingSend()
+  await current.settleAccepted(working, 'working')
+  await providerTurn(working, 'running')
+  const edited = await queue(current, 'being edited')
+  const forced = await queue(current, 'forced through')
+  const row = await journal().queuedMessages.get(edited)
+  await current.host.queued.queuedMessageEditHold(
+    { callerKey: 'window-2' },
+    {
+      sessionId: SESSION,
+      messageId: edited,
+      editId: hostTestOperationId(),
+      action: 'acquire',
+      expectedBodyFingerprint: row!.fingerprint
+    }
+  )
+  const fields = { messageId: forced, interruptTurnId: `turn-of-${working}` }
+  await current.host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
+    envelope: current.envelope(fields, 'agentSession.queuedMessageSend', hostTestOperationId()),
+    ...fields
+  })
+  await providerTurn(working, 'interrupted')
+  await eventually(() => expect(dispatched(current, 'forced through')).toHaveLength(1))
+  expect(dispatched(current, 'being edited')).toHaveLength(0)
+})

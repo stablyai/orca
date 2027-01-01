@@ -102,8 +102,8 @@ export class CodexBackgroundTaskTracker {
     return this.stopsTerminals ? this.commands.backgroundProcesses(taskIds) : []
   }
 
-  awaitedProcess(turnId: string): ReturnType<CodexBackgroundCommandTracker['awaitedProcess']> {
-    return this.stopsTerminals ? this.commands.awaitedProcess(turnId) : undefined
+  awaitedCommand(turnId: string): ReturnType<CodexBackgroundCommandTracker['awaitedCommand']> {
+    return this.commands.awaitedCommand(turnId)
   }
 
   /** Includes descendants' active turns and supported terminals; task IDs here are thread IDs. */

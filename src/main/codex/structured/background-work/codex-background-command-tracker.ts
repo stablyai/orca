@@ -254,17 +254,17 @@ export class CodexBackgroundCommandTracker {
     )
   }
 
-  /** The process of the command `turnId` of the chat's own thread waits on: the last thing that turn
-   *  started. Any later step proves it moved on, and Codex reports no wait on an earlier command, so
-   *  that one is spared. A subagent's command never counts. */
-  awaitedProcess(turnId: string): { threadId: string; processId: string } | undefined {
+  /** The command `turnId` of the chat's own thread waits on: the last thing that turn started. Any
+   *  later step proves it moved on, and Codex reports no wait on an earlier command, so that one is
+   *  spared. A subagent's command never counts. An approved one may not know its process yet. */
+  awaitedCommand(turnId: string): Pick<Command, 'threadId' | 'itemId' | 'processId'> | undefined {
     const step = this.lastStep
-    const threadId = this.primaryThreadId
-    const command =
-      step?.turnId === turnId && step.commandId !== undefined
-        ? this.commands.get(this.commandKey(threadId, step.commandId))
-        : undefined
-    return command?.processId === undefined ? undefined : { threadId, processId: command.processId }
+    if (step?.turnId !== turnId || step.commandId === undefined) {
+      return undefined
+    }
+    const command = this.commands.get(this.commandKey(this.primaryThreadId, step.commandId))
+    // A reused item ID keeps the earlier turn's command, which this turn does not wait on.
+    return command?.turnId === turnId && !command.idReused ? command : undefined
   }
 
   private noteStep(event: CodexBackgroundTaskEvent): void {

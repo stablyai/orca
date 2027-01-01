@@ -306,9 +306,10 @@ async function leadQueueWithCard(
 ): Promise<QueuedMessageRow> {
   const { messageId } = row
   const card = (await queuedMessages.steerWhenReady(messageId, true)) ?? row
-  const next = await queuedMessages.nextInputCard()
-  if (next && next.messageId !== messageId) {
-    await queuedMessages.move({ messageId, beforeMessageId: next.messageId })
+  // By place, not by what may go now: a card being edited would otherwise keep its place ahead.
+  const first = (await queuedMessages.list()).find(({ state }) => state === 'waiting')
+  if (first && first.messageId !== messageId) {
+    await queuedMessages.move({ messageId, beforeMessageId: first.messageId })
   }
   return card
 }
