@@ -1,6 +1,6 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { RightSidebarWorkspaceState } from '../../../../../shared/ui-chrome/right-sidebar-workspace-state'
+import type { RightSidebarWorkspaceState } from '#shared/ui-chrome/right-sidebar-workspace-state'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 
 /** Capture hydrated baseline and persist only locally changed fields: shared desktop/web/mobile UI snapshots otherwise overwrite peers’ disjoint updates (STA-5781). */

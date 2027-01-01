@@ -278,6 +278,16 @@ export function buildLocalFolderUpgradeRenameState(
     patch.sleepingAgentSessionsByPaneKey = replaceRecordEntries(currentSleeping, movedSleeping)
   }
 
+  // The remote twin keeps its own panel state under the old id; the local workspace gets a copy.
+  const nextSidebarStates = copyWorktreeEntry(
+    s.rightSidebarStateByWorktree,
+    oldWorktreeId,
+    newWorktreeId
+  )
+  if (nextSidebarStates) {
+    patch.rightSidebarStateByWorktree = nextSidebarStates
+  }
+
   if (
     s.activeWorktreeId === oldWorktreeId &&
     !isRemoteHost(s.activeWorkspaceExecutionHostId ?? undefined)

@@ -19,7 +19,7 @@ import { persistedUIValuesEqual } from '../../../../../shared/collections/persis
 import type { UISlice } from './ui-slice-contract'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
 import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
-import { normalizeRightSidebarStateByWorktree } from '../../../../../shared/ui-chrome/right-sidebar-workspace-state'
+import { normalizeRightSidebarStateByWorktree } from '#shared/ui-chrome/right-sidebar-workspace-state'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export function sanitizePersistedRepoIds(value: unknown): string[] {

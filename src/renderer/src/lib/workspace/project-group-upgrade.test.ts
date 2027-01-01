@@ -158,6 +158,7 @@ describe('folder upgrade renderer state migration invariants', () => {
       recentlyClosedBrowserPagesByWorkspace: {
         'browser-local': [makePage('p-closed', 'browser-local')]
       },
+      rightSidebarStateByWorktree: { [OLD_ID]: { open: false, tab: 'vault', width: 300 } },
       openFiles: [
         makeFile('file-local', '/a/local.ts'),
         makeFile('file-remote-entity', '/r/remote.ts')
@@ -210,5 +211,15 @@ describe('folder upgrade renderer state migration invariants', () => {
       patch.sleepingAgentSessionsByPaneKey?.['remote-term-tab:22222222-2222-4222-8222-222222222222']
         ?.worktreeId
     ).toBe(OLD_ID)
+    expect(patch.rightSidebarStateByWorktree?.[NEW_ID]).toEqual({
+      open: false,
+      tab: 'vault',
+      width: 300
+    })
+    expect(patch.rightSidebarStateByWorktree?.[OLD_ID]).toEqual({
+      open: false,
+      tab: 'vault',
+      width: 300
+    })
   })
 })

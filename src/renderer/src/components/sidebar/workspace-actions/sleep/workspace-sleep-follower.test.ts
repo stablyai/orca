@@ -62,6 +62,27 @@ describe('followWorkspaceSleep reopen during sleep', () => {
   })
 })
 
+it('saves the active workspace panel when the selection is cleared', () => {
+  useAppStore.setState({
+    activeWorktreeId: WT,
+    rightSidebarStatePerWorkspace: true,
+    rightSidebarStateByWorktree: {},
+    rightSidebarOpen: false,
+    rightSidebarTab: 'vault',
+    rightSidebarWidth: 420,
+    rightSidebarOpenBeforeBots: null
+  })
+
+  useAppStore.getState().setActiveWorktree(null)
+
+  expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  expect(useAppStore.getState().rightSidebarStateByWorktree[WT]).toEqual({
+    open: false,
+    tab: 'vault',
+    width: 420
+  })
+})
+
 it('keeps a tab window on its slept workspace, with only the terminals it stopped remounted', async () => {
   vi.stubGlobal('window', { api: { ownership: { windowKey: 'win-tabs', windowKind: 'tab' } } })
   const sleptTab = makeTab('tab-slept', 'pty-slept', 0)

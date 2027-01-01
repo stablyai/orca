@@ -48,7 +48,7 @@ import {
   mergeFeatureInteractions,
   stripMainOwnedTelemetryMarkerFromUI
 } from './ui-interaction-merge'
-import { normalizeRightSidebarStateByWorktree } from '../../../shared/ui-chrome/right-sidebar-workspace-state'
+import { normalizeRightSidebarStateByWorktree } from '#shared/ui-chrome/right-sidebar-workspace-state'
 
 export type UIUpdateOperations = {
   state: PersistedState

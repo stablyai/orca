@@ -149,6 +149,8 @@ export function createSetActiveWorktree(
       if (!worktreeId) {
         return {
           ...stateTransition?.patch,
+          // Why: clearing the selection (sleeping the active workspace) must still save its panel first.
+          ...switchRightSidebarWorkspaceState(s, null),
           activeWorktreeId: null,
           activeWorkspaceKey: null,
           activeWorkspaceExecutionHostId: null,

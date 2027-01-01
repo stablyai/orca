@@ -120,8 +120,60 @@ describe('switchRightSidebarWorkspaceState', () => {
           rightSidebarOpenBeforeBots: true,
           rightSidebarStateByWorktree: { 'wt-b': { open: false } }
         }),
-        'wt-b'
+        'wt-c'
       )
+    ).toEqual({})
+  })
+
+  it('restores the destination when leaving a bot page and hands it over from the bot memory', () => {
+    const patch = switchRightSidebarWorkspaceState(
+      state({
+        rightSidebarOpenBeforeBots: true,
+        rightSidebarStateByWorktree: { 'wt-b': { open: false, tab: 'vault', width: 300 } }
+      }),
+      'wt-b'
+    )
+    expect(patch).toEqual({
+      rightSidebarOpen: false,
+      rightSidebarTab: 'vault',
+      rightSidebarExplorerView: 'files',
+      rightSidebarWidth: 300,
+      rightSidebarOpenBeforeBots: null,
+      rightSidebarTabBeforeBots: null
+    })
+  })
+
+  it('keeps the pre-bot tab when the destination saved only its open state', () => {
+    const patch = switchRightSidebarWorkspaceState(
+      state({
+        rightSidebarOpenBeforeBots: true,
+        rightSidebarStateByWorktree: { 'wt-b': { open: false } }
+      }),
+      'wt-b'
+    )
+    expect(patch).toEqual({ rightSidebarOpen: false, rightSidebarOpenBeforeBots: null })
+  })
+
+  it('saves the outgoing workspace without restoring anything when the destination is null', () => {
+    const patch = switchRightSidebarWorkspaceState(
+      state({
+        rightSidebarOpen: false,
+        rightSidebarTab: 'vault',
+        rightSidebarStateByWorktree: { 'wt-b': { open: false } }
+      }),
+      null
+    )
+    expect(patch).toEqual({
+      rightSidebarStateByWorktree: {
+        'wt-b': { open: false },
+        'wt-a': { open: false, tab: 'vault', width: 360 }
+      }
+    })
+  })
+
+  it('does not save a bot page panel when the destination is null', () => {
+    expect(
+      switchRightSidebarWorkspaceState(state({ rightSidebarOpenBeforeBots: false }), null)
     ).toEqual({})
   })
 

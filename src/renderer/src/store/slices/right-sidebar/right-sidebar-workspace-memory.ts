@@ -13,6 +13,8 @@ export type RightSidebarWorkspaceSwitchPatch = {
   rightSidebarTab?: ActiveRightSidebarTab
   rightSidebarExplorerView?: RightSidebarExplorerView
   rightSidebarWidth?: number
+  rightSidebarOpenBeforeBots?: null
+  rightSidebarTabBeforeBots?: null
 }
 
 type RightSidebarWorkspaceSwitchState = Pick<
@@ -42,11 +44,13 @@ function sameWorkspaceState(
  * Per-workspace right sidebar memory for a workspace switch; empty unless the setting is on.
  * The outgoing workspace's panel is saved, and the incoming one's saved panel comes back without
  * a route request. A workspace with nothing saved keeps whatever is showing. Bot pages stand in
- * for a workspace choice and keep their own panel memory, so their state is left untouched.
+ * for a workspace choice and keep their own panel memory, so their panel is never saved; leaving
+ * one still restores the destination's saved panel and hands it over from the bot panel memory.
+ * A null destination only saves the outgoing workspace (the panel stays up while the selection clears).
  */
 export function switchRightSidebarWorkspaceState(
   state: RightSidebarWorkspaceSwitchState,
-  nextWorktreeId: string
+  nextWorktreeId: string | null
 ): RightSidebarWorkspaceSwitchPatch {
   if (state.rightSidebarStatePerWorkspace !== true) {
     return {}
@@ -56,12 +60,10 @@ export function switchRightSidebarWorkspaceState(
     return {}
   }
   // rightSidebarOpenBeforeBots is set only while a bot page owns the panel.
-  if (state.rightSidebarOpenBeforeBots !== null) {
-    return {}
-  }
+  const leavingBotPage = state.rightSidebarOpenBeforeBots !== null
   const patch: RightSidebarWorkspaceSwitchPatch = {}
   let savedByWorktree = state.rightSidebarStateByWorktree ?? {}
-  if (outgoingId) {
+  if (outgoingId && !leavingBotPage) {
     const outgoing: RightSidebarWorkspaceState = {
       open: state.rightSidebarOpen,
       tab: state.rightSidebarTab,
@@ -71,6 +73,9 @@ export function switchRightSidebarWorkspaceState(
       savedByWorktree = { ...savedByWorktree, [outgoingId]: outgoing }
       patch.rightSidebarStateByWorktree = savedByWorktree
     }
+  }
+  if (nextWorktreeId === null) {
+    return patch
   }
   const restored = parseRightSidebarWorkspaceState(savedByWorktree[nextWorktreeId])
   if (restored) {
@@ -83,6 +88,13 @@ export function switchRightSidebarWorkspaceState(
     }
     if (restored.width !== undefined) {
       patch.rightSidebarWidth = restored.width
+    }
+    if (leavingBotPage) {
+      // Why: the bot panel effect puts the pre-bot panel back when beforeBots is set; clearing it hands the panel to the restored state.
+      patch.rightSidebarOpenBeforeBots = null
+      if (restored.tab !== undefined) {
+        patch.rightSidebarTabBeforeBots = null
+      }
     }
   }
   return patch
