@@ -96,15 +96,14 @@ export function openHttpConnectTunnel(
   if (trustHost === null) {
     return openTunnelOnce(params, callback)
   }
-  let cancel: () => void = () => undefined
+  const cancel = new AbortController()
+  const signal = AbortSignal.any([cancel.signal, ...(params.signal ? [params.signal] : [])])
   dialWithSystemTrust<Duplex>(
     trustHost,
-    (secureContext, done) => {
-      cancel = openTunnelOnce(params, done, { secureContext })
-    },
+    (secureContext, done) => openTunnelOnce({ ...params, signal }, done, { secureContext }),
     callback
   )
-  return () => cancel()
+  return () => cancel.abort()
 }
 
 function openTunnelOnce(
@@ -231,7 +230,7 @@ function openTunnelOnce(
       return
     }
     if (repeatable) {
-      whenSecure(tlsSocket, callback)
+      whenSecure(tlsSocket, callback, signal)
     } else {
       callback(null, tlsSocket)
     }

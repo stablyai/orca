@@ -13,6 +13,7 @@ import {
 } from '../../main/network/node-env-proxy-fetch.test-fixture'
 import { dialWithSystemTrust, setSystemTrustFallback, whenSecure } from './system-trust-fallback'
 import { createEnvProxiedWebSocket } from './websocket/env-proxy-websocket-agent'
+import { openHttpConnectTunnel } from './websocket/http-connect-tunnel'
 import { RoutedWebSocketAgent } from './websocket/routed-websocket-agent'
 
 type Name = { name: string; keys: KeyPairKeyObjectResult }
@@ -21,7 +22,11 @@ const named = (name: string): Name => ({
   name,
   keys: generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
 })
-const LOCALHOST = tlv(0x87, Buffer.from([127, 0, 0, 1]))
+// The DNS name is what the limited copy forbids; its limits say nothing about addresses.
+const LOCALHOST = Buffer.concat([
+  tlv(0x87, Buffer.from([127, 0, 0, 1])),
+  tlv(0x82, Buffer.from('site.test'))
+])
 
 function issue(
   subject: Name,
@@ -163,6 +168,45 @@ describe('certificate chains', () => {
     })
     expect([result, dialed]).toEqual([expected, connections])
   })
+})
+
+it('goes back to the Node list when a remembered host fails with the system list', async () => {
+  const dial = (chain: string[]): Promise<string> => {
+    server.setSecureContext({ key, cert: chain.join('') })
+    return new Promise((resolve) => {
+      dialWithSystemTrust<tls.TLSSocket>(
+        'remembered',
+        (secureContext, done) =>
+          whenSecure(tls.connect({ host: '127.0.0.1', port, secureContext }), done),
+        (error, socket) => {
+          socket.destroy()
+          resolve(error ? 'refused' : 'trusted')
+        }
+      )
+    })
+  }
+  const limitedChain = [leaf(limited), issue(limited, builtIn)]
+  await expect(dial(companyChain)).resolves.toBe('trusted')
+  // The system's limited copy may refuse this one once, but must not keep doing so.
+  await dial(limitedChain)
+  await expect(dial(limitedChain)).resolves.toBe('trusted')
+})
+
+it('cancels a tunnel that is still in its TLS handshake', async () => {
+  const silent = createHttpServer().on('connect', (_request, client: Socket) => {
+    client.write('HTTP/1.1 200 OK\r\n\r\n')
+    client.once('data', () => cancel())
+  })
+  const proxyUrl = new URL(`http://127.0.0.1:${await listen(silent, cleanups)}`)
+  const options = { host: '127.0.0.1', port }
+  let cancel = (): void => undefined
+  const error = await new Promise<Error | null>((resolve) => {
+    cancel = openHttpConnectTunnel(
+      { proxyUrl, isSecure: true, targetHost: '127.0.0.1', targetPort: port, options },
+      resolve
+    )
+  })
+  expect(error?.name).toBe('AbortError')
 })
 
 it('opens secure WebSockets that need the system list, direct and through both kinds of proxy', async () => {

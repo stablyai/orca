@@ -50,16 +50,12 @@ export function dialWithSystemTrust<S>(
 ): void {
   const attempt = (context: SecureContext | undefined, mayRetry: boolean): void =>
     dial(context, (error, socket) => {
-      if (error && mayRetry && 'code' in error && RETRY_CODES.has(String(error.code))) {
-        const other = context ? undefined : systemContext()
-        if (context || other) {
-          attempt(other, false)
-          return
-        }
+      const curable = error && 'code' in error && RETRY_CODES.has(String(error.code))
+      if (mayRetry && curable && (context || systemContext())) {
+        attempt(context ? undefined : systemContext(), false)
+        return
       }
-      if (!error) {
-        hostsNeedingSystemCa[context ? 'add' : 'delete'](host)
-      }
+      hostsNeedingSystemCa[context && !error ? 'add' : 'delete'](host)
       done(error, socket)
     })
   attempt(hostsNeedingSystemCa.has(host) ? systemContext() : undefined, true)
@@ -67,18 +63,22 @@ export function dialWithSystemTrust<S>(
 
 /** The peer's key for a retry; null when the dial brings its own certificates or checks, or none is set up. */
 export function systemTrustHost(options: TrustOptions, host: string): string | null {
-  const own =
-    options.rejectUnauthorized === false || OWN_TRUST_KEYS.some((key) => options[key] !== undefined)
-  return readSystemCa && !own ? host : null
+  const own = OWN_TRUST_KEYS.some((key) => options[key] !== undefined)
+  return readSystemCa && !own && options.rejectUnauthorized !== false ? host : null
 }
 
 /** Hands the socket over after its handshake: until then the dial may still be repeated. */
-export function whenSecure(socket: TLSSocket, done: Dialed<TLSSocket>): void {
-  once(socket, 'secureConnect', { signal: AbortSignal.timeout(TLS_TIMEOUT_MS) }).then(
+export function whenSecure(
+  socket: TLSSocket,
+  done: Dialed<TLSSocket>,
+  cancelled = new AbortController().signal
+): void {
+  const signal = AbortSignal.any([cancelled, AbortSignal.timeout(TLS_TIMEOUT_MS)])
+  once(socket, 'secureConnect', { signal }).then(
     () => done(null, socket),
     (error: unknown) => {
       socket.destroy()
-      done(toError(error), socket)
+      done(toError(signal.reason ?? error), socket)
     }
   )
 }
