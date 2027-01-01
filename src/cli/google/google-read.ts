@@ -24,6 +24,24 @@ import {
   saveDownload
 } from '../slack/slack-action-files'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
+import { RuntimeClientError } from '../runtime/connection/types'
+
+const CALENDAR_EVENT_ONLY_FLAGS = ['from', 'to', 'calendar', 'page'] as const
+
+/** `--calendars` calls a separate RPC, so event query flags would be silently ignored. */
+export function assertCalendarListFlags(flags: ReadonlyMap<string, string | boolean>): void {
+  if (flags.get('calendars') !== true) {
+    return
+  }
+  const conflicting = CALENDAR_EVENT_ONLY_FLAGS.filter((flag) => flags.has(flag))
+  if (conflicting.length > 0) {
+    const formatted = conflicting.map((flag) => `--${flag}`).join(', ')
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--calendars lists your calendars and cannot be combined with ${formatted}.`
+    )
+  }
+}
 
 export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
   'gmail search': async ({ flags, client, json }) => {
@@ -73,6 +91,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (view) => formatGmailRead(view, ref, followUpServerFlag(flags)))
   },
   'calendar list': async ({ flags, client, json }) => {
+    assertCalendarListFlags(flags)
     if (flags.get('calendars') === true) {
       const result = await callGoogle(client, 'google.calendar.calendars', googleCallParams(flags))
       printResult(result, json, formatCalendars)
