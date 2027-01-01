@@ -21,6 +21,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { getPRCheckRerunHeadSha } from '#shared/github/checks/pr-check-head'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { isBrokenCheck } from '#shared/source-control/checks/pr-checks-fix-prompt'
@@ -132,7 +133,12 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
         data && rerunnable ? (
           <NavBarButton
             icon={RotateCw}
-            onPress={tab.actions.rerunFailingChecks}
+            onPress={() =>
+              tab.actions.rerunFailingChecks({
+                headSha: data.pr.headSha,
+                expectedHeadSha: getPRCheckRerunHeadSha(checks, data.pr.headSha)
+              })
+            }
             disabled={tab.actions.isBusy({ kind: 'rerun' })}
             accessibilityLabel={t('pullRequest.screens.rerunFailed', 'Rerun failed checks')}
           />
