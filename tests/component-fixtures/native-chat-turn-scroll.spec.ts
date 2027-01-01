@@ -12,7 +12,8 @@ type Step =
   | { play: 'say'; words: string; chunk?: number; holdAt?: number; thenMs?: number; rests?: true }
   | { play: 'think'; open?: true }
   | { play: 'quick'; calls?: number }
-  | { play: 'tool' | 'agent' | 'roster' | 'task' | 'image' | 'compact' | 'compacted' }
+  | { play: 'tool' | 'agent' | 'roster' | 'task' | 'compact' | 'compacted' }
+  | { play: 'image'; thenMs?: number }
   | { play: 'open-run' | 'scroll-away' | 'queue' | 'end' }
 
 const PARAGRAPH =
@@ -72,6 +73,7 @@ const CHECKING: Step = { play: 'say', words: 'Checking.', rests: true }
 const THINKING_RETURNS = [CHECKING, roster, p('image'), compacted, r('Running them now.')]
 const SHORT_THOUGHTS = [think, say('OK.', 2), think, r('Done.'), tool, say(), think, tool]
 const FENCE_HOLD: Step = { play: 'say', words: CODE, chunk: 3, holdAt: 6 }
+const IMAGE_150: Step = { play: 'image', thenMs: 150 }
 const TURNS: Record<string, Step[]> = {
   'Thinking returns after rows land above it': THINKING_RETURNS,
   'live lines under every kind of row': LIVE_LINES,
@@ -101,7 +103,9 @@ const TURNS: Record<string, Step[]> = {
   'a one-word first reply, ends in 150 ms': [r('Yes.', 150), end],
   'a one-word reply after a call, ends in 150 ms': [tool, r('OK.', 150), end],
   'a one-word reply after a thought, ends in 150 ms': [think, r('OK.', 150), end],
-  'a one-word reply, then more work': [tool, ok]
+  'a one-word reply, then more work': [tool, ok],
+  'an image lands under a one-word reply': [tool, r('OK.', 150), p('image')],
+  'an image lands under a one-word reply, then ends': [r('OK.', 150), IMAGE_150, end]
 }
 
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
@@ -382,7 +386,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       const url = `data:image/svg+xml,${encodeURIComponent(svg)}`
       put(id, 'assistant', [{ type: 'image-ref', url }])
     }
-    if (played.play === 'say' && played.thenMs !== undefined) {
+    if ('thenMs' in played && played.thenMs !== undefined) {
       await wait(played.thenMs)
       continue
     }

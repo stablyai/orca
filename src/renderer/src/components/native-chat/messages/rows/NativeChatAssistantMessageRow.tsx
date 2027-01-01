@@ -144,6 +144,7 @@ export function NativeChatAssistantMessageRow({
           visualMessageId={isAgentProse ? message.id : undefined}
           // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
           streaming={streaming}
+          turnWorking={activeTurnIsWorking === true}
         />
       ) : null}
       {quiet.nothingToReport ? (

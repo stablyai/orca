@@ -12,6 +12,7 @@ export function NativeChatPacedMarkdown({
   content,
   streaming,
   savedRevision,
+  turnWorking,
   ...props
 }: Omit<
   ComponentProps<typeof NativeChatMarkdown>,
@@ -21,9 +22,11 @@ export function NativeChatPacedMarkdown({
   streaming: boolean
   /** The row's saved journal revision, where it has one. */
   savedRevision?: number
+  /** Whether the reply's turn still works, where a row can land below the reply first. */
+  turnWorking?: boolean
 }): React.JSX.Element {
   const root = useRef<HTMLDivElement | null>(null)
-  const paced = useNativeChatPacedText(rowKey, content, streaming, root, savedRevision)
+  const paced = useNativeChatPacedText(rowKey, content, streaming, root, savedRevision, turnWorking)
   useKeptMathSelection(root, streaming || paced.revealing)
   return (
     <PacedMarkdownBody
