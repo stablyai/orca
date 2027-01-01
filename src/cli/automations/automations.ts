@@ -34,6 +34,7 @@ import {
   readAutomationRunsPage
 } from './automation-runs-paging'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { parseAutomationRunCursor } from '../../shared/automations/history/automation-run-cursor'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getExplicitTarget } from './automation-target-flags'
 import {
@@ -292,6 +293,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const automationId = getPresentStringFlag(flags, 'id')
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     const cursor = getPresentStringFlag(flags, 'cursor')
+    if (cursor !== undefined && parseAutomationRunCursor(cursor) === null) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Invalid --cursor: use the nextCursor from a previous page or a legacy offset.'
+      )
+    }
     if (limit === undefined && cursor === undefined) {
       printResult(
         await readAllAutomationRuns(automationRunsRpc(client), automationId),

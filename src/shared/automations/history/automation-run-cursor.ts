@@ -1,24 +1,38 @@
 import type { AutomationRun, AutomationRunsPage, ReadonlyAutomationRun } from './automation-run'
 
 const MAX_PAGE_SIZE = 100
+// 旧版游标是纯数字偏移量；时间戳量级的数字是丢了 ":id" 的 keyset 游标，不当偏移量接受。
+const MAX_LEGACY_OFFSET = 1_000_000_000
+const DIGITS_ONLY = /^\d+$/
 
 /** Read keyset createdAt:id boundaries and legacy offsets so pre-upgrade cursors remain usable. */
-type AutomationRunCursor =
+export type AutomationRunCursor =
   | { kind: 'key'; createdAt: number; id: string }
   | { kind: 'offset'; offset: number }
 
-function decodeAutomationRunCursor(cursor: string | undefined): AutomationRunCursor | null {
-  if (!cursor) {
-    return null
-  }
+/** 严格解析游标：`createdAt:id` 或旧版正偏移量，其余一律返回 null。 */
+export function parseAutomationRunCursor(cursor: string): AutomationRunCursor | null {
   const separator = cursor.indexOf(':')
   if (separator === -1) {
-    const offset = Number.parseInt(cursor, 10)
-    return Number.isFinite(offset) && offset > 0 ? { kind: 'offset', offset } : null
+    if (!DIGITS_ONLY.test(cursor)) {
+      return null
+    }
+    const offset = Number(cursor)
+    return Number.isSafeInteger(offset) && offset > 0 && offset <= MAX_LEGACY_OFFSET
+      ? { kind: 'offset', offset }
+      : null
   }
-  const createdAt = Number.parseInt(cursor.slice(0, separator), 10)
+  const createdAtText = cursor.slice(0, separator)
   const id = cursor.slice(separator + 1)
-  return Number.isFinite(createdAt) && id ? { kind: 'key', createdAt, id } : null
+  if (!DIGITS_ONLY.test(createdAtText) || !id) {
+    return null
+  }
+  const createdAt = Number(createdAtText)
+  return Number.isSafeInteger(createdAt) ? { kind: 'key', createdAt, id } : null
+}
+
+function decodeAutomationRunCursor(cursor: string | undefined): AutomationRunCursor | null {
+  return cursor ? parseAutomationRunCursor(cursor) : null
 }
 
 /** The keyset cursor that resumes after `run`. */
