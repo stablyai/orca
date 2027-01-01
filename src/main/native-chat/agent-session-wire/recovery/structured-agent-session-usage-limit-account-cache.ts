@@ -229,7 +229,8 @@ export function timedQuota(
   if (
     !failed ||
     (moved && !cut.afterModelRefusal && followMove(deps, id, cut)) ||
-    (failed !== cut.launchAccount?.accountId &&
+    (cut.chain === 0 &&
+      failed !== cut.launchAccount?.accountId &&
       deps.accountSwitch?.active() &&
       adapter &&
       (cut.turnEndedAt ?? 0) > adapter.after() &&

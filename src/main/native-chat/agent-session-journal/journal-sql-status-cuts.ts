@@ -286,6 +286,7 @@ export function readUsageLimitChain(
   let currentPosition = initialPosition
   let chain = 0
   let afterModelRefusal: true | undefined
+  let switchedRoot: string | undefined
   let inputBound = Infinity
   const commands = commandTurnsByBody((id) => state.displayed(id)?.body ?? null)
   while (current && chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT) {
@@ -304,6 +305,9 @@ export function readUsageLimitChain(
     const ptr = input.usageLimitContinuation
     const switched =
       !acceptPredecessor && ptr?.resetFromSwitch && ptr.turnItemId.startsWith('legacy:antigravity:')
+    if (chain === 0 && switched) {
+      switchedRoot = ptr.turnItemId
+    }
     const prevScan = scanJournalRequestBoundary(
       state
         .select({
@@ -324,9 +328,9 @@ export function readUsageLimitChain(
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
         isJournalSqlSkippedRequestRow(state, candidate.item, commands, (send) => {
-          if (switched && hostUsageLimitContinueTag(send) === tag) {
+          if (switched && send.usageLimitContinuation?.turnItemId === ptr.turnItemId) {
             const cause = hostContinueRejectionCause(send)
-            if (chain === 0 && cause === 'model-unavailable') {
+            if (ptr.turnItemId === switchedRoot && cause === 'model-unavailable') {
               afterModelRefusal = true
             }
             if (cause) {
@@ -357,7 +361,7 @@ export function readUsageLimitChain(
       const opener = readAgentJournalTurn(previous.item.body)?.userItemId
       if (
         previous.item.itemId !== ptr.turnItemId &&
-        hostUsageLimitContinueTag(inputForUserItem(state, opener)) !== tag
+        inputForUserItem(state, opener)?.usageLimitContinuation?.turnItemId !== ptr.turnItemId
       ) {
         break
       }

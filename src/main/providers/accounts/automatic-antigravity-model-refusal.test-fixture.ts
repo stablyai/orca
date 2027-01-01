@@ -315,9 +315,6 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       }
       await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c']))
 
-      if (scenario === 'denied') {
-        return
-      }
       if (scenario === 'long-quota') {
         await limitAgain(107)
         const state = await host.readUsageLimitContinue(SESSION)
@@ -330,7 +327,12 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         const hours = scenario === 'again-c' && n > 1 ? 5 : 1
         const due = now + hours * HOUR
         await limitAgain(hours)
-        if (n > 1) {
+        if (scenario === 'denied' && n === 1) {
+          await tick(16_000)
+          await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c', 'a']))
+          continue
+        }
+        if (n > (scenario === 'denied' ? 2 : 1)) {
           expect((await journal.reads.usageLimitSweepCut())?.chain).toBe(n)
         }
         if (n === 5) {
@@ -356,7 +358,7 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         await tick(10_000)
       }
       await tick()
-      expect(delivered).toHaveLength(scenario === 'budget' ? 5 : 4)
+      expect(delivered).toHaveLength(scenario === 'again-c' ? 4 : 5)
       return
     }
     if (waiting || scenario === 'twice') {
