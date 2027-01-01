@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import type { BotArrivalState } from '#shared/bots/move/bot-move'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { BotController } from '../core/bot-controller'
@@ -25,6 +27,18 @@ const move = {
   targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
 }
 const otherMove = { ...move, moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
+type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
+const chatOf = (sessionId: string, file = sessionId): ArrivedChat => ({
+  sessionId,
+  botMove: move.moveId,
+  installationId: move.installationId,
+  targetInstallationId: move.targetInstallationId,
+  targetSessionId: `${sessionId}-there`,
+  file: { id: file, byteLength: 1, sha256: '' },
+  label: 'MacBook',
+  worktree: 'id:none',
+  agent: 'codex'
+})
 const input = { name: 'Scout', agent: 'codex' } as const
 
 let root: string
@@ -51,6 +65,8 @@ function start() {
       store.createFolderWorkspace(home),
     deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
     deleteBotAutomations: async () => {},
+    installArrivedChat: async (_chat: ArrivedChat, _worktree: string) => {},
+    dropArrivedChat: async (_chat: ArrivedChat) => {},
     botsRoot: () => join(root, 'bots'),
     slackIconsRoot: () => join(root, 'icons'),
     shareRolesFile: () => join(root, 'roles.json'),
@@ -265,6 +281,21 @@ describe('a bot that moves here', () => {
     }
   )
 
+  // Windows ignores a folder's mode, and root writes anyway.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'refuses a bots folder that nothing can be added to',
+    async () => {
+      const first = start()
+      await arrive(first)
+      chmodSync(join(root, 'bots'), 0o500)
+      await expect(first.arrivals.open(move)).rejects.toThrow('bot_move_folder_unusable')
+      chmodSync(join(root, 'bots'), 0o700)
+      expect([waiting().length, homes()]).toEqual([1, []])
+      expect(await first.arrivals.open(move)).toBe('arrived')
+      expect([waiting(), homes()]).toEqual([[], ['scout']])
+    }
+  )
+
   it('refuses a name that would make the saved bot unreadable', async () => {
     const { store, arrivals } = start()
     for (const name of ['   ', 'two\nlines', 'a'.repeat(65)]) {
@@ -281,5 +312,49 @@ describe('a bot that moves here', () => {
     expect(readdirSync(join(root, 'elsewhere')).sort()).toEqual(['arriving-bots', 'real'])
     expect(await first.arrivals.open(move)).toBe('arrived')
     expect(textOf('elsewhere', 'real', 'scout', 'SOUL.md')).toBe('I am Scout')
+  })
+
+  it('goes live without a chat that fails, and keeps that one until it is installed', async () => {
+    const first = start()
+    await arrive(first)
+    for (const chat of [chatOf('one', 'old'), chatOf('two'), chatOf('one', 'new')]) {
+      await first.arrivals.keepChat(move.moveId, chat)
+    }
+    const installed: string[] = []
+    const install =
+      (fails: string) =>
+      async ({ sessionId, file }: ArrivedChat, worktree: string) => {
+        if (sessionId === fails) {
+          throw new Error('no room')
+        }
+        installed.push(`${file.id} ${worktree.startsWith('id:folder:')} ${first.live().length}`)
+      }
+    first.deps.installArrivedChat = install('two')
+    expect(await first.arrivals.open(move)).toBe('arrived')
+    expect([first.live().length, installed]).toEqual([1, ['new true 0']])
+    expect(first.arrivals.chatsOf(move.moveId).map(({ sessionId }) => sessionId)).toEqual(['two'])
+    await first.stop()
+
+    const second = start()
+    second.deps.installArrivedChat = install('none')
+    expect(await second.arrivals.settled(move.moveId)).toBe(true)
+    expect(installed).toEqual(['new true 0', 'two true 1'])
+    expect(await second.arrivals.settled(move.moveId)).toBe(true)
+    expect(installed).toHaveLength(2)
+    expect([second.live().length, second.store.parts.bots.getBotArrivals()]).toEqual([1, []])
+  })
+
+  it('drops the kept chats with a cancelled bot and takes none after it', async () => {
+    const { deps, arrivals } = start()
+    await arrivals.arrive(move, input)
+    await arrivals.keepChat(move.moveId, chatOf('one'))
+    const dropped: string[] = []
+    deps.dropArrivedChat = async ({ sessionId }) => void dropped.push(sessionId)
+    deps.installArrivedChat = async () => {
+      throw new Error('a cancelled chat was installed')
+    }
+    expect(await arrivals.cancel(move)).toBe('cancelled')
+    expect(dropped).toEqual(['one'])
+    await expect(arrivals.keepChat(move.moveId, chatOf('two'))).rejects.toThrow('bot_move_changed')
   })
 })

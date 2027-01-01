@@ -1,4 +1,3 @@
-import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isDeepStrictEqual } from 'node:util'
 import { goOn, stopSource, stopped, type Held } from './chat-move-stop'
 import {
@@ -13,12 +12,18 @@ import { startMove } from './chat-move-driver'
 import { ChatMoveTransferParams } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import { transferStep } from './chat-move-transfer'
 import { ChatMoveCheckParams } from '#shared/rpc-contract/chat-move/chat-move-check'
-import { chatMoveMailCheck, checkChatMove, moveSourceRepo, sourceRefusal } from './chat-move-check'
+import {
+  chatMoveMailCheck,
+  checkChatMove,
+  movesWithoutProject,
+  moveSourceRepo,
+  sourceRefusal
+} from './chat-move-check'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { randomUUID } from 'node:crypto'
 import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
-import { copyMovedChat, installChat } from './chat-move-install'
+import { copyMovedChat, installChat, keepBotChat } from './chat-move-install'
 import {
   type ChatMoveCreateParams,
   ChatMoveIdentity
@@ -97,7 +102,7 @@ function lock(
   const hasUnreadMail = chatMoveMailCheck(db, createChatOrcaSessionIdResolver()(sessionId))
   const refused = () => ({ reason: hasUnreadMail() ? 'mail' : 'changed' }) as const
   const save = async (): Promise<ChatMoveStepReply> => {
-    const reason = await sourceRefusal(ctx, host, sessionId)
+    const reason = await sourceRefusal(ctx, host, identity)
     if (reason) {
       return { reason }
     }
@@ -214,13 +219,24 @@ async function runStep(
   const identity = ChatMoveIdentity.strip().parse(step)
   if (step.action === 'create' || step.action === 'decision' || step.action === 'cancel') {
     const host = await moveHost(ctx, identity, 'target')
+    const { botMove } = identity
+    if (botMove && step.action === 'cancel') {
+      // It is installed, or given up, with the whole bot.
+      return { reason: 'unsupported' }
+    }
+    if (botMove && step.action === 'create') {
+      await keepBotChat(ctx, host, step)
+      return { identity, answer: 'absent' }
+    }
+    const live = !botMove || (await ctx.runtime.parts.bots.records.arrivals.settled(botMove))
     const answer =
       step.action === 'create'
         ? await create(ctx, host, step)
         : await targetAnswer(host, identity, step.action)
     const moved =
       answer === 'arrived' && host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
-    if (!moved) {
+    // A bot's chat rests until the whole bot is live here.
+    if (!moved || !live) {
       return { identity, answer }
     }
     await pointOldCopies(ctx, host, identity)
@@ -270,7 +286,7 @@ async function runStep(
   }
   const commit = async (): Promise<ChatMoveStepReply> => {
     const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
-    if (isFloatingWorkspaceId(workspaceId) === !!step.commit) {
+    if (movesWithoutProject(workspaceId, step.botMove) === !!step.commit) {
       return { reason: 'changed' }
     }
     if (step.commit) {
@@ -303,7 +319,13 @@ async function runStep(
     }
     return lock(ctx, host, step, held, signal)
   }
-  return (held.locking = commit())
+  held.locking = commit()
+  const reply = await held.locking
+  if ('reason' in reply && reply.reason === 'changed') {
+    // A newer copy may ask again while the stop still holds.
+    held.locking = undefined
+  }
+  return reply
 }
 
 export const CHAT_MOVE_METHODS = [

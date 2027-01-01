@@ -1,14 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, open, readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { constants, copyFile, mkdir, open, readdir, rename, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
 import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { JournalForkInstall, JournalForkStageBegin } from './journal-fork-stages'
 import type { MovedChatSource } from './chat-move-rows'
 
-export type MovedChat = Pick<MovedChatSource, 'file' | 'movedFrom' | 'localCopy'>
+export type MovedChat = Pick<MovedChatSource, 'file' | 'movedFrom' | 'localCopy'> & {
+  /** Reads and checks the whole chat as an import does, and saves nothing. */
+  trial?: true
+}
 
 const directory = (root: string) => join(root, 'chat-moves')
 export function chatMovePath(root: string, file: Pick<ChatMoveFile, 'id'>, side: 'in' | 'out') {
@@ -166,11 +169,38 @@ export async function stageChatChunk(
   })
 }
 
-/** Holds the received file through the import, whose end is the transfer's end. */
-export function importChatFile<T>(root: string, file: ChatMoveFile, run: () => Promise<T>) {
+/** Holds the received file through the import, whose end is the transfer's end, unless it is a trial. */
+export function importChatFile<T>(
+  root: string,
+  file: ChatMoveFile,
+  run: () => Promise<T>,
+  trial?: true
+) {
   const path = chatMovePath(root, file, 'in')
-  return holdTransfer(path, () => run().finally(() => removeTransfer(path)))
+  return holdTransfer(path, () => (trial ? run() : run().finally(() => removeTransfer(path))))
 }
+
+// Apart from the transfers, whose clean-up takes every file a restart left.
+const keptPath = (root: string, { id }: Pick<ChatMoveFile, 'id'>) =>
+  join(root, 'chat-arrivals', ChatMoveFile.shape.id.parse(id))
+
+/** Keeps a received file until its chat is installed, also through a restart. */
+export async function keepChatFile(root: string, file: ChatMoveFile): Promise<void> {
+  const kept = keptPath(root, file)
+  await mkdir(dirname(kept), { recursive: true, mode: 0o700 })
+  const path = chatMovePath(root, file, 'in')
+  await holdTransfer(path, () => rename(path, kept))
+}
+
+/** Lends an import a copy, so a failed one can be tried again. */
+export async function lendKeptChatFile(root: string, file: ChatMoveFile): Promise<void> {
+  const path = chatMovePath(root, file, 'in')
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  await holdTransfer(path, () => copyFile(keptPath(root, file), path, constants.COPYFILE_FICLONE))
+}
+
+export const dropKeptChatFile = (root: string, file: ChatMoveFile) =>
+  rm(keptPath(root, file), { force: true })
 
 async function appendChunk(path: string, file: ChatMoveFile, offset: number, bytes: Buffer) {
   const output = await open(path, offset === 0 ? 'a+' : 'r+', 0o600)

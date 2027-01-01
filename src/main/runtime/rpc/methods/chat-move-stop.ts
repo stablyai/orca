@@ -33,7 +33,7 @@ export async function stopSource(
   prior?: ChatMoveCut
 ): Promise<ChatMoveStepReply> {
   const { sessionId: id, targetSessionId } = params
-  const reason = await sourceRefusal(ctx, host, id)
+  const reason = await sourceRefusal(ctx, host, params)
   if (reason) {
     return { reason }
   }

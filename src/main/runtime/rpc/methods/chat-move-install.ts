@@ -21,8 +21,15 @@ import {
   packChat,
   chatMovePath,
   discardChatFile,
-  holdTransfer
+  holdTransfer,
+  dropKeptChatFile,
+  keepChatFile,
+  lendKeptChatFile,
+  type MovedChat
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
+import { ChatMoveTrialPassed } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create-founding'
+import { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { RpcContext } from '../core'
 
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
@@ -69,7 +76,7 @@ export async function copyMovedChat(
           worktree: `id:${record.location.workspaceId}`,
           options: mode ? { ...options, permissionMode: mode } : (options ?? undefined)
         }
-        const result = await installChat(ctx, host, params, true)
+        const result = await installChat(ctx, host, params, { localCopy: true })
         if (!result.ok) {
           throw new Error('chat_move_failed')
         }
@@ -85,9 +92,9 @@ export async function installChat(
   ctx: RpcContext,
   host: Host,
   params: z.infer<typeof ChatMoveCreateParams>,
-  localCopy?: true
+  { localCopy, trial }: Pick<MovedChat, 'localCopy' | 'trial'> = {}
 ) {
-  const { file, label, agent, worktree, options, name, cut } = params
+  const { file, label, agent, worktree, options, name, cut, botMove } = params
   const { targetSessionId, installationId, sessionId } = params
   requireStructuredAgentAudience(ctx, agent)
   const caller = structuredCallerFor(ctx)
@@ -106,14 +113,82 @@ export async function installChat(
     userConversationName: name
   })
   const movedFrom = { installationId, sessionId, label, cut }
-  prepared.attachParams.move = { file, localCopy, movedFrom }
+  prepared.attachParams.move = { file, localCopy, trial, movedFrom }
   return commitStructuredAgentSessionCreate({
     runtime,
     caller,
     prepared,
     activate: false,
-    person: callerTabPerson(ctx.callerScope),
-    stampsActsFor: true,
-    author: chatAuthorOf(ctx.callerScope)
+    // A bot's chats bring their own list and whom they act for.
+    ...(botMove
+      ? { person: 'no-one' as const }
+      : {
+          person: callerTabPerson(ctx.callerScope),
+          stampsActsFor: true,
+          author: chatAuthorOf(ctx.callerScope)
+        })
   })
+}
+
+type BotChat = z.infer<typeof ChatMoveCreateParams>
+
+/** Keeps a bot's chat for when the bot is here. One that could not be installed then is refused now:
+ *  the trial runs the whole import, under an id of its own and in a folder that is always there. */
+export async function keepBotChat(ctx: RpcContext, host: Host, chat: BotChat): Promise<void> {
+  const { botMove, file } = chat
+  const { arrivals } = ctx.runtime.parts.bots.records
+  const root = host.deps.journalDatabase.stateDirectory
+  if (!botMove) {
+    throw new Error('chat_move_changed')
+  }
+  const earlier = arrivals.chatsOf(botMove).find((kept) => kept.sessionId === chat.sessionId)
+  if (earlier?.file.id !== file.id) {
+    const trial = {
+      ...chat,
+      targetSessionId: randomUUID(),
+      worktree: `id:${FLOATING_TERMINAL_WORKTREE_ID}`
+    }
+    const result = await installChat(ctx, host, trial, { trial: true }).catch((error: unknown) => {
+      if (!(error instanceof ChatMoveTrialPassed)) {
+        throw error
+      }
+    })
+    if (result) {
+      throw new Error('chat_move_failed')
+    }
+    await keepChatFile(root, file)
+  }
+  try {
+    await arrivals.keepChat(botMove, chat)
+  } catch (error) {
+    if (earlier?.file.id !== file.id) {
+      await dropKeptChatFile(root, file)
+    }
+    throw error
+  }
+  if (earlier && earlier.file.id !== file.id) {
+    await dropKeptChatFile(root, earlier.file)
+  }
+}
+
+/** Installs a kept chat in the bot's home, or finds that an earlier, cut try did. */
+export async function installBotChat(ctx: RpcContext, chat: BotChat, worktree: string) {
+  const host = await requireInstalledStructuredHost(ctx)
+  const { store, journalDatabase } = host.deps
+  const identity = ChatMoveIdentity.strip().parse(chat)
+  const answer = () =>
+    host.serialize(chat.targetSessionId, () => store.moveChat({ action: 'decision', identity }))
+  if ((await answer()) !== 'arrived') {
+    await lendKeptChatFile(journalDatabase.stateDirectory, chat.file)
+    const result = await installChat(ctx, host, { ...chat, worktree })
+    if (!result.ok && (await answer()) !== 'arrived') {
+      throw new Error(result.refusal.code)
+    }
+  }
+  await dropKeptChatFile(journalDatabase.stateDirectory, chat.file)
+}
+
+export async function dropBotChat(ctx: RpcContext, { file }: BotChat) {
+  const { stateDirectory } = (await requireInstalledStructuredHost(ctx)).deps.journalDatabase
+  await dropKeptChatFile(stateDirectory, file)
 }

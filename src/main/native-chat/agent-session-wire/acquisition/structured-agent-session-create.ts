@@ -24,7 +24,7 @@ export function createStructuredAgentSession(
         const found = () => foundConversation(context, caller, params, options)
         const { stateDirectory } = context.deps.journalDatabase
         return await (params.move
-          ? importChatFile(stateDirectory, params.move.file, found)
+          ? importChatFile(stateDirectory, params.move.file, found, params.move.trial)
           : found())
       } catch (error) {
         if (isAgentSessionRefusalError(error)) {

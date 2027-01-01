@@ -8,7 +8,11 @@ import { isAgentSessionId } from '../../agent-session/identity/agent-session-id'
 export const CHAT_MOVE_LIMIT = 200 * 1024 * 1024
 export const CHAT_MOVE_CHUNK = 384 * 1024
 export const ChatMovePackParams = lazyZodSchema(() =>
-  z.strictObject({ sessionId: z.string().refine(isAgentSessionId) })
+  z.strictObject({
+    sessionId: z.string().refine(isAgentSessionId),
+    /** The bot move this chat goes along with. Without it a bot's chat stays. */
+    botMove: z.uuid().optional()
+  })
 )
 export const ChatMoveFile = lazyZodSchema(() =>
   z.strictObject({

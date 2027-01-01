@@ -57,6 +57,9 @@ import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
 import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
+/** Everything up to the save went well; what was staged is dropped like any cut import's. */
+export class ChatMoveTrialPassed extends Error {}
+
 function assertMoveFoundsNewChat(
   params: AgentSessionAttachParams,
   exists: boolean,
@@ -230,6 +233,9 @@ export async function foundConversation(
             prepared.items,
             { uncommittedCreate: true }
           )
+      if (params.move?.trial) {
+        throw new ChatMoveTrialPassed()
+      }
       await params.fork?.revalidate()
       const first = options.firstMessage
       if (first) {
