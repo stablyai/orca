@@ -1,6 +1,8 @@
 // Main writes and starts splits under the window's pane id; the window draws the pane from main's frame and attaches to its terminal.
 import type { TerminalPaneSplitSource } from '#shared/feature-education/feature-education-telemetry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import { canMeasurePaneForFit } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
 import { notifyEqualizedTerminalSplit } from './TerminalSplitNotice'
 import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -13,6 +15,9 @@ import { notePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pan
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { useAppStore } from '@/store/index'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
+
+// The --orca-terminal-divider-thickness fallback in terminal.css.
+const DEFAULT_DIVIDER_THICKNESS_PX = 3
 
 export type SplitInMainRequest = {
   worktreeId: string
@@ -128,13 +133,25 @@ function sendPaneSplit(
   )
 }
 
-/** A first size for the new pane: its share of the source pane's grid, until it is laid out. A column less
- *  than half, which the divider and padding take: zsh leaves a stray "%" when it starts wider than it is drawn. */
+/** A first size for the new pane, until it is laid out. Never wider than it is drawn: zsh would leave a stray "%". */
 export function splitPaneFirstSize(
-  source: { cols: number; rows: number },
+  source: ManagedPane,
   direction: 'vertical' | 'horizontal'
 ): { cols: number; rows: number } {
+  const { cols, rows } = source.terminal
   return direction === 'vertical'
-    ? { cols: Math.max(1, Math.floor(source.cols / 2) - 1), rows: source.rows }
-    : { cols: source.cols, rows: Math.max(1, Math.floor(source.rows / 2)) }
+    ? { cols: halfWidthCols(source) ?? Math.max(1, Math.floor(cols / 2) - 1), rows }
+    : { cols, rows: Math.max(1, Math.floor(rows / 2)) }
+}
+
+/** The columns that fit in half the pane beside a divider; undefined while the pane can't be measured. */
+function halfWidthCols(source: ManagedPane): number | undefined {
+  if (!canMeasurePaneForFit(source)) {
+    return undefined
+  }
+  const style = getComputedStyle(source.container)
+  const divider =
+    Number.parseFloat(style.getPropertyValue('--orca-terminal-divider-thickness')) ||
+    DEFAULT_DIVIDER_THICKNESS_PX
+  return source.fitAddon.proposeColsNarrowedBy?.((Number.parseFloat(style.width) + divider) / 2)
 }
