@@ -17,17 +17,13 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
-// Qoder CLI CN keeps sessions under `$QODERCN_CONFIG_DIR` (default `~/.qoder-cn`); Session History
-// does not scan `qoder-cn` rows yet, while `resumeAgents` still guards terminal resumes.
-const QODER_CN_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: [],
-  resumeAgents: ['qoder-cn'],
-  rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: (args) =>
-    resumeInvocationFromOptions(args, {
-      targetless: ['-c', '--continue'],
-      markers: ['-r', '--resume']
-    })
+type QoderEdition = {
+  agent: 'qoder' | 'qoder-cn'
+  command: string
+  configVariable: string
+  configDirName: '.qoder' | '.qoder-cn'
+  historyAgents: Pick<StructuredAgentSessionHistory, 'rowAgents' | 'resumeAgents'>
+  minimumVersions?: AcpLaunchSpec['minimumVersions']
 }
 
 const PARENTHESIZED_MODEL_LINE = /^(.*\S)\s+\(([^()\s]+)\)$/
@@ -35,8 +31,11 @@ const MAX_CHAT_MODEL_ID_LENGTH = 256 // AgentSessionExecutionOptionsSchema
 const HEADER_RULE = /^-+$/
 const TRAILING_PUNCTUATION = /[:.,;]$/
 
-function qoderCnSettingsFile({ env, homePath }: AcpModelConfigInput): string {
-  return join(qoderUserConfigDir(env, homePath, '.qoder-cn'), 'settings.json')
+function qoderSettingsFile(
+  { env, homePath }: AcpModelConfigInput,
+  configDirName: QoderEdition['configDirName']
+): string {
+  return join(qoderUserConfigDir(env, homePath, configDirName), 'settings.json')
 }
 
 function configuredModelIds(settings: Buffer | undefined): Map<string, string[]> {
@@ -186,47 +185,82 @@ export function parseQoderCnModelListing(
   return [...models.values()]
 }
 
-export function qoderCnInstallDirectories(
+export function qoderInstallDirectories(
   homePath: string,
+  { command, configDirName }: Pick<QoderEdition, 'command' | 'configDirName'>,
   platform: NodeJS.Platform = process.platform
 ): string[] {
   if (platform === 'win32') {
     return [
-      win32.join(homePath, '.qoder-cn', 'bin', 'qoderclicn'),
-      win32.join(homePath, '.qoder-cn', 'bin'),
-      win32.join(homePath, '.qoder-cn', 'entry')
+      win32.join(homePath, configDirName, 'bin', command),
+      win32.join(homePath, configDirName, 'bin'),
+      win32.join(homePath, configDirName, 'entry')
     ]
   }
   return [
     posix.join(homePath, '.local', 'bin'),
-    posix.join(homePath, '.qoder-cn', 'bin'),
-    posix.join(homePath, '.qoder-cn', 'entry')
+    posix.join(homePath, configDirName, 'bin'),
+    posix.join(homePath, configDirName, 'entry')
   ]
 }
 
-export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
+function qoderLaunchSpec(edition: QoderEdition): AcpLaunchSpec {
+  const { agent, command, configVariable, configDirName, historyAgents, minimumVersions } = edition
+  return {
+    agent,
+    command,
+    args: () => ['--acp'],
+    env: {},
+    dialect: QODER_CN_ACP_DIALECT,
+    loginCommand: agentSessionSetupFor(agent)?.loginCommand ?? [],
+    account: directoryAccountBinding(configVariable, (homePath, env) =>
+      qoderUserConfigDir(env, homePath, configDirName)
+    ),
+    minimumVersions,
+    installDirectories: ({ homePath }) => qoderInstallDirectories(homePath, edition),
+    modelDiscovery: {
+      kind: 'command',
+      args: ['--list-models'],
+      usesConfigFiles: true,
+      parse: (stdout, input) =>
+        parseQoderCnModelListing(
+          stdout,
+          input?.configFiles?.get(qoderSettingsFile(input, configDirName))
+        ),
+      listingNamesConfiguredModel: false
+    },
+    modelConfigFiles: (input) => [qoderSettingsFile(input, configDirName)],
+    instructions: deliverAppendSystemPromptFileInstructions,
+    // Its ACP server rejects non-absolute stdio MCP commands (e.g. `npx`), so resolve or omit them.
+    absoluteMcpCommands: true,
+    transcriptImport: null,
+    sessionHistory: {
+      ...historyAgents,
+      rowSessionId: (link) => link.handle.nativeId,
+      parseResumeArgs: (args) =>
+        resumeInvocationFromOptions(args, {
+          targetless: ['-c', '--continue'],
+          markers: ['-r', '--resume']
+        })
+    }
+  }
+}
+
+export const QODER_LAUNCH_SPEC = qoderLaunchSpec({
+  agent: 'qoder',
+  command: 'qodercli',
+  configVariable: 'QODER_CONFIG_DIR',
+  configDirName: '.qoder',
+  historyAgents: { rowAgents: ['qoder'] },
+  // Oldest release checked that has `--list-models`.
+  minimumVersions: ['1.0.15']
+})
+
+export const QODER_CN_LAUNCH_SPEC = qoderLaunchSpec({
   agent: 'qoder-cn',
   command: 'qoderclicn',
-  args: () => ['--acp'],
-  env: {},
-  dialect: QODER_CN_ACP_DIALECT,
-  loginCommand: agentSessionSetupFor('qoder-cn')?.loginCommand ?? [],
-  account: directoryAccountBinding('QODERCN_CONFIG_DIR', (homePath, env) =>
-    qoderUserConfigDir(env, homePath, '.qoder-cn')
-  ),
-  installDirectories: ({ homePath }) => qoderCnInstallDirectories(homePath),
-  modelDiscovery: {
-    kind: 'command',
-    args: ['--list-models'],
-    usesConfigFiles: true,
-    parse: (stdout, input) =>
-      parseQoderCnModelListing(stdout, input?.configFiles?.get(qoderCnSettingsFile(input))),
-    listingNamesConfiguredModel: false
-  },
-  modelConfigFiles: (input) => [qoderCnSettingsFile(input)],
-  instructions: deliverAppendSystemPromptFileInstructions,
-  // Its ACP server rejects non-absolute stdio MCP commands (e.g. `npx`), so resolve or omit them.
-  absoluteMcpCommands: true,
-  transcriptImport: null,
-  sessionHistory: QODER_CN_SESSION_HISTORY
-}
+  configVariable: 'QODERCN_CONFIG_DIR',
+  configDirName: '.qoder-cn',
+  // Session History does not scan `qoder-cn` rows yet; `resumeAgents` still guards terminal resumes.
+  historyAgents: { rowAgents: [], resumeAgents: ['qoder-cn'] }
+})
