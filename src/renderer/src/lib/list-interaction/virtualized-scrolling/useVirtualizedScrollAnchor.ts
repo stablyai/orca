@@ -292,7 +292,7 @@ export function useVirtualizedScrollAnchor<
     // Otherwise only stable values: cleanup on every row change would overwrite the pre-delete anchor.
   }, [anchorRef, hasRows, holdAnchor, restoreOffsetOnAttach, scrollElementRef, scrollOffsetRef])
 
-  const holdsInHiddenList = holdAnchor && virtualizer.scrollRect?.height === 0
+  const heldViewportHeight = holdAnchor ? virtualizer.scrollRect?.height : undefined
   useLayoutEffect(() => {
     const el = scrollElementRef.current
     const signalChanged = prevRestoreSignalRef.current !== restoreSignal
@@ -338,6 +338,22 @@ export function useVirtualizedScrollAnchor<
       // A hidden list reads as scrolled to 0; its place waits until it shows again.
       return
     }
+    if (
+      holdAnchor &&
+      !signalChanged &&
+      el.clientHeight > 0 &&
+      anchor.offset < 2 - el.clientHeight
+    ) {
+      // A shorter pane cut the held row off; hold what is in view instead.
+      pendingRestoreRef.current = false
+      recordScrollAnchor(el.scrollTop)
+      pendingRestoreRef.current = true
+      if (anchorRef.current) {
+        return
+      }
+      // No row has rendered there yet, so the restore still has to land.
+      anchorRef.current = anchor
+    }
     if (virtualizer.isScrolling && hasDirectScrollInputRef.current?.() === true) {
       // Avoid fighting active wheel input; programmatic remount scrolls still need anchor correction.
       return
@@ -367,7 +383,7 @@ export function useVirtualizedScrollAnchor<
     getItemElementKey,
     getItemElementRect,
     holdAnchor,
-    holdsInHiddenList,
+    heldViewportHeight,
     itemElementSelector,
     keepPlaceOnReorder,
     recordScrollAnchor,

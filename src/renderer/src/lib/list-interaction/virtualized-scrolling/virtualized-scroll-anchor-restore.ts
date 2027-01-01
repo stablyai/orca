@@ -71,7 +71,7 @@ export function runVirtualizedScrollAnchorRestore<
   const offsetWithinRow = (rowHeight: number): number => {
     if (holdAnchor) {
       // Keep a sliver of the held row in view; scrolled past, it would unmount and remount in a loop.
-      return Math.min(rowHeight - 2, offset)
+      return Math.max(2 - el.clientHeight, Math.min(rowHeight - 2, offset))
     }
     // A rekey can shrink the row, such as a dissolved lineage group; clamp the offset.
     return followedRow ? Math.min(rowHeight, offset) : offset
