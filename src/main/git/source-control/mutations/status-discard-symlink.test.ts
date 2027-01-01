@@ -175,7 +175,7 @@ describe('discardChanges symlink safety', () => {
       refused: [
         {
           path: 'tools/inner/',
-          reason: expect.stringContaining('a Git worktree is checked out at')
+          reason: expect.not.stringContaining('Remove that worktree')
         }
       ]
     })

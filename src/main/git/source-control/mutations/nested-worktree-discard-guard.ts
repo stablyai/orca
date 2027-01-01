@@ -66,7 +66,8 @@ export async function findNestedWorktreeRefusals(
     if (heldWorktree !== undefined) {
       refused.push({
         path: filePath,
-        reason: `Cannot discard "${filePath}" because a Git worktree is checked out at "${heldWorktree}". Remove that worktree first.`
+        // A project removed from Orca loses this guard, so its refusal must not advise that.
+        reason: `Cannot discard "${filePath}" because a Git worktree is checked out at "${heldWorktree}".${otherProjects.includes(heldWorktree) ? '' : ' Remove that worktree first.'}`
       })
     }
   }
