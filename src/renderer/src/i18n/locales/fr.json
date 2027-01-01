@@ -3239,6 +3239,7 @@
         "importedOne": "1 variable ajoutée",
         "importedMany": "{{count}} variables ajoutées",
         "invalidNameShort": "Utilisez A–Z, 0–9 et _",
+        "invalidNameMixedCase": "Utilisez A–Z, a–z, 0–9 et _",
         "duplicateName": "{{key}} existe déjà",
         "removedToast": "{{key}} supprimée",
         "title": "Variables d’environnement",
