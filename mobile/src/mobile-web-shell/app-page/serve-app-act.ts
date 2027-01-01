@@ -13,6 +13,7 @@ import { setMobileAppearancePreference } from '../../theme/mobile-appearance'
 import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
 import type { HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { recordHomeTab } from '../../navigation/restore/launch-place-session'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { extractPairingCodeFromUrl } from '../../pairing/pairing'
 import { dismissSentWorkspace } from '../../new-workspace/sent/sent-workspaces'
 import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
@@ -92,9 +93,11 @@ export async function serveAppAct(
       }
     case 'reread-computers':
       return { done: true, value: await app.rereadComputers() }
-    case 'pair-with-code':
-      app.openPairing(extractPairingCodeFromUrl(act.code) ?? act.code)
+    case 'pair-with-code': {
+      const cleaned = cleanPastedPairingCode(act.code)
+      app.openPairing(extractPairingCodeFromUrl(cleaned) ?? cleaned)
       return { done: true }
+    }
     case 'set-appearance':
       await setMobileAppearancePreference(act.value)
       return { done: true }

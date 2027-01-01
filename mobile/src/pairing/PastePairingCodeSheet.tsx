@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { MobileStateButton } from '../components/feedback/MobileStateView'
 import { TextInputSheetContent } from '../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardReader } from '../platform/clipboard/clipboard'
 import { triggerError } from '../platform/haptics/haptics'
-import { isExpiredPairingCode, parsePastedPairingCode } from './pairing'
+import { isExpiredPairingCode, parsePairingCode } from './pairing'
 import { expiredCodeMessage } from './expired-code-message'
 
 type Props = {
@@ -73,9 +74,10 @@ function PastePairingCode({
   }
 
   function submit(input: string) {
-    const offer = parsePastedPairingCode(input)
+    const cleaned = cleanPastedPairingCode(input)
+    const offer = parsePairingCode(cleaned)
     if (offer) {
-      onCode(input, offer)
+      onCode(cleaned, offer)
       return
     }
     refuse(
