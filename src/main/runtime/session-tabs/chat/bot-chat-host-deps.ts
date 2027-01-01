@@ -53,8 +53,8 @@ export function botChatHostDeps(
       if (
         !takesAppSignIn(record.provider) ||
         host.servesWithoutWindow() ||
-        !botGitHubOf(bots).isOn() ||
-        wired.readOnlySession(record.sessionId)
+        wired.readOnlySession(record.sessionId) ||
+        !(await botGitHubOf(bots).mayChangeChats())
       ) {
         return {}
       }

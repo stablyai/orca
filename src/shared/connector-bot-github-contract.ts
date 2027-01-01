@@ -42,7 +42,11 @@ export type ConnectorGitHubLinkedAccount = z.infer<typeof GitHubLinkedAccount>
 
 const WorksAs: z.ZodType<ConnectorWorksAs> = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('account'), name: z.string() }),
+    z.object({
+      kind: z.literal('account'),
+      name: z.string(),
+      connected: z.literal(true).optional().catch(undefined)
+    }),
     z.object({ kind: z.literal('stopped'), name: z.string() }),
     z.object({ kind: z.literal('bot'), canSignIn: z.boolean() })
   ])
@@ -90,7 +94,15 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
     /** Whose name each bot works under, set by the host as `gh` is; absent while the account isn't on
      *  for it. */
     worksAs: z
-      .array(z.object({ botId: z.string(), as: WorksAs }))
+      .array(
+        z.object({
+          botId: z.string(),
+          /** Absent where its host can't tell. */
+          as: WorksAs.optional(),
+          /** An account can be connected to this bot there. */
+          mayConnect: z.literal(true).optional().catch(undefined)
+        })
+      )
       .optional()
       .catch(undefined)
   })
