@@ -1,3 +1,4 @@
+import { snapshotPerforceCopyChoices } from '@/components/perforce-copies/perforce-copy-composer-choice'
 import { useCallback } from 'react'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { QuickSubmitOptions } from './quick-creation-request'
@@ -137,6 +138,7 @@ export function useQuickSubmitAction(
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
+      const perforceCopyChoices = snapshotPerforceCopyChoices()
 
       setCreating(true)
       const startPageDraft = options.startPageDraft
@@ -182,7 +184,7 @@ export function useQuickSubmitAction(
           workspaceNameSeed,
           workspaceRunContext,
           repoId,
-          options,
+          { ...options, perforceCopyChoices },
           startPageDraft
             ? {
                 ...handoff,

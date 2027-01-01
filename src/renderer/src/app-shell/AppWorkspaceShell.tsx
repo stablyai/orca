@@ -24,6 +24,7 @@ import { loadTerminalWorkbench } from '../components/terminal/workbench/terminal
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import { StartPageSidebarTour } from '../components/contextual-tours/StartPageSidebarTour'
 import Sidebar from '../components/sidebar/index'
+import { PerforceSidebarModals } from '../components/perforce-copies/PerforceSidebarModals'
 import { UnifiedThreads } from '../components/sidebar/threads/unified/sections'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { AppRail } from '../components/app-rail/AppRail'
@@ -103,6 +104,7 @@ function WorktreeSidebar({
         worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
         worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
       />
+      <PerforceSidebarModals />
     </RecoverableRenderErrorBoundary>
   )
 }

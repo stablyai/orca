@@ -10,6 +10,7 @@ import {
   isBulkReadRuntimeMethod
 } from './runtime-rpc-read-lanes'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
+import * as perforceLane from './runtime-rpc-perforce-lane'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
@@ -115,9 +116,11 @@ export class RuntimeRpcCallQueuePool {
               ? `${selector}\u0000${chatImage ? 'chat-image' : 'bulk-read'}`
               : bulkWrite
                 ? `${selector}\u0000bulk-write`
-                : timedPR
-                  ? timedKey
-                  : selector
+                : perforceLane.isPerforceRuntimeMethod(method)
+                  ? `${selector}\u0000perforce`
+                  : timedPR
+                    ? timedKey
+                    : selector
     const read = limitedRead(method)
     const background = !timedPR && isBackgroundRuntimeMethod(method)
     const current = this.queues.get(queueKey)

@@ -12,6 +12,7 @@ import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../../../workspaces/removal/execution/worktree-removal-request'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from '../../../workspaces/removal/execution/execute-worktree-removal'
+import { assertNotPerforceCopyGenericRemoval } from '../../../../shared/worktree/perforce-copy-worktree'
 import {
   previewNestedWorktreeRemoval,
   removeApprovedNestedWorktrees
@@ -114,6 +115,7 @@ export function registerWorktreeRemovalHandlers(
           await waitForWorktreeRemovalAcceptance(args.worktreeId, removalHostId)
           return { removing: true }
         }
+        assertNotPerforceCopyGenericRemoval(repo, args.worktreeId)
         return executeWorktreeRemoval(
           context,
           executionArgs,

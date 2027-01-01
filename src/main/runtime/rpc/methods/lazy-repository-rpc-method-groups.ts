@@ -1,5 +1,6 @@
 import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
+import { PERFORCE_LAZY_RPC_METHOD_GROUP } from './source-control/perforce/perforce-lazy-rpc-method-group'
 
 export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
   group(['accounts.'], async () => {
@@ -40,5 +41,6 @@ export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
   }),
   group(['files.'], async () => (await import('./files/files')).FILE_METHODS),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
+  PERFORCE_LAZY_RPC_METHOD_GROUP,
   group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS)
 ] as const satisfies readonly LazyRpcMethodGroup[]

@@ -179,6 +179,7 @@ export type WorktreeSlice = {
       chatSessionOptions?: Readonly<Record<string, string>>
       chatLaunchPick?: PendingWorktreeCreation['chatLaunchPick']
       provisioningLog?: string
+      progressDetail?: string
       environmentCheck?: PendingWorktreeCreation['environmentCheck']
       checkoutProgress?: PendingWorktreeCreation['checkoutProgress']
       worktreeId?: string

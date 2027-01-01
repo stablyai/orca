@@ -35,6 +35,7 @@ import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creatio
 import { connectRunTargetHost } from './connect-run-target-host'
 import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
 import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
+import { PerforceCopyComposerOption } from '../../perforce-copies/PerforceCopyComposerOption'
 import { appStoreActions } from '@/store/actions'
 
 // Lazy-load the project-location browser outside boot; warming shares this module entry with the click.
@@ -349,19 +350,22 @@ export default function NewWorkspaceComposerCard(
     />
   )
   const memberBranchesSection = (
-    <ComposerMemberBaseBranchesSection
-      key={JSON.stringify([
-        selectedProjectId ?? selectedRepoProjectId,
-        repoId,
-        selectedRepoExecutionHostId,
-        props.selectedEphemeralVmRecipeId
-      ])}
-      isVm={Boolean(props.selectedEphemeralVmRecipeId)}
-      form={startPage?.draftScopeKey ?? null}
-      projectId={selectedProjectId ?? selectedRepoProjectId}
-      repoId={repoId}
-      executionHostId={selectedRepoExecutionHostId}
-    />
+    <>
+      <PerforceCopyComposerOption repoId={props.repoId} hostId={selectedRepoExecutionHostId} />
+      <ComposerMemberBaseBranchesSection
+        key={JSON.stringify([
+          selectedProjectId ?? selectedRepoProjectId,
+          repoId,
+          selectedRepoExecutionHostId,
+          props.selectedEphemeralVmRecipeId
+        ])}
+        isVm={Boolean(props.selectedEphemeralVmRecipeId)}
+        form={startPage?.draftScopeKey ?? null}
+        projectId={selectedProjectId ?? selectedRepoProjectId}
+        repoId={repoId}
+        executionHostId={selectedRepoExecutionHostId}
+      />
+    </>
   )
   const advancedSection = (
     <NewWorkspaceComposerAdvancedSection

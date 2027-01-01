@@ -14,6 +14,12 @@ import type { RepoWorkspaceCleanupPolicy } from '../workspace-cleanup/workspace-
 
 export type RepoKind = 'git' | 'folder'
 
+/** Version control of a folder project; Git projects use `kind: 'git'` instead. */
+export type RepoVcs = 'perforce'
+
+/** The fields a repo update may change to say what kind of project it is. */
+export type RepoKindField = 'kind' | 'vcs'
+
 /** Explicit choices survive remote-topology changes; absent/auto uses upstream when present, otherwise origin.
  * Explicit upstream falls back to origin with a toast if that remote vanishes. */
 export const ISSUE_SOURCE_PREFERENCES = ['auto', 'upstream', 'origin'] as const
@@ -56,6 +62,10 @@ export type Repo = {
   upstream?: GitHubRepositoryIdentity | null
   addedAt: number
   kind?: RepoKind
+  /** 'perforce' makes a folder project a Perforce project: its workspaces are Perforce copies on
+   *  their own streams. Kept on a folder project so Orca builds without Perforce support still treat
+   *  it as a plain folder rather than as Git. */
+  vcs?: RepoVcs
   /** Older clients may still hold workspaces from this registration's Git catalog. */
   hadGitWorktreeCatalog?: true
   /** The user asked for a folder project here, so the Git upgrade poller leaves it alone. */

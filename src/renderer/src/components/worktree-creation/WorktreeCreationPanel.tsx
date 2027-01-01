@@ -18,12 +18,12 @@ import {
 } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
   canSwitchCreationToChat,
-  getCreationProgressLabel,
   getVisibleCheckoutProgress,
   needsSetupDecision,
   pendingCreationTitle,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { getCreationProgressLabel } from '@/lib/workspace/creation/creation-progress-detail-label'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { getComposerWorkspaceSetupLabels } from '../new-workspace/setup/workspace-setup-composer-copy'

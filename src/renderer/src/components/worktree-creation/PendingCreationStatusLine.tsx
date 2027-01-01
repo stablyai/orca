@@ -4,10 +4,10 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
-  getCreationProgressLabel,
   getVisibleCheckoutProgress,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { getCreationProgressLabel } from '@/lib/workspace/creation/creation-progress-detail-label'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 
 /** The workspace loader line a pending chat shows before its first message; the clock stays here so the composer does not rerender every second. */

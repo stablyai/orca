@@ -12,11 +12,10 @@ import {
   clearComposerMemberBaseBranches,
   getComposerMemberDraft
 } from '@/lib/workspace/creation/composer-member-base-branches-draft'
+import { buildQuickCreationRequest, type QuickSubmitOptions } from './quick-create-perforce-request'
 import {
   buildEphemeralVmRecipeRequest,
-  buildQuickCreationRequest,
   quickLaunchRoutes,
-  type QuickSubmitOptions,
   setupChangedError,
   setupStartupPolicyError
 } from './quick-creation-request'
@@ -193,8 +192,10 @@ export function useQuickCreationExecution(
         quickStartup.creationStartup.onLegacyPreparationFailure =
           options?.onLegacyPreparationFailure
       }
-      const request = buildQuickCreationRequest({
+      const request = await buildQuickCreationRequest({
         repoId,
+        perforceHostId: workspaceRunContext?.hostId ?? selectedRepoExecutionHostId,
+        submitOptions: options,
         ephemeralVmRecipe,
         indeterminateProgress:
           Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',
@@ -218,8 +219,6 @@ export function useQuickCreationExecution(
         pushTarget: submitPushTarget,
         agent,
         ...launch,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
         creationStartup: quickStartup.creationStartup,
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,

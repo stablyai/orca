@@ -77,6 +77,8 @@ export type WorktreeCreationRequest = {
   nameWasGenerated?: boolean
   displayName?: string
   displayNameKind?: 'generated' | 'user'
+  /** "Use worktree" in a Perforce folder project: make the workspace a Perforce copy. */
+  perforceCopy?: CreateWorktreeArgs['perforceCopy']
   baseBranch?: string
   compareBaseRef?: string
   setupDecision: SetupDecision
@@ -212,6 +214,8 @@ export type PendingWorktreeCreation = {
   /** The workspace may exist: `error` says so and Retry is not offered. */
   outcomeUnknown?: true
   provisioningLog?: string
+  /** A step within the current phase reported by main (a Perforce copy's stages). */
+  progressDetail?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck
   // Local git checkout meter; absent when git emits none or creation runs over SSH/runtime.

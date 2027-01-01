@@ -23,6 +23,7 @@ export type StoredRepoUpdate = Omit<RepoUpdate, keyof HookSettingsChange> &
       | 'forgottenWorktreePaths'
       | 'projectHostSetupMethod'
       | 'linkedFolderProjectId'
+      | 'vcs'
     >
   >
 

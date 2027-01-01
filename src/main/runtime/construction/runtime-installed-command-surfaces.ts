@@ -6,6 +6,7 @@ import type { RuntimeRepositoryCommandSurface } from '../repositories/runtime-re
 import type { RuntimeReviewCommandSurface } from './runtime-review-command-surface'
 import type { RuntimeServiceCommandSurface } from './runtime-service-command-surface'
 import type { RuntimeSkillCommandSurface } from '../integrations/skill/runtime-skill-command-contract'
+import type { RuntimePerforceCommandSurface } from '../runtime-perforce-commands'
 
 /** The commands that the service offers from its parts' controllers, or loads on first use (Linear). */
 export type RuntimeInstalledCommandSurfaces = RuntimeEdgeCommandSurface &
@@ -15,4 +16,5 @@ export type RuntimeInstalledCommandSurfaces = RuntimeEdgeCommandSurface &
   RuntimeRepositoryCommandSurface &
   RuntimeReviewCommandSurface &
   RuntimeServiceCommandSurface &
-  RuntimeSkillCommandSurface
+  RuntimeSkillCommandSurface &
+  RuntimePerforceCommandSurface

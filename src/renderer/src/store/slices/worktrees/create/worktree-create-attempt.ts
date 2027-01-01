@@ -1,7 +1,6 @@
 import { orLostAnswer } from '#shared/backend/backend-document-ipc'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
-import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
+import { createWorktreeOnRuntimeHost, type HostCreateSettings } from './host-planned-agent-launch'
 import { adoptRuntimeProvisionedRoot } from './runtime-provisioned-root-adoption'
 import { isRuntimeLineageParentMissingError } from '../listing/runtime-worktree-rpc-errors'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -19,7 +18,7 @@ export async function runCreateAttempt(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   target: RuntimeClientTarget,
-  clientCreateSettings: ClientWorktreeCreateSettings = {}
+  settings: HostCreateSettings = {}
 ): Promise<CreateAttemptOutcome> {
   const provisionedRoot = request.options?.provisionedRoot
   const create = async (
@@ -48,7 +47,7 @@ export async function runCreateAttempt(
             target.environmentId,
             request,
             { ...attempt, parentWorkspace },
-            clientCreateSettings
+            settings
           )
   try {
     return { result: await create(attempt.parentWorkspace), droppedParent: false }
@@ -60,11 +59,11 @@ export async function runCreateAttempt(
       error.code === 'request_mismatch'
     ) {
       const unkeyed: WorktreeCreateAttempt = { ...attempt, withoutRetryKey: true }
-      return await runCreateAttempt(request, unkeyed, target, clientCreateSettings)
+      return await runCreateAttempt(request, unkeyed, target, settings)
     }
     const unnested = withoutRefusedInferredParent(attempt, error)
     if (unnested) {
-      return await runCreateAttempt(request, unnested, target, clientCreateSettings)
+      return await runCreateAttempt(request, unnested, target, settings)
     }
     if (!attempt.parentWorkspace || !isRuntimeLineageParentMissingError(error)) {
       throw error

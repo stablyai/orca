@@ -9,6 +9,7 @@ import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletio
 import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/preserved-branches/PreservedBranchBatchReviewModal'
 import OrcaYamlTrustDialog from './components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialog'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
+import { PerforceCopyDeleteHost } from './components/perforce-copies/PerforceCopyDeleteHost'
 import {
   fromSpaceWindowMessage,
   isSpaceWindowMessage,
@@ -98,6 +99,7 @@ function SpaceWindowRoot(): React.JSX.Element {
             <WorkspaceSpacePage />
           </div>
           {activeModal === 'delete-worktree' ? <DeleteWorktreeDialog /> : null}
+          <PerforceCopyDeleteHost />
           {activeModal === 'preserved-branch-review' ? <PreservedBranchBatchReviewModal /> : null}
           {activeModal === 'confirm-orca-yaml-hooks' ? <OrcaYamlTrustDialog /> : null}
         </ConfirmationDialogProvider>

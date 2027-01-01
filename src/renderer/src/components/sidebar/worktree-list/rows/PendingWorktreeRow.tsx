@@ -7,11 +7,11 @@ import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use
 import { TextSweep } from '@/components/ui/text-sweep'
 import { cn } from '@/lib/class-names'
 import {
-  getCreationProgressLabel,
   hasPendingCreationName,
   pendingCreationTitle,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { getCreationProgressLabel } from '@/lib/workspace/creation/creation-progress-detail-label'
 import { useTranslate } from '@/i18n/use-translate'
 
 type PendingRowLayout = 'cards' | 'threads'
