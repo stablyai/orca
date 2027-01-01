@@ -140,13 +140,15 @@ export function PrReviewersSheet({
       <SheetHeader
         title={t('pullRequest.reviewersSection.title', 'Reviewers')}
         subtitle={
-          approvals === 1
-            ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
-                count: approvals
-              })
-            : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
-                count: approvals
-              })
+          !details
+            ? undefined
+            : approvals === 1
+              ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
+                  count: approvals
+                })
+              : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
+                  count: approvals
+                })
         }
         trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: tab.closeSheet }}
       />
@@ -193,12 +195,10 @@ export function PrReviewersSheet({
           )
         ) : !details ? (
           detailsFailed ? (
-            <Text style={sheetStyles.error}>
-              {t(
-                'pullRequest.reviewersSection.loadFailed',
-                'Could not load reviewers. Tap refresh to try again.'
-              )}
-            </Text>
+            <MobileLoadErrorState
+              error={null}
+              onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
+            />
           ) : (
             <WaitSpinner />
           )

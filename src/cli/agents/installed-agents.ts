@@ -12,7 +12,7 @@ import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-
 import type { AgentLaunchSettings } from '#shared/agent-launch/choices/agent-launch-settings'
 import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
-import { BOT_AGENTS } from '#shared/bots/core/bot-agents'
+import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { InstalledCustomCliAgent } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
@@ -22,13 +22,14 @@ export function agentCapabilities(id: TuiAgent) {
   const modelSelection = Boolean(
     getAgentSessionOptionLaunchCatalog(id)?.supportsWorkerLaunchPreferences
   )
-  const bot = BOT_AGENTS.some((agent) => agent === id)
+  const bot = isBuiltInBotAgent(id)
   return { chat, bot, modelSelection, modelListing: chat && modelSelection }
 }
 
 type InstalledAgent = {
   id: string
   custom?: true
+  acp?: true
   name: string
   default: boolean
   capabilities?: ReturnType<typeof agentCapabilities>
@@ -73,7 +74,19 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
         custom: true as const,
         capabilities: { chat: false, bot: false, modelSelection: false, modelListing: false }
       }))
-    const agents = [...builtInAgents, ...customCliAgents].filter(
+    const terminalAgents = [...builtInAgents, ...customCliAgents]
+    const terminalIds = new Set(terminalAgents.map((agent) => agent.id))
+    const customAcpAgents: InstalledAgent[] = (response.result.customAcpAgents ?? [])
+      .filter((entry) => !terminalIds.has(entry.id))
+      .map(({ id, name }) => ({
+        id,
+        name,
+        default: false,
+        custom: true,
+        acp: true,
+        capabilities: { chat: true, bot: true, modelSelection: true, modelListing: false }
+      }))
+    const agents = [...terminalAgents, ...customAcpAgents].filter(
       (agent) => !supports || agent.capabilities?.[supports]
     )
     printResult<InstalledAgentsResult>({ ...response, result: { agents } }, json, (result) =>
@@ -114,6 +127,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
       result: {
         agents: response.result,
         customCliAgents: undefined,
+        customAcpAgents: undefined,
         settings
       }
     }
@@ -137,12 +151,10 @@ function formatInstalled({ agents }: InstalledAgentsResult, supports?: 'bot' | '
   }
   return agents
     .map((agent) => {
-      const surface = agent.custom
-        ? ' (custom CLI)'
-        : agent.capabilities?.chat === false
-          ? ' (terminal only)'
-          : ''
-      return `${agent.id.padEnd(20)} ${agent.name}${agent.default ? ' (default)' : ''}${surface}`
+      const custom = agent.acp ? ' (custom ACP)' : ' (custom CLI)'
+      const suffix = agent.default ? ' (default)' : agent.custom ? custom : ''
+      const terminalOnly = !agent.custom && agent.capabilities?.chat === false
+      return `${agent.id.padEnd(20)} ${agent.name}${suffix}${terminalOnly ? ' (terminal only)' : ''}`
     })
     .join('\n')
 }

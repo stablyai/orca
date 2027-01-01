@@ -2,7 +2,7 @@
 // title on one line; what it asks in the hover card. The row body opens where it was asked; hover or focus shows the same action
 // named. Asks have no checkbox, age or status menu: answering happens where they were asked.
 import { createContext, memo, useContext, useId } from 'react'
-import { CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
+import { Brain, CircleAlert, CircleHelp, Shield, Smile, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -24,11 +24,19 @@ export const NeedRowBot = createContext<Bot | null>(null)
 /** The chat or place an outside ask is from in a group's Everything view. */
 export const NeedRowPlace = createContext<string | null>(null)
 
-type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
+type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped' | 'soul' | 'memory'
 
 const GLYPH = 'size-3 stroke-[2.25]'
 
-function NeedGlyph({ kind }: { kind: NeedKind }): React.JSX.Element {
+export function NeedGlyph({
+  kind,
+  rests = false
+}: {
+  kind: NeedKind
+  /** Somebody else has the next step. */
+  rests?: boolean
+}): React.JSX.Element {
+  const ink = rests ? 'text-muted-foreground' : 'text-agent-question'
   switch (kind) {
     case 'approval':
       return <Shield className={cn(GLYPH, 'text-agent-question')} />
@@ -38,6 +46,10 @@ function NeedGlyph({ kind }: { kind: NeedKind }): React.JSX.Element {
       return <CircleAlert className={cn(GLYPH, 'text-destructive')} />
     case 'access':
       return <UserPlus className={cn(GLYPH, 'text-agent-question')} />
+    case 'soul':
+      return <Smile className={cn(GLYPH, ink)} />
+    case 'memory':
+      return <Brain className={cn(GLYPH, ink)} />
     case 'stopped':
       return <CircleAlert className={cn(GLYPH, 'text-muted-foreground')} />
   }
@@ -61,9 +73,11 @@ export function NeedRow({
   host = null,
   code = null,
   action,
-  skip = null
+  skip = null,
+  rests
 }: {
   kind: NeedKind
+  rests?: boolean
   title: string
   /** What it asks, after the worker's name; truncates first. */
   detail: string
@@ -149,7 +163,7 @@ export function NeedRow({
       )}
     >
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
-        <NeedGlyph kind={kind} />
+        <NeedGlyph kind={kind} rests={rests} />
       </span>
       {face ? <BotItemRowFace bot={face} /> : null}
       <BotRowHoverCard card={card}>

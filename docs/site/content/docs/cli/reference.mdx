@@ -287,11 +287,11 @@ orca agent installed --worktree active
 orca agent installed --supports bot --json
 ```
 
-Lists the agent CLIs Orca detects on the host that can start: agents turned off in Settings → Agents are left out, and ones set up there with a custom command are included. Built-in IDs work with both `orca agent launch` and `orca worktree create`. Custom CLI IDs work with `orca agent launch` only. The `default` field marks the default agent. For running agents, use `agent list`. `--worktree` checks where that workspace runs agents, such as its SSH host or WSL distro; a stopped WSL distro is not started to check.
+Lists the agent CLIs Orca detects on the host that can start: agents turned off in Settings → Agents are left out, and ones set up there with a custom command are included. Custom CLI and custom ACP agents from Settings → Agents are listed too. Each `id` is what `--agent` takes in `orca agent launch`; `orca worktree create` takes the built-in ones. `default` marks the default agent. For running agents, use `agent list`. `--worktree` checks where that workspace runs agents, such as its SSH host or WSL distro; a stopped WSL distro is not started to check.
 
-Use `--supports chat` to find native chat agents or `--supports bot` to find agents that can run a bot. Both filters leave out terminal-only agents such as Trae and custom CLI agents.
+Use `--supports chat` to find native chat agents or `--supports bot` to find agents that can run a bot. Both filters include custom ACP agents reported by the host and leave out terminal-only agents such as Trae and custom CLI agents.
 
-Each known agent in `result.agents` has a `capabilities` object. `chat` and `bot` match the filters. Check `modelSelection` before passing `--model` at launch and `modelListing` before querying `orca agent models --agent <id>`. For example, Claude Agent Teams accepts a model at launch but has no model listing of its own.
+Each known agent in `result.agents` has a `capabilities` object. `chat` and `bot` match the filters. Check `modelSelection` before passing `--model` at launch and `modelListing` before querying `orca agent models --agent <id>`. For example, Claude Agent Teams and custom ACP agents accept a model at launch even though `orca agent models` cannot list their models.
 
 These flags describe what this CLI supports. The host version, launch surface and provider sign-in can still affect availability. If a newer host reports an unknown agent, the unfiltered list includes it without `capabilities`.
 

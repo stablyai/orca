@@ -6,6 +6,7 @@ import {
   isUnreadableError,
   writeSecureJsonFile
 } from '#shared/secure-storage/secure-file'
+import { sameRelayAccount } from '../authentication/same-relay-account'
 
 export type RelayDeviceBinding = {
   relayHostId: string
@@ -43,6 +44,8 @@ export class RelayRevokeOutbox {
   private items: RelayRevokeOutboxItem[]
   /** Unreadable disk state must never be treated as an empty outbox. */
   private outboxUnreadable = false
+  /** Removals whose device is, or may be, still paired here: not sent under another team, or under any. */
+  private readonly held = new Map<string, 'other-teams' | 'all-teams'>()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, OUTBOX_FILENAME)
@@ -57,6 +60,8 @@ export class RelayRevokeOutbox {
         item.ownerIdentityKey === binding.ownerIdentityKey
     )
     if (existing) {
+      // Asked for now, whatever it was left from.
+      this.held.delete(existing.reqId)
       return existing
     }
     const item = { ...binding, reqId: randomUUID(), createdAt: Date.now() }
@@ -67,9 +72,52 @@ export class RelayRevokeOutbox {
   }
 
   pendingFor(ownerIdentityKey: string, relayHostId: string): readonly RelayRevokeOutboxItem[] {
-    return this.items.filter(
-      (item) => item.ownerIdentityKey === ownerIdentityKey && item.relayHostId === relayHostId
-    )
+    return this.items.filter((item) => {
+      const hold = this.held.get(item.reqId)
+      return (
+        item.relayHostId === relayHostId &&
+        hold !== 'all-teams' &&
+        (item.ownerIdentityKey === ownerIdentityKey ||
+          (!hold && sameRelayAccount(item.ownerIdentityKey, ownerIdentityKey)))
+      )
+    })
+  }
+
+  /** Older builds queued a device's removal when it renewed its access under another team. Relay removes
+   *  by device, so sending one would cut off a device that is still paired here. */
+  dropLeftovers(
+    /** Null once no device here has the id; `unsure` while the lists can't be read whole. */
+    find: (deviceId: string) => { relayBinding?: RelayDeviceBinding } | null | 'unsure',
+    saveBinding: (binding: RelayDeviceBinding) => Promise<boolean>
+  ): void {
+    for (const item of this.items) {
+      const device = find(item.relayDeviceId)
+      if (device === 'unsure') {
+        this.held.set(item.reqId, 'other-teams')
+        continue
+      }
+      const now = device?.relayBinding
+      if (
+        now?.relayHostId !== item.relayHostId ||
+        !sameRelayAccount(now.ownerIdentityKey, item.ownerIdentityKey)
+      ) {
+        continue
+      }
+      // The same team: a removal or a renewal that stopped halfway, which look alike here.
+      const leftover = now.ownerIdentityKey !== item.ownerIdentityKey
+      this.held.set(item.reqId, leftover ? 'all-teams' : 'other-teams')
+      const { inviteExpiresAt, ...lasting } = now
+      // An invite took the place of a lasting pairing, and only this item still tells.
+      const overwritten = inviteExpiresAt !== undefined && item.inviteExpiresAt === undefined
+      void (overwritten ? saveBinding(lasting) : Promise.resolve(true))
+        .then((saved) => {
+          if (saved && leftover) {
+            this.remove(item.reqId)
+          }
+        })
+        // Still held, and tried again on the next start; Relay must come up without the disk.
+        .catch((error) => console.warn('[relay] could not clear an old removal:', error))
+    }
   }
 
   remove(reqId: string): void {
