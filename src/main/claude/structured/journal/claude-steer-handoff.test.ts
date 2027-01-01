@@ -10,6 +10,8 @@ import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { botGroupCompletedText } from '#shared/bots/groups/bot-group'
 import { botGroupTurnItems } from '#shared/bots/groups/bot-group-journal'
+import { combinedQueueBody } from '../../../native-chat/agent-session-journal/queued-messages/journal-domain-queue-batch-body'
+import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
 import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
@@ -285,37 +287,83 @@ it('credits a mid-turn send with the cycle it opens when the CLI never reports c
   ])
 })
 
-it('marks a steer as human only when the person typed it in Orca', async () => {
+type TypedBy = AgentJournalMessageItem['typedBy']
+
+/** What the host stamps for a paired device, by the account it claims and the host's own. */
+function deviceStamp(claim: string | null, hostAccount: string | null, sharedBot = false): TypedBy {
+  return typedByOf({
+    caller: { kind: 'paired-device', deviceId: `device-${claim}` },
+    ...(sharedBot
+      ? { callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: claim ?? 'none' } }
+      : {}),
+    runtime: {
+      parts: {
+        host: { pairedDeviceAccount: () => (claim ? { id: claim, name: claim } : null) },
+        bots: {
+          getConnectorCloud: () => ({
+            signedInAccount: () => hostAccount
+          })
+        }
+      }
+    }
+  })
+}
+
+function sentTogether(...typists: TypedBy[]): TypedBy {
+  return combinedQueueBody(
+    typists.map((typedBy) => ({
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }], typedBy }
+    }))
+  ).typedBy
+}
+
+const ownDevice = deviceStamp('owner', 'owner')
+
+it.each<[string, boolean, Partial<AgentJournalMessageItem>, string?]>([
+  ['typed in the host window', true, { typedBy: { by: 'host' } }],
+  ["typed on the owner's device", true, { typedBy: ownDevice }],
+  ["sent together from the owner's device", true, { typedBy: sentTogether(ownDevice, ownDevice) }],
+  ['typed for an older Claude', false, { typedBy: { by: 'host' } }, '2.1.285'],
+  ['from a device without an account', false, { typedBy: deviceStamp(null, 'owner') }],
+  ["from someone else's device", false, { typedBy: deviceStamp('other', 'owner') }],
+  ['from a shared bot, host signed out', false, { typedBy: deviceStamp('other', null, true) }],
+  ['from a shared bot, no account', false, { typedBy: deviceStamp(null, 'owner', true) }],
+  ['from the command line', false, { typedBy: { by: 'agent' } }],
+  ['from a connected app', false, { origin: 'connector', typedBy: { by: 'host' } }],
+  [
+    'from another agent',
+    false,
+    { from: { kind: 'agent', senders: [], orchestration: null }, typedBy: { by: 'host' } }
+  ],
+  ['unstamped, as an automation', false, {}],
+  [
+    'sent together: owner, command line',
+    false,
+    { typedBy: sentTogether(ownDevice, { by: 'agent' }) }
+  ],
+  ['sent together: owner, unstamped', false, { typedBy: sentTogether(ownDevice, undefined) }],
+  ['sent together: window, unstamped', false, { typedBy: sentTogether({ by: 'host' }, undefined) }],
+  [
+    'sent together: unknown device, unstamped',
+    false,
+    { typedBy: sentTogether(deviceStamp(null, null), undefined) }
+  ]
+])('marks a steer as human only when the owner typed it: %s', async (_, human, sender, cli) => {
   const h = openHarness()
   await h.startSession()
-  await h.openFirstTurn()
-  const steers: Partial<AgentJournalMessageItem>[] = [
-    { typedBy: { by: 'host' } },
-    { typedBy: { by: 'device', deviceId: 'phone' } },
-    { typedBy: { by: 'agent' } },
-    { typedBy: { by: 'device', deviceId: 'theirs', own: false, share: true } },
-    { origin: 'connector' },
-    { from: { kind: 'agent', senders: [], orchestration: null }, typedBy: { by: 'host' } },
-    {}
-  ]
-  for (const [index, sender] of steers.entries()) {
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: `steer-${index}`,
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }], ...sender },
-      fence: 1
-    })
-  }
+  await h.openFirstTurn(cli)
+  await h.adapter.dispatch({
+    sessionId: 'chat-1',
+    clientMessageId: 'steer',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }], ...sender },
+    fence: 1
+  })
 
-  expect(h.sent.slice(1).map(({ priority, origin }) => [priority, origin])).toEqual([
-    ['now', { kind: 'human' }],
-    ['now', { kind: 'human' }],
-    ['now', undefined],
-    ['now', undefined],
-    ['now', undefined],
-    ['now', undefined],
-    ['now', undefined]
-  ])
+  const { priority, origin } = h.sent[1] ?? {}
+  expect({ priority, origin }).toEqual({
+    priority: 'now',
+    origin: human ? { kind: 'human' } : undefined
+  })
 })
 
 it('never credits a turn Claude opened itself to a send that waited through it', async () => {

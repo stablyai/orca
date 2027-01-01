@@ -134,14 +134,13 @@ function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchReject
   return claudeDispatchRejection(agentSessionFailureFact('writeFailed'))
 }
 
-/** Claude trusts a `human` message more, so only Orca's own window or the owner's device counts:
- *  never an agent's CLI, a connected app or someone the chat is shared with. */
-function typedByPerson({ from, origin, typedBy }: AgentJournalMessageItem): boolean {
+/** Claude trusts a `human` message more, so only what Orca knows the owner typed counts: in its own
+ *  window or on a device matched to the owner's account. */
+function typedByOwner({ from, origin, typedBy }: AgentJournalMessageItem): boolean {
   return (
     !from &&
     !origin &&
-    (typedBy?.by === 'host' ||
-      (typedBy?.by === 'device' && typedBy.own !== false && !typedBy.share))
+    (typedBy?.by === 'host' || (typedBy?.by === 'device' && typedBy.own === true && !typedBy.share))
   )
 }
 
@@ -245,7 +244,7 @@ export async function dispatchClaudeTurn(
                 : 'now'
             if (
               message.priority === 'now' &&
-              typedByPerson(input.body) &&
+              typedByOwner(input.body) &&
               claudeMovesWorkForPerson(session.translator?.cliVersion)
             ) {
               // Claude then moves all running work aside itself and carries on with the same turn.
