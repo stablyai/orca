@@ -25,9 +25,9 @@ import {
   setProjectSecretBinding,
   syncProjectConfigToRemoteHost
 } from '@/lib/project-secrets/project-secret-host-client'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { getHostSettingUpdateFailedMessage } from '../../host-scope/use-host-setting'
+import { getHostSettingUpdateFailedMessage } from '@/components/settings/host-scope/use-host-setting'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
 
 type SecretBindingTarget = {
@@ -37,6 +37,10 @@ type SecretBindingTarget = {
 }
 
 const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
+
+function toastFailedWrite(t: Translate, hostLabel: string, name: string): void {
+  toast.error(getHostSettingUpdateFailedMessage(hostLabel, t), { description: name })
+}
 
 export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
   const t = useTranslate()
@@ -190,10 +194,6 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     })
   }
 
-  const toastFailedWrite = (name: string): void => {
-    toast.error(getHostSettingUpdateFailedMessage(activeHostLabel, t), { description: name })
-  }
-
   const clearValueOnActiveHost = async (name: string): Promise<void> => {
     if (!project) {
       return
@@ -204,7 +204,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       await loadBindings()
     } catch (error) {
       if (currentOwner.current !== owner) {
-        toastFailedWrite(name)
+        toastFailedWrite(t, activeHostLabel, name)
         return
       }
       if (isProjectSecretsMethodUnsupportedError(error)) {
@@ -254,7 +254,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     ) {
       await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId).catch((error) => {
         if (currentOwner.current !== owner) {
-          toastFailedWrite(input.name)
+          toastFailedWrite(t, activeHostLabel, input.name)
         }
         throw error
       })
@@ -264,7 +264,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     } catch (error) {
       const isCurrent = currentOwner.current === owner
       if (!isCurrent) {
-        toastFailedWrite(input.name)
+        toastFailedWrite(t, activeHostLabel, input.name)
       }
       if (isProjectSecretsMethodUnsupportedError(error)) {
         if (isCurrent) {
