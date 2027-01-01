@@ -52,10 +52,7 @@ export class UpdateDownloads {
 
   constructor(
     private readonly updater: {
-      settings: Pick<
-        UpdaterSettings,
-        'isAutomaticDownloadAndInstallEnabled' | 'updateSettingsReady'
-      >
+      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
       feed: UpdateFeed
       available: AvailableUpdate
       check: Pick<UpdateCheckRun, 'launchPending' | 'queuedUserCheck'>
@@ -102,7 +99,7 @@ export class UpdateDownloads {
           ? { ...offer, automaticDownload: true }
           : offer
     )
-    if (required && autoEligible && this.updater.settings.updateSettingsReady) {
+    if (required && autoEligible) {
       this.download()
     } else if (autoDownload) {
       this.downloadOfferAutomatically()

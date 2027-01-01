@@ -6,23 +6,7 @@ import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-cor
 import type { BackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import type { BackendShutdownCheckpointClient } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { scheduleMainWindowAutoUpdaterSetup } from '../updater/lifecycle/main-window-updater'
-import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
 import { whenBackendTeamCapabilitiesReady } from './backend-team-capabilities'
-
-function whenBackendUnavailable(backend: BackendSupervisor): Promise<void> {
-  return new Promise((resolve) => {
-    if (backend.getConnectionState().unavailable) {
-      resolve()
-      return
-    }
-    const unsubscribe = backend.onConnectionStateChanged(({ unavailable }) => {
-      if (unavailable) {
-        unsubscribe()
-        resolve()
-      }
-    })
-  })
-}
 
 /** Keep the updater in main and ask the owner of the profile to prepare each restart. */
 export function scheduleBackendUpdates(
@@ -37,17 +21,8 @@ export function scheduleBackendUpdates(
 ): void {
   const { backend, nativeSettings, nativeUiWrites, backendCheckpoints, snapshotReady } = options
   const core = createBackendDesktopCoreCalls(backend)
-  let settingsReady = false
-  const settingsApplied = snapshotReady.then(() => {
-    settingsReady = true
-    applyAutomaticUpdatesSetting()
-  })
   scheduleMainWindowAutoUpdaterSetup(window, nativeSettings, {
-    areUpdateSettingsReady: () => settingsReady,
-    whenReady: Promise.all([
-      Promise.race([settingsApplied, whenBackendUnavailable(backend)]),
-      whenBackendTeamCapabilitiesReady()
-    ]).then(() => {}),
+    whenReady: Promise.all([snapshotReady, whenBackendTeamCapabilitiesReady()]).then(() => {}),
     hasWorkingAgents: () =>
       core.getUpdateBlockers().then(
         (facts) => facts.workingAgents,

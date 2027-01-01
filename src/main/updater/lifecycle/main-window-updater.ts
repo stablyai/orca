@@ -48,7 +48,6 @@ export async function ensureAutoUpdaterConfigured(): Promise<void> {
 
 type UpdaterSetupHooks = {
   whenReady?: Promise<void>
-  areUpdateSettingsReady?: UpdaterSetupOptions['areUpdateSettingsReady']
   createBackendCheck?: UpdaterSetupOptions['createBackendCheck']
   onBeforeUpdateQuit?: () => void | Promise<void>
   onBeforeUpdateQuitFailure?: PreQuitCleanupFailureMode
@@ -146,7 +145,6 @@ function buildUpdaterSetupOptions(
     },
     getUpdateDelayDays: () =>
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
-    areUpdateSettingsReady: options?.areUpdateSettingsReady,
     getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
     getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
