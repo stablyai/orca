@@ -48,6 +48,7 @@ import {
 } from './clipboard-remote-file-copy'
 import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upload'
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
+import { isHostWindowDocument } from '../../ipc/runtime-environments/host-window-document'
 import { translateMain } from '../../i18n/main-i18n'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
@@ -81,7 +82,8 @@ export type ClipboardHandlerOptions = {
 async function saveClipboardImageBufferForTarget(
   buffer: Buffer,
   args: SaveClipboardImageAsTempFileArgs | undefined,
-  options: ClipboardHandlerOptions
+  options: ClipboardHandlerOptions,
+  fromWindow: boolean
 ): Promise<string> {
   assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
   const runtimeEnvironmentId = args?.runtimeEnvironmentId?.trim()
@@ -95,6 +97,7 @@ async function saveClipboardImageBufferForTarget(
       args.agentSessionAttachment,
       runtimeEnvironmentId,
       app.getPath('userData'),
+      fromWindow,
       buffer,
       named,
       translateMain
@@ -105,6 +108,7 @@ async function saveClipboardImageBufferForTarget(
     return saveClipboardImageBufferInRuntime(
       app.getPath('userData'),
       runtimeEnvironmentId,
+      fromWindow,
       buffer,
       args?.connectionId ?? null,
       named
@@ -201,14 +205,19 @@ export function registerClipboardHandlers(
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
       const { eventImageBytes: _eventImageBytes, png: _png, ...target } = args ?? {}
+      const fromWindow = isHostWindowDocument(event)
       return saveRequestedClipboardImage(args, (png) =>
-        saveClipboardImageBufferForTarget(png, target, handlerOptions)
+        saveClipboardImageBufferForTarget(png, target, handlerOptions, fromWindow)
       )
     }
   )
   ipc.handle('clipboard:savePastedTextAsFile', (event, args: SavePastedTextAsFileArgs) => {
     assertTrustedClipboardSender(event)
-    return savePastedTextAsFile(args, handlerOptions.localChatAttachmentStore)
+    return savePastedTextAsFile(
+      args,
+      isHostWindowDocument(event),
+      handlerOptions.localChatAttachmentStore
+    )
   })
   // Publish OS file references for Finder/Explorer paste.
   ipc.handle(
