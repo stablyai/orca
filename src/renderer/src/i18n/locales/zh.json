@@ -12520,7 +12520,7 @@
             "93f6ec5e70": "目录",
             "9bde064915": "子文件夹",
             "ec5049e510": "嵌套",
-            "b9cffd374d": "在以 repo 命名的子文件夹内创建工作区",
+            "b9cffd374d": "在以仓库命名的子文件夹内创建工作区",
             "7887a2c262": "文件夹",
             "7baf524b04": "工作区",
             "d0bc793689": "Orca 创建工作区文件夹的位置。",
@@ -24989,7 +24989,10 @@
       "modeLatestStatus": "最新状态（推荐）",
       "modeFullTranscript": "完整记录",
       "modeFullCost": "速度较慢，并会消耗更多套餐额度或 API 额度",
-      "startSessionSentence": "开始会话"
+      "startSessionSentence": "开始会话",
+      "sentShort": "已将上下文发送给 {{agent}}",
+      "openWorkspaceNamed": "打开 {{workspace}}",
+      "openWorkspace": "打开"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -26470,7 +26473,7 @@
     "dashboard": {
       "agentRow": {
         "close": "关闭",
-        "closeAgent": "关闭 Agent"
+        "closeAgent": "关闭智能体"
       }
     },
     "paneHeader": {
@@ -29828,6 +29831,12 @@
     "attachments": {
       "updateRuntime": "更新远程运行时以更改工作区关联",
       "updateRuntimeSafely": "更新远程运行时以安全地更改工作区关联"
+    },
+    "githubNumberChoice": {
+      "unchecked": "无法在 {{repos}} 中检查 #{{number}}。",
+      "more": "另外 {{count}} 个",
+      "pickOne": "#{{number}} 存在于 {{repos}} 中。请选择一个。",
+      "pickFound": "请选择找到的结果以使用它。"
     },
     "activity": {
       "active": "当前",
@@ -35631,7 +35640,7 @@
       "deleteWorkerRunning": "它的文件夹中仍有一个不是由它启动的工作者在运行。请先停止它，再删除 bot",
       "deleteSharedWorkspace": "另一个 bot 正在使用这个 bot 的工作区，因此无法删除",
       "deleteTrashFailed": "无法将它的文件移到废纸篓，因此未删除任何内容",
-      "deleteRecycleBinFailed": "无法将它的文件移到回收站，因此未删除任何内容",
+      "deleteRecycleBinFailed": "可能仍有程序打开着它的某个文件，因此未删除任何内容。请关闭该程序，然后重试",
       "deleteUnfinished": "这个 bot 的一个聊天无法删除。请再次删除 bot 以完成操作"
     },
     "notices": {
@@ -36522,6 +36531,42 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+    },
+    "wish": {
+      "you": "你",
+      "working": "{{name}} 正在处理",
+      "saving": "Orca 尚无法确定是否已保存",
+      "approvedBy": "已由 {{name}} 批准",
+      "declinedBy": "已由 {{name}} 拒绝",
+      "both": "两个都要，由 {{bot}} 合并",
+      "unchangedLines": "显示 {{count}} 行未更改的内容",
+      "soul": "灵魂",
+      "memory": "记忆",
+      "listConflict": "{{file}}冲突：{{title}}",
+      "list": "{{file}}：{{title}}",
+      "askSeveral": "要进行此更改吗？",
+      "askChange": "要更改这一行吗？",
+      "askRemember": "要记住这条内容吗？",
+      "askForget": "要忘记这条内容吗？",
+      "askAdd": "要添加这一行吗？",
+      "askRemove": "要移除这一行吗？",
+      "somebody": "某人",
+      "approve": "批准",
+      "decline": "拒绝",
+      "wantedBy": "{{name}} 的请求",
+      "there": "此内容已保存",
+      "close": "关闭",
+      "unread": "目前无法读取 {{file}}",
+      "lineGone": "此后，这一行已被更改或移除",
+      "askGone": "要如何处理？",
+      "todayFor": "当前的 {{file}}（{{name}} 的请求已批准）",
+      "conflict": "{{name}} 的建议与 {{other}} 后来所做的更改冲突",
+      "original": "原始行",
+      "askConflict": "要保留哪一个？",
+      "theirs": "{{name}} 的版本",
+      "wordsGo": "{{name}} 的“{{words}}”将被移除",
+      "today": "当前内容",
+      "declines": "{{name}} 的愿望将被拒绝"
     }
   },
   "speechModelUpdate": {
@@ -36861,6 +36906,15 @@
     "loading": "加载中…",
     "choose": "选择…",
     "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticDefaultHelp": "会更新 Claude Code。再次选择可添加更多。",
+    "autoHelpLabel": "关于智能体 CLI 自动更新",
+    "autoHelpTitle": "“自动更新”的适用范围",
+    "autoHelpScope": "在 macOS 和 Linux 上于会话间隙运行，包括已配对的服务器",
+    "autoHelpDefaultLabel": "默认",
+    "autoHelpDefaultBody": "原生安装的 Claude Code",
+    "autoHelpExplicitLabel": "选择“自动更新”后",
+    "autoHelpExplicitBody": "还包括经过验证的 OpenCode 2 安装、macOS 上的 Claude Code 应用包，以及在搭载 Apple 芯片的 Mac 上通过 npm 安装到 ~/.local 下的 Codex",
+    "autoHelpManualNote": "其他 CLI、通过包管理器进行的其他安装，以及 Windows 上的安装需要手动更新",
     "automaticOnceChosen": "在设置中重新选择“{{mode}}”即可自动更新：{{clis}}",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
