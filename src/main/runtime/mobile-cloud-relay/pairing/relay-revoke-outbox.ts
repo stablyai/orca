@@ -45,7 +45,7 @@ export class RelayRevokeOutbox {
   /** Unreadable disk state must never be treated as an empty outbox. */
   private outboxUnreadable = false
   /** Sent only under the very team they were queued under: their device may still be paired here. */
-  private held = new Set<string>()
+  private readonly held = new Set<string>()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, OUTBOX_FILENAME)
@@ -84,21 +84,28 @@ export class RelayRevokeOutbox {
     /** Null once no device here has the id; `unsure` while the lists can't be read whole. */
     find: (deviceId: string) => { relayBinding?: RelayDeviceBinding } | null | 'unsure'
   ): void {
-    this.held.clear()
-    for (const item of this.items) {
+    const kept = this.items.filter((item) => {
       const device = find(item.relayDeviceId)
       if (device === 'unsure') {
         this.held.add(item.reqId)
-        continue
+        return true
       }
       const now = device?.relayBinding
-      if (
-        now?.relayHostId === item.relayHostId &&
-        now.ownerIdentityKey !== item.ownerIdentityKey &&
-        sameRelayAccount(now.ownerIdentityKey, item.ownerIdentityKey)
-      ) {
-        this.remove(item.reqId)
-      }
+      return (
+        now?.relayHostId !== item.relayHostId ||
+        now.ownerIdentityKey === item.ownerIdentityKey ||
+        !sameRelayAccount(now.ownerIdentityKey, item.ownerIdentityKey)
+      )
+    })
+    if (kept.length === this.items.length) {
+      return
+    }
+    this.items = kept
+    try {
+      this.save(kept)
+    } catch (error) {
+      // Dropped again on the next start; Relay must come up without the disk.
+      console.warn('[relay] could not save the revoke outbox:', error)
     }
   }
 
