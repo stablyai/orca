@@ -115,6 +115,52 @@ export function mergeRouteChangedPartitions(args: {
   return true
 }
 
+/** Sorts new workspaces by host, then by their place in that host's layout. */
+function orderAsInLayouts(pendingAdditions: PendingAdditionItem[]): void {
+  if (pendingAdditions.length <= 1) {
+    return
+  }
+  const keyIndexByPartition = new Map<number, Map<string, number>>()
+  for (const addition of pendingAdditions) {
+    if (!keyIndexByPartition.has(addition.partitionIndex)) {
+      const order = new Map<string, number>()
+      const keys = Object.keys(addition.partition.layout.workspaces)
+      for (let i = 0; i < keys.length; i++) {
+        order.set(keys[i]!, i)
+      }
+      keyIndexByPartition.set(addition.partitionIndex, order)
+    }
+  }
+  pendingAdditions.sort((a, b) => {
+    if (a.partitionIndex !== b.partitionIndex) {
+      return a.partitionIndex - b.partitionIndex
+    }
+    const order = keyIndexByPartition.get(a.partitionIndex)!
+    return (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0)
+  })
+}
+
+/** Notes the share's tabs for its workspace; false when a tab belongs to another one. */
+function claimTabs(
+  share: WorkspaceSurfaces,
+  key: string,
+  allowedOwner: string | undefined,
+  tabOwnerByTabId: ReadonlyMap<string, string>,
+  newTabOwners: Map<string, string>
+): boolean {
+  for (const tab of share.tabs) {
+    const existingOwner = tabOwnerByTabId.get(tab.tabId)
+    if (
+      newTabOwners.has(tab.tabId) ||
+      (existingOwner !== undefined && existingOwner !== allowedOwner)
+    ) {
+      return false
+    }
+    newTabOwners.set(tab.tabId, key)
+  }
+  return true
+}
+
 /** Project updated and tail-appended owned workspace shares, validating spill and tab-owner invariants. */
 export function computeOwnedReplacementsAndAdditions(args: {
   ownedChanges: readonly OwnedChangeItem[]
@@ -156,16 +202,9 @@ export function computeOwnedReplacementsAndAdditions(args: {
       ) {
         return null
       }
-      for (const tab of newShare.tabs) {
-        const existingOwner = tabOwnerByTabId.get(tab.tabId)
-        if (
-          newTabOwners.has(tab.tabId) ||
-          (existingOwner !== undefined && existingOwner !== change.key)
-        ) {
-          workspaceSurfaces.clear()
-          return null
-        }
-        newTabOwners.set(tab.tabId, change.key)
+      if (!claimTabs(newShare, change.key, change.key, tabOwnerByTabId, newTabOwners)) {
+        workspaceSurfaces.clear()
+        return null
       }
       replaced.push({
         key: change.key,
@@ -175,26 +214,7 @@ export function computeOwnedReplacementsAndAdditions(args: {
       })
     }
   }
-  if (pendingAdditions.length > 1) {
-    const keyIndexByPartition = new Map<number, Map<string, number>>()
-    for (const addition of pendingAdditions) {
-      if (!keyIndexByPartition.has(addition.partitionIndex)) {
-        const order = new Map<string, number>()
-        const keys = Object.keys(addition.partition.layout.workspaces)
-        for (let i = 0; i < keys.length; i++) {
-          order.set(keys[i]!, i)
-        }
-        keyIndexByPartition.set(addition.partitionIndex, order)
-      }
-    }
-    pendingAdditions.sort((a, b) => {
-      if (a.partitionIndex !== b.partitionIndex) {
-        return a.partitionIndex - b.partitionIndex
-      }
-      const order = keyIndexByPartition.get(a.partitionIndex)!
-      return (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0)
-    })
-  }
+  orderAsInLayouts(pendingAdditions)
   const ownedAdditions: PlannedOwnedAddition[] = []
   for (const addition of pendingAdditions) {
     const newShare = workspaceSurfaces.updateOne(
@@ -210,13 +230,9 @@ export function computeOwnedReplacementsAndAdditions(args: {
     ) {
       return null
     }
-    for (const tab of newShare.tabs) {
-      const existingOwner = tabOwnerByTabId.get(tab.tabId)
-      if (newTabOwners.has(tab.tabId) || existingOwner !== undefined) {
-        workspaceSurfaces.clear()
-        return null
-      }
-      newTabOwners.set(tab.tabId, addition.key)
+    if (!claimTabs(newShare, addition.key, undefined, tabOwnerByTabId, newTabOwners)) {
+      workspaceSurfaces.clear()
+      return null
     }
     ownedAdditions.push({
       key: addition.key,
