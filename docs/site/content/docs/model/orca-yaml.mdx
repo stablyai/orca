@@ -105,7 +105,11 @@ The setup runner receives:
 
 Paths and shell syntax differ by platform. Use `$ORCA_WORKTREE_PATH` in Bash and `%ORCA_WORKTREE_PATH%` in `.cmd` scripts. `wait-for-setup` waits for successful setup before agent startup; either the YAML or local wait setting enables it. This controls startup order, not whether setup runs.
 
-Archive hooks run before local removal; the CLI requires `--run-hooks` to enable them. Like setup, they run with `set -e` on macOS, Linux, and WSL (and stop on the first failing line on Windows), so an unhandled non-zero command blocks removal unless the caller explicitly accepts that failure; use `|| true` or `set +e` to ignore an expected failure.
+For Git worktrees, `orca worktree rm` automatically runs local archive commands and approved archive scripts from the project root’s `orca.yaml`. If a shared script needs approval or cannot be read, Orca warns and skips it, including any local command configured to run with it. Folder workspaces still skip archive scripts by default.
+
+Use `--no-hooks` to skip cleanup quietly. An automatic script failure warns and removal continues if safety checks pass. Use `--run-hooks` to stop on failure unless you also pass `--allow-failed-archive-hook`. If a script times out, removal can continue only after Orca confirms its processes stopped. On WSL, a timed-out script blocks removal.
+
+Like setup, archive scripts run with `set -e` on macOS, Linux, and WSL and stop on the first failing line on Windows. In Bash, use `|| true` or `set +e` to ignore an expected failure.
 
 ### Terminal defaults and issue commands
 

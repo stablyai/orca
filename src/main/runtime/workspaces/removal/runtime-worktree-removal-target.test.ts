@@ -1,5 +1,5 @@
+import * as hookRunner from '../../../workspace-hooks/hooks'
 import { createHash } from 'node:crypto'
-import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import {
   withOrcaHookRepoAlwaysTrusted,
@@ -296,6 +296,7 @@ it("keeps a file that a phone's delete sheet did not show, before and after the 
     const store = partialRuntimeStore({
       getProjects: () => [],
       getProjectHostSetups: () => [],
+      parts: { projects: { getProjectOwner: () => undefined } },
       getRepos: () => [withScript],
       getRepo: (id) => (id === repo.id ? withScript : undefined)
     })
@@ -367,6 +368,7 @@ it.each([
     const store = partialRuntimeStore({
       getProjects: () => [],
       getProjectHostSetups: () => [],
+      parts: { projects: { getProjectOwner: () => undefined } },
       getRepos: () => [withScript],
       getRepo: (id) => (id === repo.id ? withScript : undefined),
       getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),
@@ -606,25 +608,50 @@ it.each([
   ['run-both', 'not-approved'],
   ['changed', 'changed-since-approval'],
   ['unreadable', 'unreadable'],
+  ['edited', 'settings-changed'],
   ['revoked', 'not-approved'],
+  ['dirty', 'refused'],
+  ['late', 'refused'],
+  ['timeout', 'failed'],
   ['failure', 'failed']
 ])('automatic Git archive with %s trust or script', async (mode, outcome) => {
+  if (mode === 'timeout' && process.platform === 'win32') {
+    return
+  }
+  if (mode === 'timeout') {
+    const run = hookRunner.runHook
+    vi.spyOn(hookRunner, 'runHook').mockImplementationOnce(
+      (name, cwd, repo, root, runtime, options) =>
+        run(name, cwd, repo, root, runtime, { ...options, timeoutMs: 500 })
+    )
+  }
   const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
   const records = join(scratch, 'records')
   await mkdir(records)
   await loadWorktreeRemovalRecords(records)
   try {
-    const script = mode === 'failure' ? 'echo db-down >&2\nexit 7' : 'echo shared >> ../marker'
+    const scripts: Record<string, string> = {
+      failure: 'echo db-down >&2\nexit 7',
+      late: 'echo failed > cleanup.log; exit 7',
+      timeout:
+        'trap "" TERM; echo $$ > ../pid; while test -d "$PWD"; do sleep 0.05; done; echo late > ../marker; sleep 5'
+    }
+    const script = scripts[mode] ?? 'echo shared >> ../marker'
     const yaml = `scripts:\n  archive: ${JSON.stringify(script)}\n`
     await writeFile(
       join(repoPath, 'orca.yaml'),
       ['local-only', 'unreadable'].includes(mode) ? `${yaml}bad: [\n` : yaml
     )
     const project: Repo = { ...repo }
-    if (mode === 'local-only' || mode === 'run-both' || mode === 'unreadable') {
+    if (
+      mode === 'edited' ||
+      mode === 'local-only' ||
+      mode === 'run-both' ||
+      mode === 'unreadable'
+    ) {
       project.hookSettings = {
         ...getDefaultRepoHookSettings(),
-        commandSourcePolicy: mode === 'local-only' ? 'local-only' : 'run-both',
+        commandSourcePolicy: mode === 'edited' || mode === 'local-only' ? 'local-only' : 'run-both',
         scripts: { setup: '', archive: 'echo local >> ../marker' }
       }
     }
@@ -637,15 +664,21 @@ it.each([
         : ['unapproved', 'run-both'].includes(mode)
           ? {}
           : withOrcaHookScriptConfirmed({}, repo.id, 'archive', hash, 1)
-    let revoked = false
+    let reads = 0
     const store = partialRuntimeStore({
-      getUI: () => ({ ...getDefaultUIState(), trustedOrcaHooks: revoked ? {} : trust }),
+      getRawUI: () => ({ trustedOrcaHooks: mode === 'revoked' && reads++ > 0 ? {} : trust }),
       getProjectGroups: () => [],
       getProjects: () => [],
-      getProjectHostSetups: () => {
-        // The runner resolves the project environment between selection and the checkout check.
-        revoked = mode === 'revoked'
-        return []
+      getProjectHostSetups: () => [],
+      parts: {
+        projects: {
+          getProjectOwner: () => {
+            if (mode === 'edited' && project.hookSettings) {
+              project.hookSettings.scripts.archive = 'echo edited'
+            }
+            return undefined
+          }
+        }
       },
       getRepos: () => [project],
       getRepo: () => project,
@@ -691,12 +724,44 @@ it.each([
         expect(await remove({ autoArchive: true, ...mixed })).toMatchObject({ ok: false })
       }
     }
+    if (outcome === 'refused') {
+      if (mode === 'dirty') {
+        await writeFile(join(path, 'draft'), 'keep')
+      }
+      const refused = await remove({
+        autoArchive: true,
+        force: false,
+        allowUnverifiedPtyStop: false
+      })
+      expect(refused).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('uncommitted') }
+      })
+      if (mode === 'dirty') {
+        await expect(readFile(join(scratch, 'marker'))).rejects.toMatchObject({ code: 'ENOENT' })
+      } else {
+        expect(refused).toMatchObject({
+          error: { message: expect.stringMatching(/archive.*exited 7/i) }
+        })
+        expect(await readFile(join(path, 'cleanup.log'), 'utf8')).toContain('failed')
+      }
+      return
+    }
     const reply = await remove({ autoArchive: true })
     expect(reply, reply.ok ? undefined : reply.error.message).toMatchObject({
       ok: true,
       result: { removed: true }
     })
     expect((await listWorktreesStrict(repoPath)).map((w) => w.path)).not.toContain(canonicalPath)
+    if (mode === 'timeout') {
+      expect(reply).toMatchObject({
+        result: { archiveHookFailed: { output: expect.stringContaining('timed out') } }
+      })
+      const pid = Number(await readFile(join(scratch, 'pid'), 'utf8'))
+      expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+      await expect(readFile(join(scratch, 'marker'))).rejects.toMatchObject({ code: 'ENOENT' })
+      return
+    }
     const marker = readFile(join(scratch, 'marker'), 'utf8')
     if (outcome === 'ran') {
       await expect(marker).resolves.toMatch(mode === 'local-only' ? /^local\s*$/ : /^shared\s*$/)

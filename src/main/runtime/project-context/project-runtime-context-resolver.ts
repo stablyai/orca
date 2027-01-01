@@ -1,4 +1,5 @@
-import fs from 'node:fs/promises'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import path from 'node:path'
 import { isProjectEnvIgnored } from '#shared/project/ignored-project-env'
 import type { Store } from '../../persistence/loading-store/store'
@@ -126,8 +127,12 @@ async function readLocalOrcaYamlSecrets(
     return undefined
   }
   try {
-    const raw = await fs.readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
-    return parseOrcaYaml(raw)?.secrets
+    const { buffer } = await readNodeFileWithinLimit(
+      path.join(repo.path, 'orca.yaml'),
+      MAX_ORCA_YAML_BYTES,
+      { regularFileOnly: true }
+    )
+    return parseOrcaYaml(buffer.toString('utf8'))?.secrets
   } catch {
     return undefined
   }

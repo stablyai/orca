@@ -292,7 +292,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       {
         worktree: `id:${shown.id}`,
         worktreeInstanceId: shown.instanceId,
-        shownCheckoutId: shown.git?.checkoutId,
+        shownCheckoutId: shown.checkoutId,
         hostId,
         ...(caller ? { caller } : {}),
         force,

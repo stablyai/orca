@@ -1,5 +1,5 @@
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { getCommittedStoreTrustedOrcaHooks } from '../runtime/client/mutate-trusted-orca-hooks'
+import { getCommittedRepoTrustedOrcaHooks } from '../runtime/client/mutate-trusted-orca-hooks'
 import { createHash } from 'node:crypto'
 import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -93,7 +93,7 @@ export function sharedSetupLacksApproval(
 export function resolveUnattendedArchiveHook(
   repo: WorkspaceHookOwner,
   file: { hooks: OrcaHooks | null; unreadable?: true },
-  store: Pick<RuntimeStore, 'getUI' | 'getRepos'>
+  store: Pick<RuntimeStore, 'getRawUI' | 'getRepoRegistrations'>
 ) {
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(repo.hookSettings?.scripts.archive?.trim())
@@ -106,8 +106,11 @@ export function resolveUnattendedArchiveHook(
     return file.unreadable ? 'unreadable' : undefined
   }
   try {
-    const trust = getCommittedStoreTrustedOrcaHooks(store)
-    if (canUseRepoWideTrust(trust, store.getRepos(), repo.id)) {
+    const trust = getCommittedRepoTrustedOrcaHooks(store, repo.id)
+    if (
+      trust[repo.id]?.all &&
+      canUseRepoWideTrust(trust, store.getRepoRegistrations(repo.id), repo.id)
+    ) {
       return
     }
     const hashes = approvedOrcaHookContentHashes(trust, repo.id, 'archive')

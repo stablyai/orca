@@ -70,6 +70,13 @@ export class ProjectCollectionOperations {
     return this.hosts().getRepos()
   }
 
+  getProjectOwner(repoId: string) {
+    const { projectHostSetups, projects } = this.runtime.state
+    const setup = projectHostSetups.find((row) => row.repoId === repoId)
+    const project = setup && projects.find((row) => row.id === setup.projectId)
+    return setup && project ? { setup, project } : undefined
+  }
+
   getProjects(): Project[] {
     return this.hosts().getProjects()
   }

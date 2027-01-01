@@ -37,6 +37,7 @@ type ArchiveHookSkipReason =
   | 'checkout-missing'
   | 'not-attempted'
   | 'checkout-only'
+  | 'settings-changed'
   | 'not-approved'
   | 'changed-since-approval'
   | 'unreadable'
@@ -56,7 +57,7 @@ export class WorktreeArchiveHookFailedError extends Error {
   }
 }
 
-function describeArchiveHookVerdict(failure: ArchiveHookFailure): string {
+export function describeArchiveHookVerdict(failure: ArchiveHookFailure): string {
   return failure.outcome === 'exited'
     ? `exited ${failure.exitCode}`
     : 'outcome unverifiable (the hook never reported an exit)'

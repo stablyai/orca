@@ -7,32 +7,34 @@ it('restricts project values to the current local archive command on the registe
   let hostId: 'local' | 'ssh:other' = 'local'
   const store: ArchiveProjectStore = {
     getRepo: () => repo,
-    getProjects: () => [
-      {
-        id: 'project',
-        displayName: 'test',
-        badgeColor: '#000',
-        sourceRepoIds: [repo.id],
-        members: [],
-        createdAt: 1,
-        updatedAt: 1,
-        config: { envVars: { APP_ENV: 'private' } }
+    parts: {
+      projects: {
+        getProjectOwner: () => ({
+          project: {
+            id: 'project',
+            displayName: 'test',
+            badgeColor: '#000',
+            sourceRepoIds: [repo.id],
+            members: [],
+            createdAt: 1,
+            updatedAt: 1,
+            config: { envVars: { APP_ENV: 'private' } }
+          },
+          setup: {
+            id: 'setup',
+            projectId: 'project',
+            repoId: repo.id,
+            displayName: 'test',
+            hostId,
+            path: repo.path,
+            setupState: 'ready',
+            setupMethod: 'legacy-repo',
+            createdAt: 1,
+            updatedAt: 1
+          }
+        })
       }
-    ],
-    getProjectHostSetups: () => [
-      {
-        id: 'setup',
-        projectId: 'project',
-        repoId: repo.id,
-        displayName: 'test',
-        hostId,
-        path: repo.path,
-        setupState: 'ready',
-        setupMethod: 'legacy-repo',
-        createdAt: 1,
-        updatedAt: 1
-      }
-    ]
+    }
   }
   const prepared = await archiveProjectEnv(store, repo, 'cleanup', process.cwd())
   expect(prepared?.env).toEqual({ APP_ENV: 'private' })

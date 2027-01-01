@@ -187,8 +187,8 @@ it('requires a matching archive hash across hosts and skips both commands on uns
   const file = { hooks: { scripts: { archive: 'echo shared' } } }
   let trustedOrcaHooks = withOrcaHookRepoAlwaysTrusted({}, repo.id, 1)
   const store = {
-    getRepos: () => [row, { ...row, connectionId: 'remote' }],
-    getUI: () => ({ ...getDefaultUIState(), trustedOrcaHooks })
+    getRepoRegistrations: () => [row, { ...row, connectionId: 'remote' }],
+    getRawUI: () => ({ ...getDefaultUIState(), trustedOrcaHooks })
   }
   expect(resolveUnattendedArchiveHook(repo, file, store)).toBe('not-approved')
   expect(resolveUnattendedArchiveHook(repo, { hooks: null, unreadable: true }, store)).toBe(

@@ -53,6 +53,8 @@ export function printHookWarning(result: HookWarningResult, json: boolean, skip 
         "archive script didn't run because only the deleted checkout's orca.yaml has it and the project root has no orca.yaml; save it in Project Settings › Hooks in Orca to run it before the next removal.",
       skipped:
         "archive script didn't run; pass --run-hooks to run it, or run it manually from the repository.",
+      'settings-changed':
+        'Skipped the archive script because the local command or its source setting changed before launch.',
       'not-approved':
         'Skipped the unapproved archive script in orca.yaml. Review and approve it in Orca.',
       'changed-since-approval':
