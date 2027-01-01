@@ -245,15 +245,6 @@ const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
   'agentSession.queuedMessageDelete'
 ])
 
-/** In a Member's own workspace only, like every write of a tab list. */
-const MEMBERS_OWN_WORKSPACE: ReadonlySet<string> = new Set([
-  'session.tabs.close',
-  'agentSession.reveal',
-  'bots.chat.open',
-  'bots.chat.reset',
-  'bots.session.start'
-])
-
 /** Not for a teammate who only chats, so their `share` refuses them; a Member's are kept to the Home. */
 const MEMBERS_FOLDER_READS: ReadonlySet<string> = new Set([
   'files.listAll',
@@ -286,9 +277,8 @@ function onlyAnAdminMay(
   if (isAutomationWrite(name) && savesWhatMembersMayNot(params as SavedAutomationFields)) {
     return true
   }
-  const elsewhere =
-    scope.viewedBy !== undefined || scope.viewsOwnerList === true || named.person !== undefined
-  if (elsewhere && (MEMBERS_OWN_WORKSPACE.has(name) || writesNamedTabList(name))) {
+  // Somebody else's tabs; in a list of chats or items, `person` only narrows what they may see.
+  if (named.person !== undefined && !name.startsWith('bots.')) {
     return true
   }
   // The talk is theirs to take back or steer, never the files it changed or what it may do unasked.

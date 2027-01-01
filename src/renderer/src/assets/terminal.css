@@ -411,11 +411,10 @@
   --orca-pane-title-inverse-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
 }
 
-/* Reserve title-strip height so the terminal’s first row remains visible. */
+/* Keep the wrapper unstretched without a z-index so Chromium skips a full-pane Overlap layer above WebGL canvases. */
 .pane-title-overlay-layer {
   position: absolute;
-  inset: 0;
-  z-index: 20;
+  inset: 0 0 auto;
   pointer-events: none;
 }
 
@@ -423,6 +422,7 @@
   position: absolute;
   top: 0;
   left: 0;
+  z-index: 20;
   width: 100%;
   height: var(--orca-pane-title-height);
   box-sizing: border-box;
