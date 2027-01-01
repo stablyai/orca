@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   isClaudeSyncScratchDirectory,
+  isCodexPluginStagingEntryName,
   isSkillStagingEntryName
 } from '../filesystem/skill-transaction-staging-names'
 import { createDirectoryReadAhead, type WalkOrder } from './skill-directory-read-ahead'
@@ -40,6 +41,32 @@ function entersDirectory(name: string, options: SkillFileWalkOptions): boolean {
 
 function holdsSkillFile(entries: readonly Dirent[]): boolean {
   return entries.some((entry) => entry.name === SKILL_FILE_NAME && !entry.isDirectory())
+}
+
+// Codex's own plugin cache root; only there do `plugin-install-*` folders mean a staging copy.
+const CODEX_PLUGIN_CACHE_TAIL = ['.codex', 'plugins', 'cache']
+
+function isCodexPluginCacheRoot(rootPath: string): boolean {
+  const segments = rootPath.split(/[\\/]+/u).filter(Boolean)
+  if (segments.length < CODEX_PLUGIN_CACHE_TAIL.length) {
+    return false
+  }
+  return segments
+    .slice(-CODEX_PLUGIN_CACHE_TAIL.length)
+    .every((segment, index) => segment.toLowerCase() === CODEX_PLUGIN_CACHE_TAIL[index])
+}
+
+function isSkippedEntryName(name: string, rootPath: string, dirPath: string): boolean {
+  if (isSkillStagingEntryName(name)) {
+    return true
+  }
+  // Codex creates its staging folders directly under the plugin cache root; installed plugins
+  // live deeper (cache/<plugin>/skills/<skill>) and may legitimately use a similar name.
+  return (
+    isCodexPluginStagingEntryName(name) &&
+    relative(rootPath, dirPath) === '' &&
+    isCodexPluginCacheRoot(rootPath)
+  )
 }
 
 /** Entry indexes of the plain child directories a walk enters. */
@@ -98,8 +125,9 @@ export async function findSkillFiles(
     const leaf = options.stopAtSkillDirectories === true && holdsSkillFile(entries)
     for (const [index, entry] of entries.entries()) {
       signal?.throwIfAborted()
-      // Hide transaction siblings so in-flight skills cannot appear twice or be deleted again.
-      if (isSkillStagingEntryName(entry.name)) {
+      // Hide transaction siblings so in-flight skills cannot appear twice or be deleted again,
+      // and Codex's leftover plugin staging copies under its plugin cache.
+      if (isSkippedEntryName(entry.name, rootPath, dirPath)) {
         continue
       }
       const entryPath = join(dirPath, entry.name)
