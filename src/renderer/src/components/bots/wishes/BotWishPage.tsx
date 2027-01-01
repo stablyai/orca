@@ -157,6 +157,8 @@ export function BotWishPage({
                 </p>
               ) : null}
               <BotItemQuickReplyRows
+                // A press begun on an earlier version is not for this one.
+                key={mark}
                 question={card.question ?? card.sentence}
                 quickReplies={card.answers}
                 sendDisabled={offline || sending}

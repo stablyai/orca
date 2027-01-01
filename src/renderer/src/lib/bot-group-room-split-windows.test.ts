@@ -497,20 +497,20 @@ describe('the window main hands a room to', () => {
     expect(reported).toHaveBeenCalledExactlyOnceWith('Something went wrong. Try again.')
   })
 
-  it.each([{ kind: 'needsYou' }, { kind: 'item', uid: 'item-1' }] as const)(
-    'says so when it cannot load the bot of a request: $kind',
-    async (target) => {
-      openWindow({ key: HOME_WINDOW, kind: 'workspace', snapshot: HOME_ELSEWHERE })
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-      const reported = vi.spyOn(toast, 'error').mockReturnValue('toast')
+  it('says so when it cannot load the bot of a request, and only then', async () => {
+    openWindow({ key: HOME_WINDOW, kind: 'workspace', snapshot: HOME_ELSEWHERE })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const reported = vi.spyOn(toast, 'error').mockReturnValue('toast')
+    const open = (uid: string) =>
+      applyBotOpenRequest({ ...requestFor(), botId: 'bot-gone', target: { kind: 'item', uid } })
 
-      await applyBotOpenRequest({ ...requestFor(), botId: 'bot-gone', target })
-
-      expect(reported).toHaveBeenCalledExactlyOnceWith("Orca couldn't open that. Try again.", {
-        id: 'open-request-failed'
-      })
-    }
-  )
+    await open('item-1')
+    expect(reported).not.toHaveBeenCalled()
+    await open('wish:request-1')
+    expect(reported).toHaveBeenCalledExactlyOnceWith("Orca couldn't open that. Try again.", {
+      id: 'open-request-failed'
+    })
+  })
 
   it('stays with a workspace the person picks while it is still restoring', async () => {
     openWindow({ snapshot: HOME_HERE, drawsRoom: group.id })

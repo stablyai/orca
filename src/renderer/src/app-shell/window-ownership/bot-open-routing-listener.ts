@@ -20,6 +20,7 @@ import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/opening/bot-item-file-open'
+import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
 import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -68,9 +69,7 @@ export async function applyBotOpenRequest(
     return showRoutedGroupRoom(request, target.roomId)
   }
   if (target.kind === 'needsYou') {
-    if (!(await openRequestedBotTarget(request))) {
-      showOpenRequestFailedToast()
-    }
+    await openRequestedBotTarget(request)
     return
   }
   if (target.kind === 'file' || target.kind === 'web') {
@@ -161,7 +160,7 @@ export async function applyBotOpenRequest(
       [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
         const opened = await openRequestedBotTarget(request, signal, openPage, moved)
-        if (!opened && !signal.aborted && !moved()) {
+        if (!opened && botWishIdOf(target.uid) && !signal.aborted && !moved()) {
           showOpenRequestFailedToast()
         }
       },
@@ -170,7 +169,7 @@ export async function applyBotOpenRequest(
   }
   const bot = await resolveTargetBot(request)
   if (!bot) {
-    return showOpenRequestFailedToast()
+    return
   }
   switch (target.kind) {
     case 'chat': {
