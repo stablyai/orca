@@ -1,5 +1,5 @@
-import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
-import { asRecord } from '../ai-vault/parsing/session-record-fields'
+import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 type SwitchEdge = { line: number; branch: string; base: { branch: string; line: number } }
 
