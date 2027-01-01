@@ -1,7 +1,10 @@
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
+import {
+  MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE,
+  UNKNOWN_WORKSPACE_PATH_MESSAGE
+} from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -157,7 +160,7 @@ export function useMarkdownDocuments(
           return
         }
         // The index is optional when opening or saving a Markdown file.
-        if (!capacityExceeded) {
+        if (!capacityExceeded && errorDetail !== UNKNOWN_WORKSPACE_PATH_MESSAGE) {
           toast.error(
             errorDetail ??
               translate(

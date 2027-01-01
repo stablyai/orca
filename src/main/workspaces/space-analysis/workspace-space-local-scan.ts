@@ -91,7 +91,13 @@ async function scanLocalTopLevelEntry(
   const stats = await lstat(entryPath)
   throwIfWorkspaceSpaceScanAborted(signal)
   if (stats.isSymbolicLink()) {
-    return { name, path: entryPath, kind: 'symlink', sizeBytes: stats.size, skippedEntryCount: 0 }
+    return {
+      name,
+      path: entryPath,
+      kind: 'symlink',
+      sizeBytes: allocatedBytes(stats),
+      skippedEntryCount: 0
+    }
   }
   if (!stats.isDirectory()) {
     return {
