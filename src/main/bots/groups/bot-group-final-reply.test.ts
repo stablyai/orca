@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -8,7 +8,13 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
+import { remoteRoomMailArrived } from './bot-group-remote-answers'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
+import {
+  ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { groupTurnSnapshot as snapshot } from '../chats/bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() =>
@@ -55,9 +61,9 @@ function room() {
           assertEnabled: () => {},
           enabled: () => true,
           list: () => [
-            { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
-            { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude' },
-            { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude' }
+            { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude', hostId: 'local' },
+            { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude', hostId: 'local' },
+            { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude', hostId: 'local' }
           ]
         }
       },
@@ -206,4 +212,155 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
   expect(store.message('mail:report')?.turns[0].handedOff).toEqual(['bot-1'])
   expect(store.pendingReplyIntents(0)).toEqual([])
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+})
+
+const ATLAS = {
+  environmentId: 'env-s',
+  botId: 'bot-0',
+  chatSessionId: '55555555-5555-4555-8555-555555555555',
+  computer: 'Build Box',
+  joinedAfter: 0,
+  name: 'Atlas',
+  avatar: null,
+  agent: 'claude' as const
+}
+const ATLAS_KEY = 'remote:env-s:bot-0'
+const STORED = '/home/box/agent-session-attachments/11111111-1111-4111-8111-111111111111/plan.pdf'
+
+/** The room with Atlas on a paired computer, whose calls are recorded and answered here. */
+function pairedRoom() {
+  const { groups, store, groupId } = room()
+  const delivered: { messageId: string; to: string; body: string }[] = []
+  Object.assign(groups.runtime.parts, {
+    host: {
+      readMachineName: () => 'Studio',
+      requireStore: () => ({ getFolderWorkspace: () => ({ lastActivityAt: 0 }) })
+    },
+    mail: { ensureOrchestrationPeerMailRelay: () => {} },
+    chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+    sidebar: { sidebarFacts: null }
+  })
+  Object.assign(groups.runtime, { updateFolderWorkspace: async () => {} })
+  Object.assign(groups.runtime.parts.orchestration, {
+    resolveOrchestrationWorkerServer: async () => ({
+      environmentId: 'env-s',
+      name: 'Build Box',
+      pairingRevision: 1,
+      peerFingerprint: 'fp-s'
+    }),
+    callOrchestrationWorkerServer: async (_environment: string, method: string, params: never) => {
+      if (method === 'status.get') {
+        return {
+          capabilities: [
+            ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
+            ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY
+          ]
+        }
+      }
+      if (method === 'orchestration.peerMailDeliver') {
+        delivered.push(params)
+      }
+      return method.endsWith('uploadStart')
+        ? { uploadId: 'up-1' }
+        : method.endsWith('uploadCommit')
+          ? { path: STORED }
+          : {}
+    }
+  })
+  store.put({ ...store.get(groupId), remoteMembers: [ATLAS] })
+  let mails = 0
+  const answer = (requestId: string, body: string) => {
+    const orchestration = groups.runtime.parts.orchestration.getOrchestrationDb()
+    const conversation = orchestration.peerMail.openHomePeerMailConversation({
+      environmentId: 'env-s',
+      peerFingerprint: 'fp-s',
+      localParty: botGroupRoomMailAddress(groupId),
+      localPaneKey: null
+    })
+    orchestration.peerMail.insertPeerMailMessage({
+      conversationId: conversation.conversation_id,
+      remoteParty: 'orca_session_id:atlas',
+      message: {
+        id: `msg_answer_${++mails}`,
+        from: 'Atlas on Build Box',
+        to: botGroupRoomMailAddress(groupId),
+        subject: 'Re: question',
+        body,
+        threadId: requestId,
+        payload: JSON.stringify({ requestId, botAnswer: { answers: 'your question' } })
+      }
+    })
+    remoteRoomMailArrived(groups, groupId)
+  }
+  const handOffs = () =>
+    store.messages(groupId).flatMap((line) => (line.mentioned ? [line.text] : []))
+  const settled = () =>
+    vi.waitFor(() => expect([groups.queues.size, groups.deliveries.size]).toEqual([0, 0]))
+  return { groups, store, groupId, delivered, answer, handOffs, settled }
+}
+
+it('hands a turn to and from a member on another computer once, until the room is stopped', async () => {
+  const { groups, store, groupId, delivered, answer, handOffs, settled } = pairedRoom()
+  await resumeBotGroupReplies(groups, () => true)
+  store.append({
+    id: 'original',
+    groupId,
+    author: { kind: 'owner' },
+    text: 'Ship it',
+    createdAt: 0,
+    turns: [{ ...TURN, operationId: 'original' }],
+    remoteAsks: []
+  })
+  const end = { snapshot: snapshot('original', 'success', say('@Atlas run the build')) }
+  journal.mockResolvedValueOnce(end).mockResolvedValueOnce(end)
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  await vi.waitFor(() => expect(delivered).toHaveLength(1))
+  expect(delivered[0].to).toBe('bot:bot-0')
+  expect(delivered[0].body).toContain(
+    '{"author":{"kind":"bot","id":"bot-0","name":"Scout"},"text":"@Atlas run the build"}'
+  )
+  const { messageId } = delivered[0]
+  expect(store.message(`handoff:original:${ATLAS_KEY}`)?.remoteAsks?.[0].requestId).toBe(messageId)
+
+  answer(messageId, '@Bob the build is green')
+  remoteRoomMailArrived(groups, groupId)
+  await settled()
+  expect(handOffs()).toEqual(['Scout asked Atlas', 'Atlas asked Bob'])
+
+  const group = store.get(groupId)
+  const members = group.members.map((member) => ({ ...member, stoppedThroughSequence: 99 }))
+  store.put({ ...group, members })
+  answer(messageId, '@Eve one more thing')
+  await settled()
+  expect(handOffs()).toEqual(['Scout asked Atlas', 'Atlas asked Bob'])
+})
+
+it('sends a member on another computer its own copy of a file, never a path on this one', async () => {
+  const { groups, store, groupId, delivered } = pairedRoom()
+  const directory = mkdtempSync(join(tmpdir(), 'orca room file-'))
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+  const plan = join(directory, 'plan.pdf')
+  writeFileSync(plan, 'plan')
+  const post = (messageId: string, local: boolean) =>
+    groups.send(
+      {
+        groupId,
+        messageId,
+        revision: store.get(groupId).revision,
+        text: `@Atlas read @"${plan}" and @/gone/notes.txt, please`
+      },
+      { local }
+    )
+  await post('from-here', true)
+  await vi.waitFor(() => expect(delivered).toHaveLength(1))
+  expect(delivered[0].body).toContain(`@Atlas read @${STORED} and notes.txt, please`)
+  expect(delivered[0].body).toContain("weren't sent to you: notes.txt")
+  await post('from-a-phone', false)
+  await vi.waitFor(() => expect(delivered).toHaveLength(2))
+  expect(delivered[1].body).toContain('@Atlas read plan.pdf and notes.txt, please')
+  for (const { body } of delivered) {
+    expect(body).not.toContain(directory)
+    expect(body).not.toContain('/gone')
+  }
 })

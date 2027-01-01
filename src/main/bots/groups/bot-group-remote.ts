@@ -20,7 +20,8 @@ import {
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { remoteQuestionSummary } from './bot-group-remote-question'
+import { copyFilesToRemoteChat } from './bot-group-remote-files'
+import { remoteQuestionSummary, type RemoteQuestion } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../../runtime/orchestration/federation/remote-owned/remote-server-unreachable'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -176,18 +177,19 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
 
 /**
  * Hands a new post's remote questions to their computers, after the room queue has let go: each is
- * the owner's own question, to the chat the bot had as its Home Chat when it joined (never another
- * bot by name). A refusal before admission is `failed`; anything else that went wrong is `unknown`,
- * since that computer may have taken it. Nothing is retried or resent.
+ * the owner's own question, or a member's hand-off of it, to the chat the bot had as its Home Chat
+ * when it joined (never another bot by name), with its files copied there first. A refusal before
+ * admission is `failed`; anything else that went wrong is `unknown`, since that computer may have
+ * taken it. Nothing is retried or resent.
  */
 export async function deliverRemoteAsks(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
-  /** The words of each ask of a post this call stored; null for a replayed send. */
-  bodies: ReadonlyMap<string, string> | null
+  /** The question of each ask of a post this call stored; null for a replayed send. */
+  questions: ReadonlyMap<string, RemoteQuestion> | null
 ): Promise<void> {
   const asks = (message.remoteAsks ?? []).filter(
-    (ask) => ask.state === 'sending' && bodies?.has(ask.requestId) && !sending.has(ask.requestId)
+    (ask) => ask.state === 'sending' && questions?.has(ask.requestId) && !sending.has(ask.requestId)
   )
   if (asks.length === 0) {
     return
@@ -222,6 +224,13 @@ export async function deliverRemoteAsks(
           try {
             for (const ask of computerAsks) {
               try {
+                const question = questions?.get(ask.requestId)
+                const copies = await copyFilesToRemoteChat(
+                  groups.runtime,
+                  server,
+                  ask.chatSessionId,
+                  question?.files ?? []
+                )
                 await deliverPeerMail(groups.runtime, server, conversation, {
                   id: ask.requestId,
                   to: `bot:${ask.botId}`,
@@ -229,7 +238,7 @@ export async function deliverRemoteAsks(
                   homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
                   subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
-                  body: bodies?.get(ask.requestId),
+                  body: question?.body(copies),
                   type: 'question',
                   sender: { name: group.name, computer: machine }
                 })

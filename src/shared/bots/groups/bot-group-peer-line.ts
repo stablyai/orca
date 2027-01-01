@@ -17,7 +17,8 @@ export function botGroupPeerLine(message: BotGroupMessage): BotGroupPeerLine | n
     (message.author.kind === 'bot' ? message.author.name : null) ?? message.turns[0]?.botName ?? ''
   if (message.requester) {
     const kind = message.requester.told ? 'told' : 'asked'
-    return { kind, from: message.requester.name, to: message.turns[0]?.botName ?? name }
+    const to = message.turns[0]?.botName ?? message.remoteAsks?.[0]?.name ?? name
+    return { kind, from: message.requester.name, to }
   }
   if (message.fromItems) {
     return { kind: 'items', bot: name }

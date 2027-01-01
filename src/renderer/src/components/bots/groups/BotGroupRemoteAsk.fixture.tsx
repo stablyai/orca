@@ -2,6 +2,7 @@ import type { BotGroupRemoteAsk as RemoteAsk } from '#shared/bots/groups/bot-gro
 import { mascotAvatar } from '#shared/bot-avatar'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatTranscriptColumn } from '../../native-chat/NativeChatTranscriptColumn'
+import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 
 // A bot on the paired Workstation, asked from a room on this computer, in each state it can show.
@@ -112,5 +113,37 @@ export const narrow = defineFixture({
         { ...base, requestId: id(11), state: 'sending' }
       ]}
     />
+  )
+})
+
+const handedOffAsk: RemoteAsk = {
+  ...base,
+  requestId: id(12),
+  reply: { kind: 'answer', text: 'The build is green. @Scout you can publish the notes.' }
+}
+
+/** 5 · A bot on this computer named it in a reply: who asked stands over its answer. */
+export const handedOff = defineFixture({
+  width: 640,
+  render: () => (
+    <div data-native-chat-root className="p-4">
+      <NativeChatTranscriptColumn className="space-y-5 py-6">
+        <BotGroupPeerRequestLine
+          message={{
+            id: 'handoff:turn-1:remote:workstation:builds',
+            groupId: 'room',
+            sequence: 2,
+            author: { kind: 'bot', id: 'scout', name: 'Scout' },
+            text: 'Scout asked Nightly builds',
+            createdAt: 0,
+            requester: { id: 'scout', name: 'Scout' },
+            mentioned: true,
+            turns: [],
+            remoteAsks: [handedOffAsk]
+          }}
+        />
+        <BotGroupRemoteAsk ask={handedOffAsk} />
+      </NativeChatTranscriptColumn>
+    </div>
   )
 })
