@@ -54,6 +54,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   readRetries = 0
   readonly unregister: () => void
   private closing: Promise<boolean> | null = null
+  private readonly ended = Promise.withResolvers<boolean>()
   private closeAnnounced = false
   private paused = false
   readonly queue = new CodexSharedLeaseQueue({
@@ -117,6 +118,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       this.workload = () => 'exited'
       endCodexLeaseQuietly(this)
       this.noteWaiting()
+      this.ended.resolve(true)
     }
   }
 
@@ -161,6 +163,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
     return sendCodexLeaseRequest(this, method, params, options)
   }
+
+  watchingUnanswered = (threadId: string): boolean =>
+    this.host.watchingUnanswered?.(threadId) === true
 
   claim = (threadId: string, opened?: boolean, history?: boolean): void =>
     this.host.claim(threadId, this, opened, history)
@@ -333,34 +338,17 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   /** Ends this chat's lease alone: the server died, or this chat can no longer keep up. */
-  fail(error: Error, releaseOnServer: boolean): void {
+  fail(error: Error, releaseOnServer: boolean): Promise<boolean> {
     if (this.state === 'ended') {
-      return
+      return this.ended.promise
     }
-    if (this.state === 'closing') {
-      // A dead server proves its turns ended; anything else leaves the close's own proof pending.
-      if (!releaseOnServer) {
-        this.finish(error, true, () => this.host.workloadVerdict())
-      }
-      return
-    }
-    this.state = 'closing'
-    this.announceClose(error)
-    this.paused = true
-    if (!releaseOnServer) {
-      this.finish(error, false, () => this.host.workloadVerdict())
-      return
-    }
-    // The chat hears its exit only after its turns are stopped, so a recovery can't race them; a
-    // close meanwhile waits on this same cleanup. No timer: it retries when something that could
-    // prove it changes (a turn ends, another chat leaves, the server exits).
-    const attempt = (): Promise<boolean> => {
+    const retryUntilEnded = (): Promise<boolean> => {
       const closing = this.releaseOnHost(error, false).then((ended) => {
         if (!ended && this.closing === closing) {
           this.closing = null
           void this.host.releaseMayProve(this).then(() => {
             if (this.state === 'closing' && !this.closing) {
-              this.closing = attempt()
+              this.closing = retryUntilEnded()
             }
           })
         }
@@ -368,7 +356,27 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       })
       return closing
     }
-    this.closing = attempt()
+    if (this.state === 'closing') {
+      // A dead server proves its turns ended; an unproven close can still keep retrying.
+      if (!releaseOnServer) {
+        this.finish(error, true, () => this.host.workloadVerdict())
+      } else if (!this.closing) {
+        this.closing = retryUntilEnded()
+      }
+      return this.ended.promise
+    }
+    this.state = 'closing'
+    this.announceClose(error)
+    this.paused = true
+    if (!releaseOnServer) {
+      this.finish(error, false, () => this.host.workloadVerdict())
+      return this.ended.promise
+    }
+    // The chat hears its exit only after its turns are stopped, so a recovery can't race them; a
+    // close meanwhile waits on this same cleanup. No timer: it retries when something that could
+    // prove it changes (a turn ends, another chat leaves, the server exits).
+    this.closing = retryUntilEnded()
+    return this.ended.promise
   }
 
   private finish(
@@ -387,5 +395,6 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       giveUp(new Error('codex app-server connection closed'))
     }
     this.handlers.onExit?.(error, { expected })
+    this.ended.resolve(true)
   }
 }

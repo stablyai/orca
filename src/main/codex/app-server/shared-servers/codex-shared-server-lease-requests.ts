@@ -121,7 +121,7 @@ export async function sendCodexLeaseRequest(
       timeoutMs: opensThread
         ? null
         : turnThreadId !== null
-          ? typeof options.timeoutMs === 'number' && options.timeoutMs > CODEX_SHARED_SERVER_HUNG_MS
+          ? typeof options.timeoutMs === 'number'
             ? options.timeoutMs
             : CODEX_SHARED_SERVER_HUNG_MS
           : options.timeoutMs === undefined

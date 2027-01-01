@@ -58,6 +58,10 @@ export class CodexSharedServerUnanswered {
     return this.byThread.size > 0
   }
 
+  watching(threadId: string): boolean {
+    return this.byThread.has(threadId)
+  }
+
   watch(method: string, threadId: string | null, request: Promise<unknown>): void {
     if (this.disposed) {
       return

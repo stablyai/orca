@@ -51,6 +51,8 @@ export type CodexSharedLeaseHost = {
   threadReleased: (threadId: string) => Promise<void>
   /** Bounds a thread open or turn/start so an unanswered request retires the server. */
   watchUnanswered: (method: string, threadId: string | null, request: Promise<unknown>) => void
+  /** Whether an unanswered turn/start watch is still armed for this thread. */
+  watchingUnanswered?: (threadId: string) => boolean
   /** Records a turn/start in flight, so a release that races it still interrupts its turn. */
   trackTurnStart: (threadId: string, request: Promise<unknown>) => void
   noteTurnStarted: (threadId: string, turnId: string) => void

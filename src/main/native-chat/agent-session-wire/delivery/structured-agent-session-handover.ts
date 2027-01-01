@@ -300,7 +300,7 @@ export async function beginSubmissionHandover(
             await (ctx.holdClosedInput?.(clientMessageId, preparedFence, closing) ??
               resolveHandover(ctx, clientMessageId, outcome))
           }
-          if (!outcome || outcome.state === 'admitted') {
+          if (!outcome || outcome.state === 'admitted' || outcome.state === 'unknown') {
             await ctx.settleEndedInput?.(released)
           }
           if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {

@@ -149,6 +149,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
 
   watchUnanswered = (method: string, threadId: string | null, request: Promise<unknown>): void =>
     this.unanswered.watch(method, threadId, request)
+  watchingUnanswered = (threadId: string): boolean => this.unanswered.watching(threadId)
   trackTurnStart = (threadId: string, request: Promise<unknown>): void =>
     this.turns.trackStart(threadId, request)
   noteTurnStarted = (threadId: string, turnId: string): void =>

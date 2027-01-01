@@ -19,7 +19,10 @@ export type CodexTurnHost = {
     entries: Partial<Record<'orca_soul' | 'orca_rules', { value: string; kind: 'application' }>>
   }
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
-  connection: Pick<CodexAppServerConnection, 'request'>
+  connection: Pick<CodexAppServerConnection, 'request'> &
+    Partial<Pick<CodexAppServerConnection, 'relay'>>
+  codexHome?: string | null
+  forceCloseUnexpected?: CodexSession['forceCloseUnexpected']
   threadId: string
   selectedModelProvider?: string
   permissions?: CodexSession['permissions']
