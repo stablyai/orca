@@ -12,12 +12,9 @@ import {
   type RuntimeHostMarkState
 } from '@/runtime/hosts/connections/runtime-host-mark-state'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   useRuntimeHostConfirmedConnected,
   useRuntimeHostStatusSelector

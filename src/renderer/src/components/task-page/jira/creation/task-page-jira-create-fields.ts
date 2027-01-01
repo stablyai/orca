@@ -1,5 +1,5 @@
-import { buildJiraCreateTextAdf } from '../../../../../../shared/jira/jira-create-adf'
-import type { JiraCreateField } from '../../../../../../shared/jira/jira-types'
+import { buildJiraCreateTextAdf } from '#shared/jira/jira-create-adf'
+import type { JiraCreateField } from '#shared/jira/jira-types'
 
 // 'assignee' is system here because the dialog renders a dedicated picker for it.
 const JIRA_CREATE_SYSTEM_FIELD_KEYS = new Set([

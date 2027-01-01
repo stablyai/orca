@@ -4,6 +4,9 @@ import {
   requireLegacyAgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -34,6 +37,8 @@ export type PiAtRestCommandDeps = {
   resolveCommand?: typeof resolveCliCommand
   probeVersion?: AgentCliVersionReader
   connect?: (launch: ProviderProcessLaunch) => PiSessionlessProbeConnection
+  resolveOwnSkills?: (record: AgentSessionRecord) => Promise<readonly string[]>
+  resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
 }
 
 /** Covers invocation resolution and the probe itself. */
@@ -104,13 +109,26 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
             }
             admitted()
             const tools = piSessionlessToolLimit(version, prefixArgs)
+            // Listed like the chat's launch, which also starts without a linked folder it can't prepare.
+            const [ownSkills, linked] = await waitForPromiseWithSignal(
+              Promise.all([
+                deps.resolveOwnSkills?.(record),
+                deps.resolveLinkedSkills?.(record).catch((error: unknown) => {
+                  console.warn('[pi-commands] linked project skills could not be prepared:', error)
+                  return undefined
+                })
+              ]),
+              signal
+            )
+            const linkedRoot = linked?.projects.length ? linked.root : null
             const launch = buildPiRpcLaunch({
               command,
               prefixArgs,
               cwd,
               ...piRpcSessionlessEnvironment(env),
               fullAccess: true,
-              tools
+              tools,
+              skillDirs: [...(ownSkills ?? []), ...(linkedRoot ? [linkedRoot.skillsRoot] : [])]
             })
             const result = await runAgentModelCatalogSession(
               () =>

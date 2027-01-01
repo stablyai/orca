@@ -15,6 +15,8 @@ import {
 export class WorktreePreparationOperation extends WorktreePreparationDisposal {
   readonly controller = new AbortController()
   readonly signal: AbortSignal
+  /** Git's checkout settings when the files were written; null when they could not be read. */
+  checkoutConfig?: string | null
   private readonly transferred = Promise.withResolvers<void>()
   private readonly writers = new Set<Promise<unknown>>()
   private raw: Promise<void> = Promise.resolve()

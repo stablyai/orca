@@ -9,7 +9,7 @@ export type InstallRequestedHandoff = Extract<
 >
 export type ServeReadiness = 'not-expected' | 'pending' | 'verified' | 'failed'
 
-export type ServeChildExit = {
+type ServeChildExit = {
   code: number | null
   signal: ExitSignal
   readiness: ServeReadiness
@@ -17,7 +17,7 @@ export type ServeChildExit = {
   childPid: number | undefined
 }
 
-export type ServeSupervisorDecision =
+type ServeSupervisorDecision =
   /** The replacement failed its readiness check; already recorded on the handoff. */
   | { kind: 'exit'; code: number }
   /** A replacement for an update exited before serving its version. */

@@ -1,20 +1,20 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { Bot } from '../../../../shared/bot-types'
-import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../bots/sidebar/SidebarBotsSection'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import SidebarHeader from './chrome/SidebarHeader'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 
 function bot(id: string, name: string, mascot: BotMascotId, sidebarOrder: number): Bot {

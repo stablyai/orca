@@ -1,11 +1,11 @@
 // Converts an agent's existing picture (uploaded PNG or mascot) to a bounded JPEG for new one-tap Telegram pairing.
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { readBotAvatarPng } from '@/lib/bot-avatar-rpc'
-import { BOT_AVATAR_SIZE, parseBotAvatar } from '../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../shared/bot-types'
-import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '../../../../../shared/rpc-contract/bots-connector-setup-params'
+import { BOT_AVATAR_SIZE, parseBotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { wornBotOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '#shared/rpc-contract/bots-connector-setup-params'
 import { drawBotSlackIcon } from '../connectors/bot-slack-icon-raster'
 
 const PHOTO_PREP_TIMEOUT_MS = 2_000

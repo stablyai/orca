@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 import type {
   BrowserFileChooserAnswerResult,
   BrowserFileChooserRequest
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'

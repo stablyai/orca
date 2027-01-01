@@ -1,9 +1,9 @@
 // Remote layout.subscribe pool: tracks remote subscribers, overlays attachable PublishedPane.terminalHandle, and emits gapless records on handle/liveness changes.
 
-import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { isLayoutCacheOracleError } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   RemoteShownLayouts,

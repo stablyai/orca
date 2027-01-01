@@ -102,6 +102,8 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/modules/orca-mobile-web-shell/',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
   'src/shared/native-chat/visuals/',
+  // The page build reads these tables by path.
+  'src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog',
   // The web shell's session ids.
   'src/shared/text/base64-url.ts'
 ]

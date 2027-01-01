@@ -6,7 +6,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import {
   resolveNewModelLineEnding,
   type EditorLineEnding
-} from '../../../../../../shared/editor/saving/editor-end-of-line'
+} from '#shared/editor/saving/editor-end-of-line'
 import { resolveEditorFileHostPlatform } from '../identity/editor-file-host-platform'
 import {
   isExistingFileModel,

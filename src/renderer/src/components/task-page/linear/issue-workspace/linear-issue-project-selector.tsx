@@ -17,9 +17,9 @@ import { getLinearProjectSearchRequestQuery } from '@/components/task-page/linea
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { linearListProjects } from '@/runtime/linear/runtime-linear-project-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { LinearProjectSummary } from '../../../../../../shared/linear/project-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearProjectSummary } from '#shared/linear/project-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { appStoreActions } from '@/store/actions'
 

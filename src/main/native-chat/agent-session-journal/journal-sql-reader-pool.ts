@@ -9,7 +9,7 @@ import type { JournalForkPreparationInput } from './forks/journal-fork-preparati
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type { JournalOutlineCache } from './outline/journal-domain-outline'
 import type {
   JournalLegacyChatComparison,
@@ -26,7 +26,7 @@ import {
   requestJournalSqlPoint,
   type BackfillPromptEligibility
 } from './chat-reads/journal-sql-point-request'
-import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
 import type {
   JournalDomainHistoryFrame,
   JournalDomainHistoryRequest,

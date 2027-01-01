@@ -1,21 +1,21 @@
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '#shared/workspace/identity/workspace-scope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   contestedPartitionHosts,
   pickPrimaryHostForClaims
-} from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
+} from '#shared/workspace-session/workspace-session-contested-primary-host'
 import {
   isWorkspaceSessionRecord,
   type WorkspaceSessionRecord
-} from '../../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-host-records'
 import { isPureClientPartitionFrozenHost } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
 import {

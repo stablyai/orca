@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'

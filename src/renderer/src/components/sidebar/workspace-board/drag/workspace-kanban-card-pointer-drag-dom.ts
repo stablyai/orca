@@ -1,4 +1,4 @@
-import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatus } from '#shared/worktree/types'
 import {
   resolveWorkspaceKanbanVirtualLaneDropIndex,
   resolveWorkspaceKanbanVirtualLaneDropIndicatorY

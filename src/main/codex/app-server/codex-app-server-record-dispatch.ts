@@ -1,4 +1,4 @@
-import type { NdjsonRejectedRecord } from '../../../shared/json-stream/main-process-ndjson-framer'
+import type { NdjsonRejectedRecord } from '#shared/json-stream/main-process-ndjson-framer'
 import type { CodexAppServerConnectionHandlers } from './codex-app-server-connection-types'
 import {
   CodexAppServerFrameSizeError,
@@ -12,9 +12,9 @@ import {
 import {
   classifyJsonRpcPrefix,
   type JsonRpcPrefix
-} from '../../../shared/json-stream/json-rpc-record-prefix'
-import { readOversizedResponse } from '../../../shared/json-stream/json-rpc-oversized-response'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/json-stream/json-rpc-record-prefix'
+import { readOversizedResponse } from '#shared/json-stream/json-rpc-oversized-response'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const OVERSIZED_REQUEST_ERROR_CODE = -32001
 const MAX_REMEMBERED_TIMEOUTS = 64

@@ -314,7 +314,8 @@ export function createRichMarkdownExtensions({
     createRawMarkdownHtmlBlock(codec.transport),
     createMarkdownDocLink(codec.transport),
     DragSelectionGuard,
-    createRichMarkdownExtension(codec, htmlSuperscriptLinks).configure({
+    // Only notes: elsewhere an escape may keep `$a^*$ or $b^*$` from turning italic.
+    createRichMarkdownExtension(codec, htmlSuperscriptLinks, hidesIndentation).configure({
       marked: codec.marked,
       markedOptions: {
         gfm: true

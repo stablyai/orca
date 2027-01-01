@@ -83,6 +83,10 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
+import { registerBackendNativeChatIpcHandlers } from '../../backend/backend-native-chat-ipc-registration'
+import { installBackendWindowBroadcast } from '../../backend/backend-window-broadcast'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
 
@@ -119,6 +123,39 @@ describe('backend core IPC forwarding and host', () => {
   afterEach(() => {
     resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
+  })
+
+  it('finds saved chats whether the window asks before or after the host restores', async () => {
+    const chat = await createQueuedMessageTestRig()
+    const core = createBackendCoreIpcHost()
+    const changes: unknown[] = []
+    const stop = installBackendWindowBroadcast((_sender, channel, args) => {
+      if (channel === 'app:structuredAgentSessionsHeldChanged') {
+        changes.push(args[0])
+      }
+    })
+    const dispose = registerBackendNativeChatIpcHandlers(core)
+    const read = () =>
+      core.invoke(
+        BackendRuntimeCoreIpcInvokeParamsSchema.parse({
+          channel: 'app:holdsStructuredAgentSessions',
+          args: [],
+          senderId: 1
+        }),
+        new AbortController().signal
+      )
+    try {
+      expect(await read()).toBe(false)
+      setStructuredAgentSessionHost(chat.host)
+      expect(changes).toEqual([false, true])
+      expect(await read()).toBe(true)
+    } finally {
+      await dispose()
+      stop()
+      core.dispose()
+      setStructuredAgentSessionHost(null)
+      await chat.dispose()
+    }
   })
 
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {

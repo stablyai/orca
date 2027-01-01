@@ -1,4 +1,4 @@
-import { resolveCompatibleAgentTypeForOwner } from '../../../../../../../shared/agent-status/title/agent-title-owner'
+import { resolveCompatibleAgentTypeForOwner } from '#shared/agent-status/title/agent-title-owner'
 import { createPaneForegroundProcessReader } from './pane-foreground-process-reader'
 import {
   confirmDiscoveredAgentForRouting,
@@ -7,7 +7,7 @@ import {
   settleUnrecognizedForegroundRead,
   shouldRetryUnrecognizedForegroundRead
 } from './pane-foreground-read-settlement'
-import { FOREGROUND_COMMAND_READS } from '../../../../../../../shared/terminal/pty/foreground/foreground-command-settle'
+import { FOREGROUND_COMMAND_READS } from '#shared/terminal/pty/foreground/foreground-command-settle'
 import type {
   ForegroundReadReason,
   PaneForegroundAgentTracker,

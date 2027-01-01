@@ -67,6 +67,7 @@ export function SetProjectLocationDialog({
     >
       <DialogContent
         data-testid="set-project-location-dialog"
+        scrollable
         className="sm:max-w-lg"
         onInteractOutside={(event) => {
           // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.

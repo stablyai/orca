@@ -33,6 +33,7 @@ import {
 } from './release/worker-release-proven-exit'
 import { workerKeepOpenReason } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { keptOpenReleaseRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
+import { archiveFinishedCodexWorker } from './codex-worker-thread'
 import { workerWorktreeProvenRemoved } from './release/worker-worktree-removal-proof'
 
 /** The exit that settled a stop may have released the worker's terminal without closing what it opened. */
@@ -132,6 +133,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
                 allowUserKept: userKept
               })
         if (exited) {
+          archiveFinishedCodexWorker(db, resource)
           await closeWorkerBoundTerminals(runtime, db, exited.origin_dispatch_id)
           return {
             dispatchId: params.dispatch,

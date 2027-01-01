@@ -1,4 +1,4 @@
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 
 export type SnapshotCapabilityTab = { id: string; ptyId?: string | null }
 export type SnapshotCapabilityBindingState = {

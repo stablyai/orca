@@ -1,23 +1,23 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
-import type { ClosedTerminalTabTombstonesByTabId } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { ClosedTerminalTabTombstonesByTabId } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import type {
   PaneLaunchStatus,
   PaneResumeOutcome,
   PaneStartStatus
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   SavedResumeStartupSource,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type { AgentStartedTelemetry } from '../../lib/workspace/creation/worktree-startup-payload'
 import type {
   NativeChatLaunchDraft,
@@ -30,7 +30,7 @@ import type {
   CodexRestartNotice
 } from './terminal-contracts'
 import type { TerminalActions } from './terminal-actions'
-import type { AgentPaneLaunchRequest } from '../../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { AgentPaneLaunchRequest } from '#shared/agent-launch/contracts/agent-pane-launch-request'
 import type { PairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
 
 export type TerminalState = {

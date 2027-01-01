@@ -1,16 +1,16 @@
 import { useCallback, useRef, type RefObject } from 'react'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { getDiffCommentSource } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { joinHostRelativeFilePath } from '@/lib/path'
 import { useAppStore } from '@/store'
-import { listedPathSpelling } from '../../../../../../shared/git/status/git-path-decoration'
+import { listedPathSpelling } from '#shared/git/status/git-path-decoration'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/git/diff/git-diff-compare-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { OpenFileOptions } from '@/store/slices/editor/types/editor-files-slice'
 import {
   sourceControlScopeRuntimeEnvironmentId,

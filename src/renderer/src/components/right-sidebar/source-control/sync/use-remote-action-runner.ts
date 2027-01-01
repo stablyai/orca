@@ -20,7 +20,7 @@ import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import { recordFailedRemoteAction } from './settle-worktree-notices'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { runGitRemoteOutcome } from '@/diagnostics/telemetry/workflow-outcomes'
 
 export type SourceControlRemoteActionKind =

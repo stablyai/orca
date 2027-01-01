@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react'
 import type { CsvCellSelection } from '../grid/csv-cell-selection'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 import { canReadCsvClipboardProgrammatically } from './clipboard/useCsvClipboard'
 
 export function csvGridKeyDown(

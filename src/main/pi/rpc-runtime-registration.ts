@@ -57,6 +57,10 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
       refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
       ...(deps.resolveAgentCommandSettings
         ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
+        : {}),
+      ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
+      ...(deps.prepareSessionLinkedSkills
+        ? { resolveLinkedSkills: deps.prepareSessionLinkedSkills }
         : {})
     }),
     onLifecycle: context.deliverLifecycle,

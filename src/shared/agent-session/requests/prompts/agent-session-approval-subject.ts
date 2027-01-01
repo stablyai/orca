@@ -11,7 +11,7 @@ import type {
 } from '../../journal/agent-session-journal-approval-subject'
 
 /** Schema-independent readers share this supported-kind set; a test keeps it aligned with the schema. */
-export const DRAWN_APPROVAL_SUBJECT_KINDS: ReadonlySet<string> = new Set(['plan', 'url'])
+const DRAWN_APPROVAL_SUBJECT_KINDS: ReadonlySet<string> = new Set(['plan', 'url'])
 
 /** The options a URL approval offers. Choosing `open` means the person opened the page. */
 export const URL_APPROVAL_OPEN_OPTION_ID = 'open'

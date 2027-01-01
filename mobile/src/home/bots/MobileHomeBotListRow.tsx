@@ -51,7 +51,7 @@ function HomeBotListRowComponent(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { row, state, ask } = props
-  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row, intlLocale)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
   const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
   // A shared agent runs on its owner's computer, so its line names none.

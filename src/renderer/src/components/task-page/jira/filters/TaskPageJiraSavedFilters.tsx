@@ -254,6 +254,7 @@ export function TaskPageJiraSavedFilters({
       <Dialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <DialogContent
           showCloseButton={false}
+          scrollable
           className="sm:max-w-md"
           onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         >

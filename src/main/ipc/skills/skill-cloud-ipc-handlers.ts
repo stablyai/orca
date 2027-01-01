@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { app, type IpcMainInvokeEvent } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE } from '#shared/skills/capabilities/skill-install-capability'
@@ -21,10 +22,7 @@ import { SkillRemoteInstallCancellation } from '../../skills/runtime-transfer/sk
 import { classifySkillCloudInstallTarget } from '../../skills/cloud/skill-cloud-install-target'
 import { assertSkillCloudGrantVersion } from '../../skills/cloud/skill-cloud-grant-version'
 import { SkillSharePreparationService } from '../../skills/sharing/skill-share-preparation'
-import {
-  supportsSkillRuntimeBundleInstall,
-  supportsSkillRuntimeInstall
-} from '../../skills/runtime-transfer/skill-runtime-capability'
+import { isSkillRuntimeTooOld } from '../../skills/runtime-transfer/skill-runtime-capability'
 import { registerSkillInstallManagementIpcHandlers } from './skill-install-management-ipc-handlers'
 import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
@@ -50,13 +48,13 @@ export type SkillShareDiscover = (
 
 function registerSharingHandlers(runtime: OrcaRuntimeService, discover: SkillShareDiscover): void {
   const preparations = new SkillSharePreparationService(
-    join(app.getPath('userData'), 'skill-share-preparations'),
+    join(getAppEnvironment().getPath('userData'), 'skill-share-preparations'),
     {
       findOwnedPackageId: (name, request) => runtime.findOwnedSkillPackageId(name, request),
       publishVersion: (request) => runtime.publishSkillPackageVersion(request),
       createShare: (packageId, request) => runtime.createSkillPackageShare(packageId, request)
     },
-    { installStateDirectory: join(app.getPath('userData'), 'skill-installs') }
+    { installStateDirectory: join(getAppEnvironment().getPath('userData'), 'skill-installs') }
   )
   handleMainWindowSkillIpc('skills:prepareShare', async (_event, value: unknown) => {
     const input = skillSharePrepareIpcSchema.parse(value)
@@ -129,7 +127,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     signal.throwIfAborted()
     if (
       input.environmentId &&
-      !(await supportsSkillRuntimeInstall(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -157,10 +155,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     if (
       input.environmentId &&
       !input.environmentId.startsWith('ssh:') &&
-      !(await supportsSkillRuntimeBundleInstall(
-        getRuntimeEnvironmentRegistryRoot(),
-        input.environmentId
-      ))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -189,7 +184,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     signal.throwIfAborted()
     if (
       input.environmentId &&
-      !(await supportsSkillRuntimeInstall(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -217,10 +212,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     if (
       input.environmentId &&
       !input.environmentId.startsWith('ssh:') &&
-      !(await supportsSkillRuntimeBundleInstall(
-        getRuntimeEnvironmentRegistryRoot(),
-        input.environmentId
-      ))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }

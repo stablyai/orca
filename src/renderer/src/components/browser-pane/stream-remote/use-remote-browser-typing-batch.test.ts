@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Type } from '../../../../../shared/rpc-contract/browser/browser-interaction-params'
+import { Type } from '#shared/rpc-contract/browser/browser-interaction-params'
 import { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 import {
   dispatchRemoteTypingBatch,

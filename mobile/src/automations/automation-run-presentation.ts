@@ -245,6 +245,8 @@ const COPY: Record<
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   mailSenderNotConfirmed: (_params, t) =>
     t('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: (_params, t) =>
+    t('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>

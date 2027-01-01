@@ -24,7 +24,7 @@ import {
   type WorkspaceWindowClaim
 } from './window-claims'
 
-export type ProjectRef = {
+type ProjectRef = {
   readonly hostId: ExecutionHostId
   readonly repoId: string
 }
@@ -49,7 +49,7 @@ export function isNonProjectWorkspaceRow(row: {
 }
 
 /** The project a workspace row belongs to directly, or null for folders, floating terminal, or unhosted rows. */
-export function projectOfWorkspaceRow(
+function projectOfWorkspaceRow(
   row: Pick<Worktree, 'id' | 'hostId'> & { readonly repoId?: string }
 ): ProjectRef | null {
   if (!row.repoId || isNonProjectWorkspaceRow(row)) {

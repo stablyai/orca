@@ -3,10 +3,10 @@ import { SlidersHorizontal } from 'lucide-react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Project } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'

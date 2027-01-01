@@ -244,13 +244,13 @@ export class GitGraphCommitActionsController {
     }))
     const refreshing = this.history.settledResult()
     const current = this.history.captureActionView()
-    let result = await refreshing
-    if (current() && !result?.items.some((item) => item.id === commitId) && result?.hasMore) {
-      result = await this.history.loadMore()
+    await refreshing
+    if (!current()) {
+      return
     }
-    if (current() && result?.items.some((item) => item.id === commitId)) {
-      this.history.select(commitId)
-    } else if (current()) {
+    const revealing = this.history.reveal(commitId)
+    const stillRevealing = this.history.captureActionView()
+    if ((await revealing) === -1 && stillRevealing()) {
       toast.message(gitGraphActionOutcome(outcome, action))
     }
   }

@@ -5,14 +5,14 @@ import {
 } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import {
   openTranscriptReadStream,
   wslGatedStat
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { KimiSessionIndexCache } from './session-scanner-kimi-index-cache'
 
 export function resolveKimiSessionsDir(override?: string): string {

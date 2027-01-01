@@ -1,4 +1,4 @@
-import type { GitHubProjectTable } from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectTable } from '#shared/github/projects/project-types'
 import type { VisibleProjectTable } from './project-row-filtering'
 
 export type CachedVisibleProjectTable = {

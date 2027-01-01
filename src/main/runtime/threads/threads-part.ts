@@ -43,7 +43,7 @@ import {
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { closedThreads, loosePath } from './closed-thread-list'
-import { openThreadState, runningPanes, withChatFacts } from './open-thread-states'
+import { openThreadState, placedAt, runningPanes, withChatFacts } from './open-thread-states'
 import { ThreadRecordStore } from './thread-record-store'
 import { readThreadTabs, threadOfRow, type NamedRow, type ThreadTabs } from './thread-tabs'
 import type { Threads, ThreadsDeps } from './threads-contract'
@@ -124,6 +124,10 @@ export class ThreadsPart implements Threads {
             closedLook: (record) => this.closedLook(record, source.status),
             now
           })
+  }
+
+  placedAt(source: RuntimeWorktreeAgentSource): number {
+    return placedAt(this.store, source, (record) => this.closedLook(record, source.status))
   }
 
   agentRowChanged(row: AgentStatusIpcPayload): void {

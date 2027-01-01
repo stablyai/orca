@@ -3,7 +3,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { DefaultWorktreeHostSetting } from './DefaultWorktreeHostSetting'

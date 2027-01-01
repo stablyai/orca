@@ -1,9 +1,9 @@
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
-import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH as MAX_URL } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH as MAX_URL } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   normalizeBrowserNavigationUrl as normUrl,
   redactKagiSessionToken as redact
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import {
   abortClientPageUnloadProbe as abortProbe,

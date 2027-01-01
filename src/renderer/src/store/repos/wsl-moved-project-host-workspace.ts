@@ -1,14 +1,14 @@
 import type { AppState } from '../types'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
-import { windowsDrivePathToLinux } from '../../../../shared/file-access/wsl-paths'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { rebasePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

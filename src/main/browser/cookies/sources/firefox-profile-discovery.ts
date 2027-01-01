@@ -1,5 +1,5 @@
 import { isFirefoxCustomProfileId } from '#shared/browser/import/firefox-profile-labels'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   applyFirefoxProfileNames,
   firefoxPathSpelling,

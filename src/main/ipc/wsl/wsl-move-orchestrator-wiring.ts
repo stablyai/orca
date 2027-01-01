@@ -65,6 +65,7 @@ import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-h
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
 import { noteWslMoveFinished } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 import { notingGivenBack, notingLeftBehind } from './wsl-move-left-behind-hold'
+import { notingUsersPreview, notingUsersStart } from './wsl-move-user-failed-hold'
 import { holdOnlineForStoppedMoves } from './wsl-move-stopped-hold-online'
 import type { relayedPhoneHold } from './wsl-move-relayed-phones'
 import { wslMoveUserPresence } from './wsl-move-user-away'
@@ -137,9 +138,9 @@ function createOrchestrator(
     isHostReady: isWslMoveHostReady,
     // Phones first: their wait is counted even while the user is at the computer.
     presence: () => phoneHold() ?? wslMoveUserPresence(),
-    preview: (distro, userAsked, initiator, stillWanted) =>
+    preview: notingUsersPreview((distro, userAsked, initiator, stillWanted) =>
       runTrackedWslMovePreview(distro, initiator, async () => {
-        const sleptPanes = await requestSleptPanes()
+        const sleptPanes = await requestSleptPanes(initiator)
         // The user's click connects the host as Move in the dialog does; the start finds it connected.
         const deps = driverDepsFor(userAsked ? 'user' : 'automatic')
         return previewWslMove(
@@ -159,9 +160,10 @@ function createOrchestrator(
           { distro, sleptPanes },
           { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
         )
-      }).then((preview) => notingLeftBehind(distro, preview)),
-    start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
-      const sleptPanes = await requestSleptPanes()
+      }).then((preview) => notingLeftBehind(distro, preview))
+    ),
+    start: notingUsersStart(async (distro, stillWanted, fromPreview, initiator, prepare) => {
+      const sleptPanes = await requestSleptPanes(initiator)
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
@@ -173,7 +175,7 @@ function createOrchestrator(
           moveProjectsToWslHost(tracked, { distro, sleptPanes, ...fromPreview })
         ).then((result) => notingLeftBehind(distro, result))
       )
-    },
+    }),
     finishedMove: (distro) =>
       readWslMoveChainSummary(userDataPath, wslMoveJournalKey(distro)).finished,
     unsettledMove: (distro) => readUnsettledWslMove(userDataPath, distro),

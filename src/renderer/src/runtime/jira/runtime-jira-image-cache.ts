@@ -232,6 +232,14 @@ export function clearJiraImageCache(environmentId?: string): void {
   }
 }
 
+export function disconnectJiraImageHosts(): void {
+  for (const id of lastHostStatusSequences.keys()) {
+    disconnectedHosts.add(id)
+    clearJiraImageCache(id)
+  }
+  lastHostStatusSequences.clear()
+}
+
 export function observeJiraImageHostStatus(snapshot: RuntimeHostStatusSnapshot): void {
   if (
     getRuntimeEnvironmentRevision(snapshot.environmentId) !== snapshot.pairingRevision ||

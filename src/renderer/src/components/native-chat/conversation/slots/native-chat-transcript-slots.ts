@@ -60,6 +60,7 @@ import {
   unsettleNativeChatLeavingTurns
 } from './native-chat-quiet-turn-rows'
 import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
+import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
 
@@ -152,6 +153,8 @@ export function buildNativeChatTranscript(
 ): {
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
+  /** Room for the live line stays while a working turn draws none. */
+  owesLineSpace: boolean
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
   /** The closed turn that hides this loaded message, if one does. */
@@ -350,6 +353,8 @@ export function buildNativeChatTranscript(
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
   const lastImageByTurn = new Map<string, NativeChatMessageSlot>()
   let newestOffered: NativeChatMessageSlot | undefined
+  /** The live turn's last drawn row. */
+  let lastLive: NativeChatMessageSlot | undefined
   for (const slot of drawn) {
     if (slot.kind !== 'message') {
       continue
@@ -359,6 +364,9 @@ export function buildNativeChatTranscript(
     }
     if (forkOffer && nativeChatSlotOffersFork(slot, forkOffer)) {
       newestOffered = slot
+    }
+    if (slot.drawsMessage && slot.turnKey === liveTurnKey) {
+      lastLive = slot
     }
     if (slot.turnKey === undefined) {
       continue
@@ -415,6 +423,13 @@ export function buildNativeChatTranscript(
       const index = messages.findIndex(({ id }) => id === messageId)
       return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined
     },
-    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
+    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null,
+    // An undrawn answer takes no line's place, so there the room is owed only under a row the line
+    // stood under: it stands in the bar until the first output, and a thought's row took its place.
+    owesLineSpace:
+      !(undrawn.rows.has(frontier) && workingRows[frontier]) ||
+      (lastLive?.workRun ?? [lastLive?.message]).some(
+        (row) => row !== undefined && row.role !== 'user' && !isNativeChatThought(row)
+      )
   }
 }

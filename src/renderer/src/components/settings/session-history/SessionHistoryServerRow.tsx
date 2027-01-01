@@ -25,6 +25,7 @@ import { appStoreActions } from '@/store/actions'
 
 export function SessionHistoryServerRow({
   environment,
+  name,
   details,
   connection,
   refresh = 0,
@@ -32,6 +33,7 @@ export function SessionHistoryServerRow({
   onStateChange
 }: {
   environment: PublicKnownRuntimeEnvironment
+  name: string
   details: RuntimeHostDetails | undefined
   /** Set for hosts the catalog does not probe (WSL hosts), with the copy for when it is down. */
   connection?: { state: RuntimeHostConnectionState; offlineStatus: string }
@@ -88,7 +90,7 @@ export function SessionHistoryServerRow({
         t(
           'sessionHistory.settings.serverToggleError',
           'Could not change session search on {{host}}. Try again.',
-          { host: environment.name }
+          { host: name }
         )
       )
     } finally {
@@ -109,7 +111,7 @@ export function SessionHistoryServerRow({
 
   const row = {
     kind: 'server' as const,
-    name: environment.name,
+    name,
     version: details?.runtimeStatus?.appVersion ?? null,
     onToggle: () => void toggle()
   }

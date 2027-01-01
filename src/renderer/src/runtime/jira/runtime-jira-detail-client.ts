@@ -1,6 +1,4 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { JIRA_IMAGE_CAPABILITY } from '../../../../shared/jira/jira-attachment-image'
 import { migrateLegacyJiraImages } from './runtime-jira-image-cache'
 import type {
@@ -24,25 +22,6 @@ import { JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY } from '../../../../shared/ji
 import { readRuntimeJiraPayload } from './runtime-jira-payload-stream'
 import { translate } from '@/i18n/i18n'
 
-async function readRemoteJiraPayload<Method extends 'jira.getIssue' | 'jira.issueComments'>(
-  target: { kind: 'environment'; environmentId: string },
-  streamMethod: `${Method}Stream`,
-  fallbackMethod: Method,
-  args: RpcSendParams<Method>
-): Promise<RpcResultByMethod[Method]> {
-  try {
-    return await readRuntimeJiraPayload<RpcResultByMethod[Method]>(target, streamMethod, args)
-  } catch (error) {
-    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_160)) {
-      throw error
-    }
-    // Older runtimes lack image streaming but still serve text through the original one-shot method.
-    return callRuntimeRpc<RpcResultByMethod[Method]>(target, fallbackMethod, args, {
-      timeoutMs: 30_000
-    })
-  }
-}
-
 export async function jiraGetIssueForTarget(
   target: RuntimeClientTarget,
   key: string,
@@ -62,7 +41,11 @@ export async function jiraGetIssueForTarget(
         ? await callRuntimeRpc(target, 'jira.getIssue', args, {
             timeoutMs: 30_000
           })
-        : await readRemoteJiraPayload(target, 'jira.getIssueStream', 'jira.getIssue', args)
+        : await readRuntimeJiraPayload<RpcResultByMethod['jira.getIssue']>(
+            target,
+            'jira.getIssueStream',
+            args
+          )
       : await window.api.jira.getIssue(args)
   return issue
     ? { ...issue, description: migrateLegacyJiraImages(issue.description ?? '', target) }
@@ -139,10 +122,9 @@ export async function jiraIssueCommentsForTarget(
         ? await callRuntimeRpc(target, 'jira.issueComments', args, {
             timeoutMs: 30_000
           })
-        : await readRemoteJiraPayload(
+        : await readRuntimeJiraPayload<RpcResultByMethod['jira.issueComments']>(
             target,
             'jira.issueCommentsStream',
-            'jira.issueComments',
             args
           )
       : await window.api.jira.issueComments(args)

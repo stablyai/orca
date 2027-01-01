@@ -147,7 +147,7 @@ export type ManagedSkillInstall = {
   unchecked?: { distro: string; stopped: boolean }
 }
 
-export const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZodSchema(() =>
+const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZodSchema(() =>
   z.object({
     name: SkillNameSchema,
     packageId: z.string(),

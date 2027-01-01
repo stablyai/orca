@@ -34,15 +34,27 @@ export function readPendingSendCache(scope: NativeChatPendingSendScope): NativeC
   return pendingSendCache.get(pendingSendScopeKey(scope)) ?? NO_PENDING_SENDS
 }
 
+function isUnsent(entry: NativeChatPendingSend): boolean {
+  return Boolean(
+    entry.delivery || entry.recovery || entry.unanswered || entry.writeUnconfirmedAt !== undefined
+  )
+}
+
+function hasSameContent(a: NativeChatPendingSend, b: NativeChatPendingSend): boolean {
+  return (
+    a.text === b.text && JSON.stringify(a.imagePaths ?? []) === JSON.stringify(b.imagePaths ?? [])
+  )
+}
+
 export function writePendingSendCache(
   scope: NativeChatPendingSendScope,
   pending: NativeChatPendingSend[]
 ): void {
-  // An unanswered composer send is the only copy of that text, so outside sends are dropped first.
-  let excess = pending.length - NATIVE_CHAT_PENDING_SEND_LIMIT
+  // An unsent message is the only copy of that text: it never counts, and outside sends go first.
+  let excess = pending.filter((entry) => !isUnsent(entry)).length - NATIVE_CHAT_PENDING_SEND_LIMIT
   const next = pending
-    .filter((entry) => !(entry.outsideChat && excess-- > 0))
-    .slice(-NATIVE_CHAT_PENDING_SEND_LIMIT)
+    .filter((entry) => !(entry.outsideChat && excess > 0 && excess--))
+    .filter((entry) => isUnsent(entry) || excess-- <= 0)
   const key = pendingSendScopeKey(scope)
   if (next.length === 0) {
     pendingSendCache.delete(key)
@@ -60,12 +72,20 @@ export function appendPendingSendCache(
   entry: NativeChatPendingSend
 ): void {
   const contentKey = nativeChatPendingContentKey(entry)
-  // Why: a resend replaces its failed copy; kept, that copy would claim the resend's row and pin it.
-  const existing = readPendingSendCache(scope).filter(
-    (candidate) => !candidate.delivery || nativeChatPendingContentKey(candidate) !== contentKey
+  // Only a definite failure is kept: an uncertain one could be refused later and renumber newer sends.
+  const existing = readPendingSendCache(scope).flatMap((candidate) =>
+    !candidate.delivery || nativeChatPendingContentKey(candidate) !== contentKey
+      ? [candidate]
+      : candidate.delivery === 'rejected' && !hasSameContent(candidate, entry)
+        ? [{ ...candidate, superseded: true as const }]
+        : []
   )
-  const next = assignNativeChatPendingOccurrence(existing, entry)
-  writePendingSendCache(scope, [...existing, next])
+  const next = assignNativeChatPendingOccurrence(
+    existing.filter((candidate) => !candidate.superseded),
+    entry
+  )
+  // Numbered here, or a failed copy still listed would make this one wait for a second row.
+  writePendingSendCache(scope, [...existing, { matchingOccurrence: 1, ...next }])
 }
 
 export function nextNativeChatPendingSendId(now = Date.now()): string {

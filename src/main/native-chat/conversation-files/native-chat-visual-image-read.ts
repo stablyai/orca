@@ -8,13 +8,13 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type {
   AgentSessionReadVisualImageResult,
   AgentSessionVisualImageReadError
-} from '../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-visual-params'
 import {
   isLocalNativeChatVisualImagePath,
   NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
   stripNativeChatVisualImageQuery
-} from '../../../shared/native-chat/visuals/native-chat-visual-images'
-import { detectBrowserImageMimeType } from '../../../shared/file-content/image-file-signature'
+} from '#shared/native-chat/visuals/native-chat-visual-images'
+import { detectBrowserImageMimeType } from '#shared/file-content/image-file-signature'
 import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import {
   isDescendantOrEqualExact,

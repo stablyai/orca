@@ -1,12 +1,12 @@
 // What a shared agent's + menu reads from its owner's computer each time it opens here, so the menu
 // follows what that computer offers now: the agents for a new chat, and the Windows shells it starts.
 import { useCallback, useEffect, useState } from 'react'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
+import type { Bot } from '#shared/bot-types'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
 import {
   BUILT_IN_WINDOWS_TERMINAL_SHELLS,
   type BuiltInWindowsTerminalShell
-} from '../../../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 

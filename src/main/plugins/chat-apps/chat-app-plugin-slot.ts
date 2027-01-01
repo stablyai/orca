@@ -60,9 +60,20 @@ export function runningChatApp(pluginKey: string, app: string): RunningChatApp |
   return {
     chat,
     name: entry.name,
-    version: plugin.consentFingerprint,
+    version: plugin.devRevision ?? plugin.consentFingerprint,
     secretKeys: (keys) => keys.filter((key) => !plain.has(key))
   }
+}
+
+/** Whether the plugin has this app, and runs or starts again by itself: not one that is turned off or
+ *  refused. */
+export function chatAppStaysOn(pluginKey: string, app: string): boolean {
+  return (
+    listChatApps().some((each) => each.pluginKey === pluginKey && each.app === app) &&
+    !!service &&
+    service.activationError(pluginKey) === null &&
+    service.workerState(pluginKey).state !== 'errored'
+  )
 }
 
 export function logChatApp(pluginKey: string, line: string): void {

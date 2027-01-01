@@ -10,7 +10,7 @@ import {
   GIT_HISTORY_REMOTE_REF_COLOR
 } from './git-history-types'
 
-export type GitHistoryGraphNode = {
+type GitHistoryGraphNode = {
   id: string
   color: GitHistoryGraphColorId
 }
@@ -68,7 +68,7 @@ export function getGitHistoryLabelColor(
   return undefined
 }
 
-export function compareGitHistoryRefs(
+function compareGitHistoryRefs(
   ref1: GitHistoryItemRef,
   ref2: GitHistoryItemRef,
   currentRef?: GitHistoryItemRef,

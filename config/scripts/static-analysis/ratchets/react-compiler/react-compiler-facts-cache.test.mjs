@@ -78,6 +78,7 @@ it('finds a hazard an edited helper creates in an unchanged cached file, even fr
 it('keys the cache on every local module the analysis runs', () => {
   expect(analysisFiles(FACTS_MODULE).map((file) => path.basename(file))).toEqual([
     'react-compiler-file-facts.mjs',
-    'react-compiler-hazards.mjs'
+    'react-compiler-hazards.mjs',
+    'typescript-api.mjs'
   ])
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
-import type { Automation } from '../../shared/automations/automation-definition'
+import { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
+import type { Automation } from '#shared/automations/automation-definition'
 import { dispatchDelivery } from './connector-deliveries'
 import { runTriggerDelivery } from './connector-triggers'
 import { fakeSeam } from './fake-connector-seam.test-fixture'

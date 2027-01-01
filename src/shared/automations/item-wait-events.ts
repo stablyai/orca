@@ -6,12 +6,12 @@ import { onceRunEnding } from '../automation-once'
 import { isRecord } from '../validation/record'
 
 /** One trigger as the label and Activity word it: where it listens, never its filters. */
-export type ItemWaitTrigger = { source: string; event: string; subject?: string }
+type ItemWaitTrigger = { source: string; event: string; subject?: string }
 
 /** An automation as linked: kept on the `linked` event, next to its `automation:<id>` word. */
 export type ItemWaitFacts = { id: string; name: string; on?: ItemWaitTrigger[] }
 
-export type ItemWaitEnding =
+type ItemWaitEnding =
   | { kind: 'event'; at: number; event?: { source: string; event: string } }
   | { kind: 'deadline'; at: number }
   | { kind: 'expired'; at: number }

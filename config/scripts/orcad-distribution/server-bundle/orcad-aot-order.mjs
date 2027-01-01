@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import {
   copyFileSync,
   cpSync,
@@ -7,7 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
+  realpathSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -15,13 +15,23 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { promisify } from 'node:util'
 import {
   mergePortableAotOrderFiles,
   supportsBunAotOrder
 } from '../../desktop-build/bun-aot-order-file.mjs'
 import { ORCAD_VERSION_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { detectHostLinuxLibc } from './orcad-bun-host-support.mjs'
+import {
+  abortOnInterrupt,
+  createPrivateEnv,
+  exePath,
+  killPrivateProcesses,
+  privatePids,
+  runStep,
+  signalAll,
+  startPrivateServer,
+  waitUntil
+} from './orcad-private-server.mjs'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 
 export const DEFAULT_ORCAD_AOT_ORDER_RELATIVE_PATH =
@@ -56,8 +66,10 @@ export function resolveOrcadAotOrderConfig({ argv, root, bunExecutable, enableAo
     }
   }
 
-  const useAotOrder =
-    enableAot && !recordOrder && !disableAotOrder && existsSync(orderFilePath) && bunSupportsOrder
+  const useAotOrder = enableAot && !recordOrder && !disableAotOrder && bunSupportsOrder
+  if (useAotOrder) {
+    assertUsableOrder(orderFilePath)
+  }
 
   return {
     recordOrder,
@@ -67,44 +79,22 @@ export function resolveOrcadAotOrderConfig({ argv, root, bunExecutable, enableAo
   }
 }
 
-const runFile = promisify(execFile)
-const SERVE_READY_TIMEOUT_MS = 60_000
 const SERVE_SETTLE_MS = 5_000
-const SERVE_EXIT_TIMEOUT_MS = 15_000
+/** A server boot alone runs about 21,000; the lists from load checks only had 4,000. */
+const MIN_ORDER_FUNCTIONS = 15_000
 
-/** Nothing is inherited: an Orca terminal exports the developer's real data folder. */
-function createRecordingEnv(workDir) {
-  const home = join(workDir, 'home')
-  const userData = join(workDir, 'user-data')
-  const temp = join(workDir, 'tmp')
-  for (const dir of [home, userData, temp]) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-  }
-  return {
-    PATH: '/usr/local/bin:/usr/bin:/bin',
-    LANG: 'C.UTF-8',
-    SHELL: '/bin/sh',
-    HOME: home,
-    TMPDIR: temp,
-    ORCA_USER_DATA: userData,
-    ORCA_USER_DATA_PATH: userData,
-    ORCA_BACKGROUND_LAUNCH: '1',
-    ORCA_TELEMETRY_DISABLED: '1',
-    DO_NOT_TRACK: '1'
-  }
-}
-
-async function runStep(command, args, { cwd, env, signal }) {
-  try {
-    const { stdout } = await runFile(command, args, { cwd, env, signal, timeout: 60_000 })
-    return stdout.trim()
-  } catch (error) {
-    signal.throwIfAborted()
+/** Bun ignores a list it can't read, so without this a damaged one costs memory in silence. */
+function assertUsableOrder(orderFilePath) {
+  const list = existsSync(orderFilePath) ? readFileSync(orderFilePath, 'utf8') : ''
+  const functions = list.match(/^F \d+ \d+ [a-z]\d+ - \d+:\d+\r?$/gm)?.length ?? 0
+  if (!/^aot-order v1\r?\n/.test(list) || functions < MIN_ORDER_FUNCTIONS) {
     throw new Error(
-      `[build-orcad-bun] --record-order step failed: ${args.join(' ')}: ${error.message} ${error.stdout ?? ''}`
+      `${orderFilePath} is missing or damaged (${functions} functions, expected ${MIN_ORDER_FUNCTIONS} or more). Regenerate it with --record-order, or pass --no-aot-order to build without it.`
     )
   }
 }
+
+const SERVE_EXIT_TIMEOUT_MS = 15_000
 
 /** Everyday client work, so its code is laid out beside the boot code instead of all over the file. */
 async function runServeWork({ program, cwd, env, orderOutDir, signal }) {
@@ -137,60 +127,6 @@ async function runServeWork({ program, cwd, env, orderOutDir, signal }) {
   return profiles
 }
 
-function exePath(pid) {
-  try {
-    return readlinkSync(`/proc/${pid}/exe`)
-  } catch {
-    return null
-  }
-}
-
-/** Only this recording uses its new private folder, so a match is a process it started. */
-function recordingPids(workDir) {
-  return readdirSync('/proc')
-    .filter((name) => /^\d+$/.test(name))
-    .filter((pid) => {
-      try {
-        return (
-          exePath(pid)?.startsWith(`${workDir}/`) ||
-          readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`HOME=${workDir}/home`)
-        )
-      } catch {
-        return false
-      }
-    })
-    .map(Number)
-}
-
-function signalAll(pids, signal) {
-  for (const pid of pids) {
-    try {
-      process.kill(pid, signal)
-    } catch {}
-  }
-}
-
-async function waitUntil(done, timeoutMs, signal) {
-  const deadline = Date.now() + timeoutMs
-  while (!done() && Date.now() < deadline) {
-    await delay(50, undefined, { signal })
-  }
-  return done()
-}
-
-async function killRecordingProcesses(workDir) {
-  const stopped = await waitUntil(() => {
-    const pids = recordingPids(workDir)
-    signalAll(pids, 'SIGKILL')
-    return pids.length === 0
-  }, SERVE_EXIT_TIMEOUT_MS)
-  if (!stopped) {
-    console.error(
-      `[build-orcad-bun] --record-order left processes running: ${recordingPids(workDir).join(', ')}`
-    )
-  }
-}
-
 /** Boots the recording binary as a real server: load checks never reach most of what a server runs. */
 async function recordServeOrder({
   slotSource,
@@ -214,32 +150,18 @@ async function recordServeOrder({
   })
   writeFileSync(join(slot, ORCAD_VERSION_FILENAME), `${version}\n`)
 
-  const child = spawn(program, ['--port', '0', '--json', '--no-pairing'], {
+  const { child, hasExited } = await startPrivateServer({
+    program,
     cwd: workDir,
     env: { ...env, BUN_AOT_ORDER_OUT: join(orderOutDir, 'serve-%p.order') },
-    stdio: ['ignore', 'pipe', 'pipe']
+    signal
   })
-  let stdout = ''
-  let stderr = ''
-  let exited = false
-  child.stdout.on('data', (chunk) => (stdout += chunk))
-  child.stderr.on('data', (chunk) => (stderr += chunk))
-  child.once('error', (error) => {
-    stderr += error.message
-    exited = true
-  })
-  child.once('exit', () => (exited = true))
-  const ready = () => stdout.includes('"orca_server_ready"')
-  await waitUntil(() => ready() || exited, SERVE_READY_TIMEOUT_MS, signal)
-  if (!ready()) {
-    throw new Error(`[build-orcad-bun] --record-order server did not start: ${stdout} ${stderr}`)
-  }
   const clientOrders = await runServeWork({ program, cwd: workDir, env, orderOutDir, signal })
   await delay(SERVE_SETTLE_MS, undefined, { signal })
   child.kill('SIGTERM')
-  await waitUntil(() => exited, SERVE_EXIT_TIMEOUT_MS, signal)
+  await waitUntil(hasExited, SERVE_EXIT_TIMEOUT_MS, signal)
   // The terminal daemon outlives its server; SIGTERM lets it write its own profile.
-  const daemons = recordingPids(workDir).filter((pid) => exePath(pid) === program)
+  const daemons = privatePids(workDir).filter((pid) => exePath(pid) === program)
   signalAll(daemons, 'SIGTERM')
   await waitUntil(
     () => daemons.every((pid) => exePath(pid) !== program),
@@ -252,7 +174,8 @@ async function recordServeOrder({
     .map((name) => join(orderOutDir, name))
     .filter((file) => file !== serverOrder)
     .sort((a, b) => readFileSync(a).length - readFileSync(b).length)
-  if (others.length === 0) {
+  const daemonOrders = daemons.map((pid) => join(orderOutDir, `serve-${pid}.order`))
+  if (daemonOrders.length === 0 || !daemonOrders.every((file) => others.includes(file))) {
     throw new Error('[build-orcad-bun] --record-order got no profile from the terminal daemon.')
   }
   // A command's functions are few and start anew each time, so they must not be spread through the server's.
@@ -273,19 +196,15 @@ export async function recordOrcadAotOrderProfile({
       `--record-order boots a real server and needs a complete orcad build: build one first or set ORCAD_RECORD_ORDER_SLOT (looked in ${slotSource}).`
     )
   }
-  const tempBase = resolve(tmpdir())
+  // `/proc/<pid>/exe` shows resolved paths, so a symlinked TMPDIR would hide the daemon.
+  const tempBase = realpathSync(tmpdir())
   const stageDir = mkdtempSync(join(tempBase, 'orcad-bun-aot-order-stage-'))
   const isolatedCwd = mkdtempSync(join(tempBase, 'orcad-bun-aot-order-probes-'))
   const orderOutDir = join(stageDir, 'aot-order')
   const stageBinPath = join(stageDir, 'orcad')
-  const interruption = new AbortController()
-  const { signal } = interruption
-  // Stays installed, so a second Ctrl-C can't skip the cleanup.
-  for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(name, () => interruption.abort(new Error(`--record-order stopped by ${name}`)))
-  }
+  const signal = abortOnInterrupt('--record-order')
   try {
-    const env = createRecordingEnv(isolatedCwd)
+    const env = createPrivateEnv(isolatedCwd)
     mkdirSync(orderOutDir, { recursive: true })
     const compileArgs = [...baseBunArgs, '--aot-record-order', '--outfile', stageBinPath]
     const compile = spawn(bunExecutable, compileArgs, { cwd: root, stdio: 'inherit', signal })
@@ -354,12 +273,15 @@ export async function recordOrcadAotOrderProfile({
       )
     }
     signal.throwIfAborted()
-    const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
+    const merged = join(stageDir, 'merged.order')
+    const summary = mergePortableAotOrderFiles(orderInputs, merged)
+    assertUsableOrder(merged)
+    copyFileSync(merged, orderFilePath)
     console.log(
       `[build-orcad-bun] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
     )
   } finally {
-    await killRecordingProcesses(isolatedCwd)
+    await killPrivateProcesses(isolatedCwd)
     try {
       rmSync(isolatedCwd, { recursive: true, force: true })
     } catch {}

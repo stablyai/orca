@@ -1,7 +1,7 @@
 import type { CloseTerminalPaneDetail } from '@/constants/terminal'
 import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
 import type { AppState } from '@/store/types'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type LegacyWorkerTerminalRecoveryEvent = {
   paneKey: string

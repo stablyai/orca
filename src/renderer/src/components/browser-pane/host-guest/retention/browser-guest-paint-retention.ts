@@ -1,7 +1,7 @@
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useCallback, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '../../../../store/index'
 import type { AppState } from '../../../../store/types'
 import { useBrowserMobileDriverForAny } from '../../../../runtime/browser/ownership/browser-mobile-driver-state'

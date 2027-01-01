@@ -4,7 +4,7 @@ import { AlertTriangle, ChevronRight } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate } from '@/i18n/use-translate'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import type {
   DeleteWorktreeChangeCheckState,
   DeleteWorktreeDirtyChangePreview

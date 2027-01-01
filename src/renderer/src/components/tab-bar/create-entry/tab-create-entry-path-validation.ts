@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { normalizeAbsolutePath } from '../../../../../shared/file-links/file-link-path-normalization'
+import { normalizeAbsolutePath } from '#shared/file-links/file-link-path-normalization'
 import { isAbsolutePathLike } from '../../editor/view-mode/editor-panel-file-mode'
 
 export type TabEntryLocalPlatform = 'posix' | 'windows'

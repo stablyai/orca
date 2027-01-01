@@ -41,12 +41,17 @@ import {
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { profileIdFromArgs } from './orca-profile-id-arg'
-import type { scheduleProfileRelaunch } from './orca-profile-relaunch'
+import type { ProfileRelaunchReason, ProfileReopenNotice } from './orca-profile-relaunch'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 export type RegisterOrcaProfileHandlersOptions = {
-  scheduleProfileRelaunch: typeof scheduleProfileRelaunch
+  scheduleProfileRelaunch: (
+    reason: ProfileRelaunchReason,
+    sender: Electron.WebContents,
+    notice?: ProfileReopenNotice
+  ) => OrcaProfileAppExit | Promise<OrcaProfileAppExit>
+  beforeProfileSwitch?: () => Promise<void>
   onBeforeRelaunch?: () => void | Promise<void>
   onRelaunchCommitted?: () => void
 }
@@ -180,12 +185,14 @@ export function registerOrcaProfileActionHandlers(
 
       // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
       await flushActiveProfileBeforeRelaunch(store)
+      if (options.beforeProfileSwitch) {
+        await options.beforeProfileSwitch()
+      }
       setActiveOrcaProfile(profileId)
       await runBeforeProfileRelaunch(options)
 
-      return {
-        status: scheduleProfileRelaunch('profile-switch', event.sender, 'profile-switched')
-      }
+      const exit = scheduleProfileRelaunch('profile-switch', event.sender, 'profile-switched')
+      return { status: typeof exit === 'string' ? exit : await exit }
     }
   )
 
@@ -202,13 +209,19 @@ export function registerOrcaProfileActionHandlers(
       }
       if (args.mode === 'move' && args.sourceProfileId === current.activeProfileId) {
         // Finish transfer before relaunch side effects so validation failure cannot strand the app quitting.
+        if (options.beforeProfileSwitch) {
+          await options.beforeProfileSwitch()
+        }
         const result = await transferActiveProfileProject(
           args,
           getProfileUserDataPath(),
           store,
           async () => {
             await runBeforeProfileRelaunch(options)
-            scheduleProfileRelaunch('profile-transfer', event.sender)
+            const exit = scheduleProfileRelaunch('profile-transfer', event.sender)
+            if (typeof exit !== 'string') {
+              await exit
+            }
           }
         )
         if (result.status === 'transferred') {
@@ -218,7 +231,8 @@ export function registerOrcaProfileActionHandlers(
             setActiveOrcaProfile(args.targetProfileId)
           } finally {
             // The source has already changed and its writer cannot resume.
-            appExit = scheduleProfileRelaunch('profile-transfer', event.sender, 'project-moved')
+            const exit = scheduleProfileRelaunch('profile-transfer', event.sender, 'project-moved')
+            appExit = typeof exit === 'string' ? exit : await exit
           }
           return { ...result, appExit }
         }

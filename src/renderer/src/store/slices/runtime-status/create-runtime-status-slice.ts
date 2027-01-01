@@ -49,6 +49,25 @@ import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
 
+// Sequence numbers belong to one backend. A catalog read may still be holding its last push.
+let backendGeneration = 0
+
+export function disconnectBackendRuntimeHosts(set: RuntimeStatusStoreSetState): void {
+  backendGeneration++
+  const checkedAt = Date.now()
+  set((state) => {
+    const replacements = Array.from(state.runtimeStatusByEnvironmentId, ([id, entry]) => {
+      const connectionGeneration =
+        runtimeStatusConnectionGeneration.advanceRuntimeEnvironmentConnectionGeneration(id)
+      return [
+        id,
+        { status: null, checkedAt, connectionGeneration, hostContactEpoch: entry.hostContactEpoch }
+      ] as const
+    })
+    return replacements.length ? stageHostStatuses(state, replacements, {}) : state
+  })
+}
+
 function haveSameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
   return a.length === b.length && a.every((entry, index) => entry.id === b[index]?.id)
 }
@@ -218,7 +237,12 @@ export const createRuntimeStatusSlice: (
       })
     if (snapshotOutrunsCatalog(snapshot, get())) {
       // Applied once after the re-read; a catalog that is still behind drops it as before.
-      void refreshRuntimeEnvironmentCatalog().then(apply)
+      const generation = backendGeneration
+      void refreshRuntimeEnvironmentCatalog().then(() => {
+        if (generation === backendGeneration) {
+          apply()
+        }
+      })
       return
     }
     apply()

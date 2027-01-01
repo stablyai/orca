@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
 export type NativeChatLeafTitlePane = {
   id: number

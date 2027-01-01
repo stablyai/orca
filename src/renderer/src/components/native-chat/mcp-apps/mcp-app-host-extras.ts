@@ -1,6 +1,6 @@
 // The MCP Apps requests a host may offer: messages, model context, downloads and display modes.
 
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 type Params = Record<string, unknown>

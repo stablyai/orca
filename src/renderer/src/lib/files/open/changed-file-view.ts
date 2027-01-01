@@ -1,4 +1,4 @@
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { canPreviewLanguage, isServerTemplateFilePath } from '@/lib/browser/documents/file-preview'
 import type { Translate } from '@/i18n/use-translate'
 

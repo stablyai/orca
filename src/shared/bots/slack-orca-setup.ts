@@ -18,7 +18,7 @@ type SlackOrcaWorkspace = NonNullable<ConnectorBotSlackStateResponse['viaOrca']>
  * - declined: it ended without an approval.
  * - unopened: Slack's page is still to open for any other reason, or nothing here says it was opened.
  */
-export type SlackOrcaScreen = 'first' | 'already' | 'waiting' | 'declined' | 'unopened'
+type SlackOrcaScreen = 'first' | 'already' | 'waiting' | 'declined' | 'unopened'
 
 /** Slack asks about Orca, once for the workspace. */
 export type SlackOrcaStep = {

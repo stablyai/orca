@@ -49,7 +49,9 @@ export function launchCustomCliAgentInNewTab(
     return refuseUnavailableAgentTabLaunch(args, executionContext.unavailable, notifyFailure)
   }
   const { resolvedLaunchPlatform, queuedShell } = executionContext
-  const extraArgs = args.agentArgs?.trim() ? parseCustomAcpArgsText(args.agentArgs) : undefined
+  const extraArgs = args.agentArgs?.trim()
+    ? parseCustomAcpArgsText(args.agentArgs, resolvedLaunchPlatform)
+    : undefined
   const plan = buildCustomCliStartupPlan(config, {
     platform: resolvedLaunchPlatform,
     shell: queuedShell,

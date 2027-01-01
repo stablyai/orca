@@ -1,7 +1,7 @@
 // One WSL sidebar card at a time, by priority: edits an older move left, move prompt, Windows-drive runtime ask, removal notice.
 // API: render a card only when useWslSidebarAskTurn(id, hasCard); useHoldWslSidebarAsk(id, reviewOpen) keeps its slot.
 import { useEffect, useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const WSL_SIDEBAR_ASK_ORDER = [
   'wsl-kept-edits',

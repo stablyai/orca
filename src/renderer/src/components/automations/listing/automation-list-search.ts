@@ -1,7 +1,7 @@
 import {
   includesComposedSearchText,
   type ComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 // Bound indexed fields so lowercasing/includes cannot scale with multi-MB prompts.
 export const AUTOMATION_LIST_SEARCH_NAME_MAX_CODE_UNITS = 512

@@ -1,4 +1,4 @@
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type {
   FileExplorerDirLoadToken,
   FileExplorerDirLoadTracker

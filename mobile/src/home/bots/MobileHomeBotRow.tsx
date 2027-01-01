@@ -16,12 +16,14 @@ import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 const NO_ASKS: ReadonlySet<string> = new Set()
 
 /** A live bot's usage-limit stop, which takes its line's place, and the pane its line opens. */
-export function useHomeBotRowLimit(row: HomeBotRow): {
+export function useHomeBotRowLimit(
+  row: HomeBotRow,
+  intlLocale: string
+): {
   limitText: string | null
   previewPaneKey: string | undefined
 } {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
     row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -56,7 +58,7 @@ function HomeBotRowComponent(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
-  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row, intlLocale)
   const state = botFaceState(row, NO_ASKS, row.needsYou > 0)
   // Counted asks stay off the line, as in the Bots tab: the ring says it asks.
   const said = limitText ?? homeBotPreview(row, t, intlLocale)

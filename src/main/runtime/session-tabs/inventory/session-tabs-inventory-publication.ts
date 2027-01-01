@@ -1,4 +1,4 @@
-import type { RuntimeGraphStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeGraphStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export type SessionTabsInventoryPublicationHost = {
   getGraphStatus(): RuntimeGraphStatus

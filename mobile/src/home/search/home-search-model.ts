@@ -74,7 +74,12 @@ export function homeSearchWorkspaces(
   }
   return hosts.flatMap((host) =>
     (worktreeInfo[host.id]?.rows ?? [])
-      .filter((row) => !row.isArchived && !botHomes.has(keyOf(host.id, row.hostId, row.worktreeId)))
+      .filter(
+        (row) =>
+          !row.isArchived &&
+          !row.idleCompanion &&
+          !botHomes.has(keyOf(host.id, row.hostId, row.worktreeId))
+      )
       .map((row) => {
         const executionHost = routeExecutionHostOf(row.hostId)
         const branch = shortBranchName(row.branch)

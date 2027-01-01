@@ -29,6 +29,7 @@ import {
   type NativeChatSendHandle
 } from '../../session/terminal/send/native-chat-runtime-send'
 import { sendNativeChatMessageWithImageAttachments } from '../../session/terminal/send/native-chat-runtime-image-send'
+import { watchRuntimePtyAnswers } from '@/runtime/hosted-terminals/input/runtime-terminal-answer-watch'
 import { resolveNativeChatLaunchDraftSend } from '../../drafts/native-chat-launch-draft-send'
 import {
   nativeChatComposerTargetIsRemote,
@@ -51,6 +52,27 @@ export function nativeChatPtySendRoute(
   imageCount: number
 ): 'command' | 'message' {
   return classification !== 'chat' && imageCount === 0 ? 'command' : 'message'
+}
+
+/** Claude's sends already report their own answers, and a local write has none. */
+function watchUnobservedAnswers(agent: AgentType, ptyId: string): (() => Promise<boolean>) | null {
+  return agent !== 'claude' && nativeChatComposerTargetIsRemote(ptyId)
+    ? watchRuntimePtyAnswers(ptyId)
+    : null
+}
+
+function reportUnansweredSend(
+  handle: NativeChatSendHandle,
+  allAccepted: () => Promise<boolean>,
+  pendingId: string | undefined,
+  report: NativeChatOptimisticSendOutcome | undefined
+): void {
+  void handle.outcome?.then(async (outcome) => {
+    const accepted = await allAccepted()
+    if (pendingId && (outcome !== 'submitted' || !accepted)) {
+      report?.holdUnanswered(pendingId)
+    }
+  })
 }
 
 export function useNativeChatPtyComposerSend(args: {
@@ -150,6 +172,10 @@ export function useNativeChatPtyComposerSend(args: {
               }
             }
           : launchSendOptions
+      const allAccepted =
+        !retry && classification === 'chat' && (imagePaths.length > 0 || text.trim().length > 0)
+          ? watchUnobservedAnswers(args.agent, target.ptyId)
+          : null
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =
@@ -180,7 +206,9 @@ export function useNativeChatPtyComposerSend(args: {
         pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
-          if (retry && pendingId) {
+          if (allAccepted) {
+            reportUnansweredSend(pendingHandle, allAccepted, pendingId, args.optimisticSendOutcome)
+          } else if (retry && pendingId) {
             const id = pendingId
             void pendingHandle.outcome?.then((outcome) => {
               if (outcome === 'not-submitted') {

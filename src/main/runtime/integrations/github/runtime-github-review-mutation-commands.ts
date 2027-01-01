@@ -11,7 +11,8 @@ import {
   submitPRReview,
   type SubmitPRReviewInput
 } from '../../../github/client/create/submit-pr-review'
-import { rerunPRChecks } from '../../../github/client/check/rerun-pr-checks'
+import type { GitHubRerunPRCheckInput } from '#shared/github/checks/check-types'
+import { rerunPRCheck, rerunPRChecks } from '../../../github/client/check/rerun-pr-checks'
 import { resolveReviewThread } from '../../../github/client/update/resolve-review-thread'
 import { setPRAutoMerge } from '../../../github/client/merge/pr-auto-merge'
 import { setPRCommentReaction } from '../../../github/client/update/pr-comment-reaction'
@@ -29,6 +30,21 @@ type RuntimeGitHubReviewMutationCommandsDeps = {
 
 export class RuntimeGitHubReviewMutationCommands {
   constructor(private readonly deps: RuntimeGitHubReviewMutationCommandsDeps) {}
+
+  async rerunRepoPRCheck(
+    repoSelector: string,
+    input: GitHubRerunPRCheckInput,
+    signal?: AbortSignal
+  ): Promise<Awaited<ReturnType<typeof rerunPRCheck>>> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    return rerunPRCheck(
+      repo.path,
+      input,
+      getRepoRoutingConnectionId(repo),
+      this.deps.getLocalGitArgs(repo)[0],
+      signal
+    )
+  }
 
   async rerunRepoPRChecks(
     repoSelector: string,

@@ -9,7 +9,7 @@ import {
   encodePaletteIdentity,
   preparePaletteActivity,
   type PaletteSearchContext
-} from '../../../../../shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 import type { ExtraPaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 

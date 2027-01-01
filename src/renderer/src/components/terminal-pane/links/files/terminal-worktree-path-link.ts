@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { normalizeAbsolutePath } from '../../../../../../shared/file-links/file-link-path-normalization'
+import type { Worktree } from '#shared/worktree/types'
+import { normalizeAbsolutePath } from '#shared/file-links/file-link-path-normalization'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import {
   resolveWorktreeOperationRouteResult,
@@ -13,7 +13,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export type WorktreeRootPathLink = {
   id: string

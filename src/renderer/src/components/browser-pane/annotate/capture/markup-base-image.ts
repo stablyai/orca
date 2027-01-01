@@ -1,5 +1,5 @@
 import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
-import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 
 // Capture in the renderer from local webviews or streamed images so local and remote panes share markup delivery.
 

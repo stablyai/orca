@@ -5,7 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   WslWorktreeRepairBlockedRecord,
   WslWorktreeRepairResult
-} from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 
 /** True when the caller should check again: the links may have changed. */
 export function reportWslWorktreeRepair(

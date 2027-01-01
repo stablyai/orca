@@ -4,7 +4,7 @@ import type {
   TerminalLeafMoveResult,
   TerminalPaneMoveToNewTabReply,
   TerminalPaneMoveToNewTabRequest
-} from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import {

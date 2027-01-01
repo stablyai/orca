@@ -20,6 +20,8 @@ const LADDER = WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS
 /** The time the failures before the longest delay take at least. */
 const LADDER_CLIMB_MS = LADDER.slice(0, -1).reduce((total, delay) => total + delay, 0)
 
+const DAY_MS = 24 * 60 * 60_000
+
 /** `excused`: a try that doesn't count, though it marks the record as one this build counts for. */
 export function withWslMoveFailedTry(
   record: WslMoveOrchestratorRecord,
@@ -57,5 +59,10 @@ export function wslMoveKeepsFailing({
     // An older build's record has only its backoff.
     return state.kind === 'backoff' && (state.retries ?? 0) >= LADDER.length
   }
-  return failing.tries >= LADDER.length && failing.last - failing.since >= LADDER_CLIMB_MS
+  const lasted = failing.last - failing.since
+  return (
+    (failing.tries >= LADDER.length && lasted >= LADDER_CLIMB_MS) ||
+    // A distro that seldom runs is tried too seldom to climb.
+    (failing.tries >= 2 && lasted >= DAY_MS)
+  )
 }

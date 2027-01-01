@@ -1,7 +1,7 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { AGENT_DONE_QUIET_MS } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   readWorkerPresence,

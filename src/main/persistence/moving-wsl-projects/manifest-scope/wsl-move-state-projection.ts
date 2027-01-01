@@ -1,26 +1,23 @@
 // Compare stores independently of mover export so omitted rows remain visible after host/path normalization.
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { getAllWorktreeMetaForHost } from '../../loading-store/worktree-metadata/worktree-identity-metadata'
 import { collectProjectGroups } from '../../migrating-orcad-catalog/source/catalog/orcad-source-catalog'
 import { canonicalizeWslMoveValue, createWslMoveStringNormalizer } from './wsl-move-canonical-form'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { WSL_MOVE_DROPPED_PTY_BINDING_KEYS } from '../../../../shared/wsl-move/wsl-move-dispositions'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { WSL_MOVE_DROPPED_PTY_BINDING_KEYS } from '#shared/wsl-move/wsl-move-dispositions'
 import {
   fieldOf,
   pickKeys,
@@ -28,7 +25,7 @@ import {
   projectWslMoveUi,
   type WslMoveOwnerInScope
 } from '../terminal-state/wsl-move-session-projection'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type WslMoveProjectionScope = {
   distro: string

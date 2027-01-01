@@ -19,8 +19,8 @@ export type AutomaticPaneMoveDeps = {
   readTypedInputRevision?: (ptyId: string) => number
   paneRestartDispatchId?: (paneKey: string) => string | null | undefined
   capturePaneRestartWorker?: (pane: AutomaticSwitchTerminalPane) => PaneRestartWorker
-  isSwitchingEnabled: () => boolean
-  continuesAfterUsageLimit?: () => boolean
+  isSwitchingEnabled: (provider: Provider) => boolean
+  continuesAfterUsageLimit?: (provider: Provider) => boolean
   phaseOf: (paneKey: string) => AgentPhase
   /** `UNSENT_INPUT` when the restart would discard text in the prompt. */
   restartRefusalBeforeStop: (
@@ -127,7 +127,7 @@ export class AutomaticPaneMover {
       if (options?.isCurrent && !options.isCurrent()) {
         return { moved: false, reason: 'superseded' }
       }
-      const enabled = () => options?.selected || this.deps.isSwitchingEnabled()
+      const enabled = () => options?.selected || this.deps.isSwitchingEnabled(provider)
       if (!enabled()) {
         this.holders.clear(provider)
         return { moved: false, reason: 'disabled' }
@@ -183,7 +183,7 @@ export class AutomaticPaneMover {
         (deadline === undefined || now() < deadline) &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
-        options?.selected || this.deps.continuesAfterUsageLimit?.() === true
+        options?.selected || this.deps.continuesAfterUsageLimit?.(provider) === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
       if (!canMoveNow()) {

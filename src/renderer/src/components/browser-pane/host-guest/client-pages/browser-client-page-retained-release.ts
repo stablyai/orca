@@ -1,4 +1,4 @@
-import type { BrowserClientPageRetiredGuest } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRetiredGuest } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { retireBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { forgetBrowserClientPageGuestActivity } from './browser-client-page-paint-retention'
 import {

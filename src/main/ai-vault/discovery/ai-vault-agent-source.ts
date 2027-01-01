@@ -6,6 +6,10 @@ export type AiVaultAgentSource = {
   rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
   extensions: readonly string[]
   filePredicate?: (filePath: string, rootDir: string) => boolean
+  // Narrows filePredicate for one scan; the delete validator accepts everything filePredicate does.
+  scanFilePredicate?: (
+    options: AiVaultScanOptions
+  ) => (filePath: string, rootDir: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>

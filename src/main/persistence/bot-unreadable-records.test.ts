@@ -132,6 +132,32 @@ describe('unreadable bot records', () => {
     }
   )
 
+  it.each([
+    { discordServers: texts(8).map((i) => ({ guildId: `10000000000000000${i}`, guildName: 'G' })) },
+    {
+      teamsCompanies: texts(9).map((i) => ({
+        companyId: `00000000-0000-0000-0000-00000000000${i}`,
+        state: 'unknown',
+        since: 1
+      }))
+    },
+    { telegramBots: texts(9).map((i) => ({ telegramBotId: `100${i}`, botUsername: 'b_bot' })) },
+    { larkApps: texts(9).map((i) => ({ appId: `cli_${i}`, region: 'lark' })) },
+    { handedPairedWorkspaces: texts(51).map((i) => ({ environmentId: 'e', worktreeId: i })) }
+  ])('keeps a list older builds empty or cut, on a bot they still list: %o', async (long) => {
+    const large = { ...makeTestBot({ id: 'large', folder: 'large' }), ...long }
+    seed({ bots: [makeTestBot(), large, makeTestBot({ id: 'last', folder: 'last' })] })
+    for (let load = 0; load < 2; load++) {
+      const store = createStore()
+      expect(store.getBots().find((bot) => bot.id === 'large')).toMatchObject(long)
+      await quit(store)
+      const saved = readPersistedState()
+      expect(saved.bots?.map((bot) => bot.id)).toEqual(['bot-1', 'large', 'last'])
+      expect(saved.bots?.[1]).toMatchObject(long)
+      expect(saved.botsOverLimits).toBeUndefined()
+    }
+  })
+
   it('saves a bot apart while its list is over the limit, in its place in the order', async () => {
     seed({ bots: ['a', 'b', 'c'].map((id) => makeTestBot({ id, folder: id })) })
     // The first save of a seeded profile writes everything; later ones only what changed.

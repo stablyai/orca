@@ -121,6 +121,7 @@ export function parseCustomAcpAgentForm(
   derivedId: string,
   otherIds: readonly string[],
   t: Translate,
+  platform: NodeJS.Platform,
   initial?: CustomAcpAgentConfig | null
 ): { ok: true; data: CustomAcpAgentConfig } | { ok: false; error: string } {
   const name = form.name.trim()
@@ -200,9 +201,9 @@ export function parseCustomAcpAgentForm(
     }
   }
 
-  const fullAccessArgs = parseCustomAcpArgsText(form.fullAccessArgsText)
-  const loginCommand = parseCustomAcpArgsText(form.loginCommandText)
-  const args = parseCustomAcpArgsText(form.argsText)
+  const fullAccessArgs = parseCustomAcpArgsText(form.fullAccessArgsText, platform)
+  const loginCommand = parseCustomAcpArgsText(form.loginCommandText, platform)
+  const args = parseCustomAcpArgsText(form.argsText, platform)
   const keepRegistry =
     initial?.registry &&
     initial.command === command &&

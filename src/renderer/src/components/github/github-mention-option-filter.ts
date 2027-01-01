@@ -1,4 +1,9 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 
 export type GitHubMentionOption = {
   login: string
@@ -24,12 +29,12 @@ export function filterGitHubMentionOptions<T extends GitHubMentionOption>(
     return []
   }
 
-  const normalizedQuery = query.normalize('NFC').toLowerCase()
-  const filtered = normalizedQuery
+  const normalizedQuery = toComposedSearchQuery(foldSearchText(query))
+  const filtered = normalizedQuery.lower
     ? options.filter(
         (option) =>
-          option.login.normalize('NFC').toLowerCase().includes(normalizedQuery) ||
-          (option.name ?? '').normalize('NFC').toLowerCase().includes(normalizedQuery)
+          includesComposedSearchText(foldSearchText(option.login), normalizedQuery) ||
+          includesComposedSearchText(foldSearchText(option.name ?? ''), normalizedQuery)
       )
     : options
   return filtered.slice(0, limit)

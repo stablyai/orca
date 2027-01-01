@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import {
   hasAppImagePathEnvironment,
   openAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+} from '../appimage/appimage-runtime-identity'
 import {
   ensureAppImageExtractedRoot,
   resolveAppImageCacheRootPath,

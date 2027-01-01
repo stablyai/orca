@@ -1,10 +1,10 @@
-import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthDetection } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
   ANTIGRAVITY_ACCOUNT_INELIGIBLE,
   ANTIGRAVITY_SUBSCRIPTION_REQUIRED
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
-import { ANTIGRAVITY_QUOTA_WORDS } from '../../../../../shared/agent-accounts/antigravity/antigravity-quota-words'
+} from '#shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
+import { ANTIGRAVITY_QUOTA_WORDS } from '#shared/agent-accounts/antigravity/antigravity-quota-words'
 
 type Method = AntigravityChatAuthConfig['method']
 

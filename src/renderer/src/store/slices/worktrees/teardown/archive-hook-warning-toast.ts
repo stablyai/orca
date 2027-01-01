@@ -14,13 +14,13 @@ import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
+} from '#shared/execution-host/execution-host'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   isProjectGroupHookTrustKey,
   type WorkspaceHookOwner
-} from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+} from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 
 type ArchiveRemovalResult = Pick<
   RemoveWorktreeResult,

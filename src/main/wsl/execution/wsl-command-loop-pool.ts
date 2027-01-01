@@ -11,6 +11,8 @@ import {
 export type WslCommandLoopPool = {
   /** A channel on an idle loop, or null when the caller should start its own wsl.exe. */
   run(command: string, signal?: AbortSignal): Promise<RemoteCommandChannel | null>
+  /** A command hung in a loop: every later one runs on its own wsl.exe. */
+  giveUp(): void
   /** Whether a loop witnesses the distro runs (see wsl-running-witness). */
   hasWitnessLoop(): boolean
   /**
@@ -250,6 +252,9 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         return null
       }
       return loop.run(command)
+    },
+    giveUp() {
+      unavailable = true
     },
     hasWitnessLoop: () => [...loops].some((loop) => loop.witnessesRunning),
     dispose() {

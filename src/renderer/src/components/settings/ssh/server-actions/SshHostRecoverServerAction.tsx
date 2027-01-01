@@ -1,6 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { OrcadManagedStaleLockReclaimResult } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedStaleLockReclaimResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   hasOrcadStaleLockLaunchCheck,
   ORCAD_RECLAIM_STALE_LOCK_FLAG,
@@ -11,7 +11,7 @@ import type {
   SshRemotePlatform
 } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
-import { quotePosixShellUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'

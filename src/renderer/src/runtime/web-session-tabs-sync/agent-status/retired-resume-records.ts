@@ -1,7 +1,7 @@
 import { removePaneKeys } from '@/store/slices/agent-status/pane-authority/agent-status-pane-keyed-records'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 /** Drops this client's saved records of conversations the host saw their users end: a mirrored
  *  pane's exit reaches the client only as the host's mark, and the record would hand the host

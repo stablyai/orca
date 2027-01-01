@@ -6,11 +6,11 @@ import { useAppStore } from '@/store'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WslDriveUncConversionRequest,
   WslDriveUncConversionResult
-} from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import {
   wslDriveUncConversionMessages,
   wslDriveUncConversionRetryable,

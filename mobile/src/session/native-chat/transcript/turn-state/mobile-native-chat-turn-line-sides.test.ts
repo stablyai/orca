@@ -1,0 +1,69 @@
+import { expect, it } from 'vitest'
+import type {
+  NativeChatMessage,
+  NativeChatTextBlock
+} from '../../../../../../src/shared/native-chat/native-chat-types'
+import { mobileNativeChatTurnBars } from './mobile-native-chat-bot-turn-edges'
+import { mobileNativeChatFoldBase, mobileNativeChatTurnFold } from './mobile-native-chat-turn-fold'
+import { mobileNativeChatTurnLineSides } from './mobile-native-chat-turn-line-sides'
+
+function failedTurnLine(notice: Partial<NativeChatTextBlock>) {
+  const row = (
+    id: string,
+    role: NativeChatMessage['role'],
+    block: Partial<NativeChatTextBlock>
+  ) => ({
+    id,
+    role,
+    timestamp: 1,
+    source: 'transcript' as const,
+    blocks: [{ type: 'text' as const, text: id, ...block }]
+  })
+  const rows: NativeChatMessage[] = [row('ask', 'user', {}), row('notice', 'system', notice)]
+  const turnKeys = rows.map(() => 'ask')
+  const base = mobileNativeChatFoldBase({
+    rows,
+    turnKeys,
+    receipts: null,
+    markerAnswers: undefined,
+    botAnswers: false
+  })
+  const sides = mobileNativeChatTurnLineSides({
+    turnBars: {
+      bars: mobileNativeChatTurnBars(rows, turnKeys),
+      quiet: null,
+      active: null,
+      activeTurnKey: null
+    },
+    completedByTurn: {
+      ask: { startedAt: 1, thinking: false, workedSeconds: 0, verdict: 'failure' }
+    },
+    fold: mobileNativeChatTurnFold(rows, turnKeys, base, new Set(['ask']), new Set()),
+    wouldFoldRows: base.wouldFoldRows,
+    expandedTurnKeys: new Set(),
+    rows,
+    foldRows: base.foldRows,
+    turnKeys,
+    undrawnRows: new Set(),
+    liveReasoningId: undefined
+  })
+  return [...sides].map(([index, side]) => `${side} ${rows[index]!.id}`)
+}
+
+it('draws a failed turn’s line above the card that asks for a CLI update', () => {
+  const failure = {
+    kind: 'modelUnavailable',
+    cliTooOld: { model: 'Opus 5.6', agent: 'claude', minVersion: '2.1.290' }
+  } as const
+  expect(failedTurnLine({ tone: 'error', failure })).toEqual(['below ask'])
+  expect(failedTurnLine({ tone: 'warning', presentation: 'antigravity-outdated' })).toEqual([
+    'below ask'
+  ])
+  // Orca's own copy, or one whose owner isn't known, draws no update card.
+  const unowned = { kind: 'modelUnavailable', cliTooOld: { model: 'Opus 5.6' } } as const
+  expect(failedTurnLine({ tone: 'error', failure: unowned })).toEqual(['below notice'])
+  // Any other failure keeps its line underneath.
+  expect(failedTurnLine({ tone: 'error', failure: { kind: 'providerUnavailable' } })).toEqual([
+    'below notice'
+  ])
+})

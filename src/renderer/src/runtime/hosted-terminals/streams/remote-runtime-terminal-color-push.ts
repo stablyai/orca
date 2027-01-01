@@ -1,10 +1,10 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { RuntimeHostStatusSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   terminalViewAttributesEqual,
   terminalViewColorQueryReplyColors,
   type TerminalViewAttributes
-} from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 

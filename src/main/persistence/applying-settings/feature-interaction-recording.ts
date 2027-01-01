@@ -1,14 +1,14 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   compareFeatureInteractionUsageBuckets,
   getFeatureInteractionUsageBucket
-} from '../../../shared/feature-education/interactions/feature-interaction-usage-buckets'
-import { getFeatureInteractionCategory } from '../../../shared/feature-education/interactions/feature-interaction-categories'
+} from '#shared/feature-education/interactions/feature-interaction-usage-buckets'
+import { getFeatureInteractionCategory } from '#shared/feature-education/interactions/feature-interaction-categories'
 import {
   normalizeFeatureInteractions,
   normalizeFeatureInteractionTelemetryBuckets
-} from '../../../shared/feature-education/interactions/feature-interactions'
-import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
+} from '#shared/feature-education/interactions/feature-interactions'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import { track } from '../../telemetry/client'
 import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
 

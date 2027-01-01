@@ -1,4 +1,4 @@
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures

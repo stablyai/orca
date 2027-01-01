@@ -23,7 +23,7 @@ import {
   fileExtensionIncludes,
   normalizeRootSearchInclude,
   singleIncludeFolderSegments,
-  withUnicodeSpellings
+  unicodeSearchSpellings
 } from '#shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
@@ -60,7 +60,7 @@ async function realIncludeFolders(
   const fsRoot = windowsFsPath(rootPath)
   const realRoot = await realpath(fsRoot)
   const targets: string[] = []
-  for (const path of withUnicodeSpellings([segments.join('/')])) {
+  for (const path of unicodeSearchSpellings(segments.join('/'), 'folder')) {
     if ((await realFolderUnderRoot(fsRoot, realRoot, path.split('/'))) === 'real') {
       targets.push(`./${path}`)
       if (!allSpellings) {

@@ -18,7 +18,7 @@ import {
   messageFixture,
   target
 } from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { savedTurnTiming } from '../threads/codex-kept-turn-seeding'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 

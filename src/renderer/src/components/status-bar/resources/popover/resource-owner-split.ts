@@ -1,12 +1,9 @@
-import type {
-  MemorySnapshot,
-  WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
-import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import { isProgramStatusRow } from '../../../../../../shared/program-status/program-status-row'
+import type { MemorySnapshot, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
 import { useAppStore } from '../../../../store/index'
-import { makePaneKey, parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { toWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 
 export type ResourceOwnerUsage = { memory: number }
 

@@ -1,6 +1,6 @@
-import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-confirmation'
-import type { HostedReviewLookupOutcome } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '#shared/source-control/hosted-review/hosted-review-create-confirmation'
+import type { HostedReviewLookupOutcome } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { isPositiveHostedReviewNumber } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 type ReviewLookupNumberLike = number | null | undefined
 

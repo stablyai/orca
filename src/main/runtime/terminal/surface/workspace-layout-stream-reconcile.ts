@@ -2,10 +2,10 @@
 
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as PaneStartStatuses from './pane-start-statuses'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { isLayoutCacheOracleError } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   RemoteLayoutSubscriptionPool,
   type LayoutStreamSubscription

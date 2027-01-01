@@ -1,4 +1,4 @@
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { RuntimeNotifierWindowChannel as WinCh } from '#shared/backend/backend-window-relay-channels'
 import { randomUUID } from 'node:crypto'
 
@@ -6,7 +6,7 @@ import type {
   AgentLaunchTabPublished,
   AgentLaunchTabPublishReply,
   AgentLaunchTabPublishRequest
-} from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
+} from '#shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import type {

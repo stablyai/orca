@@ -5,11 +5,11 @@ import {
 import {
   TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
   TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
-} from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
-} from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+} from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
 import { terminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'

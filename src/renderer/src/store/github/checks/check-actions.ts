@@ -8,7 +8,7 @@ import type {
 } from '../../../../../shared/github/checks/check-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
-import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/check-run-details-log-normalization'
+import { normalizeCheckRunDetails } from '@/lib/source-control/checks/check-run-details-normalization'
 import { syncPRChecksStatus } from './github-checks'
 import { checkRunDetailsReadError } from './check-run-details-read-error'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
@@ -285,7 +285,7 @@ export const createCheckActions = (
                 ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
             )
-      return normalizeCheckRunDetailsLogTails(rawDetails)
+      return normalizeCheckRunDetails(rawDetails)
     } catch (error) {
       throw checkRunDetailsReadError(error)
     }

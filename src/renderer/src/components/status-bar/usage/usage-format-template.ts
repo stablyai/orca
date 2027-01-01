@@ -48,7 +48,7 @@ export type UsageFormatValueOptions = {
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
-  locale?: string
+  locale: string
 }
 
 function pickAntigravityWindow(
@@ -158,6 +158,8 @@ export function buildUsageFormatValues(
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
-  values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
+  values.balance = p.prepaidBalance
+    ? formatPrepaidBalanceSummary(p.prepaidBalance, options.locale)
+    : ''
   return values
 }

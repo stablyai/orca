@@ -5,12 +5,9 @@
 // missing, a bounded number of times per link, so a teammate is never left without their Home. A Home
 // restored before its share or agent list arrived moves to its live share's host once they do.
 import type { AppState } from '@/store/types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { parsePersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {

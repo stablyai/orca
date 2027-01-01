@@ -6,7 +6,7 @@ import {
   botHomeOfSession,
   sameBotHome,
   type BotHomeOf
-} from '../../../../../../shared/bots/chats/bot-home-of'
+} from '#shared/bots/chats/bot-home-of'
 import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'

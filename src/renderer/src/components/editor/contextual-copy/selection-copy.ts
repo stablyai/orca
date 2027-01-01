@@ -1,5 +1,5 @@
 import type { IRange } from 'monaco-editor'
-import { fencedCode } from '../../../../../shared/markdown/fenced-code'
+import { fencedCode } from '#shared/markdown/fenced-code'
 
 type FormatCopiedSelectionArgs = {
   relativePath: string

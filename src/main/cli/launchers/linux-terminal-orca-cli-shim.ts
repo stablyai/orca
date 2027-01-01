@@ -5,7 +5,7 @@ import {
   PACKAGE_TYPE_MARKER_MAX_BYTES,
   readPayloadMarker,
   resolveAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+} from '../appimage/appimage-runtime-identity'
 import {
   getAppImageCacheRootPath,
   isAppImageInstalledLauncherCurrent

@@ -5,7 +5,7 @@ import {
 } from './terminal-process-inspection'
 
 /** Owning-host verdicts: see docs/agents-md-refs/ssh-execution-boundary.md. */
-export type PtyRunningWorkVerdict = 'live' | 'unverifiable' | 'exited'
+type PtyRunningWorkVerdict = 'live' | 'unverifiable' | 'exited'
 
 export type PtyRunningWorkProbe = {
   ptyId: string

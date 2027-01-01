@@ -28,7 +28,7 @@ export function callBots<Method extends BotMethod>(
 }
 
 /** The bot, with what its host's Orca Cloud takes. */
-export type HostBot = Bot &
+type HostBot = Bot &
   Pick<
     BotConnectors,
     | 'webhooks'

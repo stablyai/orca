@@ -3,8 +3,8 @@ import {
   agentSenderPublicationPatch as patchAgentSenderPublications,
   deliveredAgentSenderRevision,
   type AgentSenderPublications
-} from '../../../../../shared/orchestration/mailbox/agent-sender-publication-patch'
-import type { AgentSenderPublication } from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-publication-patch'
+import type { AgentSenderPublication } from '#shared/orchestration/mailbox/agent-sender-associations'
 
 export { deliveredAgentSenderRevision, type AgentSenderPublications }
 type State = Partial<Pick<AppState, 'agentSenderPublicationsByHost'>>

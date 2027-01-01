@@ -13,6 +13,7 @@ import {
   LOG_HEADER_BYTES
 } from './terminal-history-log'
 import {
+  clearTerminalHistoryEnd,
   newTerminalHistoryMeta,
   readTerminalHistoryMetaFromDirAsync,
   updateTerminalHistoryProbedCwd,
@@ -54,6 +55,17 @@ export type KeptOutput = {
   followsLog: boolean
 }
 
+async function fileSize(path: string): Promise<number | null> {
+  try {
+    return (await fsPromises.stat(path)).size
+  } catch (error) {
+    if (isFileMissing(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 async function isMissing(path: string): Promise<boolean> {
   return isFileMissing(await fsPromises.access(path).catch((error: unknown) => error))
 }
@@ -65,6 +77,8 @@ export class TerminalHistorySessionWriter {
   private logBytes: number | null
   private logStateLoad: Promise<void> | null = null
   private lastRecordedCwd: string | null = null
+  /** The wake could not read the metadata, which still calls the terminal ended. */
+  endUncleared = false
   private kept: KeptOutput | null = null
   private outputUnsaved = false
   private logTorn = false
@@ -88,6 +102,15 @@ export class TerminalHistorySessionWriter {
     return this.damaged !== null
   }
 
+  /** Something else shortened the log, maybe between two entries, where a reader cannot tell. */
+  async isLogCut(): Promise<boolean> {
+    if (!this.logBytes) {
+      return false
+    }
+    const size = await fileSize(this.logPath).catch(() => this.logBytes)
+    return (size ?? 0) < this.logBytes
+  }
+
   get hasUnsavedOutput(): boolean {
     return this.outputUnsaved
   }
@@ -106,6 +129,14 @@ export class TerminalHistorySessionWriter {
 
   confirmSaved(): void {
     this.outputUnsaved = this.kept !== null
+  }
+
+  /** Only once, after a save that worked: until then a crash would lose the terminal's text. */
+  async clearEnd(): Promise<void> {
+    if (this.endUncleared) {
+      this.endUncleared = false
+      await clearTerminalHistoryEnd(this.dir).catch(() => {})
+    }
   }
 
   async appendIncrements(
@@ -164,6 +195,7 @@ export class TerminalHistorySessionWriter {
     if (!(await (this.outputUnsaved ? write() : retryWindowsFileOperationAsync(write)))) {
       return 'needs-checkpoint'
     }
+    await this.clearEnd()
     return (this.logBytes ?? 0) > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
   }
 
@@ -174,7 +206,12 @@ export class TerminalHistorySessionWriter {
         mode: PRIVATE_FILE_MODE
       })
       this.logBytes = LOG_HEADER_BYTES
-    } else if (this.logTorn && !(await this.cutTornLog(this.logBytes ?? 0))) {
+    } else if (this.logTorn) {
+      if (!(await this.cutTornLog(this.logBytes ?? 0))) {
+        return false
+      }
+    } else if ((await fileSize(this.logPath)) !== this.logBytes) {
+      // Output added behind a cut entry could not be read back.
       return false
     }
     this.logTorn = true

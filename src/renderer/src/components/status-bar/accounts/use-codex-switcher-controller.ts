@@ -38,7 +38,6 @@ import {
 } from './status-bar-codex-accounts'
 import { signInCodexAccount } from './codex-sign-in-action'
 import { useCodexResetAction } from './use-codex-reset-action'
-import { canOfferReset } from '../usage/usage-row-actions'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { appStoreActions } from '@/store/actions'
 
@@ -47,8 +46,7 @@ const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsStat
 export function useCodexSwitcherController(
   codex: ProviderRateLimits,
   ownerUsage: OwnerUsageRateLimits,
-  owner: AccountOwner,
-  checkHostSupport = false
+  owner: AccountOwner
 ) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -260,16 +258,10 @@ export function useCodexSwitcherController(
     codexTarget.runtime !== 'wsl' &&
     isOfferOfSlot(codex, getCodexStatusSelection(accountState, requestedTarget))
   const resetReading = isHostResetEligible ? codex : { ...codex, rateLimitResetCredits: null }
-  const mayOfferRowReset =
-    checkHostSupport &&
-    canOfferReset(resetReading, {
-      canRedeemReset: isHostResetEligible && (codex.rateLimitResetCredits?.availableCount ?? 0) > 0
-    })
   const reset = useCodexResetAction(
     resetReading,
     activeRuntimeEnvironmentId,
     hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    open || mayOfferRowReset,
     isHostResetEligible
   )
 

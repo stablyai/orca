@@ -9,7 +9,7 @@ export const BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY = 'expect-url-v1' as cons
 // Older client hosts check expectUrl only before mouseClick's press, not before its release.
 export const BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY =
   'mouse-click-expect-url-v1' as const
-export const BROWSER_CLIENT_AUTOMATION_PARAMS_MAX_BYTES = 256 * 1024
+const BROWSER_CLIENT_AUTOMATION_PARAMS_MAX_BYTES = 256 * 1024
 // Why: sized to a host's 1 MiB inbound frame, which sealing inflates by 4/3.
 export const BROWSER_CLIENT_AUTOMATION_RESULT_MAX_BYTES = 768 * 1024
 // Larger results travel ahead of their settlement in chunks; base64 keeps each chunk inside one frame.
@@ -19,7 +19,7 @@ export const BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD =
   'browser.clientHost.commandResultChunk' as const
 const BROWSER_CLIENT_AUTOMATION_ERROR_MESSAGE_MAX_LENGTH = 4096
 
-export const BROWSER_CLIENT_AUTOMATION_METHODS = [
+const BROWSER_CLIENT_AUTOMATION_METHODS = [
   'browser.snapshot',
   'browser.click',
   'browser.goto',

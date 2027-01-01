@@ -42,7 +42,14 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
       translate(
         'auto.components.settings.GeneralPane.confirm_running_work_close',
         'Confirm before closing active chats or terminals'
-      )
+      ),
+      [
+        'auto.components.settings.terminal.search.1b00063795',
+        'Ask before closing running terminals'
+      ],
+      ['auto.components.settings.terminal.search.process', 'process'],
+      ['auto.components.settings.terminal.search.prompt', 'prompt'],
+      ['auto.components.settings.terminal.search.stop', 'stop']
     ])
   },
   workspace: {

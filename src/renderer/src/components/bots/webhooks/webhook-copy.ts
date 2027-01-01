@@ -2,22 +2,22 @@
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { botResultsPlace } from '../../../../../shared/automation-bot-target'
+import { botResultsPlace } from '#shared/automation-bot-target'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import type { WebhookAdapterId } from '../../../../../shared/connector-webhook-contract'
-import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
-import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
+import type { WebhookAdapterId } from '#shared/connector-webhook-contract'
+import type { AutomationBotResultsTo } from '#shared/automations/automation-definition'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import type { WebhookErrorCode } from './webhook-host-client'
 import { readOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
   webhookHostReady,
   webhookStatusFact,
   type WebhookStatusFact
-} from '../../../../../shared/bots/connectors/webhook-card-view'
+} from '#shared/bots/connectors/webhook-card-view'
 
 /** "results to Chat": where the automation sends its results, never assumed. */
 export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {

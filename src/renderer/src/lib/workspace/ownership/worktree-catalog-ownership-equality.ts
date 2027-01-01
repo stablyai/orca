@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type {
   WorktreeOperationOwnerRecord,

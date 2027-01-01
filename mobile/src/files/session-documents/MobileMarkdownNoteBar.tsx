@@ -6,7 +6,7 @@ import { sheetPrimaryButtonStylesSheet } from '../../components/sheets/SheetPrim
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-export type MobileMarkdownNoteBarAction = {
+type MobileMarkdownNoteBarAction = {
   label: string
   onPress: () => void
   disabled?: boolean

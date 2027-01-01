@@ -3,12 +3,12 @@ import {
   continueNativeChatToolRunClause,
   nativeChatToolRunSentence as sharedRunSentence,
   type NativeChatToolRunSentenceWords
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
-import type { NativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
+} from '#shared/native-chat/tools/native-chat-tool-run-sentence'
+import type { NativeChatToolCategory } from '#shared/native-chat/tools/native-chat-tool-icon'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
 import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'

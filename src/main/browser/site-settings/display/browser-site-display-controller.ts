@@ -11,14 +11,14 @@ import {
   type BrowserPageSiteDisplay,
   type BrowserSiteColorScheme,
   type BrowserSiteDisplay
-} from '../../../../shared/browser/site-settings/browser-site-display'
+} from '#shared/browser/site-settings/browser-site-display'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
   nextBrowserPageZoomLevel,
   normalizeBrowserPageZoomLevel,
   type BrowserPageZoomDirection
-} from '../../../../shared/browser/site-settings/browser-page-zoom'
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
+} from '#shared/browser/site-settings/browser-page-zoom'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 
 type TrackedGuest = {
   guest: Electron.WebContents

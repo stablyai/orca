@@ -4,7 +4,7 @@ import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import React, { useMemo, useCallback } from 'react'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import {
   writeLinearBoardIssueDragData,
   readLinearBoardIssueDragData
@@ -15,12 +15,12 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import type { LinearDisplayProperty } from '../../../../../../shared/linear/issue-view-resume-state'
+import type { LinearDisplayProperty } from '#shared/linear/issue-view-resume-state'
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 import type { LinearGroupSection } from './task-page-linear-issue-grouping'
 
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
+import type { LinearWorkflowState } from '#shared/linear/workspace-types'
 
 export function useTaskPageLinearBoard(
   groups: Pick<

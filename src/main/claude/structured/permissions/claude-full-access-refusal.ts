@@ -6,7 +6,7 @@ import type {
   ClaudeFullAccessRefusalReason,
   ClaudeSession
 } from '../claude-structured-session-state'
-import { asPlainRecord } from '../../../../shared/validation/plain-record'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeBypassFacts = Partial<
   Pick<

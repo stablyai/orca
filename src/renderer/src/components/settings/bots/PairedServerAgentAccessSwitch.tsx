@@ -1,14 +1,37 @@
 import { Info, Laptop, Server } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SETTINGS_GROUP_BLOCK_CLASS, SettingsGroupInsetList } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { hostPlatformDisplayName } from '../../../../../shared/execution-host/host-platform-label'
-import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { hostPlatformDisplayName } from '#shared/execution-host/host-platform-label'
+import type { PairedServerListItem } from '#shared/rpc-contract/paired-server-asks-params'
 
 const DESKTOP_PLATFORMS = new Set(['darwin', 'win32'])
+
+async function reviewUpdates(event: React.MouseEvent<HTMLButtonElement>): Promise<void> {
+  const trigger = event.currentTarget
+  const dialog = await import('../runtime-environments/updates/RemoteServerUpdateDialog')
+  dialog.openRemoteServerUpdateDialog(() => trigger)
+}
+
+export function ServerUpdateLink({ children }: { children: string }): React.JSX.Element {
+  return (
+    <Button
+      type="button"
+      variant="link-underlined"
+      size="inlineInherit"
+      aria-haspopup="dialog"
+      className="min-h-6 max-w-full text-left whitespace-normal wrap-anywhere"
+      onClick={reviewUpdates}
+    >
+      {children}
+    </Button>
+  )
+}
 
 /** One paired server's switch: whether its agents may message the bots on a computer. The one
  *  owner of this switch, in that computer's group in Settings › Bots. */
@@ -18,6 +41,7 @@ export function PairedServerAgentAccessSwitch({
   checked,
   onCheckedChange,
   unsupported = false,
+  canReview,
   sharedAgentName
 }: {
   serverName: string
@@ -28,20 +52,26 @@ export function PairedServerAgentAccessSwitch({
   /** The server's Orca can't send these messages: the switch can't turn on until its update, but a
    *  saved allowance still shows on and can be turned off. */
   unsupported?: boolean
+  canReview?: boolean
   /** A shared agent's host: the agent, named in place of the platform. */
   sharedAgentName?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const server = serverName.trim() || t('settings.pairedServerAccess.thisServer', 'this server')
+  const text = unsupported
+    ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', { server })
+    : null
+  const update = text && canReview ? <ServerUpdateLink>{text}</ServerUpdateLink> : text
   const Icon = platform && DESKTOP_PLATFORMS.has(platform) ? Laptop : Server
   return (
     <SettingsInsetRow
       className="text-sm"
       icon={<Icon />}
       title={server}
+      wrapDetail={unsupported && canReview}
       detail={
         unsupported
-          ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', { server })
+          ? update
           : sharedAgentName
             ? t('settings.pairedServerAccess.sharedAgent', '{{agent}} (shared)', {
                 agent: sharedAgentName
@@ -68,9 +98,11 @@ export function PairedServerAgentAccessSwitch({
  *  is paired to none. */
 export function PairedServerAgentAccessSection({
   servers,
+  updateHosts,
   onChange
 }: {
   servers: readonly PairedServerListItem[]
+  updateHosts?: ReadonlySet<string>
   onChange: (server: PairedServerListItem, allowed: boolean) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -113,6 +145,10 @@ export function PairedServerAgentAccessSection({
             platform={server.platform}
             checked={server.access === 'allowed'}
             unsupported={server.supported === false}
+            canReview={
+              server.sharedAgentName === undefined &&
+              updateHosts?.has(toRuntimeExecutionHostId(server.environmentId))
+            }
             sharedAgentName={server.sharedAgentName}
             onCheckedChange={(allowed) => onChange(server, allowed)}
           />

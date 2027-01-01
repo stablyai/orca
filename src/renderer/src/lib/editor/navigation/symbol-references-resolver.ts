@@ -1,7 +1,4 @@
-import type {
-  SearchOptions,
-  SearchResult
-} from '../../../../../shared/file-search/code-search-types'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import {
   buildRipgrepExcludePattern,
   mapWithBoundedConcurrency,

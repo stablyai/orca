@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NativeChatTurnActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
+import type { NativeChatTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
 
 /** Names the servers without blaming one: the agent does not say which it waits on. */
 export function useNativeChatStartingActivity(

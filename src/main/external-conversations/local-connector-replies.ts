@@ -152,6 +152,11 @@ const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => s
   plugin: (id) => (PLUGIN_CHAT_APPS_ENABLED ? `plugin:${pluginAccountOfConversation(id)}` : null)
 }
 
+/** Led by the turn's start: the same row across restarts, and before the turn's final report. */
+export const localReplyDeliveryId = (
+  reply: Pick<LocalReply, 'paneKey' | 'replyId' | 'turnId'>
+): string => reportDeliveryId(reply.turnId, reply.paneKey, reply.replyId)
+
 // Replies being written, by pane and reply id.
 const queueing = new Map<string, Promise<void>>()
 
@@ -198,8 +203,7 @@ export async function queueLocalReply(
   }
   const run = enqueueLocalFilledReply(journal, {
     account,
-    // Led by the turn's start: the same row across restarts, and before the turn's final report.
-    deliveryId: reportDeliveryId(turnId, paneKey, replyId),
+    deliveryId: localReplyDeliveryId({ paneKey, replyId, turnId }),
     conversation: key,
     sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
     prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),

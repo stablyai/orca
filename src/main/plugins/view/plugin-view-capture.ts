@@ -1,5 +1,5 @@
 import type { NativeImage, WebContents } from 'electron'
-import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
+import type { PluginViewDrawnPanel } from '#shared/plugins/view/plugin-view-protocol'
 import { sleep } from '#shared/timers/sleep'
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.

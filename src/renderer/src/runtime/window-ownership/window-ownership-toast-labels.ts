@@ -3,17 +3,17 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
   OwnershipMoveFailedNotice
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 function resolveWorkspaceKeyLabel(
   workspaceKey: string,

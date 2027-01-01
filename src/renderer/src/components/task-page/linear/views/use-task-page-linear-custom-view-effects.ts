@@ -10,12 +10,9 @@ import {
 import { useEffect, useEffectEvent } from 'react'
 
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
-import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
-import type {
-  LinearCustomViewSummary,
-  LinearCustomViewModel
-} from '../../../../../../shared/linear/project-types'
-import { clampLinearIssueListLimit } from '../../../../../../shared/linear/issue-read-limits'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
+import type { LinearCustomViewSummary, LinearCustomViewModel } from '#shared/linear/project-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 export function useTaskPageLinearCustomViewEffects(
   groups: Pick<
     TaskPageGroups,

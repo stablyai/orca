@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { normalizeExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
@@ -22,10 +21,7 @@ export async function findProjectSetups(
   if (byId.length > 0) {
     return byId
   }
-  const projects = await listProjectsUnlessUnsupported(client)
-  if (projects === null) {
-    return legacyNameMatchedSetups(setups, projectSelector)
-  }
+  const { projects } = (await client.call('project.list')).result
   // An exact id must not fall through to another project whose name equals it.
   if (projects.some((project) => project.id === projectSelector)) {
     return []
@@ -70,38 +66,4 @@ function assertProjectNameUnambiguous(named: readonly Project[], projectSelector
       nextSteps: named.map((project) => `Use --project ${project.id} for ${project.displayName}.`)
     }
   )
-}
-
-// Older servers expose only setup display names, which name repos rather than projects.
-function legacyNameMatchedSetups(
-  setups: readonly ProjectHostSetup[],
-  projectSelector: string
-): ProjectHostSetup[] {
-  const matched = setups.filter((candidate) => matchesName(candidate.displayName, projectSelector))
-  const projectIds = [...new Set(matched.map((candidate) => candidate.projectId))]
-  // Repo folder names can collide across projects; never guess between them.
-  if (projectIds.length <= 1) {
-    return matched
-  }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    `Ambiguous --project ${projectSelector}: ${projectIds.length} projects have a setup named that. Use the project id.`,
-    {
-      knownProjects: projectIds.map((id) => ({ id })),
-      nextSteps: projectIds.map((id) => `Use --project ${id}.`)
-    }
-  )
-}
-
-/** Null when the server has no project.list at all, as opposed to no matching project. */
-async function listProjectsUnlessUnsupported(client: RuntimeClient): Promise<Project[] | null> {
-  try {
-    return (await client.call('project.list')).result.projects
-  } catch (error) {
-    // Only a version gap permits the weaker name match; propagate network and permission failures.
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_68)) {
-      return null
-    }
-    throw error
-  }
 }

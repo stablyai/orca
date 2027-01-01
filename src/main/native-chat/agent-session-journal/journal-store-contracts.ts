@@ -85,6 +85,7 @@ export type AgentSessionJournalOptions = {
   recover?: { fence: number }
   /** The last run's writer is still running (kept by the terminal host), so its live work is too. */
   keptWriter?: true
+  locked?: true
   onRecoveryFailure?: (failure: JournalOpenRecoveryResult['failures'][number]) => void
   /** Saves a person's Stop of limited work in the same commit as the rows that reveal it. */
   withdrawStoppedCut?: (cut: UsageLimitContinueIdentity) => JournalOperationReceipt | undefined

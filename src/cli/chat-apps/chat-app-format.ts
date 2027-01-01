@@ -4,7 +4,7 @@ import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fenc
 import { formatFileSize } from '../../shared/text/format-bytes'
 
 export type RefView = { ref: string; label: string }
-export type MessageFile = { id: string; name: string; type?: string; size?: number }
+type MessageFile = { id: string; name: string; type?: string; size?: number }
 
 export type ActionResult = {
   target?: RefView

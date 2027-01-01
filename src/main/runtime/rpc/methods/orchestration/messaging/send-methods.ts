@@ -160,7 +160,10 @@ export const ORCHESTRATION_SEND_METHODS = [
         ? undefined
         : joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
       const joinWorker = joining && (await joining)
-      if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
+      // Resolve bare mailboxes after the room turn lookup, so no chat can move before storage.
+      const bare = !isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')
+      const binding = bare ? await prepareGroupMailBinding(runtime, orchestrationCaller) : undefined
+      if (bare) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
           db,
@@ -270,7 +273,10 @@ export const ORCHESTRATION_SEND_METHODS = [
         const fed = Boolean(federatedTarget)
         // A Dispatch's worker reply already roots through that Dispatch.
         const groupMailCaller = addressedDispatchId ? undefined : orchestrationCaller
-        const bindGroupMail = await prepareGroupMailBinding(runtime, groupMailCaller)
+        const bindGroupMail =
+          binding && !addressedDispatchId
+            ? binding
+            : await prepareGroupMailBinding(runtime, groupMailCaller)
         const admit = admitPointToPointDelivery(context, to, params, fed, addressedDispatchId)
         const takenByWaiter = admit instanceof Promise ? await admit : admit
         if (admit instanceof Promise && addressedDispatchId) {

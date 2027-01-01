@@ -1,5 +1,5 @@
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import { nativeChatPickerItemAcceptedSchema } from '../../shared/telemetry/schemas/telemetry-native-feature-event-schemas'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { nativeChatPickerItemAcceptedSchema } from '#shared/telemetry/schemas/telemetry-native-feature-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import { isBeforeSharingResumed } from './consent'
 

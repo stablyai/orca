@@ -2,7 +2,7 @@ import type { ProfileStateDomainReplacement } from '../../loading-store/profile-
 import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
 import { isProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateWriterInitialization = {
   databasePath: string

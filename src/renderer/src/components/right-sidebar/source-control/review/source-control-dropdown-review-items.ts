@@ -2,15 +2,15 @@
 
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
 import { canClickBlockedCreateReviewReason } from './source-control-create-review-blocked-action'
 import { hostedReviewSignInHint } from '../../hosted-review/provider-actions/hosted-review-sign-in-copy'
-import type { DropdownItem } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
-import type { DropdownActionContext } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-action-context'
+import type { DropdownItem } from '#shared/source-control/dropdown/source-control-dropdown-item-types'
+import type { DropdownActionContext } from '#shared/source-control/dropdown/source-control-dropdown-action-context'
 
 export type HostedReviewDropdownItems = {
   createPR: DropdownItem

@@ -6,11 +6,11 @@ import type {
   TerminalPaneResumeOutcome,
   TerminalPaneStart
 } from '@/store/terminals/terminal-state'
-import { paneKeyOf } from '../../../../../shared/workspace-layout/workspace-layout-model'
+import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
 import type {
   PublishedPane,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 type PaneStarts = AppState['terminalPaneStartsByPaneKey']
 type ShownByKey = Map<string, ReadonlySet<string>>

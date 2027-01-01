@@ -1,11 +1,11 @@
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { artifactName, artifactTypeLabel } from './artifact-display-labels'
 import type { Translate } from '../../i18n/use-translate'
 

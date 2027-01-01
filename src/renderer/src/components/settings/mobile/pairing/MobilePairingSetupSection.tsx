@@ -10,8 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NetworkInterfacePicker } from '../../../mobile/NetworkInterfacePicker'
 import { MobilePairingLocalPathSwitch } from '../../../mobile/MobilePairingLocalPathSwitch'
 import { useMobilePairingRelayLocalPath } from '../../../mobile/use-mobile-pairing-relay-local-path'
-import type { PairingNetworkInterface } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
-import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 
 type MobilePairingSetupSectionProps = {
   connectionMode: MobilePairingConnectionMode

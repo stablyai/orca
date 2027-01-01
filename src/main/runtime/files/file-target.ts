@@ -2,8 +2,8 @@ import {
   joinWorktreeRelativePath,
   normalizeRuntimeRelativePath
 } from '../../filesystem/runtime-relative-paths'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import {
   ExecutionHostNotDispatchableError,
   resolveFilesystemRouteForHost

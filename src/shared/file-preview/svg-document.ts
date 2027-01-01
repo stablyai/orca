@@ -1,7 +1,7 @@
 import { readStartTagAttributes } from '../text/html-start-tag-attributes'
 import { htmlStartTagEnd } from '../text/html-start-tag-end'
 
-export type SvgIntrinsicSize = { width: number; height: number }
+type SvgIntrinsicSize = { width: number; height: number }
 
 // CSS absolute units in px; percentages and font-relative units have no size outside a page.
 const ABSOLUTE_UNIT_PX: Record<string, number> = {

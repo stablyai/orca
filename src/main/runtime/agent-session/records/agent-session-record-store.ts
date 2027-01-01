@@ -79,6 +79,8 @@ export class AgentSessionRecordStore {
       transactions,
       loadedLocalFolderWorkspaceIds
     )
+    journalDatabase.conversions.lockedForMove = (id) =>
+      !!this.state.unreadableRecords.get(id)?.conversation?.chatMove
     this.chatReads = new AgentSessionJournalChatReads(journalDatabase)
     this.forgets = new AgentSessionRecordForgets(
       transactions,

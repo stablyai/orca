@@ -1,11 +1,11 @@
-import { buildAgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
+import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import {
   planAgentCliArgsSuffix,
   resolveStartupShell,
   type AgentStartupShell
-} from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 
 /** Validate user-fixable agent/arguments/input; the host’s agent.launch owns prompt delivery, never predictions here. */

@@ -6,10 +6,10 @@ import {
   resolveOrcaManagedCodexHomePath
 } from '../../codex/configuration/homes/codex-home-paths'
 import { isAbsolute, normalize } from 'node:path'
-import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { UsageReadingAccount } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export type LiveUsageProvider = 'claude' | 'codex'
 export type LiveUsageAccountResolver = (

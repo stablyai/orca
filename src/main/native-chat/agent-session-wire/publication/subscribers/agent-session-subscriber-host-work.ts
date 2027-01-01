@@ -1,4 +1,4 @@
-import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import type { Subscriber } from './agent-session-subscribe-input'
 
 type BatchEvent = Extract<AgentSessionSubscribeEvent, { type: 'batch' }>

@@ -4,8 +4,8 @@ import {
   nextBrowserPageZoomLevel,
   type BrowserPageZoomCommand,
   type BrowserPageZoomDirection
-} from '../../../../../shared/browser/site-settings/browser-page-zoom'
-import { zoomLevelToPercent } from '../../../../../shared/app-lifecycle/windows/ui-zoom-level'
+} from '#shared/browser/site-settings/browser-page-zoom'
+import { zoomLevelToPercent } from '#shared/app-lifecycle/windows/ui-zoom-level'
 import { addBrowserPageZoomEventListener } from '../host-guest/viewport/browser-page-zoom'
 import { resetBrowserPinchZoom } from '../host-guest/viewport/browser-pinch-zoom'
 import type { BrowserPageFeedbackBadgeHandle } from '../assemble-chrome/feedback/browser-page-feedback-badge'

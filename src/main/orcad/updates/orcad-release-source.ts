@@ -1,9 +1,9 @@
 import {
   isPrereleaseAppVersion,
   isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
-import { readFetchResponseBytesWithinLimit } from '../../../shared/network/fetch-response-body'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+} from '#shared/app-lifecycle/identity/app-version'
+import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
+import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../updater/releases/github-release-storage-hosts'
 
 export const ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'ORCA_TEST_ORCAD_UPDATE_RELEASE_BASE_URL'

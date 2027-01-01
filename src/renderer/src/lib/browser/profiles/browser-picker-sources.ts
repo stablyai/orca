@@ -1,5 +1,5 @@
 import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract'
-import { browserPickerSources } from '../../../../../shared/browser/import/firefox-profile-labels'
+import { browserPickerSources } from '#shared/browser/import/firefox-profile-labels'
 
 type PickerSources = BrowserSlice['detectedBrowsers']
 

@@ -89,7 +89,7 @@ export function shownStructuredAgentSessionAsyncQuestions(
 }
 
 /** Skip hides the skipped row's questions and every earlier one; a row not among them hides none. */
-export function asyncQuestionsAfterSkip<T extends { sourceRowId: string }>(
+function asyncQuestionsAfterSkip<T extends { sourceRowId: string }>(
   contributors: readonly T[],
   skippedThrough: string | undefined
 ): readonly T[] {

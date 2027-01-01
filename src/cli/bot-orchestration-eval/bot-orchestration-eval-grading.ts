@@ -52,7 +52,7 @@ function deliveredSends(turn: EvalTurnOutcome) {
 
 /** Checks every turn gets: a reply, no worker in the bot's home, no refused start, no blocking wait,
  *  no workspace removed. */
-export const everyTurn: TurnCheck = (turn) => {
+const everyTurn: TurnCheck = (turn) => {
   const failures: EvalFailure[] = []
   if (!turn.reply.trim()) {
     failures.push('no reply')

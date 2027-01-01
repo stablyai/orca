@@ -81,6 +81,15 @@ export const PullRequestCheckDetails = lazyZodSchema(() =>
   })
 )
 
+export const RerunPullRequestCheck = lazyZodSchema(() =>
+  RepoSelector.extend({
+    checkRunId: z.number().int().positive().optional(),
+    workflowRunId: z.number().int().positive().optional(),
+    url: z.string().max(4096).nullable().optional(),
+    prRepo: SlugRepo.nullable().optional()
+  })
+)
+
 export const RerunPullRequestChecks = lazyZodSchema(() =>
   PullRequest.extend({
     headSha: OptionalString,

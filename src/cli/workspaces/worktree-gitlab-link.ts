@@ -2,7 +2,7 @@ import { parseGitLabIssueOrMRLink } from '../../shared/new-workspace/gitlab-link
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeLinkFlagValue } from './worktree-link-flag-value'
 
-export type GitLabLinkKind = 'issue' | 'mr'
+type GitLabLinkKind = 'issue' | 'mr'
 
 const FLAG_BY_KIND: Record<GitLabLinkKind, string> = {
   issue: 'gitlab-issue',

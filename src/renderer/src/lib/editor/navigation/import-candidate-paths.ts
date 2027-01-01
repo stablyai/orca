@@ -142,6 +142,10 @@ export function normalizePosixUnderRoot(
   return options?.allowRoot ? '' : null
 }
 
+export function buildEcmascriptIndexCandidates(directory: string): string[] {
+  return ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${directory}${suffix}`.replace(/^\//, ''))
+}
+
 /** Expands a normalized worktree-relative base path into ordered TS/JS candidate file paths. */
 export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[] {
   const suffixMatch = /\.(mjs|cjs|jsx|js)$/i.exec(resolvedBase)
@@ -185,9 +189,7 @@ export function buildRelativeImportCandidates(
 
   if (family === 'ecmascript' && DIRECTORY_SPECIFIER.test(specifier)) {
     const directory = resolvePosixRelativeSpecifier(currentDirParts, specifier, { allowRoot: true })
-    return directory === null
-      ? []
-      : ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${directory}${suffix}`.replace(/^\//, ''))
+    return directory === null ? [] : buildEcmascriptIndexCandidates(directory)
   }
 
   const resolvedBase =

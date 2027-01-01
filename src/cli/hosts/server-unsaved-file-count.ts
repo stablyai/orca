@@ -3,7 +3,7 @@ import type { EnvironmentRemoveResult } from '../runtime/pairing/environments'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
-export type ServerUnsavedFileCount = number | 'not-running' | 'unknown'
+type ServerUnsavedFileCount = number | 'not-running' | 'unknown'
 
 /** Only the running Orca knows them; not knowing never blocks the removal. */
 export async function countServerUnsavedFiles(

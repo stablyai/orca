@@ -1,11 +1,8 @@
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import {
-  getRepoExecutionHostId,
-  isLocalExecutionHost
-} from '../../../../../../shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { getRepoExecutionHostId, isLocalExecutionHost } from '#shared/execution-host/execution-host'
 import { onWindowActiveChange, readWindowActive } from '@/lib/window-activity/use-window-active'
-import { reviewRefreshIntervalMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
-import type { PRAutoRefreshCadence } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { reviewRefreshIntervalMs } from '#shared/source-control/hosted-review/review-refresh-policy'
+import type { PRAutoRefreshCadence } from '#shared/source-control/hosted-review/review-refresh-policy'
 import { hostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence'
 import { getPRRefreshOwnerRuntimeEnvironmentId } from '@/store/github/repositories/repository-routing'
 import type { VisibleHostedReviewRefreshTarget } from './visible-hosted-review-refresh-scheduler'

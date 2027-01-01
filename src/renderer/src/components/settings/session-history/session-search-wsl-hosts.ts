@@ -3,8 +3,8 @@
  * remote-server catalog leaves them out and probes what it lists. Their rows read the host's
  * live WSL status instead, so Settings never dials, and never boots, a stopped distro.
  */
-import type { RuntimeHostConnectionState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { Translate } from '@/i18n/use-translate'
 
 export type WslHostSessionSearchConnection = {

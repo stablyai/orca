@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { composioAppsRead } from '../../session/native-chat/transcript/bot-cards/mobile-composio-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
-export type ComposioCatalog = {
+type ComposioCatalog = {
   apps: { slug: string; name: string }[]
   loading: boolean
   failed: boolean

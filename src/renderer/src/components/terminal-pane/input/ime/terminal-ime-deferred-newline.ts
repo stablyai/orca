@@ -1,5 +1,5 @@
 import { isEnterOrUnknownCode } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
+import type { KeybindingPlatform } from '#shared/keybindings/types'
 import {
   capturePendingTerminalImeCompositionSessions,
   hasPendingTerminalImeComposition,

@@ -100,7 +100,7 @@ export class ClientSocketEvents {
     { transport }: AuthenticatedMobileSocket,
     { accountPhone, deviceId, name, scope }: DeviceEntry
   ): void {
-    const tell = (): void =>
+    const tell = (): boolean =>
       this.host.notices.notifyDesktop({
         kind: 'device-paired',
         deviceId,
@@ -111,8 +111,7 @@ export class ClientSocketEvents {
         ...(accountPhone ? { viaAccount: true } : {})
       })
     if (accountPhone) {
-      const phones = this.host.runtime.parts.bots.phoneAccess?.phones
-      void phones?.announceOnce(accountPhone).then((first) => first && tell())
+      void this.host.runtime.parts.bots.phoneAccess?.phones.announceOnce(accountPhone, tell)
     } else {
       tell()
     }

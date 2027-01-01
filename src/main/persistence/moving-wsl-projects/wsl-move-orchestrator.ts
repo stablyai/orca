@@ -64,6 +64,7 @@ export class WslMoveOrchestrator {
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new WslMoveOrchestratorQueuedWakes()
   private readonly turns: WslMoveOneAtATime
+  private readonly cutOffSetUps = new Set<string>()
   private readonly everyDistro: WslMoveEveryDistroCheck
   private readonly toldOverADay = new Set<string>()
   private readonly inFlight = new Set<Promise<void>>()
@@ -356,6 +357,7 @@ export class WslMoveOrchestrator {
         ports: this.queued.withoutOwnConnects(this.ports),
         record: this.recordFor(key, distro),
         newHost,
+        cutOffSetUps: this.cutOffSetUps,
         ownTurn: () => this.turns.take(key),
         awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),
         changedUnder: (seen) => this.changedUnder(key, seen),

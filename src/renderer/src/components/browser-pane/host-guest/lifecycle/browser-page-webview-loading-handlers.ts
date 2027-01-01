@@ -3,9 +3,9 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'reac
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../../shared/browser/navigation/browser-url'
-import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+} from '#shared/browser/navigation/browser-url'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import { translate } from '@/i18n/i18n'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'

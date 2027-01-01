@@ -3,6 +3,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
+import { gitRepoAccessDenied } from '../../git/repositories/discovery/git-repo-access-denied'
 import { getRepoName } from '../../git/repositories/repository-name'
 import {
   isRepoOnCatalogHost,
@@ -50,6 +51,7 @@ export async function addLocalRepoFromPath(
       error:
         gitInfo.ownershipError ??
         (await describeWslUncAccessDenied(path, store.getSettings())) ??
+        (await gitRepoAccessDenied(path))?.message ??
         `Not a valid git repository: ${path}`
     }
   }

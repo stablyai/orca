@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -134,7 +135,7 @@ export class PaneRestartsPart implements PaneRestarts {
         const beforeStop = () =>
           (selected() === account ||
             (process.platform !== 'win32' &&
-              store.getSettings().automaticAccountSwitching === true)) &&
+              isAutomaticSwitchingOn(store.getSettings(), 'codex'))) &&
           owner.isCurrent() &&
           sharing() &&
           readCodexSession()?.id === providerSession.id
@@ -284,6 +285,9 @@ function createRunningAgentPanes(deps: PaneRestartsDeps): RunningAgentPanes {
       return handle !== undefined && orchestration.claudeAgentTeams.holdsHandle(handle)
     },
     foregroundName: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId).catch(() => null),
+    get restartRead() {
+      return ptyHost.ptyController?.confirmForegroundProcess ? ('retry' as const) : undefined
+    },
     readForeground: (ptyId, agent, move) =>
       readAgentPaneForeground(ptyHost.ptyController, ptyId, agent, move)
   }

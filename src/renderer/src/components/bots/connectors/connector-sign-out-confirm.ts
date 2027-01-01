@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '#shared/bot-types'
 
 /** What "Not you?" signs out of: a Linear workspace, GitHub, or Discord account. */
 export type ConnectorSignOut =

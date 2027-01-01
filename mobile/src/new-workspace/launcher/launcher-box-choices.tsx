@@ -299,6 +299,7 @@ export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {
       ? [
           {
             key: 'source',
+            kind: composer.smartNameSelection.kind,
             label: composer.smartNameSelection.label,
             onPress: () => openView('details'),
             onRemove: args.clearSource
@@ -310,6 +311,7 @@ export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {
       ? [
           {
             key: 'note',
+            kind: 'note' as const,
             label: t('newWorkspace.launcher.noteTag', 'Note: {{note}}', {
               note: note.trim()
             }),

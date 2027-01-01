@@ -6,7 +6,7 @@ import {
   GitLabIncompletePaginationError
 } from '../requests/gitlab-paginated-list'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import type { ProjectRef } from '../projects/project-ref-parser'
+import { stripGitLabSubfolder, type ProjectRef } from '../projects/project-ref-parser'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import { isSameGitLabProjectRef } from '#shared/gitlab/gitlab-project-ref'
 
@@ -143,9 +143,9 @@ function childPipelineTarget(
       const url = new URL(webUrl)
       const marker = url.pathname.indexOf('/-/pipelines/')
       if (marker > 0) {
-        const projectRef = resolveGitLabRemoteProjectPath(
+        const candidate = resolveGitLabRemoteProjectPath(
           {
-            host: url.host || parentProjectRef.host,
+            host: parentProjectRef.host,
             path: url.pathname.slice(1, marker).replace(/\/$/, '')
           },
           webUrl,
@@ -153,6 +153,10 @@ function childPipelineTarget(
           connectionId,
           localGitOptions
         )
+        const projectRef =
+          !candidate.subfolder && parentProjectRef.subfolder
+            ? stripGitLabSubfolder(candidate, parentProjectRef.subfolder)
+            : candidate
         if (projectRef.path) {
           return { projectRef, pipelineId: childId }
         }

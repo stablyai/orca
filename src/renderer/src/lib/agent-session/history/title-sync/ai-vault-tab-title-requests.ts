@@ -1,7 +1,7 @@
 import {
   type AiVaultSessionTitle,
   isAiVaultTitleAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
 import { createAgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import type { AgentPaneConversation } from '../../identity/pane-agent-conversations'

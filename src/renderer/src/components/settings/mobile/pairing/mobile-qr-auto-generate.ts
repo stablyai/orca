@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type PendingAutoGenerate = { id: number; targetKey: string }
 let pendingAutoGenerate: PendingAutoGenerate | null = null

@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
 import { WslMoveKeptEditsCard } from './WslMoveKeptEditsCard'
 
 const SIDEBAR_WIDTH = 280

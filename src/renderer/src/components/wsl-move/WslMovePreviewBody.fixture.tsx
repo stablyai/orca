@@ -251,3 +251,25 @@ export const workInTheWay = defineFixture({
     />
   )
 })
+
+export const failedCheck = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={[{ kind: 'repo', id: 'billing', name: 'billing' }]}
+      selected={[{ kind: 'repo', id: 'billing' }]}
+      counts={null}
+      preview={{ outcome: 'refused', code: 'wsl_move_unavailable', detail: 'preview-failed' }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={[]}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
+    />
+  )
+})

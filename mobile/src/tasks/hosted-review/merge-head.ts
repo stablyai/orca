@@ -1,5 +1,5 @@
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
-import type { HostedReviewItem } from '../mobile-tasks-project-workspace-types'
+import type { HostedReviewItem, ProjectMergeStart } from '../mobile-tasks-project-workspace-types'
 import { githubTaskKey } from '../item-detail/github-task-identity'
 
 /** The commit a merge is fenced to. `headSha` is missing only from a host too old to report it. */
@@ -18,7 +18,11 @@ export function itemMergeHead(
   return loaded || headSha ? { headSha } : null
 }
 
-/** The same for a board row, whose list names no commit. */
-export function projectRowMergeHead(detail: DetailPayload | null): MergeHead | null {
-  return detail?.provider === 'github' ? { headSha: detail.headSha } : null
+/** The same for a board row, whose list names neither the commit nor the allowed merge methods. */
+export function projectRowMergeHead(
+  detail: DetailPayload | null
+): Omit<ProjectMergeStart, 'row'> | null {
+  return detail?.provider === 'github'
+    ? { headSha: detail.headSha, mergeMethodSettings: detail.mergeMethodSettings }
+    : null
 }

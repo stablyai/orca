@@ -19,9 +19,9 @@ export function sentRequestHeading(purpose: BotRequestCard['purpose']): 'asked' 
   return purpose === 'question' ? 'asked' : 'handedTo'
 }
 
-export type BotRequestCardDot = 'done' | 'interrupted' | 'permission' | 'working'
+type BotRequestCardDot = 'done' | 'interrupted' | 'permission' | 'working'
 
-export type BotRequestCardView = {
+type BotRequestCardView = {
   heading: string
   /** The subject when sent, else why Orca didn't send it. */
   line: string

@@ -1,11 +1,11 @@
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import {
   shortcutProducesText,
   textInputOwnsComposition,
   type TextShortcutInput
-} from '../../../../../../shared/keybindings/text-input-shortcut-policy'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
+} from '#shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { NativeChatContextMenuActions } from '../actions/use-native-chat-context-menu'
 
 export type NativeChatSplitDirection = 'right' | 'down'

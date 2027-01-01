@@ -1,7 +1,7 @@
 // Which step "Add to GitHub" shows, from the cloud's state and the connect trip.
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { ConnectorConnectView } from '@/lib/connector-connect-state'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 
 /** Each step follows from the cloud's state and the connect trip. */
 export type BotGitHubSetupStep =

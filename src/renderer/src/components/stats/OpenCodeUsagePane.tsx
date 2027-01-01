@@ -202,7 +202,7 @@ export function OpenCodeUsagePane(): React.JSX.Element {
           />
           <StatCard
             label={t('auto.components.stats.OpenCodeUsagePane.15c34d4b08', 'Recorded cost')}
-            value={formatCost(summary?.estimatedCostUsd ?? null)}
+            value={formatCost(summary?.estimatedCostUsd ?? null, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

@@ -17,6 +17,7 @@ import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
 import { useSvgObjectUrl } from './use-svg-object-url'
+import { decodedBase64Length } from './local-image-blob-decode'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
 import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
@@ -106,7 +107,7 @@ export default function ImageViewer({
     if (src && byteSize === undefined) {
       return ''
     }
-    return formatBytesOneDecimal(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
+    return formatBytesOneDecimal(byteSize ?? decodedBase64Length(cleanedContent))
   }, [byteSize, cleanedContent, src, svgMarkup])
 
   if (isPdf) {

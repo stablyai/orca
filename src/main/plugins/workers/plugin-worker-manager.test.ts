@@ -61,7 +61,7 @@ const crashSoonAfterStart = (worker: FakeWorker): void => void setTimeout(worker
 describe('PluginWorkerManager', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => {
-    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 
@@ -157,7 +157,7 @@ describe('PluginWorkerManager', () => {
   it('treats a chat app plugin like any other while the developer switch is off', async () => {
     const specOf = async (on: boolean, contributes: object) => {
       vi.resetModules()
-      vi.stubEnv('ORCA_CHAT_APP_PLUGINS', on ? '1' : '')
+      vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', on ? 'main' : 'off')
       const { testPluginManifest } = await import('../plugin-service.test-fixture')
       const { buildPluginWorkerSpawnSpec } =
         await import('./worker-admission/plugin-worker-spawn-spec')
@@ -178,7 +178,7 @@ describe('PluginWorkerManager', () => {
         []
       )
     }
-    const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 1 }]
+    const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
 
     await expect(specOf(false, { chatApps })).rejects.toThrow('chatApps')
     expect(await specOf(false, {})).not.toHaveProperty('holdsConnection')

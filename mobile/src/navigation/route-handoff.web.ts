@@ -7,6 +7,7 @@ import {
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import {
+  BRIDGE_BACK_OR_HOME_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT
 } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
@@ -16,6 +17,7 @@ import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/br
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { stringifyRouteHref, type RouterHref } from './route-href'
 import { useBackClaim } from './use-back-claim.web'
+import { leaveHostRoute } from '../host-route-exit'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -258,6 +260,23 @@ export function useShellSessionHandoff(): ShellSessionHandoff {
       }
     }
   }, [client, peer])
+}
+
+/** Back out of a host's list, to whatever opened the host. The sidebar shares its page with the
+ *  session beside it, so its Back leaves the whole page. */
+export function useLeaveHostList(embedded: boolean): () => void {
+  const client = usePageBridgeClient()
+  const router = useRouteHandoff()
+  return useCallback(() => {
+    if (!embedded && router.canGoBack()) {
+      router.back()
+      return
+    }
+    const held = client.getShellSession()?.grants.native ?? []
+    if (!held.includes(BRIDGE_BACK_OR_HOME_GRANT) || !client.notifyNavigateBack()) {
+      leaveHostRoute(router)
+    }
+  }, [client, embedded, router])
 }
 
 // With nothing beneath both in the page, the shell leaves the page, as the screen beneath's own Back would.

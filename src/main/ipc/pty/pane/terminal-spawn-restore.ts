@@ -1,7 +1,7 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
 import { rendererSerializerReadiness } from './serializer-state'
-import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+import { buildFreshShellViewportSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 
 export function seedHeadlessTerminalFromSpawnResult(
   screens: Pick<HeadlessScreensPart, 'seedHeadlessTerminal'> | undefined,

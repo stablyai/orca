@@ -110,7 +110,7 @@ export function getEditorHeaderOpenFileState(
   if (file.diffSource === 'branch') {
     return { canOpen: branchEntry?.status !== 'deleted' || !branchEntry }
   }
-  if (file.diffSource === 'commit') {
+  if (file.diffSource === 'commit' || file.diffSource === 'pull-request') {
     return { canOpen: false }
   }
 

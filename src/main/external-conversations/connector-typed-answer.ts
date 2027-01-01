@@ -46,6 +46,8 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   message: Pick<ConnectorMessage, 'text' | 'asker' | 'reply'>
   /** Whether its sender may answer, and wrote it after seeing `card`. */
   mayAnswer: (card: C) => boolean
+  /** For an answer that travels as a message and waits its turn. */
+  mayStillAnswer?: () => boolean
   /** Its answer travels as a message of its own, which has the receipt of this delivery. */
   sendsItself?: (card: C) => boolean
   /** Which of its choices the words name, null for none; left out when any words are the answer. */
@@ -72,7 +74,8 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
     seam.answer(host, key, card.promptId, optionId ? { optionId } : { text }, {
       deliveryId,
       asker,
-      reply
+      reply,
+      mayStillAnswer: input.mayStillAnswer
     })
   const result = input.sendsItself?.(card)
     ? await answer()

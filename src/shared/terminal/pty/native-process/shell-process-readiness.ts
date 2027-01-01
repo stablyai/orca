@@ -14,13 +14,13 @@ const execFile = promisify(execFileCallback)
 const PROCESS_READINESS_TIMEOUT_MS = 3000
 const DEFAULT_POSIX_EXEC_PATH = '/usr/bin:/bin'
 
-export type ShellProcessReadiness = {
+type ShellProcessReadiness = {
   executablePath: string
   foreground: boolean
   ttyPath: string | null
 }
 
-export function parseDarwinExecutablePath(stdout: string): string | null {
+function parseDarwinExecutablePath(stdout: string): string | null {
   const lines = stdout.split(/\r?\n/)
   const textIndex = lines.indexOf('ftxt')
   const pathLine = textIndex === -1 ? undefined : lines[textIndex + 1]

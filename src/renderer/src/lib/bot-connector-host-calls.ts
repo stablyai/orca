@@ -333,8 +333,8 @@ export function teamsSetupStart(
   }
 }
 
-/** Past the time a plugin has to connect, after its last connection was closed. */
-const PLUGIN_CONNECT_TIMEOUT_MS = CHAT_CONNECT_TIMEOUT_MS + 30_000
+/** Past the time a plugin has to connect, twice where unreadable logins are given up: first to try the login. */
+const PLUGIN_CONNECT_TIMEOUT_MS = 2 * CHAT_CONNECT_TIMEOUT_MS + 30_000
 
 export function botPluginCalls(hostId: ExecutionHostId) {
   return {
@@ -347,6 +347,14 @@ export function botPluginCalls(hostId: ExecutionHostId) {
       accountId?: string
       replaceUnreadable?: true
     }) => call(hostId, 'bots.plugin.connect', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    /** The answer that ends it also connects the account. */
+    signIn: (args: {
+      botId: string
+      signIn: string
+      answer?: { ask: string; typed: Record<string, string> }
+    }) => call(hostId, 'bots.plugin.signIn', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    stopSignIn: (args: { botId: string; signIn: string }) =>
+      call(hostId, 'bots.plugin.stopSignIn', args),
     claimState: (args: { botId: string; accountId: string }) =>
       call(hostId, 'bots.plugin.claimState', args),
     retry: (args: { botId: string; accountId: string }) => call(hostId, 'bots.plugin.retry', args),

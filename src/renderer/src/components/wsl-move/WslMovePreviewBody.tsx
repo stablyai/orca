@@ -9,8 +9,10 @@ import { Collapse } from '@/components/ui/collapse'
 import { DialogFooter } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
+  WslMoveRefusal,
   WslMoveRowRef
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
@@ -168,6 +170,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 ) : null}
               </div>
               {isOffline ? <p className="text-xs text-muted-foreground">{wayBack}</p> : null}
+              {!isOffline && checkBrokeOff(preview) ? (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'wslMove.preview.staysUsable',
+                    'You can keep using these projects from Windows in the meantime.'
+                  )}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </Collapse>
@@ -205,6 +215,21 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         </Button>
       </DialogFooter>
     </>
+  )
+}
+
+/** The distro is gone, another one, or doesn't start: Windows can't open its folders either. */
+const CLOSED_TO_WINDOWS: ReadonlySet<WslHostFailureReason> = new Set([
+  'distro_missing',
+  'distro_replaced',
+  'distro_start',
+  'wsl_not_ready'
+])
+
+function checkBrokeOff({ code, detail, hostFailure }: WslMoveRefusal): boolean {
+  return (
+    detail === 'preview-failed' ||
+    (code === 'wsl_move_host_unavailable' && !(hostFailure && CLOSED_TO_WINDOWS.has(hostFailure)))
   )
 }
 

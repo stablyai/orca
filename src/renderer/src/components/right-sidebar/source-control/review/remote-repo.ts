@@ -1,7 +1,7 @@
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeForgeWebHost } from '../../../../../../shared/git/remotes/git-remote-host-alias'
-import { isAzureDevOpsOrganizationName } from '../../../../../../shared/git/remotes/azure-devops-organization-name'
-import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { normalizeForgeWebHost } from '#shared/git/remotes/git-remote-host-alias'
+import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
 

@@ -9,8 +9,8 @@ import {
   SKILL_SHARE_NAME_TAKEN_ERROR,
   type SkillSharePreview,
   type SkillShareProgress
-} from '../../../../../shared/skills/sharing/skill-sharing-contract'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/sharing/skill-sharing-contract'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import {
   SkillShareDialogHeader,
   SkillSharePreparationReview,

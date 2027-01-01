@@ -1,7 +1,7 @@
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useCallback, useState, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
-import type { CliInstallStatus } from '../../../../../../shared/cli/cli-install-types'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { translate } from '@/i18n/i18n'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

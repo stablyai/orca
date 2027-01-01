@@ -1,6 +1,6 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
-import type { AgentListVerdict } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListVerdict } from '#shared/agent-status/presentation/agent-list-status'
 import { isRunningActivityState } from '../events/activity-event-state'
 import { isClearableActivityThread } from '../thread-list/activity-clear-completed'
 import {

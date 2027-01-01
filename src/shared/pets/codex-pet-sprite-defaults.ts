@@ -7,7 +7,7 @@ export const CODEX_PET_FRAME = { width: 192, height: 208 } as const
 export const CODEX_PET_DEFAULT_ANIMATION = 'idle'
 export const CODEX_PET_DEFAULT_FPS = 8
 // Codex sheets are 8 columns wide (its widest rows run 8 frames).
-export const CODEX_PET_DEFAULT_COLUMNS = 8
+const CODEX_PET_DEFAULT_COLUMNS = 8
 
 // As Codex animates pets: the final frame holds finalMs, others frameMs.
 function appStateDurations(frames: number, frameMs: number, finalMs: number): number[] {
@@ -37,7 +37,7 @@ export function codexAnimationsAtUniformFps(fps: number): Record<string, SpriteA
   )
 }
 
-export type CustomPetSprite = NonNullable<CustomPet['sprite']>
+type CustomPetSprite = NonNullable<CustomPet['sprite']>
 
 /** Match the complete legacy 192x208, 8-wide, flat-8fps, idle-default nine-animation fingerprint without durations; avoid retiming hand-authored lookalikes. Own durations opt out. Ignore row count/sheet height so 11-row v2 sheets still upgrade. */
 function isLegacyCodexSprite(sprite: CustomPetSprite): boolean {

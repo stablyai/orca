@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { workerDockClearable } from '#shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockExpandedDetail, WorkerDockRowEnding } from './worker-dock-open'
 
