@@ -30511,6 +30511,18 @@
       "openBrowser": "Открыть браузер",
       "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ."
     },
+    "googleSignIn": {
+      "title": "Войти в Antigravity",
+      "openDetail": "Войдите через Google, затем вставьте полученный код.",
+      "continue": "Продолжить с Google",
+      "opening": "Открывается Google…",
+      "pasteTitle": "Вставьте код",
+      "pasteDetail": "Google покажет его после входа.",
+      "verifyDetail": "Antigravity проверяет ваш код.",
+      "openAgain": "Открыть Google снова",
+      "failedTitle": "Вход не завершён",
+      "retry": "Повторить"
+    },
     "mistralVibe": {
       "description": "Показывает месячный бюджет Vibe Code для той же учётной записи, что и в CLI vibe.",
       "docs": "Документация по CLI Vibe",

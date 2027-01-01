@@ -29438,6 +29438,18 @@
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。"
     },
+    "googleSignIn": {
+      "title": "登入 Antigravity",
+      "openDetail": "使用 Google 登入，然後貼上 Google 提供的授權碼。",
+      "continue": "使用 Google 帳戶繼續",
+      "opening": "正在開啟 Google…",
+      "pasteTitle": "貼上授權碼",
+      "pasteDetail": "登入後，Google 會顯示授權碼。",
+      "verifyDetail": "Antigravity 正在檢查你的授權碼。",
+      "openAgain": "重新開啟 Google",
+      "failedTitle": "登入未完成",
+      "retry": "再試一次"
+    },
     "usage": {
       "otherAccount": "其他帳戶"
     },

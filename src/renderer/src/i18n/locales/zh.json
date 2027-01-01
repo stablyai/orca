@@ -29148,6 +29148,18 @@
       "openBrowser": "打开浏览器",
       "approveAccess": "授权后，Orca 会自动添加此账户。"
     },
+    "googleSignIn": {
+      "title": "登录 Antigravity",
+      "openDetail": "使用 Google 登录，然后粘贴 Google 提供的授权码",
+      "continue": "使用 Google 继续",
+      "opening": "正在打开 Google…",
+      "pasteTitle": "粘贴授权码",
+      "pasteDetail": "登录后，Google 会显示授权码",
+      "verifyDetail": "Antigravity 正在检查你的授权码",
+      "openAgain": "重新打开 Google",
+      "failedTitle": "登录未完成",
+      "retry": "重试"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "使用与 vibe CLI 相同的登录信息显示你的 Vibe Code 每月预算。",
