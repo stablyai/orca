@@ -1,28 +1,28 @@
 {
  "jobs": [
   {
-   "cases": "start",
-   "round": 1,
-   "defender": "on",
-   "tag": "start"
-  },
-  {
-   "cases": "start",
-   "round": 1,
-   "defender": "off",
-   "tag": "start"
-  },
-  {
-   "cases": "start",
+   "cases": "memory",
    "round": 2,
    "defender": "on",
-   "tag": "start"
+   "tag": "memory"
   },
   {
-   "cases": "start",
+   "cases": "memory",
+   "round": 3,
+   "defender": "on",
+   "tag": "memory"
+  },
+  {
+   "cases": "typing",
    "round": 2,
-   "defender": "off",
-   "tag": "start"
+   "defender": "on",
+   "tag": "typing"
+  },
+  {
+   "cases": "memory",
+   "round": 4,
+   "defender": "on",
+   "tag": "memory"
   }
  ]
 }

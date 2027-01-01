@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: scratch-win-bun-daemon-starts
+  group: scratch-win-bun-daemon
   cancel-in-progress: false
 env:
   ORCA_BACKGROUND_LAUNCH: '1'
