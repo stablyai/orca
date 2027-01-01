@@ -17,7 +17,7 @@ export function GitHubWorksAsLine({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerLabel(bot.hostId)
-  const host = computer ?? t('bots.github.ghSignedOut.thisComputer', 'this computer')
+  const host = computer ?? t('bots.github.worksAs.thisComputer', 'this computer')
   const values = { host, ...HOW_TO_ASK_ESCAPED }
   if (worksAs.kind !== 'bot') {
     return (
@@ -51,7 +51,7 @@ export function GitHubWorksAsLine({
       />
       <CopyTextButton
         text={GH_AUTH_LOGIN}
-        label={t('bots.github.ghSignedOut.copy', 'Copy {{text}}', { text: GH_AUTH_LOGIN })}
+        label={t('bots.github.worksAs.copy', 'Copy {{text}}', { text: GH_AUTH_LOGIN })}
       />
     </div>
   )

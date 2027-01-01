@@ -33039,7 +33039,9 @@
       "worksAs": {
         "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
         "app": "Trabalha como orca-bots. Execute <code>gh auth login</code> em {{host}} para que ele trabalhe como você.",
-        "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests."
+        "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
+        "copy": "Copiar {{text}}",
+        "thisComputer": "este computador"
       }
     },
     "upcoming": {

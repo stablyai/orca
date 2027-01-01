@@ -34880,7 +34880,9 @@
       "worksAs": {
         "account": "以 @{{name}} 的身份工作，来自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身份工作。在 {{host}} 上运行 <code>gh auth login</code>，即可让它以你的身份工作。",
-        "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。"
+        "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。",
+        "copy": "复制 {{text}}",
+        "thisComputer": "这台电脑"
       }
     },
     "access": {

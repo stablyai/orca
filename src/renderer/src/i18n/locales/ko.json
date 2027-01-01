@@ -32627,7 +32627,9 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 <code>gh auth login</code>을 실행하세요.",
-        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다."
+        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "copy": "{{text}} 복사",
+        "thisComputer": "이 컴퓨터"
       }
     },
     "upcoming": {

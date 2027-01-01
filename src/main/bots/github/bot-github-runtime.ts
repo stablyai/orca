@@ -74,9 +74,13 @@ class BotGitHub {
   }
 
   /** Whose name each bot works under; nothing while the account isn't on for it. */
-  async worksAs(bots: readonly Bot[]): Promise<Pick<ConnectorGitHubState, 'worksAs'>> {
+  async worksAs(
+    bots: readonly Bot[],
+    ghSignIn?: BotGitHubSignInDeps['ghSignIn']
+  ): Promise<Pick<ConnectorGitHubState, 'worksAs'>> {
+    const deps = { ...this.deps, ghSignIn }
     const all = await Promise.all(
-      bots.map(async (bot) => ({ botId: bot.id, as: await gitHubWorksAs(this.deps, bot) }))
+      bots.map(async (bot) => ({ botId: bot.id, as: await gitHubWorksAs(deps, bot) }))
     )
     const worksAs = all.flatMap(({ botId, as }) => (as ? [{ botId, as }] : []))
     return worksAs.length > 0 ? { worksAs } : {}

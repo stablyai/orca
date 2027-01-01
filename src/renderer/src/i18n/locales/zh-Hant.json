@@ -32519,7 +32519,9 @@
       "worksAs": {
         "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
-        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。"
+        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
+        "copy": "複製 {{text}}",
+        "thisComputer": "這台電腦"
       }
     },
     "upcoming": {

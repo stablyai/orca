@@ -36054,7 +36054,9 @@
       "worksAs": {
         "account": "Travaille en tant que @{{name}}, via gh sur {{host}}.",
         "app": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> sur {{host}} pour qu’il travaille en votre nom.",
-        "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests."
+        "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests.",
+        "copy": "Copier {{text}}",
+        "thisComputer": "cet ordinateur"
       }
     },
     "slack": {

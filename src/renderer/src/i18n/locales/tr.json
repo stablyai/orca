@@ -35170,7 +35170,9 @@
       "worksAs": {
         "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
-        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}})."
+        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
+        "copy": "{{text}} komutunu kopyala",
+        "thisComputer": "bu bilgisayar"
       }
     },
     "accessRequest": {

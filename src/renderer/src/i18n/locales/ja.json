@@ -32668,7 +32668,9 @@
       "worksAs": {
         "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
-        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。"
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
+        "copy": "「{{text}}」をコピー",
+        "thisComputer": "このコンピュータ"
       }
     },
     "upcoming": {
