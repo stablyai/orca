@@ -3,7 +3,7 @@ import type { SshHostWriteBlock } from '#shared/remote-runtime/ssh/ssh-types'
 import { errorMessage } from '#shared/errors/error-message'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import { RemoteInstallOutOfSpaceError } from '../install/remote-install-out-of-space'
+import { RemoteInstallOutOfSpaceError } from '../install/upload/remote-install-out-of-space'
 
 const DISK_FULL = /no space left|quota exceeded|not enough space on the disk/iu
 const NO_WRITE =
