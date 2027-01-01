@@ -19,6 +19,7 @@ import {
 } from './mobile-native-chat-image-set'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
 import { MobileLinkActionSheet } from '../../../../browser/link-open/MobileLinkActionSheet'
+import type { OpenUrlInOrca } from '../../../../browser/tab-navigation/use-open-url-in-orca'
 import { openMobileWebLink } from '../../../../browser/link-open/mobile-web-link-open'
 import type { MobileLinkOpenMode } from '../../../../storage/preferences'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
@@ -56,7 +57,7 @@ export function MobileNativeChatRowOverlaysHost({
   conversation: MobileNativeChatConversation
   imageSource?: MobileNativeChatImageSource
   /** Absent where the host can't open a browser tab for this chat. */
-  onOpenUrlInOrca?: (url: string) => void
+  onOpenUrlInOrca?: OpenUrlInOrca
   linkOpenMode: MobileLinkOpenMode
   /** The chat's "Rewind to here"; absent where it can't rewind. */
   rewind?: AgentSessionRewindSurface

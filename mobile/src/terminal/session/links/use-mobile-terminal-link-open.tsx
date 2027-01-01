@@ -2,6 +2,7 @@ import type { MobileSessionGroups } from '../../../session/mobile-session-groups
 import { useCallback, useState } from 'react'
 import { MobileLinkActionSheet } from '../../../browser/link-open/MobileLinkActionSheet'
 import { openMobileWebLink } from '../../../browser/link-open/mobile-web-link-open'
+import type { OpenUrlInOrca } from '../../../browser/tab-navigation/use-open-url-in-orca'
 
 export type MobileTerminalLinkOpenController = Pick<
   MobileSessionGroups,
@@ -10,7 +11,7 @@ export type MobileTerminalLinkOpenController = Pick<
 
 export function useMobileTerminalLinkOpen(
   controller: MobileTerminalLinkOpenController,
-  openInOrca: ((url: string) => void) | undefined
+  openInOrca: OpenUrlInOrca | undefined
 ) {
   const { activeHandleRef } = controller.selection
   const { linkOpenMode } = controller.terminalPreferences

@@ -24,36 +24,44 @@ export function MobileLinkActionSheet(props: {
   const [copied, setCopied] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const pending = useRef<Promise<boolean> | null>(null)
-  const cancelWait = () => {
+  const clearPending = () => {
     pending.current = null
     setWaiting(false)
   }
-  // Hidden chats retain state. Cancel the wait before a different link or visit takes over.
-  useLayoutEffect(() => cancelWait, [url, openInOrca])
+  // Hidden chats retain state. Ignore pending work when a different link or visit takes over.
+  useLayoutEffect(() => clearPending, [url, openInOrca])
   const close = () => {
     phase.current = 'closed'
-    cancelWait()
+    clearPending()
     setVisible(false)
   }
   const tryOrca = () => {
     if (phase.current !== 'open' || pending.current || !openInOrca) {
       return
     }
-    openInOrca(url, (ready) => {
-      pending.current = ready
-      setWaiting(true)
-      void ready.then((canRetry) => {
-        if (pending.current === ready) {
-          cancelWait()
-          if (canRetry) {
-            tryOrca()
-          }
+    let waitForSlot: Promise<boolean> | undefined
+    const opening = openInOrca(url, (ready) => {
+      waitForSlot = ready
+    })
+    const request = waitForSlot ?? opening
+    pending.current = request
+    setWaiting(true)
+    void request
+      .catch(() => false)
+      .then((accepted) => {
+        if (pending.current !== request) {
+          return
+        }
+        clearPending()
+        if (!accepted) {
+          return
+        }
+        if (waitForSlot) {
+          tryOrca()
+        } else {
+          close()
         }
       })
-    })
-    if (!pending.current) {
-      close()
-    }
   }
   const actions: ActionSheetAction[] = []
   if (openInOrca) {
@@ -104,7 +112,7 @@ export function MobileLinkActionSheet(props: {
         if (phase.current !== 'closed') {
           phase.current = dismissing ? 'dismissing' : 'open'
           if (dismissing) {
-            cancelWait()
+            clearPending()
           }
         }
       }}
