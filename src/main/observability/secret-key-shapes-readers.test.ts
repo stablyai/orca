@@ -67,9 +67,11 @@ it.each<[string, (text: string) => string]>([
   ['shown Codex commands', redactCodexCommand]
 ])('finds keys of the shared list in %s', (_list, shown) => {
   for (const key of [TELEGRAM, SLACK_HOOK]) {
-    const text = shown(`echo ${key} done`)
-    expect(text).not.toContain(key.slice(-20))
-    expect(text).not.toContain(key.slice(-35, -20))
+    for (const before of [' ', '\\n', '\\u0022', '%2F', '%252F']) {
+      const text = shown(`echo${before}${key} done`)
+      expect(text).not.toContain(key.slice(-20))
+      expect(text).not.toContain(key.slice(-35, -20))
+    }
   }
 })
 
@@ -99,4 +101,12 @@ it('takes a Bearer value whole when a key is only part of it', () => {
   const value = `pre-${['AKIA', '0123456789ABCDEF'].join('')}-secretTail99`
   expect(redactCodexCommand(`-H "Authorization: Bearer ${value}"`)).not.toContain('secretTail99')
   expect(redactString(`Bearer ya29.${MIXED}.secretTail99`)).not.toContain('secretTail99')
+})
+
+it('shows no more of what directly follows a key after an escape', () => {
+  const npm = ['npm', MIXED.slice(0, 36)].join('_')
+  const openai = ['sk', 'proj', `${MIXED.slice(0, 40)}secretTail99`].join('-')
+  for (const next of [openai, 'password=secretTail99', 'https://me:secretTail99@example.com']) {
+    expect(redactString(`log\\n${npm}${next}`)).not.toContain('secretTail99')
+  }
 })
