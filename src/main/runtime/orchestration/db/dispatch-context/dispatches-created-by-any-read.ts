@@ -1,11 +1,15 @@
 // Electron-free read-only creator query shared by the orchestration reader thread and OrchestrationDb.
+import { buildOrchestrationTaskDisplayMetadata } from '#shared/orchestration/orchestration-task-display'
+import { workerTitleMatcher } from '#shared/orchestration/workers/worker-title-search'
 import type {
   SqliteStatement,
   SqliteBindings,
   SqliteRow
 } from '../../../../sqlite/sqlite-statement'
 import {
+  SESSION_DISPATCH_NAMES,
   SESSION_DISPATCHES,
+  SESSION_DISPATCHES_BY_ID,
   projectSessionDispatches,
   type SessionDispatches
 } from '../remote-owned/remote-session-workers'
@@ -49,6 +53,28 @@ export const DISPATCHES_CREATED_BY_ANY_SQL = `
   )
   ORDER BY rowid DESC`
 
+/** The newest `limit` ids whose listed title matches, or the one that is the query. */
+function searchedIds(rows: Iterable<SqliteRow>, query: string, limit: number): string[] {
+  // Matched here, not in SQL, whose lower() folds only ASCII.
+  const matches = workerTitleMatcher(query)
+  const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+  const ids: string[] = []
+  for (const row of rows) {
+    const { taskTitle, displayName } = buildOrchestrationTaskDisplayMetadata({
+      spec: text(row.spec),
+      taskTitle: text(row.task_title),
+      displayName: text(row.display_name)
+    })
+    if (row.id === query || matches?.(taskTitle || displayName)) {
+      ids.push(text(row.id))
+      if (ids.length >= limit) {
+        break
+      }
+    }
+  }
+  return ids
+}
+
 export type DispatchCreators =
   | { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
   | { remoteDockSessions: readonly string[] }
@@ -56,7 +82,13 @@ export type StreamSessionRows = (
   statement: SqliteStatement,
   ...args: SqliteBindings
 ) => Iterable<SqliteRow>
-type SessionCreator = { session: string; connectorOnly: boolean; stream?: StreamSessionRows }
+type SessionCreator = {
+  session: string
+  connectorOnly: boolean
+  /** Instead of the open and recent ones, those of any age this finds. */
+  query?: string
+  stream?: StreamSessionRows
+}
 
 export function listDispatchesCreatedByAny(
   connection: OrchestrationDbConnection,
@@ -100,11 +132,21 @@ export function listDispatchesCreatedByAny(
               recentLimit
             ]
           }
-  const statement = connection.db.prepare(query.sql)
-  const rows =
-    'session' in creators && creators.stream
-      ? creators.stream(statement, ...query.args)
-      : statement.all(...query.args)
+  const read = (sql: string, args: SqliteBindings): Iterable<SqliteRow> => {
+    const statement = connection.db.prepare(sql)
+    return 'session' in creators && creators.stream
+      ? creators.stream(statement, ...args)
+      : statement.all(...args)
+  }
+  if ('session' in creators && creators.query) {
+    const { session, connectorOnly } = creators
+    const names = read(SESSION_DISPATCH_NAMES, [session, Number(connectorOnly)])
+    const ids = searchedIds(names, creators.query, recentLimit)
+    return projectSessionDispatches(
+      read(SESSION_DISPATCHES_BY_ID, [session, JSON.stringify(ids), Number(connectorOnly)])
+    )
+  }
+  const rows = read(query.sql, query.args)
   if ('session' in creators) {
     return projectSessionDispatches(rows)
   }

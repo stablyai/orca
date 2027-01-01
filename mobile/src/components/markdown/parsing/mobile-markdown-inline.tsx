@@ -2,6 +2,7 @@ import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
+import { workerReferenceDispatchId } from '#shared/orchestration/workers/worker-reference'
 import {
   botWorkTopicOfLink,
   type BotWorkTopic
@@ -273,7 +274,9 @@ function renderPhrasing(
       // `item:<n>` where nothing opens items stays words, as desktop draws it.
       const inert =
         (!ctx.onOpenItem && botItemReferenceNumber(node.url) !== null) ||
-        (!ctx.onOpenBotSettings && botWorkTopicOfLink(node.url) !== null)
+        (!ctx.onOpenBotSettings && botWorkTopicOfLink(node.url) !== null) ||
+        // Only desktop opens a worker from its name.
+        workerReferenceDispatchId(node.url) !== null
       if (only?.type === 'inlineCode') {
         return renderInlineCode(
           key,

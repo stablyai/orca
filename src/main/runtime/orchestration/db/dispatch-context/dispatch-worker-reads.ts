@@ -26,7 +26,8 @@ import type { WorkerLineage } from './worker-follow-up-lineage'
 
 export type DispatchWorkerSelector =
   | { dispatchIds: readonly string[] }
-  | { session: string; connectorOnly: boolean }
+  /** With `query`, the session's Dispatches of any age whose title matches. */
+  | { session: string; connectorOnly: boolean; query?: string }
 
 export type DispatchWorkerListing = {
   paired?: SessionDispatches['paired']
