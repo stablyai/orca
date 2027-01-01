@@ -33630,6 +33630,7 @@
         "filterNamed": "Filter items, filtered by {{filter}}",
         "filterBot": "Bot",
         "filterShow": "Show items from",
+        "filterThread": "Current thread",
         "filterEverywhere": "Everywhere",
         "allClearInGroup": "Nothing needs you in {{group}}",
         "showEverywhere": "Show everywhere",

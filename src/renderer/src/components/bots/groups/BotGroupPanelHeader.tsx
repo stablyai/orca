@@ -1,6 +1,6 @@
 // The top of a group's Items tab, in a bot header's shape: the group's own picture (its sidebar row's
 // faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
-import { Suspense, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ChevronDown, MessageSquare, MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,11 +17,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
-import {
-  BotGroupRoomUnavailableError,
-  openBotGroup,
-  selectActiveBotGroupRoomId
-} from '@/lib/bot-group-catalog'
+import { BotGroupRoomUnavailableError, openBotGroup } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
@@ -53,6 +49,7 @@ const LazyBotGroupMembersDialog = lazy(() =>
 import { BotPanelHostLine } from '../panel/BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
 import { BotItemsFilterChip } from '../items/list/BotItemsFilter'
+import { useFrontGroupRoomId } from './use-bot-group-items-scope'
 import { useBotGroupDelete } from './use-bot-group-delete'
 
 /** The header's picture slot, a bot header's `size-9`. */
@@ -94,7 +91,7 @@ function MemberLine({
 /** The group's saved rooms, so a thread with no tab on this computer can still be opened. Mounted
  *  only while the menu is open. */
 function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): React.JSX.Element {
-  const active = useAppStore(selectActiveBotGroupRoomId)
+  const active = useFrontGroupRoomId(group)
   return (
     <DropdownMenuRadioGroup
       value={active ?? ''}
@@ -130,7 +127,7 @@ const createUncountedTurnsSelector = () =>
   createAgentStatusEpochSelector(
     (
       state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
-      group: BotGroup,
+      group: Pick<BotGroup, 'members' | 'threads'>,
       othersPaneKeys: ReadonlySet<string>,
       counted: BotGroupCountedSessions
     ) =>
@@ -149,6 +146,7 @@ export function BotGroupPanelHeader({
   needsYou: membersNeedYou,
   working: membersWorking,
   countedSessions,
+  threadMembers,
   next,
   now,
   onReturnToGroup,
@@ -161,10 +159,11 @@ export function BotGroupPanelHeader({
   working: number
   /** The chat sessions `needsYou` and `working` include, so a live turn counts once. */
   countedSessions: BotGroupCountedSessions
+  threadMembers?: BotGroup['members']
   /** The members' soonest run, said while nothing waits or works. */
   next: { bot: Bot; at: number } | null
   now: number
-  /** Set while the tab also lists work from outside the group. */
+  /** Removes the current scope chip. */
   onReturnToGroup?: () => void
   filter: React.ReactNode
 }): React.JSX.Element {
@@ -173,9 +172,13 @@ export function BotGroupPanelHeader({
   const offline = useBotHostOffline(group.hostId)
   const othersPaneKeys = useAllBotOthersWorkPaneKeys()
   const [selectUncountedTurns] = useState(createUncountedTurnsSelector)
+  const rooms = useMemo(
+    () => (threadMembers ? { members: threadMembers } : group),
+    [threadMembers, group]
+  )
   const uncounted = useAppStoreFields(
     ['agentStatusByPaneKey', 'agentStatusEpoch'],
-    useShallow((state) => selectUncountedTurns(state, group, othersPaneKeys, countedSessions))
+    useShallow((state) => selectUncountedTurns(state, rooms, othersPaneKeys, countedSessions))
   )
   const needsYou = membersNeedYou + uncounted.needsYou
   const working = membersWorking + uncounted.working
@@ -359,7 +362,11 @@ export function BotGroupPanelHeader({
       {onReturnToGroup ? (
         <div className="flex basis-full">
           <BotItemsFilterChip
-            name={t('bots.groups.items.filterEverywhere', 'Everywhere')}
+            name={
+              threadMembers
+                ? t('bots.groups.items.filterThread', 'Current thread')
+                : t('bots.groups.items.filterEverywhere', 'Everywhere')
+            }
             onRemove={onReturnToGroup}
           />
         </div>
