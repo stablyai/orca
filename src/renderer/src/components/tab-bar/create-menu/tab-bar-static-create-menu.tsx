@@ -96,7 +96,11 @@ export function TabBarStaticCreateMenu({
           actionId: index === 0 ? 'tab.newTerminal' : undefined,
           run: () => {
             queueNewActiveTerminalFocusAfterNewTabMenuClose()
-            onNewTerminalWithShell(shellLaunchTarget(entry.shell))
+            if (entry.shell) {
+              onNewTerminalWithShell(shellLaunchTarget(entry.shell))
+            } else {
+              onNewTerminalTab()
+            }
           }
         }))
       : [

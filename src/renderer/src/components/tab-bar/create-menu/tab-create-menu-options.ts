@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { normalizeMatchQuery, scoreQueryTokens } from '../create-entry/query-token-match'
 import type { BuiltInWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
 
 type TabCreateMenuOptionKind =
   | 'choose-simulator-device'
@@ -42,7 +43,7 @@ export type TabCreateMenuOptionsContext = {
   hasSimulator: boolean
   simulatorIsGoTo: boolean
   terminalOnly: boolean
-  windowsShellEntries?: readonly { label: string; shell: BuiltInWindowsTerminalShell }[]
+  windowsShellEntries?: readonly WindowsShellMenuEntry[]
 }
 
 const TAB_CREATE_MENU_QUERY_MAX_BYTES = 2 * 1024
@@ -93,8 +94,8 @@ export function buildTabCreateMenuOptions(
     for (const entry of context.windowsShellEntries) {
       const label = `${t('auto.components.tab.bar.TabBar.7c1313d237', 'New Terminal:')} ${entry.label}`
       options.push({
-        id: `new-terminal-shell:${entry.shell}`,
-        kind: 'new-terminal-shell',
+        id: entry.shell ? `new-terminal-shell:${entry.shell}` : 'new-terminal',
+        kind: entry.shell ? 'new-terminal-shell' : 'new-terminal',
         label,
         shell: entry.shell,
         keywords: [
@@ -103,7 +104,7 @@ export function buildTabCreateMenuOptions(
           t('auto.components.tab.bar.tab.create.menu.options.a094576900', 'new terminal'),
           entry.label,
           label,
-          windowsShellExecutableName(entry.shell)
+          ...(entry.shell ? [windowsShellExecutableName(entry.shell)] : [])
         ]
       })
     }
