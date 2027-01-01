@@ -1315,6 +1315,10 @@
       "defaultSaveFailed": "No se pudo guardar esta configuración para tus bots.",
       "trackTasksDescription": "Los bots las muestran en «Te necesita» y «En curso». Cuando está desactivado, solo aparecen en el chat.",
       "onlyForBot": "Solo para {{name}}",
+      "moreBots": "{{count}} más",
+      "keepOwnSetting_one": "{{names}} mantiene su propia configuración.",
+      "keepOwnSetting_other": "{{names}} mantienen su propia configuración.",
+      "keepOwnSetting_many": "{{names}} mantienen su propia configuración.",
       "permissionDefaultTooltipTeamDisabled": "Tu equipo desactivó «{{configured}}», así que el bot se inicia en el modo «{{mode}}».",
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "soulEditKept": "Tu edición se conserva. Vuelve a abrir Alma para guardarla.",
@@ -2451,6 +2455,7 @@
         "importedOne": "Se agregó 1 variable",
         "importedMany": "Se agregaron {{count}} variables",
         "invalidNameShort": "Usa A–Z, 0–9 y _",
+        "invalidNameMixedCase": "Usa A–Z, a–z, 0–9 y _",
         "duplicateName": "{{key}} ya existe",
         "removedToast": "Se quitó {{key}}",
         "title": "Variables de entorno",
@@ -7027,7 +7032,11 @@
                 "label": "Inicio de sesión caducado",
                 "message": "Ejecuta cursor-agent login en una terminal del equipo donde se ejecuta Orca y vuelve a consultar el uso."
               },
-              "plan": "Plan"
+              "plan": "Plan",
+              "permission": {
+                "label": "Aún sin leer",
+                "message": "Actualiza el uso de Cursor en Orca en el Mac para leerlo. Es posible que macOS pregunte por la entrada de Cursor en el llavero. Elige Permitir siempre para que solo pregunte una vez."
+              }
             },
             "zcode": {
               "mcp": "MCP"
@@ -7132,7 +7141,8 @@
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clave de API · est.",
-            "apiSpendToday": "hoy {{value}}"
+            "apiSpendToday": "hoy {{value}}",
+            "clickToRead": "Haz clic para leer el uso"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Actualizando {{value0}}/{{value1}}",
@@ -14867,6 +14877,8 @@
             "keyring": "Llavero de Linux (cursor-agent)"
           },
           "staleUsage": "Último uso conocido — falló la actualización más reciente: {{reason}}",
+          "permissionNeeded": "Haz clic en Actualizar uso para leer tu uso de Cursor",
+          "permissionNeededHelp": "Es posible que macOS pregunte por la entrada de Cursor en el llavero. Elige Permitir siempre para que solo pregunte una vez.",
           "subtitle": "Orca lee el uso del plan desde tu inicio de sesión local de Cursor sin modificarlo.",
           "title": "Cursor",
           "usageDescription": "Cursor factura dos cuotas que se restablecen con tu ciclo de facturación, más gasto bajo demanda cuando se agotan.",
@@ -16253,7 +16265,8 @@
           "cursorSignedOut": "No se encontró sesión de Cursor en {{server}}",
           "cursorSignedOutHelp": "Inicia sesión con Cursor IDE o ejecuta cursor-agent login en {{server}}, y luego haz clic en Actualizar uso aquí.",
           "copilotSignedOut": "No se encontró sesión de GitHub Copilot CLI en {{server}}",
-          "copilotSignedOutHelp": "Ejecuta copilot login en {{server}} y luego haz clic en Actualizar uso aquí."
+          "copilotSignedOutHelp": "Ejecuta copilot login en {{server}} y luego haz clic en Actualizar uso aquí.",
+          "permissionNeededHelp": "Es posible que macOS pregunte en {{server}} por la entrada de Cursor en el llavero. Responde allí y elige Permitir siempre para que solo pregunte una vez."
         },
         "TerminalConfigImport": {
           "applyFailed": "Error al aplicar la configuración"
@@ -25096,7 +25109,10 @@
           "switchToChatView": "Continuar en el chat",
           "allowAutoClose": "Permitir cierre automático",
           "scrollColorsLeft": "Desplazar colores a la izquierda",
-          "scrollColorsRight": "Desplazar colores a la derecha"
+          "scrollColorsRight": "Desplazar colores a la derecha",
+          "regenerateTitle": "Regenerar título",
+          "regeneratingTitle": "Regenerando título…",
+          "regenerateTitleFailed": "No se pudo regenerar el título de la pestaña"
         },
         "BrowserTab": {
           "closeOthers": "Cerrar otras",
@@ -30537,7 +30553,7 @@
       "regenerating": "Regenerando…",
       "regenerate": "Regenerar nombre",
       "title": "No se pudo nombrar este chat",
-      "description": "El agente de nombres de chat se detuvo con un error, así que el chat conserva su primer mensaje como nombre.",
+      "description": "El agente de nombres de chat se detuvo con un error, por lo que el chat mantiene su nombre actual.",
       "viewError": "ver error",
       "dialogTitle": "Falló el nombre automático del chat",
       "dialogDescriptionStart": "Orca no pudo generar un nombre para",
@@ -32322,6 +32338,7 @@
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector {{connectors}}",
     "webhooksOff": "No se ejecutará: Orca Cloud aún no admite webhooks",
     "webhooksOffScheduled": "Solo se ejecuta según su programación: Orca Cloud aún no admite webhooks",
+    "omittedRules": "No se ejecutará con estos eventos: su host tiene más reglas de eventos de las que permite Orca Cloud. Pausa o quita las reglas que no uses para hacer espacio.",
     "openConnectors": "Abrir conectores",
     "hostUnreachable": "No se pudo contactar con {{host}}. Vuelve a intentarlo cuando vuelva a estar disponible.",
     "once": "Una vez",

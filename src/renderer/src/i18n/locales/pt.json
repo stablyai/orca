@@ -3921,6 +3921,10 @@
       "defaultSaveFailed": "Não foi possível salvar esta configuração para seus bots.",
       "trackTasksDescription": "Os bots as listam em “Precisa de você” e “Em andamento”. Quando desativado, elas aparecem apenas no chat.",
       "onlyForBot": "Apenas para {{name}}",
+      "moreBots": "mais {{count}}",
+      "keepOwnSetting_one": "{{names}} mantém a própria configuração.",
+      "keepOwnSetting_other": "{{names}} mantêm a própria configuração.",
+      "keepOwnSetting_many": "{{names}} mantêm a própria configuração.",
       "permissionDefaultTooltipTeamDisabled": "Sua equipe desativou o modo “{{configured}}”, então o bot inicia no modo “{{mode}}”.",
       "muteNotifications": "Silenciar notificações",
       "muteNotificationsDescription": "Parar de enviar notificações do sistema. Os indicadores de não lido continuam aparecendo.",
@@ -4848,6 +4852,7 @@
         "importedOne": "1 variável adicionada",
         "importedMany": "{{count}} variáveis adicionadas",
         "invalidNameShort": "Use A–Z, 0–9 e _",
+        "invalidNameMixedCase": "Use A–Z, a–z, 0–9 e _",
         "duplicateName": "{{key}} já existe",
         "removedToast": "{{key}} removida",
         "title": "Variáveis de ambiente",
@@ -7170,7 +7175,11 @@
                 "label": "Login expirado",
                 "message": "Execute cursor-agent login em um terminal no computador que executa o Orca e tente consultar o uso novamente."
               },
-              "plan": "Plano"
+              "plan": "Plano",
+              "permission": {
+                "label": "Ainda não lido",
+                "message": "Atualize o uso do Cursor no Orca no Mac para lê-lo. O macOS pode perguntar sobre o item do Cursor nas Chaves. Escolha Sempre Permitir para que ele pergunte só uma vez."
+              }
             },
             "claude": {
               "waiting": {
@@ -7245,7 +7254,8 @@
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Chave de API · est.",
-            "apiSpendToday": "hoje {{value}}"
+            "apiSpendToday": "hoje {{value}}",
+            "clickToRead": "Clique para ler o uso"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Atualizando {{value0}}/{{value1}}",
@@ -12667,7 +12677,9 @@
           "resets": "Redefinição: {{when}}",
           "usageLabel": "Uso",
           "noAllowance": "O Cursor não informou uma franquia de uso para esta conta.",
-          "staleUsage": "Último uso conhecido — a atualização mais recente falhou: {{reason}}"
+          "staleUsage": "Último uso conhecido — a atualização mais recente falhou: {{reason}}",
+          "permissionNeeded": "Clique em Atualizar uso para ler seu uso do Cursor",
+          "permissionNeededHelp": "O macOS pode perguntar sobre o item do Cursor nas Chaves. Escolha Sempre Permitir para que ele pergunte só uma vez."
         },
         "UnsealedCredentialNotice": {
           "body": "{{credential}} está em armazenamento sem criptografia — este sistema não tem um chaveiro do sistema operacional que o Orca possa usar. Qualquer pessoa que consiga ler seu disco ou um backup dele pode ler a credencial. Instale e desbloqueie o gnome-keyring ou kwallet e salve a credencial novamente para protegê-la."
@@ -13847,7 +13859,8 @@
           "cursorSignedOut": "Nenhum login do Cursor encontrado em {{server}}",
           "cursorSignedOutHelp": "Entre com o Cursor IDE ou execute cursor-agent login em {{server}} e clique em Atualizar uso aqui.",
           "copilotSignedOut": "Nenhum login da GitHub Copilot CLI encontrado em {{server}}",
-          "copilotSignedOutHelp": "Execute copilot login em {{server}} e clique em Atualizar uso aqui."
+          "copilotSignedOutHelp": "Execute copilot login em {{server}} e clique em Atualizar uso aqui.",
+          "permissionNeededHelp": "O macOS pode perguntar em {{server}} sobre o item do Cursor nas Chaves. Responda lá e escolha Sempre Permitir para que ele pergunte só uma vez."
         },
         "TerminalConfigImport": {
           "applyFailed": "Falha ao aplicar configurações"
@@ -27491,7 +27504,10 @@
           "switchToChatView": "Continuar no chat",
           "allowAutoClose": "Permitir fechamento automático",
           "scrollColorsLeft": "Rolar cores para a esquerda",
-          "scrollColorsRight": "Rolar cores para a direita"
+          "scrollColorsRight": "Rolar cores para a direita",
+          "regenerateTitle": "Gerar título novamente",
+          "regeneratingTitle": "Gerando título novamente…",
+          "regenerateTitleFailed": "Não foi possível gerar o título da aba novamente"
         },
         "BrowserTab": {
           "closeOthers": "Fechar Outras",
@@ -30431,7 +30447,7 @@
       "regenerating": "Gerando novamente…",
       "regenerate": "Gerar nome novamente",
       "title": "Não foi possível nomear este chat",
-      "description": "O agente que nomeia os chats parou com um erro, então o chat mantém sua primeira mensagem como nome.",
+      "description": "O agente de nomes de chat parou com um erro, portanto o chat mantém seu nome atual.",
       "viewError": "ver erro",
       "dialogTitle": "Falha ao nomear o chat automaticamente",
       "dialogDescriptionStart": "O Orca não conseguiu gerar um nome para",
@@ -32157,6 +32173,7 @@
     "eventsWontFire": "Só é executada no horário agendado: precisa do conector {{connectors}}",
     "webhooksOff": "Não será executada: o Orca Cloud ainda não oferece suporte a webhooks",
     "webhooksOffScheduled": "Só é executada no horário agendado: o Orca Cloud ainda não oferece suporte a webhooks",
+    "omittedRules": "Não será executada nestes eventos: o host dela tem mais regras de evento do que o Orca Cloud permite. Pause ou remova regras não usadas para liberar espaço.",
     "openConnectors": "Abrir conectores",
     "hostUnreachable": "Não foi possível acessar {{host}}. Tente novamente quando ele voltar.",
     "botEvents": {

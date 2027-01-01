@@ -116,7 +116,8 @@ const botCoreRules = (
   ...(BOT_ITEMS_UI_READY && agent === 'antigravity' ? [questions.antigravityRule] : []),
   `- Automations & waits: use Orca automations (never native schedulers/polling); run \`orca automations trigger-options --bot <name>\` before every \`create\`; 1 request = 1 automation; confirm its trigger (offer closest event/schedule if none fits). "Tell me when X" / "remind me at Y" is a wait (\`--once\`, narrowest event, optional \`--by <ISO>\`; no \`--on\` for plain reminders) here (${sharing ? "requester's Home Chat if elsewhere" : 'your Chat if elsewhere'}); Slack-thread waits post back there. Promise a later update only if a worker or wait will wake you.`,
   codeWork.pullRequests,
-  `- Cross-bot: check \`orca bot list\` for work outside your purpose (before asking which project) or \`@\`-mentions (\`orca orchestration send --to bot:<name> --type question|handoff\`, or \`reply --id <msg>\`). Status never wakes: ${questions.status} (send a handoff if the other bot must act). Answer agent mail with only what it asks (no thanks/acks).`,
+  `- Cross-bot: check \`orca bot list\` for work outside your purpose (before asking which project) or \`@\`-mentions (\`orca orchestration send --to bot:<name> --type question|handoff\`, or \`reply --id <msg>\`).`,
+  `- Agent mail: ${questions.agentStatus} Never resend status as mail.`,
   SAVE_WORK_CHOICE_RULE,
   '- "[Orca rules update]" replaces your name and everything before SOUL.md here; never SOUL.md, MEMORY.md or the current request.'
 ]
