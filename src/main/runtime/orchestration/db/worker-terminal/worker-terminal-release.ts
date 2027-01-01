@@ -3,11 +3,13 @@ import { notifyCrewIfReleaseMoved } from '../../crew/crew-mutation-notifications
 import { OrchestrationStore } from '../orchestration-store'
 import {
   decideWorkerTerminalRelease,
+  isWorkerTerminalAsSeen,
   workerKeepOpenReason,
   WORKER_SETTLED_STATES,
   WORKER_TERMINAL_RELEASABLE_ROW_SQL
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type {
+  SeenWorkerTerminal,
   WorkerTerminalArchiveKind,
   WorkerTerminalArchiveStatus,
   WorkerTerminalResourceRow,
@@ -43,10 +45,7 @@ type DeadWorkerTerminalOutput = {
 
 type ProvenExitedWorkerTerminalRelease = DeadWorkerTerminalRelease & {
   /** The row the caller saw before its awaited proof; any change since voids that proof's intent. */
-  expected: Pick<
-    WorkerTerminalResourceRow,
-    'owner_dispatch_id' | 'host_scope' | 'release_state' | 'retained_reason'
-  > & {
+  expected: SeenWorkerTerminal & {
     /** The keep-open revision seen with that row; a keep-open since then rewrites the same fields. */
     releaseAttempt?: number
   }
@@ -81,6 +80,62 @@ export function releaseExitedWorkerTerminalInTransaction(
   }
 }
 
+function isWorkerSettled(database: OrchestrationDb, dispatchId: string): boolean {
+  const worker = database.workerDispatches.getWorkerDispatch(dispatchId)
+  return Boolean(worker && WORKER_SETTLED_STATES.includes(worker.state))
+}
+
+/** A proven-exit settle is the owner's own: a prior owner may not release its successor's row. */
+function mayAskForRelease(
+  priorOwners: readonly string[] | null,
+  requestingDispatchId: string,
+  { isOwner, isProvenExit }: { isOwner: boolean; isProvenExit: boolean }
+): boolean {
+  return (
+    priorOwners !== null &&
+    (isOwner || (!isProvenExit && priorOwners.includes(requestingDispatchId)))
+  )
+}
+
+/** Exit proves process death, not a recorded output location; require one whenever recording is reachable.
+ *  Capture runs only while requested; an unrequested or retained owner settles unavailable instead. */
+function isOutputAccountedFor(
+  resource: WorkerTerminalResourceRow,
+  archivedResourceId: unknown,
+  { isOwner, recordsOutput }: { isOwner: boolean; recordsOutput: boolean }
+): boolean {
+  if (archivedResourceId !== undefined) {
+    return archivedResourceId === resource.id
+  }
+  return (
+    recordsOutput ||
+    (isOwner &&
+      (resource.release_state === 'not_requested' || resource.release_state === 'retained'))
+  )
+}
+
+function clearsUserKeep(
+  resource: WorkerTerminalResourceRow,
+  params: DeadWorkerTerminalRelease | ProvenExitedWorkerTerminalRelease
+): boolean {
+  return (
+    'allowUserKept' in params &&
+    params.allowUserKept === true &&
+    workerKeepOpenReason(resource) === 'user_kept'
+  )
+}
+
+function endsExternalTerminal(
+  resource: WorkerTerminalResourceRow,
+  params: DeadWorkerTerminalRelease | ProvenExitedWorkerTerminalRelease
+): boolean {
+  return (
+    'allowExternal' in params &&
+    params.allowExternal === true &&
+    resource.ownership_state === 'external'
+  )
+}
+
 /** Marks a resource whose process is proven gone released, inside the caller's transaction. */
 export function releaseDeadWorkerTerminalInTransaction(
   database: OrchestrationDb,
@@ -94,15 +149,8 @@ export function releaseDeadWorkerTerminalInTransaction(
     )
   }
   const priorOwners = parseWorkerTerminalPriorOwnerIds(resource.prior_owner_dispatch_ids)
-  const requesterRelated =
-    resource.owner_dispatch_id === params.requestingDispatchId ||
-    priorOwners?.includes(params.requestingDispatchId) === true
-  const requester = database.workerDispatches.getWorkerDispatch(params.requestingDispatchId)
-  const owner = database.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)
-  const requesterSettled = Boolean(requester && WORKER_SETTLED_STATES.includes(requester.state))
-  const ownerSettled = Boolean(owner && WORKER_SETTLED_STATES.includes(owner.state))
-  // Exit proves process death, not a recorded output location; require one whenever recording is reachable.
-  // Capture runs only while requested; an unrequested or retained owner settles unavailable instead.
+  const requesterSettled = isWorkerSettled(database, params.requestingDispatchId)
+  const ownerSettled = isWorkerSettled(database, resource.owner_dispatch_id)
   // Identity only: the saved output can be large and is never needed here.
   const archive = database.db
     .prepare('SELECT resource_id FROM worker_terminal_archives WHERE dispatch_id = ?')
@@ -111,38 +159,25 @@ export function releaseDeadWorkerTerminalInTransaction(
   // A proven-exit settle records output from saved state, whatever the request state; only the owner may.
   const deriveOutput = 'output' in params ? params.output : null
   const recordsOutput = !archive && isOwner && deriveOutput !== null
-  const archiveUnreachable =
-    recordsOutput ||
-    (isOwner &&
-      (resource.release_state === 'not_requested' || resource.release_state === 'retained'))
   const expected = 'expected' in params ? params.expected : null
-  const clearsUserKeep =
-    'allowUserKept' in params &&
-    params.allowUserKept === true &&
-    workerKeepOpenReason(resource) === 'user_kept'
-  const endsExternal =
-    'allowExternal' in params &&
-    params.allowExternal === true &&
-    resource.ownership_state === 'external'
+  const clearsKeep = clearsUserKeep(resource, params)
+  const endsExternal = endsExternalTerminal(resource, params)
   const unchanged =
     !expected ||
-    (resource.owner_dispatch_id === expected.owner_dispatch_id &&
-      resource.host_scope === expected.host_scope &&
-      resource.release_state === expected.release_state &&
-      resource.retained_reason === expected.retained_reason &&
+    (isWorkerTerminalAsSeen(resource, expected) &&
       (expected.releaseAttempt === undefined ||
         readWorkerTerminalReleaseAttempt(database, resource.id) === expected.releaseAttempt))
   if (
-    !priorOwners ||
-    !requesterRelated ||
     !requesterSettled ||
     !ownerSettled ||
     !unchanged ||
-    // A proven-exit settle is the owner's own: a prior owner may not release its successor's row.
-    (expected !== null && !isOwner) ||
+    !mayAskForRelease(priorOwners, params.requestingDispatchId, {
+      isOwner,
+      isProvenExit: expected !== null
+    }) ||
     resource.process_incarnation !== params.processIncarnation ||
-    (archive ? archive.resource_id !== resource.id : !archiveUnreachable) ||
-    (decideWorkerTerminalRelease(resource).action !== 'proceed' && !clearsUserKeep && !endsExternal)
+    !isOutputAccountedFor(resource, archive?.resource_id, { isOwner, recordsOutput }) ||
+    (decideWorkerTerminalRelease(resource).action !== 'proceed' && !clearsKeep && !endsExternal)
   ) {
     return resource
   }
