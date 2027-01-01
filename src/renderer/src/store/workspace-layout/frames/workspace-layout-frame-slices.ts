@@ -1,7 +1,10 @@
 // Build main-owned frame slices through Serializer/restore builders; global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
 import { pendingShownTabId } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type {
   CarriedSessionFields,
   DesktopLayoutView,
@@ -226,6 +229,14 @@ function buildLayoutFrameSlicesTitledBy(
   const editorTabs = {
     ...tabs,
     ...migrateHydratedEditorTabsAndGroups(tabs, editor.editorFileIdMigrationsByWorktree)
+  }
+  // This build's own records: each tab a paired server's frame draws knows it came from there.
+  for (const tab of Object.keys(layouts).flatMap(
+    (k) => editorTabs.unifiedTabsByWorktree[k] ?? []
+  )) {
+    if (parseExecutionHostId(tab.executionHostId)?.kind === 'runtime') {
+      tab.serverEntityId = tab.entityId
+    }
   }
   return {
     tabsByWorktree: rows.tabsByWorktree,

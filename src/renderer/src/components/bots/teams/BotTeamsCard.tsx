@@ -92,7 +92,7 @@ export function BotTeamsCard({
   })
   const { name } = bot
   const { actionUrl, state } = face.company
-  const { shown, read } = useTeamsName(bot, link.companyId, face.reachable)
+  const { shown, filesNeedUpdate, read } = useTeamsName(bot, link.companyId, face.reachable)
   const offer = useTeamsOffer(bot.hostId, false)
   const maySetUp = face.ready && offer.status === 'on' && offer.setUp
   // Without its owner's sign-in it answers nobody, so nothing says how to ask it.
@@ -110,7 +110,11 @@ export function BotTeamsCard({
   }
   const update = {
     label: t('bots.teams.update.button', 'Update in Teams'),
-    onClick: () => void openTeamsUpdate(bot, link.companyId),
+    onClick: () =>
+      void openTeamsUpdate(bot, link.companyId, {
+        oldName: shown === 'old',
+        files: filesNeedUpdate
+      }),
     listOnly: true
   }
   const retry = {
@@ -138,7 +142,7 @@ export function BotTeamsCard({
           ? retry
           : face.next === 'finish' && maySetUp
             ? finish
-            : shown === 'old'
+            : shown === 'old' || filesNeedUpdate
               ? update
               : null
       }
@@ -174,7 +178,9 @@ export function BotTeamsCard({
                 }
               : null
           }
-          oldName={shown === 'old' ? update : null}
+          update={shown === 'old' || filesNeedUpdate ? update : null}
+          oldName={shown === 'old'}
+          files={filesNeedUpdate}
           onUpdated={shown === 'updated' ? read : null}
           unreadableTeams={face.company.unreadableTeams}
         />

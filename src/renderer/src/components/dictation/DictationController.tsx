@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
@@ -357,6 +357,15 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
       void startDictation()
     }
   }, [startDictation, stopDictation, hasPendingStart, invalidatePendingStart])
+
+  const recording = isDictationUnderway(dictationState)
+  useEffect(() => {
+    if (!recording) {
+      return
+    }
+    window.api.speech.setScreenAwake?.(true)
+    return () => window.api.speech.setScreenAwake?.(false)
+  }, [recording])
 
   useDictationControls(voice, dictationState, {
     start: () => void startDictation(),

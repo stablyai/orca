@@ -1,4 +1,6 @@
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text } from 'react-native'
+import { ReadFirst } from '../components/bottom-drawer/ReadFirst'
+import { usePressOnce } from '../components/bottom-drawer/second-tap-guard'
 import { MotionView } from '../components/motion/css-transition'
 import { useFadePresence } from '../components/motion/use-fade-presence'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -20,7 +22,7 @@ function savedAtLabel(savedAt: number, intlLocale: string): string {
   }).format(saved)
 }
 
-/** What the offer says: when the edits are from, and whether the desktop file moved on, or closed, since. */
+/** What the offer says: when the edits are from, and whether the computer's file moved on, or closed, since. */
 export function documentEditDraftOfferText(
   offer: DocumentEditDraftOffer & { closed?: boolean },
   t: Translate,
@@ -38,7 +40,7 @@ export function documentEditDraftOfferText(
     ? t('files.unsavedEditsOffer.unsavedFrom', 'Unsaved edits from {{time}}', { time })
     : t(
         'files.unsavedEditsOffer.changedSince',
-        'Changed on desktop since your edits from {{time}}',
+        'Changed on your computer since your edits from {{time}}',
         { time }
       )
 }
@@ -88,8 +90,16 @@ export function DocumentEditDraftOfferBar({
       quiet={{ label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: onDiscard }}
       primary={
         offer.baseMatches
-          ? { label: t('files.unsavedEditsOffer.restore', 'Restore'), onPress: onRestore }
-          : { label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'), onPress: onCopy }
+          ? {
+              id: `restore:${offer.savedAt}`,
+              label: t('files.unsavedEditsOffer.restore', 'Restore'),
+              onPress: onRestore
+            }
+          : {
+              id: `copy:${offer.savedAt}`,
+              label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
+              onPress: onCopy
+            }
       }
     />
   )
@@ -113,9 +123,11 @@ export function DocumentFloatingBar({
   statusColor?: string
   statusLiveRegion?: 'none' | 'polite' | 'assertive'
   quiet: DocumentFloatingBarAction
-  primary: DocumentFloatingBarAction
+  /** `id` names what it acts on too, where the next draft's bar looks the same. */
+  primary: DocumentFloatingBarAction & { id: string }
 }) {
   const styles = useThemedStyles(mobileSessionReviewCommentStylesSheet)
+  const once = usePressOnce(primary.id)
   // Fades in over the editor rather than landing on it.
   const { motion } = useFadePresence(true)
   return (
@@ -131,14 +143,14 @@ export function DocumentFloatingBar({
       >
         {status}
       </Text>
-      <View style={styles.markdownFloatingActions}>
+      <ReadFirst style={styles.markdownFloatingActions}>
         <Pressable
           style={({ pressed }) => [
             styles.markdownFloatingButton,
             pressed && pressedStyle,
             quiet.disabled && DISABLED
           ]}
-          onPress={quiet.onPress}
+          onPress={once(quiet.onPress)}
           disabled={quiet.disabled}
           accessibilityRole="button"
           accessibilityState={{ disabled: quiet.disabled === true }}
@@ -152,14 +164,14 @@ export function DocumentFloatingBar({
             pressed && pressedStyle,
             primary.disabled && DISABLED
           ]}
-          onPress={primary.onPress}
+          onPress={once(primary.onPress)}
           disabled={primary.disabled}
           accessibilityRole="button"
           accessibilityState={{ disabled: primary.disabled === true }}
         >
           <Text style={styles.markdownFloatingButtonText}>{primary.label}</Text>
         </Pressable>
-      </View>
+      </ReadFirst>
     </MotionView>
   )
 }

@@ -160,6 +160,7 @@ export function sameAgentSessionFailureFact(
 ): boolean {
   return (
     a.kind === b.kind &&
+    a.agent === b.agent &&
     a.account === b.account &&
     a.detail?.text === b.detail?.text &&
     a.detail?.audience === b.detail?.audience &&

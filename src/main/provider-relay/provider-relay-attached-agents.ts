@@ -1,3 +1,4 @@
+import { registerProviderRelayQuitHooks } from '../shutdown-hooks/core-shutdown-hooks'
 import {
   policyFor,
   type ProviderRelayHandBack,
@@ -214,3 +215,8 @@ const handedOffAtQuit = new Set<string>()
 export function providerRelayHandedOffAtQuit(chatKey: string): boolean {
   return handedOffAtQuit.has(chatKey)
 }
+
+registerProviderRelayQuitHooks({
+  beginQuit: beginProviderRelayQuit,
+  detachesSettled: providerRelayDetachesSettled
+})
