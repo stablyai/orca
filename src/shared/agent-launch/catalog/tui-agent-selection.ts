@@ -67,6 +67,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'hermes',
   'devin',
   'openclaw',
+  'openzoo',
   'codebuddy',
   'jcode'
 ] as const satisfies readonly TuiAgent[]

@@ -7,6 +7,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   'claude-agent-teams': true,
   codebuddy: true,
   openclaude: true,
+  openzoo: true,
   codex: true,
   autohand: true,
   opencode: true,

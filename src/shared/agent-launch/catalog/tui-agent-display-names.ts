@@ -6,6 +6,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   'claude-agent-teams': 'Claude Agent Teams',
   codebuddy: 'CodeBuddy',
   openclaude: 'OpenClaude',
+  openzoo: 'OpenZoo',
   codex: 'Codex',
   devin: 'Devin',
   ante: 'Ante',
