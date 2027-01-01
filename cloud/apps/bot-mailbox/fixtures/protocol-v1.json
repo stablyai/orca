@@ -1,0 +1,73 @@
+{
+  "question": {
+    "request": {
+      "v": 1,
+      "messageId": "q1",
+      "rootChainId": "root1",
+      "conversationId": "thread",
+      "kind": "question",
+      "sourcePublicationId": "pubA",
+      "targetPublicationId": "pubB",
+      "subject": "Plan",
+      "body": "Please review @team as plain text."
+    },
+    "hop": 0
+  },
+  "chained_question": {
+    "request": {
+      "v": 1,
+      "messageId": "q2",
+      "rootChainId": "root1",
+      "conversationId": "thread",
+      "kind": "question",
+      "sourcePublicationId": "pubB",
+      "targetPublicationId": "pubA",
+      "subject": "Plan",
+      "body": "Can you clarify?",
+      "parentMessageId": "q1"
+    },
+    "hop": 1
+  },
+  "answer": {
+    "request": {
+      "v": 1,
+      "messageId": "a1",
+      "rootChainId": "root1",
+      "conversationId": "thread",
+      "kind": "answer",
+      "sourcePublicationId": "pubB",
+      "targetPublicationId": "pubA",
+      "subject": "Plan",
+      "body": "Approved.",
+      "parentMessageId": "q1",
+      "replyTo": "q1"
+    },
+    "hop": 1
+  },
+  "decline": {
+    "request": {
+      "v": 1,
+      "messageId": "d2",
+      "rootChainId": "root1",
+      "conversationId": "thread",
+      "kind": "decline",
+      "sourcePublicationId": "pubA",
+      "targetPublicationId": "pubB",
+      "subject": "Plan",
+      "body": "Unavailable.",
+      "parentMessageId": "q2",
+      "replyTo": "q2"
+    },
+    "hop": 2
+  },
+  "chain_stop": {
+    "method": "POST",
+    "path": "/v1/chains/root1/stop",
+    "request": {},
+    "response": {
+      "rootChainId": "root1",
+      "stopped": true,
+      "stoppedAt": 1800000000000
+    }
+  }
+}
