@@ -98,7 +98,8 @@ export type IGitProvider = {
   discardChanges(
     worktreePath: string,
     filePath: string,
-    otherProjects?: readonly string[]
+    otherProjects?: readonly string[],
+    shownHead?: string
   ): Promise<void>
   bulkDiscardChanges(
     worktreePath: string,

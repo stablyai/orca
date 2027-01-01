@@ -5,7 +5,7 @@ import type { PickedLines } from '../diff-state/mobile-diff-line-changes'
 export type ReviewSheet =
   /** `only` limits the sheet to these notes, e.g. the one just written. */
   | { kind: 'send'; load: SendSheetState; only?: readonly string[] }
-  | { kind: 'discard'; target: MobileDiffReviewQueueItem }
+  | { kind: 'discard'; target: MobileDiffReviewQueueItem; shownHead: string | undefined }
   | { kind: 'composer'; composer: ComposerState }
   | { kind: 'completion' }
   | { kind: 'files' }

@@ -12,12 +12,13 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
+import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
 import { recoverMobileGitCommit, sendMobileGitCommit } from './send-mobile-git-commit'
 import { gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { localizedForcePushWithLease } from '../workflows/mobile-source-control-count-copy'
-import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
+import type { MobileGitStatusHostPayload, MobileGitUpstreamStatus } from './git-status-reply-schema'
 import type {
   GitCommitResult,
   GitRequestError
@@ -41,10 +42,11 @@ const MOVES_REMOTE_REFS: ReadonlySet<string> = new Set([
   'git.rebaseFromBase'
 ])
 
-function acceptGitReply<T>(response: RpcResponse): T {
+function acceptGitReply<T>(response: RpcResponse, method: string): T {
   if (!response.ok) {
     const error: GitRequestError = new Error(
-      response.error?.message ||
+      (method === 'git.discard' && response.error && hostRpcErrorText(response.error, translate)) ||
+        response.error?.message ||
         translate('sourceControl.useMobileGitRequests.actionFailed', 'Source control action failed')
     )
     error.code = response.error?.code
@@ -81,7 +83,7 @@ export function useMobileGitRequests({
       if (MOVES_REMOTE_REFS.has(method)) {
         onRemoteRefsMoved()
       }
-      return acceptGitReply<MobileGitReply<Method>>(response)
+      return acceptGitReply<MobileGitReply<Method>>(response, method)
     },
     [client, connState, onRemoteRefsMoved, worktreeId]
   )
@@ -97,7 +99,7 @@ export function useMobileGitRequests({
       const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message, {
         beforeSend
       })
-      const result = acceptGitReply<GitCommitResult>(reply)
+      const result = acceptGitReply<GitCommitResult>(reply, 'git.commit')
       if (!result || result.success !== true) {
         throw new Error(
           hostCopyCodedText(
@@ -125,6 +127,18 @@ export function useMobileGitRequests({
   )
 
   return { sendGitRequest, sendCommitRequest, recoverCommitRequest, runGitSyncSteps }
+}
+
+export function shownDiscardHead(status: MobileGitStatusHostPayload | null): string | undefined {
+  // A failed read can keep the previous branch's rows alongside a new branch name.
+  return status?.readError === undefined ? (status?.branch ?? status?.head) : undefined
+}
+
+export function discardParams(filePath: string, shownHead: string | undefined) {
+  if (!shownHead) {
+    throw branchStatusUnavailable()
+  }
+  return { filePath, shownHead }
 }
 
 function branchStatusUnavailable(): Error {

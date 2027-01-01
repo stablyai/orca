@@ -26,7 +26,7 @@ import type {
   RecordMobileCommitFailure
 } from '../commits/mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
-import { runMobileGitSteps } from '../git/use-mobile-git-requests'
+import { discardParams, runMobileGitSteps } from '../git/use-mobile-git-requests'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useForcePushConfirm, type GitStep } from './use-force-push-confirm'
 
@@ -339,7 +339,14 @@ export function useMobileSourceControlRunners(params: Params) {
   const conflictRunners = useMobileConflictRunners({ sendGitRequest, runGitAction, runGitWorkflow })
 
   return {
-    runGitAction,
+    discardFile: (path: string, shownHead: string | undefined) =>
+      runGitWorkflow(
+        `discard:${path}`,
+        async () => {
+          await sendGitRequest('git.discard', discardParams(path, shownHead))
+        },
+        { refreshOnError: true }
+      ),
     moveFiles,
     stageAll,
     unstageAll,

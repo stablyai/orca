@@ -215,7 +215,8 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
           const base = onShown && prev.kind === 'ready' ? prev : built
           return compare ? withMobileDiffReviewBranch(base, compare, worktreeId) : base
         })
-        if (loaded) {
+        // A late compare must leave the action error posted after the files refreshed.
+        if (!onShown) {
           setActionError(null)
         }
         settleWaiters()

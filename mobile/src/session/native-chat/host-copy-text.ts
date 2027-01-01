@@ -29,6 +29,8 @@ export function hostCopyCodeText(
     return null
   }
   switch (code) {
+    case 'branchChanged':
+      return t('sourceControl.staging.branchChanged', 'The branch changed on your computer.')
     case 'antigravitySigningInSelectLater':
       return t(
         'hostCopy.antigravitySigningInSelectLater',

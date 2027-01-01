@@ -24,7 +24,7 @@ export function MobileSourceControlModals({ state }: Props) {
     createdPr,
     setCreatedPr,
     checkoutBranch,
-    runGitAction,
+    discardFile,
     forcePushQuestion,
     answerForcePush
   } = state
@@ -50,9 +50,7 @@ export function MobileSourceControlModals({ state }: Props) {
         destructive
         onConfirm={() => {
           if (discardTarget) {
-            void runGitAction(`discard:${discardTarget.path}`, 'git.discard', {
-              filePath: discardTarget.path
-            })
+            void discardFile(discardTarget.path, discardTarget.shownHead)
           }
           setDiscardTarget(null)
         }}

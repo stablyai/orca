@@ -3,7 +3,11 @@ import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-writ
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
+import { discardParams } from '../../git/use-mobile-git-requests'
+import {
+  hostRpcErrorText,
+  interpretOrThrowRefusalMessage
+} from '../../../transport/rpc/rpc-refusal-message'
 import { reviewGitDiscard } from './mobile-diff-review-git-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
@@ -27,7 +31,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
   const { move, settled, clearFailure } = staging
 
   const discardFile = useCallback(
-    async (item: MobileDiffReviewQueueItem): Promise<void> => {
+    async (item: MobileDiffReviewQueueItem, shownHead: string | undefined): Promise<void> => {
       setActionError(null)
       clearFailure()
       if (!client || connState !== 'connected') {
@@ -47,14 +51,18 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
         }
         const response = await reviewGitDiscard.request(
           client,
-          { worktree: `id:${worktreeId}`, filePath: item.filePath },
+          { worktree: `id:${worktreeId}`, ...discardParams(item.filePath, shownHead) },
           { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
         )
         interpretOrThrowRefusalMessage(() => reviewGitDiscard.interpret(response), failureMessage)
         await loadReviewData()
       } catch (err) {
         triggerError()
-        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : failureMessage))
+        await loadReviewData()
+        setActionError(
+          lostWriteText(err) ??
+            (err instanceof Error ? hostRpcErrorText(err, translate) : failureMessage)
+        )
       } finally {
         setBusyAction(null)
       }

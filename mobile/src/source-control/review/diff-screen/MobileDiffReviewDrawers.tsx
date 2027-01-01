@@ -103,7 +103,7 @@ function ReviewSheetContent({
           destructive
           onConfirm={() => {
             controller.closeSheet('discard')
-            void controller.discardFile(sheet.target)
+            void controller.discardFile(sheet.target, sheet.shownHead)
           }}
           onCancel={() => controller.closeSheet('discard')}
         />
