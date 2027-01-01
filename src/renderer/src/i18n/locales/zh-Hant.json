@@ -28431,9 +28431,9 @@
       "loadFailed": "無法載入子模組變更"
     },
     "detachedHead": {
-      "sidebarLabel": "分離的 HEAD @ {{head}}",
-      "label": "分離的 HEAD · {{head}}",
-      "tooltip": "分離的 HEAD 位於 {{head}}"
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "分離 HEAD 位於 {{head}}"
     },
     "branchPicker": {
       "switch": "切換分支：{{branch}}",

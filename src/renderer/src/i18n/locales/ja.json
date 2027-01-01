@@ -28388,9 +28388,9 @@
       "loadFailed": "サブモジュールの変更を読み込めませんでした"
     },
     "detachedHead": {
-      "sidebarLabel": "デタッチされた HEAD @ {{head}}",
-      "label": "デタッチされた HEAD · {{head}}",
-      "tooltip": "{{head}} にあるデタッチされた HEAD"
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "{{head}} にある分離 HEAD"
     },
     "branchPicker": {
       "switch": "ブランチを切り替え: {{branch}}",
