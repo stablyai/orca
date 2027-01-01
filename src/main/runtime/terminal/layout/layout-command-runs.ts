@@ -14,7 +14,7 @@ import type { PaneStarter, RestoredPane, StartedPty } from '../recovery/restored
 import type { WindowLayoutCommand, LayoutCommandRunOptions } from './runtime-layout-apply'
 import type { PaneStartFacts } from '../surface/pane-start-facts'
 
-export type LayoutCommandRunHost = {
+type LayoutCommandRunHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null

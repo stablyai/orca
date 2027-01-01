@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import { RepoHeaderProjectActionsMenuContent } from './RepoHeaderProjectActionsMenuContent'
 

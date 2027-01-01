@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { watchTerminalHandleFromSessionTabs } from './watch-terminal-send'
 
 const LEAF = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

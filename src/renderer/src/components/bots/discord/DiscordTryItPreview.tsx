@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import type { BotDiscordView } from '@/lib/bot-discord-state'
+import type { BotDiscordView } from '@/lib/bots/connectors/bot-discord-state'
 import type { Bot, BotDiscordServer } from '#shared/bot-types'
 import {
   discordGuildDefaultBot,
@@ -21,7 +21,7 @@ import { discordNeedsHandle } from './discord-setup-step'
 
 const DISCORD_MENTION_PREFIX = '@Orca'
 
-export function DiscordTryItPreview({
+function DiscordTryItPreview({
   bot,
   asker,
   needsHandle

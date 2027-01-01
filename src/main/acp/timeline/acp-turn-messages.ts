@@ -18,7 +18,7 @@ const messageOwnerKey = (messageId: string): string =>
 
 type MessagePosition = { ordinal: number; channel?: string }
 
-export type AcpMessageOwner = { turn?: string; settled?: boolean }
+type AcpMessageOwner = { turn?: string; settled?: boolean }
 
 export type AcpTextDrop = {
   reason: 'turn-settled' | 'stream-mismatch'

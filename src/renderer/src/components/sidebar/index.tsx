@@ -17,7 +17,7 @@ import { useWorkspaceSidebarResize } from './chrome/use-workspace-sidebar-resize
 import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScriptPromptCard'
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
-import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
+import WslMovedProjectsSection from '../wsl-move/after-move/WslMovedProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -37,7 +37,7 @@ import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/Seve
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { UnkeptTerminalsBanner } from '../maintenance/terminal-daemon/UnkeptTerminalsBanner'
 import { LazySidebarViewExample } from './view-example/LazySidebarViewExample'
-import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
+import { WslSidebarAskSlot } from '../wsl-move/sidebar-prompts/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
@@ -52,7 +52,7 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 
 type SidebarProps = {
@@ -128,7 +128,7 @@ function Sidebar({
     }
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
-  const { containerRef, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
+  const { containerRef, isResizing, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
 
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
@@ -377,7 +377,12 @@ function Sidebar({
         </div>
 
         {sidebarOpen && (
-          <SidebarResizeSeam drawerCoversSeam={drawerCoversSeam} onResizeStart={onResizeStart} />
+          <SidebarResizeSeam
+            drawerCoversSeam={drawerCoversSeam}
+            containerRef={containerRef}
+            isResizing={isResizing}
+            onResizeStart={onResizeStart}
+          />
         )}
       </div>
 

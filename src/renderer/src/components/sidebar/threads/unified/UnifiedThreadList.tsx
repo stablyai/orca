@@ -48,7 +48,8 @@ import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
 import { ThreadListMotion } from './ThreadListMotion'
-import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
+import { ThreadListProjectDrag, ThreadListProjectDropIndicator } from './ThreadListProjectDrag'
+import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
@@ -464,30 +465,41 @@ function Threads({
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
       <DrawnRows view={rowsView}>
-        <div
-          ref={setScroller}
-          data-unified-thread-list=""
-          data-thread-workspaces=""
-          // A row focused by key stops under the pinned heading.
-          className={cn(SCROLLER_CLASS_NAME, 'flex-1 scroll-pt-7.5 pb-2')}
+        <ThreadListProjectDrag
+          rows={listed}
+          scroller={scroller}
+          groupBy={view.threadGroupBy}
+          list={list}
         >
-          <ThreadListMotion
-            scroller={scroller}
-            rows={listed}
-            active={list.active}
-            snoozed={motionSnoozes}
-            archived={list.archived}
-            groupBy={view.threadGroupBy}
-            frontKey={frontKey}
+          <div
+            ref={setScroller}
+            data-unified-thread-list=""
+            data-thread-workspaces=""
+            // A row focused by key stops under the pinned heading.
+            className={cn(SCROLLER_CLASS_NAME, 'flex-1 scroll-pt-7.5 pb-2')}
           >
-            {rows.length === 0 ? (
-              <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
-                {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
-              </p>
-            ) : null}
-            {renderRows(listed, scroller)}
-          </ThreadListMotion>
-        </div>
+            <ThreadListProjectDropIndicator />
+            <ThreadListMotion
+              scroller={scroller}
+              rows={listed}
+              active={list.active}
+              snoozed={motionSnoozes}
+              archived={list.archived}
+              groupBy={view.threadGroupBy}
+              frontKey={frontKey}
+            >
+              {rows.length === 0 ? (
+                <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
+                  {t(
+                    'threads.none',
+                    'No threads yet. Start an agent in a workspace to see it here.'
+                  )}
+                </p>
+              ) : null}
+              {renderRows(listed, scroller)}
+            </ThreadListMotion>
+          </div>
+        </ThreadListProjectDrag>
         {sections.snoozed || sections.done ? (
           // Each open section gets its share of the height, and what one leaves goes to the other.
           <div className="grid max-h-1/2 shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,auto)_auto_minmax(0,auto)] border-t border-worktree-sidebar-section-divider pt-1">

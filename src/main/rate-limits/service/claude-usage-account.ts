@@ -1,7 +1,7 @@
 import type {
   ProviderRateLimits,
   UsageReadingAccount
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { hasNoClaudePlan } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'

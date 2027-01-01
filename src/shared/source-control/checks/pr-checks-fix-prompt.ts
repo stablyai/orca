@@ -2,9 +2,10 @@ import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check
 import { PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR } from './logs/check-job-log-tail-slice'
 import { compareJobLogPriority, sortChecksBySeverity } from './pr-check-severity-order'
 import { getCheckStatusLabel } from './pr-check-status-label'
+import { getWorkflowJobIdentity } from './workflow-job-identity'
 
-export const PROMPT_LOG_TAIL_LINES = 150
-export const PROMPT_LOG_TAIL_SCAN_CODE_UNITS = 256 * 1024
+const PROMPT_LOG_TAIL_LINES = 150
+const PROMPT_LOG_TAIL_SCAN_CODE_UNITS = 256 * 1024
 
 // Matches the checks the host reruns as failed.
 export function isBrokenCheck(check: { conclusion?: string | null }): boolean {
@@ -101,7 +102,7 @@ export function getCheckDetailsPromptKey(check: PRCheckDetail, index: number): s
     return `check-run:${check.checkRunId}`
   }
   if (check.workflowRunId) {
-    return `workflow-run:${check.workflowRunId}:${check.name}`
+    return getWorkflowJobIdentity(check)
   }
   // Keep in step with getCheckIdentityKey / getCheckRunTabIdentity: a GitLab job
   // without a web_url would otherwise key on its index and miss its loaded log.

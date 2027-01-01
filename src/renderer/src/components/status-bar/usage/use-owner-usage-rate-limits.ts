@@ -1,7 +1,10 @@
-import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import type { AutomaticSwitchPreferences } from '#shared/settings/automatic-account-switching'
+import type { PausedAccounts } from '#shared/settings/paused-accounts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -17,15 +20,15 @@ import {
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   ProviderRateLimits,
   RateLimitState,
   RuntimeTargetUsageProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ExplicitUsageRefreshProvider } from '#shared/rpc-contract/accounts/accounts-params'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
@@ -153,6 +156,20 @@ export function useOwnerUsageRateLimits(
   return useAccountOwnerUsage(owner, local, visibleHostLabel)
 }
 
+/** Accounts of a provider that doesn't switch automatically carry no pause sign. */
+function switchingPausedAccounts(
+  paused: PausedAccounts,
+  choices: AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']
+): PausedAccounts {
+  const shown = { ...paused }
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    if (choices?.[provider] === false) {
+      delete shown[provider]
+    }
+  }
+  return shown
+}
+
 export type AccountOwnerUsageOptions = {
   includeAntigravity?: boolean
 }
@@ -190,9 +207,18 @@ export function useAccountOwnerUsage(
       settings?.automaticAccountSwitching === true ? settings.pausedAccounts : undefined,
     undefined
   )
+  const localChoices = useAppStoreKeyWhen(
+    localPausedAccounts !== undefined,
+    'settings',
+    (settings) => settings?.automaticAccountSwitchingByProvider,
+    undefined
+  )
   const localPausedLookup = useMemo(
-    () => (localPausedAccounts ? indexPausedAccounts(localPausedAccounts) : undefined),
-    [localPausedAccounts]
+    () =>
+      localPausedAccounts
+        ? indexPausedAccounts(switchingPausedAccounts(localPausedAccounts, localChoices))
+        : undefined,
+    [localPausedAccounts, localChoices]
   )
 
   const refreshRemote = useCallback(

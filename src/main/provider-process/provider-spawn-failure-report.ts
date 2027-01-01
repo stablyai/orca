@@ -25,7 +25,7 @@ function parseSpawnFailureReport(line: string): SpawnFailureReport | null {
 }
 
 /** Preserve whether direct spawn would throw or emit its failure. */
-export type SupervisedProviderSpawnFailure = { thrown: boolean; error: NodeJS.ErrnoException }
+type SupervisedProviderSpawnFailure = { thrown: boolean; error: NodeJS.ErrnoException }
 
 /** Only exit 127 with a final supervisor report proves provider spawn failure. */
 export function supervisedProviderSpawnFailure(

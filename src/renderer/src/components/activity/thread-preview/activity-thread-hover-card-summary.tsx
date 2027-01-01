@@ -6,7 +6,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
-import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
+import { jumpToWorktreeFromSidebar } from '@/components/activity/threads/worktree-jump-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -45,8 +45,10 @@ const STATUS_TEXT_CLASS: Record<AgentListStatus, string> = {
 
 /** The words and marks of a list that names its threads differently from Activity. */
 export type ActivityThreadHoverCardFacts = {
-  title: string
+  title: React.ReactNode
   workspace?: string
+  /** "in …", when its agent runs in another worktree. */
+  elsewhere?: string | null
   agent: string
   agentIcon: React.ReactNode
   status: string
@@ -106,7 +108,9 @@ export function ActivityThreadHoverCardSummary({
   // "main" says nothing without the project; in bare-repo layouts that checkout isn't the main worktree.
   const needsProject = worktree.isMainWorktree || /^(main|master)$/i.test(workspaceLabel)
   const projectLabel = needsProject && showWorkspace ? repo?.displayName : null
-  const location = [projectLabel, workspaceLabel, remoteHostLabel].filter(Boolean).join(' · ')
+  const location = [projectLabel, workspaceLabel, facts?.elsewhere, remoteHostLabel]
+    .filter(Boolean)
+    .join(' · ')
 
   const isKnownWorktree = useAppStore((s) =>
     Boolean(s.getKnownWorktreeById(worktree.id, executionHostId))

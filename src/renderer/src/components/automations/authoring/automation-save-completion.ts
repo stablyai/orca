@@ -1,4 +1,4 @@
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import { useAppStore } from '@/store/index'
 import type { AutomationCreateDestination } from './automation-create-destination'
 import type { AutomationSaveContext } from './automation-save-context'
@@ -31,11 +31,11 @@ export async function completeAutomationSave(
     return [...next, automation].sort((left, right) => left.name.localeCompare(right.name))
   })
   await pageRefresh.refresh()
+  selectAutomationId(automation.id)
   if (editingAutomationId !== null && editingRowKey && !moveTarget) {
     setSelectedAutomationRunPageId(null)
     setSelectedRowKey(editingRowKey)
   }
-  selectAutomationId(automation.id)
   setCreateOpen(false)
   if (editingAutomationId === null) {
     useAppStore.getState().recordFeatureInteraction('automation-created')

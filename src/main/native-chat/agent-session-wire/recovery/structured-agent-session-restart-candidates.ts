@@ -21,9 +21,9 @@ import {
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayListedIdleStopped } from '../../../provider-relay/provider-relay-launch-inventory'
 
-export type StructuredAgentSessionRestartJournalSource = { journal: AgentSessionJournal }
+type StructuredAgentSessionRestartJournalSource = { journal: AgentSessionJournal }
 
-export type StructuredAgentSessionRestartCandidateReader = (
+type StructuredAgentSessionRestartCandidateReader = (
   markers: readonly AgentSessionResumeMarker[],
   leaseState: 'must-be-released' | 'may-be-held'
 ) => Promise<StructuredAgentSessionResumableSet>
@@ -80,7 +80,8 @@ async function withoutKeptRunningChats(
       const placement = agentSessionRunPlacement(record)
       const idleStopped =
         placement?.kind === 'relayed' &&
-        providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId)
+        (placement.idleStopped === true ||
+          providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId))
       return { mayRun, idleStopped }
     })
   )

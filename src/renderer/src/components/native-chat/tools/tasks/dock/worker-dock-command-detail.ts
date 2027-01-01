@@ -15,9 +15,9 @@ import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/ru
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
-export const WORKER_DOCK_COMMAND_DETAIL_METHOD = 'agentSession.backgroundCommand'
+const WORKER_DOCK_COMMAND_DETAIL_METHOD = 'agentSession.backgroundCommand'
 /** Local IPC has no timeout of its own; a reply after this is discarded. */
-export const WORKER_DOCK_COMMAND_DETAIL_TIMEOUT_MS = 10_000
+const WORKER_DOCK_COMMAND_DETAIL_TIMEOUT_MS = 10_000
 
 export type WorkerDockCommandDetail = {
   readonly opening: CommandDetailOpening

@@ -42,6 +42,7 @@ export function ManageSessionsSection(): React.JSX.Element {
     listingIncomplete: boolean
   } | null>(null)
   const isMounted = useRef(true)
+  const refreshSequence = useRef(0)
   const mutationInFlight = useRef(false)
   const notifyingOwnInvalidation = useRef(false)
 
@@ -91,10 +92,13 @@ export function ManageSessionsSection(): React.JSX.Element {
   }, [])
 
   const refresh = useCallback(async (): Promise<PtyManagementSession[]> => {
+    // A reply captured before a kill can arrive after its follow-up refresh.
+    const sequence = ++refreshSequence.current
+    const isLatest = () => isMounted.current && sequence === refreshSequence.current
     setIsRefreshing(true)
     try {
       const result = await window.api.pty.management.listSessions()
-      if (!isMounted.current || mutationInFlight.current) {
+      if (!isLatest() || mutationInFlight.current) {
         return result.sessions
       }
       setSessions(result.sessions)
@@ -103,8 +107,8 @@ export function ManageSessionsSection(): React.JSX.Element {
       setListingIncomplete(result.listingIncomplete === true)
       return result.sessions
     } catch (err) {
-      console.error('[manage-sessions] listSessions failed', err)
-      if (isMounted.current && !mutationInFlight.current) {
+      if (isLatest() && !mutationInFlight.current) {
+        console.error('[manage-sessions] listSessions failed', err)
         setListingIncomplete(true)
         toast.error(
           translate(
@@ -118,7 +122,7 @@ export function ManageSessionsSection(): React.JSX.Element {
       }
       return []
     } finally {
-      if (isMounted.current) {
+      if (isLatest()) {
         setIsRefreshing(false)
         setHasLoadedOnce(true)
       }
@@ -201,6 +205,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             description: readIpcErrorDetail(err)
           }
         )
+        void refresh()
       } finally {
         mutationInFlight.current = false
         if (isMounted.current) {

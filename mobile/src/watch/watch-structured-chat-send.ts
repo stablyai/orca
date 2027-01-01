@@ -1,10 +1,10 @@
-import { structuredAgentSessionHolderId } from '../../../src/shared/agent-session/view/structured-agent-session-holder'
+import { structuredAgentSessionHolderId } from '#shared/agent-session/view/structured-agent-session-holder'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
-} from '../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { startStructuredAgentSessionLiveRead } from '../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
+} from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { startStructuredAgentSessionLiveRead } from '#shared/agent-session/view/live-read/structured-agent-session-live-read'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { subscribeConnectionRevival } from '../diagnostics/connection/connection-revival-signal'
 import {

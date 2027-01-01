@@ -61,10 +61,10 @@ function createGlimmerMonarchLanguage(
   }
 }
 
-export const glimmerTsMonarchLanguage = createGlimmerMonarchLanguage('typescript')
-export const glimmerJsMonarchLanguage = createGlimmerMonarchLanguage('javascript')
+const glimmerTsMonarchLanguage = createGlimmerMonarchLanguage('typescript')
+const glimmerJsMonarchLanguage = createGlimmerMonarchLanguage('javascript')
 
-export const glimmerLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
+const glimmerLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
   comments: { lineComment: '//', blockComment: ['/*', '*/'] },
   brackets: [
     ['{', '}'],

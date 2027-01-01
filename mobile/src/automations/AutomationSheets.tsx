@@ -2,9 +2,11 @@
 // drawer that holds those rows (a drawer drawn inside another lands inside its content), so the
 // rows ask for one and the drawer's owner draws it.
 import { useState } from 'react'
+import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { TextInputModal } from '../components/sheets/TextInputModal'
+import { BotResultsSheet, type BotResultsList } from './BotAutomationResults'
 
 type AutomationSheet =
   | {
@@ -15,6 +17,7 @@ type AutomationSheet =
       onSelect: (value: string) => void
       searchable?: boolean
     }
+  | { kind: 'results'; list: BotResultsList }
   | {
       kind: 'text'
       title: string
@@ -34,33 +37,19 @@ type AutomationSheet =
 
 export type PresentAutomationSheet = (sheet: AutomationSheet) => void
 
-type PickerSheet = Extract<AutomationSheet, { kind: 'picker' }>
-type ConfirmSheet = Extract<AutomationSheet, { kind: 'confirm' }>
-type TextSheet = Extract<AutomationSheet, { kind: 'text' }>
-
-/** The sheet an owner holds for its rows: open one, and close only the one that closed. Each kind
- *  keeps its last content, so a closing sheet slides away with what it showed. */
+/** The sheet an owner holds for its rows: open one, and close only the one that closed. */
 export function useAutomationSheet() {
-  const [open, setOpen] = useState<AutomationSheet | null>(null)
-  const [picker, setPicker] = useState<PickerSheet | null>(null)
-  const [confirm, setConfirm] = useState<ConfirmSheet | null>(null)
-  const [text, setText] = useState<TextSheet | null>(null)
-  const present: PresentAutomationSheet = (next) => {
-    if (next.kind === 'picker') {
-      setPicker(next)
-    } else if (next.kind === 'text') {
-      setText(next)
-    } else {
-      setConfirm(next)
-    }
-    setOpen(next)
-  }
+  const [open, present] = useState<AutomationSheet | null>(null)
+  const picker = open?.kind === 'picker' ? open : null
+  const text = open?.kind === 'text' ? open : null
+  const confirm = open?.kind === 'confirm' ? open : null
+  const results = open?.kind === 'results' ? open : null
   const close = (closed: AutomationSheet | null) =>
-    setOpen((current) => (current === closed ? null : current))
+    present((current) => (current === closed ? null : current))
   const host = (
     <>
       <PickerModal
-        visible={open !== null && open === picker}
+        visible={picker !== null}
         title={picker?.title ?? ''}
         options={picker?.options ?? []}
         selected={picker?.selected ?? ''}
@@ -68,8 +57,12 @@ export function useAutomationSheet() {
         onClose={() => close(picker)}
         searchable={picker?.searchable}
       />
+      {/* Filled, as rows that arrive would push a sheet of their own height up under a finger. */}
+      <BottomDrawer visible={results !== null} onClose={() => close(results)} fillAvailable>
+        {results ? <BotResultsSheet list={results.list} onClose={() => close(results)} /> : null}
+      </BottomDrawer>
       <TextInputModal
-        visible={open !== null && open === text}
+        visible={text !== null}
         title={text?.title ?? ''}
         defaultValue={text?.value ?? ''}
         placeholder={text?.placeholder}
@@ -81,7 +74,7 @@ export function useAutomationSheet() {
         onCancel={() => close(text)}
       />
       <ConfirmModal
-        visible={open !== null && open === confirm}
+        visible={confirm !== null}
         title={confirm?.title ?? ''}
         message={confirm?.message ?? ''}
         confirmLabel={confirm?.confirmLabel ?? ''}

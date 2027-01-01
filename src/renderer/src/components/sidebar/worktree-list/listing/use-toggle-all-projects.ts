@@ -12,13 +12,13 @@ export function useToggleAllProjects(
     projectCollapseKeys,
     effectiveCollapsedGroups
   )
-  const recordSectionToggleScrollAnchorRef = useRef<() => void>(null)
+  const recordSectionToggleScrollAnchorRef = useRef<(toggledKeys: readonly string[]) => void>(null)
   const handleToggleAllProjects = useCallback(() => {
     const state = useAppStore.getState()
     void state.recordFeatureInteraction('projects-collapse-all')
-    recordSectionToggleScrollAnchorRef.current?.()
     // Direction follows what is displayed, which may differ from stored state while a picker forces sections open.
     const collapse = !allProjectsCollapsed
+    recordSectionToggleScrollAnchorRef.current?.(collapse ? projectCollapseKeys : [])
     if (collapse) {
       cancelPendingProjectsReveal()
     }

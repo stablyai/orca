@@ -1,9 +1,9 @@
 import type { WorktreeSortOrderPatch } from '@/store/slices/worktrees/listing/worktree-sort-order-patch'
 
 // Hosts publish one order event per repo; one window turns a burst into one store commit.
-export const WORKTREE_SORT_ORDER_BATCH_WINDOW_MS = 32
+const WORKTREE_SORT_ORDER_BATCH_WINDOW_MS = 32
 
-export type WorktreeSortOrderBatchOutcome = 'applied' | 'refetch' | 'disposed'
+type WorktreeSortOrderBatchOutcome = 'applied' | 'refetch' | 'disposed'
 
 type PendingPatch = WorktreeSortOrderPatch & {
   isCurrent: () => boolean

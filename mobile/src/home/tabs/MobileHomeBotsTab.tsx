@@ -9,21 +9,19 @@ import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import {
-  MobileNoMatchState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import { useBottomBarSpace } from '../../components/nav-bar/above-tab-bar'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ForceReconnect } from '../../transport/connection/rpc-client-context-contract'
 import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
-import { homeBotsNotice } from '../bots/home-bots-notice'
+import { homeBotsNotice, openInFeedMessage } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
 import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
 import { useNeedsYouFullList } from '../bots/MobileHomeNeedsYouPage'
@@ -46,6 +44,8 @@ import { BotsListSkeleton } from './BotsListSkeleton'
 import { useOrderHold } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
@@ -75,6 +75,7 @@ export function MobileHomeBotsTab(props: {
   const title = t('home.tabs.bots', 'Bots')
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
+  const barSpace = useBottomBarSpace()
   const [menuOpen, setMenuOpen] = useState(false)
   const newRef = useRef<HostInstance>(null)
   const { onBarHeightChange } = props
@@ -141,7 +142,7 @@ export function MobileHomeBotsTab(props: {
     <MobileHomeTabHeader
       title={title}
       tabTitle={tabTitle}
-      trailing={
+      create={
         newActions.length > 0 && notice.kind !== 'first' ? (
           <NavBarButton
             ref={newRef}
@@ -179,7 +180,8 @@ export function MobileHomeBotsTab(props: {
     listedRows,
     folderSource,
     barHeight,
-    props.onCancelOpening
+    props.onCancelOpening,
+    { onOpenBot: props.onOpenBot, clientOf }
   )
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
@@ -225,7 +227,7 @@ export function MobileHomeBotsTab(props: {
     }
   }, [data.botsListReady, waitingForBots, askLines, pins.places])
   const waiting = props.onCancelOpening && (
-    <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={0} />
+    <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={barSpace} />
   )
   if (
     notice.kind !== 'waiting' &&
@@ -309,6 +311,7 @@ export function MobileHomeBotsTab(props: {
   if (notice.kind === 'offline') {
     const { entry } = notice
     const host = pairedHostIdOfBotsKey(entry.key) ?? entry.key
+    const openFromFeed = data.botsList.onDemandHosts.get(host)
     const reconnect =
       entry.desktopLabel === undefined && data.sortedHosts.some((item) => item.id === host)
         ? props.onReconnect
@@ -318,6 +321,14 @@ export function MobileHomeBotsTab(props: {
         {header}
         <MobileOfflineState
           hostName={entry.label}
+          title={reconnect ? openFromFeed : undefined}
+          message={
+            openFromFeed === undefined
+              ? undefined
+              : reconnect
+                ? t('components.hostCard.tapToConnect', 'Tap to connect')
+                : openInFeedMessage(t, openFromFeed)
+          }
           onReconnect={reconnect ? () => void reconnect(host) : null}
           bottomInset={props.bottomInset}
         />
@@ -370,7 +381,7 @@ export function MobileHomeBotsTab(props: {
           {...orderHold.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
         >
           {requests.length > 0 && !narrowed ? (
             <>
@@ -411,6 +422,7 @@ export function MobileHomeBotsTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       )}
+      <SearchScroll query={query} list={tabTitle.list} />
       {searchable && !needsYou.isOpen ? (
         <MobileHomeBotsBottomBar
           query={query}
@@ -437,14 +449,17 @@ function useBotsTabNotice(
   canCreate: boolean
 ) {
   const t = useMobileTranslation()
-  const { bots } = data.botsList
+  const { bots, onDemandHosts } = data.botsList
   // A search over kept names needn't wait for the computers.
   const loading =
     !data.hostCatalogLoaded ||
     (!data.botsListReady && (bots.rows.length === 0 || query.trim() === ''))
   return useMemo(
-    () => (loading ? { kind: 'waiting' as const } : homeBotsNotice(bots, t, requests, canCreate)),
-    [loading, bots, t, requests, canCreate]
+    () =>
+      loading
+        ? { kind: 'waiting' as const }
+        : homeBotsNotice(bots, t, requests, canCreate, onDemandHosts),
+    [loading, bots, t, requests, canCreate, onDemandHosts]
   )
 }
 

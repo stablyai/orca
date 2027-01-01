@@ -12,6 +12,7 @@ import {
 import { isProtectedBotMemoryLine } from '#shared/bot-memory-line-kinds'
 import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import { TIDY_UP_ARCHIVE } from './bot-memory-tidy-up'
+import { lineGroups } from './bot-memory-tidy-up-groups'
 import { TIDY_UP_TOPIC_NAME, type TidyUpPlan } from './bot-memory-tidy-up-draft'
 
 /** Share of the snapshot's lines that may leave MEMORY.md by retire, replace or merge in one run. */
@@ -118,7 +119,6 @@ export function checkTidyUpOps(
   const removed: MemorySnapshotLine[] = []
   const plan: TidyUpPlan = {
     change: { added: [], removed: [] },
-    kept: new Map(),
     topics: new Map(),
     filed: new Set(),
     replaced: new Set(),
@@ -255,22 +255,6 @@ export function checkTidyUpOps(
   // Lines leave by their words: the apply checks the live file still has exactly these copies.
   plan.groups = lineGroups([...removed, ...keeps].map(({ raw }) => raw))
   return { plan, skipped }
-}
-
-/** The lines stating each fact `lines` holds, by its words, exactly as written: the apply checks
- *  the live file still has exactly these, so a copy rewritten or added since (say, undated by the
- *  owner) is never taken with them. */
-export function lineGroups(lines: readonly string[]): Map<string, string[]> {
-  const groups = new Map<string, string[]>()
-  for (const line of lines) {
-    const group = groups.get(keyOf(line))
-    if (group) {
-      group.push(line.trimEnd())
-    } else {
-      groups.set(keyOf(line), [line.trimEnd()])
-    }
-  }
-  return new Map([...groups].map(([key, group]) => [key, group.toSorted()]))
 }
 
 const changeLine = ({ raw, after }: MemorySnapshotLine): BotMemoryLine => ({ line: raw, after })

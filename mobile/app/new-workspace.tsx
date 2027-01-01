@@ -9,7 +9,14 @@ export default function NewWorkspaceOverlayRoute() {
   const params = useLocalSearchParams<{
     hostIds?: string | string[]
     overHost?: string | string[]
+    resume?: string | string[]
   }>()
   const [offered] = useState(() => readOfferedHostIds(firstParam(params.hostIds)))
-  return <NewWorkspaceOverlay offered={offered} overHost={firstParam(params.overHost) === '1'} />
+  return (
+    <NewWorkspaceOverlay
+      offered={offered}
+      overHost={firstParam(params.overHost) === '1'}
+      resume={firstParam(params.resume) === '1'}
+    />
+  )
 }

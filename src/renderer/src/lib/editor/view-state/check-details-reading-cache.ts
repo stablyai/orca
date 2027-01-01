@@ -1,8 +1,8 @@
-import type { PRCheckJob, PRCheckRunDetails } from '../../../../../shared/github/checks/check-types'
-import type { OpenCheckRunDetailsState } from '../../../../../shared/editor/views/editor-tab-view-types'
+import type { PRCheckJob, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import type { OpenCheckRunDetailsState } from '#shared/editor/views/editor-tab-view-types'
 import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
-import { sha256 } from '../../../../../shared/hashing/sha256'
-import { resolveStepOutcome } from '../../../../../shared/source-control/checks/pr-check-step-status'
+import { sha256 } from '#shared/hashing/sha256'
+import { resolveStepOutcome } from '#shared/source-control/checks/pr-check-step-status'
 
 export function checkJobIdentities(
   jobs: readonly PRCheckJob[]

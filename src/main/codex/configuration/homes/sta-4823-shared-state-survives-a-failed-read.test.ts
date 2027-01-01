@@ -300,6 +300,32 @@ describe('STA-4823 — an unreadable pane registry must not erase every attribut
     paneRegistry._internals.resetCache()
   }
 
+  it('keeps both Codex accounts when daemon inventory is unknown', async () => {
+    seedTwoAttributedPanes()
+    const before = realFs.readFileSync(registryPath(), 'utf-8')
+    await paneRegistry.warmCodexPaneAccounts()
+    await paneRegistry.reconcileCodexPaneAccountsWithLivePtys(async () => null)
+    expect(realFs.readFileSync(registryPath(), 'utf-8')).toBe(before)
+  })
+
+  it('keeps a queued account when cleanup removes stale panes before retry', async ({
+    onTestFinished
+  }) => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    seedTwoAttributedPanes()
+    denials.denyReads(registryPath())
+    paneRegistry.recordCodexPaneAccount('pty-3', { selectionKey: 'host', accountId: 'account-3' })
+    denials.release(registryPath())
+    await paneRegistry.readCodexPaneAccount(PANE)
+
+    await paneRegistry.reconcileCodexPaneAccountsWithLivePtys(async () => ['pty-3'])
+
+    paneRegistry._internals.resetCache()
+    expect(paneRegistry.getCodexPaneAccount('pty-3')?.accountId).toBe('account-3')
+    expect(paneRegistry.getCodexPaneAccount(PANE)).toBeNull()
+  })
+
   it('reports unreadable attribution and preserves records for the queued spawn retry', () => {
     seedTwoAttributedPanes()
     const before = realFs.readFileSync(registryPath(), 'utf-8')

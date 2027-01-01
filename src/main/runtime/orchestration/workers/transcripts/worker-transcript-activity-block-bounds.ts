@@ -1,25 +1,25 @@
 import {
   normalizeBackgroundTaskKind,
   normalizeBackgroundTaskState
-} from '../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   PI_GOAL_EVENT_FRAME_KIND,
   PI_GOAL_EVENT_FRAME_PROVIDER,
   piGoalEventSummaryText,
   readPiGoalEventFrame
-} from '../../../../../shared/native-chat/transcript/notices/pi-goal-event'
+} from '#shared/native-chat/transcript/notices/pi-goal-event'
 import type {
   NativeChatBlock,
   NativeChatSubagentState
-} from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 
 type WorkerTranscriptActivityBlock = Extract<
   NativeChatBlock,
   { type: 'text' | 'subagent-group' | 'subagent' | 'background-task' }
 >
 
-export type WorkerTranscriptActivityBlockBounders = {
+type WorkerTranscriptActivityBlockBounders = {
   clipMetadata: (value: string) => string
   clipText: (value: string) => string
   boundEntryId: (value: string) => string

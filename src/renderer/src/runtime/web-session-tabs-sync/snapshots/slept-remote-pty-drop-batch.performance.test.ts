@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   beginSleptRemoteMirroredPtyDropBatch,
   cancelBufferedSleptRemoteMirroredPtyDrops,
   dropSleptRemoteMirroredPtyIds,
   flushSleptRemoteMirroredPtyDropBatch
 } from './slept-remote-pty-drop-batch'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 const ENV = 'env-perf-sleep-batch'
 

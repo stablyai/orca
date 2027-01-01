@@ -47,7 +47,7 @@ export async function readBotHomeFile(home: BotHome, relativePath: string): Prom
 }
 
 /** A save this window made to a file in a bot's home. */
-export type BotHomeFileSaved = { home: BotHome; relativePath: string; content: string }
+type BotHomeFileSaved = { home: BotHome; relativePath: string; content: string }
 
 const saveListeners = new Set<(saved: BotHomeFileSaved) => void>()
 

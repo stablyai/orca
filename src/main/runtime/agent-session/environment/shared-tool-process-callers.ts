@@ -3,7 +3,7 @@
 // which hands it back to a restarted app. Any other token from a closed chat or an earlier run names
 // no one.
 import { createHash, randomBytes } from 'node:crypto'
-import { BOT_TOOLS_TOKEN_ENV } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { BOT_TOOLS_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   sharedToolProcessSessionEnv,
   type PublishSharedToolProcessSessionEnv

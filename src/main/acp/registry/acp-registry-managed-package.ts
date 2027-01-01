@@ -16,7 +16,7 @@ const SAFE_BIN_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/i
 
 const PACKAGE_INSTALL_TIMEOUT_MS = 10 * 60_000
 
-export type PinnedPackageSpec = {
+type PinnedPackageSpec = {
   name: string
   version: string
 }

@@ -160,6 +160,11 @@ export class ChatAppSignIns {
     } as const
   }
 
+  /** Also once it ended, until it is dropped: that takes back an account no window heard of. */
+  isOpen(ref: ChatAppSignInRef): boolean {
+    return this.of(ref) !== undefined
+  }
+
   stop(ref: ChatAppSignInRef): void {
     const attempt = this.of(ref)
     if (attempt) {

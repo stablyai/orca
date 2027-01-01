@@ -4,8 +4,8 @@ import {
   modelCliTooOldWords,
   modelCliUpdateState,
   type OwnCliTooOld
-} from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
-import { agentCliUpdateBusy } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
+} from '#shared/agent-session/failures/agent-session-model-failure-words'
+import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import {
   runHostAgentCliUpdate,
   useHostAgentCliUpdates

@@ -2,8 +2,8 @@ import {
   getUsageWindowSections,
   WEEKLY_WINDOW_MINUTES,
   type UsageWindowSection
-} from '../../../src/shared/agent-usage/display/usage-provider-windows'
-import { formatWindowLabel } from '../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
+} from '#shared/agent-usage/display/usage-provider-windows'
+import { formatWindowLabel } from '#shared/agent-usage/rate-limits/rate-limit-window-label'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { getOtherUsageProviders } from '../accounts/usage/usage-selectors'
 import { translate } from '../i18n/mobile-i18n'

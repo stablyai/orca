@@ -12,7 +12,7 @@ import {
   type PageStorageForInit
 } from '../page-storage/page-storage-keys'
 
-export type AppPageStorage = {
+type AppPageStorage = {
   /** False until the stored values are in memory; a page opened sooner would prime from defaults. */
   readonly ready: boolean
   readonly read: () => PageStorageForInit

@@ -15,6 +15,11 @@ import {
   encodeRelayPhoneAuthHeader
 } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import {
+  RELAY_HOST_DATA_ATTACHED_HEADER,
+  RELAY_HOST_DATA_GENERATION_HEADER,
+  RELAY_HOST_DATA_TICKET_HEADER
+} from '@orca-cloud/relay-contract'
+import {
   DIRECTOR,
   EPOCH,
   ORIGIN,
@@ -33,6 +38,8 @@ import {
   waitFor,
   type Host
 } from './harness-mvp-object'
+import { groupStop } from './dev-server'
+import { SPLICE_SLOTS } from '../src/splice-slot'
 
 // Longer than the 10 s after which workerd puts an idle object to sleep.
 const SILENT_MS = 16_000
@@ -72,6 +79,7 @@ async function startEdge(
     ],
     { cwd: app, stdio: ['ignore', 'pipe', 'pipe'], detached: true }
   )
+  const stop = groupStop(dev)
   dev.stdout?.on('data', (d) => (log += d))
   dev.stderr?.on('data', (d) => (log += d))
   for (
@@ -88,7 +96,7 @@ async function startEdge(
     await sleep(500)
   }
   return async () => {
-    process.kill(-dev.pid!, 'SIGTERM')
+    stop()
     await waitFor(() => dev.exitCode !== null || dev.signalCode !== null, 5_000)
     await sleep(500)
   }
@@ -192,9 +200,10 @@ async function deadSockets(key: KeyLike): Promise<void> {
   await sleep(SILENT_MS + 1_000)
   const stranger = await dialAs('c')
   const startsAfter = log.split('SPLICE_START').length
+  // 32 even splices fill every slot object; only the talker's stays awake.
   record(
     'S2 idle splice objects slept: the next full-host check started them again',
-    startsAfter - startsBefore >= 7,
+    startsAfter - startsBefore >= SPLICE_SLOTS - 1,
     `starts=${startsAfter - startsBefore}`
   )
   record(
@@ -277,6 +286,52 @@ async function deadSockets(key: KeyLike): Promise<void> {
   rebound.client.closeNow()
 }
 
+// One ticket, two data sockets: both attached would each answer the same phone.
+async function oneDataSocket(key: KeyLike): Promise<void> {
+  const host = newHost()
+  const token = b64url(randomBytes(32))
+  await assign(host.relayHostId, 'edge', EPOCH, [])
+  const desktop = control(host, await mint(key, host.relayHostId))
+  const { generation } = await desktop.client.connect()
+  await desktop.client.installCredential({
+    reqId: 'install-a',
+    relayDeviceId: 'a',
+    newResumeTokenHash: sha(token),
+    authorization: { mode: 'authenticated-direct', directAuthId: 'direct-a' }
+  })
+  const phone = dial(host, token)
+  await waitFor(() => desktop.events.opens.length > 0, 5_000)
+  const { connId, connTicket } = desktop.events.opens[0] as { connId: string; connTicket: string }
+  const answers: string[] = []
+  const sockets = [0, 1].map(() => {
+    const ws = new WebSocket(`${WS_ORIGIN}/v1/host/data/${connId}`, {
+      perMessageDeflate: false,
+      headers: {
+        [RELAY_HOST_DATA_TICKET_HEADER]: connTicket,
+        [RELAY_HOST_DATA_GENERATION_HEADER]: String(generation)
+      }
+    })
+    // Not the refusal's 4401: local workerd holds a close sent before the 101 until the object sleeps.
+    ws.on('upgrade', ({ headers }) =>
+      answers.push(headers[RELAY_HOST_DATA_ATTACHED_HEADER] === '1' ? 'attached' : 'refused')
+    )
+    ws.on('message', (raw, binary) => ws.send(raw, { binary }))
+    ws.on('error', () => {})
+    return ws
+  })
+  const { ws, outcome } = await phone
+  await waitFor(() => answers.length === 2, 5_000)
+  record(
+    'S5 of two data sockets with one ticket, one is attached and the other refused',
+    outcome === 'admitted' && answers.sort().join() === 'attached,refused',
+    `phone=${outcome} data=${answers.join()}`
+  )
+  for (const socket of [ws, ...sockets]) {
+    socket.terminate()
+  }
+  desktop.client.closeNow()
+}
+
 async function rollback(
   key: KeyLike,
   oldApp: string,
@@ -335,6 +390,7 @@ async function main(): Promise<void> {
   let stop = await startEdge(app, 'test/slots-worker.ts', stateDir, jwks, true)
   try {
     await deadSockets(privateKey)
+    await oneDataSocket(privateKey)
     if (oldApp) {
       await rollback(privateKey, oldApp, async (old) => {
         await stop()

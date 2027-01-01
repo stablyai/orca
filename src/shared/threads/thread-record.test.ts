@@ -22,17 +22,17 @@ const never = () => false
 describe('thread records', () => {
   it('keeps a choice made before the agent reported its session', () => {
     const reported = { ...early, provider: 'session-1' }
-    const saved = putThreadRecord({}, early, never)
+    const saved = putThreadRecord({}, early, never).records
     expect(findThreadRecord(saved, reported)?.choice).toEqual({ state: 'done', at: 100 })
 
-    const rekeyed = putThreadRecord(saved, reported, never)
+    const rekeyed = putThreadRecord(saved, reported, never).records
     expect(Object.keys(rekeyed)).toEqual(['["repo::/work/a","terminal","claude","session-1"]'])
     // The same session, resumed in another pane.
     expect(findThreadRecord(rekeyed, { ...reported, pane: 'tab-9:leaf-9' })?.choice?.at).toBe(100)
   })
 
   it('does not give a pane another session its record', () => {
-    const saved = putThreadRecord({}, { ...early, provider: 'session-1' }, never)
+    const saved = putThreadRecord({}, { ...early, provider: 'session-1' }, never).records
     expect(findThreadRecord(saved, { ...early, provider: 'session-2' })).toBeUndefined()
   })
 
@@ -44,10 +44,10 @@ describe('thread records', () => {
     })
     let saved: ThreadRecords = {}
     for (let time = 0; time <= 300; time += 1) {
-      saved = putThreadRecord(saved, at(time), ({ pane }) => pane === at(0).pane)
+      saved = putThreadRecord(saved, at(time), ({ pane }) => pane === at(0).pane).records
     }
     expect(findThreadRecord(saved, at(0))).toBeDefined()
-    expect(Object.keys(putThreadRecord(saved, at(301), never))).toHaveLength(300)
+    expect(Object.keys(putThreadRecord(saved, at(301), never).records)).toHaveLength(300)
   })
 
   it('ends Done on a newer turn alone, by the turn clock when it knows one', () => {

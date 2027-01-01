@@ -1,6 +1,7 @@
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { memo } from 'react'
 import { shallow } from '@/store/shallow'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type {
   AiVaultScope,
@@ -188,6 +189,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   const canOpenLogInOrca = row.type === 'session' && canOpenAiVaultSessionLogInOrca(row.session)
   const searchResumeAllowed = searchHit ? canResumeAiVaultSearchHit(searchHit) : true
   const searchPathAllowed = searchHit ? hasAiVaultSearchHitPath(searchHit) : true
+  const hasLogPath =
+    row.type === 'session' && searchPathAllowed && !isOrcaJournalSessionPath(row.session.filePath)
   const usesLegacyResumeCommand = row.type === 'session' && !row.session.structuredSession
   const canBuildResumeStartup =
     row.type === 'session' &&
@@ -297,14 +300,12 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
               : undefined
           }
           onCopyId={() => onCopyId(row.session)}
-          onCopyPath={searchPathAllowed ? () => onCopyPath(row.session) : undefined}
+          onCopyPath={hasLogPath ? () => onCopyPath(row.session) : undefined}
           onOpenLog={
             searchPathAllowed && canOpenLogInOrca ? () => onOpenLog(row.session) : undefined
           }
           onRevealLog={
-            searchPathAllowed && canOpenLocalSessionPaths
-              ? () => onRevealLog(row.session)
-              : undefined
+            hasLogPath && canOpenLocalSessionPaths ? () => onRevealLog(row.session) : undefined
           }
           onOpenCwd={
             searchPathAllowed && canOpenLocalSessionPaths && row.session.cwd

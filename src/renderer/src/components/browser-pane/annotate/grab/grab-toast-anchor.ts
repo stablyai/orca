@@ -23,7 +23,7 @@ import { screenshottedGrabToastMessage } from './grab-toast-messages'
 import type { GrabModeHook } from './useGrabMode'
 
 /** Places the grab toast beside the target element without covering it, falling back to container center. */
-export function resolveGrabToastPosition(
+function resolveGrabToastPosition(
   payload: BrowserGrabPayload | null | undefined,
   container: OverlayRectSource | null,
   guestSurface: OverlayRectSource | null

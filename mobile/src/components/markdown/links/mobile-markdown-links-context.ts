@@ -1,8 +1,8 @@
 import { createContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { createNativeChatFileLinkHooks } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-hooks'
-import type { NativeChatFileLinkExistence } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
-import type { BotWorkTopic } from '../../../../../src/shared/bots/settings/bot-work-intro'
-import type { GitHubRepoReference } from '../../../../../src/shared/github/markdown/github-reference-links'
+import { createNativeChatFileLinkHooks } from '#shared/native-chat/file-access/native-chat-file-link-hooks'
+import type { NativeChatFileLinkExistence } from '#shared/native-chat/file-access/native-chat-file-link-existence'
+import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import type { GitHubRepoReference } from '#shared/github/markdown/github-reference-links'
 
 /** What a chat or file preview knows about its workspace for links in its text; absent elsewhere. */
 export type MobileMarkdownLinks = {

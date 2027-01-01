@@ -3,7 +3,7 @@ import {
   type AreaSelectionCardRect
 } from './workspace-kanban-area-selection-card-rects'
 
-export type AreaSelectionRect = {
+type AreaSelectionRect = {
   left: number
   top: number
   width: number
@@ -27,8 +27,8 @@ type AreaSelectionCardIdOptions = {
 }
 
 const AREA_SELECTED_ATTR = 'data-workspace-board-card-area-selected'
-export const AREA_SELECTION_AUTO_SCROLL_EDGE_SIZE = 48
-export const AREA_SELECTION_AUTO_SCROLL_MAX_DELTA = 22
+const AREA_SELECTION_AUTO_SCROLL_EDGE_SIZE = 48
+const AREA_SELECTION_AUTO_SCROLL_MAX_DELTA = 22
 
 export function getAreaSelectionRect(
   startX: number,

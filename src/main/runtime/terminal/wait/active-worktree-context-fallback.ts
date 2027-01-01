@@ -94,7 +94,7 @@ export async function resolveRemoteWorkspaceContext(
 }
 
 /** The stored facts needed to describe a workspace the local catalog cannot resolve. */
-export type StoredWorkspaceContextStore = {
+type StoredWorkspaceContextStore = {
   getFolderWorkspaces: () => readonly {
     id: string
     name: string
@@ -121,7 +121,7 @@ export type StoredWorkspaceContextStore = {
  * below already picks the right copy of a twin id. Local rows never fall back, so a stale focus
  * on a removed local worktree stays null instead of naming a workspace that no longer exists.
  */
-export function resolveStoredWorkspaceContext(
+function resolveStoredWorkspaceContext(
   store: StoredWorkspaceContextStore | null | undefined,
   worktreeId: string,
   hostId?: ExecutionHostId

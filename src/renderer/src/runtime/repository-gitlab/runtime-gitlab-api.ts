@@ -7,9 +7,9 @@ import {
   GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
-} from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   GITLAB_WEB_RPC_METHODS,
   type WebGitLabRuntimeMethod
@@ -21,7 +21,7 @@ export type GitLabApi = NonNullable<PreloadApi['gl']>
 /** Thrown by a transport whose runtime answered that it lacks a call's required capability. */
 export class RuntimeCapabilityMissingError extends Error {}
 
-export type RuntimeGitLabTransport = {
+type RuntimeGitLabTransport = {
   // A required capability is checked on the same runtime that then serves the call.
   call: <Method extends WebGitLabRuntimeMethod>(
     method: Method,

@@ -3,11 +3,8 @@ import React, { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import type {
-  GitHubProjectLabel,
-  GitHubProjectUser
-} from '../../../../../shared/github/projects/project-types'
-import { chipStyle, labelChipColors } from './project-cell-chip-colors'
+import type { GitHubProjectLabel, GitHubProjectUser } from '#shared/github/projects/project-types'
+import { chipStyle, labelChipColors } from '../../github/github-chip-colors'
 
 export function EmptyProjectCell({ label }: { label: string }): React.JSX.Element {
   return (

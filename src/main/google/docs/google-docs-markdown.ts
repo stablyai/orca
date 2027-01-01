@@ -2,8 +2,14 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { decodeMarkdownEntity } from '#shared/text/html-entities'
 import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
-import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
+import {
+  codeSpanEnds,
+  IMAGE_DESTINATION,
+  matchLinkDestination,
+  matchPlainDestination
+} from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 import { createListNumbers } from './google-docs-list-numbers'
 
@@ -18,17 +24,16 @@ type Paragraph = {
 }
 type ParagraphStyle = Omit<Paragraph, 'start' | 'end'>
 
-export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
+type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
 // CommonMark's ASCII punctuation: the characters a backslash escapes.
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+const AMPERSAND_REFERENCE = /&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);/g
 // Decode in one pass so an escaped ampersand cannot start a character reference.
-const LINK_ESCAPE = new RegExp(
-  `${ESCAPED_PUNCTUATION.source}|&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);`,
-  'g'
-)
-const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
+const LINK_ESCAPE = new RegExp(`${ESCAPED_PUNCTUATION.source}|${AMPERSAND_REFERENCE.source}`, 'g')
+const ENTITY = String.raw`&(?:#[xX][\da-fA-F]{1,6}|#\d{1,7}|[A-Za-z][A-Za-z\d]{0,31});`
+const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)|${ENTITY}`, 'g')
 const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
 // A path such as `app/[[...slug]]/page.tsx` nests two deep.
 const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
@@ -46,7 +51,9 @@ const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\
 const LITERAL_STAR = String.raw`(?<=/)\*(?=/|\.[\w{])|(?<=\d)\*(?=\d)`
 const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?!${LITERAL_STAR})(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}|${LITERAL_STAR}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
 const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
-const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
+// A web address in angle brackets links to itself.
+const AUTOLINK = String.raw`<[hH][tT]{2}[pP][sS]?:\/\/[^\s<>]+>`
+const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}|${AUTOLINK}`, 'gsu')
 
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
 function endsInsideCode(
@@ -88,11 +95,14 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       marks.lastIndex = match.index + marker
       continue
     }
-    let link: { url: string; end: number } | undefined
+    let link: { url?: string; mail?: string; end: number } | undefined
     if (linkText !== undefined) {
       const destStart = match.index + whole.length
       const matched =
-        destStart < failedLinkRunEnd ? undefined : matchLinkDestination(line, destStart)
+        destStart < failedLinkRunEnd
+          ? undefined
+          : (matchLinkDestination(line, destStart) ??
+            matchPlainDestination(line, match.index, destStart))
       if (!matched || 'failedRunEnd' in matched) {
         if (matched && 'failedRunEnd' in matched && matched.failedRunEnd > failedLinkRunEnd) {
           failedLinkRunEnd = matched.failedRunEnd
@@ -111,6 +121,11 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       text += escaped
       continue
     }
+    if (whole.startsWith('&')) {
+      // Docs drops form feeds and returns, shifting later styles, and reads leading tabs as list levels.
+      text += decodeMarkdownEntity(whole).replace(/[\t\f\r]/, ' ')
+      continue
+    }
     const start = offset + text.length
     if (ticks !== undefined) {
       // Code spans keep backslashes literally; other inline text uses Markdown escapes.
@@ -121,9 +136,23 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       spans.push({ start, end: offset + text.length, code: true })
       continue
     }
+    if (whole.startsWith('<')) {
+      // Backslashes are literal in an autolink; only an ampersand reference is decoded.
+      const address = line.slice(match.index + 1, last - 1).replace(AMPERSAND_REFERENCE, '&')
+      text += address
+      spans.push({ start, end: offset + text.length, link: address })
+      continue
+    }
     if (link && linkText !== undefined) {
       const from = match.index + (linkedImage ? 3 : whole.startsWith('!') ? 2 : 1)
-      text += inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
+      const shown = inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
+      text += shown
+      if (link.url === undefined) {
+        const { mail } = link
+        const words = shown.toLowerCase().split(/[\s<>(),;:]+/)
+        text += mail && !words.includes(mail.toLowerCase()) ? ` (${mail})` : ''
+        continue
+      }
       const url = link.url.replace(
         LINK_ESCAPE,
         (_, punctuation: string | undefined) => punctuation ?? '&'
@@ -155,6 +184,46 @@ function startsTable(header = '', next = ''): boolean {
 
 // A blank line, quote, heading, list item or rule.
 const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/
+
+const QUOTE_MARKS = /^(?:>\s?)+/
+const QUOTED_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/
+const QUOTED_ITEM_MARKS = /^(?:\s*(?:[-*+]|\d{1,9}[.)])\s)+/
+const QUOTED_BLOCK = /^\s*(?:#{1,6}\s|[-*+]\s|1[.)]\s|\|)/
+
+/** Tells the lines of a quote that stand alone from those that wrap the line above. */
+function createQuotedLines() {
+  // How the paragraph being collected began, without its quote marks.
+  let above = ''
+  // Code in a quote stays one code span, so its lines are never read as blocks.
+  let fence = createMarkdownFenceTracker()
+  return {
+    startParagraph(line: string): void {
+      above = line.replace(QUOTE_MARKS, '')
+    },
+    next(line: string): 'blank' | 'separate' | undefined {
+      if (!line.startsWith('>')) {
+        fence = createMarkdownFenceTracker()
+        return undefined
+      }
+      const quoted = line.replace(QUOTE_MARKS, '')
+      const wasInCode = fence.insideFence
+      // Code in a quoted list item is indented, or opens right after the item's marker.
+      fence.consume((wasInCode ? quoted : quoted.replace(QUOTED_ITEM_MARKS, '')).trim())
+      if (wasInCode) {
+        return undefined
+      }
+      if (quoted === '') {
+        return 'blank'
+      }
+      return QUOTED_BLOCK.test(quoted) ||
+        /^(?:#{1,6}\s|\|)/.test(above) ||
+        // As in CommonMark, only `1.` starts a list in the middle of a paragraph.
+        (QUOTED_ITEM.test(quoted) && QUOTED_ITEM.test(above))
+        ? 'separate'
+        : undefined
+    }
+  }
+}
 
 /** Whether a `===` or `---` line may make this line a heading: not a quote or a short table row. */
 function isUnderlinable(trimmed: string, inTable: boolean, above = ''): boolean {
@@ -212,6 +281,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
   let underlinable = false
   let inTable = false
+  const quotedLines = createQuotedLines()
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? line : inline(line, start, spans)
@@ -267,6 +337,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       inTable = tableDelimiter || (inTable && !TABLE_END.test(trimmed))
     }
     const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
+    const quotedLine = quotedLines.next(trimmed)
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
       underline &&
@@ -280,6 +351,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       open = false
     } else if (
       !trimmed ||
+      quotedLine === 'blank' ||
       divider ||
       tableDelimiter ||
       // A blank table row, like the empty header of a headerless table.
@@ -321,7 +393,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       !tableRow &&
       !startsTable(trimmed, lines[index + 1]) &&
       // A quote or an empty item under a list item doesn't wrap it.
-      !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed))
+      !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed)) &&
+      (hardBreak || quotedLine !== 'separate')
     ) {
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
@@ -332,6 +405,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = tableRow ? false : 'paragraph'
+      quotedLines.startParagraph(trimmed)
       underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
     }
     if (divider || (trimmed && !item)) {
@@ -364,6 +438,7 @@ export async function appendRequests(
     endIndex: base + Math.max(part.end, part.start + 1)
   })
   // Inserted text takes the style around it; clear that first, then apply the Markdown's own.
+  // Font size is kept so the text still matches a body someone resized by hand.
   const requests: unknown[] = [
     { insertText: { location: { index }, text: `${newParagraph ? '\n' : ''}${converted.text}` } },
     { deleteParagraphBullets: { range: all } },
@@ -375,7 +450,12 @@ export async function appendRequests(
       }
     },
     {
-      updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
+      updateTextStyle: {
+        range: all,
+        textStyle: {},
+        fields:
+          'bold,italic,underline,strikethrough,smallCaps,baselineOffset,foregroundColor,backgroundColor,link,weightedFontFamily'
+      }
     }
   ]
   for (const paragraph of converted.paragraphs) {

@@ -7,7 +7,7 @@ import {
   ORCAD_VERSION,
   ORCAD_VERSION_FILENAME,
   orcadIdentityFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   fileSignature,
   fileSignatureFromStat,

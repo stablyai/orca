@@ -4,7 +4,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/se
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { hasValidMobileTerminalTabIdentity } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 
-export type FloatingPtyBinding = { tabId: string; paneKey: string }
+type FloatingPtyBinding = { tabId: string; paneKey: string }
 
 export function indexFloatingSnapshotPtyBindings(
   snapshot: RuntimeMobileSessionTabsSnapshot | undefined,
