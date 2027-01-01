@@ -1,23 +1,20 @@
-import type { WorkspaceAttachment, Worktree } from '../../../../../shared/worktree/types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope,
   buildTaskSourceContextFromRepo
-} from '../../../../../shared/work-items/task-source-context'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/work-items/task-source-context'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getWorkspaceAttachmentKey,
   getWorkspaceAttachmentUrlScope
-} from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
-import { getProvenWorkspaceReferenceIdentity } from '../../../../../shared/workspace-attachments/workspace-reference-identity'
+} from '#shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getProvenWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
 import { getWorkspaceAttachmentSourceContext } from './workspace-attachment-source-result'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
-import type { HostedReviewProvider } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
@@ -107,10 +104,15 @@ export function getWorkspaceReferenceRuntimeVersion(workspace: Worktree, repo?: 
   ])
 }
 
-export function matchesWorkspaceReferenceUrl(item: WorkspaceAttachment, url: string): boolean {
+export function matchesWorkspaceReferenceUrl(
+  item: WorkspaceAttachment,
+  url: string | null | undefined
+): boolean {
   return (
     !item.url ||
-    getWorkspaceAttachmentUrlScope(item) === getWorkspaceAttachmentUrlScope({ ...item, url })
+    item.url === url ||
+    getWorkspaceAttachmentUrlScope(item) ===
+      getWorkspaceAttachmentUrlScope({ ...item, url: url ?? undefined })
   )
 }
 

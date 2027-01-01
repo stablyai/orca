@@ -7,7 +7,7 @@ import {
   type RuntimeWorkspaceFileRoute
 } from '@/lib/files/access/runtime-workspace-file-route'
 
-export type RestoredEditorWorkspaceRuntimeOwner = {
+type RestoredEditorWorkspaceRuntimeOwner = {
   route: RuntimeWorkspaceFileRoute
   runtimeEnvironmentId: string
 }

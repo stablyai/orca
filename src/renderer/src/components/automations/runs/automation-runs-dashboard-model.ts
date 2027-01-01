@@ -2,20 +2,25 @@ import {
   getAutomationRunListedAt,
   type AutomationRun,
   type AutomationRunStatus
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
 import {
   getAutomationPrecheckSkipDetail,
   type AutomationPrecheckSkipDetail
-} from '../../../../../shared/automations/launch/automation-precheck'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/automations/launch/automation-precheck'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import { automationRunFocusKey } from './automations-reveal-run'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
+import { formatAutomationRunLabel } from './automation-run-identity-label'
 
 export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   Pick<
@@ -68,12 +73,14 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
   }
 }
 
-export type AutomationRunsScope = 'local' | 'remote'
+type AutomationRunsScope = 'local' | 'remote'
 export type AutomationRunsStatusFilter = 'all' | 'successful' | 'failed' | 'active' | 'skipped'
 
 export type AutomationRunsFilter = {
   status: AutomationRunsStatusFilter
   hostKeys: string[]
+  /** Labels of selected hosts, so a host whose last row disappeared can still be unselected. */
+  selectedHostLabels?: Record<string, string>
   query: string
 }
 
@@ -127,16 +134,49 @@ export function getAutomationRunsScope(row: AutomationListRow): AutomationRunsSc
     : 'local'
 }
 
+/** Hosts with rows first (their label wins); then selected hosts that no longer have rows. */
+export function buildAutomationRunsHostOptions(
+  rows: readonly AutomationListRow[],
+  hostKeys: readonly string[],
+  selectedHostLabels: Readonly<Record<string, string>>,
+  fallbackLabel: (row: AutomationListRow) => string
+): { key: string; label: string }[] {
+  const options = new Map<string, string>()
+  for (const row of rows) {
+    options.set(getAutomationRunsHostKey(row), row.hostLabel || fallbackLabel(row))
+  }
+  for (const key of hostKeys) {
+    if (!options.has(key)) {
+      options.set(key, selectedHostLabels[key] ?? key)
+    }
+  }
+  return [...options].map(([key, label]) => ({ key, label }))
+}
+
+// Accents fold too, so `ejecucion` finds "Ejecución"; the text and the query fold the same way.
+function foldRunSearchText(text: string): string {
+  return foldLatinAccents(foldSearchText(text))
+}
+
 export function buildAutomationRunsDashboardEntries(
   rows: readonly AutomationListRow[],
-  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>
+  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>,
+  t: Translate = translate
 ): AutomationRunsDashboardEntry[] {
   return rows
     .flatMap((row) =>
       (runsByRowKey.get(row.key) ?? []).map((run) => ({
         key: `${row.key}:${run.id}`,
         hostKey: getAutomationRunsHostKey(row),
-        searchText: [row.automation.name, run.title, row.hostLabel].join('\n').toLowerCase(),
+        // Stored titles say "run N"; the row shows the localized "Run #N" identity.
+        searchText: foldRunSearchText(
+          [
+            row.automation.name,
+            run.title,
+            row.hostLabel,
+            typeof run.runNumber === 'number' ? formatAutomationRunLabel(run, t) : ''
+          ].join('\n')
+        ),
         row,
         run,
         scope: getAutomationRunsScope(row)
@@ -173,7 +213,7 @@ export function filterAutomationRunsDashboardEntries({
   hostKeys: readonly string[]
 }): AutomationRunsDashboardEntry[] {
   // Why: names macOS stores decomposed (NFD) must match a composed query, and vice versa.
-  const search = toComposedSearchQuery(query.trim())
+  const search = toComposedSearchQuery(foldRunSearchText(query.trim()))
   const selectedHosts = new Set(hostKeys)
   return entries.filter((entry) => {
     if (

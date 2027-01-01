@@ -1,9 +1,9 @@
-import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
-import { terminalSpawnRepairRefusal } from '../../../../../../shared/execution-host/project-runtime-terminal-refusal'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import { terminalSpawnRepairRefusal } from '#shared/execution-host/project-runtime-terminal-refusal'
 import {
   createWslDistroNotFoundDetector,
   type WslDistroNotFoundDetector
-} from '../../../../../../shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
+} from '#shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
 import { confirmUnregisteredWslDistro } from '@/runtime/hosts/wsl/wsl-distro-unregistered'
 
 function wslRuntimeOf(projectRuntime: ProjectExecutionRuntimeResolution | undefined) {
@@ -19,7 +19,7 @@ export function createPaneWslDistroNotFoundDetector(
   return wslRuntimeOf(projectRuntime) ? createWslDistroNotFoundDetector() : undefined
 }
 
-export type PaneWslDistroNotFoundExit = {
+type PaneWslDistroNotFoundExit = {
   exitCode: number
   /** The exit is this pane's own fresh spawn on this desktop, not a reattach or a remote host's. */
   freshLocalSpawn: boolean

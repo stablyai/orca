@@ -31,7 +31,7 @@ export type WorkspaceNotesSendTargetWindow = {
   readonly onceGone: (listener: () => void) => () => void
 }
 
-export type WorkspaceNotesSendRouterDeps = {
+type WorkspaceNotesSendRouterDeps = {
   readonly ownerOf: (ws: WorkspaceIdentity) => string
   readonly claimsSnapshot: () => Promise<WindowOwnershipSnapshot> | WindowOwnershipSnapshot
   readonly resolveWindow: (windowKey: string) => WorkspaceNotesSendTargetWindow | null
@@ -55,7 +55,7 @@ type LateSendEntry = {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
-export type WorkspaceNotesSendRouter = {
+type WorkspaceNotesSendRouter = {
   listTargets(
     askingWindowKey: string,
     workspace: WindowWorkspaceRef

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useHostProfile } from '../../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../../host-descriptors/use-host-display'
 import type { AddProjectWay } from '../../../project-admission/AddProjectChoices'
@@ -15,7 +15,7 @@ import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { isAddProjectView, type NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
 import type { AddProjectPage } from '../../../project-admission/add-project-flow-types'
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
-import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { useNewWorkspaceGroupPick, type NoProjectOffer } from './use-new-workspace-group-target'
 
 const NO_CAPABILITIES: readonly string[] = []
@@ -88,6 +88,7 @@ export function useNewWorkspaceAddProject(args: {
   const origin = useRef<'project' | 'form'>('form')
   const { drawerView, transitionDrawer, admitRepo, relist, hostId } = args
   const flow = useAddProjectFlow({
+    cloneScope: hostId ? `workspace:${hostId}` : undefined,
     hosts,
     onAdded: (repo, host, _tag, current) => {
       // A background clone must not replace the target picked after leaving Add project.

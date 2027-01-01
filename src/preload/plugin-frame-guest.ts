@@ -1,10 +1,10 @@
 import type { ContextBridge, IpcRenderer } from 'electron'
 import {
-  installPluginFrameTransport,
-  PRELOAD_PLUGIN_FRAME_IPC_CHANNEL,
-  PRELOAD_PLUGIN_FRAME_KEY_CHANNEL,
-  PRELOAD_PLUGIN_FRAME_TRANSPORT_GLOBAL
-} from './plugins/frames/plugin-frame-guest-transport'
+  PLUGIN_FRAME_IPC_CHANNEL,
+  PLUGIN_FRAME_KEY_CHANNEL,
+  PLUGIN_FRAME_TRANSPORT_GLOBAL
+} from '#shared/plugins/frames/plugin-frame-guest'
+import { installPluginFrameTransport } from './plugins/frames/plugin-frame-guest-transport'
 import {
   createPluginFrameGestureTracker,
   createPluginFrameSendBudget,
@@ -31,7 +31,7 @@ window.addEventListener(
     gestures.note(event)
     // Why its own channel: the page can post any envelope, so a save chord counts only from here.
     if (event.isTrusted && !event.repeat && (event.metaKey || event.ctrlKey)) {
-      ipcRenderer.sendToHost(PRELOAD_PLUGIN_FRAME_KEY_CHANNEL, {
+      ipcRenderer.sendToHost(PLUGIN_FRAME_KEY_CHANNEL, {
         key: String(event.key).slice(0, 64),
         code: String(event.code).slice(0, 64),
         metaKey: event.metaKey,
@@ -67,29 +67,50 @@ function refuse(message: unknown, refusal: PluginFrameSendRefusal): void {
   queueMicrotask(() => deliver({ orca: 1, kind: 'res', id, error }))
 }
 
+/** Dropped here, an oversized render leaves no trace; `{}` is no valid tree, so the host reports it. */
+function withoutTree(message: unknown): unknown {
+  if (
+    typeof message !== 'object' ||
+    message === null ||
+    !('kind' in message && message.kind === 'evt') ||
+    !('event' in message && message.event === 'ui.render') ||
+    !('payload' in message && typeof message.payload === 'object')
+  ) {
+    return null
+  }
+  return { ...message, payload: { ...message.payload, tree: {} } }
+}
+
+function sendToHost(message: unknown): void {
+  ipcRenderer.sendToHost(PLUGIN_FRAME_IPC_CHANNEL, message, {
+    gesture: gestures.current(navigator.userActivation?.isActive === true)
+  })
+}
+
 // Why only HTML in the top frame: Orca's shell, which takes and hides the transport before plugin
 // code runs, is injected only into HTML it serves. An SVG or XML document never gets one.
 if (process.isMainFrame && document.contentType === 'text/html') {
   contextBridge.executeInMainWorld({
     func: installPluginFrameTransport,
     args: [
-      PRELOAD_PLUGIN_FRAME_TRANSPORT_GLOBAL,
+      PLUGIN_FRAME_TRANSPORT_GLOBAL,
       // The gesture is read here, in the isolated world, so page script cannot forge it.
       (message: unknown) => {
         const refusal = admitSend(message)
-        if (refusal) {
-          refuse(message, refusal)
+        if (!refusal) {
+          sendToHost(message)
           return
         }
-        ipcRenderer.sendToHost(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, message, {
-          gesture: gestures.current(navigator.userActivation?.isActive === true)
-        })
+        const treeless = refusal.code === 'too_large' ? withoutTree(message) : null
+        if (treeless !== null && admitSend(treeless) === null) {
+          sendToHost(treeless)
+          return
+        }
+        refuse(message, refusal)
       },
       (receive: (message: unknown) => void) => {
         receiver = receive
-        ipcRenderer.on(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, (_event, message: unknown) =>
-          receive(message)
-        )
+        ipcRenderer.on(PLUGIN_FRAME_IPC_CHANNEL, (_event, message: unknown) => receive(message))
       }
     ]
   })

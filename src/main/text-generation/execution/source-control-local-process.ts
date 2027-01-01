@@ -1,15 +1,16 @@
 import { StringDecoder } from 'node:string_decoder'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
-import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
+import { generationArgumentText } from '#shared/source-control/ai/generation/generation-argument'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { prepareWslPrompt, stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
 import { producePromptRecords } from '../prompts/source-control-prompt-producer'
 import { argumentBudgetFailure } from './source-control-command-line-budget'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { WindowsCmdLineBreakError } from '@orca/process-host/windows-command-line'
-import { WindowsCommandLineBudgetError } from '../../../shared/shell/launch/windows-command-line-budget'
+import { WindowsCommandLineBudgetError } from '#shared/shell/launch/windows-command-line-budget'
 import {
   agentHostFailure,
   finalizeFromAgentOutput,
@@ -117,7 +118,7 @@ export function runLocalSourceControlPlan(
 
     const stop = new AbortController()
     const timeoutMs = input.timeoutMs ?? SOURCE_CONTROL_GENERATION_TIMEOUT_MS
-    const deadline = Date.now() + timeoutMs
+    let deadline = Number.POSITIVE_INFINITY
     let stdout = ''
     let stderr = ''
     const stdoutDecoder = new StringDecoder('utf8')
@@ -127,7 +128,7 @@ export function runLocalSourceControlPlan(
     let outputLimitExceeded = false
     let settled = false
     const laneKey = localGenerationLaneKey(operation, cwd, laneId)
-    let timer: ReturnType<typeof setTimeout> | null = null
+    let cancelTimer = (): void => {}
     let terminal = false
     let terminationComplete: Promise<void> | null = null
     let detachChildListeners = (): void => {}
@@ -150,10 +151,7 @@ export function runLocalSourceControlPlan(
       }
       settled = true
       stop.abort()
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      cancelTimer()
       detachChildListeners()
       clearLocalGenerationCancelToken(laneKey, cancel)
       resolve(value)
@@ -168,15 +166,20 @@ export function runLocalSourceControlPlan(
       })
     }
     setLocalGenerationCancelToken(laneKey, cancel)
-    timer = setTimeout(() => {
-      startTermination()
-      finalize({
-        success: false,
-        ...textGenerationFailure('timedOut', {
-          seconds: Math.round(timeoutMs / 1000)
+    cancelTimer = armDeadlineAfterSpawn(
+      child,
+      timeoutMs,
+      () => {
+        startTermination()
+        finalize({
+          success: false,
+          ...textGenerationFailure('timedOut', {
+            seconds: Math.round(timeoutMs / 1000)
+          })
         })
-      })
-    }, timeoutMs)
+      },
+      { onArm: () => (deadline = Date.now() + timeoutMs) }
+    )
 
     const onStdoutData = (chunk: Buffer): void => {
       stdoutBytes += chunk.byteLength

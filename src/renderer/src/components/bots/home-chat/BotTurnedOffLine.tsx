@@ -1,11 +1,11 @@
 // The Home Chat line left when failed looks or tidy-ups turn themselves off, in the UI language.
 import { useTranslate } from '@/i18n/use-translate'
-import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
+import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import {
   LOOK_AROUND_OFF_NOTE_COPY,
   TIDY_UP_OFF_NOTE_COPY
-} from '../../../../../shared/bots/look-around/bot-look-around-off-note'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/bots/look-around/bot-look-around-off-note'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 
 export function BotTurnedOffLine({
   block

@@ -7,7 +7,7 @@ import { DAY, HOUR, MINUTE, type AdoptionFixture } from './bot-orchestration-eva
 export const ML_REPO = '5e1f0c2a-7d4b-4c1e-9a8f-2b6d3e4f5a61'
 
 // Named "webhooks" for the first thing it did; its PR merged long ago and its agent has done bots work since.
-export const WEBHOOKS: AdoptionFixture = {
+const WEBHOOKS: AdoptionFixture = {
   repoId: ORCA_REPO,
   repo: 'orca',
   name: 'webhooks',

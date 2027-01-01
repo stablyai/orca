@@ -88,7 +88,7 @@ describe.each([false, true])('MiniMax Code delivery hold, hidden cursor %s (#629
     facts.recordInput('pty-1', 'driving', 'x', 5000)
     const state = {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: new KittyPlaceholderImages(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       ownership: new PtyShellOwnershipMirror(async () => false)

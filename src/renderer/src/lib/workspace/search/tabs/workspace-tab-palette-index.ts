@@ -1,12 +1,12 @@
 import { shallow } from '@/store/shallow'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { collectAgentMetadataFromIndex, getPaneKeyTabId } from './workspace-tab-agent-metadata'
 import {
   buildPaletteTabDocument,
   type PaletteTabDocumentInput
-} from '../../../../../../shared/palette-match/tab-document'
-import type { PaletteDocument } from '../../../../../../shared/palette-match/palette-document'
+} from '#shared/palette-match/tab-document'
+import type { PaletteDocument } from '#shared/palette-match/palette-document'
 import { buildWorktreeTabEntries } from './workspace-tab-palette-entry-builder'
 import {
   createWorkspaceTabBuildScope,
@@ -15,7 +15,7 @@ import {
 import { createWorkspaceTabAgentIndex } from './workspace-tab-agent-index'
 import { workspaceScopedChanges } from './workspace-tab-palette-change-scope'
 import { getUnifiedTabPaletteExecutionHostId } from '../../ownership/unified-tab-host-ownership'
-import { resolveOpenTabOccupantAgent } from '../../../agent-session/tab-identity/open-tab-occupant-agent'
+import { terminalOccupantAgent } from './workspace-tab-palette-entry-details'
 import type {
   BuildSearchableWorkspaceTabsOptions,
   SearchableWorkspaceTab
@@ -224,16 +224,7 @@ export function createWorkspaceTabPaletteIndex() {
         entry.worktree,
         fullScope.ambiguousWorktreeIds
       ),
-      occupantAgent: resolveOpenTabOccupantAgent({
-        tabId,
-        title: entry.title,
-        defaultTitle: terminal?.defaultTitle,
-        launchAgent: terminal?.launchAgent,
-        layout: options.terminalLayoutsByTabId?.[tabId],
-        agentStatusByPaneKey: options.agentStatusByPaneKey,
-        sleepingAgentSessionsByPaneKey: options.sleepingAgentSessionsByPaneKey,
-        paneForegroundAgentByPaneKey: options.paneForegroundAgentByPaneKey
-      })
+      occupantAgent: terminalOccupantAgent(entry.tab, terminal, options)
     }
   }
 

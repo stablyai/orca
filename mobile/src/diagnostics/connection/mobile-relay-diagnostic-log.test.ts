@@ -1,7 +1,7 @@
 // STA-19318: a relay session that drops says which kind of origin closed it, with what code and a
 // short reason, and nothing that identifies a host, cell, user or credential.
 import { describe, expect, it } from 'vitest'
-import { relayOriginKind } from '../../../../src/shared/remote-runtime/relay/client/relay-origin-kind'
+import { relayOriginKind } from '#shared/remote-runtime/relay/client/relay-origin-kind'
 import { sanitizeRelayCloseReason } from './mobile-relay-diagnostic-log'
 
 describe('relay origin kind', () => {

@@ -18,10 +18,9 @@ export default function NotificationSettingsPage() {
       )}
     >
       {(enabled) => (
-        <>
-          <NativeNotificationDeliverySettings enabled={enabled} />
+        <NativeNotificationDeliverySettings enabled={enabled}>
           <NotificationDisplayTest onTroubleshoot={() => router.push('/troubleshoot')} />
-        </>
+        </NativeNotificationDeliverySettings>
       )}
     </NotificationsScreen>
   )

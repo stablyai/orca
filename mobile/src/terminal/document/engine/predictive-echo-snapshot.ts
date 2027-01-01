@@ -2,7 +2,7 @@ import type {
   MutableGridCell,
   TerminalGridLine,
   TerminalGridSnapshot
-} from '../../../../../src/shared/terminal/predictive-echo/contracts'
+} from '#shared/terminal/predictive-echo/contracts'
 import type {
   TerminalDocumentBuffer,
   TerminalDocumentCell,

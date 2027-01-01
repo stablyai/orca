@@ -330,6 +330,7 @@ export function ProjectSecretBindingDialog({
                 setErrorText(null)
               }
             }}
+            onSubmit={handleSubmit}
             onToggleReveal={() => setRevealValue((prev) => !prev)}
             onAwsJsonKeyChange={setAwsJsonKey}
             onAwsRegionChange={setAwsRegion}

@@ -38,7 +38,7 @@ export type AgentForegroundResolutionOptions = {
   includeCommandLines?: boolean
 }
 
-export type WindowsAgentForegroundResolution = {
+type WindowsAgentForegroundResolution = {
   available: boolean
   processName: string | null
   /** Unambiguous recognized-name anchor; use the outer wrapper PID so embedded-child restarts do not imply exit. */

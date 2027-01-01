@@ -73,6 +73,11 @@ function mapPageItems<T>(
   return { items, hasMore: data?.has_more === true, pageToken: asLarkString(data?.page_token) }
 }
 
+const isWholeChatPage = (data: LarkRawRecord | null): boolean =>
+  Array.isArray(data?.items) &&
+  data.items.every((item) => asLarkString(asLarkRecord(item)?.chat_id)) &&
+  (data.has_more === false || (data.has_more === true && Boolean(asLarkString(data.page_token))))
+
 export class LarkRestClient {
   private readonly transport: LarkHttpTransport
 
@@ -156,6 +161,20 @@ export class LarkRestClient {
     )
   }
 
+  /** Shows a card in a group to one person only. Lark takes none in a direct chat or a topic group. */
+  async sendPrivateCard(input: {
+    chatId: string
+    openId: string
+    card: LarkRawRecord
+  }): Promise<void> {
+    await this.transport.authedJson('POST', '/open-apis/ephemeral/v1/send', {
+      chat_id: input.chatId,
+      open_id: input.openId,
+      msg_type: 'interactive',
+      card: input.card
+    })
+  }
+
   async patchCardMessage(
     messageId: string,
     card: string | LarkRawRecord,
@@ -211,6 +230,14 @@ export class LarkRestClient {
     const path = `/open-apis/im/v1/messages?${q}`
     const res = await this.transport.authedJson('GET', path, undefined, input)
     return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage)
+  }
+
+  async pinMessage(messageId: string): Promise<void> {
+    await this.transport.authedJson('POST', '/open-apis/im/v1/pins', { message_id: messageId })
+  }
+
+  async unpinMessage(messageId: string): Promise<void> {
+    await this.transport.authedJson('DELETE', `/open-apis/im/v1/pins/${enc(messageId)}`)
   }
 
   async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {
@@ -276,11 +303,24 @@ export class LarkRestClient {
   }
 
   async listChats(
-    options: { pageSize?: number; pageToken?: string } = {}
+    options: {
+      pageSize?: number
+      pageToken?: string
+      maxRateLimitRetries?: number
+      timeoutMs?: number
+      /** Throws on a page with parts missing, which otherwise looks like the last one. */
+      wholeOnly?: boolean
+    } = {}
   ): Promise<PageResult<LarkChatSummary>> {
     const q = pageQuery({ page_size: String(options.pageSize ?? 50) }, options.pageToken)
-    const res = await this.transport.authedJson('GET', `/open-apis/im/v1/chats?${q}`)
-    return mapPageItems(asLarkRecord(res.data), (rec) => {
+    const path = `/open-apis/im/v1/chats?${q}`
+    const data = asLarkRecord(
+      (await this.transport.authedJson('GET', path, undefined, options)).data
+    )
+    if (options.wholeOnly && !isWholeChatPage(data)) {
+      throw new Error('Feishu / Lark sent an incomplete list of groups.')
+    }
+    return mapPageItems(data, (rec) => {
       const chatId = asLarkString(rec.chat_id)
       return chatId
         ? { chatId, name: asLarkString(rec.name) ?? chatId, avatar: asLarkString(rec.avatar) }

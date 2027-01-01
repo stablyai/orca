@@ -1,7 +1,7 @@
 import {
   BROWSER_PINCH_ZOOM_CHANNEL,
   type BrowserPinchZoomCommand
-} from '../../../../../../shared/browser/guest-lifecycle/browser-pinch-zoom'
+} from '#shared/browser/guest-lifecycle/browser-pinch-zoom'
 
 const resets = new WeakMap<object, () => Promise<unknown>>()
 

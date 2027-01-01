@@ -15,7 +15,7 @@ export type StructuredQuestionReader = (
   signal: AbortSignal
 ) => Promise<QuestionState | null | undefined>
 type QuestionRead = { promise: ReturnType<StructuredQuestionReader>; abort: AbortController }
-export type QuestionPublication = { retry: (scope: AgentSessionExecutionLocation) => void }
+type QuestionPublication = { retry: (scope: AgentSessionExecutionLocation) => void }
 export class StructuredQuestionRecovery {
   private reader?: StructuredQuestionReader
   private flight?: Promise<void>

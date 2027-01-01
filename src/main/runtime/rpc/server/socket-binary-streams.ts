@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws'
-import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
+import type { TerminalStreamFrame } from '#shared/terminal/stream/terminal-stream-protocol'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { ClientAdmission } from './client-admission'

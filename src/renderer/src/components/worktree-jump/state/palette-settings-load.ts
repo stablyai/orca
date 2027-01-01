@@ -1,6 +1,6 @@
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { memoizeSuccessfulLoad } from '../../../../../shared/concurrency/memoize-successful-load'
-import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 
 export type PaletteSettingsState =
   | SettingsNavSection[]

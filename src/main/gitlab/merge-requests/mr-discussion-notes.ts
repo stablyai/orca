@@ -30,7 +30,7 @@ type GitLabRawNote = {
   } | null
 }
 
-export type GitLabRawDiscussion = {
+type GitLabRawDiscussion = {
   id?: string
   individual_note?: boolean
   notes?: GitLabRawNote[]

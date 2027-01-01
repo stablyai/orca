@@ -10,7 +10,7 @@ import {
 } from './journal-queue-failure-policy'
 
 type Target = { sessionId: string; epoch: string }
-export type JournalDomainQueueFailure = {
+type JournalDomainQueueFailure = {
   commandTurn: number
   failedOutcome: number
   failedAt: number

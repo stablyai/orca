@@ -1,16 +1,16 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React from 'react'
 import {
   projectContentField,
   projectContentFieldLabel
-} from '../../../../../shared/github/projects/project-content-field'
+} from '#shared/github/projects/project-content-field'
 import { TYPE_FIELD_DATA_TYPE } from '../table/columns'
 import type {
   GitHubIssueType,
   GitHubProjectField,
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { ProjectTitleCell, ProjectTypeCell } from './ProjectCellIdentity'
 import { ProjectAssigneesCell, ProjectLabelsCell } from './ProjectCellRepositoryEditors'

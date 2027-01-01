@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { Plus, Upload, Variable } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
@@ -12,7 +12,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
+import { getProjectEnvVarsSearchEntry } from './project-configuration-search-entries'
 import { PROJECT_ENV_NAME_RE, parseDotenvBlock } from './parse-dotenv-block'
 import { reservedProjectEnvNamesText } from './reserved-project-env-names-text'
 import { isAllowedProjectEnvName } from '#shared/project/project-env-names'
@@ -43,7 +43,7 @@ export function ProjectEnvVarsSection({
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
-  const valueInputRef = useRef<HTMLInputElement>(null)
+  const valueInputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   if (!project || !updateProject) {
     return null
@@ -122,9 +122,9 @@ export function ProjectEnvVarsSection({
     if (savingKey) {
       return
     }
-    const key = newKey.trim().toUpperCase()
+    const key = newKey.trim()
     if (!PROJECT_ENV_NAME_RE.test(key)) {
-      setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
+      setFieldError(t('settings.project.env.invalidNameMixedCase', 'Use A–Z, a–z, 0–9, and _'))
       return
     }
     const reservedText = reservedProjectEnvNamesText([key], t)
@@ -132,11 +132,8 @@ export function ProjectEnvVarsSection({
       setFieldError(reservedText)
       return
     }
-    const existing = Object.keys(envVars).find((name) => name.toUpperCase() === key)
-    if (existing !== undefined) {
-      setFieldError(
-        t('settings.project.env.duplicateName', '{{key}} already exists', { key: existing })
-      )
+    if (Object.hasOwn(envVars, key)) {
+      setFieldError(t('settings.project.env.duplicateName', '{{key}} already exists', { key }))
       return
     }
     setFieldError(null)
@@ -208,28 +205,11 @@ export function ProjectEnvVarsSection({
     }
   }
 
-  const sectionTitle = t('settings.project.env.title', 'Environment variables')
-  const sectionDescription = t(
-    'settings.project.env.descriptionShort',
-    'Non-secret values for terminals, agents, and hooks.'
-  )
+  const searchEntry = getProjectEnvVarsSearchEntry(t)
+  const { title: sectionTitle, description: sectionDescription } = searchEntry
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={sectionDescription}
-      keywords={searchKeywords(
-        [
-          ['auto.components.settings.repository.search.0a3a582794', 'env', { aliases: ['dotenv'] }],
-          ['auto.components.settings.runtime.environments.search.ebd5369acf', 'environment'],
-          ['settings.project.env.title', 'Environment variables'],
-          ['settings.project.search.variables', 'variables'],
-          ['auto.components.settings.agents.search.042c551bc5', 'config']
-        ],
-        t
-      )}
-      forceVisible={forceVisible}
-    >
+    <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">
@@ -295,6 +275,7 @@ export function ProjectEnvVarsSection({
               {entries.map(([key, value]) => (
                 <ProjectEnvVarRow
                   key={key}
+                  projectId={project.id}
                   envKey={key}
                   value={value}
                   isSaving={savingKey === key}

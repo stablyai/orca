@@ -14,7 +14,7 @@ import { createMailSenderLookup, mailSenderKey } from './mail-message-sender'
 import { agentMessageSavedKind } from './agent-message-presentation'
 import { mailPayloadDisplayText } from './mail-payload-display-text'
 
-export const FOLDED_MAIL_ICON_LIMIT = 5
+const FOLDED_MAIL_ICON_LIMIT = 5
 
 const SUBJECT_PREFIX = 'Subject: '
 const BANNER_TYPE_RE = /\(([a-z_]+)\) ────$/

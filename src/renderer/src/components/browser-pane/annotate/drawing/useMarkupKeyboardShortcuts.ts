@@ -9,7 +9,7 @@ import {
   eventTargetInAnnotateEscapeOverlay,
   keyEventBelongsToOtherAnnotatePage
 } from '../palette/annotate-esc-ownership'
-import { layoutLetterFromKeyEvent } from '../../../../../../shared/keybindings/layout-letter'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 
 export type PendingText = { x: number; y: number; initial: string }
 
@@ -21,7 +21,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable
 }
 
-export type MarkupKeyboardParams = {
+type MarkupKeyboardParams = {
   pendingText: PendingText | null
   setPendingText: (value: PendingText | null) => void
   undo: () => void

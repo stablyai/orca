@@ -6,7 +6,7 @@ import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identi
 import { CachedScan } from '../cached-scan'
 import { ProducerRevision } from '../producer-revision'
 
-export type DetectedCheckoutsSources = {
+type DetectedCheckoutsSources = {
   /** The git repos to list, as worktree.detectedList resolves them. */
   repos: () => readonly Repo[]
   /** worktree.detectedList's own listing for one repo. */

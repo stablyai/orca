@@ -14,12 +14,16 @@ vi.mock('electron', () => ({
   app: appState,
   net: { request: netRequestMock }
 }))
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ isPackaged: () => appState.isPackaged })
 }))
 vi.mock('../../network/http-client', () => ({
-  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
+  getMainHttpClient: () => ({
+    request: netRequestMock,
+    fetch: mainHttpFetchMock,
+    proxySession: () => null
+  })
 }))
 
 const ORIGINAL_PLATFORM = process.platform

@@ -20,20 +20,19 @@ export function DefaultAgentViewCard() {
         fill
         largeTargets
         onSheet
-        style={styles.track}
         selected={defaultView}
         onSelect={setDefaultView}
         segments={[
           {
             value: 'chat',
-            label: t('settings.defaultAgentView.chat', 'Chat UI'),
+            label: t('settings.defaultAgentView.chat', 'Chat'),
             leading: (
               <MessageSquare size={18} color={chat ? colors.textPrimary : colors.textSecondary} />
             )
           },
           {
             value: 'terminal',
-            label: t('settings.defaultAgentView.tui', 'TUI'),
+            label: t('settings.defaultAgentView.tui', 'Terminal'),
             leading: <Terminal size={18} color={chat ? colors.textSecondary : colors.textPrimary} />
           }
         ]}
@@ -50,6 +49,5 @@ export function DefaultAgentViewCard() {
 const stylesSheet = themedStyleSheet((colors) => ({
   card: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
   title: { ...type.button, color: colors.textPrimary },
-  track: { backgroundColor: colors.bgPanel },
   description: { ...type.rowSubtitle, color: colors.textSecondary }
 }))
