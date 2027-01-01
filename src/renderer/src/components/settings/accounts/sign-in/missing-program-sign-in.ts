@@ -13,6 +13,7 @@ import {
   subscribeManagedRuntimeInstalls,
   type ManagedRuntimeInstallSubject
 } from '@/runtime/hosts/installation/managed-runtime-install-status'
+import { startInstaller, type InstallerRun } from './installer-run'
 
 type DownloadFailure = { cause?: ManagedRuntimeInstallFailure }
 
@@ -20,15 +21,12 @@ type DownloadFailure = { cause?: ManagedRuntimeInstallFailure }
  *  opened as a chat. `install`: the maker's installer, for one opened in a terminal. */
 type MissingProgramStep =
   | { kind: 'download'; failure?: DownloadFailure }
-  /** `attempt` tells one run of the installer from the next. */
-  | { kind: 'install'; phase: 'offered' | 'running' | 'failed'; attempt: number }
+  | { kind: 'install'; phase: 'offered' | 'running' | 'failed'; installer: InstallerRun | null }
 
 export type MissingProgramRun = {
   step: MissingProgramStep
   /** Install, or Try again. */
   proceed: () => void
-  /** The installer's command ended; the next sign-in finds out whether it worked. */
-  installerEnded: () => void
 }
 
 // A sign-in without a link (Windows) never says it found the program; a miss says so within this.
@@ -50,24 +48,34 @@ export async function signInGettingProgram<T>(input: {
   opensAsChat: boolean
   way: AccountSignInResultProps['way']
   isMissing: (error: unknown) => boolean
-  signIn: () => Promise<T>
+  /** Calls `found` once the sign-in shows that it has its program. */
+  signIn: (found: () => void) => Promise<T>
   show: (run: MissingProgramRun | null) => void
   signal: AbortSignal
 }): Promise<T> {
   const { agent, signal, show } = input
   const presses = createListenerSet()
-  const next = (listeners: typeof presses) =>
-    untilAborted<void>(signal, (done) => listeners.subscribe(() => done()))
+  const nextPress = () => untilAborted<void>(signal, (done) => presses.subscribe(() => done()))
+  let installer: InstallerRun | null = null
+  const closeInstaller = (): void => {
+    installer?.close()
+    installer = null
+  }
+  // The box then shows the sign-in itself, and never this program again.
+  const found = (): void => {
+    closeInstaller()
+    show(null)
+  }
   let working = true
-  const present = (step: MissingProgramStep, installerEnded = () => {}): void => {
+  const present = (step: MissingProgramStep): void => {
     working = step.kind === 'download' ? !step.failure : step.phase === 'running'
-    show({ step, proceed: presses.notify, installerEnded })
+    show({ step, proceed: presses.notify })
   }
   const download = async (missedAgain: boolean): Promise<void> => {
     // Orca's copy is there and still not found, which another look at the disk may repair.
     let failure: DownloadFailure | null = missedAgain ? {} : await downloadProgram(agent, signal)
     while (failure) {
-      const pressed = next(presses)
+      const pressed = nextPress()
       present({ kind: 'download', failure })
       await pressed
       present({ kind: 'download' })
@@ -76,14 +84,14 @@ export async function signInGettingProgram<T>(input: {
     show(null)
   }
   const install = async (attempt: number): Promise<void> => {
-    const pressed = next(presses)
-    present({ kind: 'install', phase: attempt > 1 ? 'failed' : 'offered', attempt: attempt - 1 })
+    const pressed = nextPress()
+    present({ kind: 'install', phase: attempt > 1 ? 'failed' : 'offered', installer })
     await pressed
-    // Its own, so the end of an earlier terminal can't end this one.
-    const ends = createListenerSet()
-    const ended = next(ends)
-    present({ kind: 'install', phase: 'running', attempt }, ends.notify)
-    await ended.catch((reason: unknown) => {
+    closeInstaller()
+    const run = startInstaller(agent)
+    installer = run
+    present({ kind: 'install', phase: 'running', installer })
+    await untilAborted<void>(signal, (done) => run.onEnded(done)).catch((reason: unknown) => {
       countProgram(agent, 'maker_installer', 'cancelled')
       throw reason
     })
@@ -94,24 +102,27 @@ export async function signInGettingProgram<T>(input: {
       countProgram(agent, 'maker_installer', result)
     }
   }
-  for (let attempt = 1; ; attempt += 1) {
-    const found =
+  const attemptSignIn = async (attempt: number): Promise<{ signedIn: T } | null> => {
+    const timer =
       attempt > 1 && !input.opensAsChat && input.way === 'browser'
-        ? setTimeout(() => show(null), FOUND_AFTER_MS)
+        ? setTimeout(found, FOUND_AFTER_MS)
         : undefined
     try {
-      const signedIn = await input.signIn()
+      const signedIn = await input.signIn(found)
       countInstaller(attempt, 'ok')
-      return signedIn
+      return { signedIn }
     } catch (error) {
       if (!input.isMissing(error)) {
         countInstaller(attempt, 'ok')
         throw error
       }
       countInstaller(attempt, 'failed')
+      return null
     } finally {
-      clearTimeout(found)
+      clearTimeout(timer)
     }
+  }
+  const getProgram = async (attempt: number): Promise<void> => {
     try {
       signal.throwIfAborted()
       if (input.opensAsChat) {
@@ -134,6 +145,17 @@ export async function signInGettingProgram<T>(input: {
       })
       throw error
     }
+  }
+  try {
+    for (let attempt = 1; ; attempt += 1) {
+      const done = await attemptSignIn(attempt)
+      if (done) {
+        return done.signedIn
+      }
+      await getProgram(attempt)
+    }
+  } finally {
+    closeInstaller()
   }
 }
 

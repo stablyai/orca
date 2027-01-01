@@ -1,5 +1,5 @@
 import { cn } from '@/lib/class-names'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
 import {
   connectorBrowserChoices,
@@ -46,6 +46,20 @@ export function AccountSignInRow({
   cancelDisabled?: boolean
 }) {
   const t = useTranslate()
+  const row = useRef<HTMLDivElement>(null)
+  const gotProgram = useRef(false)
+  const gettingProgram = Boolean(program)
+  // The pressed button or the installer's terminal goes away with its focus; the sign-in takes it over.
+  useEffect(() => {
+    if (gettingProgram) {
+      gotProgram.current = true
+    } else if (url && gotProgram.current) {
+      gotProgram.current = false
+      if (document.activeElement === document.body) {
+        row.current?.querySelector('button')?.focus({ preventScroll: true })
+      }
+    }
+  }, [gettingProgram, url])
   // The sentence needs more room beside the button than a bare title does.
   const wideText = !codeForm && !renewal
   const open = (destination: ConnectorBrowser) => {
@@ -59,6 +73,7 @@ export function AccountSignInRow({
   }
   return (
     <div
+      ref={row}
       data-account-sign-in=""
       className="@container/sign-in mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5"
     >

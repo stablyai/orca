@@ -89,7 +89,7 @@ function ActionButton({ onClick, children }: { onClick?: () => void; children: R
 }
 
 export function missingProgramParts(
-  { step, proceed, installerEnded }: MissingProgramRun,
+  { step, proceed }: MissingProgramRun,
   agent: HostAccountSignInProvider,
   label: string,
   t: Translate
@@ -159,20 +159,12 @@ export function missingProgramParts(
           {t('components.managed-runtime.installShort', 'Install')}
         </ActionButton>
       ),
-    below:
-      step.phase === 'offered' ? null : (
-        <div className="-mt-0.5 mb-3">
-          <Suspense fallback={null}>
-            <InstallerTerminal
-              key={step.attempt}
-              agent={agent}
-              label={label}
-              attempt={step.attempt}
-              running={step.phase === 'running'}
-              onEnded={installerEnded}
-            />
-          </Suspense>
-        </div>
-      )
+    below: step.installer && (
+      <div className="-mt-0.5 mb-3">
+        <Suspense fallback={null}>
+          <InstallerTerminal key={step.installer.tabId} run={step.installer} label={label} />
+        </Suspense>
+      </div>
+    )
   }
 }

@@ -23,6 +23,26 @@ vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
   }
 }))
 
+const installer = vi.hoisted(() => ({
+  start: vi.fn(),
+  close: vi.fn(),
+  ended: new Set<() => void>()
+}))
+vi.mock('./installer-run', () => ({
+  startInstaller: (agent: string) => {
+    installer.start(agent)
+    return {
+      tabId: 'tab',
+      worktreeId: 'setup',
+      close: installer.close,
+      onEnded: (ended: () => void) => {
+        installer.ended.add(ended)
+        return () => installer.ended.delete(ended)
+      }
+    }
+  }
+}))
+
 const counted = vi.hoisted(() => vi.fn())
 vi.mock('@/diagnostics/telemetry/telemetry', () => ({ track: counted }))
 
@@ -45,10 +65,11 @@ const publish = (
 
 function start(opensAsChat: boolean, answers: ('missing' | 'ok')[]) {
   const controller = new AbortController()
-  const signIn = vi.fn(async () => {
+  const signIn = vi.fn(async (found: () => void) => {
     if (answers.shift() === 'missing') {
       throw missing
     }
+    found()
     return 'account'
   })
   const shown: (MissingProgramRun | null)[] = []
@@ -73,19 +94,44 @@ beforeEach(() => {
   })
   host.cancel.mockClear()
   counted.mockClear()
+  installer.start.mockClear()
+  installer.close.mockClear()
+  installer.ended.clear()
 })
 
-// Installs software on the person's computer, so it must wait for their press.
-it('runs no installer for a terminal agent before Install is pressed', async () => {
+// Installs software on the person's computer: one press, one run, and its end closes the terminal.
+it('runs the installer once per press and lets go of it when the sign-in goes on', async () => {
+  const flow = start(false, ['missing', 'missing', 'ok'])
+  await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'offered' }))
+  expect(installer.start).not.toHaveBeenCalled()
+  flow.last()?.proceed()
+  await vi.waitFor(() => expect(installer.ended.size).toBe(1))
+  flow.last()?.proceed()
+  expect(installer.start).toHaveBeenCalledTimes(1)
+  installer.ended.forEach((ended) => ended())
+  await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'failed' }))
+  expect(installer.close).not.toHaveBeenCalled()
+  flow.last()?.proceed()
+  await vi.waitFor(() => expect(installer.start).toHaveBeenCalledTimes(2))
+  expect(installer.close).toHaveBeenCalledTimes(1)
+  installer.ended.forEach((ended) => ended())
+  await expect(flow.result).resolves.toBe('account')
+  // Found ends the step, so a page that shows the box again has no run left to show.
+  expect(flow.last()).toBeNull()
+  expect(installer.start).toHaveBeenCalledTimes(2)
+  expect(installer.close).toHaveBeenCalledTimes(2)
+  expect(host.install).not.toHaveBeenCalled()
+})
+
+it('stops the installer on cancel', async () => {
   const flow = start(false, ['missing', 'ok'])
   await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'offered' }))
-  expect(host.install).not.toHaveBeenCalled()
   flow.last()?.proceed()
-  await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'running' }))
+  await vi.waitFor(() => expect(installer.ended.size).toBe(1))
+  flow.controller.abort(new Error('cancelled'))
+  await expect(flow.result).rejects.toThrow('cancelled')
+  expect(installer.close).toHaveBeenCalledTimes(1)
   expect(flow.signIn).toHaveBeenCalledTimes(1)
-  flow.last()?.installerEnded()
-  await expect(flow.result).resolves.toBe('account')
-  expect(host.install).not.toHaveBeenCalled()
 })
 
 it('downloads for a chat agent, offers another try after a failure, then signs in once', async () => {
