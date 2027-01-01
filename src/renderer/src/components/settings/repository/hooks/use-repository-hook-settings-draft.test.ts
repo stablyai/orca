@@ -71,7 +71,7 @@ it('stops one window close when its save fails, and hands over the typed script'
   expect(await close()).toBe(true)
 })
 
-it('keeps showing and editing a script while its save is out, and sends only what was edited since', async () => {
+it('shows each typed value until its own save is answered, then what is stored', async () => {
   const sent: HookSettingsChange[] = []
   const answer: ((saved: boolean) => void)[] = []
   // One function: an answer alone must bring the stored settings back.
@@ -84,20 +84,21 @@ it('keeps showing and editing a script while its save is out, and sends only wha
       useRepositoryHookSettingsDraft({ repo, repoHostIdentity: 'local', onUpdateHookSettings }),
     { initialProps: { repo: repoWith('old', 'old archive') } }
   )
+  const shown = () => result.current.hookSettingsDraft
   act(() => result.current.updateScriptDraft('setup', 'pnpm install'))
   act(() => result.current.commitScriptDraft())
-
   rerender({ repo: repoWith('old', 'their archive') })
-  expect(result.current.hookSettingsDraft.scripts).toEqual({
-    setup: 'pnpm install',
-    archive: 'their archive'
-  })
+  expect(shown().scripts).toEqual({ setup: 'pnpm install', archive: 'their archive' })
 
   act(() => result.current.updateHookSettingsPolicyDraft({ setupRunPolicy: 'ask' }))
-  rerender({ repo: repoWith('someone else’s', 'their archive') })
+  rerender({ repo: repoWith('their setup', 'their archive') })
+  expect(shown().scripts.setup).toBe('pnpm install')
+  // The choice is still on its way, but the script is not.
   await act(async () => answer[0](true))
-  await act(async () => answer[1](true))
+  expect(shown().scripts.setup).toBe('their setup')
+  expect(shown().setupRunPolicy).toBe('ask')
 
+  await act(async () => answer[1](false))
+  expect(shown().setupRunPolicy).toBe('run-by-default')
   expect(sent).toEqual([{ setupScript: 'pnpm install' }, { setupRunPolicy: 'ask' }])
-  expect(result.current.hookSettingsDraft.scripts.setup).toBe('someone else’s')
 })

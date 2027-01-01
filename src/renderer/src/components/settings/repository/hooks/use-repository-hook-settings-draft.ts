@@ -15,7 +15,7 @@ import {
 
 export type UpdateHookSettings = (
   settings: RepoHookSettings,
-  /** Only what was edited and not confirmed as saved. */
+  /** Only what was edited since the last save was sent. */
   change: HookSettingsChange
 ) => void | Promise<unknown>
 
@@ -29,14 +29,14 @@ function withoutSaved({ setup, archive }: ScriptSaveStatuses): ScriptSaveStatuse
   }
 }
 
-/** Keeps an edit made while the save was on its way. */
-function forgetSaved(unsaved: HookSettingsChange, saved: HookSettingsChange): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy of the unsaved change, which only typed fields are written to.
-  for (const field of Object.keys(saved) as (keyof HookSettingsChange)[]) {
-    if (unsaved[field] === saved[field]) {
-      delete unsaved[field]
-    }
-  }
+/** The fields of `save` that no newer edit or save answers for. */
+function ownFields(
+  save: HookSettingsChange,
+  newer: readonly HookSettingsChange[]
+): HookSettingsChange {
+  return Object.fromEntries(
+    Object.entries(save).filter(([field]) => !newer.some((change) => field in change))
+  )
 }
 
 export function useRepositoryHookSettingsDraft({
@@ -66,8 +66,8 @@ export function useRepositoryHookSettingsDraft({
   )
   const hookSettingsDraftRef = useRef(hookSettingsDraft)
   const unsavedChangeRef = useRef<HookSettingsChange>({})
-  // Shown over the stored settings until the last save is answered.
-  const unansweredChangeRef = useRef<HookSettingsChange>({})
+  // In the order sent; each is shown over the stored settings until its own answer.
+  const unansweredSavesRef = useRef<HookSettingsChange[]>([])
   const [savesAnswered, setSavesAnswered] = useState(0)
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
@@ -98,57 +98,59 @@ export function useRepositoryHookSettingsDraft({
   }, [scriptSaveStatus])
 
   const reportSave = useCallback((saving: void | Promise<unknown>, change: HookSettingsChange) => {
-    const unsaved = unsavedChangeRef.current
-    const owner = localCommandsRepoIdentityRef.current
+    const saves = unansweredSavesRef.current
     lastPersistRef.current = saving
     void Promise.resolve(saving)
       .catch(() => false)
-      .then((saved) => {
-        // A newer save carries whatever was still unsaved, so it also stands for this one.
-        if (lastPersistRef.current !== saving) {
-          return
-        }
+      .then((answer) => {
         // An answered save, already reported, must not hold a later window close.
-        lastPersistRef.current = undefined
-        unansweredChangeRef.current = {}
-        if (saved !== false) {
-          forgetSaved(unsaved, change)
-          setSavesAnswered((count) => count + 1)
-          const { setupScript, archiveScript } = unsavedChangeRef.current
-          if (owner === localCommandsRepoIdentityRef.current) {
-            onSavedRef.current?.({
-              ...(setupScript === undefined && { setupScript: change.setupScript }),
-              ...(archiveScript === undefined && { archiveScript: change.archiveScript })
-            })
-          }
+        if (lastPersistRef.current === saving) {
+          lastPersistRef.current = undefined
         }
-        if (localCommandsDraftDirtyRef.current) {
+        const saved = answer !== false
+        const isShownRepo = saves === unansweredSavesRef.current
+        const newer = saves.splice(saves.indexOf(change)).slice(1)
+        saves.push(...newer)
+        const answered = ownFields(change, [
+          ...newer,
+          ...(isShownRepo ? [unsavedChangeRef.current] : [])
+        ])
+        if (!saved && Object.keys(answered).length > 0) {
+          onSaveFailedRef.current?.(answered)
+        }
+        if (!isShownRepo) {
           return
         }
-        if (saved === false) {
-          setScriptSaveStatus({})
-          onSaveFailedRef.current?.(change)
-          return
+        if (saved) {
+          onSavedRef.current?.(answered)
         }
+        setSavesAnswered((count) => count + 1)
         setScriptSaveStatus((shown) => ({
-          ...(shown.setup && { setup: 'saved' }),
-          ...(shown.archive && { archive: 'saved' })
+          ...shown,
+          ...('setupScript' in answered && { setup: saved && shown.setup ? 'saved' : undefined }),
+          ...('archiveScript' in answered && {
+            archive: saved && shown.archive ? 'saved' : undefined
+          })
         }))
       })
   }, [])
 
   const persistDraft = useCallback(
     (persist: UpdateHookSettings) => {
-      const change = { ...unsavedChangeRef.current }
+      const change = unsavedChangeRef.current
+      unsavedChangeRef.current = {}
       localCommandsDraftDirtyRef.current = false
-      Object.assign(unansweredChangeRef.current, change)
+      unansweredSavesRef.current.push(change)
       reportSave(persist(hookSettingsDraftRef.current, change), change)
     },
     [reportSave]
   )
 
-  const syncHookSettingsDraft = useCallback((next: RepoHookSettings) => {
-    unsavedChangeRef.current = {}
+  const syncHookSettingsDraft = useCallback((stored: RepoHookSettings) => {
+    const next = [...unansweredSavesRef.current, unsavedChangeRef.current].reduce(
+      applyHookSettingsChange,
+      stored
+    )
     if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)
@@ -230,16 +232,14 @@ export function useRepositoryHookSettingsDraft({
     const next = getHookSettingsDraft(repo.hookSettings)
     if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
       localCommandsPersistForRepoRef.current = onUpdateHookSettings
-      if (!localCommandsDraftDirtyRef.current) {
-        syncHookSettingsDraft(applyHookSettingsChange(next, unansweredChangeRef.current))
-      }
+      syncHookSettingsDraft(next)
       return
     }
     flushScriptDraft(localCommandsPersistForRepoRef.current)
     localCommandsRepoIdentityRef.current = repoHostIdentity
     localCommandsPersistForRepoRef.current = onUpdateHookSettings
     unsavedChangeRef.current = {}
-    unansweredChangeRef.current = {}
+    unansweredSavesRef.current = []
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
   }, [
