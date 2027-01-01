@@ -51,6 +51,8 @@ export type PrActionMutations = {
   mergePR: (args: {
     prNumber: number
     method?: GitHubPRMergeMethod
+    /** The user picked `method`; a preselected one leaves a GitLab merge request's squash option alone. */
+    methodChosen?: boolean
     prRepo?: GitHubPrRepoSlug | null
     /** The PR head on screen; the host refuses the merge if the PR moved past it; a GitLab rebase checks just before. */
     expectedHeadSha?: string | null
