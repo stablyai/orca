@@ -1,6 +1,7 @@
 // A tool's editor draft: the desktop's Edit tool dialog and the phone's Edit page fill and save it alike.
 import { createNonSecureContextUuid as createUuid } from '../../identifiers/non-secure-context-uuid'
 import {
+  BOT_TOOL_TEXT_MAX_LENGTH,
   botToolInputError,
   botToolUrlOrigin,
   type BotToolInput,
@@ -96,12 +97,18 @@ export function botToolDraftError(
   t: CopyTranslate,
   saved?: BotToolDetails
 ): string | null {
+  const remote = draft.mode === 'url'
+  const rows = remote ? draft.headers : draft.env
+  if (rows.some((row) => row.value.length > BOT_TOOL_TEXT_MAX_LENGTH)) {
+    return t(
+      'settings.bots.tools.details.valueTooLong',
+      'This value is too long (4,096 characters at most).'
+    )
+  }
   const validationError = botToolInputError(botToolDraftInput(draft), platform)
   if (validationError) {
     return toolInputHostCopyText(validationError, t)
   }
-  const remote = draft.mode === 'url'
-  const rows = remote ? draft.headers : draft.env
   if (saved && rows.some((row) => hasSavedValue(row, remote ? 'header' : 'env') && !row.value)) {
     const previous = saved.server
     const unchanged = remote

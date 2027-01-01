@@ -163,14 +163,6 @@ export function BotToolSecretRows({
             >
               {t('settings.bots.tools.details.remove', 'Remove')}
             </Button>
-            {tooLong ? (
-              <p role="alert" className="text-xs text-destructive sm:col-span-3">
-                {t(
-                  'settings.bots.tools.details.valueTooLong',
-                  'This value is too long (4,096 characters at most).'
-                )}
-              </p>
-            ) : null}
           </div>
         )
       })}
