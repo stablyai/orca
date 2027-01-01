@@ -135,7 +135,6 @@ export function useDiffCommentDraftZone({
     [syncDraftProtection]
   )
   const { keepUnmountedDraft, restoreUnmountedDraft } = useUnmountedDiffCommentDrafts({
-    unmountedRef,
     draftKey,
     editor: canOpenDraft ? editor : null,
     draftZoneRef,
