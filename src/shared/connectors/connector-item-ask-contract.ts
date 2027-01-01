@@ -1,7 +1,7 @@
 // Mirror of cloud/packages/connector-contract/src/item-ask-messages.ts for the machine side.
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import * as z from 'zod'
-import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const CONNECTOR_ITEM_ASK_LIMITS = {
   maxQuestions: 5,

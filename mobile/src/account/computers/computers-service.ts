@@ -8,7 +8,7 @@ import {
   ComputersSchema,
   type ComputerOpenAsk,
   type ComputersAnswer
-} from '#shared/connector-computer-contract'
+} from '#shared/connectors/connector-computer-contract'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { resolveMobileDeviceLabel } from '../../host-credentials/mobile-device-label'
