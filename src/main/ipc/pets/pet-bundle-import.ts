@@ -16,9 +16,7 @@ import { capPetLabel, MAX_MANIFEST_BYTES } from './pet-import-size-limits'
 import { getPetsDir } from './pet-storage-paths'
 import { copyFileNoFollow, isSymlink } from './pet-symlink-safe-copy'
 
-export async function importPetBundle(
-  event: Electron.IpcMainInvokeEvent
-): Promise<CustomPet | null> {
+async function pickBundlePath(event: Electron.IpcMainInvokeEvent): Promise<string | null> {
   const senderWindow = resolveSenderWindow(event.sender) ?? focusedWindow()?.window ?? null
   // Finder may select pet.json inside the bundle; accept it and use its parent.
   const options: Electron.OpenDialogOptions = {
@@ -28,19 +26,19 @@ export async function importPetBundle(
   const result = senderWindow
     ? await dialog.showOpenDialog(senderWindow, options)
     : await dialog.showOpenDialog(options)
-  if (result.canceled || result.filePaths.length === 0) {
-    return null
-  }
-  const picked = result.filePaths[0]
-  let bundleDir: string
+  return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]
+}
+
+async function resolveBundleDir(picked: string): Promise<string> {
   try {
     const pickedStat = await stat(picked)
-    bundleDir = pickedStat.isDirectory() ? picked : dirname(picked)
+    return pickedStat.isDirectory() ? picked : dirname(picked)
   } catch {
     throw new PetImportError('pathUnreadable')
   }
+}
 
-  const manifestPath = join(bundleDir, 'pet.json')
+async function readBundleManifest(manifestPath: string): Promise<ResolvedPetManifest<PetManifest>> {
   let manifestStat: Awaited<ReturnType<typeof stat>>
   try {
     manifestStat = await stat(manifestPath)
@@ -54,14 +52,13 @@ export async function importPetBundle(
     throw new PetImportError('manifestSymlink')
   }
 
-  let manifest: ResolvedPetManifest<PetManifest>
   try {
     const raw = await readFile(manifestPath, 'utf8')
     // Recheck the read size because the file may have grown after stat.
     if (Buffer.byteLength(raw, 'utf8') > MAX_MANIFEST_BYTES) {
       throw new Error('pet.json exceeded the manifest size limit.')
     }
-    manifest = applyCodexPetDefaults(PetManifestSchema.parse(parseJsonWithoutByteOrderMark(raw)))
+    return applyCodexPetDefaults(PetManifestSchema.parse(parseJsonWithoutByteOrderMark(raw)))
   } catch (error) {
     throw new PetImportError(
       'manifestParseFailed',
@@ -69,18 +66,19 @@ export async function importPetBundle(
       error instanceof Error ? error.message : 'parse error'
     )
   }
+}
 
-  const { sheetSrc, sheetClass } = await resolveBundleSpritesheetSource(manifest, bundleDir)
-
-  const sprite = await buildBundleSprite(manifest, sheetSrc)
-
+/** Copies the two files into a new pet folder, or leaves nothing behind. */
+async function saveBundle(
+  manifestPath: string,
+  sheetSrc: string,
+  sheetFileName: string
+): Promise<string> {
   // Ignore manifest IDs to prevent collisions, unsafe paths and re-import overwrites.
   const id = randomUUID()
   const root = getPetsDir()
   await mkdir(root, { recursive: true })
   const destDir = join(root, id)
-  const sheetExt = sheetClass.ext
-  const sheetFileName = `spritesheet${sheetExt}`
   // Stage beside the destination so failed copies cannot publish a partial bundle.
   const tmpDir = `${destDir}.tmp`
   try {
@@ -93,7 +91,23 @@ export async function importPetBundle(
     await rm(tmpDir, { recursive: true, force: true }).catch(() => {})
     throw new PetImportError('bundleSaveFailed')
   }
+  return id
+}
 
+export async function importPetBundle(
+  event: Electron.IpcMainInvokeEvent
+): Promise<CustomPet | null> {
+  const picked = await pickBundlePath(event)
+  if (picked === null) {
+    return null
+  }
+  const bundleDir = await resolveBundleDir(picked)
+  const manifestPath = join(bundleDir, 'pet.json')
+  const manifest = await readBundleManifest(manifestPath)
+  const { sheetSrc, sheetClass } = await resolveBundleSpritesheetSource(manifest, bundleDir)
+  const sprite = await buildBundleSprite(manifest, sheetSrc)
+  const sheetFileName = `spritesheet${sheetClass.ext}`
+  const id = await saveBundle(manifestPath, sheetSrc, sheetFileName)
   const label = capPetLabel(
     manifest.displayName ?? manifest.id ?? basename(bundleDir),
     PET_BUNDLE_DEFAULT_LABEL
