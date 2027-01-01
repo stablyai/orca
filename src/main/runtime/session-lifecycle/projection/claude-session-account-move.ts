@@ -40,7 +40,8 @@ const RESTART_REFUSALS: Partial<Record<AgentPaneRestartRefusal, ClaudeSessionMov
   not_local: 'not_found',
   no_resume_command: 'no_session',
   stop_failed: 'restart_failed',
-  create_failed: 'restart_failed'
+  create_failed: 'restart_failed',
+  unsent_input: 'unsent_text'
 }
 
 const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => ({
