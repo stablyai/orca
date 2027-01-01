@@ -38118,9 +38118,7 @@
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
     "otherHost": "标签页只能在同一主机上的工作区之间移动。",
-    "menuItem": "移至工作区…",
-    "title": "将标签页移至工作区",
-    "description": "选择同一主机上的工作区。"
+    "menuItem": "移至工作区"
   },
   "pullRequestSidebar": {
     "changes": "更改",
