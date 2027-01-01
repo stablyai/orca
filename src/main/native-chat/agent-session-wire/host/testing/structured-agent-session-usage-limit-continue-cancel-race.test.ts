@@ -302,7 +302,9 @@ it.each([
       await eventually(() => expect(rig!.dispatch.mock.calls).toHaveLength(1))
       const [{ clientMessageId: delivered }] = rig!.dispatch.mock.calls[0]!
       expect(delivered).not.toBe(clientMessageId)
-      expect((await rig!.submission(delivered))?.handedOverAt).toBeDefined()
+      await eventually(async () =>
+        expect((await rig!.submission(delivered))?.handedOverAt).toBeDefined()
+      )
       await host.usageLimitContinue.tick()
       expect(rig!.dispatch.mock.calls).toHaveLength(1)
       expect(await journal.reads.usageLimitSweepCut()).toBeNull()
