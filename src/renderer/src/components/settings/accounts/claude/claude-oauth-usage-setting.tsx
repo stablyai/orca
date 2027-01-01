@@ -3,7 +3,7 @@ import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingInfoButton } from '../setting-info-button'
-import { getAccountsClaudeSearchEntries } from '../accounts-claude-search'
+import { getClaudeSearchCatalog } from '../accounts-claude-search'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 type ClaudeOAuthUsageSettingProps = Pick<
@@ -27,7 +27,7 @@ export function ClaudeOAuthUsageSetting({
       forceVisible
       title={title}
       description={description}
-      keywords={getAccountsClaudeSearchEntries()[2]?.keywords}
+      keywords={getClaudeSearchCatalog()[2]?.keywords}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="flex min-w-0 items-center gap-1">

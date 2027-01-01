@@ -4,7 +4,10 @@ import { useRef } from 'react'
 export function isUsageDialogTarget(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
-    target.closest('[data-slot="dialog-content"], [data-slot="dialog-overlay"]') !== null
+    target.closest(
+      // The account move question replaces the menu it was asked from.
+      '[data-slot="dialog-content"]:not([data-account-move]), [data-slot="dialog-overlay"]'
+    ) !== null
   )
 }
 

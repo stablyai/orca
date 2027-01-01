@@ -37,6 +37,7 @@ type ClaudeSwitchPolicy = NonNullable<ClaudeHostSelectionChange['runningSessions
 
 export type ClaudeRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
+  updateSettings?: RuntimeStore['updateSettings']
   getAccounts(): ClaudeRateLimitAccountsState
   tellWindowPaneHeld(ptyId: string, worktreeId: string): void
 }
@@ -116,6 +117,35 @@ export class ClaudeRunningPaneMoves {
     return planned.then((plan) => plan?.summary)
   }
 
+  private allowsLegacyMove(
+    change: ClaudeHostSelectionChange,
+    hostSwitch: number,
+    settings: ReturnType<ClaudeRunningPaneMovesHost['getSettings']>
+  ) {
+    const selected = settings?.activeClaudeManagedAccountIdsByRuntime
+    if (!selected?.hostPick?.keep || !manualAccountMovesEnabled('claude')) {
+      return true
+    }
+    if (change.runningSessions !== 'restart') {
+      return change.runningSessions === 'ask'
+    }
+    if (
+      selected.host !== change.after.accountId ||
+      hostSwitch !== this.hostSwitches ||
+      !this.host.updateSettings
+    ) {
+      return false
+    }
+    this.host.updateSettings({
+      activeClaudeManagedAccountIdsByRuntime: {
+        ...selected,
+        hostPick: { id: change.after.accountId, by: 'person' }
+      }
+    })
+    const current = this.host.getSettings()?.activeClaudeManagedAccountIdsByRuntime
+    return current?.host === change.after.accountId && !current.hostPick?.keep
+  }
+
   private async planMove(
     change: ClaudeHostSelectionChange,
     policy: ClaudeSwitchPolicy,
@@ -131,7 +161,7 @@ export class ClaudeRunningPaneMoves {
   > {
     const settings = this.host.getSettings()
     const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
-    if (!movesHost || policy === 'keep') {
+    if (!movesHost || policy === 'keep' || !this.allowsLegacyMove(change, hostSwitch, settings)) {
       return undefined
     }
     const keepsUnsentText = !onlyPtyIds

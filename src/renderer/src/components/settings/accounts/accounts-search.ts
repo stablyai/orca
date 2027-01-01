@@ -3,7 +3,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
+import { getClaudeSearchCatalog, withShownClaudeTerminalsEntry } from './accounts-claude-search'
 import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import {
   ACCOUNTS_COPILOT_SECTION_ID,
@@ -233,7 +233,7 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
 function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
   return [
     ...getAccountsLocationSearchEntries(),
-    ...getAccountsClaudeSearchEntries(),
+    ...getClaudeSearchCatalog(),
     ...getAccountsCodexSearchEntries(),
     ...getAccountsOpencodeSearchEntries(),
     ...getAccountsMiniMaxSearchEntries(),
@@ -258,12 +258,16 @@ const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
 
 export function getAccountsPaneSearchEntries(options?: {
   includeZcodeCliSetup?: boolean
+  wslAccountsUsable?: boolean
   includeAutomaticSwitching?: boolean
 }): SettingsSearchEntry[] {
-  return [
-    ...(options?.includeAutomaticSwitching ? getAutomaticSwitchingSearchEntries() : []),
-    ...(options?.includeZcodeCliSetup
-      ? getAccountsPaneSearchEntriesWithZcodeCli()
-      : getAccountsPaneSearchEntriesWithoutZcodeCli())
-  ]
+  return withShownClaudeTerminalsEntry(
+    [
+      ...(options?.includeAutomaticSwitching ? getAutomaticSwitchingSearchEntries() : []),
+      ...(options?.includeZcodeCliSetup
+        ? getAccountsPaneSearchEntriesWithZcodeCli()
+        : getAccountsPaneSearchEntriesWithoutZcodeCli())
+    ],
+    options?.wslAccountsUsable ?? false
+  )
 }

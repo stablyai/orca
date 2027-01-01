@@ -38,7 +38,8 @@ export function buildCapabilitySettingsSections(
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
-    showAutomaticAccountSwitching
+    showAutomaticAccountSwitching,
+    wslAccountsUsable = false
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -88,7 +89,8 @@ export function buildCapabilitySettingsSections(
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries({
         includeZcodeCliSetup: showZcodeCliSetup,
-        includeAutomaticSwitching: showAutomaticAccountSwitching
+        includeAutomaticSwitching: showAutomaticAccountSwitching,
+        wslAccountsUsable
       }),
       group: 'capabilities'
     },

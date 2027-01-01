@@ -7,7 +7,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
-export type ChatAccountAction = { target: RuntimeClientTarget; canSwitch: () => Promise<boolean> }
+export type ChatAccountAction = {
+  limitedChat?: { sessionId: string; turnItemId: string }
+  target: RuntimeClientTarget
+  canSwitch: () => Promise<boolean>
+}
 
 /** A chat's account icon button: a menu trigger (slotted props/ref) or, with `add`, Settings. */
 export function ProviderAccountChatButton({

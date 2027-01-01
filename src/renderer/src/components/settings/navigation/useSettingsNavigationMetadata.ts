@@ -25,7 +25,10 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import {
+  resolveAccountOwner,
+  wslHostDistroForTarget
+} from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '@/store/index'
 import {
   useAppStoreFields,
@@ -54,6 +57,8 @@ import { isOrcaAccountSelfDeleteAvailable } from '#shared/orca-profiles/account-
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
 import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
+import { hasUsableWslAccounts } from '../accounts/accounts-claude-search'
+import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
@@ -137,6 +142,22 @@ export function useSettingsNavigationMetadata(
     'runtimeEnvironments',
     (fieldValue) => !wslHostDistroForTarget(pickedHost ?? runtimeTarget, fieldValue)
   )
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const accountOwner = resolveAccountOwner(pickedHost ?? runtimeTarget, runtimeEnvironments)
+  const isRemoteAccountScope = accountOwner.target.kind !== 'local'
+  const windowsTerminalCapabilityOwnerKey = useWindowsTerminalCapabilityOwnerKey(
+    settings?.activeRuntimeEnvironmentId
+  )
+  const localWsl = useWindowsTerminalCapabilities(
+    enabled && !isRemoteAccountScope && (isWindows || isWebClient),
+    false,
+    isWebClient ? windowsTerminalCapabilityOwnerKey : 'local'
+  )
+  const wslAccountsUsable = hasUsableWslAccounts({
+    isRemoteAccountScope,
+    shownWslDistro: accountOwner.wslHostDistro,
+    ...localWsl
+  })
   const browserHost = useAppStoreKey('browserSessionHostIdOverride')
   // A removed host falls back to the default even before Browser settings mounts.
   const checkOverride =
@@ -195,9 +216,7 @@ export function useSettingsNavigationMetadata(
     isWindows,
     isWebClient,
     runtimeTarget,
-    windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(
-      settings?.activeRuntimeEnvironmentId
-    )
+    windowsTerminalCapabilityOwnerKey
   })
 
   return useMemo(
@@ -232,6 +251,7 @@ export function useSettingsNavigationMetadata(
               promptCacheTimerEnabled,
               showZcodeCliSetup,
               showAutomaticAccountSwitching,
+              wslAccountsUsable,
               showLocalNotifications,
               showLocalBrowserSettings,
               showUpdateDelay,
@@ -279,6 +299,7 @@ export function useSettingsNavigationMetadata(
       promptCacheTimerEnabled,
       showZcodeCliSetup,
       showAutomaticAccountSwitching,
+      wslAccountsUsable,
       showLocalNotifications,
       showLocalBrowserSettings,
       showUpdateDelay,

@@ -42,6 +42,8 @@ export type SettingsNavigationBuildOptions = {
   showZcodeCliSetup?: boolean
   /** False on a WSL host, whose Accounts page has no automatic switching row. */
   showAutomaticAccountSwitching?: boolean
+  /** An account can be picked for a WSL distro on the shown host. */
+  wslAccountsUsable?: boolean
   /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
   showLocalNotifications?: boolean
   showLocalBrowserSettings?: boolean

@@ -25,6 +25,7 @@ export function createAccountPaneMoves({
 
   const claude = new ClaudeRunningPaneMoves(runningAgentPanes, agentPaneRestarts, {
     getSettings,
+    updateSettings: (patch) => host.store?.updateSettings?.(patch),
     getAccounts: () => host.accounts.getClaudeAccountsSnapshot(),
     tellWindowPaneHeld: (ptyId, worktreeId) =>
       tellPaneHeld({ window, events }, ptyId, { agent: 'claude', worktreeId })
@@ -51,5 +52,5 @@ export function createAccountPaneMoves({
     claudeRestartNoteOf: (pty) => claude.restartNoteOf(pty),
     wslDistroOf: (ptyId) => ptyHost.wslDistroOf(ptyId)
   })
-  return { claude, claudeSwitchNotices, antigravity, mcpStale }
+  return { claude, claudeSwitchNotices, hasNoWindow, antigravity, mcpStale }
 }
