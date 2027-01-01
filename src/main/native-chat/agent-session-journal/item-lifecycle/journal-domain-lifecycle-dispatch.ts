@@ -7,24 +7,16 @@ import {
   readJournalDomainSubmissionAttempt,
   readJournalDomainSubmissionBody
 } from '../submissions/journal-domain-submission-records'
-import {
-  insertJournalDomainQueueRow,
-  journalDomainQueueRow,
-  replaceJournalDomainQueueRow
-} from '../journal-domain-queue-rows'
+import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
-import {
-  queuedByPersonInOrca,
-  type QueuedMessageRow
-} from '../queued-messages/queued-message-table'
 import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-hold'
 
 /** A live rejection can race a Stop or write. Only the journal can prove the send is still queued. */
 function keepRejectedSend(
   attempt: JournalDomainSubmissionAttempt,
-  dispatch: RejectedDispatch,
+  dispatch: Extract<ResolveDispatchInput, { state: 'rejected' }>,
   failedStart = false
 ): boolean {
   const queued = isQueuedAgentJournalSubmission(attempt.submission)
@@ -36,112 +28,6 @@ function keepRejectedSend(
     return queued && (failedStart || dispatch.rejection.neverReachedAgent === true)
   }
   return failedStart
-}
-
-type RejectedDispatch = Extract<ResolveDispatchInput, { state: 'rejected' }>
-
-function returnedState(dispatch: Pick<RejectedDispatch, 'reason' | 'rejection'>) {
-  return {
-    state: 'returned' as const,
-    holdReason: null,
-    returnedReason: dispatch.reason,
-    returnedRejection: dispatch.rejection
-  }
-}
-
-/** A retry spends one press. Settle its own row before the ordinary queue can claim it again. */
-export function returnRejectedRetry(
-  db: Database.Database,
-  target: { sessionId: string; epoch: string },
-  attempt: JournalDomainSubmissionAttempt,
-  refusal: Pick<RejectedDispatch, 'reason' | 'rejection'>
-): QueuedMessageRow | null {
-  const { admission, submission } = attempt
-  if (
-    admission.origin !== 'client' ||
-    admission.familyId === null ||
-    admission.batchMessageIds ||
-    !isQueuedAgentJournalSubmission(submission)
-  ) {
-    return null
-  }
-  const prior = journalDomainQueueRow(db, target, admission.familyId)
-  if (
-    prior?.card.state !== 'dispatched' ||
-    prior.card.consumedAs !== submission.clientMessageId ||
-    !queuedByPersonInOrca(prior.card) ||
-    prior.card.body.command
-  ) {
-    return null
-  }
-  // A family alone also matches the first delivery of an ordinary queued message.
-  const family = admission.familyId
-  if (
-    readJournalDomainSubmissionAttempt(db, target, family, false)?.submission
-      .keptAsQueuedMessageId !== family &&
-    db
-      .prepare(`SELECT dispatch_state FROM journal_submission_attempts
-        WHERE session_id=? AND epoch=? AND current=1 AND admission_family_id=? AND attempt_sequence<?
-        ORDER BY attempt_sequence DESC,attempt_index DESC,ordinal DESC LIMIT 1`)
-      .get(target.sessionId, target.epoch, family, attempt.sequence)?.dispatch_state !== 'rejected'
-  ) {
-    return null
-  }
-  const card = { ...prior.card, ...returnedState(refusal) }
-  replaceJournalDomainQueueRow(db, target, prior, card)
-  return card
-}
-
-function returnRejectedCard(
-  db: Database.Database,
-  target: { sessionId: string; epoch: string },
-  dispatch: RejectedDispatch,
-  position: number,
-  failedStart = false
-): QueuedMessageRow | null {
-  const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
-  if (!attempt || !keepRejectedSend(attempt, dispatch, failedStart)) {
-    return null
-  }
-  if (attempt.admission.familyId !== null) {
-    return returnRejectedRetry(db, target, attempt, dispatch)
-  }
-  const body = readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
-  if (
-    journalDomainQueueRow(db, target, dispatch.clientMessageId) ||
-    body?.kind !== 'message' ||
-    body.command ||
-    !unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body)
-  ) {
-    return null
-  }
-  const handle = attempt.admission.providerHandle
-  const handleAgent = handle ? (handle.kind === 'opaque' ? handle.agent : handle.kind) : undefined
-  const card = {
-    messageId: dispatch.clientMessageId,
-    body,
-    position,
-    fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-    ...returnedState(dispatch),
-    consumedAs: null,
-    queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
-    deliveryMode: 'queue' as const,
-    unattended: !attempt.admittedPersonal,
-    ...(!(
-      attempt.submission.targetSelection?.options &&
-      Object.keys(attempt.submission.targetSelection.options).length > 0
-    ) && attempt.admission.options
-      ? {
-          options: attempt.admission.options,
-          ...(handleAgent ? { optionsAgent: handleAgent } : {})
-        }
-      : {}),
-    ...(attempt.submission.targetSelection
-      ? { targetSelection: attempt.submission.targetSelection }
-      : {})
-  }
-  insertJournalDomainQueueRow(db, target, card)
-  return card
 }
 
 export function applyJournalDomainLifecycleDispatches(
@@ -185,8 +71,52 @@ export function applyJournalDomainLifecycleDispatches(
     ) - dispatches.length
   for (let dispatch of dispatches) {
     if (dispatch.state === 'rejected' && dispatch.rejection?.kind !== 'cancelled') {
-      const card = returnRejectedCard(db, target, dispatch, position, input.keepFailedStart)
-      if (card) {
+      const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
+      const body =
+        attempt?.admission.familyId === null &&
+        keepRejectedSend(attempt, dispatch, input.keepFailedStart)
+          ? readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
+          : null
+      if (
+        attempt &&
+        body?.kind === 'message' &&
+        unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
+        !body.command &&
+        !journalDomainQueueRow(db, target, dispatch.clientMessageId)
+      ) {
+        const handle = attempt.admission.providerHandle
+        const handleAgent = handle
+          ? handle.kind === 'opaque'
+            ? handle.agent
+            : handle.kind
+          : undefined
+        const card = {
+          messageId: dispatch.clientMessageId,
+          body,
+          position: position++,
+          fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
+          state: 'returned' as const,
+          holdReason: null,
+          returnedReason: dispatch.reason,
+          returnedRejection: dispatch.rejection,
+          consumedAs: null,
+          queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
+          deliveryMode: 'queue' as const,
+          unattended: !attempt.admittedPersonal,
+          ...(!(
+            attempt.submission.targetSelection?.options &&
+            Object.keys(attempt.submission.targetSelection.options).length > 0
+          ) && attempt.admission.options
+            ? {
+                options: attempt.admission.options,
+                ...(handleAgent ? { optionsAgent: handleAgent } : {})
+              }
+            : {}),
+          ...(attempt.submission.targetSelection
+            ? { targetSelection: attempt.submission.targetSelection }
+            : {})
+        }
+        insertJournalDomainQueueRow(db, target, card)
         const sequence = result.cursor.sequence + 1
         appendJournalSqlEvent(
           db,
@@ -200,10 +130,7 @@ export function applyJournalDomainLifecycleDispatches(
         result.cards.push(card)
         result.inputChanged = true
         result.coordinates.push({ kind: 'queue', epoch: target.epoch, seq: sequence })
-        if (card.consumedAs === null) {
-          position++
-          dispatch = { ...dispatch, keptAsQueuedMessageId: card.messageId }
-        }
+        dispatch = { ...dispatch, keptAsQueuedMessageId: dispatch.clientMessageId }
       }
     }
     const commit = applyJournalDomainDispatch(

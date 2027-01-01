@@ -17,7 +17,6 @@ import {
 } from '../queued-messages/journal-unsent-send-hold'
 import { readJournalDomainUserStopInForce } from '../queued-messages/journal-domain-queue-reads'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from '../projection/journal-dispatch-doubt-reasons'
-import { returnRejectedRetry } from '../item-lifecycle/journal-domain-lifecycle-dispatch'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
   readJournalDomainSubmissionAttempt,
@@ -247,12 +246,11 @@ function holdUnsent(
           body = null
         }
       }
-      let card = stopped ? null : returnRejectedRetry(db, target, attempt, rejection)
       if (body && !existingCard) {
         const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
         const h = attempt.admission.providerHandle
         const optsAgent = h ? (h.kind === 'opaque' ? h.agent : h.kind) : undefined
-        card = {
+        const card = {
           messageId: submission.clientMessageId,
           body,
           position: position++,
@@ -274,8 +272,6 @@ function holdUnsent(
           ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {})
         }
         insertJournalDomainQueueRow(db, target, card)
-      }
-      if (card) {
         const sequence = step.cursor.sequence + 1
         const change = { items: [], submissions: [], cards: [card.messageId] }
         const meta = { fence: operation.fence, observedAt: savedAt }
