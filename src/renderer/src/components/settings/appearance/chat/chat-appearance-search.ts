@@ -158,6 +158,7 @@ export function getChatWidthOptions(t: Translate = translate) {
       label: t('settings.appearance.chat.comfortable', 'Comfortable')
     },
     { value: 'wide', label: t('settings.appearance.chat.wide', 'Wide') },
+    { value: 'adaptive', label: t('settings.appearance.chat.adaptive', 'Adaptive') },
     { value: 'full', label: t('settings.appearance.chat.full', 'Full') }
   ] as const
 }
