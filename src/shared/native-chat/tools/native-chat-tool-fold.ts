@@ -8,7 +8,7 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
-import { withoutBackgroundTaskRows } from '../input/task-lists/native-chat-background-task-row'
+import { backgroundTaskFallbackText } from '../input/task-lists/native-chat-background-task-row'
 import { isAskWrittenInProse } from '../input/questions/native-chat-ask-row'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
@@ -120,17 +120,72 @@ export function nativeChatTurnsMayJoin(head: string | undefined, row: string | u
 
 /** A finished command whose task is the agent's own call under the same id, not one that call launched. */
 function finishedOwnCall(message: NativeChatMessage): NativeChatBackgroundTaskBlock | undefined {
-  const tasks = message.blocks.filter(isBackgroundTaskBlock)
-  const task = tasks.length === 1 ? tasks[0] : undefined
-  return task &&
-    task.taskId &&
-    task.parentToolUseId === task.taskId &&
-    task.kind === 'command' &&
-    task.state === 'done' &&
-    task.outputFile === undefined &&
-    withoutBackgroundTaskRows(message.blocks).length === 0
-    ? task
-    : undefined
+  if (message.blocks.length === 0 || message.blocks.length > 2) {
+    return undefined
+  }
+  let task: NativeChatBackgroundTaskBlock | undefined
+  let twinText: string | undefined
+  for (const block of message.blocks) {
+    switch (block.type) {
+      case 'background-task':
+        if (task) {
+          return undefined
+        }
+        task = block
+        break
+      case 'text':
+        if (twinText !== undefined) {
+          return undefined
+        }
+        twinText = block.text
+        break
+      case 'image-ref':
+      case 'subagent':
+      case 'subagent-group':
+      case 'tool-call':
+      case 'tool-result':
+        return undefined
+    }
+  }
+  if (
+    !task ||
+    !task.taskId ||
+    task.parentToolUseId !== task.taskId ||
+    task.kind !== 'command' ||
+    task.state !== 'done' ||
+    task.outputFile !== undefined
+  ) {
+    return undefined
+  }
+  return twinText === undefined || twinText === backgroundTaskFallbackText(task) ? task : undefined
+}
+
+type RunCallState = 'called' | 'answered'
+
+function indexRunCalls(
+  states: Map<string, RunCallState>,
+  blocks: readonly NativeChatBlock[]
+): void {
+  for (const block of blocks) {
+    switch (block.type) {
+      case 'tool-result':
+        if (block.callId !== undefined) {
+          states.set(block.callId, 'answered')
+        }
+        break
+      case 'tool-call':
+        if (block.callId !== undefined && !states.has(block.callId)) {
+          states.set(block.callId, 'called')
+        }
+        break
+      case 'background-task':
+      case 'image-ref':
+      case 'subagent':
+      case 'subagent-group':
+      case 'text':
+        break
+    }
+  }
 }
 
 /** Fold consecutive tool-only messages into their preceding assistant turn. */
@@ -144,12 +199,14 @@ export function foldToolMessages(
   const sources = new FoldedToolResultSources(messages, allocatedIds, recordOrphan)
   let mutableAssistantIndex = -1
   let clonedAssistantIndex = -1
+  let runCalls: Map<string, RunCallState> | undefined
   for (const message of messages) {
     const kind = kinds?.get(message) ?? nativeChatToolFoldKind(message)
     if (kind === 'orphan') {
       output.push(message)
       mutableAssistantIndex = -1
       clonedAssistantIndex = -1
+      runCalls = undefined
       continue
     }
     // Grouped rows bring their kinds, and grouping has already split them by turn.
@@ -161,6 +218,7 @@ export function foldToolMessages(
     ) {
       mutableAssistantIndex = -1
       clonedAssistantIndex = -1
+      runCalls = undefined
     }
     if (kind === 'sidecar' && mutableAssistantIndex >= 0) {
       const index = mutableAssistantIndex
@@ -173,6 +231,9 @@ export function foldToolMessages(
           clonedAssistantIndex = index
         }
         output[index].blocks.push(...results)
+        if (runCalls) {
+          indexRunCalls(runCalls, results)
+        }
         recordFoldedPosition(output[index], message)
         output.push({
           ...message,
@@ -187,6 +248,8 @@ export function foldToolMessages(
       if (assistant?.role !== 'assistant') {
         output.push(message)
         mutableAssistantIndex = -1
+        clonedAssistantIndex = -1
+        runCalls = undefined
         continue
       }
       sources.append(index, assistant, message, message.blocks, output.length)
@@ -195,35 +258,45 @@ export function foldToolMessages(
         clonedAssistantIndex = index
       }
       output[index]!.blocks.push(...message.blocks)
+      if (runCalls) {
+        indexRunCalls(runCalls, message.blocks)
+      }
       recordFoldedPosition(output[index]!, message)
       continue
     }
     // The agent's call and this task are one command, split when it outran its step: the step takes its end.
     const ended = kind === 'pass' ? finishedOwnCall(message) : undefined
     const owner = ended && mutableAssistantIndex >= 0 ? output[mutableAssistantIndex] : undefined
-    if (
-      ended &&
-      owner &&
-      nativeChatTurnsMayJoin(owner.turnItemId, message.turnItemId) &&
-      owner.blocks.some((block) => isToolCallBlock(block) && block.callId === ended.taskId) &&
-      !owner.blocks.some((block) => isToolResultBlock(block) && block.callId === ended.taskId)
-    ) {
-      if (clonedAssistantIndex !== mutableAssistantIndex) {
-        output[mutableAssistantIndex] = { ...owner, blocks: [...owner.blocks] }
-        clonedAssistantIndex = mutableAssistantIndex
+    if (ended && owner && nativeChatTurnsMayJoin(owner.turnItemId, message.turnItemId)) {
+      if (!runCalls) {
+        runCalls = new Map()
+        indexRunCalls(runCalls, owner.blocks)
       }
-      const target = output[mutableAssistantIndex]!
-      target.blocks.push({ type: 'tool-result', callId: ended.taskId, output: ended.summary ?? '' })
-      recordFoldedPosition(target, message)
-      continue
+      if (runCalls.get(ended.taskId) === 'called') {
+        if (clonedAssistantIndex !== mutableAssistantIndex) {
+          output[mutableAssistantIndex] = { ...owner, blocks: [...owner.blocks] }
+          clonedAssistantIndex = mutableAssistantIndex
+        }
+        const target = output[mutableAssistantIndex]!
+        target.blocks.push({
+          type: 'tool-result',
+          callId: ended.taskId,
+          output: ended.summary ?? ''
+        })
+        runCalls.set(ended.taskId, 'answered')
+        recordFoldedPosition(target, message)
+        continue
+      }
     }
     output.push(message)
     if (message.role === 'assistant') {
       mutableAssistantIndex = output.length - 1
       clonedAssistantIndex = -1
+      runCalls = undefined
     } else if (kind !== 'pass') {
       mutableAssistantIndex = -1
       clonedAssistantIndex = -1
+      runCalls = undefined
     }
   }
   return sources.project(output)
