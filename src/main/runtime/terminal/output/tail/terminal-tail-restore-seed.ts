@@ -98,7 +98,10 @@ export function restartTerminalTail(record: RestorableTerminalTailRecord): void 
   record.lastOutputAt = null
   record.tailBuffer = EMPTY_TAIL_LINE_RING
   record.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
+  record.tailTranscriptChars = 0
   record.tailPartialLine = ''
+  record.tailPendingAnsi = ''
+  record.tailRedrawCursor = null
   record.tailPreview = null
   record.tailLinesTotal += MAX_TAIL_LINES
 }
