@@ -34,7 +34,8 @@ const HOST_ADDRESS_START = /^[^\s/?#.:]*[.:][^\s/?#]*(?:[?#]|\/(?!\/))/
 const HTTP_URL_START = /^["'`<([\u201C\u2018]?https?:\/\//i
 
 /** Joins an address that was broken over lines where it was copied: the breaks go, with the indent around
- *  them. In any other text, like words or a list of addresses, each break becomes one space. */
+ *  them. In any other text, like words or a list of
+ *  addresses with paths, each break becomes one space. */
 export function withoutLineBreaks(pasted: string): string {
   const lines = pasted
     .split(/[\r\n]+/)
