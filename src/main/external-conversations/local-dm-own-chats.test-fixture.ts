@@ -62,6 +62,9 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   const journalPath = join(dir, 'journal.db')
   const openJournalDb = () => {
     const db = new Database(journalPath)
+    // As the app opens it: else each write waits for the disk, and a busy one outlasts `vi.waitFor`.
+    db.pragma('journal_mode = WAL')
+    db.pragma('synchronous = NORMAL')
     migrateJournalDomainSchema(db)
     ensureAgentSessionAttachmentClaimTables(db)
     return db
