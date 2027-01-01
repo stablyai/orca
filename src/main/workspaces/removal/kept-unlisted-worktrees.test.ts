@@ -262,8 +262,16 @@ it('uses real directory emptiness so an empty mount folder keeps tabs while a si
   mkdirSync(mount)
   record('on-drive', direct)
   await expect(kept(direct, join(mount, 'never-registered'))).resolves.toEqual([id(direct)])
+  // When Git's own listing already marks it prunable, keep it without re-reading `.git/worktrees`.
+  rmSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
+  const prunableRow = { ...main(), path: direct, isMainWorktree: false, prunable: true }
+  await expect(
+    keptUnlistedWorktreeIds(sessionWith(direct), repo, [main(), prunableRow])
+  ).resolves.toEqual([id(direct)])
   mkdirSync(join(mount, 'other-workspace'))
-  await expect(kept(direct)).resolves.toEqual([])
+  await expect(
+    keptUnlistedWorktreeIds(sessionWith(direct), repo, [main(), prunableRow])
+  ).resolves.toEqual([])
   if (process.platform !== 'win32' && process.getuid?.() !== 0) {
     try {
       chmodSync(mount, 0o111)

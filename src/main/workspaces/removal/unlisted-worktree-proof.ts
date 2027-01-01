@@ -12,7 +12,7 @@ import {
   localWorktreeDirectoryEmptiness,
   localWorktreePathPresence
 } from '../catalog/local-worktree-path-presence'
-import { readWorktreeRecordPlaces } from './worktree-record-places'
+import { readWorktreeRecordPlaces, worktreeRecordPlaceKey } from './worktree-record-places'
 import { wasWorkspaceRemovedInOrca } from './workspaces-removed-in-orca'
 
 type Presence = typeof localWorktreePathPresence
@@ -33,13 +33,25 @@ export async function worktreesNotProvenRemoved(
   repo: Repo,
   unlistedIds: readonly string[],
   presenceOf: Presence = localWorktreePathPresence,
-  parentEmptinessOf: ParentEmptiness = localWorktreeDirectoryEmptiness
+  parentEmptinessOf: ParentEmptiness = localWorktreeDirectoryEmptiness,
+  prunablePaths?: readonly string[]
 ): Promise<string[]> {
   if (unlistedIds.length === 0 || !unlistedWorktreesNeedProof(repo)) {
     return []
   }
+  let registered: ReadonlySet<string> | undefined
+  const listedAsPrunable = (path: string): boolean => {
+    if (process.platform === 'win32' || !prunablePaths?.length) {
+      return false
+    }
+    registered ??= new Set(prunablePaths.map(worktreeRecordPlaceKey))
+    return registered.has(worktreeRecordPlaceKey(path))
+  }
   let records: ReturnType<typeof readWorktreeRecordPlaces> | undefined
   const recorded = async (path: string): Promise<boolean> => {
+    if (listedAsPrunable(path)) {
+      return true
+    }
     records ??= readWorktreeRecordPlaces(repo.folderUpgradeGitRootPath ?? repo.path)
     return (await records)?.mayName(path) ?? true
   }

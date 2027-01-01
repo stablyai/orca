@@ -60,7 +60,8 @@ export async function readWorktreeRecordPlaces(
       }
     }
     return {
-      mayName: (path) => places.has(placeOf(path)) || partial.some((p) => mayBePlace(p, path))
+      mayName: (path) =>
+        places.has(worktreeRecordPlaceKey(path)) || partial.some((p) => mayBePlace(p, path))
     }
   } catch (error) {
     console.warn('[worktrees] Could not read worktree records; keeping unlisted ones:', error)
@@ -103,21 +104,21 @@ async function readRecords(commonDir: string): Promise<{ entry: string; path: st
 }
 
 function placeOfRecord(entry: string, path: string): string | PartialPlace {
+  if (process.platform !== 'win32') {
+    return worktreeRecordPlaceKey(posix.resolve(entry, path))
+  }
   if (/^(?:[\\/]|[A-Za-z]:)/.test(path)) {
     // WSL can mount a drive anywhere, so another Linux path may still be on one.
     return /^\/(?!\/)/.test(path) && !toWindowsWslDrivePath(path)
       ? { tail: parts(path), fromRoot: true }
-      : placeOf(path)
-  }
-  if (process.platform !== 'win32') {
-    return placeOf(posix.resolve(entry, path))
+      : worktreeRecordPlaceKey(path)
   }
   const steps = parts(path)
   const up = steps.filter((step) => step === '..').length
   // Above the drive's root, the path goes on in the distro, below an unknown mount point.
   return up > parts(entry.slice(win32.parse(entry).root.length)).length
     ? { tail: steps.slice(up), fromRoot: false }
-    : placeOf(win32.resolve(entry, path))
+    : worktreeRecordPlaceKey(win32.resolve(entry, path))
 }
 
 function mayBePlace({ tail, fromRoot }: PartialPlace, path: string): boolean {
@@ -147,7 +148,13 @@ function linuxPathOf(path: string): string | null {
 }
 
 /** One key for each spelling of a place: `/mnt/c/x`, `C:\x`; `/home/x`, `\\wsl.localhost\D\home\x`. */
-function placeOf(path: string): string {
+export function worktreeRecordPlaceKey(path: string): string {
+  if (process.platform !== 'win32') {
+    return posix
+      .normalize(path)
+      .replace(/(?<=[^/])\/+$/, '')
+      .normalize('NFC')
+  }
   const linux = linuxPathOf(path)
   const windows = linux ? toWindowsWslDrivePath(linux) : path
   // A record names no distro, so the same path in two distros counts as one.
