@@ -10332,7 +10332,7 @@ M 3706 src/main/antigravity/transcripts/antigravity-transcript-import.ts
 F 3706 0 b0 - 1:1
 M 3707 src/main/antigravity/transcripts/antigravity-transcript-reconcile-cache.ts
 F 3707 0 b0 - 1:1
-M 3708 src/shared/bot-items-ui.ts
+M 3708 src/shared/bots/items/bot-items-ui.ts
 F 3708 0 b0 - 1:1
 M 3709 src/main/antigravity/acp/antigravity-orca-host-prompt.ts
 F 3709 0 b0 - 1:1
