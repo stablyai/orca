@@ -1,8 +1,8 @@
 // Bots DB worker SQL for 3-day note-only Waiting item check-backs.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
 import type { BotItemRecord } from './bot-items-schema'
 import {
+  BOT_ITEM_USAGE_LIMIT_WAIT,
   BOT_ITEM_WAITING_CHECK_BACK_MS,
   BOT_ITEM_WAITING_CHECK_BACK_WHY
 } from './bot-item-waiting-check-back'

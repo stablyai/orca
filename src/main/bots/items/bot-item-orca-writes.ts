@@ -3,7 +3,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { isOpenBotItemStatus, type BotItemActor } from '#shared/bots/items/bot-items'
 import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
-import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
+import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { assertBotItemText, mailsItemChat, type BotItemWriteOutcome } from './bot-items-input'
 import type { BotItemsReads } from './bot-items-reads'

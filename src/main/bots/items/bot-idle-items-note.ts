@@ -48,8 +48,9 @@ const savedKey = (stops: readonly number[]): string =>
     .map((stop) => Buffer.from([stop >> 16, stop >> 8, stop]).toString('base64url'))
     .join('') || '[]'
 
+/** None from what an older build saved, JSON, which likewise reads these as none. */
 const savedStops = (saved: string | null | undefined): number[] =>
-  (saved?.match(new RegExp(`.{${STOP_CHARS}}`, 'g')) ?? []).map((chars) =>
+  (saved?.match(/^(?:[\w-]{4})+$/) ? (saved.match(/.{4}/g) ?? []) : []).map((chars) =>
     Buffer.from(chars, 'base64url').readUIntBE(0, 3)
   )
 
@@ -71,7 +72,8 @@ export async function botIdleItemsNote(
   }
   const before = memo.get(sessionId) ?? savedStops(recordedIdle)
   const { next, again } = await read(before)
-  const said = before.filter((stop) => !again.includes(stop))
+  // What another turn recorded meanwhile stays: this read may have been given up on.
+  const said = (memo.get(sessionId) ?? before).filter((stop) => !again.includes(stop))
   remember(said)
   if (!next) {
     return null

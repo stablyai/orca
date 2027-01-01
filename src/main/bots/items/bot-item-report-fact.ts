@@ -4,8 +4,8 @@ import {
   type AgentMessageSource,
   orchestrationMailNotice
 } from '#shared/agent-session/journal/agent-session-message-source'
-import { parseBotItemMailEventIds, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
-import { isOpenBotItemStatus, parseBotItemEventId } from '#shared/bots/items/bot-items'
+import { isBotItemMailByPerson, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
+import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { StructuredMailReportItem } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -62,15 +62,13 @@ export function mailItemUids(
   })
 }
 
-/** The item changes a message's mail tells of. */
-export const mailedItemEvents = (
+/** Whether a message's mail holds a person's words or changes on an item. */
+export const isMailByPerson = (
   db: OrchestrationDb,
   from: AgentMessageSource | undefined
-): number[] =>
-  (orchestrationMailNotice(from)?.messages ?? []).flatMap(({ messageId }) =>
-    parseBotItemMailEventIds(db.inbox.getMessageById(messageId)?.payload).flatMap(
-      (id) => parseBotItemEventId(id) ?? []
-    )
+): boolean =>
+  (orchestrationMailNotice(from)?.messages ?? []).some(({ messageId }) =>
+    isBotItemMailByPerson(db.inbox.getMessageById(messageId)?.payload)
   )
 
 /** Of `items`, those whose mail gets the chat to act on them: `from`'s, which this turn has, and a
