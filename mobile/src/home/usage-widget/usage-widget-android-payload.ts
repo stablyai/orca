@@ -1,13 +1,10 @@
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { formatCompactUnit } from '../../worktree/agent-lineage/agent-row-display'
 import type { UsageWidgetSummary } from './usage-widget-summary'
 
 /** Where the widget puts a number or a duration in a template; the widget formats times as they pass. */
 export const ANDROID_USAGE_WIDGET_SLOT = '%s'
-// Formatted through the real plural rules, then swapped for the slot; no catalog spells this number.
-const UNIT_PROBE = 987_654
 
 /** What OrcaUsageWidgetProvider renders, in the app's UI language: the widget can't run app code. */
 type AndroidUsageWidgetPayload = {
@@ -35,11 +32,9 @@ type AndroidUsageWidgetPayload = {
   labels: ReturnType<typeof widgetLabels>
 }
 
-function unitTemplate(unit: 'minute' | 'hour' | 'day', t: Translate): string {
-  return formatCompactUnit(UNIT_PROBE, unit, t).replace(
-    String(UNIT_PROBE),
-    ANDROID_USAGE_WIDGET_SLOT
-  )
+// As getWindowResetLabel(), which keeps a number and its unit on one line.
+function onOneLine(unit: string): string {
+  return unit.replaceAll(' ', '\u00a0')
 }
 
 function widgetLabels(paired: boolean, t: Translate) {
@@ -57,11 +52,11 @@ function widgetLabels(paired: boolean, t: Translate) {
     offline: t('agents.sections.offline', 'Offline'),
     updatedJustNow: t('home.usage.updatedJustNow', 'Updated just now'),
     updatedAgo: t('home.usage.updatedAgo', 'Updated {{time}} ago', { time: slot }),
-    resetsIn: t('home.usage.widgetResetsIn', 'Resets in {{duration}}', { duration: slot }),
+    resetsIn: t('accounts.usage.resetsIn', 'Resets in {{duration}}', { duration: slot }),
     percentLeft: t('accounts.usage.percentLeft', '{{value}}% left', { value: slot }),
-    minute: unitTemplate('minute', t),
-    hour: unitTemplate('hour', t),
-    day: unitTemplate('day', t),
+    minute: onOneLine(t('home.stats.minutes', '{{minutes}}m', { minutes: slot })),
+    hour: onOneLine(t('home.stats.hours', '{{hours}}h', { hours: slot })),
+    day: onOneLine(t('home.stats.days', '{{days}}d', { days: slot })),
     noAgentsTitle: t('home.usage.widgetNoAgentsTitle', 'No agents selected'),
     noAgents: t('home.usage.widgetNoAgents', 'Choose agents in this widget’s settings.'),
     showUsageFor: t('home.usage.showUsageFor', 'Show usage for'),

@@ -1073,7 +1073,6 @@
     },
     "usage": {
       "widgetAutomaticDesktop": "Most recently updated",
-      "widgetResetsIn": "Resets in {{duration}}",
       "widgetLimitAutomatic": "Highest usage",
       "widgetNoAgentsTitle": "No agents selected",
       "widgetNoAgents": "Choose agents in this widget’s settings.",

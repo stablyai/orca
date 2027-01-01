@@ -28,11 +28,11 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
+import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
-import { formatUsageUpdated } from './home-usage-updated-label'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
@@ -50,7 +50,14 @@ function formatUpdatedLabel(
   now: number,
   t: Translate
 ): string | undefined {
-  return updatedAt == null ? undefined : formatUsageUpdated(updatedAt, now, t)
+  if (updatedAt == null) {
+    return undefined
+  }
+  return now - updatedAt < 60_000
+    ? t('home.usage.updatedJustNow', 'Updated just now')
+    : t('home.usage.updatedAgo', 'Updated {{time}} ago', {
+        time: formatTimeAgo(updatedAt, now, t)
+      })
 }
 
 /** Usage: agent account quota on one desktop, after the totals across all of them. */

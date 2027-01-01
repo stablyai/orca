@@ -3376,7 +3376,6 @@
     },
     "usage": {
       "widgetAutomaticDesktop": "最近更新したもの",
-      "widgetResetsIn": "{{duration}}後にリセット",
       "widgetLimitAutomatic": "使用率が最も高いもの",
       "widgetNoAgentsTitle": "Agent が選択されていません",
       "widgetNoAgents": "このウィジェットの設定で Agent を選択してください。",

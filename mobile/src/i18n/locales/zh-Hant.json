@@ -3307,7 +3307,6 @@
     },
     "usage": {
       "widgetAutomaticDesktop": "最近更新的",
-      "widgetResetsIn": "{{duration}}後重設",
       "widgetLimitAutomatic": "用量最高",
       "widgetNoAgentsTitle": "未選擇代理程式",
       "widgetNoAgents": "請在此小工具的設定中選擇代理程式。",

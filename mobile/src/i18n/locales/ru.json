@@ -3468,7 +3468,6 @@
     },
     "usage": {
       "widgetAutomaticDesktop": "Обновлённый последним",
-      "widgetResetsIn": "Сброс через {{duration}}",
       "widgetLimitAutomatic": "Наибольшее использование",
       "widgetNoAgentsTitle": "Агенты не выбраны",
       "widgetNoAgents": "Выберите агентов в настройках этого виджета.",

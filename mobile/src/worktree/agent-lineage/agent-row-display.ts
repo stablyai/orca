@@ -108,27 +108,6 @@ export function agentRowTimeAt(
   return row.stateStartedAt
 }
 
-/** "5m", "2h", "3d" in the UI language; the usage widget builds its reset countdown from these too. */
-export function formatCompactUnit(
-  count: number,
-  unit: 'minute' | 'hour' | 'day',
-  t: Translate
-): string {
-  if (unit === 'minute') {
-    return count === 1
-      ? t('worktree.agentRowDisplay.minutes_one', '{{count}}m', { count })
-      : t('worktree.agentRowDisplay.minutes_other', '{{count}}m', { count })
-  }
-  if (unit === 'hour') {
-    return count === 1
-      ? t('worktree.agentRowDisplay.hours_one', '{{count}}h', { count })
-      : t('worktree.agentRowDisplay.hours_other', '{{count}}h', { count })
-  }
-  return count === 1
-    ? t('worktree.agentRowDisplay.days_one', '{{count}}d', { count })
-    : t('worktree.agentRowDisplay.days_other', '{{count}}d', { count })
-}
-
 function elapsedMinutes(ts: number, now: number): number {
   return Math.max(0, Math.floor((now - ts) / 60_000))
 }
@@ -149,11 +128,20 @@ export function formatElapsedMinutes(minutes: number, t: Translate): string {
     return t('worktree.agentRowDisplay.justNow', 'just now')
   }
   if (minutes < 60) {
-    return formatCompactUnit(minutes, 'minute', t)
+    const count = minutes
+    return count === 1
+      ? t('worktree.agentRowDisplay.minutes_one', '{{count}}m', { count })
+      : t('worktree.agentRowDisplay.minutes_other', '{{count}}m', { count })
   }
   const hours = Math.floor(minutes / 60)
   if (hours < 24) {
-    return formatCompactUnit(hours, 'hour', t)
+    const count = hours
+    return count === 1
+      ? t('worktree.agentRowDisplay.hours_one', '{{count}}h', { count })
+      : t('worktree.agentRowDisplay.hours_other', '{{count}}h', { count })
   }
-  return formatCompactUnit(Math.floor(hours / 24), 'day', t)
+  const count = Math.floor(hours / 24)
+  return count === 1
+    ? t('worktree.agentRowDisplay.days_one', '{{count}}d', { count })
+    : t('worktree.agentRowDisplay.days_other', '{{count}}d', { count })
 }

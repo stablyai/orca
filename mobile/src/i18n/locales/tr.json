@@ -3308,7 +3308,6 @@
     },
     "usage": {
       "widgetAutomaticDesktop": "En son güncellenen",
-      "widgetResetsIn": "{{duration}} içinde sıfırlanır",
       "widgetLimitAutomatic": "En yüksek kullanım",
       "widgetNoAgentsTitle": "Seçili ajan yok",
       "widgetNoAgents": "Bu widget'ın ayarlarından ajan seçin.",

@@ -3463,7 +3463,6 @@
     },
     "usage": {
       "widgetAutomaticDesktop": "Actualizado más recientemente",
-      "widgetResetsIn": "Se restablece en {{duration}}",
       "widgetLimitAutomatic": "Mayor uso",
       "widgetNoAgentsTitle": "No hay agentes seleccionados",
       "widgetNoAgents": "Elige agentes en los ajustes de este widget.",
