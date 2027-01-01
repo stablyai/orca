@@ -108,6 +108,16 @@ export async function sendCodexLeaseRequest(
   }
   const turnThreadId =
     method === 'turn/start' && typeof params?.threadId === 'string' ? params.threadId : null
+  const interruptedTurn =
+    method === 'turn/interrupt' &&
+    typeof params?.threadId === 'string' &&
+    typeof params?.turnId === 'string'
+      ? {
+          threadId: params.threadId,
+          turnId: params.turnId,
+          wasObservedStarted: host.hasObservedTurnStart(params.threadId, params.turnId)
+        }
+      : null
   const callerTimed = opensThread || turnThreadId !== null
   let callerGone = false
   const via =
@@ -221,13 +231,8 @@ export async function sendCodexLeaseRequest(
         if (resumed && resumedNewly && !owner.resumedThreads.has(resumed)) {
           owner.unclaim(resumed)
         }
-        if (
-          method === 'turn/interrupt' &&
-          typeof params?.threadId === 'string' &&
-          typeof params?.turnId === 'string' &&
-          isCodexNoActiveTurnToInterruptError(error)
-        ) {
-          host.completeTurn(params.threadId, params.turnId)
+        if (interruptedTurn?.wasObservedStarted && isCodexNoActiveTurnToInterruptError(error)) {
+          host.completeTurn(interruptedTurn.threadId, interruptedTurn.turnId)
         }
         reject(error instanceof Error ? error : new Error(String(error)))
       }

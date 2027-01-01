@@ -153,6 +153,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.turns.trackStart(threadId, request)
   noteTurnStarted = (threadId: string, turnId: string): void =>
     this.turns.noteStarted(threadId, turnId)
+  hasObservedTurnStart = (threadId: string, turnId: string): boolean =>
+    this.turns.hasObservedStart(threadId, turnId)
   completeTurn = (threadId: string, turnId: string): void => this.turns.complete(threadId, turnId)
 
   /** Interrupts the chat's turns and waits for each to end, then stops its commands and

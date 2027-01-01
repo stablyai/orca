@@ -207,14 +207,78 @@ describe('shared Codex app-servers', () => {
       expect(connB.closed).toBe(false)
     })
 
-    it('clears an unopened turn recorded from turn/start reply on lease turn/interrupt exact refusal without clearing newer turns', async () => {
+    it('leaves an unopened turn on the retry path when writer-stop gets exact refusal before turn/started', async () => {
       vi.useFakeTimers()
+      let attempts = 0
       const { servers, pool } = fakeCodex('ignored', 'exited', true, {
-        interruptError: () =>
-          toCodexAppServerResponseError('turn/interrupt', {
+        interruptError: (params) => {
+          if (params?.threadId !== 'thread-1' || params?.turnId !== 'turn-opening') {
+            return null
+          }
+          attempts += 1
+          if (attempts === 1) {
+            return toCodexAppServerResponseError('turn/interrupt', {
+              code: -32600,
+              message: 'no active turn to interrupt'
+            })
+          }
+          servers[0]!.handlers.onNotification?.('turn/completed', {
+            threadId: 'thread-1',
+            turn: { id: 'turn-opening', status: 'interrupted' }
+          })
+          return null
+        }
+      })
+      const connA = await pool.open(launch(), chat().handlers, { sessionId: 'a', skillRoots: [] })
+      await pool.open(launch(), chat().handlers, { sessionId: 'b', skillRoots: [] })
+      const threadA = await startThread(connA)
+      await connA.request('turn/start', { threadId: threadA, replyTurnId: 'turn-opening' })
+
+      let settled: boolean | undefined
+      const closing = connA.close().then((value) => {
+        settled = value
+        return value
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      // Opening turn was refused before turn/started, so close must NOT treat it as completed.
+      expect(settled).toBeUndefined()
+      expect(attempts).toBe(1)
+
+      // Real turn/started arrives after the refusal and must NOT be ignored via recentlyCompleted.
+      servers[0]!.handlers.onNotification?.('turn/started', {
+        threadId: threadA,
+        turn: { id: 'turn-opening' }
+      })
+      await vi.advanceTimersByTimeAsync(15_000)
+      await expect(closing).resolves.toBe(true)
+      expect(attempts).toBe(2)
+    })
+
+    it('ignores lease turn/interrupt exact refusal for unopened turns but settles observed-started turns without clearing newer turns', async () => {
+      vi.useFakeTimers()
+      let notifyStartedDuringInterrupt = false
+      let acceptCloseInterrupt = false
+      const { servers, pool } = fakeCodex('ignored', 'exited', true, {
+        interruptError: (params) => {
+          if (notifyStartedDuringInterrupt && params?.turnId === 'turn-unopened') {
+            notifyStartedDuringInterrupt = false
+            servers[0]!.handlers.onNotification?.('turn/started', {
+              threadId: String(params.threadId),
+              turn: { id: 'turn-unopened' }
+            })
+          }
+          if (acceptCloseInterrupt && params?.turnId === 'turn-unopened') {
+            servers[0]!.handlers.onNotification?.('turn/completed', {
+              threadId: String(params.threadId),
+              turn: { id: 'turn-unopened', status: 'interrupted' }
+            })
+            return null
+          }
+          return toCodexAppServerResponseError('turn/interrupt', {
             code: -32600,
             message: 'no active turn to interrupt'
           })
+        }
       })
       const connA = await pool.open(launch(), chat().handlers, { sessionId: 'a', skillRoots: [] })
       const connB = await pool.open(launch(), chat().handlers, { sessionId: 'b', skillRoots: [] })
@@ -222,33 +286,44 @@ describe('shared Codex app-servers', () => {
       const threadB = await startThread(connB)
       await connA.request('turn/start', { threadId: threadA, replyTurnId: 'turn-unopened' })
       await connB.request('turn/start', { threadId: threadB, replyTurnId: 'turn-b' })
+      servers[0]!.handlers.onNotification?.('turn/started', {
+        threadId: threadB,
+        turn: { id: 'turn-b' }
+      })
 
-      // A stale refusal for another turn id must not clear the tracked turn.
-      await expect(
-        connB.request('turn/interrupt', { threadId: threadB, turnId: 'turn-stale' })
-      ).rejects.toThrow('no active turn to interrupt')
-
-      // Refusal for the exact unopened turn clears shared-server turn tracking immediately.
+      // Even if turn/started arrives while awaiting the refusal, the send started before turn/started.
+      notifyStartedDuringInterrupt = true
       await expect(
         connA.request('turn/interrupt', { threadId: threadA, turnId: 'turn-unopened' })
       ).rejects.toThrow('no active turn to interrupt')
 
+      // Subsequent close on A MUST still interrupt turn-unopened (not skipped as already completed).
       servers[0]!.requests.length = 0
-      let settled: boolean | undefined
-      const closing = connA.close().then((value) => {
-        settled = value
+      acceptCloseInterrupt = true
+      await expect(connA.close()).resolves.toBe(true)
+      expect(servers[0]!.requests.filter((r) => r.method === 'turn/interrupt')).toEqual([
+        { method: 'turn/interrupt', params: { threadId: threadA, turnId: 'turn-unopened' } }
+      ])
+
+      // On B (where turn/started was observed after turn/start reply), a stale turn id refusal
+      // does not clear turn-b, while an exact refusal for turn-b clears it immediately.
+      await expect(
+        connB.request('turn/interrupt', { threadId: threadB, turnId: 'turn-stale' })
+      ).rejects.toThrow('no active turn to interrupt')
+      await expect(
+        connB.request('turn/interrupt', { threadId: threadB, turnId: 'turn-b' })
+      ).rejects.toThrow('no active turn to interrupt')
+
+      servers[0]!.requests.length = 0
+      let settledB: boolean | undefined
+      const closingB = connB.close().then((value) => {
+        settledB = value
         return value
       })
       await vi.advanceTimersByTimeAsync(0)
-      expect(settled).toBe(true)
-      await expect(closing).resolves.toBe(true)
+      expect(settledB).toBe(true)
+      await expect(closingB).resolves.toBe(true)
       expect(servers[0]!.requests.filter((r) => r.method === 'turn/interrupt')).toEqual([])
-
-      // Thread B still tracked 'turn-b' because the stale refusal targeted 'turn-stale'.
-      await expect(connB.close()).resolves.toBe(true)
-      expect(servers[0]!.requests.filter((r) => r.method === 'turn/interrupt')).toEqual([
-        { method: 'turn/interrupt', params: { threadId: threadB, turnId: 'turn-b' } }
-      ])
     })
 
     it.each([

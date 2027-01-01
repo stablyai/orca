@@ -54,6 +54,7 @@ export type CodexSharedLeaseHost = {
   /** Records a turn/start in flight, so a release that races it still interrupts its turn. */
   trackTurnStart: (threadId: string, request: Promise<unknown>) => void
   noteTurnStarted: (threadId: string, turnId: string) => void
+  hasObservedTurnStart: (threadId: string, turnId: string) => boolean
   completeTurn: (threadId: string, turnId: string) => void
   release: (lease: CodexSharedServerLease) => Promise<CodexLeaseRelease>
   /** After the server exited: whether its commands were proven gone, once reaped. */

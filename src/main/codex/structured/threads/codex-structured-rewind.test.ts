@@ -90,7 +90,9 @@ describe('Codex structured rewind preflight', () => {
 })
 
 describe('Codex exact no-active-turn refusal recovery on Stop', () => {
-  async function openDedicatedChat(interruptMessage: string) {
+  async function openDedicatedChat(
+    interruptBehavior: string | ((handlers: CodexAppServerConnectionHandlers) => Promise<unknown>)
+  ) {
     const c = await chat({ now: 1_700_000_000_000 })
     let handlers: CodexAppServerConnectionHandlers = {}
     const adapter = new CodexStructuredSessionAdapter({
@@ -127,10 +129,16 @@ describe('Codex exact no-active-turn refusal recovery on Stop', () => {
             if (method === 'thread/turns/list') {
               return { data: [{ id: 'turn-1' }], nextCursor: null }
             }
+            if (method === 'turn/start') {
+              return { turn: { id: 'turn-opening' } }
+            }
             if (method === 'turn/interrupt') {
+              if (typeof interruptBehavior === 'function') {
+                return await interruptBehavior(handlers)
+              }
               throw toCodexAppServerResponseError(method, {
                 code: -32600,
-                message: interruptMessage
+                message: interruptBehavior
               })
             }
             return {}
@@ -232,5 +240,34 @@ describe('Codex exact no-active-turn refusal recovery on Stop', () => {
     expect(
       await adapter.prepareRewind({ sessionId: SESSION, fence: 1, beforeTurnId: 'turn-1' })
     ).toEqual({ ok: false, reason: 'busy' })
+  })
+
+  it('does not synthesize turn/completed when turn/started arrives while awaiting exact refusal for an opening turn', async () => {
+    const outcomes: string[] = []
+    const { adapter, turnRows } = await openDedicatedChat(async (h) => {
+      if (outcomes.length === 0) {
+        outcomes.push('refused')
+        // turn/started arrives before the refusal promise rejects, so activeTurnIds has the turn on catch.
+        h.onNotification?.('turn/started', { threadId: THREAD, turn: { id: 'turn-opening' } })
+        throw toCodexAppServerResponseError('turn/interrupt', {
+          code: -32600,
+          message: 'no active turn to interrupt'
+        })
+      }
+      outcomes.push('accepted')
+      return {}
+    })
+
+    await adapter.dispatch({
+      sessionId: SESSION,
+      fence: 1,
+      clientMessageId: 'msg-1',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+    })
+
+    const cancel = await adapter.cancelTurn({ sessionId: SESSION, fence: 1 })
+    expect(outcomes).toEqual(['refused', 'accepted'])
+    expect(cancel).toMatchObject({ cancelled: true, turnId: 'turn-opening' })
+    expect(await turnRows()).toMatchObject([{ turnId: 'turn-opening', state: 'running' }])
   })
 })

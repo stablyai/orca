@@ -30,6 +30,10 @@ export async function interruptCodexTurn(input: {
     return { cancelled: false, refusal: { turnMayOpen: true } }
   }
   const timeoutMs = Math.min(input.requestTimeoutMs ?? Infinity, remaining)
+  const threadIdBeforeSend = session.threadId
+  const wasStartedBeforeSend = Boolean(
+    threadIdBeforeSend && threadId === threadIdBeforeSend && session.activeTurnIds?.has(turnId)
+  )
   try {
     await session.connection.request(
       'turn/interrupt',
@@ -41,8 +45,9 @@ export async function interruptCodexTurn(input: {
       throw error
     }
     if (
+      wasStartedBeforeSend &&
       !session.ended &&
-      threadId === session.threadId &&
+      session.threadId === threadIdBeforeSend &&
       session.activeTurnIds?.has(turnId) &&
       isCodexNoActiveTurnToInterruptError(error)
     ) {

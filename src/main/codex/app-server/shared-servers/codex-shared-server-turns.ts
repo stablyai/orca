@@ -5,7 +5,7 @@ const MAX_RECENT_COMPLETED_TURNS = 1_024
 /** Every turn running on one server, seen before any chat's queue so backpressure can't hide it,
  *  plus turn/starts still in flight, so Stop can prove each of a chat's turns ended. */
 export class CodexSharedServerTurns {
-  private readonly running = new Map<string, string>()
+  private readonly running = new Map<string, { turnId: string; started: boolean }>()
   private readonly recentlyCompleted = new Set<string>()
   /** Re-checked on every change; each leaves at its deadline, so retries on a turn that never
    *  ends hold nothing. */
@@ -29,7 +29,11 @@ export class CodexSharedServerTurns {
   }
 
   noteStarted(threadId: string, turnId: string, fromNotification = false): void {
-    if (this.running.get(threadId) === turnId || this.recentlyCompleted.has(turnId)) {
+    if (this.recentlyCompleted.has(turnId)) {
+      return
+    }
+    const existing = this.running.get(threadId)
+    if (existing?.turnId === turnId && (!fromNotification || existing.started)) {
       return
     }
     if (fromNotification) {
@@ -43,7 +47,7 @@ export class CodexSharedServerTurns {
         }
       }
     }
-    this.running.set(threadId, turnId)
+    this.running.set(threadId, { turnId, started: fromNotification })
     this.changed(threadId)
   }
 
@@ -61,7 +65,12 @@ export class CodexSharedServerTurns {
   }
 
   runningOn(threadId: string): string | undefined {
-    return this.running.get(threadId)
+    return this.running.get(threadId)?.turnId
+  }
+
+  hasObservedStart(threadId: string, turnId: string): boolean {
+    const current = this.running.get(threadId)
+    return current?.turnId === turnId && current.started
   }
 
   anyStartPending(threads: readonly string[]): boolean {
@@ -137,7 +146,7 @@ export class CodexSharedServerTurns {
   }
 
   complete(threadId: string, turnId: string): void {
-    if (this.running.get(threadId) === turnId) {
+    if (this.running.get(threadId)?.turnId === turnId) {
       this.running.delete(threadId)
     }
     this.recentlyCompleted.add(turnId)

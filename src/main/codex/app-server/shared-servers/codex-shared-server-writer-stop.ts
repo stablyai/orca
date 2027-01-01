@@ -189,6 +189,7 @@ export async function stopCodexLeaseWriter(
           return
         }
         interrupted.add(turnId)
+        const wasObservedStarted = turns.hasObservedStart(threadId, turnId)
         completions.push(
           turns.waitUntil(
             () => turns.runningOn(threadId) !== turnId,
@@ -196,11 +197,11 @@ export async function stopCodexLeaseWriter(
             threadId
           )
         )
-        // Unsent or refused: the next Stop sends it again, unless Codex confirms no active turn.
+        // Unsent or refused: the next Stop sends it again, unless Codex confirms a started turn is gone.
         await physical.request('turn/interrupt', { threadId, turnId }, options).then(
           () => lease.refusedInterrupts.delete(turnId),
           (error: unknown) => {
-            if (isCodexNoActiveTurnToInterruptError(error)) {
+            if (wasObservedStarted && isCodexNoActiveTurnToInterruptError(error)) {
               lease.refusedInterrupts.delete(turnId)
               turns.complete(threadId, turnId)
               return
