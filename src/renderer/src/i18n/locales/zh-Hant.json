@@ -2541,6 +2541,7 @@
       },
       "noLinearBots": "Linear 上還沒有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "checking": "檢查中",
         "unknown": "無法檢查",
         "unlinked": "未連結",

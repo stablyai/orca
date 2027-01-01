@@ -1341,6 +1341,7 @@
       },
       "noLinearBots": "아직 Linear에 봇 없음",
       "githubStatus": {
+        "ipAllowList": "IP 허용 목록에 의해 차단됨",
         "checking": "확인 중",
         "unknown": "확인할 수 없음",
         "unlinked": "연결되지 않음",

@@ -12,7 +12,8 @@ import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { botActivityRowTitle } from '../work/bot-activity-row-title'
 import { botConnectorTitleText } from '../connectors/bot-connector-titles'
-import { connectorNeed } from '../connectors/bot-connector-need'
+import { useConnectorNeed } from '../connectors/bot-connector-need'
+import type { BotConnectorEntry } from '../connectors/bot-connector-entries'
 import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
 import { openBotItemList } from '../items/opening/bot-item-open'
@@ -22,7 +23,17 @@ import { visibleWithOverflow } from '#shared/list-overflow'
 const SHOWN = 3
 const GLYPH = 'size-3 shrink-0 stroke-[2.25]'
 
-type Ask = { key: string; icon: React.ReactNode; title: string; detail: string }
+type Ask = { key: string; icon: React.ReactNode; title: string; detail: React.ReactNode }
+
+function ConnectorNeed({
+  bot,
+  connector
+}: {
+  bot: Bot
+  connector: BotConnectorEntry
+}): React.JSX.Element {
+  return <>{useConnectorNeed(bot, connector)}</>
+}
 
 function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
   const question = <CircleHelp className={cn(GLYPH, 'text-agent-question')} />
@@ -56,7 +67,7 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
         key: need.key,
         icon: <CircleAlert className={cn(GLYPH, 'text-destructive')} />,
         title: botConnectorTitleText(need.connector.title),
-        detail: connectorNeed(need.connector, t)
+        detail: <ConnectorNeed bot={bot} connector={need.connector} />
       }
     case 'access':
       return {

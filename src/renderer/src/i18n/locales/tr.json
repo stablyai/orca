@@ -2991,6 +2991,7 @@
       },
       "noLinearBots": "Linear’da henüz bot yok",
       "githubStatus": {
+        "ipAllowList": "IP izin listesi tarafından engellendi",
         "checking": "Kontrol ediliyor",
         "unknown": "Kontrol edilemiyor",
         "unlinked": "Bağlı değil",

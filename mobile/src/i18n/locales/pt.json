@@ -5812,6 +5812,7 @@
         "undo": "Desfazer"
       },
       "githubStatus": {
+        "ipAllowList": "Bloqueado pela lista de IPs permitidos",
         "notInstalled": "Orca não instalado",
         "unlinked": "Não vinculado"
       },

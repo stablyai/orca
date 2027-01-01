@@ -1649,6 +1649,7 @@
       },
       "noLinearBots": "Linear 上还没有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允许列表阻止",
         "checking": "检查中",
         "unknown": "无法检查",
         "unlinked": "未关联",

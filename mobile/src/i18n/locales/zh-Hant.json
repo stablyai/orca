@@ -5601,6 +5601,7 @@
         "undo": "復原"
       },
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "notInstalled": "未安裝 Orca",
         "unlinked": "未連結"
       },

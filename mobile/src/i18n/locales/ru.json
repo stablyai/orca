@@ -5873,6 +5873,7 @@
       },
       "addConnector": "Добавить коннектор",
       "githubStatus": {
+        "ipAllowList": "Заблокировано списком разрешённых IP-адресов",
         "notInstalled": "Orca не установлена",
         "unlinked": "Не привязано"
       },

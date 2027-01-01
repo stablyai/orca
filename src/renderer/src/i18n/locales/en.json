@@ -2678,6 +2678,7 @@
       },
       "noLinearBots": "No bots on Linear yet",
       "githubStatus": {
+        "ipAllowList": "Blocked by IP allow list",
         "checking": "Checking",
         "unknown": "Can’t check",
         "unlinked": "Not linked",

@@ -2662,6 +2662,7 @@
       },
       "noLinearBots": "Ботов в Linear пока нет",
       "githubStatus": {
+        "ipAllowList": "Заблокировано списком разрешённых IP-адресов",
         "checking": "Проверка",
         "unknown": "Не удаётся проверить",
         "unlinked": "Не привязано",

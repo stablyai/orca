@@ -5599,6 +5599,7 @@
         "undo": "撤销"
       },
       "githubStatus": {
+        "ipAllowList": "被 IP 允许列表阻止",
         "notInstalled": "未安装 Orca",
         "unlinked": "未关联"
       },

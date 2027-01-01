@@ -182,7 +182,9 @@ function githubStatus(
   return !state || orgs.length > 0
     ? undefined
     : state.account
-      ? t('settings.bots.githubStatus.notInstalled', 'Orca not installed')
+      ? state.ipAllowListBlocked
+        ? t('settings.bots.githubStatus.ipAllowList', 'Blocked by IP allow list')
+        : t('settings.bots.githubStatus.notInstalled', 'Orca not installed')
       : t('settings.bots.githubStatus.unlinked', 'Not linked')
 }
 

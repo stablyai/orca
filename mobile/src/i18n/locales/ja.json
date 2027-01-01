@@ -5670,6 +5670,7 @@
         "undo": "元に戻す"
       },
       "githubStatus": {
+        "ipAllowList": "IP 許可リストによりブロック",
         "notInstalled": "Orca 未インストール",
         "unlinked": "未リンク"
       },

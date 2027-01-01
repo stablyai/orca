@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
+import { botToolProblemOwnWords, botToolProblemText } from '#shared/bot-tools'
 import { botToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
 import { botToolSignInLine } from '../tools/bot-tool-words'
 import {
@@ -70,6 +71,7 @@ function connectorNeed(entry: PhoneConnectorEntry, hostName: string, t: Translat
       return tool.keyMissing
         ? t('bots.tools.keyMissing', 'Saved key is missing')
         : (botToolSignInLine(botToolSignInFace(tool, problem, false, undefined), t, hostName) ??
+            (botToolProblemOwnWords(problem) ? botToolProblemText(problem, t) : undefined) ??
             t('bots.tools.wontStart', 'Won’t start'))
     }
     case 'composio':
@@ -83,7 +85,7 @@ function connectorNeed(entry: PhoneConnectorEntry, hostName: string, t: Translat
 }
 
 /** The entries that need the owner; Google only once read, as Connectors lists it before then. */
-function phoneConnectorNeeds(
+export function phoneConnectorNeeds(
   sources: PhoneConnectorSources,
   googleRead: boolean,
   t: Translate

@@ -2335,6 +2335,7 @@
       },
       "noLinearBots": "Aucun bot sur Linear pour l'instant",
       "githubStatus": {
+        "ipAllowList": "Bloqué par la liste d’adresses IP autorisées",
         "checking": "Vérification",
         "unknown": "État inconnu",
         "unlinked": "Non lié",

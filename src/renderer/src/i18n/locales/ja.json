@@ -1590,6 +1590,7 @@
       },
       "noLinearBots": "Linear 上のボットはまだありません",
       "githubStatus": {
+        "ipAllowList": "IP 許可リストによりブロック",
         "checking": "確認中",
         "unknown": "確認できません",
         "unlinked": "未リンク",

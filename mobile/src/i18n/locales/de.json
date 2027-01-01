@@ -5677,6 +5677,7 @@
         "undo": "Rückgängig gemacht"
       },
       "githubStatus": {
+        "ipAllowList": "Durch IP-Allowlist blockiert",
         "notInstalled": "Orca nicht installiert",
         "unlinked": "Nicht verknüpft"
       },

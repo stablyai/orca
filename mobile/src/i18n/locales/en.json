@@ -251,6 +251,7 @@
         "somebody": "somebody"
       },
       "githubStatus": {
+        "ipAllowList": "Blocked by IP allow list",
         "notInstalled": "Orca not installed",
         "unlinked": "Not linked"
       },

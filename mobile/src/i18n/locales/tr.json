@@ -5603,6 +5603,7 @@
         "undo": "Geri al"
       },
       "githubStatus": {
+        "ipAllowList": "IP izin listesi tarafından engellendi",
         "notInstalled": "Orca kurulu değil",
         "unlinked": "Bağlı değil"
       },
