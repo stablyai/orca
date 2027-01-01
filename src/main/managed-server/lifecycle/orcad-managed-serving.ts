@@ -14,7 +14,7 @@ import {
 } from './orcad-managed-crash-loop'
 import { getManagedOrcadStartListener } from './orcad-managed-start-listener'
 import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
-import { onRuntimeEnvironmentRemoved } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
+import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 
 export type OrcadManagedServing =
   | { state: 'serving' }
