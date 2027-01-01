@@ -52,6 +52,9 @@ export type AppShortcutState = {
   pluginCommands: ReturnType<typeof usePluginCommands>
   setFloatingTerminalOpen: (open: boolean) => void
   terminalShortcutPolicy: NonNullable<AppStoreState['settings']>['terminalShortcutPolicy']
+  terminalFirstShortcutExceptions: NonNullable<
+    AppStoreState['settings']
+  >['terminalFirstShortcutExceptions']
   workspaceChromeActive: boolean
 }
 

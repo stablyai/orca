@@ -101,7 +101,8 @@ export function useTerminalPaneGlobalListeners({
     macOptionAsAltRef,
     paneKittyKeyboardModesRef,
     keybindings,
-    terminalShortcutPolicy: settings?.terminalShortcutPolicy ?? 'orca-first'
+    terminalShortcutPolicy: settings?.terminalShortcutPolicy ?? 'orca-first',
+    terminalFirstShortcutExceptions: settings?.terminalFirstShortcutExceptions
   })
   useTerminalPaneGlobalEffects({
     terminalManager,

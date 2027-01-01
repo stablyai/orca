@@ -4,6 +4,7 @@ import {
   isKeybindingPotentialTerminalConflict
 } from '#shared/keybindings/effective'
 import type {
+  KeybindingActionId,
   KeybindingDefinition,
   KeybindingOverrides,
   TerminalShortcutPolicy
@@ -21,11 +22,13 @@ export function getShortcutTerminalStatus(
   {
     platform,
     keybindings,
-    terminalShortcutPolicy
+    terminalShortcutPolicy,
+    terminalFirstShortcutExceptions
   }: {
     platform: NodeJS.Platform
     keybindings: KeybindingOverrides
     terminalShortcutPolicy: TerminalShortcutPolicy
+    terminalFirstShortcutExceptions?: readonly KeybindingActionId[]
   },
   hasEffectiveBinding: boolean,
   t: Translate = translate
@@ -57,7 +60,8 @@ export function getShortcutTerminalStatus(
   const activeInTerminal =
     getActiveKeybindingsInContext(definition, platform, keybindings, {
       context: 'terminal',
-      terminalShortcutPolicy
+      terminalShortcutPolicy,
+      terminalFirstShortcutExceptions
     }).length > 0
   return activeInTerminal
     ? {

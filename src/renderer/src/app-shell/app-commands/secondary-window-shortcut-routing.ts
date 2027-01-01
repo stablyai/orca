@@ -121,7 +121,11 @@ function markdownEditorOwnsShortcut(event: KeyboardEvent): boolean {
 
 type ShortcutState = Pick<
   AppShortcutState,
-  'keybindings' | 'terminalShortcutPolicy' | 'floatingWorkspaceShortcutsActive' | 'pluginCommands'
+  | 'keybindings'
+  | 'terminalShortcutPolicy'
+  | 'terminalFirstShortcutExceptions'
+  | 'floatingWorkspaceShortcutsActive'
+  | 'pluginCommands'
 >
 
 type SecondaryWindowShortcutRouter = (
@@ -180,7 +184,8 @@ export function createSecondaryWindowShortcutRouter(
         Boolean(useAppStore.getState().activeWorktreeId),
       {
         context,
-        terminalShortcutPolicy: normalizeTerminalShortcutPolicy(state.terminalShortcutPolicy)
+        terminalShortcutPolicy: normalizeTerminalShortcutPolicy(state.terminalShortcutPolicy),
+        terminalFirstShortcutExceptions: state.terminalFirstShortcutExceptions
       },
       state.floatingWorkspaceShortcutsActive
     )
@@ -216,19 +221,25 @@ export function createSecondaryWindowShortcutRouter(
     }
     const context = getKeybindingContext(event.target)
     const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(state.terminalShortcutPolicy)
+    const terminalFirstShortcutExceptions = state.terminalFirstShortcutExceptions
     if (detected) {
       const doubleTapInput = { type: 'keyDown', doubleTapModifier: detected.modifier }
       const doubleTapAction = resolveWindowShortcutAction(
         doubleTapInput,
         shortcutPlatform,
         keybindings,
-        { context: 'app', terminalShortcutPolicy, floatingWorkspaceShortcutsActive }
+        {
+          context: 'app',
+          terminalShortcutPolicy,
+          terminalFirstShortcutExceptions,
+          floatingWorkspaceShortcutsActive
+        }
       )
       if (doubleTapAction && dispatch(event, doubleTapAction, doubleTapInput, context, state)) {
         return
       }
     }
-    const matchOptions = { context, terminalShortcutPolicy }
+    const matchOptions = { context, terminalShortcutPolicy, terminalFirstShortcutExceptions }
     // Held switchers commit on modifier keyup, which RecentTabSwitcher owns.
     if (
       matchesRecentTabSwitcherChord(event, shortcutPlatform, keybindings, matchOptions) ||

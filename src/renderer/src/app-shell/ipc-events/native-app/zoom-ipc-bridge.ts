@@ -150,7 +150,11 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
         settings?.terminalShortcutPolicy
       )
-      const options = { context, terminalShortcutPolicy }
+      const options = {
+        context,
+        terminalShortcutPolicy,
+        terminalFirstShortcutExceptions: settings?.terminalFirstShortcutExceptions
+      }
       const direction = resolveZoomShortcutDirection(event, shortcutPlatform, keybindings, options)
       if (!direction) {
         return

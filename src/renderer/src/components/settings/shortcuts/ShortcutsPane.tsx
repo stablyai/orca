@@ -28,6 +28,7 @@ import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
+const EMPTY_TERMINAL_FIRST_EXCEPTIONS: readonly KeybindingActionId[] = []
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
@@ -35,6 +36,10 @@ export function ShortcutsPane(): React.JSX.Element {
   const terminalShortcutPolicy = useAppStoreKey(
     'settings',
     (settings) => settings?.terminalShortcutPolicy ?? 'orca-first'
+  )
+  const terminalFirstShortcutExceptions = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalFirstShortcutExceptions ?? EMPTY_TERMINAL_FIRST_EXCEPTIONS
   )
   const updateSettings = appStoreActions.updateSettings
   const disableKeybindingAction = appStoreActions.disableKeybindingAction
@@ -89,6 +94,7 @@ export function ShortcutsPane(): React.JSX.Element {
           commonOverrides,
           conflictByAction,
           terminalShortcutPolicy,
+          terminalFirstShortcutExceptions,
           platform,
           managedBrowserCreationEnabled,
           mobileEmulatorCreationEnabled,
@@ -112,9 +118,19 @@ export function ShortcutsPane(): React.JSX.Element {
       shortcutFilter,
       shortcutQuery,
       t,
+      terminalFirstShortcutExceptions,
       terminalShortcutPolicy
     ]
   )
+
+  const toggleTerminalException = (actionId: KeybindingActionId, enabled: boolean): void => {
+    const next = enabled
+      ? terminalFirstShortcutExceptions.includes(actionId)
+        ? terminalFirstShortcutExceptions
+        : [...terminalFirstShortcutExceptions, actionId]
+      : terminalFirstShortcutExceptions.filter((id) => id !== actionId)
+    void updateSettings({ terminalFirstShortcutExceptions: [...next] })
+  }
 
   const captureBinding = async (
     actionId: KeybindingActionId,
@@ -231,6 +247,9 @@ export function ShortcutsPane(): React.JSX.Element {
             className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pr-1 scrollbar-sleek"
             groups={visibleShortcutGroups}
             platform={platform}
+            terminalShortcutPolicy={terminalShortcutPolicy}
+            terminalFirstShortcutExceptions={terminalFirstShortcutExceptions}
+            onToggleTerminalException={toggleTerminalException}
             errors={errors}
             disableMemory={disableMemory}
             recordingActionId={recordingActionId}

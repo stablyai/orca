@@ -1,4 +1,8 @@
-import type { KeybindingOverrides, TerminalShortcutPolicy } from '#shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingOverrides,
+  TerminalShortcutPolicy
+} from '#shared/keybindings/types'
 import type { OptionKeyLocationState } from '../../../../lib/keyboard-layout/option-key-location-state'
 import type { KittyCmdArrowEncoding } from './terminal-command-arrow'
 import type { CtrlDeleteEncoding } from './terminal-ctrl-delete'
@@ -23,6 +27,8 @@ export type TerminalShortcutContext = {
   isWindowsTerminalHost?: () => boolean
   // Why: terminal-first yields editing and TUI chords before xterm encodes them.
   terminalShortcutPolicy?: TerminalShortcutPolicy
+  // Why: per-shortcut exceptions still reach Orca bindings under terminal-first.
+  terminalFirstShortcutExceptions?: readonly KeybindingActionId[]
   // Why: query-only Droid/Grok consumers need CSI-u even when the live kitty flags remain inactive.
   hasCtrlEnterCsiUAuthority?: () => boolean
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef } from 'react'
 import { isDigitIndexActionId } from '../../../../../shared/keybindings/definitions'
+import { isKeybindingPotentialTerminalConflict } from '#shared/keybindings/effective'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
 import { isDoubleTapBinding } from '../../../../../shared/keybindings/normalization'
 import type {
@@ -8,6 +9,7 @@ import type {
   KeybindingInput
 } from '../../../../../shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ShortcutBindingSubRow } from './ShortcutBindingSubRow'
@@ -29,6 +31,10 @@ type ShortcutCommandBlockProps = {
   error?: string
   warnings: readonly string[]
   terminalStatus?: ShortcutTerminalStatus
+  // Only Terminal first mode offers per-shortcut exceptions.
+  showTerminalException?: boolean
+  terminalExceptionEnabled?: boolean
+  onToggleTerminalException?: (actionId: KeybindingActionId, enabled: boolean) => void
   // Retain pre-disable bindings for one-click Enable; empty means nothing to restore.
   previousBindings: readonly string[]
   // Index being recorded, or effective.length for append; null means idle.
@@ -54,6 +60,9 @@ export function ShortcutCommandBlock({
   error,
   warnings,
   terminalStatus,
+  showTerminalException = false,
+  terminalExceptionEnabled = false,
+  onToggleTerminalException,
   previousBindings,
   recordingBindingIndex,
   onStartRecordingAt,
@@ -76,6 +85,8 @@ export function ShortcutCommandBlock({
   const isRecording = !clearOnly && recordingBindingIndex !== null
   const showAppendSlot = isRecording && recordingBindingIndex >= effective.length
   const isDigitIndex = isDigitIndexActionId(item.id)
+  // Double taps match as app keys even in a terminal, so an exception does not control them.
+  const hasNonDoubleTapBinding = effective.some((binding) => !isDoubleTapBinding(binding))
   const canEnable = isDisabled && previousBindings.length > 0
   const canAppend = !clearOnly && hasBinding && !showAppendSlot
   const canDisable = !clearOnly && hasBinding
@@ -242,6 +253,23 @@ export function ShortcutCommandBlock({
             ) : null}
           </div>
         </div>
+
+        {showTerminalException &&
+        !clearOnly &&
+        hasNonDoubleTapBinding &&
+        isKeybindingPotentialTerminalConflict(item) ? (
+          <label className="flex w-fit cursor-pointer items-center gap-1.5 ps-2 text-2xs leading-4 text-muted-foreground">
+            <Checkbox
+              size="sm"
+              checked={terminalExceptionEnabled}
+              onCheckedChange={(checked) => onToggleTerminalException?.(item.id, checked === true)}
+              aria-label={t('settings.shortcuts.runInTerminalFor', 'Run {{value0}} in terminal', {
+                value0: item.title
+              })}
+            />
+            <span>{t('settings.shortcuts.runInTerminal', 'Run in terminal')}</span>
+          </label>
+        ) : null}
 
         <ShortcutRowMessage
           platform={platform}

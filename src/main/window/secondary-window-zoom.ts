@@ -1,6 +1,9 @@
 import type { BrowserWindow, Event as ElectronEvent, Input } from 'electron'
 import { clampUIZoomLevel } from '#shared/app-lifecycle/windows/ui-zoom-level'
-import { normalizeTerminalShortcutPolicy } from '#shared/keybindings/effective'
+import {
+  normalizeTerminalFirstShortcutExceptions,
+  normalizeTerminalShortcutPolicy
+} from '#shared/keybindings/effective'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
@@ -64,6 +67,9 @@ export function installSecondaryFullWindowInputRouting(
         : 'app',
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
       nativeSettings?.getSettings().terminalShortcutPolicy
+    ),
+    terminalFirstShortcutExceptions: normalizeTerminalFirstShortcutExceptions(
+      nativeSettings?.getSettings().terminalFirstShortcutExceptions
     )
   })
 
@@ -129,6 +135,9 @@ export function installSecondaryFullWindowInputRouting(
       context: 'app',
       terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
         nativeSettings?.getSettings().terminalShortcutPolicy
+      ),
+      terminalFirstShortcutExceptions: normalizeTerminalFirstShortcutExceptions(
+        nativeSettings?.getSettings().terminalFirstShortcutExceptions
       )
     }
     if (detected) {

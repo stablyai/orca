@@ -55,6 +55,10 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     'settings',
     (settings) => settings?.terminalShortcutPolicy
   )
+  const terminalFirstShortcutExceptions = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalFirstShortcutExceptions
+  )
   const keybindings = useAppStoreKey('keybindings')
   const {
     start: startCapture,
@@ -384,6 +388,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     keybindings,
     voice,
     terminalShortcutPolicy,
+    terminalFirstShortcutExceptions,
     startDictation,
     stopDictation
   })

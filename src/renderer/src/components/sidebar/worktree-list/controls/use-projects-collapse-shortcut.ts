@@ -91,7 +91,8 @@ export function useProjectsShortcutGate(enabled: boolean): RegisterToggle {
       if (
         !keybindingMatchesAction(ACTION_ID, input, platform, keybindings, {
           context,
-          terminalShortcutPolicy
+          terminalShortcutPolicy,
+          terminalFirstShortcutExceptions: settings?.terminalFirstShortcutExceptions
         }) ||
         textFieldClaimsActionKey(event, ACTION_ID)
       ) {

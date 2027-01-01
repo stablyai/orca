@@ -1030,6 +1030,8 @@
         "readFailed": "无法读取键绑定文件：{{reason}}"
       },
       "dashboardOff": "仪表盘未启用",
+      "runInTerminal": "在终端中运行",
+      "runInTerminalFor": "在终端中运行 {{value0}}",
       "groups": {
         "agents": "智能体",
         "browser": "浏览器",

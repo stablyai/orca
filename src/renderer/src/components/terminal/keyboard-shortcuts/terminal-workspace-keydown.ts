@@ -45,7 +45,8 @@ export function handleTerminalWorkspaceKeyDown(
     handleNewTab,
     keybindings,
     mobileEmulatorEnabled,
-    terminalShortcutPolicy
+    terminalShortcutPolicy,
+    terminalFirstShortcutExceptions
   } = controller
   // Let the focused Settings recorder capture shortcuts without executing them.
   if (event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]')) {
@@ -58,7 +59,8 @@ export function handleTerminalWorkspaceKeyDown(
   const matchShortcut = (actionId: KeybindingActionId): boolean =>
     keybindingMatchesAction(actionId, shortcutInput, shortcutPlatform, keybindings, {
       context,
-      terminalShortcutPolicy
+      terminalShortcutPolicy,
+      terminalFirstShortcutExceptions
     })
   // Why: tab commands would act on tabs hidden behind a modal, which owns the keyboard. Read the DOM
   // once and only after a tab chord matched, so ordinary keystrokes pay nothing.
@@ -217,7 +219,8 @@ export function handleTerminalWorkspaceKeyDown(
   if (
     matchesRecentTabSwitcherChord(event, shortcutPlatform, keybindings, {
       context,
-      terminalShortcutPolicy
+      terminalShortcutPolicy,
+      terminalFirstShortcutExceptions
     })
   ) {
     return

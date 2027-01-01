@@ -39,7 +39,8 @@ export function useTerminalKeyboardShortcuts({
   macOptionAsAltRef,
   paneKittyKeyboardModesRef,
   keybindings,
-  terminalShortcutPolicy = 'orca-first'
+  terminalShortcutPolicy = 'orca-first',
+  terminalFirstShortcutExceptions
 }: KeyboardHandlersDeps): void {
   useEffect(() => {
     if (!isActive) {
@@ -71,7 +72,8 @@ export function useTerminalKeyboardShortcuts({
       macOptionAsAltRef,
       paneKittyKeyboardModesRef,
       keybindings,
-      terminalShortcutPolicy
+      terminalShortcutPolicy,
+      terminalFirstShortcutExceptions
     })
     const {
       optionKittyReleases,
@@ -111,6 +113,7 @@ export function useTerminalKeyboardShortcuts({
       paneKittyKeyboardModesRef,
       keybindings,
       terminalShortcutPolicy,
+      terminalFirstShortcutExceptions,
       ...runtime,
       isWindows,
       shortcutPlatform,
@@ -175,6 +178,7 @@ export function useTerminalKeyboardShortcuts({
     paneKittyKeyboardModesRef,
     keybindings,
     terminalShortcutPolicy,
+    terminalFirstShortcutExceptions,
     tabId,
     worktreeId
   ])

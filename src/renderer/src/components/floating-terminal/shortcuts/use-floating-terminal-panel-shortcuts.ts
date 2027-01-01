@@ -53,16 +53,21 @@ export function useFloatingTerminalPanelShortcuts({
       const state = useAppStore.getState()
       const platform = getShortcutPlatform()
       const terminalShortcutPolicy = state.settings?.terminalShortcutPolicy
+      const terminalFirstShortcutExceptions = state.settings?.terminalFirstShortcutExceptions
       const isFloatingTerminalInput = isFloatingWorkspaceTerminalInputTarget(input.target)
       const context: KeybindingContext = input.doubleTapModifier
         ? 'app'
         : isFloatingTerminalInput
           ? 'terminal'
           : 'app'
-      const matchOptions: KeybindingMatchOptions = { context, terminalShortcutPolicy }
+      const matchOptions: KeybindingMatchOptions = {
+        context,
+        terminalShortcutPolicy,
+        terminalFirstShortcutExceptions
+      }
       const floatingChromeMatchOptions: KeybindingMatchOptions =
         isFloatingTerminalInput && terminalShortcutPolicy === 'terminal-first'
-          ? { context: 'app', terminalShortcutPolicy }
+          ? { context: 'app', terminalShortcutPolicy, terminalFirstShortcutExceptions }
           : matchOptions
       const ownedAction = matchFloatingWorkspacePanelOwnedAction(
         input,

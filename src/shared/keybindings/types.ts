@@ -22,6 +22,8 @@ export type TerminalShortcutPolicy = 'orca-first' | 'terminal-first'
 export type KeybindingMatchOptions = {
   context?: KeybindingContext
   terminalShortcutPolicy?: TerminalShortcutPolicy
+  /** Actions Orca still handles while a terminal has focus under terminal-first. */
+  terminalFirstShortcutExceptions?: readonly KeybindingActionId[]
 }
 
 export type AgentTabActionId = `tab.newAgent.${TuiAgent}`

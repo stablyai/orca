@@ -25,6 +25,7 @@ export function buildShortcutRowVisibility(
     commonOverrides: KeybindingOverrides
     conflictByAction: Map<KeybindingActionId, string[]>
     terminalShortcutPolicy: TerminalShortcutPolicy
+    terminalFirstShortcutExceptions?: readonly KeybindingActionId[]
     platform: NodeJS.Platform
     managedBrowserCreationEnabled: boolean
     mobileEmulatorCreationEnabled: boolean

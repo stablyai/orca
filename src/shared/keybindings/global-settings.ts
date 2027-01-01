@@ -1,9 +1,11 @@
-import type { KeybindingOverrides, TerminalShortcutPolicy } from './types'
+import type { KeybindingActionId, KeybindingOverrides, TerminalShortcutPolicy } from './types'
 
 export type KeybindingGlobalSettings = {
   editorKeybindings?: 'default' | 'vim'
   /** Orca-first keeps app shortcuts from TUIs; terminal-first is opt-in to let shell/TUI bindings win. */
   terminalShortcutPolicy?: TerminalShortcutPolicy
+  /** Actions Orca still handles while a terminal has focus under terminal-first. */
+  terminalFirstShortcutExceptions?: KeybindingActionId[]
   /** Legacy shortcut overrides; new writes go to ~/.orca/keybindings.json. */
   keybindings?: KeybindingOverrides
   /** Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file. */

@@ -1211,6 +1211,8 @@
         "readFailed": "キーバインドファイルを読み取れませんでした: {{reason}}"
       },
       "dashboardOff": "ダッシュボードはオフ",
+      "runInTerminal": "ターミナルで実行",
+      "runInTerminalFor": "{{value0}} をターミナルで実行",
       "groups": {
         "agents": "Agent",
         "browser": "ブラウザ",

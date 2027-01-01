@@ -16,6 +16,7 @@ type HoldDictationGestureOptions = {
   keybindings: KeybindingOverrides
   voice: GlobalSettings['voice'] | undefined
   terminalShortcutPolicy: GlobalSettings['terminalShortcutPolicy'] | undefined
+  terminalFirstShortcutExceptions: GlobalSettings['terminalFirstShortcutExceptions'] | undefined
   startDictation: () => Promise<void> | void
   stopDictation: () => Promise<void> | void
 }
@@ -122,6 +123,7 @@ export function useHoldDictationGesture({
   keybindings,
   voice,
   terminalShortcutPolicy,
+  terminalFirstShortcutExceptions,
   startDictation,
   stopDictation
 }: HoldDictationGestureOptions): { isHolding: () => boolean } {
@@ -137,7 +139,8 @@ export function useHoldDictationGesture({
   const matchesShortcut = useEffectEvent((e: KeyboardEvent) =>
     keybindingMatchesAction('voice.dictation', e, getShortcutPlatform(), keybindings, {
       context: getKeybindingContext(e.target),
-      terminalShortcutPolicy
+      terminalShortcutPolicy,
+      terminalFirstShortcutExceptions
     })
   )
   const notifyTerminalCapture = useEffectEvent(() => {
