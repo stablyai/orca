@@ -103,7 +103,17 @@ export function installMainWindowStateLifecycle(args: {
         mainWindow.setFullScreen(true)
       } else if (nativeSettings?.getSettings().macosNotchFullScreen === true) {
         setMacNotchFullScreenEnabled(true)
-        void enterMacNotchFullScreen(mainWindow)
+        void enterMacNotchFullScreen(mainWindow).then((result) => {
+          if (
+            result === 'fallback-native' &&
+            !windowClosing &&
+            !mainWindow.isDestroyed() &&
+            !isWindowInAnyFullScreen(mainWindow)
+          ) {
+            // Arm without an immediate resume so the fallback's setFullScreen(true) settles first.
+            fullScreenRestore = restoreMacFullScreen(mainWindow, () => windowClosing)
+          }
+        })
       } else {
         fullScreenRestore = restoreMacFullScreen(mainWindow, () => windowClosing)
         fullScreenRestore.resume()

@@ -25229,6 +25229,8 @@
       "explicitChatWindows": "Bu ajanın sohbeti henüz Windows'ta kullanılamıyor. Bunun yerine bir terminalde açın.",
       "fork": {
         "action": "Bu yanıttan çatalla",
+        "lockedAction": "Sohbeti çatalla",
+        "lockedHint": "Ya da sohbeti son yanıttan itibaren çatallayın ve mesajınızı yeni sohbette gönderin.",
         "hostUnsupported": "Bu ana makinede eski bir Orca sürümü çalışıyor. Ana makinedeki Orca’yı güncelleyip tekrar deneyin.",
         "pending": "Bu sohbet çatallanıyor…",
         "checking": "Bu sohbetin çatallanıp çatallanamayacağı kontrol ediliyor…",
@@ -29301,6 +29303,8 @@
         "ownerSilent": "Bu oturum açma işlemini başlatan cihaz yanıt vermeyi bıraktı.",
         "superseded": "Bu sunucudaki bir hesap değişikliği oturum açma işlemini durdurdu. Yeniden başlatın.",
         "noPrompt": "Sunucudaki oturum açma komutu bir dakika içinde oturum açma bağlantısı göstermedi. Sunucudaki Orca'yı güncelleyin, ardından tekrar deneyin.",
+        "addUnsupported": "Bu sunucuda, buradan hesap eklenmesini desteklemeyen eski bir Orca sürümü çalışıyor. Sunucudaki Orca'yı güncelleyin veya sunucudaki bir terminalde `orca account add` komutunu çalıştırın.",
+        "reauthUnsupported": "Bu sunucuda, hesaplarda buradan yeniden oturum açılmasını desteklemeyen eski bir Orca sürümü çalışıyor. Sunucudaki Orca'yı güncelleyin veya hesabı kaldırıp yeniden ekleyin.",
         "failed": "Oturum açılamadı. Yeniden deneyin."
       }
     },
@@ -36353,7 +36357,8 @@
         "title": "{{name}} asistanını Teams’te güncelle",
         "how": "Teams hâlâ eski adı gösteriyor. Teams yöneticiniz bunu bu dosyayla günceller.",
         "message": "Lütfen {{name}} asistanını Teams yönetim merkezinde güncelleyin: Uygulamaları yönet altında açın, Dosya yükle’yi seçin ve ekteki dosyayı belirtin.",
-        "addAgain": "Güncellemeden sonra {{name}} asistanını her ekipten kaldırıp yeniden ekleyin. Aksi halde yazışmalardaki önceki iletileri göremeyebilir."
+        "addAgain": "Güncellemeden sonra {{name}} asistanını her ekipten kaldırıp yeniden ekleyin. Aksi halde yazışmalardaki önceki iletileri göremeyebilir.",
+        "files": "{{name}} asistanına doğrudan mesajla dosya göndermek için önce bir yönetici onu Teams’te günceller, sonra herkes onunla sohbetinde “Şimdi güncelle”ye basar."
       },
       "unreadable": {
         "team": "{{name}}, {{team}} ekibindeki önceki iletileri okuyamıyor. Bir ekip sahibi bunu düzeltebilir: {{name}} asistanını ekipten kaldırıp yeniden eklemek yeterli.",

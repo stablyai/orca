@@ -212,6 +212,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
             const { message, data } = botMemberRefusal(runtime, callerScope.botId)
             return reject(errorResponse(request.id, meta, 'forbidden', message, data))
           }
+          if (answer.refusal === 'owner_connects') {
+            const message = 'Only the bot’s owner can connect this app.'
+            return reject(errorResponse(request.id, meta, 'forbidden', message))
+          }
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
         },
         (error) => reject(mapDispatcherError(request, meta, error))

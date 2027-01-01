@@ -117,7 +117,7 @@ export function botShareListedBots(
   bots: readonly Bot[],
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
   ownerName: string | null = null,
-  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> = {}
+  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'ownerConnects' | 'admins'> = {}
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }

@@ -1,4 +1,5 @@
 import { app, type BrowserWindow, type Event } from 'electron'
+import { isWindowInAnyFullScreen } from './mac-notch-fullscreen'
 import { rectHasVisibleAreaOnAnyDisplay, type WindowRect } from './window-bounds-validation'
 
 type MinimumSize = { minWidth: number; minHeight: number }
@@ -40,7 +41,12 @@ export function rememberWindowBounds(
     }
     boundsTimer = setTimeout(() => {
       boundsTimer = null
-      if (windowClosing || window.isDestroyed() || window.isMinimized() || window.isFullScreen()) {
+      if (
+        windowClosing ||
+        window.isDestroyed() ||
+        window.isMinimized() ||
+        isWindowInAnyFullScreen(window)
+      ) {
         return
       }
       const bounds = window.getBounds()

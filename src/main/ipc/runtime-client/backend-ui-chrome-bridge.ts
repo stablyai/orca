@@ -174,7 +174,7 @@ export function installBackendNativeSettingsEffects(
         })
         .catch(() => {})
     }
-    if (APPEARANCE_MENU_KEYS.some((key) => key in updates)) {
+    if (APPEARANCE_MENU_KEYS.some((key) => key in updates) || 'macosNotchFullScreen' in updates) {
       rebuildAppMenu()
     }
   })

@@ -279,7 +279,10 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   if (options.showOnReady !== false) {
     window.once('ready-to-show', () => {
       if (options.initialFullScreen && !isBackgroundLaunch()) {
-        if (process.platform === 'darwin' && settings?.macosNotchFullScreen === true) {
+        if (
+          process.platform === 'darwin' &&
+          nativeSettings?.getSettings().macosNotchFullScreen === true
+        ) {
           setMacNotchFullScreenEnabled(true)
           void enterMacNotchFullScreen(window)
         } else {

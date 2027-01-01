@@ -92,12 +92,13 @@ export function useTopBarNotchPlan(
     }
     const measure = (): void => {
       const rect = node.getBoundingClientRect()
-      const next = computeTopBarNotchPlan(
-        rect.left,
-        rect.width,
-        notchCutout,
-        readCurrentZoomFactor()
-      )
+      const zoomFactor = readCurrentZoomFactor()
+      const cutoutHeightCss = notchCutout.height / zoomFactor
+      if (rect.top >= cutoutHeightCss || rect.bottom <= 0) {
+        setPlan((prev) => (prev.mode === 'none' ? prev : NO_TOP_BAR_NOTCH_PLAN))
+        return
+      }
+      const next = computeTopBarNotchPlan(rect.left, rect.width, notchCutout, zoomFactor)
       setPlan((prev) => (topBarNotchPlansEqual(prev, next) ? prev : next))
     }
 

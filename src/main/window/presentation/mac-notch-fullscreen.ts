@@ -1,4 +1,3 @@
-import { runProcess } from '@orca/process-host'
 import { screen, type BrowserWindow, type Display } from 'electron'
 import {
   notchCutoutsEqual,
@@ -6,34 +5,9 @@ import {
   resolveNotchCutoutForWindow,
   type WindowNotchCutout
 } from '#shared/ui-chrome/window-notch-cutout'
+import { runMacNotchProbe } from './mac-notch-probe'
 
-const NOTCH_QUERY_TIMEOUT_MS = 1500
 const MOVE_RECHECK_DEBOUNCE_MS = 120
-
-const MAC_NOTCH_JXA_SCRIPT = `
-ObjC.import("AppKit");
-const ss = $.NSScreen.screens;
-const out = [];
-for (let i = 0; i < ss.count; i++) {
-  const s = ss.objectAtIndex(i);
-  const f = s.frame;
-  const ins = s.safeAreaInsets;
-  const l = s.auxiliaryTopLeftArea;
-  const r = s.auxiliaryTopRightArea;
-  out.push({
-    id: s.deviceDescription.objectForKey("NSScreenNumber").intValue,
-    x: f.origin.x,
-    w: f.size.width,
-    h: f.size.height,
-    top: ins.top,
-    lx: l.origin.x,
-    lw: l.size.width,
-    rx: r.origin.x,
-    rw: r.size.width
-  });
-}
-JSON.stringify(out);
-`.trim()
 
 type SimpleFullScreenListener = (isFullScreen: boolean) => void
 
@@ -65,9 +39,11 @@ type TrackedNotchWindow = {
 const trackedWindows = new Map<MacNotchWindow, TrackedNotchWindow>()
 const lifecycleListeners = new WeakMap<MacNotchWindow, Set<SimpleFullScreenListener>>()
 const pendingEnterGenerations = new WeakMap<MacNotchWindow, number>()
+const pendingEnterWindows = new Set<MacNotchWindow>()
 
 type DisplayNotchQueryResult = {
   revision: number
+  signature: string
   cutouts: Map<number, WindowNotchCutout | null> | null
 }
 
@@ -81,35 +57,17 @@ let cachedDisplaySignature: string | null = null
 let cachedCutoutsByDisplay: Map<number, WindowNotchCutout | null> | null = null
 let inFlightQuery: InFlightNotchQuery | null = null
 let topologyRevision = 0
+let settingEpoch = 0
 let screenListenersInstalled = false
 let settingEnabled = false
 
 type NotchProbeExecutor = () => Promise<string | null>
 
-async function defaultNotchProbeExecutor(): Promise<string | null> {
-  try {
-    const result = await runProcess({
-      program: '/usr/bin/osascript',
-      args: ['-l', 'JavaScript', '-e', MAC_NOTCH_JXA_SCRIPT],
-      timeoutMs: NOTCH_QUERY_TIMEOUT_MS,
-      maxOutputBytes: 64 * 1024,
-      killOnOutputLimit: true
-    })
-    if (result.code !== 0 || result.timedOut || result.outputTruncated) {
-      return null
-    }
-    const trimmed = result.stdout.trim()
-    return trimmed === '' ? null : trimmed
-  } catch {
-    return null
-  }
-}
-
-let notchProbeExecutor: NotchProbeExecutor = defaultNotchProbeExecutor
+let notchProbeExecutor: NotchProbeExecutor = runMacNotchProbe
 
 /** Test hook for overriding the macOS NSScreen probe. */
 export function setMacNotchProbeExecutorForTests(executor: NotchProbeExecutor | null): void {
-  notchProbeExecutor = executor ?? defaultNotchProbeExecutor
+  notchProbeExecutor = executor ?? runMacNotchProbe
   invalidateMacNotchCache()
 }
 
@@ -143,7 +101,7 @@ function queryDisplayNotchCutouts(): Promise<DisplayNotchQueryResult> {
     cachedDisplaySignature === signature &&
     cachedCutoutsByDisplay !== null
   ) {
-    return Promise.resolve({ revision, cutouts: cachedCutoutsByDisplay })
+    return Promise.resolve({ revision, signature, cutouts: cachedCutoutsByDisplay })
   }
   if (
     inFlightQuery &&
@@ -155,7 +113,7 @@ function queryDisplayNotchCutouts(): Promise<DisplayNotchQueryResult> {
   const entry: InFlightNotchQuery = {
     revision,
     signature,
-    promise: Promise.resolve({ revision, cutouts: null })
+    promise: Promise.resolve({ revision, signature, cutouts: null })
   }
   entry.promise = (async (): Promise<DisplayNotchQueryResult> => {
     const raw = await notchProbeExecutor()
@@ -164,7 +122,7 @@ function queryDisplayNotchCutouts(): Promise<DisplayNotchQueryResult> {
       cachedDisplaySignature = signature
       cachedCutoutsByDisplay = parsed
     }
-    return { revision, cutouts: parsed }
+    return { revision, signature, cutouts: parsed }
   })().finally(() => {
     if (inFlightQuery === entry) {
       inFlightQuery = null
@@ -328,6 +286,7 @@ async function refreshTrackedWindow(
   // Ignore superseded probes so an older topology snapshot cannot override a newer one or trigger fallback.
   if (
     result.revision !== topologyRevision ||
+    result.signature !== getDisplaySignature() ||
     !trackedWindows.has(window) ||
     window.isDestroyed() ||
     !isMacSimpleFullScreen(window)
@@ -407,9 +366,18 @@ function trackWindow(
   syncScreenListeners()
 }
 
+function cancelPendingEnter(window: MacNotchWindow): void {
+  pendingEnterGenerations.set(window, (pendingEnterGenerations.get(window) ?? 0) + 1)
+  pendingEnterWindows.delete(window)
+}
+
 export function setMacNotchFullScreenEnabled(enabled: boolean): void {
   settingEnabled = enabled
   if (!enabled) {
+    settingEpoch += 1
+    for (const window of Array.from(pendingEnterWindows)) {
+      cancelPendingEnter(window)
+    }
     for (const window of Array.from(trackedWindows.keys())) {
       exitMacNotchFullScreen(window)
     }
@@ -427,76 +395,81 @@ export async function enterMacNotchFullScreen(
     return 'simple'
   }
   const generation = (pendingEnterGenerations.get(window) ?? 0) + 1
+  const entrySettingEpoch = settingEpoch
   pendingEnterGenerations.set(window, generation)
+  pendingEnterWindows.add(window)
 
-  let result = await queryDisplayNotchCutouts()
-  if (
-    pendingEnterGenerations.get(window) !== generation ||
-    window.isDestroyed() ||
-    window.isFullScreen() ||
-    !settingEnabled
-  ) {
-    return 'skipped'
-  }
-  if (result.revision !== topologyRevision) {
-    result = await queryDisplayNotchCutouts()
-    if (
-      pendingEnterGenerations.get(window) !== generation ||
-      window.isDestroyed() ||
-      window.isFullScreen() ||
-      !settingEnabled
-    ) {
-      return 'skipped'
-    }
-    if (result.revision !== topologyRevision) {
-      return 'skipped'
-    }
-  }
-
-  const display = readWindowDisplay(window)
-  if (!result.cutouts || !display || !result.cutouts.has(display.id)) {
-    return fallbackToNativeFullScreen(window, 'display notch geometry unavailable')
-  }
-
-  const cutout = resolveNotchCutoutForWindow(
-    display.bounds,
-    display.bounds,
-    result.cutouts.get(display.id) ?? null
-  )
-  // Queue cutout before requesting simple fullscreen (async IPC does not guarantee paint before resize).
-  sendToWindow(window, 'window:notch-cutout-changed', cutout)
+  const isStillCurrent = (): boolean =>
+    pendingEnterGenerations.get(window) === generation &&
+    entrySettingEpoch === settingEpoch &&
+    !window.isDestroyed() &&
+    !window.isFullScreen() &&
+    settingEnabled
 
   try {
-    window.setSimpleFullScreen(true)
-  } catch (error) {
-    return fallbackToNativeFullScreen(
-      window,
-      error instanceof Error ? error.message : 'setSimpleFullScreen threw'
+    let result = await queryDisplayNotchCutouts()
+    if (!isStillCurrent()) {
+      return 'skipped'
+    }
+    if (result.revision !== topologyRevision || result.signature !== getDisplaySignature()) {
+      result = await queryDisplayNotchCutouts()
+      if (!isStillCurrent()) {
+        return 'skipped'
+      }
+      if (result.revision !== topologyRevision || result.signature !== getDisplaySignature()) {
+        return fallbackToNativeFullScreen(window, 'display topology changed during entry')
+      }
+    }
+
+    const display = readWindowDisplay(window)
+    if (!result.cutouts || !display || !result.cutouts.has(display.id)) {
+      return fallbackToNativeFullScreen(window, 'display notch geometry unavailable')
+    }
+
+    const cutout = resolveNotchCutoutForWindow(
+      display.bounds,
+      display.bounds,
+      result.cutouts.get(display.id) ?? null
     )
-  }
+    // Queue cutout before requesting simple fullscreen (async IPC does not guarantee paint before resize).
+    sendToWindow(window, 'window:notch-cutout-changed', cutout)
 
-  if (!isMacSimpleFullScreen(window)) {
-    return fallbackToNativeFullScreen(window, 'setSimpleFullScreen did not enter fullscreen')
-  }
+    try {
+      window.setSimpleFullScreen(true)
+    } catch (error) {
+      return fallbackToNativeFullScreen(
+        window,
+        error instanceof Error ? error.message : 'setSimpleFullScreen threw'
+      )
+    }
 
-  // Re-project against live bounds in case AppKit placed the window on an unexpected display rect.
-  const liveDisplay = readWindowDisplay(window) ?? display
-  const liveCutout = resolveNotchCutoutForWindow(
-    liveDisplay.bounds,
-    window.getBounds(),
-    result.cutouts.get(liveDisplay.id) ?? null
-  )
-  trackWindow(window, liveDisplay.id, liveCutout)
-  if (!notchCutoutsEqual(cutout, liveCutout)) {
-    sendToWindow(window, 'window:notch-cutout-changed', liveCutout)
+    if (!isMacSimpleFullScreen(window)) {
+      return fallbackToNativeFullScreen(window, 'setSimpleFullScreen did not enter fullscreen')
+    }
+
+    // Re-project against live bounds in case AppKit placed the window on an unexpected display rect.
+    const liveDisplay = readWindowDisplay(window) ?? display
+    const liveCutout = resolveNotchCutoutForWindow(
+      liveDisplay.bounds,
+      window.getBounds(),
+      result.cutouts.get(liveDisplay.id) ?? null
+    )
+    trackWindow(window, liveDisplay.id, liveCutout)
+    if (!notchCutoutsEqual(cutout, liveCutout)) {
+      sendToWindow(window, 'window:notch-cutout-changed', liveCutout)
+    }
+    sendToWindow(window, 'window:fullscreen-changed', true)
+    emitSimpleFullScreenChanged(window, true)
+    return 'simple'
+  } finally {
+    if (pendingEnterGenerations.get(window) === generation) {
+      pendingEnterWindows.delete(window)
+    }
   }
-  sendToWindow(window, 'window:fullscreen-changed', true)
-  emitSimpleFullScreenChanged(window, true)
-  return 'simple'
 }
 
 export function exitMacNotchFullScreen(window: MacNotchWindow): void {
-  pendingEnterGenerations.set(window, (pendingEnterGenerations.get(window) ?? 0) + 1)
+  cancelPendingEnter(window)
   const wasTracked = trackedWindows.has(window)
   const wasSimple = isMacSimpleFullScreen(window)
   untrackWindow(window)
@@ -516,6 +489,10 @@ export function exitMacNotchFullScreen(window: MacNotchWindow): void {
 
 export function toggleWindowFullScreen(window: MacNotchWindow, notchEnabled: boolean): void {
   if (window.isDestroyed()) {
+    return
+  }
+  if (pendingEnterWindows.has(window)) {
+    cancelPendingEnter(window)
     return
   }
   if (isMacSimpleFullScreen(window)) {

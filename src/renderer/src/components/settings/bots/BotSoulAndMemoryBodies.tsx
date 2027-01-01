@@ -2,6 +2,7 @@
 import { useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
 import { readBotSoulHistory } from '@/lib/bot-catalog'
+import { isBotWishGone } from '@/components/bots/wishes/use-bot-wishes'
 import type { BotRef } from '@/lib/bot-hosts'
 import { Button } from '@/components/ui/button'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -71,7 +72,16 @@ function BotSoulHistory({
   bot: BotRef
   file: BotHomeFile & { disk: string }
 }) {
-  const load = useCallback(() => readBotSoulHistory({ id, hostId }), [id, hostId])
+  const load = useCallback(
+    () =>
+      readBotSoulHistory({ id, hostId }).catch((error: unknown) => {
+        if (isBotWishGone(error)) {
+          return []
+        }
+        throw error
+      }),
+    [id, hostId]
+  )
   return (
     <BotMemoryHistory
       soul

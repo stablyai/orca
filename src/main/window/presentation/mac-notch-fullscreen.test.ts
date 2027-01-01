@@ -319,4 +319,69 @@ describe('mac-notch-fullscreen', () => {
     w1.destroy()
     w2.destroy()
   })
+
+  it('cancels pending entry on disable-then-enable and on a second toggle', async () => {
+    const pending: ((raw: string | null) => void)[] = []
+    const notchedJson = JSON.stringify([
+      { id: 1, x: 0, w: 1470, h: 956, top: 32, lx: 0, lw: 645.5, rx: 824.5, rw: 645.5 }
+    ])
+    setMacNotchProbeExecutorForTests(async () => new Promise((resolve) => pending.push(resolve)))
+
+    const w1 = createFakeWindow(NOTCH_DISPLAY.bounds)
+    const entry1 = enterMacNotchFullScreen(w1)
+    setMacNotchFullScreenEnabled(false)
+    setMacNotchFullScreenEnabled(true)
+    pending.shift()?.(notchedJson)
+    expect(await entry1).toBe('skipped')
+    expect(w1.isSimpleFullScreen()).toBe(false)
+    expect(w1.isFullScreen()).toBe(false)
+    w1.destroy()
+
+    const w2 = createFakeWindow(NOTCH_DISPLAY.bounds)
+    toggleWindowFullScreen(w2, true)
+    toggleWindowFullScreen(w2, true)
+    pending.shift()?.(notchedJson)
+    await waitForNextTurn()
+    expect(w2.isSimpleFullScreen()).toBe(false)
+    expect(w2.isFullScreen()).toBe(false)
+    w2.destroy()
+  })
+
+  it('re-probes when display signature changes during the first pending entry', async () => {
+    const pending: ((raw: string | null) => void)[] = []
+    let calls = 0
+    setMacNotchProbeExecutorForTests(async () => {
+      calls += 1
+      return new Promise((resolve) => pending.push(resolve))
+    })
+
+    const w = createFakeWindow(NOTCH_DISPLAY.bounds)
+    const entry = enterMacNotchFullScreen(w)
+    expect(calls).toBe(1)
+
+    // Resolution changes while no window is tracked yet (no screen listeners installed).
+    const resized: FakeDisplay = {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1800, height: 1169 },
+      scaleFactor: 2
+    }
+    mockScreen.getAllDisplays = () => [resized]
+    mockScreen.getDisplayMatching = () => resized
+    pending.shift()?.(
+      JSON.stringify([
+        { id: 1, x: 0, w: 1470, h: 956, top: 32, lx: 0, lw: 645.5, rx: 824.5, rw: 645.5 }
+      ])
+    )
+    await waitForNextTurn()
+    expect(calls).toBe(2)
+
+    pending.shift()?.(
+      JSON.stringify([
+        { id: 1, x: 0, w: 1800, h: 1169, top: 32, lx: 0, lw: 800, rx: 1000, rw: 800 }
+      ])
+    )
+    expect(await entry).toBe('simple')
+    expect(getWindowNotchCutout(w)).toEqual({ left: 796, width: 208, height: 32 })
+    w.destroy()
+  })
 })

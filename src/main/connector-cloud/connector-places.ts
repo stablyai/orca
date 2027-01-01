@@ -92,6 +92,11 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   return people.length > 0 ? { sharedWith: people } : {}
 }
 
+// Only beside people: a bot left with none may end the connection, and the cloud would keep the team.
+function everyoneField(bot: Bot, orgId: string | undefined): { sharedWithEveryoneOf?: string } {
+  return orgId && sharedWith(bot.shares).sharedWith ? { sharedWithEveryoneOf: orgId } : {}
+}
+
 // Only a shared bot's, so none while sharing is off.
 function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
   return botPurpose && teamSharingOn() ? { botPurpose } : {}
@@ -132,7 +137,9 @@ export function connectorBots(
   /** A shared bot's purpose (`ConnectorBotPurposes`); absent, none goes. */
   purposeOf: (botId: string) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
-  googleWorks: (botId: string) => boolean = () => false
+  googleWorks: (botId: string) => boolean = () => false,
+  /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
+  everyoneOf: (botId: string) => string | undefined = () => undefined
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -295,6 +302,7 @@ export function connectorBots(
         ...teamsCompanies(bot)
       ],
       ...sharedWith(bot.shares),
+      ...everyoneField(bot, everyoneOf(bot.id)),
       ...purposeField(purposeOf(bot.id)),
       ...cardField(bot, googleWorks(bot.id))
     }))
