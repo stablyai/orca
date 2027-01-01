@@ -124,11 +124,19 @@ export function ProjectMemberCard({
     if (saved) {
       stoppedDraft.current = null
       // The fields stay usable meanwhile, so what was typed since is kept.
-      setDraft((current) => ({
-        defaultRemote: current.defaultRemote === defaultRemote ? undefined : current.defaultRemote,
-        defaultBaseBranch:
-          current.defaultBaseBranch === defaultBaseBranch ? undefined : current.defaultBaseBranch
-      }))
+      setDraft((current) => {
+        const next = {
+          defaultRemote:
+            current.defaultRemote === defaultRemote ? undefined : current.defaultRemote,
+          defaultBaseBranch:
+            current.defaultBaseBranch === defaultBaseBranch ? undefined : current.defaultBaseBranch
+        }
+        // The same object, or a window close already stopped for this draft stops again.
+        return next.defaultRemote === current.defaultRemote &&
+          next.defaultBaseBranch === current.defaultBaseBranch
+          ? current
+          : next
+      })
     } else if (automatic === false && stoppedDraft.current !== draft) {
       stoppedDraft.current = draft
       return false
