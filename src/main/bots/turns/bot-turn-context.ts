@@ -39,6 +39,7 @@ import {
   rewoundBotTurnFiles,
   runningBotTurn
 } from './bot-turn-given'
+import { createAgentMailRuleNotes } from './agent-mail-rule-note'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from '../soul-memory/bot-turn-end-memory'
 import type { BotAgent } from '#shared/bot-types'
@@ -84,6 +85,7 @@ export function createBotTurnContext(
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
   const compactions = new Map<string, number>()
+  const mailRule = createAgentMailRuleNotes()
   /** What a chat compacted before its first launch here held, so its resend isn't called an edit. */
   const heldAtRest = new Map<string, AgentSessionBotContextKeys>()
   const compactionGeneration = (sessionId: string) => compactions.get(sessionId) ?? 0
@@ -234,6 +236,7 @@ export function createBotTurnContext(
     return withOrcaRules(sessionId, entry, held, plan, id)
   }
   const chat: Omit<BotTurnContext, 'workerLaunched'> = {
+    starting: mailRule.forget,
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
@@ -283,10 +286,17 @@ export function createBotTurnContext(
         ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
         : null
     },
-    providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
+    // A bot's opening has it.
+    mailRule: (sessionId, ...mail) =>
+      given.has(sessionId) ? null : mailRule.note(sessionId, ...mail),
+    providerDisconnected: (sessionId) => {
+      mailRule.forget(sessionId)
+      update(sessionId, { lists: unknownBotLists() })
+    },
     openedInstructions: (id, prompt) => update(id, openedBotPrompt(given.get(id), prompt)),
     compacted: (sessionId, held, liveContext) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
+      mailRule.forget(sessionId)
       const entry = given.get(sessionId)
       if (entry) {
         update(sessionId, clearedBotTurnFiles(entry, liveContext))
@@ -296,12 +306,12 @@ export function createBotTurnContext(
     },
     compactionGeneration,
     unrun: (sessionId, id) => {
+      mailRule.forget(sessionId)
       const entry = given.get(sessionId)
       const withdrawn = entry && unrunBotTurn(entry, id)
       if (!withdrawn) {
         return undefined
       }
-      entry.carried.find((turn) => turn.id === id)?.unsayNote?.()
       update(sessionId, withdrawn.fields)
       return withdrawn.context
     },

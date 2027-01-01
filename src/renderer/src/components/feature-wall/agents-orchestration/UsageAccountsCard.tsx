@@ -13,6 +13,7 @@ import {
   getCodexAccountErrorDescription,
   getCodexOnboardingSignInErrorDescription,
   isClaudeSignInClosedEarly,
+  isCodexAccountCancellation,
   isCodexSignInClosedEarly
 } from '@/lib/provider-accounts/provider-account-action-errors'
 import {
@@ -249,7 +250,7 @@ export function UsageAccountsCard(props: {
         }
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !isCodexAccountCancellation(error)) {
         if (isCodexSignInClosedEarly(error)) {
           showSignInClosedEarlyToast(
             'codex',

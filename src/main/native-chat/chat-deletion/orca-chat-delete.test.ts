@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import {
+  HOST_TEST_LOCATION,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD
 } from '../agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -11,7 +14,7 @@ import {
   type QueuedMessageTestRig
 } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { deleteOrcaChat } from './orca-chat-delete'
+import { deleteOrcaChat, readBotChats } from './orca-chat-delete'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
@@ -28,6 +31,7 @@ const deletingRuntime = () =>
       events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
       orchestration: { getExistingOrchestrationDb: () => null },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      threads: { dropDeletedChats: () => {} },
       chats: { chatTabPeople: () => [] },
       tabClose: { closeChatTabs: async () => ({ hostList: true }) }
     }
@@ -97,3 +101,26 @@ it.each(['the stop', 'the store'])(
     expect(dispatch).toHaveBeenCalledTimes(1)
   }
 )
+
+it("counts only chats in the bot's own home as its chats, whatever its saved Home names", async () => {
+  const sessionId = '5f0c1c1e-8f1a-4b7e-9d53-0a4f6f1f2b11'
+  rig = await createQueuedMessageTestRig({
+    sessionId,
+    location: { ...HOST_TEST_LOCATION, workspaceKind: 'folder', workspaceId: 'folder:home-1' }
+  })
+  setStructuredAgentSessionHost(rig.host)
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const runtime = deletingRuntime()
+    Object.assign(runtime.parts.orchestration, { getOrchestrationDb: () => db })
+    const chatsOf = async (folderWorkspaceId: string) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotChats reads only the bot's home.
+      const bot = { folderWorkspaceId, chatSessionId: sessionId } as Bot
+      return (await readBotChats(runtime, bot)).chats.map(({ root }) => root)
+    }
+    expect(await chatsOf('home-1')).toEqual([sessionId])
+    expect(await chatsOf('home-2')).toEqual([])
+  } finally {
+    db.close()
+  }
+})

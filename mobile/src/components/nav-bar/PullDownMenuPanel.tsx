@@ -19,6 +19,7 @@ export function PullDownMenuPanel({
   placement,
   align,
   anchorRef,
+  role = 'menu',
   children
 }: {
   nodeRef: RefObject<unknown>
@@ -26,6 +27,8 @@ export function PullDownMenuPanel({
   placement: PullDownMenuPlacement
   align: 'start' | 'center' | 'end' | undefined
   anchorRef: RefObject<HostInstance | null>
+  /** What it is to a screen reader; null for a card that is not a menu. */
+  role?: 'menu' | null
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -75,7 +78,7 @@ export function PullDownMenuPanel({
       <MotionView
         ref={fade.ref}
         style={[styles.menu, { maxHeight: placement.maxHeight }, fade.style]}
-        accessibilityRole="menu"
+        accessibilityRole={role ?? undefined}
       >
         {children}
       </MotionView>

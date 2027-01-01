@@ -1,5 +1,6 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo, useState } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
@@ -23,8 +24,12 @@ export function useComposerSourceContextState(
 ) {
   const { initialLinkedWorkItem, initialName, initialNote, initialTaskSourceContext, projects } =
     groups.composerTargetStore
-  const { selectedProjectGroup, setPendingInitialWorkspaceTarget, setRequestedRepoId } =
-    groups.initialTargetState
+  const {
+    selectedProjectGroup,
+    setPendingInitialWorkspaceTarget,
+    setRequestedRepoHostId,
+    setRequestedRepoId
+  } = groups.initialTargetState
   const {
     folderSourceRepos,
     isProjectGroupTarget,
@@ -36,11 +41,13 @@ export function useComposerSourceContextState(
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
   const setRepoId = useCallback(
-    (value: string) => {
+    (value: string, hostId: ExecutionHostId | null = null) => {
       setPendingInitialWorkspaceTarget(null)
       setRequestedRepoId(value)
+      // Set together, so another choice always drops the host.
+      setRequestedRepoHostId(hostId)
     },
-    [setPendingInitialWorkspaceTarget, setRequestedRepoId]
+    [setPendingInitialWorkspaceTarget, setRequestedRepoHostId, setRequestedRepoId]
   )
 
   const [name, setName] = useState<string>(initialName)

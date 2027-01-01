@@ -3,6 +3,9 @@
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, Clock, X } from 'lucide-react-native'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
+import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
+import { ALIKE_TAP_MS } from '../../../../components/motion/sheet-motion-values'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
@@ -199,6 +202,7 @@ export function mobileNativeChatSavedForLater(t: Translate, what: string): strin
 
 function CardFace({
   icon,
+  step,
   title,
   question = false,
   text,
@@ -279,6 +283,7 @@ function CardFace({
         <View style={styles.actions} />
       ) : (
         <MobileNativeChatCardActions
+          asks={`${step ?? ''}\0${title}`}
           actions={actions}
           filled={filled}
           quiet={quiet}
@@ -329,11 +334,14 @@ function CardProblem({
 
 /** Two short buttons share a line, the main one last, under the thumb; more, or longer, stack with it first. */
 export function MobileNativeChatCardActions({
+  asks = '',
   actions,
   filled = true,
   quiet = false,
   fontScale
 }: {
+  /** What the card asks: the same buttons can answer its next question. */
+  asks?: string
   actions: readonly MobileNativeChatCardAction[]
   filled?: boolean
   /** None is better than the others, so they keep their own order. */
@@ -341,6 +349,10 @@ export function MobileNativeChatCardActions({
   fontScale: number
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const wasRead = useReadBeforePress(
+    [asks, ...actions.map(({ label }) => label)].join('\0'),
+    ALIKE_TAP_MS
+  )
   if (actions.length === 0) {
     return null
   }
@@ -349,16 +361,17 @@ export function MobileNativeChatCardActions({
   const buttons = actions.map((action, index) => (
     <MobileNativeChatCardButton
       key={action.label}
-      action={action}
+      action={{ ...action, onPress: () => void (wasRead() && action.onPress()) }}
       kind={filled && !quiet && index === 0 ? 'filled' : 'soft'}
       shares={!stacks}
       fontScale={fontScale}
     />
   ))
   return (
-    <View style={[styles.actions, stacks && styles.stacked]}>
+    // The next card comes up where this one was, as the chat keeps its end in view.
+    <ReadFirst alike style={[styles.actions, stacks && styles.stacked]}>
       {stacks || quiet ? buttons : buttons.toReversed()}
-    </View>
+    </ReadFirst>
   )
 }
 

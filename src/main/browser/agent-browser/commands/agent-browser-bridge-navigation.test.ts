@@ -58,6 +58,16 @@ vi.mock('../../browser-error', () => ({
   }
 }))
 
+vi.mock('../../../runtime/rpc/callers/browser-engine-sidecar-launch', () => ({
+  isBrowserEngineSidecarLaunch: () => true
+}))
+
+import { runWithActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import type { RpcCallerIdentity } from '../../../runtime/rpc/callers/rpc-caller-identity'
+import {
+  forwardedPersonInput,
+  localSocketRpcCaller
+} from '../../../runtime/rpc/callers/sidecar-person-input'
 import { AgentBrowserBridge } from '../agent-browser-bridge'
 import {
   keepBrowserDocument,
@@ -426,4 +436,52 @@ describe('AgentBrowserBridge', () => {
       })
     }
   })
+
+  const PERSON: RpcCallerIdentity = { kind: 'paired-device', deviceId: 'laptop' }
+  const AGENT: RpcCallerIdentity = { ...PERSON, agent: true }
+
+  // The caller the browser engine sees for a goto that its server relays.
+  function relayed(caller: RpcCallerIdentity): RpcCallerIdentity {
+    const personInput = runWithActiveRpcCaller(caller, () => forwardedPersonInput('browser.goto'))
+    return localSocketRpcCaller({
+      id: '1',
+      authToken: '',
+      method: 'browser.goto',
+      params: { personInput }
+    })
+  }
+
+  it.each([
+    { name: 'the CLI', caller: { kind: 'local-cli' }, named: true },
+    { name: 'the CLI over a pairing', caller: AGENT, named: true },
+    { name: 'a paired window, which may open a link of a page', caller: PERSON, named: false },
+    { name: 'nobody known', caller: undefined, named: false },
+    { name: 'a relayed CLI', caller: relayed({ kind: 'local-cli' }), named: true },
+    { name: 'a relayed CLI over a pairing', caller: relayed(AGENT), named: true },
+    { name: 'a relayed paired window', caller: relayed(PERSON), named: false },
+    {
+      name: 'an older server that does not say who called',
+      caller: localSocketRpcCaller({ id: '1', authToken: '', method: 'browser.goto', params: {} }),
+      named: false
+    }
+  ] satisfies { name: string; caller: RpcCallerIdentity | undefined; named: boolean }[])(
+    'lets credentials follow only an address an agent named: $name',
+    async ({ caller, named }) => {
+      webContentsFromIdMock.mockReturnValue(mockWebContents(100))
+      const commanded: string[] = []
+      const gotoBridge = new AgentBrowserBridge(
+        mockBrowserManager(undefined, undefined, {
+          noteCommandedNavigation: (_guest, url) => {
+            commanded.push(url)
+          }
+        })
+      )
+
+      await runWithActiveRpcCaller(caller, () =>
+        gotoBridge.goto('https://app.example.test/', undefined, 'tab-1', { reportEffects: false })
+      )
+
+      expect(commanded).toEqual(named ? ['https://app.example.test/'] : [])
+    }
+  )
 })

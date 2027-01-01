@@ -104,7 +104,8 @@ export function parsePackageSubpathImportsJson(
 /** Resolves `#...` against parsed `package.json` `"imports"`, reporting whether a rule matched (including exclusions). */
 export function resolvePackageSubpathCandidates(
   specifier: string,
-  config: PackageSubpathConfig
+  config: PackageSubpathConfig,
+  importerPath?: string
 ): PackageSubpathMatchResult {
   if (!isValidSubpathKey(specifier)) {
     return NO_MATCH
@@ -159,7 +160,7 @@ export function resolvePackageSubpathCandidates(
     }
     const expanded = substituted.endsWith('/')
       ? DIR_INDEX_SUFFIXES.map((s) => `${normalized}${s}`)
-      : buildEcmascriptCandidatesForBase(normalized)
+      : buildEcmascriptCandidatesForBase(normalized, importerPath)
     for (const candidate of expanded) {
       if (!seen.has(candidate)) {
         seen.add(candidate)

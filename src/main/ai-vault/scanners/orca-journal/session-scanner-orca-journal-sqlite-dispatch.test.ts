@@ -77,7 +77,7 @@ function seedMultiPageJournal(dbPath: string, totalChats: number): void {
 }
 
 describe('readOrcaJournalDiscoveryRows keyset paging', () => {
-  it('pages across more than 256 chats and matches an unbounded single-page scan', () => {
+  it('pages across multiple discovery pages and matches an unbounded single-page scan', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-page-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')
