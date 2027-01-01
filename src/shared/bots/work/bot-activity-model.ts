@@ -3,7 +3,7 @@ import type { AgentDotState } from '../../agent-dot-state'
 import { agentRowDotState } from '../../agent-row-dot-state'
 import { getToneForAutomationRunStatus } from '../../automation-last-run'
 import { getAutomationRunLastRunAt } from '../../automations/history/automation-run'
-import { MAX_AUTOMATION_RUNS_PER_AUTOMATION } from '../../automations/history/automation-run-retention'
+import { automationRunHistoryCutSince } from '../../automations/history/automation-run-retention'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
@@ -238,17 +238,6 @@ function workersCutInWindow(input: BotActivityInput): boolean {
   return oldestKept !== undefined && oldestKept >= input.now - BOT_DAILY_WINDOW_MS
 }
 
-/** So is each automation's run history, which a frequent one fills within a day. */
-function runsCutInWindow(input: BotActivityInput): boolean {
-  const kept = new Map<string, number>()
-  for (const run of input.runs) {
-    if (getAutomationRunLastRunAt(run) >= input.now - BOT_DAILY_WINDOW_MS) {
-      kept.set(run.automationId, (kept.get(run.automationId) ?? 0) + 1)
-    }
-  }
-  return [...kept.values()].some((count) => count >= MAX_AUTOMATION_RUNS_PER_AUTOMATION)
-}
-
 /** Newest end first. Skipped runs don't take the places of work that ran. */
 function cutCompleted(completed: BotSessionActivityRow[]): BotSessionActivityRow[] {
   completed.sort((a, b) => botActivityEndedAt(b) - botActivityEndedAt(a))
@@ -379,7 +368,10 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
     inProgress: inProgress.sort(byNewest),
     daily: {
       ...botDailyTotals(botDailyRows(completed, input.now)),
-      ...(workersCutInWindow(input) || runsCutInWindow(input) ? { partial: true } : {})
+      ...(workersCutInWindow(input) ||
+      automationRunHistoryCutSince(input.runs, input.now - BOT_DAILY_WINDOW_MS)
+        ? { partial: true }
+        : {})
     },
     completed: cutCompleted(completed),
     automations: botAutomationRows(

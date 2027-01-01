@@ -164,4 +164,22 @@ describe('a frequent automation’s last 24 hours', () => {
     expect(activity.daily).toMatchObject({ done: 100, partial: true })
     vi.useRealTimers()
   })
+
+  it('still marks the floor when old protected runs hold some of the history’s places', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    // Five runs still open from three days ago leave 95 places for finished ones, all from today.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Activity reads only these fields of a run.
+    const runs = Array.from({ length: 100 }, (_, index) => ({
+      id: `r${index}`,
+      automationId: 'auto-1',
+      status: index < 5 ? 'dispatched' : 'completed',
+      createdAt: index < 5 ? NOW - 72 * HOUR : NOW - index * 60_000
+    })) as unknown as AutomationRun[]
+    const activity = await readBotActivity(
+      { ...ownersHost, statusRows: () => [], automationRuns: () => new Map([['auto-1', runs]]) },
+      bot.id
+    )
+    expect(activity.daily).toMatchObject({ done: 95, partial: true })
+    vi.useRealTimers()
+  })
 })

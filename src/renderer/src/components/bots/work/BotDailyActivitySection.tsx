@@ -3,6 +3,8 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
 import {
@@ -18,6 +20,7 @@ import {
   type BotDailyTotals
 } from '#shared/bots/work/bot-daily-activity'
 import { sessionWorkerNeverStarted } from '#shared/orchestration-session-workers'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { openBotSession } from '../chats/bot-session-open'
 import { BotPanelSection } from '../panel/BotPanelSection'
@@ -40,20 +43,39 @@ function DailyActivityRow({
   const t = useTranslate()
   const locale = useIntlLocale()
   const dot = row.dot ?? (row.kind === 'run' ? automationRunDot(row.status) : 'done')
+  const hasWorkspace = useAppStoreFields(
+    [
+      'folderWorkspaces',
+      'repos',
+      'worktreesByRepo',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId'
+    ],
+    (fields) =>
+      row.kind === 'worker' && row.workspaceId
+        ? selectOrchestrationWorkerWorkspaceLabel(fields, row.workspaceId) !== null
+        : false
+  )
   const meta = (
     <>
       {formatUiRelativeTime(Math.min(0, botActivityEndedAt(row) - now), locale)}
       <span className="sr-only">{`, ${agentStateLabel(dot, t)}`}</span>
     </>
   )
-  // Only a recorded worker has details to hover; the rest would open an empty card.
-  if (row.kind !== 'worker' || !row.worker) {
+  // Only a worker with an agent, result or workspace has details to hover; else the card is empty.
+  if (
+    row.kind !== 'worker' ||
+    !row.worker ||
+    !(hasWorkspace || row.worker.summary || (row.worker.agent && isTuiAgent(row.worker.agent)))
+  ) {
     const onOpen =
       row.kind === 'run'
         ? () => openBotAutomation(bot.hostId, row.automationId, row.runId)
         : row.kind === 'thread'
           ? () => openBotSession(bot, row.sessionId)
-          : botWorkerRowOpener(row, botTarget(bot))
+          : row.worker && sessionWorkerNeverStarted(row.worker)
+            ? null
+            : botWorkerRowOpener(row, botTarget(bot))
     return (
       <div className="flex w-full min-w-0 rounded-sm hover:bg-accent">
         <ActivityRowButton

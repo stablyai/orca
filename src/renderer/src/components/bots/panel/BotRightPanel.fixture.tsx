@@ -161,6 +161,8 @@ const settledWorker = (
     settledAt: now - settledAgo
   }
 })
+const withoutAgent = (row: BotSessionActivityRow): BotSessionActivityRow =>
+  row.kind === 'worker' ? { ...row, worker: { ...row.worker!, agent: null } } : row
 const dailyRun = (
   id: string,
   status: 'skipped_precheck' | 'dispatch_failed',
@@ -186,7 +188,8 @@ const DAILY_ROWS: BotSessionActivityRow[] = [
     HOUR,
     'Moved 40k documents and verified the counts.'
   ),
-  settledWorker('d-never', 'Export the launch metrics', 'failed', 2 * HOUR, 2 * HOUR),
+  // No agent, result or workspace: nothing to hover.
+  withoutAgent(settledWorker('d-never', 'Export the launch metrics', 'failed', 2 * HOUR, 2 * HOUR)),
   dailyRun('r-failed', 'dispatch_failed', 3 * HOUR),
   ...Array.from({ length: 21 }, (_, index) =>
     settledWorker(

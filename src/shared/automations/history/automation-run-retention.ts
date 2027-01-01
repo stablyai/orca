@@ -16,26 +16,7 @@ export function pruneAutomationRuns(
   const kept = new Set<string>()
   const limit = Math.max(0, maxPerAutomation)
   for (const automationRuns of Map.groupBy(runs, (run) => run.automationId).values()) {
-    // Exempt active runs and only the newest run per retained terminalPtyId so reused PTYs stay bounded.
-    const newestByPty = new Map<string, AutomationRun>()
-    for (const run of automationRuns) {
-      if (!run.terminalPtyId) {
-        continue
-      }
-      const prev = newestByPty.get(run.terminalPtyId)
-      if (!prev || isNewerOrEqualRun(run, prev)) {
-        newestByPty.set(run.terminalPtyId, run)
-      }
-    }
-    const protectedIds = new Set<string>()
-    for (const run of automationRuns) {
-      if (!isFinalAutomationRunStatus(run.status)) {
-        protectedIds.add(run.id)
-      }
-    }
-    for (const run of newestByPty.values()) {
-      protectedIds.add(run.id)
-    }
+    const protectedIds = protectedRunIds(automationRuns)
     for (const id of protectedIds) {
       kept.add(id)
     }
@@ -66,6 +47,45 @@ export function pruneAutomationRuns(
 
   // Survivors keep their original append order — callers index by position.
   return runs.filter((run) => kept.has(run.id))
+}
+
+/** Runs pruning never evicts: unfinished ones and the newest per retained terminal. */
+function protectedRunIds(automationRuns: readonly AutomationRun[]): Set<string> {
+  // Exempt active runs and only the newest run per retained terminalPtyId so reused PTYs stay bounded.
+  const newestByPty = new Map<string, AutomationRun>()
+  for (const run of automationRuns) {
+    if (!run.terminalPtyId) {
+      continue
+    }
+    const prev = newestByPty.get(run.terminalPtyId)
+    if (!prev || isNewerOrEqualRun(run, prev)) {
+      newestByPty.set(run.terminalPtyId, run)
+    }
+  }
+  const protectedIds = new Set<string>()
+  for (const run of automationRuns) {
+    if (!isFinalAutomationRunStatus(run.status)) {
+      protectedIds.add(run.id)
+    }
+  }
+  for (const run of newestByPty.values()) {
+    protectedIds.add(run.id)
+  }
+  return protectedIds
+}
+
+/** Whether a full history may have evicted runs created since `since`: even its oldest evictable run is. */
+export function automationRunHistoryCutSince(
+  runs: readonly AutomationRun[],
+  since: number
+): boolean {
+  return [...Map.groupBy(runs, (run) => run.automationId).values()].some((automationRuns) => {
+    if (automationRuns.length < MAX_AUTOMATION_RUNS_PER_AUTOMATION) {
+      return false
+    }
+    const protectedIds = protectedRunIds(automationRuns)
+    return automationRuns.every((run) => protectedIds.has(run.id) || run.createdAt >= since)
+  })
 }
 
 /** Number legacy runs before pruning. Continue above retained maximums, never append positions: pre-runNumber downgrades can append blanks after pruned 101+ survivors and would reissue titles. */

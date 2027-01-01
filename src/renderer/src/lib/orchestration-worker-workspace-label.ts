@@ -6,7 +6,14 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 
 /** The name a worker's workspace goes by in the sidebar; null when this window does not know it. */
 export function selectOrchestrationWorkerWorkspaceLabel(
-  state: AppState,
+  state: Pick<
+    AppState,
+    | 'folderWorkspaces'
+    | 'repos'
+    | 'worktreesByRepo'
+    | 'activeWorktreeId'
+    | 'activeWorkspaceExecutionHostId'
+  >,
   worktreeId: string
 ): string | null {
   const scope = parseWorkspaceKey(worktreeId)
