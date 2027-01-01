@@ -32,6 +32,9 @@ export function schedulePendingDataFlush(session: PtyIpcSession, delayMs: number
 
 /** Windows rounds a 1 ms timer up to about 15.6 ms; a late flush sends what the missed ticks would have sent. */
 function maxWritesForFlush(session: PtyIpcSession): number {
+  if (process.platform !== 'win32') {
+    return PTY_BATCH_FLUSH_MAX_WRITES
+  }
   const now = performance.now()
   const missedTicks = Math.floor((now - session.flushDueAtMs) / PTY_BATCH_DRAIN_CONTINUE_MS)
   if (missedTicks < 1) {
