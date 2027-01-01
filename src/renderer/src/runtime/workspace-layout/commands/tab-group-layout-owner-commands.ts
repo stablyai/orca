@@ -5,7 +5,10 @@ import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
-import { mirrorWebRuntimeTabMove } from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
+import {
+  mirrorWebRuntimeTabMove,
+  noteWebSessionTerminalUserMove
+} from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
   expectMovedTabSelection,
   type MovedTabSelection
@@ -96,7 +99,10 @@ export function dropTabThroughLayoutOwner(
       completion?.refused()
     }
   })
-  if (!sent) {
+  if (sent) {
+    // Note on dispatch, not apply, to close the in-flight RPC/frame window.
+    noteWebSessionTerminalUserMove(worktreeId, drop.tabId)
+  } else {
     settle()
   }
   return sent
